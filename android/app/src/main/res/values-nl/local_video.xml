@@ -1,0 +1,12 @@
+<resources>
+    <string name="local_video_badge">Video</string>
+    <string name="local_video_section">Video\'s</string>
+    <string name="local_video_label">Plaatselijke video</string>
+    <string name="local_video_actions">Videoacties voor %1$s</string>
+    <string name="local_video_delete">De video verwijderen?</string>
+    <string name="local_video_delete_warning">Het bestand ‘%1$s’ wordt definitief van je apparaat verwijderd. Ook de vermelding en kijkvoortgang van deze video worden uit de bibliotheek verwijderd. Je kunt dit niet ongedaan maken.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d video’s</item>
+    </plurals>
+</resources>

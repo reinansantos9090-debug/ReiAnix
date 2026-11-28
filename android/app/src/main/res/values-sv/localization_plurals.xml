@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d avsnitt</item>
+        <item quantity="other">%1$d avsnitt</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Ange en animetitel för att söka bland %1$d lokal titel.</item>
+        <item quantity="other">Ange en animetitel för att söka bland %1$d lokala titlar.</item>
+    </plurals>
+</resources>

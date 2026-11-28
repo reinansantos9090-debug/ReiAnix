@@ -1,0 +1,12 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d episod</item>
+        <item quantity="few">%1$d episoade</item>
+        <item quantity="other">%1$d de episoade</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Introdu un titlu de anime pentru a căuta într-un singur titlu local (%1$d).</item>
+        <item quantity="few">Introdu un titlu de anime pentru a căuta în %1$d titluri locale.</item>
+        <item quantity="other">Introdu un titlu de anime pentru a căuta în %1$d de titluri locale.</item>
+    </plurals>
+</resources>

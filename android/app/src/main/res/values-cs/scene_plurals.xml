@@ -1,0 +1,8 @@
+<resources>
+    <plurals name="aux_saved_scenes">
+        <item quantity="one">%1$d uložená scéna</item>
+        <item quantity="few">%1$d uložené scény</item>
+        <item quantity="many">%1$d uložené scény</item>
+        <item quantity="other">%1$d uložených scén</item>
+    </plurals>
+</resources>

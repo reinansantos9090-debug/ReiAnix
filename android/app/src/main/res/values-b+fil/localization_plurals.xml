@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episode</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Maglagay ng pamagat ng anime para maghanap sa %1$d pamagat sa device.</item>
+        <item quantity="other">Maglagay ng pamagat ng anime para maghanap sa %1$d pamagat sa device.</item>
+    </plurals>
+</resources>

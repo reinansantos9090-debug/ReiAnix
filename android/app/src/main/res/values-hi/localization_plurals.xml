@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d एपिसोड</item>
+        <item quantity="other">%1$d एपिसोड</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">डिवाइस पर मौजूद %1$d शीर्षक में खोजने के लिए ऐनिमे का नाम लिखें।</item>
+        <item quantity="other">डिवाइस पर मौजूद %1$d शीर्षकों में खोजने के लिए ऐनिमे का नाम लिखें।</item>
+    </plurals>
+</resources>

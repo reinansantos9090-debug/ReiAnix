@@ -89,6 +89,16 @@ private val appLanguageFlags = mapOf(
     "tr" to "🇹🇷",
     "vi" to "🇻🇳",
     "nb" to "🇳🇴",
+    "th" to "🇹🇭",
+    "uk" to "🇺🇦",
+    "fil" to "🇵🇭",
+    "nl" to "🇳🇱",
+    "ro" to "🇷🇴",
+    "cs" to "🇨🇿",
+    "sv" to "🇸🇪",
+    "hi" to "🇮🇳",
+    "bn" to "🇧🇩",
+    "fi" to "🇫🇮",
 )
 
 @Composable

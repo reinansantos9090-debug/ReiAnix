@@ -1,0 +1,12 @@
+<resources>
+    <string name="local_video_badge">ভিডিও</string>
+    <string name="local_video_section">ভিডিও</string>
+    <string name="local_video_label">স্থানীয় ভিডিও</string>
+    <string name="local_video_actions">ভিডিও কর্মের জন্য %1$s</string>
+    <string name="local_video_delete">ভিডিও মুছে ফেলা?</string>
+    <string name="local_video_delete_warning">“%1$s” ফাইলটি ডিভাইস থেকে স্থায়ীভাবে মুছে ফেলা হবে। এই ভিডিওর তথ্য ও দেখার অগ্রগতিও লাইব্রেরি থেকে সরানো হবে। এই কাজটি পূর্বাবস্থায় ফেরানো যাবে না।</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%dটি ভিডিও</item>
+        <item quantity="other">%dটি ভিডিও</item>
+    </plurals>
+</resources>

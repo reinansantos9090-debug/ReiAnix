@@ -1,0 +1,12 @@
+<resources>
+    <string name="local_video_badge">Video</string>
+    <string name="local_video_section">Videor</string>
+    <string name="local_video_label">Lokal video</string>
+    <string name="local_video_actions">Videoåtgärder för %1$s</string>
+    <string name="local_video_delete">Ta bort videon?</string>
+    <string name="local_video_delete_warning">Filen ”%1$s” tas bort permanent från enheten. Posten och uppspelningsförloppet för den här videon tas också bort från biblioteket. Åtgärden går inte att ångra.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videor</item>
+    </plurals>
+</resources>

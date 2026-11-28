@@ -1,0 +1,11 @@
+<resources>
+    <string name="local_video_badge">วิดีโอ</string>
+    <string name="local_video_section">วิดีโอ</string>
+    <string name="local_video_label">วิดีโอท้องถิ่น</string>
+    <string name="local_video_actions">การกระทําวีดีโอสําหรับ %1$s</string>
+    <string name="local_video_delete">ลบวีดีโอ?</string>
+    <string name="local_video_delete_warning">ไฟล์ “%1$s” จะถูกลบออกจากอุปกรณ์อย่างถาวร ข้อมูลของวิดีโอนี้และความคืบหน้าในการรับชมจะถูกนำออกจากคลังด้วย ไม่สามารถย้อนกลับการดำเนินการนี้ได้</string>
+    <plurals name="local_video_count">
+        <item quantity="other">%d วิดีโอ</item>
+    </plurals>
+</resources>
