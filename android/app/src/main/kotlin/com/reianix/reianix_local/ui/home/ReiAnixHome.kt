@@ -75,6 +75,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.conflate
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
@@ -699,7 +701,9 @@ private fun ColumnScope.HomeReadyContent(
     heroHeader: (@Composable () -> Unit)? = null,
 ) {
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    LaunchedEffect(listState, scrollHeaderState) {
+    val screenActive = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+    LaunchedEffect(listState, scrollHeaderState, screenActive) {
+        if (!screenActive) return@LaunchedEffect
         val headerState = scrollHeaderState ?: return@LaunchedEffect
         snapshotFlow {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
@@ -710,47 +714,22 @@ private fun ColumnScope.HomeReadyContent(
     val responsive = LocalReiAnixResponsiveMetrics.current
     val posterSize = LocalReiAnixPosterSize.current
     val posterCardWidth = responsive.posterCardWidth(posterSize)
-    val recentlyAdded = remember(animes) { buildRecentlyAddedItems(animes) }
-    val recentlyWatched = remember(animes) { buildRecentlyWatchedItems(animes) }
-    val favorites = remember(animes) { animes.filter { it.favorite }.distinctBy { it.id } }
-    val available = remember(animes) {
-        topHomeItems(
-            animes.asSequence().filter { it.availableContentCount > 0 }.distinctBy { it.id },
-            compareByDescending<ReiAnixHomeAnimeUiModel> { it.isWatching }
-                .thenByDescending { it.lastPlayedAt ?: Double.NEGATIVE_INFINITY }
-                .thenByDescending { it.addedAt ?: Double.NEGATIVE_INFINITY }
-                .thenBy { it.title.trim().lowercase() },
-        )
-    }
-    val genreSections = remember(animes) { buildHomeGenreSections(animes) }
-    val newEpisodes = remember(animes) {
-        val now = System.currentTimeMillis() / 1000.0
-        animes.filter {
-            val timestamp = it.latestUnwatchedEpisodeAt
-            timestamp != null && timestamp in (now - 30 * 86400.0)..now
-        }.distinctBy { it.id }.sortedByDescending { it.latestUnwatchedEpisodeAt }
-    }
-    val airing = remember(animes) {
-        animes.filter { it.status?.trim()?.uppercase(Locale.ROOT)?.replace(' ', '_') in
-            setOf("RELEASING", "CURRENT", "AIRING", "CURRENTLY_AIRING", "EM_LANÇAMENTO", "EM_EXIBIÇÃO") }
-            .distinctBy { it.id }
-    }
-    val topRated = remember(animes) {
-        topHomeItems(animes.asSequence().filter { (it.score ?: 0.0) > 0.0 }.distinctBy { it.id },
-            compareByDescending<ReiAnixHomeAnimeUiModel> { it.score ?: 0.0 })
-    }
-    val recommended = remember(animes) { buildHomeRecommendations(animes) }
+    val shelves = rememberHomeShelves(animes, screenActive)
+    val recentlyAdded = shelves.recentlyAdded
+    val recentlyWatched = shelves.recentlyWatched
+    val favorites = shelves.favorites
+    val available = shelves.available
+    val genreSections = shelves.genreSections
+    val newEpisodes = shelves.newEpisodes
+    val airing = shelves.airing
+    val topRated = shelves.topRated
+    val recommended = shelves.recommended
+    val movies = shelves.movies
     val visibleContinue = remember(continueWatching, continueWatchingLimit) {
         continueWatching.take(continueWatchingLimit.coerceAtLeast(0))
     }
     var expandedSection by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = expandedSection != null) { expandedSection = null }
-    val movies = remember(animes) {
-        animes.asSequence()
-            .filter { it.mediaKind == ReiAnixMediaKind.MOVIE }
-            .distinctBy { it.id }
-            .toList()
-    }
+    BackHandler(enabled = screenActive && expandedSection != null) { expandedSection = null }
 
     if (expandedSection != null) {
         val isContinue = expandedSection == "continue"
@@ -865,7 +844,8 @@ private fun ColumnScope.HomeReadyContent(
                 val heroVisible by remember(listState) {
                     derivedStateOf { listState.firstVisibleItemIndex == 0 }
                 }
-                LaunchedEffect(slides, pager.settledPage, pager.isScrollInProgress, active, heroVisible, fingerDown) {
+                val slideIdentities = remember(slides) { slides.map { it.stableKey } }
+                LaunchedEffect(slideIdentities, pager.settledPage, pager.isScrollInProgress, active, heroVisible, fingerDown) {
                     if (active && heroVisible && !fingerDown && !pager.isScrollInProgress && slides.size > 1) {
                         kotlinx.coroutines.delay(8_000L)
                         val next = if (pager.settledPage < Int.MAX_VALUE - 2) pager.settledPage + 1 else initialPage
@@ -1656,3 +1636,71 @@ private fun formatEpisode(value: Double): String =
     } else {
         value.toString().trimEnd('0').trimEnd('.')
     }
+
+private data class HomeShelfProjection(
+    val recentlyAdded: List<ReiAnixHomeAnimeUiModel>,
+    val recentlyWatched: List<ReiAnixHomeAnimeUiModel>,
+    val favorites: List<ReiAnixHomeAnimeUiModel>,
+    val available: List<ReiAnixHomeAnimeUiModel>,
+    val genreSections: List<HomeGenreSection>,
+    val newEpisodes: List<ReiAnixHomeAnimeUiModel>,
+    val airing: List<ReiAnixHomeAnimeUiModel>,
+    val topRated: List<ReiAnixHomeAnimeUiModel>,
+    val recommended: List<ReiAnixHomeAnimeUiModel>,
+    val movies: List<ReiAnixHomeAnimeUiModel>,
+)
+
+private fun projectHomeShelves(animes: List<ReiAnixHomeAnimeUiModel>): HomeShelfProjection {
+    val recentlyAdded = run { buildRecentlyAddedItems(animes) }
+    val recentlyWatched = run { buildRecentlyWatchedItems(animes) }
+    val favorites = run { animes.filter { it.favorite }.distinctBy { it.id } }
+    val available = run {
+        topHomeItems(
+            animes.asSequence().filter { it.availableContentCount > 0 }.distinctBy { it.id },
+            compareByDescending<ReiAnixHomeAnimeUiModel> { it.isWatching }
+                .thenByDescending { it.lastPlayedAt ?: Double.NEGATIVE_INFINITY }
+                .thenByDescending { it.addedAt ?: Double.NEGATIVE_INFINITY }
+                .thenBy { it.title.trim().lowercase() },
+        )
+    }
+    val genreSections = run { buildHomeGenreSections(animes) }
+    val newEpisodes = run {
+        val now = System.currentTimeMillis() / 1000.0
+        animes.filter {
+            val timestamp = it.latestUnwatchedEpisodeAt
+            timestamp != null && timestamp in (now - 30 * 86400.0)..now
+        }.distinctBy { it.id }.sortedByDescending { it.latestUnwatchedEpisodeAt }
+    }
+    val airing = run {
+        animes.filter { it.status?.trim()?.uppercase(Locale.ROOT)?.replace(' ', '_') in
+            setOf("RELEASING", "CURRENT", "AIRING", "CURRENTLY_AIRING", "EM_LANÇAMENTO", "EM_EXIBIÇÃO") }
+            .distinctBy { it.id }
+    }
+    val topRated = run {
+        topHomeItems(animes.asSequence().filter { (it.score ?: 0.0) > 0.0 }.distinctBy { it.id },
+            compareByDescending<ReiAnixHomeAnimeUiModel> { it.score ?: 0.0 })
+    }
+    val recommended = run { buildHomeRecommendations(animes) }
+    val movies = run {
+        animes.asSequence()
+            .filter { it.mediaKind == ReiAnixMediaKind.MOVIE }
+            .distinctBy { it.id }
+            .toList()
+    }
+    return HomeShelfProjection(recentlyAdded, recentlyWatched, favorites, available, genreSections, newEpisodes, airing, topRated, recommended, movies)
+}
+
+@Composable
+private fun rememberHomeShelves(animes: List<ReiAnixHomeAnimeUiModel>, active: Boolean): HomeShelfProjection {
+    val latest by rememberUpdatedState(animes)
+    // Small collections can render immediately, without waiting for a worker.
+    // For larger libraries keep a complete previous snapshot while sorting on Default.
+    val initial = remember { projectHomeShelves(if (animes.size <= 24) animes else emptyList()) }
+    val shelves by androidx.compose.runtime.produceState(initialValue = initial, active) {
+        if (!active) return@produceState
+        snapshotFlow { latest }.conflate().collect { snapshot ->
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { projectHomeShelves(snapshot) }
+        }
+    }
+    return shelves
+}
