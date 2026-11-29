@@ -362,7 +362,7 @@ private fun ReiAnixLibraryPresentationScreen(
 ) {
     ReiAnixResponsiveRoot {
     var showFilters by rememberSaveable { mutableStateOf(false) }
-    if (showFilters) {
+    if (showFilters && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current) {
         LibraryFiltersDialog(
             filters = filters,
             genres = genres,
@@ -871,7 +871,9 @@ private fun ColumnScope.LibraryReadyContent(
     // from snapshot state, while preserving the exact prefetch threshold.
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
     val currentCanLoadMore by rememberUpdatedState(hasMore && !isLoadingMore)
-    LaunchedEffect(gridState) {
+    val screenActive = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+    LaunchedEffect(gridState, screenActive) {
+        if (!screenActive) return@LaunchedEffect
         snapshotFlow {
             val layout = gridState.layoutInfo
             Triple(
