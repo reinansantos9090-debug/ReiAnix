@@ -115,8 +115,8 @@ private class FloatingNavScroll : NestedScrollConnection {
         private set
     private var travel = 0f
 
-    fun reset() {
-        expanded = true
+    // Switching destinations clears residual scroll distance, not the bar state.
+    fun clearScrollTravel() {
         travel = 0f
     }
 
@@ -146,7 +146,7 @@ fun ReiAnixAppShell(
     val scroll = remember { FloatingNavScroll() }
     val backdrop = remember { HazeState() }
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    LaunchedEffect(selectedRoute, visible) { scroll.reset() }
+    LaunchedEffect(selectedRoute, visible) { scroll.clearScrollTravel() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
