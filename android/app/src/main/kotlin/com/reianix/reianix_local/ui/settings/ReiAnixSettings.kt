@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reianix.reianix_local.BuildConfig
@@ -83,8 +84,11 @@ import com.reianix.reianix_local.ui.ReiAnixRecoverableErrorState
 import com.reianix.reianix_local.ui.model.ReiAnixSettingsOperationState
 import com.reianix.reianix_local.ui.model.ReiAnixSettingsUiState
 import com.reianix.reianix_local.viewmodel.ReiAnixSettingsViewModel
+import com.reianix.reianix_local.data.settings.ReiAnixPalette
+import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.widthIn
+import com.reianix.reianix_local.ui.theme.LocalReiAnixPalette
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 
 data class ReiAnixSettingsCategoryUiModel(
@@ -888,11 +892,18 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                 }
 
                 "appearance_theme" -> {
+                    val paletteKey = ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY
+                    item(key = "setting:$paletteKey") {
+                        ReiAnixPaletteRow(
+                            selected = ReiAnixPalette.fromKey(state.settings[paletteKey]),
+                            onConfirm = { onUpdateSetting(paletteKey, it.key) },
+                        )
+                    }
                     item(key = "setting:appearance.theme") {
                         ChoiceSettingRow(
                             keyName = "appearance.theme",
-                            title = stringResource(R.string.pref_theme),
-                            description = stringResource(R.string.pref_theme_desc),
+                            title = stringResource(R.string.pref_theme_mode),
+                            description = "",
                             selectedValue = state.settings["appearance.theme"],
                             choices = themeChoices,
                             onSelected = { onUpdateSetting("appearance.theme", it) },
@@ -1354,10 +1365,13 @@ private fun ReiAnixComposeSettingsCategoryScreen(
 private fun SettingsSectionLabel(
     title: String,
 ) {
+    val useNeutralHeading = LocalReiAnixPalette.current == ReiAnixPalette.WHITE
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val colors = MaterialTheme.colorScheme
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        style = if (useNeutralHeading) labelStyle.copy(fontWeight = FontWeight.SemiBold) else labelStyle,
+        color = if (useNeutralHeading) colors.onSurfaceVariant else colors.primary,
         modifier = Modifier
             .fillMaxWidth()
             .padding(

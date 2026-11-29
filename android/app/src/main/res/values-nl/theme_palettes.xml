@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Accentkleur</string>
+    <string name="pref_theme_mode">Weergavemodus</string>
+    <string name="theme_palette_default_blue">Standaardblauw</string>
+    <string name="theme_palette_crimson">Karmozijnrood</string>
+    <string name="theme_palette_ocean">Oceaanblauw</string>
+    <string name="theme_palette_violet">Violet</string>
+    <string name="theme_palette_emerald">Smaragdgroen</string>
+    <string name="theme_palette_amber">Amber</string>
+    <string name="theme_palette_rose">Roze</string>
+    <string name="theme_palette_dandelion_yellow">Paardenbloemgeel</string>
+    <string name="theme_palette_dark_green">Donkergroen</string>
+    <string name="theme_palette_maroon">Wijnrood</string>
+    <string name="theme_palette_navy_blue">Marineblauw</string>
+    <string name="theme_palette_grey">Grijs</string>
+    <string name="theme_palette_brown">Bruin</string>
+    <string name="theme_palette_periwinkle">Maagdenpalmblauw</string>
+    <string name="theme_palette_turquoise">Turkoois</string>
+    <string name="theme_palette_apple_green">Appelgroen</string>
+    <string name="theme_palette_lavender">Lavendel</string>
+</resources>

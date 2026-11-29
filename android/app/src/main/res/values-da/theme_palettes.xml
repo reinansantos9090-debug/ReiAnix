@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Accentfarve</string>
+    <string name="pref_theme_mode">Visningstilstand</string>
+    <string name="theme_palette_default_blue">Standardblå</string>
+    <string name="theme_palette_crimson">Karmosinrød</string>
+    <string name="theme_palette_ocean">Oceanblå</string>
+    <string name="theme_palette_violet">Violet</string>
+    <string name="theme_palette_emerald">Smaragdgrøn</string>
+    <string name="theme_palette_amber">Rav</string>
+    <string name="theme_palette_rose">Rosa</string>
+    <string name="theme_palette_dandelion_yellow">Mælkebøttegul</string>
+    <string name="theme_palette_dark_green">Mørkegrøn</string>
+    <string name="theme_palette_maroon">Vinrød</string>
+    <string name="theme_palette_navy_blue">Marineblå</string>
+    <string name="theme_palette_grey">Grå</string>
+    <string name="theme_palette_brown">Brun</string>
+    <string name="theme_palette_periwinkle">Singrønblå</string>
+    <string name="theme_palette_turquoise">Turkis</string>
+    <string name="theme_palette_apple_green">Æblegrøn</string>
+    <string name="theme_palette_lavender">Lavendel</string>
+</resources>

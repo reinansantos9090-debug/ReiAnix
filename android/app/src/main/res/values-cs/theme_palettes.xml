@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Barva zvýraznění</string>
+    <string name="pref_theme_mode">Režim zobrazení</string>
+    <string name="theme_palette_default_blue">Výchozí modrá</string>
+    <string name="theme_palette_crimson">Karmínová</string>
+    <string name="theme_palette_ocean">Oceán</string>
+    <string name="theme_palette_violet">Fialová</string>
+    <string name="theme_palette_emerald">Smaragdová</string>
+    <string name="theme_palette_amber">Jantarová</string>
+    <string name="theme_palette_rose">Růžová</string>
+    <string name="theme_palette_dandelion_yellow">Pampeliškově žlutá</string>
+    <string name="theme_palette_dark_green">Tmavě zelená</string>
+    <string name="theme_palette_maroon">Vínová</string>
+    <string name="theme_palette_navy_blue">Námořnická modrá</string>
+    <string name="theme_palette_grey">Šedá</string>
+    <string name="theme_palette_brown">Hnědá</string>
+    <string name="theme_palette_periwinkle">Barvínkově modrá</string>
+    <string name="theme_palette_turquoise">Tyrkysová</string>
+    <string name="theme_palette_apple_green">Jablečně zelená</string>
+    <string name="theme_palette_lavender">Levandulová</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">অ্যাকসেন্ট রং</string>
+    <string name="pref_theme_mode">ডিসপ্লে মোড</string>
+    <string name="theme_palette_default_blue">ডিফল্ট নীল</string>
+    <string name="theme_palette_crimson">গাঢ় লাল</string>
+    <string name="theme_palette_ocean">সমুদ্র</string>
+    <string name="theme_palette_violet">বেগুনি</string>
+    <string name="theme_palette_emerald">পান্না</string>
+    <string name="theme_palette_amber">অ্যাম্বার</string>
+    <string name="theme_palette_rose">গোলাপি</string>
+    <string name="theme_palette_dandelion_yellow">ড্যান্ডেলিয়ন হলুদ</string>
+    <string name="theme_palette_dark_green">গাঢ় সবুজ</string>
+    <string name="theme_palette_maroon">ওয়াইন লাল</string>
+    <string name="theme_palette_navy_blue">নেভি নীল</string>
+    <string name="theme_palette_grey">ধূসর</string>
+    <string name="theme_palette_brown">বাদামি</string>
+    <string name="theme_palette_periwinkle">পেরিউইঙ্কল নীল</string>
+    <string name="theme_palette_turquoise">ফিরোজা</string>
+    <string name="theme_palette_apple_green">আপেল সবুজ</string>
+    <string name="theme_palette_lavender">ল্যাভেন্ডার</string>
+</resources>

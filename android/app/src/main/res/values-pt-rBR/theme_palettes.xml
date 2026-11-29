@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Cor de destaque</string>
+    <string name="pref_theme_mode">Modo de exibição</string>
+    <string name="theme_palette_default_blue">Azul padrão</string>
+    <string name="theme_palette_crimson">Carmesim</string>
+    <string name="theme_palette_ocean">Oceano</string>
+    <string name="theme_palette_violet">Violeta</string>
+    <string name="theme_palette_emerald">Esmeralda</string>
+    <string name="theme_palette_amber">Âmbar</string>
+    <string name="theme_palette_rose">Rosa</string>
+    <string name="theme_palette_dandelion_yellow">Amarelo dente-de-leão</string>
+    <string name="theme_palette_dark_green">Verde-escuro</string>
+    <string name="theme_palette_maroon">Vinho</string>
+    <string name="theme_palette_navy_blue">Azul-marinho</string>
+    <string name="theme_palette_grey">Cinza</string>
+    <string name="theme_palette_brown">Marrom</string>
+    <string name="theme_palette_periwinkle">Azul-pervinca</string>
+    <string name="theme_palette_turquoise">Turquesa</string>
+    <string name="theme_palette_apple_green">Verde-maçã</string>
+    <string name="theme_palette_lavender">Lavanda</string>
+</resources>

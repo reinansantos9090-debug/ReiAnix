@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Culoare de accent</string>
+    <string name="pref_theme_mode">Mod de afișare</string>
+    <string name="theme_palette_default_blue">Albastru implicit</string>
+    <string name="theme_palette_crimson">Carmin</string>
+    <string name="theme_palette_ocean">Ocean</string>
+    <string name="theme_palette_violet">Violet</string>
+    <string name="theme_palette_emerald">Smarald</string>
+    <string name="theme_palette_amber">Chihlimbar</string>
+    <string name="theme_palette_rose">Roz</string>
+    <string name="theme_palette_dandelion_yellow">Galben păpădie</string>
+    <string name="theme_palette_dark_green">Verde închis</string>
+    <string name="theme_palette_maroon">Bordo</string>
+    <string name="theme_palette_navy_blue">Bleumarin</string>
+    <string name="theme_palette_grey">Gri</string>
+    <string name="theme_palette_brown">Maro</string>
+    <string name="theme_palette_periwinkle">Albastru saschiu</string>
+    <string name="theme_palette_turquoise">Turcoaz</string>
+    <string name="theme_palette_apple_green">Verde măr</string>
+    <string name="theme_palette_lavender">Lavandă</string>
+</resources>

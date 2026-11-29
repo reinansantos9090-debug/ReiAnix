@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 
 internal data class SettingsEntry(val key: String, val title: String, val keywords: String = "")
 internal data class SettingsDestination(
@@ -89,7 +90,8 @@ internal val SettingsDestinations = listOf(
         SettingsEntry("folders", "Pasta da biblioteca", "selecionar pasta pastas cadastradas armazenamento fontes remover pasta adicionar ou alterar pasta"),
     )),
     SettingsDestination("appearance_theme", "Tema", "Aparência", listOf(
-        SettingsEntry("setting:appearance.theme", "Tema"),
+        SettingsEntry("setting:${ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY}", "Cor de destaque", "tema cor principal cores paleta azul violeta appearance colors accent color"),
+        SettingsEntry("setting:appearance.theme", "Modo de exibição", "claro escuro sistema"),
     )),
     SettingsDestination("appearance_library", "Home e Biblioteca", "Aparência", listOf(
         SettingsEntry("setting:appearance.card_size", "Cards da Busca e Minha Lista"),

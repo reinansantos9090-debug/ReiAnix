@@ -62,6 +62,7 @@ data class ReiAnixSettingDefinition(
 }
 
 object ReiAnixSettingsContract {
+    const val APPEARANCE_PALETTE_KEY = "appearance.palette"
     const val APP_IMMERSIVE_KEY = "app.immersive"
     const val DEFAULT_PLAYER_KEY = "player.default_player"
 
@@ -85,6 +86,11 @@ object ReiAnixSettingsContract {
         bool("app.confirm_destructive", true),
         bool(APP_IMMERSIVE_KEY, true),
         enum("appearance.theme", "dark", "system", "light", "dark"),
+        enum(
+            APPEARANCE_PALETTE_KEY,
+            ReiAnixPalette.DEFAULT.key,
+            *ReiAnixPalette.entries.map { it.key }.toTypedArray(),
+        ),
         enum("appearance.card_size", "medium", "small", "medium", "large"),
         int("appearance.poster_size", 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
         bool("appearance.show_thumbnails", true),

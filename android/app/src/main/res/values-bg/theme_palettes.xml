@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Акцентен цвят</string>
+    <string name="pref_theme_mode">Режим на изглед</string>
+    <string name="theme_palette_default_blue">Синьо по подразбиране</string>
+    <string name="theme_palette_crimson">Пурпурно</string>
+    <string name="theme_palette_ocean">Океан</string>
+    <string name="theme_palette_violet">Виолетово</string>
+    <string name="theme_palette_emerald">Изумрудено</string>
+    <string name="theme_palette_amber">Кехлибар</string>
+    <string name="theme_palette_rose">Розово</string>
+    <string name="theme_palette_dandelion_yellow">Жълто глухарче</string>
+    <string name="theme_palette_dark_green">Тъмнозелено</string>
+    <string name="theme_palette_maroon">Винено</string>
+    <string name="theme_palette_navy_blue">Тъмносиньо</string>
+    <string name="theme_palette_grey">Сиво</string>
+    <string name="theme_palette_brown">Кафяво</string>
+    <string name="theme_palette_periwinkle">Синьо зеленика</string>
+    <string name="theme_palette_turquoise">Тюркоазено</string>
+    <string name="theme_palette_apple_green">Ябълковозелено</string>
+    <string name="theme_palette_lavender">Лавандулово</string>
+</resources>

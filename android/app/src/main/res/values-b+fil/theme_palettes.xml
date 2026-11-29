@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Kulay ng accent</string>
+    <string name="pref_theme_mode">Mode ng display</string>
+    <string name="theme_palette_default_blue">Default na asul</string>
+    <string name="theme_palette_crimson">Karmesin</string>
+    <string name="theme_palette_ocean">Karagatan</string>
+    <string name="theme_palette_violet">Lila</string>
+    <string name="theme_palette_emerald">Esmeralda</string>
+    <string name="theme_palette_amber">Ambar</string>
+    <string name="theme_palette_rose">Rosas</string>
+    <string name="theme_palette_dandelion_yellow">Dilaw na dandelion</string>
+    <string name="theme_palette_dark_green">Madilim na berde</string>
+    <string name="theme_palette_maroon">Kulay-alak</string>
+    <string name="theme_palette_navy_blue">Asul pandagat</string>
+    <string name="theme_palette_grey">Abo</string>
+    <string name="theme_palette_brown">Kayumanggi</string>
+    <string name="theme_palette_periwinkle">Asul na periwinkle</string>
+    <string name="theme_palette_turquoise">Turkesa</string>
+    <string name="theme_palette_apple_green">Berdeng mansanas</string>
+    <string name="theme_palette_lavender">Lavender</string>
+</resources>

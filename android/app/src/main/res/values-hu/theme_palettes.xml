@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Kiemelőszín</string>
+    <string name="pref_theme_mode">Megjelenítési mód</string>
+    <string name="theme_palette_default_blue">Alapértelmezett kék</string>
+    <string name="theme_palette_crimson">Karmazsin</string>
+    <string name="theme_palette_ocean">Óceánkék</string>
+    <string name="theme_palette_violet">Ibolya</string>
+    <string name="theme_palette_emerald">Smaragd</string>
+    <string name="theme_palette_amber">Borostyán</string>
+    <string name="theme_palette_rose">Rózsaszín</string>
+    <string name="theme_palette_dandelion_yellow">Pitypangsárga</string>
+    <string name="theme_palette_dark_green">Sötétzöld</string>
+    <string name="theme_palette_maroon">Bordó</string>
+    <string name="theme_palette_navy_blue">Tengerészkék</string>
+    <string name="theme_palette_grey">Szürke</string>
+    <string name="theme_palette_brown">Barna</string>
+    <string name="theme_palette_periwinkle">Meténgkék</string>
+    <string name="theme_palette_turquoise">Türkiz</string>
+    <string name="theme_palette_apple_green">Almazöld</string>
+    <string name="theme_palette_lavender">Levendula</string>
+</resources>

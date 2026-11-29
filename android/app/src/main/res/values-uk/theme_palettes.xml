@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Акцентний колір</string>
+    <string name="pref_theme_mode">Режим оформлення</string>
+    <string name="theme_palette_default_blue">Синій за замовчуванням</string>
+    <string name="theme_palette_crimson">Малиновий</string>
+    <string name="theme_palette_ocean">Океан</string>
+    <string name="theme_palette_violet">Фіолетовий</string>
+    <string name="theme_palette_emerald">Смарагдовий</string>
+    <string name="theme_palette_amber">Бурштиновий</string>
+    <string name="theme_palette_rose">Рожевий</string>
+    <string name="theme_palette_dandelion_yellow">Кульбабово-жовтий</string>
+    <string name="theme_palette_dark_green">Темно-зелений</string>
+    <string name="theme_palette_maroon">Бордовий</string>
+    <string name="theme_palette_navy_blue">Темно-синій</string>
+    <string name="theme_palette_grey">Сірий</string>
+    <string name="theme_palette_brown">Коричневий</string>
+    <string name="theme_palette_periwinkle">Барвінковий синій</string>
+    <string name="theme_palette_turquoise">Бірюзовий</string>
+    <string name="theme_palette_apple_green">Яблучно-зелений</string>
+    <string name="theme_palette_lavender">Лавандовий</string>
+</resources>

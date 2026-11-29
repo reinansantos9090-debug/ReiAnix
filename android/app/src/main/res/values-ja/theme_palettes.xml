@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">アクセントカラー</string>
+    <string name="pref_theme_mode">表示モード</string>
+    <string name="theme_palette_default_blue">標準の青</string>
+    <string name="theme_palette_crimson">クリムゾン</string>
+    <string name="theme_palette_ocean">オーシャン</string>
+    <string name="theme_palette_violet">バイオレット</string>
+    <string name="theme_palette_emerald">エメラルド</string>
+    <string name="theme_palette_amber">アンバー</string>
+    <string name="theme_palette_rose">ローズ</string>
+    <string name="theme_palette_dandelion_yellow">タンポポ色</string>
+    <string name="theme_palette_dark_green">ダークグリーン</string>
+    <string name="theme_palette_maroon">えんじ色</string>
+    <string name="theme_palette_navy_blue">ネイビーブルー</string>
+    <string name="theme_palette_grey">グレー</string>
+    <string name="theme_palette_brown">ブラウン</string>
+    <string name="theme_palette_periwinkle">ペリウィンクルブルー</string>
+    <string name="theme_palette_turquoise">ターコイズ</string>
+    <string name="theme_palette_apple_green">アップルグリーン</string>
+    <string name="theme_palette_lavender">ラベンダー</string>
+</resources>

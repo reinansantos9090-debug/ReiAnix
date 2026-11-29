@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -88,6 +89,8 @@ import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixHomeAnimeUiModel
 import com.reianix.reianix_local.ui.model.presentationStateLabelRes
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixBaseColorScheme
+import com.reianix.reianix_local.ui.theme.reiAnixPrimaryButtonColor
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import kotlin.math.roundToInt
 
@@ -234,10 +237,10 @@ fun ReiAnixPrimaryButton(
             },
         shape = ReiAnixTokens.Shapes.button,
         colors = ButtonDefaults.buttonColors(
-            containerColor = ReiAnixTokens.Colors.primaryButton,
+            containerColor = reiAnixPrimaryButtonColor(),
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = ReiAnixTokens.Colors.accentDisabled,
-            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = ReiAnixTokens.Colors.disabledTextAlpha),
+            disabledContainerColor = reiAnixPrimaryButtonColor(enabled = false),
+            disabledContentColor = reiAnixBaseColorScheme().onPrimary.copy(alpha = ReiAnixTokens.Colors.disabledTextAlpha),
         ),
     ) {
         leadingIcon?.let {
@@ -835,7 +838,7 @@ fun ReiAnixAnimeCard(
                             else -> stringResource(R.string.ui_my_list)
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = Color.White,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(ReiAnixTokens.Spacing.sm)
@@ -944,6 +947,7 @@ fun ReiAnixEpisodeCard(
     isNext: Boolean = false,
     showThumbnail: Boolean = true,
 ) {
+    val episodeColors = reiAnixBaseColorScheme()
     val playable = episode.isPlayable && onPlay != null
     val progressDescription = episode.progressPercent?.let { stringResource(R.string.common_watched_percent, it) }
     val currentDescription = if (isCurrent) stringResource(R.string.common_now) else if (isNext) stringResource(R.string.ui_next) else null
@@ -1076,12 +1080,12 @@ fun ReiAnixEpisodeCard(
                     if (isCurrent || isNext) {
                         Surface(
                             shape = ReiAnixTokens.Shapes.chip,
-                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (isCurrent) episodeColors.primary else episodeColors.surfaceVariant,
                         ) {
                             Text(
                                 text = stringResource(if (isCurrent) R.string.common_now else R.string.ui_next),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isCurrent) episodeColors.onPrimary else episodeColors.onSurfaceVariant,
                                 modifier = Modifier.padding(
                                     horizontal = ReiAnixTokens.Spacing.xs,
                                     vertical = ReiAnixTokens.Spacing.xs / 2,
@@ -1093,7 +1097,7 @@ fun ReiAnixEpisodeCard(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = stringResource(R.string.flow_finished),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = episodeColors.primary,
                             modifier = Modifier.size(ReiAnixTokens.Dimensions.iconSmall),
                         )
                     }
@@ -1133,6 +1137,7 @@ fun ReiAnixEpisodeCard(
                     progress = episode.progressFraction,
                     visible = episode.progressFraction > 0f,
                     announceProgress = false,
+                    color = episodeColors.primary,
                 )
                 Text(
                     text = stringResource(when {
@@ -1160,7 +1165,7 @@ fun ReiAnixEpisodeCard(
                     Icon(
                         imageVector = Icons.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = episodeColors.primary,
                         modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium),
                     )
                 }
@@ -1305,6 +1310,7 @@ fun ReiAnixProgressIndicator(
     modifier: Modifier = Modifier,
     visible: Boolean = true,
     announceProgress: Boolean = true,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val clampedProgress = if (progress.isFinite()) {
         progress.coerceIn(0f, 1f)
@@ -1333,7 +1339,7 @@ fun ReiAnixProgressIndicator(
                     Modifier
                 },
             ),
-        color = if (visible) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+        color = if (visible) color else Color.Transparent,
         trackColor = if (visible) MaterialTheme.colorScheme.outline else androidx.compose.ui.graphics.Color.Transparent,
     )
 }

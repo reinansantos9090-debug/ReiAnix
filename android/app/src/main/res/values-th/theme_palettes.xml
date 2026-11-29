@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">สีเน้น</string>
+    <string name="pref_theme_mode">โหมดการแสดงผล</string>
+    <string name="theme_palette_default_blue">สีน้ำเงินเริ่มต้น</string>
+    <string name="theme_palette_crimson">แดงเข้ม</string>
+    <string name="theme_palette_ocean">น้ำเงินมหาสมุทร</string>
+    <string name="theme_palette_violet">ม่วง</string>
+    <string name="theme_palette_emerald">เขียวมรกต</string>
+    <string name="theme_palette_amber">อำพัน</string>
+    <string name="theme_palette_rose">ชมพู</string>
+    <string name="theme_palette_dandelion_yellow">เหลืองแดนดิไลออน</string>
+    <string name="theme_palette_dark_green">เขียวเข้ม</string>
+    <string name="theme_palette_maroon">แดงไวน์</string>
+    <string name="theme_palette_navy_blue">น้ำเงินกรมท่า</string>
+    <string name="theme_palette_grey">เทา</string>
+    <string name="theme_palette_brown">น้ำตาล</string>
+    <string name="theme_palette_periwinkle">ฟ้าเพอริวิงเคิล</string>
+    <string name="theme_palette_turquoise">เทอร์ควอยซ์</string>
+    <string name="theme_palette_apple_green">เขียวแอปเปิล</string>
+    <string name="theme_palette_lavender">ลาเวนเดอร์</string>
+</resources>

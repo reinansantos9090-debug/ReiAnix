@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Акцентный цвет</string>
+    <string name="pref_theme_mode">Режим оформления</string>
+    <string name="theme_palette_default_blue">Синий по умолчанию</string>
+    <string name="theme_palette_crimson">Малиновый</string>
+    <string name="theme_palette_ocean">Океан</string>
+    <string name="theme_palette_violet">Фиолетовый</string>
+    <string name="theme_palette_emerald">Изумрудный</string>
+    <string name="theme_palette_amber">Янтарный</string>
+    <string name="theme_palette_rose">Розовый</string>
+    <string name="theme_palette_dandelion_yellow">Одуванчиковый жёлтый</string>
+    <string name="theme_palette_dark_green">Тёмно-зелёный</string>
+    <string name="theme_palette_maroon">Бордовый</string>
+    <string name="theme_palette_navy_blue">Тёмно-синий</string>
+    <string name="theme_palette_grey">Серый</string>
+    <string name="theme_palette_brown">Коричневый</string>
+    <string name="theme_palette_periwinkle">Барвинковый синий</string>
+    <string name="theme_palette_turquoise">Бирюзовый</string>
+    <string name="theme_palette_apple_green">Яблочно-зелёный</string>
+    <string name="theme_palette_lavender">Лавандовый</string>
+</resources>

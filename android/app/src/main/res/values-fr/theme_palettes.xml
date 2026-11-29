@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Couleur d’accentuation</string>
+    <string name="pref_theme_mode">Mode d’affichage</string>
+    <string name="theme_palette_default_blue">Bleu par défaut</string>
+    <string name="theme_palette_crimson">Cramoisi</string>
+    <string name="theme_palette_ocean">Océan</string>
+    <string name="theme_palette_violet">Violet</string>
+    <string name="theme_palette_emerald">Émeraude</string>
+    <string name="theme_palette_amber">Ambre</string>
+    <string name="theme_palette_rose">Rose</string>
+    <string name="theme_palette_dandelion_yellow">Jaune pissenlit</string>
+    <string name="theme_palette_dark_green">Vert foncé</string>
+    <string name="theme_palette_maroon">Bordeaux</string>
+    <string name="theme_palette_navy_blue">Bleu marine</string>
+    <string name="theme_palette_grey">Gris</string>
+    <string name="theme_palette_brown">Marron</string>
+    <string name="theme_palette_periwinkle">Bleu pervenche</string>
+    <string name="theme_palette_turquoise">Turquoise</string>
+    <string name="theme_palette_apple_green">Vert pomme</string>
+    <string name="theme_palette_lavender">Lavande</string>
+</resources>

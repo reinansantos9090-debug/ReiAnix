@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Χρώμα έμφασης</string>
+    <string name="pref_theme_mode">Λειτουργία εμφάνισης</string>
+    <string name="theme_palette_default_blue">Προεπιλεγμένο μπλε</string>
+    <string name="theme_palette_crimson">Πορφυρό</string>
+    <string name="theme_palette_ocean">Ωκεανός</string>
+    <string name="theme_palette_violet">Βιολετί</string>
+    <string name="theme_palette_emerald">Σμαραγδί</string>
+    <string name="theme_palette_amber">Κεχριμπαρί</string>
+    <string name="theme_palette_rose">Ροζ</string>
+    <string name="theme_palette_dandelion_yellow">Κίτρινο πικραλίδας</string>
+    <string name="theme_palette_dark_green">Σκούρο πράσινο</string>
+    <string name="theme_palette_maroon">Μπορντό</string>
+    <string name="theme_palette_navy_blue">Ναυτικό μπλε</string>
+    <string name="theme_palette_grey">Γκρι</string>
+    <string name="theme_palette_brown">Καφέ</string>
+    <string name="theme_palette_periwinkle">Μπλε βίνκας</string>
+    <string name="theme_palette_turquoise">Τιρκουάζ</string>
+    <string name="theme_palette_apple_green">Πράσινο μήλου</string>
+    <string name="theme_palette_lavender">Λεβάντα</string>
+</resources>

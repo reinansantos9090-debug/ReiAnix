@@ -4,6 +4,7 @@ import android.content.Context
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import androidx.annotation.Keep
 import androidx.lifecycle.viewModelScope
+import com.reianix.reianix_local.data.settings.ReiAnixPalette
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsRepository
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.ui.model.ReiAnixSettingsUiState
@@ -37,6 +38,12 @@ class ReiAnixSettingsViewModel(
         .map { it.settings["appearance.theme"] ?: "dark" }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), "dark")
+
+    val appearancePalette: StateFlow<ReiAnixPalette> = uiState
+        .map { ReiAnixPalette.fromKey(it.settings[ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY]) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L),
+            ReiAnixPalette.fromKey(uiState.value.settings[ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY]))
 
     val appearanceCardSize: StateFlow<String> = uiState
         .map { it.settings["appearance.card_size"] ?: "medium" }

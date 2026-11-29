@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.reianix.reianix_local.R
+import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -79,7 +80,8 @@ internal fun settingsIcon(key: String): ImageVector = when (key) {
     "library.sort_default" -> Icons.Filled.SortByAlpha
     "library.page_size" -> Icons.Filled.FormatListNumbered
     "folders" -> Icons.Filled.FolderOpen
-    "appearance.theme" -> Icons.Filled.Palette
+    ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY -> Icons.Filled.Palette
+    "appearance.theme" -> Icons.Filled.DarkMode
     "appearance.card_size" -> Icons.Filled.CropPortrait
     "appearance.poster_size" -> Icons.Filled.PhotoSizeSelectSmall
     "appearance.show_thumbnails" -> Icons.Filled.Collections

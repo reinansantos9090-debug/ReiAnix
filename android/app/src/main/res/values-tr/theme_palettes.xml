@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_accent_color">Vurgu rengi</string>
+    <string name="pref_theme_mode">Görüntüleme modu</string>
+    <string name="theme_palette_default_blue">Varsayılan mavi</string>
+    <string name="theme_palette_crimson">Kızıl</string>
+    <string name="theme_palette_ocean">Okyanus</string>
+    <string name="theme_palette_violet">Menekşe</string>
+    <string name="theme_palette_emerald">Zümrüt</string>
+    <string name="theme_palette_amber">Kehribar</string>
+    <string name="theme_palette_rose">Pembe</string>
+    <string name="theme_palette_dandelion_yellow">Karahindiba sarısı</string>
+    <string name="theme_palette_dark_green">Koyu yeşil</string>
+    <string name="theme_palette_maroon">Bordo</string>
+    <string name="theme_palette_navy_blue">Lacivert</string>
+    <string name="theme_palette_grey">Gri</string>
+    <string name="theme_palette_brown">Kahverengi</string>
+    <string name="theme_palette_periwinkle">Cezayir menekşesi mavisi</string>
+    <string name="theme_palette_turquoise">Turkuaz</string>
+    <string name="theme_palette_apple_green">Elma yeşili</string>
+    <string name="theme_palette_lavender">Lavanta</string>
+</resources>

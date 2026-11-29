@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import com.reianix.reianix_local.data.profile.ReiAnixProfileStore
+import com.reianix.reianix_local.data.settings.ReiAnixPalette
 import androidx.compose.ui.Modifier
 import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 
@@ -20,13 +21,14 @@ import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 @Composable
 fun ReiAnixComposeRoot(
     themeMode: String? = null,
+    palette: ReiAnixPalette = ReiAnixPalette.DEFAULT,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     LaunchedEffect(context) {
         ReiAnixProfileStore.from(context).removeLegacyBanner()
     }
-    ReiAnixComposeTheme(themeMode = themeMode) {
+    ReiAnixComposeTheme(themeMode = themeMode, palette = palette) {
         androidx.compose.foundation.layout.Box(
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         ) {
