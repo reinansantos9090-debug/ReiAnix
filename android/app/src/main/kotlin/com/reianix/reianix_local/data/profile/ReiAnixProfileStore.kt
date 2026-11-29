@@ -30,10 +30,7 @@ data class ReiAnixProfile(
     val frame: String = "none",
     val color: String = "blue",
     val featuredAnimeId: Long? = null,
-) {
-    val displayName get() = name.ifBlank { "Nome do usuário" }
-    val displayBio get() = bio.ifBlank { "Explorando o mundo dos animes." }
-}
+)
 
 class ReiAnixProfileStore private constructor(context: Context) {
     private val app = context.applicationContext

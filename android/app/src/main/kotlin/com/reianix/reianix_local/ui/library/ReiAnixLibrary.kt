@@ -125,7 +125,7 @@ import com.reianix.reianix_local.ui.ReiAnixSourceUnavailableState
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 import com.reianix.reianix_local.ui.model.ReiAnixArtworkUiModel
-import com.reianix.reianix_local.ui.model.presentationStateLabel
+import com.reianix.reianix_local.ui.model.presentationStateLabelRes
 import com.reianix.reianix_local.ui.model.ReiAnixGenreUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryUiState
@@ -1339,7 +1339,7 @@ private fun LibraryAnimeCard(
         artworkExternalUrl = card.artwork?.externalUrl,
         artworkIdentity = card.artworkIdentity,
         artworkSourceRevisions = card.artwork?.sourceRevisions.orEmpty(),
-        metadata = if (availableContentCount > 0) card.metadata.dropLast(1) +
+        metadata = if (availableContentCount > 0) card.metadata +
             (if (card.isVideo) card.videoDurationLabel ?: androidx.compose.ui.res.pluralStringResource(R.plurals.local_video_count, availableContentCount, availableContentCount)
             else localizedEpisodeCount(availableContentCount)) else card.metadata,
         progress = card.progress,
@@ -1349,7 +1349,7 @@ private fun LibraryAnimeCard(
         completed = card.completed,
         modifier = modifier,
         onClick = onClick,
-        bottomBadgeText = if (card.isVideo) stringResource(R.string.local_video_badge) else card.badge,
+        bottomBadgeText = if (card.isVideo) stringResource(R.string.local_video_badge) else card.badge?.let { stringResource(it) },
         onFavoriteClick = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
     )
@@ -1367,7 +1367,7 @@ private data class LibraryCardRenderData(
     val watching: Boolean,
     val watched: Boolean,
     val completed: Boolean,
-    val badge: String?,
+    @androidx.annotation.StringRes val badge: Int?,
     val isVideo: Boolean = false,
     val videoDurationLabel: String? = null,
 )
@@ -1376,18 +1376,14 @@ private fun ReiAnixAnimeUiModel.toLibraryCard(): LibraryCardRenderData = Library
     title = title,
     artwork = artwork,
     artworkIdentity = stableKey,
-    metadata = buildList {
-        year?.let { add(it.toString()) }
-        val count = availableContentCount
-        if (count > 0) add(if (count == 1) "1 episódio" else "$count episódios")
-    },
+    metadata = listOfNotNull(year?.toString()),
     progress = resumeProgressFraction,
     favorite = favorite,
     watching = isWatching,
     watched = hasWatchedEpisode,
     completed = isCompleted,
-    badge = presentationStateLabel(presentationState)
-        ?: if (mediaKind == ReiAnixMediaKind.MOVIE) "Filme" else null,
+    badge = presentationStateLabelRes(presentationState)
+        ?: if (mediaKind == ReiAnixMediaKind.MOVIE) R.string.flow_movie else null,
     isVideo = mediaKind == ReiAnixMediaKind.VIDEO,
     videoDurationLabel = localVideoDurationSeconds?.let(::formatDurationLabel),
 )

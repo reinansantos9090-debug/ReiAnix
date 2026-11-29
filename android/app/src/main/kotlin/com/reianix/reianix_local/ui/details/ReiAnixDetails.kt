@@ -136,7 +136,7 @@ import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryUiState
 import kotlinx.coroutines.flow.StateFlow
 import com.reianix.reianix_local.ui.model.ReiAnixConsumptionState
-import com.reianix.reianix_local.ui.model.presentationStateLabel
+import com.reianix.reianix_local.ui.model.presentationStateLabelRes
 import com.reianix.reianix_local.ui.model.ReiAnixDetailsAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixDetailsLoadStatus
 import com.reianix.reianix_local.ui.model.ReiAnixDetailsUiState
@@ -1277,13 +1277,13 @@ private fun DetailsHero(
                 info.placeRelative(0, infoY)
             }
         }
-        presentationStateLabel(anime.presentationState)?.let { stateLabel ->
+        presentationStateLabelRes(anime.presentationState)?.let { stateLabel ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
             ) {
                 ReiAnixBadge(
-                    text = localizedUiLabel(stateLabel),
+                    text = stringResource(stateLabel),
                     tone = when (anime.presentationState) {
                         com.reianix.reianix_local.ui.model.ReiAnixPresentationState.ARTWORK_FAILED ->
                             ReiAnixBadgeTone.Warning

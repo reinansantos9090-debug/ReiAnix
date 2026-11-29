@@ -45,7 +45,7 @@ internal fun localizedUiLabel(label: String): String = when (label) {
     "Rótulos" -> stringResource(R.string.common_labels)
     "Etiqueta" -> stringResource(R.string.final_library_tag)
     "Quero assistir" -> stringResource(R.string.common_to_watch)
-    "Em pausa" -> stringResource(R.string.common_on_hold)
+    "Em pausa", "Pausado" -> stringResource(R.string.common_on_hold)
     "Abandonado" -> stringResource(R.string.common_dropped)
     "Concluídos" -> stringResource(R.string.common_completed_plural)
     "Duração indisponível" -> stringResource(R.string.common_duration_unavailable)

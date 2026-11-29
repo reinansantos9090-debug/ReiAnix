@@ -100,7 +100,7 @@ internal fun ReiAnixProtectedBackupScreen(onBack: () -> Unit) {
                     FilterChip(selected = !encrypt, enabled = !busy, onClick = { encrypt = false; source = null; message = "" }, label = { Text(stringResource(R.string.tail_recover_zip)) })
                 }
                 OutlinedButton(enabled = !busy, onClick = { open.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
-                    Text(if (source == null) "Selecionar arquivo" else "Arquivo selecionado — trocar")
+                    Text(stringResource(if (source == null) R.string.backup_choose_file else R.string.backup_change_file))
                 }
                 OutlinedTextField(value = password, onValueChange = { password = it.take(256) }, label = { Text(stringResource(R.string.tail_password)) },
                     singleLine = true, enabled = !busy, visualTransformation = PasswordVisualTransformation())
@@ -149,7 +149,7 @@ internal fun ReiAnixProtectedBackupScreen(onBack: () -> Unit) {
                         catch (_: Exception) { message = context.getString(R.string.tail_backup_invalid); busy = false }
                         finally { secret.fill('\u0000'); result?.delete() }
                     }
-                }) { Text(if (encrypt) "Criptografar" else "Descriptografar") }
+                }) { Text(stringResource(if (encrypt) R.string.backup_encrypt else R.string.backup_decrypt)) }
                 if (busy) CircularProgressIndicator()
                 if (message.isNotEmpty()) Text(message)
             }

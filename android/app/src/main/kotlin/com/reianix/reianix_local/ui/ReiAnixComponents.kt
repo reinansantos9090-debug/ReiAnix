@@ -86,7 +86,7 @@ import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
 import com.reianix.reianix_local.ui.model.ReiAnixEpisodeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixHomeAnimeUiModel
-import com.reianix.reianix_local.ui.model.presentationStateLabel
+import com.reianix.reianix_local.ui.model.presentationStateLabelRes
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import kotlin.math.roundToInt
@@ -700,7 +700,7 @@ fun ReiAnixAnimeCard(
         onFavoriteClick = onFavoriteClick,
         maxDimensionPx = maxDimensionPx,
         artworkIdentity = anime.stableKey,
-        bottomBadgeText = bottomBadgeText ?: if (anime.mediaKind == ReiAnixMediaKind.VIDEO) stringResource(R.string.local_video_badge) else presentationStateLabel(anime.presentationState),
+        bottomBadgeText = bottomBadgeText ?: if (anime.mediaKind == ReiAnixMediaKind.VIDEO) stringResource(R.string.local_video_badge) else presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }
 
@@ -737,7 +737,7 @@ fun ReiAnixAnimeCard(
         onFavoriteClick = onFavoriteClick,
         maxDimensionPx = maxDimensionPx,
         artworkIdentity = anime.stableKey,
-        bottomBadgeText = bottomBadgeText ?: if (anime.mediaKind == ReiAnixMediaKind.VIDEO) stringResource(R.string.local_video_badge) else presentationStateLabel(anime.presentationState),
+        bottomBadgeText = bottomBadgeText ?: if (anime.mediaKind == ReiAnixMediaKind.VIDEO) stringResource(R.string.local_video_badge) else presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }
 
