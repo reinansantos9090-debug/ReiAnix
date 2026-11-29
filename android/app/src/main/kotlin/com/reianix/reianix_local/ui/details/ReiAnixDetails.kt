@@ -70,7 +70,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1188,7 +1187,6 @@ private fun DetailsHero(
                     Column(
                         modifier = Modifier.weight(1f)
                             .heightIn(min = posterHeight)
-                            .background(reiAnixScreenBackground())
                             .testTag("details-hero-information"),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -1205,13 +1203,7 @@ private fun DetailsHero(
                             }
                         }
                         if (sideBySide) {
-                            Column {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                )
-                                playbackActions(playbackButtonWidth)
-                            }
+                            playbackActions(playbackButtonWidth)
                         }
                     }
                 }
@@ -1219,7 +1211,6 @@ private fun DetailsHero(
                 // keep the same horizontal order at full width instead of
                 // squeezing the seven actions into the remaining column.
                 if (!sideBySide) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     playbackActions(playbackButtonWidth)
                 }
             }

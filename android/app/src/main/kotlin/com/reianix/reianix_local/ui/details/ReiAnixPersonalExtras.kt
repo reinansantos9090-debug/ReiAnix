@@ -6,7 +6,6 @@ import com.reianix.reianix_local.R
 
 import androidx.compose.ui.res.stringResource
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -524,7 +523,7 @@ internal object ReiAnixDetailsShortcutIcons {
     }
 }
 
-/** Evenly sized Details shortcut with a circular icon surface and compact label. */
+/** Evenly sized Details shortcut with a transparent icon slot and compact label. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -548,9 +547,7 @@ internal fun ReiAnixDetailsQuickAction(
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Box(
-            modifier = Modifier
-                .size(36.dp)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f), CircleShape),
+            modifier = Modifier.size(36.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
