@@ -2289,7 +2289,10 @@ class ReiAnixLibraryViewModel(
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         updates.collect { id -> pending.send(id) }
                     }
+                    var nextMetadataAt = 0L
                     for (first in pending) {
+                        val remaining = nextMetadataAt - android.os.SystemClock.elapsedRealtime()
+                        if (remaining > 0) delay(remaining)
                         val ids = linkedSetOf(first)
                         for (ignored in 0 until 255) {
                             val next = pending.tryReceive().getOrNull() ?: break
@@ -2297,6 +2300,7 @@ class ReiAnixLibraryViewModel(
                         }
                         // Keep every identity, including metadata-only changes.
                         // Patch the canonical rows instead of rereading all files.
+                        nextMetadataAt = android.os.SystemClock.elapsedRealtime() + 120L
                         refreshNativeCatalog(ids)
                     }
                 }
