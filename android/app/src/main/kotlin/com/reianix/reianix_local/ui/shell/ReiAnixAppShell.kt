@@ -7,6 +7,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -74,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlin.math.abs
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
@@ -180,14 +184,42 @@ private fun FloatingBottomNavigation(
     )
     val selectedIndex = destinations.indexOfFirst { it.route == selectedRoute }
     var dragIndex by remember(selectedRoute, destinations.size) { mutableStateOf<Float?>(null) }
+    var pendingIndex by remember(selectedRoute, destinations.size) { mutableStateOf<Int?>(null) }
+    var pressedIndex by remember(selectedRoute, destinations.size) { mutableStateOf<Int?>(null) }
     val currentDestinations by rememberUpdatedState(destinations)
     val currentClick by rememberUpdatedState(onDestinationClick)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val position by animateFloatAsState(
-        targetValue = dragIndex ?: selectedIndex.coerceAtLeast(0).toFloat(),
-        animationSpec = if (motion && dragIndex == null) spring(dampingRatio = 0.82f, stiffness = 450f) else snap(),
-        label = "floating-nav-selection",
+    val selectionTarget = dragIndex ?: (pendingIndex ?: pressedIndex ?: selectedIndex.coerceAtLeast(0)).toFloat()
+
+    // Two independently damped springs create a soft stretch in the direction
+    // of travel. Compose retargets both from their current position/velocity,
+    // so quick successive taps never restart from an old tab.
+    val leading = animateFloatAsState(
+        targetValue = selectionTarget,
+        animationSpec = if (motion && dragIndex == null)
+            spring(dampingRatio = 1f, stiffness = 1000f, visibilityThreshold = 0.001f)
+        else snap(),
+        label = "floating-nav-leading",
     )
+    val trailing = animateFloatAsState(
+        targetValue = selectionTarget,
+        animationSpec = if (motion && dragIndex == null)
+            spring(dampingRatio = 0.78f, stiffness = 420f, visibilityThreshold = 0.001f)
+        else snap(),
+        label = "floating-nav-trailing",
+    )
+    val touch = animateFloatAsState(
+        targetValue = if (pressedIndex != null || dragIndex != null) 1f else 0f,
+        animationSpec = if (motion) spring(dampingRatio = 0.72f, stiffness = 650f) else snap(),
+        label = "floating-nav-touch",
+    )
+    val indicatorPosition = {
+        (leading.value * 0.65f + trailing.value * 0.35f)
+            .coerceIn(0f, destinations.lastIndex.toFloat())
+    }
+    val indicatorStretch = {
+        if (motion) (abs(leading.value - trailing.value) * 0.32f).coerceIn(0f, 0.26f) else 0f
+    }
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val surface = if (light) MaterialTheme.colorScheme.surface else Color(0xFF1C1C1E)
     val active = MaterialTheme.colorScheme.primary
@@ -233,6 +265,7 @@ private fun FloatingBottomNavigation(
                         onDragCancel = { dragIndex = null },
                         onDragEnd = {
                             val target = dragIndex?.roundToInt()
+                            pendingIndex = target
                             dragIndex = null
                             target?.let { currentDestinations.getOrNull(it)?.route?.let(currentClick) }
                         },
@@ -244,9 +277,19 @@ private fun FloatingBottomNavigation(
             if (selectedIndex >= 0) {
                 Box(
                     Modifier.align(Alignment.CenterStart)
-                        .offset(x = 4.dp + tabWidth * position.coerceIn(0f, destinations.lastIndex.toFloat()))
+                        .offset(x = 4.dp)
                         .width(tabWidth)
                         .height(trackHeight - 8.dp)
+                        // Only the indicator's layer moves; no per-frame layout
+                        // pass or remeasurement of the scrolling screen.
+                        .graphicsLayer {
+                            val direction = if (rtl) -1f else 1f
+                            val stretch = indicatorStretch()
+                            val pressure = if (motion) touch.value.coerceIn(0f, 1.15f) else 0f
+                            translationX = direction * tabWidth.toPx() * indicatorPosition()
+                            scaleX = 1f + stretch + pressure * 0.12f
+                            scaleY = 1f - stretch * 0.25f + pressure * 0.06f
+                        }
                         .clip(CircleShape)
                         .background(active.copy(alpha = 0.15f))
                         .border(
@@ -262,7 +305,18 @@ private fun FloatingBottomNavigation(
             ) {
                 destinations.forEachIndexed { index, destination ->
                     val selected = selectedRoute == destination.route
-                    val highlighted = (dragIndex?.roundToInt() ?: selectedIndex) == index
+                    val coverage = (1f - abs(indicatorPosition() - index))
+                        .coerceIn(0f, 1f)
+                    val highlighted = coverage >= 0.5f
+                    val interaction = remember(destination.route) { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    LaunchedEffect(pressed, selectedRoute) {
+                        if (pressed) {
+                            pressedIndex = index
+                        } else if (pressedIndex == index) {
+                            pressedIndex = null
+                        }
+                    }
                     val label = when (destination.route) {
                         "home" -> stringResource(R.string.nav_home)
                         "library" -> stringResource(R.string.nav_library)
@@ -272,11 +326,20 @@ private fun FloatingBottomNavigation(
                     }
                     val description = if (destination.contentDescription == destination.label) label else destination.contentDescription
                     val state = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
-                    val tint = if (highlighted) active else inactive
+                    val tint = lerp(inactive, active, coverage)
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
                             .clip(CircleShape)
-                            .selectable(selected = selected, role = Role.Tab, onClick = { onDestinationClick(destination.route) })
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                interactionSource = interaction,
+                                indication = null,
+                                onClick = {
+                                    pendingIndex = index
+                                    onDestinationClick(destination.route)
+                                },
+                            )
                             .semantics {
                                 contentDescription = description
                                 stateDescription = state
@@ -288,7 +351,12 @@ private fun FloatingBottomNavigation(
                                 imageVector = if (highlighted) destination.selectedIcon else destination.unselectedIcon,
                                 contentDescription = null,
                                 tint = tint,
-                                modifier = Modifier.size(28.dp).graphicsLayer { translationY = 2.dp.toPx() * fraction },
+                                modifier = Modifier.size(28.dp).graphicsLayer {
+                                    translationY = 2.dp.toPx() * fraction
+                                    val grow = if (motion) touch.value.coerceIn(0f, 1.15f) * coverage * 0.08f else 0f
+                                    scaleX = 1f + grow
+                                    scaleY = 1f + grow
+                                },
                             )
                             if (fraction > 0f) {
                                 Box(Modifier.height(16.dp * fraction).fillMaxWidth().clipToBounds()
