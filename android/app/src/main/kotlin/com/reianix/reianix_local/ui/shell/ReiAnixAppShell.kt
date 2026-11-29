@@ -117,7 +117,7 @@ private fun ReiAnixBottomNavigation(
 
     val selectionTransition = updateTransition(selectedRoute, label = "bottom-navigation-selection")
     val animateSelection = ReiAnixMotionPolicy.systemAnimationsEnabled()
-    val selectedColor = navigationColors.primary
+    val selectedColor = MaterialTheme.colorScheme.primary
     val unselectedColor = navigationColors.onSurfaceVariant
 
     NavigationBar(

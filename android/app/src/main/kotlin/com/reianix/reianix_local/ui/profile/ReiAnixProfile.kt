@@ -91,16 +91,6 @@ private val defaultAvatarPreset = presets.first { it.id == DEFAULT_PROFILE_AVATA
 private fun avatarPresetFor(id: String): AvatarPreset =
     presets.firstOrNull { it.id == id } ?: defaultAvatarPreset
 
-private val profileColors = linkedMapOf(
-    "blue" to Color(0xFF398AFF),
-    "purple" to Color(0xFFAA82FF),
-    "pink" to Color(0xFFFF78AE),
-    "green" to Color(0xFF49CC9A),
-    "gold" to Color(0xFFFFC768),
-    "white" to Color.White,
-)
-private fun accent(profile: ReiAnixProfile) = profileColors[profile.color] ?: profileColors.getValue("blue")
-
 @Composable
 private fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, size: Dp, modifier: Modifier = Modifier) {
     val preset = avatarPresetFor(profile.avatar)
@@ -388,9 +378,9 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            ProfileNumber(stats?.animeCount?.toString() ?: "—", stringResource(R.string.profile_anime), accent(profile), Modifier.weight(1f))
-                            ProfileNumber(stats?.episodeCount?.toString() ?: "—", stringResource(R.string.ui_episodes), accent(profile), Modifier.weight(1f))
-                            ProfileNumber(stats?.let { timeText(it.watchedSeconds) } ?: "—", stringResource(R.string.profile_watched), accent(profile), Modifier.weight(1f))
+                            ProfileNumber(stats?.animeCount?.toString() ?: "—", stringResource(R.string.profile_anime), Modifier.weight(1f))
+                            ProfileNumber(stats?.episodeCount?.toString() ?: "—", stringResource(R.string.ui_episodes), Modifier.weight(1f))
+                            ProfileNumber(stats?.let { timeText(it.watchedSeconds) } ?: "—", stringResource(R.string.profile_watched), Modifier.weight(1f))
                         }
                         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         val featured = records.firstOrNull { it.id == profile.featuredAnimeId && it.favorite == true }
@@ -422,10 +412,10 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
 }
 
 @Composable
-private fun ProfileNumber(value: String, label: String, color: Color, modifier: Modifier) {
+private fun ProfileNumber(value: String, label: String, modifier: Modifier) {
     Column(modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(value, color = color, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(value, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(label, color = Color(0xFFAAAAAA), style = MaterialTheme.typography.bodyMedium)
     }
 }
