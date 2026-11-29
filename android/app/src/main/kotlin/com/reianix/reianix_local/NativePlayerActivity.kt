@@ -3297,8 +3297,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
     }
 
     /**
-     * CloudStream FullScreenPlayer.animateLayoutChanges / PlayerGestureHelper:
-     * fade scrim and controls in 100 ms; move top/bottom by -/+50dp in 200 ms.
+     * Synchronized 250ms entrance and 200ms exit, without vertical jumps.
      * Animate only real visibility transitions, not playback progress updates.
      * Lock, error and PiP retain their immediate visibility policy.
      */
@@ -3326,7 +3325,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val normal = target == ControlsPresentation.FULL || target == ControlsPresentation.HIDDEN
         val previousNormal = previous == ControlsPresentation.FULL ||
             previous == ControlsPresentation.HIDDEN
-        val distance = dp(50).toFloat()
+        val durationMs = if (full) com.reianix.reianix_local.ui.motion.ReiAnixMotionTokens.PLAYER_ENTER.toLong() else com.reianix.reianix_local.ui.motion.ReiAnixMotionTokens.PLAYER_EXIT.toLong()
+        val distance = 0f
         val targetAlpha = if (full) 1f else 0f
         val topY = if (full) 0f else -distance
         val bottomY = if (full) 0f else distance
@@ -3351,7 +3351,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             } else View.INVISIBLE
         }
 
-        if (!normal || !previousNormal) {
+        if (!normal || !previousNormal || !com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
             settle()
             return
         }
@@ -3361,21 +3361,24 @@ override fun onCreate(savedInstanceState: Bundle?) {
         composeCenterView.visibility = View.VISIBLE
         val animations = layers.map { layer ->
             ObjectAnimator.ofFloat(layer, View.ALPHA, targetAlpha).apply {
-                duration = 100L
+                duration = durationMs
+                interpolator = android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f)
             }
         } + centerAlphas.map { controlAlpha ->
-            // CloudStream creates a distinct 100ms fade for each center control.
-            // Keep current alpha on reversal, and start all tracks in this same AnimatorSet.
+            // One shared fade clock; retain current alpha when a gesture reverses it.
             ValueAnimator.ofFloat(controlAlpha.value, targetAlpha).apply {
-                duration = 100L
+                duration = durationMs
+                interpolator = android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f)
                 addUpdateListener { controlAlpha.value = it.animatedValue as Float }
             }
         } + listOf(
             ObjectAnimator.ofFloat(composeTopView, View.TRANSLATION_Y, topY).apply {
-                duration = 200L
+                duration = durationMs
+                interpolator = android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f)
             },
             ObjectAnimator.ofFloat(composeBottomView, View.TRANSLATION_Y, bottomY).apply {
-                duration = 200L
+                duration = durationMs
+                interpolator = android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f)
             },
         )
         val motion = AnimatorSet().apply {
