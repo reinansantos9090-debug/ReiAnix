@@ -84,8 +84,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlin.math.abs
-import kotlin.math.sqrt
-import kotlin.math.ceil
 import kotlin.math.min
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
@@ -173,159 +171,6 @@ fun ReiAnixAppShell(
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
             )
         }
-    }
-}
-
-/**
- * Each channel keeps its own momentum. Integrate in bounded substeps so the
- * response stays consistent at 60/90/120 Hz and after a dropped frame.
- */
-private class NavElasticChannel(initial: Float, private val stiffness: Float, dampingRatio: Float) {
-    var value = initial
-        private set
-    var speed = 0f
-        private set
-    private val damping = 2f * dampingRatio * sqrt(stiffness)
-
-    fun settle(target: Float) {
-        value = target
-        speed = 0f
-    }
-
-    fun tick(target: Float, elapsed: Float) {
-        val steps = ceil(elapsed / 0.004f).toInt().coerceAtLeast(1)
-        val dt = elapsed / steps
-        repeat(steps) {
-            speed += ((target - value) * stiffness - damping * speed) * dt
-            value += speed * dt
-        }
-        if (abs(value - target) < 0.0005f && abs(speed) < 0.005f) settle(target)
-    }
-
-    fun atRest(target: Float) = value == target && speed == 0f
-}
-
-private data class FloatingIndicatorFrame(
-    val index: Float,
-    val widthScale: Float = 1f,
-    val heightScale: Float = 1f,
-    val contentScale: Float = 1f,
-    val barScale: Float = 1f,
-    val barShift: Float = 0f,
-    val glow: Float = 0f,
-    val touchX: Float = 0.5f,
-    val touchY: Float = 0.5f,
-)
-
-/** One frame drives every visual layer; only input/route changes start motion. */
-private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int) {
-    private val center = NavElasticChannel(initialIndex.toFloat(), 1000f, 1f)
-    private val width = NavElasticChannel(1f, 250f, 0.6f)
-    private val height = NavElasticChannel(1f, 250f, 0.7f)
-    private val content = NavElasticChannel(1f, 1000f, 1f)
-    private val track = NavElasticChannel(1f, 267f, 0.61f)
-    private val shift = NavElasticChannel(0f, 267f, 0.61f)
-    private val light = NavElasticChannel(0f, 267f, 0.61f)
-    private val momentum = NavElasticChannel(0f, 300f, 0.5f)
-    private var destination = initialIndex.toFloat()
-    private var held = false
-    private var releasing = false
-    private var releaseAge = 0f
-    private var shiftTarget = 0f
-    private var x = 0.5f
-    private var y = 0.5f
-    var running by mutableStateOf(false)
-        private set
-    var frame by mutableStateOf(FloatingIndicatorFrame(initialIndex.toFloat()))
-        private set
-
-    fun begin(index: Int, touchX: Float, touchY: Float, animate: Boolean) {
-        destination = index.toFloat()
-        held = true
-        releasing = false
-        releaseAge = 0f
-        x = touchX.coerceIn(0f, 1f)
-        y = touchY.coerceIn(0f, 1f)
-        if (animate) running = true else immediate(index)
-    }
-
-    fun move(index: Float, touchX: Float, touchY: Float, vertical: Float, animate: Boolean) {
-        destination = index.coerceIn(0f, (count - 1).toFloat())
-        x = touchX.coerceIn(0f, 1f)
-        y = touchY.coerceIn(0f, 1f)
-        shiftTarget = (vertical * 0.12f).coerceIn(-0.12f, 0.12f)
-        if (animate) running = true else immediate(destination.roundToInt())
-    }
-
-    fun release(index: Int, animate: Boolean) {
-        destination = index.coerceIn(0, count - 1).toFloat()
-        held = false
-        releasing = true
-        releaseAge = 0f
-        shiftTarget = 0f
-        if (animate) running = true else immediate(index)
-    }
-
-    fun select(index: Int, animate: Boolean) {
-        if (index < 0 || held) return
-        if (!animate) {
-            immediate(index)
-        } else if (destination != index.toFloat()) {
-            destination = index.toFloat()
-            releasing = false
-            running = true
-        }
-    }
-
-    private fun immediate(index: Int) {
-        destination = index.coerceIn(0, count - 1).toFloat()
-        center.settle(destination)
-        width.settle(1f)
-        height.settle(1f)
-        content.settle(1f)
-        track.settle(1f)
-        shift.settle(0f)
-        light.settle(0f)
-        momentum.settle(0f)
-        frame = FloatingIndicatorFrame(destination)
-        running = false
-    }
-
-    fun advance(elapsed: Float) {
-        val dt = elapsed.coerceIn(0f, 0.064f)
-        center.tick(destination, dt)
-        if (releasing) {
-            releaseAge += dt
-            // A quick tap must still produce the expansion before settling.
-            if (releaseAge >= 0.07f && abs(center.value - destination) < 0.075f) releasing = false
-        }
-        val elastic = held || releasing
-        val shape = if (elastic) 1.30f else 1f
-        val icon = if (elastic) 1.20f else 1f
-        val bar = if (held) 1.025f else 1f
-        val shine = if (held || (releasing && releaseAge < 0.09f)) 1f else 0f
-        width.tick(shape, dt)
-        height.tick(shape, dt)
-        content.tick(icon, dt)
-        track.tick(bar, dt)
-        shift.tick(shiftTarget, dt)
-        light.tick(shine, dt)
-        momentum.tick(if (elastic) abs(center.speed) / count.coerceAtLeast(1) else 0f, dt)
-        val stretch = (momentum.value * 0.035f).coerceIn(0f, 0.18f)
-        frame = FloatingIndicatorFrame(
-            index = center.value.coerceIn(0f, (count - 1).toFloat()),
-            widthScale = (width.value + stretch).coerceIn(0.85f, 1.55f),
-            heightScale = (height.value - stretch * 0.25f).coerceIn(0.85f, 1.45f),
-            contentScale = content.value.coerceIn(0.95f, 1.25f),
-            barScale = track.value.coerceIn(0.99f, 1.04f),
-            barShift = shift.value,
-            glow = light.value.coerceIn(0f, 1f),
-            touchX = x,
-            touchY = y,
-        )
-        running = elastic || !center.atRest(destination) || !width.atRest(1f) ||
-            !height.atRest(1f) || !content.atRest(1f) || !track.atRest(1f) ||
-            !shift.atRest(0f) || !light.atRest(0f) || !momentum.atRest(0f)
     }
 }
 
@@ -428,7 +273,9 @@ private fun FloatingBottomNavigation(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val start = indexAt(down.position.x).roundToInt()
+                        val tabWidth = ((size.width - 8.dp.toPx()) / count).coerceAtLeast(1f)
                         var target = start
+                        var dragging = false
                         var completed = false
                         motion.begin(start, down.position.x / size.width.coerceAtLeast(1),
                             down.position.y / size.height.coerceAtLeast(1), animate)
@@ -438,17 +285,16 @@ private fun FloatingBottomNavigation(
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (event.changes.count { it.pressed } > 1) break
-                                if (abs(change.position.x - down.position.x) > viewConfiguration.touchSlop ||
-                                    target != start) {
-                                    val index = indexAt(change.position.x)
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+                                dragging = dragging || abs(dx) > viewConfiguration.touchSlop || abs(dy) > viewConfiguration.touchSlop
+                                if (dragging) {
+                                    val logicalDelta = dx / tabWidth * (if (rtl) -1f else 1f)
+                                    val index = (start + logicalDelta).coerceIn(0f, (count - 1).toFloat())
                                     target = index.roundToInt()
                                     motion.move(index, change.position.x / size.width.coerceAtLeast(1),
                                         change.position.y / size.height.coerceAtLeast(1),
-                                        (change.position.y - down.position.y) / size.height.coerceAtLeast(1), animate)
-                                } else if (abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) {
-                                    motion.move(start.toFloat(), change.position.x / size.width.coerceAtLeast(1),
-                                        change.position.y / size.height.coerceAtLeast(1),
-                                        (change.position.y - down.position.y) / size.height.coerceAtLeast(1), animate)
+                                        dy / size.height.coerceAtLeast(1), animate)
                                 }
                                 change.consume()
                                 if (!change.pressed) {
@@ -469,16 +315,18 @@ private fun FloatingBottomNavigation(
                 Modifier.matchParentSize()
                     .graphicsLayer {
                         val frame = motion.frame
-                        scaleX = frame.barScale
+                        scaleX = frame.barScale * frame.barWidthScale
                         scaleY = frame.barScale
                         transformOrigin = TransformOrigin(frame.touchX, 0.5f)
                         translationY = frame.barShift * size.height
+                        translationX = frame.panelShift * size.width
                     }
-                    .shadow(4.dp, CircleShape, clip = false)
-                    .clip(CircleShape),
+                    .shadow(4.dp, CircleShape, clip = false),
             ) {
                 Box(
                     Modifier.matchParentSize()
+                        .clip(CircleShape)
+                        .reiAnixGlassRefraction(backdrop != null)
                         .then(if (backdrop != null) Modifier.hazeEffect(state = backdrop) {
                             blurRadius = 24.dp
                             backgroundColor = surface
