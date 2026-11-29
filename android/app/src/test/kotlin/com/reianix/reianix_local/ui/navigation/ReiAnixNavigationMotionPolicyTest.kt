@@ -23,25 +23,39 @@ class ReiAnixNavigationMotionPolicyTest {
                 sameEntry = false, systemAnimationsEnabled = false))
     }
 
-    @Test fun detailAndAniListUseTargetedMotionWithoutChangingPrimaryTabs() {
+    @Test fun detailAndAniListKeepTargetedMotionWhilePrimaryTabsSwitchDirectly() {
         assertEquals(ReiAnixRouteAnimation.DETAILS,
             reiAnixRouteAnimation(ReiAnixRoutes.LIBRARY, ReiAnixRoutes.DETAILS,
                 sameEntry = false, systemAnimationsEnabled = true))
         assertEquals(ReiAnixRouteAnimation.DETAILS,
             reiAnixRouteAnimation(ReiAnixRoutes.ANILIST_DETAILS, ReiAnixRoutes.SEARCH,
                 sameEntry = false, systemAnimationsEnabled = true))
-        assertEquals(ReiAnixRouteAnimation.STANDARD,
+        assertEquals(ReiAnixRouteAnimation.NONE,
             reiAnixRouteAnimation(ReiAnixRoutes.LIBRARY, ReiAnixRoutes.SEARCH,
                 sameEntry = false, systemAnimationsEnabled = true))
     }
 
-    @Test fun everyDistinctPrimaryTabPairUsesTheSharedMotion() {
+    @Test fun everyDistinctPrimaryTabPairSwitchesWithoutScreenFade() {
         val tabs = listOf(ReiAnixRoutes.HOME, ReiAnixRoutes.LIBRARY, ReiAnixRoutes.SEARCH, ReiAnixRoutes.SETTINGS)
         for (from in tabs) for (to in tabs) {
             assertEquals(from != to, reiAnixIsPrimaryTabTransition(from, to))
+            assertEquals(ReiAnixRouteAnimation.NONE,
+                reiAnixRouteAnimation(from, to, sameEntry = from == to, systemAnimationsEnabled = true))
         }
         assertFalse(reiAnixIsPrimaryTabTransition(ReiAnixRoutes.SEARCH, ReiAnixRoutes.DETAILS))
         assertFalse(reiAnixIsPrimaryTabTransition(null, ReiAnixRoutes.SEARCH))
+    }
+
+    @Test fun settingsInternalNavigationAndSecondaryRoutesKeepExistingMotion() {
+        assertEquals(ReiAnixRouteAnimation.STANDARD,
+            reiAnixRouteAnimation(ReiAnixRoutes.SETTINGS, ReiAnixRoutes.SETTINGS_GENERAL,
+                sameEntry = false, systemAnimationsEnabled = true))
+        assertEquals(ReiAnixRouteAnimation.STANDARD,
+            reiAnixRouteAnimation(ReiAnixRoutes.SETTINGS_GENERAL, ReiAnixRoutes.SETTINGS,
+                sameEntry = false, systemAnimationsEnabled = true))
+        assertEquals(ReiAnixRouteAnimation.STANDARD,
+            reiAnixRouteAnimation(ReiAnixRoutes.LIBRARY, ReiAnixRoutes.MY_LIST,
+                sameEntry = false, systemAnimationsEnabled = true))
     }
 
     @Test fun sharedTabProgressReducesOutgoingOpacityWithoutAnArtificialDelay() {
