@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.settings
 
+import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.privacy.TraceMoeConsentDialog
 
 import com.reianix.reianix_local.ui.motion.reiAnixScreenFade
@@ -360,7 +361,7 @@ fun ReiAnixSettingsScreen(
                     start = 0.dp,
                     end = 0.dp,
                     top = ReiAnixTokens.Spacing.sm,
-                    bottom = ReiAnixTokens.Spacing.xl,
+                    bottom = ReiAnixTokens.Spacing.xl + LocalFloatingNavClearance.current,
                 ),
                 verticalArrangement = Arrangement.Center,
             ) {

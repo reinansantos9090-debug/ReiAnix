@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.search
 
+import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -651,7 +652,7 @@ private fun AniListSearchResults(
             start = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
             end = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
             top = ReiAnixTokens.Spacing.sm,
-            bottom = ReiAnixTokens.Spacing.xxl,
+            bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
         ),
         horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
@@ -740,7 +741,7 @@ private fun SearchResults(
             start = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
             end = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
             top = ReiAnixTokens.Spacing.sm,
-            bottom = ReiAnixTokens.Spacing.xxl,
+            bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
         ),
         horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
@@ -944,7 +945,7 @@ private fun ReiAnixSearchFilterSheet(
                 .padding(
                     start = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                     end = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
-                    bottom = ReiAnixTokens.Spacing.xxl,
+                    bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
                 ),
             verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
         ) {

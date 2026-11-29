@@ -1,9 +1,6 @@
 package com.reianix.reianix_local.ui.home
 
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
+import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -762,7 +759,7 @@ private fun ColumnScope.HomeReadyContent(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(responsive.homeContinueCardWidth),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(responsive.horizontalPadding),
+                contentPadding = PaddingValues(start = responsive.horizontalPadding, end = responsive.horizontalPadding, top = responsive.horizontalPadding, bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -774,7 +771,7 @@ private fun ColumnScope.HomeReadyContent(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(posterCardWidth),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(responsive.horizontalPadding),
+                contentPadding = PaddingValues(start = responsive.horizontalPadding, end = responsive.horizontalPadding, top = responsive.horizontalPadding, bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -837,7 +834,7 @@ private fun ColumnScope.HomeReadyContent(
             .widthIn(max = responsive.contentMaxWidth)
             .fillMaxWidth(),
         state = listState,
-        contentPadding = PaddingValues(bottom = ReiAnixTokens.Spacing.xxl),
+        contentPadding = PaddingValues(bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         if (animes.isNotEmpty()) {
