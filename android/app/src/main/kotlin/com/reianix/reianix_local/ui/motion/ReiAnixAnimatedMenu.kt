@@ -58,7 +58,8 @@ internal fun ReiAnixAnimatedMenu(
     LaunchedEffect(expanded, motion) {
         if (expanded && motion) {
             reveal.snapTo(.82f)
-            reveal.animateTo(1f, reiAnixPrimaryTabMotionSpec())
+            reveal.animateTo(1f, androidx.compose.animation.core.tween(
+                ReiAnixMotionTokens.FAST, easing = ReiAnixMotionTokens.standard))
         } else reveal.snapTo(1f)
     }
     DropdownMenu(expanded, onDismissRequest, containerColor = containerColor,
