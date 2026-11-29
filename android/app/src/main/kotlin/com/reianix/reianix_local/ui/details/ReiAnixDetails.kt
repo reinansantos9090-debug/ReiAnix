@@ -2,6 +2,9 @@ package com.reianix.reianix_local.ui.details
 
 import com.reianix.reianix_local.ui.motion.posterMotion
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -697,24 +700,31 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
     }
     val background = reiAnixScreenBackground()
+    val themeBackground = MaterialTheme.colorScheme.background
+    val wallpaperVisible = com.reianix.reianix_local.ui.theme.LocalReiAnixWallpaperVisible.current
     val tone by androidx.compose.animation.animateColorAsState(
-        targetValue = cinematic?.tone ?: background,
+        targetValue = cinematic?.tone ?: themeBackground,
         animationSpec = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.core.tween(300) else androidx.compose.animation.core.snap(),
         label = "details artwork tone",
     )
     Box(Modifier.fillMaxWidth().weight(1f).background(background)) {
+        // One shared canvas for the entire screen; the hero and the
+        // recommendations must never paint competing section backgrounds.
         cinematic?.let { look ->
             androidx.compose.foundation.Image(
                 bitmap = look.image, contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                alpha = .55f,
+                alpha = if (wallpaperVisible) .10f else .16f,
             )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                background.copy(alpha = .58f),
-                androidx.compose.ui.graphics.lerp(background, tone, .14f).copy(alpha = .82f),
-                background.copy(alpha = .94f),
-            ))))
+            val upper = androidx.compose.ui.graphics.lerp(themeBackground, tone, .18f)
+            val middle = androidx.compose.ui.graphics.lerp(themeBackground, tone, .08f)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to upper.copy(alpha = if (wallpaperVisible) .18f else .86f),
+                .40f to upper.copy(alpha = if (wallpaperVisible) .14f else .90f),
+                .72f to middle.copy(alpha = if (wallpaperVisible) .06f else .96f),
+                1f to background,
+            )))
         }
         androidx.compose.runtime.CompositionLocalProvider(
             com.reianix.reianix_local.ui.artwork.LocalCinematicArtworkReceiver provides cinemaReceiver,
@@ -1178,13 +1188,30 @@ private fun DetailsHero(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground().copy(alpha = .78f))) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         // Measure the banner and information row together. The overlapping
         // poster is inside the measured parent, never drawn outside its bounds.
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
         Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
+            // Fade the banner into the shared canvas, not into an opaque
+            // theme-color rectangle. This also works with custom wallpapers.
+            Box(Modifier.matchParentSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.White,
+                            .40f to Color.White,
+                            .63f to Color.White.copy(alpha = .68f),
+                            .84f to Color.White.copy(alpha = .18f),
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }) {
             ReiAnixBackdrop(
                 localPath = backdropPath,
                 contentDescription = null,
@@ -1201,18 +1228,7 @@ private fun DetailsHero(
                 fallbackExternalUrl = anime.artwork?.externalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
             )
-            Box(
-                modifier = Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.06f),
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
-                            MaterialTheme.colorScheme.background,
-                        ),
-                    ),
-                ),
-            )
+            }
             ReiAnixTopBar(
                 title = stringResource(R.string.ui_details),
                 modifier = Modifier
