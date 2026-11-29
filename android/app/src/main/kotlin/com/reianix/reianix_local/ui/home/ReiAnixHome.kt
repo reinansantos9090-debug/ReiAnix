@@ -786,32 +786,41 @@ private fun ColumnScope.HomeReadyContent(
     var pull by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var fingerDown by remember { mutableStateOf(false) }
     val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
-    val maxPull = with(LocalDensity.current) { 160.dp.toPx() }
+    // A compact ReiAnix hero must not stretch by the same absolute distance
+    // as a full-screen hero. Limit expansion to 16% of its normal body height.
+    val maxPull = with(LocalDensity.current) {
+        minOf(48.dp, responsive.homeHeroHeight() * .16f).toPx().coerceAtLeast(1f)
+    }
     val stretch = androidx.compose.animation.core.animateFloatAsState(
         pull,
         animationSpec = if (!animate || fingerDown) androidx.compose.animation.core.snap()
-            else androidx.compose.animation.core.spring(dampingRatio = .83f, stiffness = 380f),
+            else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 320f),
         label = "banner stretch",
     )
     val stretchConnection = remember(listState, maxPull, animate) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (pull <= 0f || available.y >= 0f) return Offset.Zero
+                if (pull <= 0f || available.y >= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
                 val consumed = available.y.coerceAtLeast(-pull)
-                pull += consumed
+                pull = (pull + consumed).coerceIn(0f, maxPull)
                 return Offset(0f, consumed)
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (!animate || !fingerDown || listState.canScrollBackward || available.y <= 0f ||
                     source != NestedScrollSource.UserInput) return Offset.Zero
-                val delta = (available.y * .55f * (1f - pull / maxPull).coerceAtLeast(.08f))
+                val remaining = (1f - pull / maxPull).coerceIn(0f, 1f)
+                val delta = (available.y * .30f * remaining * remaining)
                     .coerceAtMost((maxPull - pull).coerceAtLeast(0f))
-                pull += delta
-                return Offset(0f, delta)
+                pull = (pull + delta).coerceIn(0f, maxPull)
+                // Own the overscroll here rather than stacking the platform
+                // stretch effect on top of the custom banner deformation.
+                return Offset(0f, available.y)
             }
             override suspend fun onPreFling(available: Velocity): Velocity {
+                val hadStretch = pull > .5f
+                fingerDown = false
                 pull = 0f
-                return Velocity.Zero
+                return if (hadStretch && available.y > 0f) Velocity(0f, available.y) else Velocity.Zero
             }
         }
     }
@@ -1042,14 +1051,30 @@ private fun HomeHero(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
-                    translationY = offset * .28f
-                    translationX = pageOffset() * size.width * .055f
-                    scaleX = 1f + kotlin.math.abs(pageOffset()) * .14f +
-                        (pullOffset() / size.height.coerceAtLeast(1f)).coerceIn(0f, .35f)
-                    scaleY = scaleX
-                },
+                modifier = Modifier.fillMaxSize()
+                    .layout { measurable, constraints ->
+                        // Keep Coil's decode bounds unchanged while stretching.
+                        // Only the already loaded image layer grows, once, from its top edge.
+                        val extra = pullOffset().coerceAtLeast(0f).roundToInt()
+                        val normalHeight = (constraints.maxHeight - extra).coerceAtLeast(1)
+                        val child = measurable.measure(constraints.copy(minHeight = normalHeight, maxHeight = normalHeight))
+                        val height = constraints.maxHeight
+                        layout(child.width, height) {
+                            child.placeRelativeWithLayer(0, 0) {
+                                val zoom = (height.toFloat() / normalHeight).coerceAtLeast(1f)
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f)
+                                scaleX = zoom
+                                scaleY = zoom
+                            }
+                        }
+                    }
+                    .graphicsLayer {
+                        val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
+                        translationY = offset * .28f
+                        translationX = pageOffset() * size.width * .055f
+                        scaleX = 1f + kotlin.math.abs(pageOffset()) * .14f
+                        scaleY = scaleX
+                    },
                 identity = anime.stableKey,
                 maxDimensionPx = 768,
                 externalUrl = anime.artwork?.backdropExternalUrl,
@@ -1085,10 +1110,13 @@ private fun HomeHero(
                 MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) { header() }
             }
             Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
-                val minimum = (heroHeight.roundToPx() + pullOffset().toInt()).coerceAtLeast(constraints.minHeight)
-                    .coerceAtMost(constraints.maxHeight)
+                // Measure the content at its original height; add only the
+                // small elastic displacement to the measured hero.
+                val minimum = heroHeight.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
                 val child = measurable.measure(constraints.copy(minHeight = minimum))
-                layout(child.width, child.height) { child.placeRelative(0, 0) }
+                val extra = pullOffset().coerceAtLeast(0f).roundToInt()
+                    .coerceAtMost((constraints.maxHeight - child.height).coerceAtLeast(0))
+                layout(child.width, child.height + extra) { child.placeRelative(0, extra) }
             }) {
                 Column(
                     modifier = Modifier
