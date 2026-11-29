@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -555,9 +556,7 @@ class ReiAnixComposeLibraryHost(
                             navController.navigateToCollector()
                         },
                     )
-                    if (onboardingAllowed && welcomeRequired == null) {
-                        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {}
-                    } else if (onboardingAllowed && welcomeRequired == true) {
+                    if (onboardingAllowed && welcomeRequired == true) {
                         ReiAnixLibraryFolderOnboarding(
                             state = nativeOnboarding.phase,
                             error = nativeOnboarding.error,
@@ -567,6 +566,17 @@ class ReiAnixComposeLibraryHost(
                                 activity.requestNativeStorageAction("select_tree")
                             },
                         )
+                    }
+                    val revealed = ReiAnixInitialReveal(ready = welcomeRequired != null, enabled = onboardingAllowed)
+                    val reported = remember { androidx.compose.runtime.mutableStateOf(false) }
+                    LaunchedEffect(welcomeRequired, bootstrapState.phase, revealed) {
+                        if (!reported.value && revealed && welcomeRequired != null &&
+                            (bootstrapState.phase == ReiAnixBootstrapPhase.READY ||
+                                bootstrapState.phase == ReiAnixBootstrapPhase.DEGRADED)) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            activity.reportFullyDrawn()
+                            reported.value = true
+                        }
                     }
                     }
                 }
@@ -800,4 +810,31 @@ class ReiAnixComposeLibraryHost(
         const val BACK_DEBOUNCE_WINDOW_MS = 300L
         const val HOME_DOUBLE_BACK_WINDOW_MS = 2_000L
     }
+}
+
+/** A draw-only launch cover: no artificial wait, no route-level fade and no
+ * change to onboarding or Settings. Reveal starts as soon as the gate resolves. */
+@Composable
+private fun ReiAnixInitialReveal(ready: Boolean, enabled: Boolean): Boolean {
+    val completed = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val opacity = remember { androidx.compose.animation.core.Animatable(if (completed.value) 0f else 1f) }
+    LaunchedEffect(ready, enabled) {
+        if (!enabled) {
+            opacity.snapTo(0f)
+            completed.value = true
+        } else if (ready && opacity.value > 0f) {
+            if (com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled())
+                opacity.animateTo(0f, androidx.compose.animation.core.tween(
+                    com.reianix.reianix_local.ui.motion.ReiAnixMotionTokens.LAUNCH_ENTER,
+                    easing = com.reianix.reianix_local.ui.motion.ReiAnixMotionTokens.standard))
+            else opacity.snapTo(0f)
+            completed.value = true
+        }
+    }
+    val shown by remember(opacity) { androidx.compose.runtime.derivedStateOf { opacity.value > 0f } }
+    if (enabled && shown) Surface(
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value },
+        color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+    ) {}
+    return !enabled || !shown
 }
