@@ -540,6 +540,7 @@ private fun LibraryHeader(
 ) {
     ReiAnixTopBar(
         title = stringResource(R.string.nav_library),
+        stackActionsOnNarrow = true,
         actions = {
             val missingCoversDescription = stringResource(R.string.ui_missing_covers)
             val libraryFiltersDescription = stringResource(R.string.ui_library_filters)
