@@ -97,7 +97,7 @@ jobs:
       - name: Run focused Android JVM contract tests and compile release Kotlin sources
         shell: bash
         env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1"
         run: |
           set -euo pipefail
           contract="$RUNNER_TEMP/native-sqlite-contract-v29.json"
@@ -107,7 +107,11 @@ jobs:
           gzip -dc android/app/src/main/assets/native-sqlite-contract-v29.json.gz > "$contract"
           jq '. + {statements: ((.table_sql | to_entries | sort_by(.key) | map(.value)) + ([.indexes | sort_by(.name)[] | select(.sql != null) | .sql]))}' "$contract" > "$fixture"
           jq -e '.schema_version == 29 and (.tables | length == 14) and (.statements | length >= 14)' "$fixture" >/dev/null
-          gradle -p android --no-daemon --console=plain --stacktrace --max-workers=2 \
+          # Serialize Debug/Release Kotlin compilation to avoid competing for one daemon heap.
+          # Scope the larger compiler heap to this validation job, not the app build.
+          gradle -p android --no-daemon --console=plain --stacktrace --no-parallel --max-workers=1 \
+            -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
             -PreianixBuildVersion="0.2.1" \
             :app:testDebugUnitTest \
