@@ -86,6 +86,7 @@ import com.reianix.reianix_local.R
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.reianix.reianix_local.ui.theme.reiAnixPlayerVisualScale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -206,6 +207,8 @@ fun ReiAnixNativePlayerTopControls(
     onBack: () -> Unit,
 ) {
     val safeTop = with(LocalDensity.current) { state.safeTopPx.toDp() }
+    val configuration = LocalConfiguration.current
+    val visualScale = reiAnixPlayerVisualScale(configuration.screenWidthDp.toFloat(), configuration.screenHeightDp.toFloat(), configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
 
     Box(
         modifier = Modifier
@@ -214,7 +217,7 @@ fun ReiAnixNativePlayerTopControls(
                 start = ReiAnixTokens.PlayerDimensions.topHorizontalPadding,
                 end = ReiAnixTokens.PlayerDimensions.topHorizontalPadding,
                 top = safeTop + ReiAnixTokens.Spacing.xs,
-                bottom = ReiAnixTokens.PlayerDimensions.topBottomPadding,
+                bottom = ReiAnixTokens.PlayerDimensions.topBottomPadding * visualScale,
             ),
     ) {
         // The top overlay contains only Back and the centered episode title.
@@ -239,27 +242,28 @@ fun ReiAnixNativePlayerTopControls(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth(ReiAnixTokens.PlayerDimensions.topTitleWidthFraction)
+                .then(if (visualScale < 1f) Modifier.padding(horizontal = 48.dp).fillMaxWidth()
+                    else Modifier.fillMaxWidth(ReiAnixTokens.PlayerDimensions.topTitleWidthFraction))
                 .padding(top = ReiAnixTokens.Spacing.xs / 2),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = state.episodeLabel.ifBlank { stringResource(R.string.flow_episode) },
-                style = ReiAnixTokens.TypographyTokens.playerTopLabel.copy(fontSize = 15.sp, lineHeight = 18.sp),
+                style = ReiAnixTokens.TypographyTokens.playerTopLabel.copy(fontSize = (15 * visualScale).sp, lineHeight = (18 * visualScale).sp),
                 color = ReiAnixTokens.Colors.playerControl,
                 maxLines = 1,
             )
             if (state.technicalLine.isNotBlank()) {
                 Text(
                     text = state.technicalLine,
-                    style = ReiAnixTokens.TypographyTokens.playerTechnical.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                    style = ReiAnixTokens.TypographyTokens.playerTechnical.copy(fontSize = (13 * visualScale).sp, lineHeight = (16 * visualScale).sp),
                     color = ReiAnixTokens.Colors.playerControl.copy(alpha = 0.78f),
                     maxLines = 1,
                 )
             }
             Text(
                 text = state.title.ifBlank { stringResource(R.string.flow_episode) },
-                style = ReiAnixTokens.TypographyTokens.metadata.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                style = ReiAnixTokens.TypographyTokens.metadata.copy(fontSize = (14 * visualScale).sp, lineHeight = (18 * visualScale).sp),
                 color = ReiAnixTokens.Colors.playerControl.copy(alpha = 0.98f),
                 maxLines = 2,
             )
@@ -285,13 +289,14 @@ fun ReiAnixNativePlayerCenterControls(
     ) {
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         val dimensions = ReiAnixTokens.PlayerDimensions
+        val visualScale = reiAnixPlayerVisualScale(maxWidth.value, maxHeight.value, landscape)
         // The native blue preparation spinner is centered in the PlayerView.
         // In portrait Play/Pause must use the very same geometric center;
         // landscape keeps its previously approved five-shortcut alignment.
         // Both ten-second controls still move with Play, retaining their
         // original spacing, sizes and touch targets.
         val groupShiftPx = with(LocalDensity.current) {
-            (maxWidth * PlayerShortcutPolicy.centerActionGroupShiftFraction(state.shortcuts, landscape)).roundToPx()
+            (maxWidth * if (visualScale < 1f) 0f else PlayerShortcutPolicy.centerActionGroupShiftFraction(state.shortcuts, landscape)).roundToPx()
         }
         BoxWithConstraints(
             modifier = Modifier
@@ -303,11 +308,13 @@ fun ReiAnixNativePlayerCenterControls(
         ) {
             val seekDistance = if (landscape) maxWidth * dimensions.landscapeSeekOffsetFraction
                 else ((maxWidth - dimensions.seekButtonSize) / 2).coerceAtLeast(0.dp)
-            val seekTouchSize = if (landscape) dimensions.landscapeSeekIconSize(maxWidth.value).dp else dimensions.seekIconSize
-            val playTouchSize = if (landscape) (maxWidth * 0.105f).coerceIn(dimensions.playIconSize, 96.dp)
-                else dimensions.playIconSize
-            val seekSize = if (landscape) dimensions.landscapeSeekGlyphSize else dimensions.seekIconSize
-            val playSize = if (landscape) dimensions.landscapePlayGlyphSize else dimensions.playIconSize
+            val seekTouchSize = (maxOf(dimensions.seekButtonSize,
+                if (landscape) dimensions.landscapeSeekIconSize(maxWidth.value).dp else dimensions.seekIconSize) * visualScale)
+                .coerceAtLeast(48.dp)
+            val playTouchSize = ((if (landscape) (maxWidth * 0.105f).coerceIn(dimensions.playIconSize, 96.dp)
+                else dimensions.playIconSize) * visualScale).coerceAtLeast(48.dp)
+            val seekSize = (if (landscape) dimensions.landscapeSeekGlyphSize else dimensions.seekIconSize) * visualScale
+            val playSize = (if (landscape) dimensions.landscapePlayGlyphSize else dimensions.playIconSize) * visualScale
             // Round ONCE, then mirror the same pixel offset in both directions.
             // Independent Dp rounding of +x and -x can differ by one pixel.
             val seekDistancePx = with(LocalDensity.current) { seekDistance.roundToPx() }
@@ -337,7 +344,7 @@ fun ReiAnixNativePlayerCenterControls(
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier.size(maxOf(dimensions.centerButtonContainerSize, playTouchSize)),
+                    modifier = Modifier.size(maxOf(dimensions.centerButtonContainerSize * visualScale, playTouchSize)),
                     contentAlignment = Alignment.Center,
                 ) {
                     val playDescription = stringResource(when {
@@ -350,7 +357,7 @@ fun ReiAnixNativePlayerCenterControls(
                         onClick = onPlayPause,
                         enabled = !state.episodeTransitionInProgress,
                         modifier = Modifier
-                            .size(maxOf(dimensions.centerButtonSize, playTouchSize))
+                            .size(maxOf(dimensions.centerButtonSize * visualScale, playTouchSize))
                             .semantics {
                                 contentDescription = playDescription
                                 role = Role.Button
@@ -436,12 +443,14 @@ private fun PlayerSeekIconButton(
     onClick: () -> Unit,
     onIconPositioned: (Boolean, Offset) -> Unit,
 ) {
+    val baseIconSize = if (landscape) ReiAnixTokens.PlayerDimensions.landscapeSeekGlyphSize else ReiAnixTokens.PlayerDimensions.seekIconSize
+    val visualScale = (iconSize / baseIconSize).coerceIn(0.72f, 1f)
     PlayerIconButton(
         onClick = onClick,
         enabled = enabled,
         showPressFeedback = false,
         modifier = Modifier
-            .size(maxOf(ReiAnixTokens.PlayerDimensions.seekButtonSize, touchSize))
+            .size(maxOf(48.dp, touchSize))
             .semantics {
                 contentDescription = description
                 stateDescription = if (enabled) "Habilitado" else "Desabilitado"
@@ -469,8 +478,8 @@ private fun PlayerSeekIconButton(
             Text(
                 text = seconds.toString(),
                 style = ReiAnixTokens.TypographyTokens.chip.copy(
-                    fontSize = if (landscape) ReiAnixTokens.PlayerDimensions.landscapeSeekCounterSize else 10.sp,
-                    lineHeight = if (landscape) 22.sp else 12.sp,
+                    fontSize = (if (landscape) ReiAnixTokens.PlayerDimensions.landscapeSeekCounterSize.value else 10f).times(visualScale).sp,
+                    lineHeight = ((if (landscape) 22f else 12f) * visualScale).sp,
                     fontWeight = if (landscape) androidx.compose.ui.text.font.FontWeight.Bold else
                         ReiAnixTokens.TypographyTokens.chip.fontWeight,
                 ),
@@ -499,9 +508,12 @@ fun ReiAnixNativePlayerBottomControls(
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val safeBottom = with(LocalDensity.current) { state.safeBottomPx.toDp() }
-    val timelineHeight = if (landscape) 36.dp else ReiAnixTokens.PlayerDimensions.timelineHeight
-    val topPadding = if (landscape) 8.dp else ReiAnixTokens.PlayerDimensions.bottomTopPadding
+    val configuration = LocalConfiguration.current
+    val visualScale = reiAnixPlayerVisualScale(configuration.screenWidthDp.toFloat(), configuration.screenHeightDp.toFloat(), landscape)
+    val timelineHeight = ((if (landscape) 36.dp else ReiAnixTokens.PlayerDimensions.timelineHeight) * visualScale).coerceAtLeast(32.dp)
+    val topPadding = (if (landscape) 8.dp else ReiAnixTokens.PlayerDimensions.bottomTopPadding) * visualScale
     val timelineSpacerHeight = if (landscape) 0.dp else ReiAnixTokens.Spacing.xs / 2
+    val timeWidth = (ReiAnixTokens.PlayerDimensions.timelineTimeWidth * visualScale).coerceAtLeast(36.dp)
     if (state.locked) {
         // Use the same top anchor, measured timeline and weighted shortcut slots
         // as the unlocked bar. Only the unlock button is placed; the hidden
@@ -526,7 +538,7 @@ fun ReiAnixNativePlayerBottomControls(
                         Text(
                             text = PlayerTimeFormatter.format(state.positionMs.coerceIn(0L, duration)),
                             style = ReiAnixTokens.TypographyTokens.playerTime,
-                            modifier = Modifier.widthIn(min = ReiAnixTokens.PlayerDimensions.timelineTimeWidth),
+                            modifier = Modifier.widthIn(min = timeWidth),
                         )
                         Box(
                             modifier = Modifier.weight(1f).heightIn(min = timelineHeight),
@@ -543,7 +555,7 @@ fun ReiAnixNativePlayerBottomControls(
                         Text(
                             text = if (duration > 0L) PlayerTimeFormatter.format(duration) else "--:--",
                             style = ReiAnixTokens.TypographyTokens.playerTime,
-                            modifier = Modifier.widthIn(min = ReiAnixTokens.PlayerDimensions.timelineTimeWidth),
+                            modifier = Modifier.widthIn(min = timeWidth),
                         )
                     }
                 },
@@ -556,7 +568,7 @@ fun ReiAnixNativePlayerBottomControls(
             Spacer(modifier = Modifier.height(timelineSpacerHeight))
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val fiveShortcuts = state.shortcuts.size == PlayerShortcutPolicy.MAX_COUNT
+                val fiveShortcuts = state.shortcuts.size == PlayerShortcutPolicy.MAX_COUNT && visualScale >= 1f
                 val insetUnit = maxWidth * PlayerShortcutPolicy.FIVE_SHORTCUT_INSET_UNIT_FRACTION
                 val rowStartInset = if (fiveShortcuts) insetUnit else 0.dp
                 val rowEndInset = if (fiveShortcuts) insetUnit * 3f else 0.dp
@@ -711,7 +723,7 @@ fun ReiAnixNativePlayerBottomControls(
                 text = PlayerTimeFormatter.format(displayPosition),
                 style = ReiAnixTokens.TypographyTokens.playerTime,
                 color = ReiAnixTokens.Colors.playerControl,
-                modifier = Modifier.widthIn(min = ReiAnixTokens.PlayerDimensions.timelineTimeWidth),
+                modifier = Modifier.widthIn(min = timeWidth),
             )
             Box(
                 modifier = Modifier
@@ -912,7 +924,7 @@ fun ReiAnixNativePlayerBottomControls(
                 text = if (duration > 0L) PlayerTimeFormatter.format(duration) else "--:--",
                 style = ReiAnixTokens.TypographyTokens.playerTime,
                 color = ReiAnixTokens.Colors.playerControl,
-                modifier = Modifier.widthIn(min = ReiAnixTokens.PlayerDimensions.timelineTimeWidth),
+                modifier = Modifier.widthIn(min = timeWidth),
             )
         }
 
@@ -924,7 +936,7 @@ fun ReiAnixNativePlayerBottomControls(
             // side margins). Keep the total insets unchanged, so every slot
             // retains exactly the same width and center-to-center distance.
             // The four-shortcut layout is intentionally unchanged.
-            val fiveShortcuts = state.shortcuts.size == PlayerShortcutPolicy.MAX_COUNT
+            val fiveShortcuts = state.shortcuts.size == PlayerShortcutPolicy.MAX_COUNT && visualScale >= 1f
             val insetUnit = maxWidth * PlayerShortcutPolicy.FIVE_SHORTCUT_INSET_UNIT_FRACTION
             val rowStartInset = if (fiveShortcuts) insetUnit else 0.dp
             val rowEndInset = if (fiveShortcuts) insetUnit * 3f else 0.dp
@@ -941,7 +953,7 @@ fun ReiAnixNativePlayerBottomControls(
                 displayShortcuts.forEachIndexed { index, shortcut ->
                     // Move only the first portrait glyph to the requested visual
                     // position. Keep the weighted slots, labels and other icons fixed.
-                    val firstPortraitSlot = !landscape && index == 0 && displayShortcuts.size > 1
+                    val firstPortraitSlot = !landscape && visualScale >= 1f && index == 0 && displayShortcuts.size > 1
                     when (shortcut) {
                         PlayerShortcut.LOCK -> PlayerBottomAction(
                             firstPortraitSlot = firstPortraitSlot,
@@ -1054,6 +1066,8 @@ private fun RowScope.PlayerBottomAction(
     iconVisualScale: Float = 1f,
     firstPortraitSlot: Boolean = false,
 ) {
+    val configuration = LocalConfiguration.current
+    val visualScale = reiAnixPlayerVisualScale(configuration.screenWidthDp.toFloat(), configuration.screenHeightDp.toFloat(), configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
     Column(
         modifier = Modifier.weight(1f),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1081,7 +1095,7 @@ private fun RowScope.PlayerBottomAction(
                 // icons. Normalize only the visual artwork, centered within the
                 // identical button bounds; never shift the icon's baseline upward.
                 modifier = Modifier
-                    .size(ReiAnixTokens.PlayerDimensions.actionIconSize + 3.dp)
+                    .size((ReiAnixTokens.PlayerDimensions.actionIconSize + 3.dp) * visualScale)
                     .graphicsLayer {
                         scaleX = iconVisualScale
                         scaleY = iconVisualScale
