@@ -64,4 +64,6 @@
     <string name="player_opening_end">Nyitási vég</string>
     <string name="player_ending_start">A vég kezdete</string>
     <string name="player_ending_end">A végső vég</string>
+    <string name="poster_size_minimum">%1$d · Legkisebb</string>
+    <string name="poster_size_maximum">%1$d · Legnagyobb</string>
 </resources>

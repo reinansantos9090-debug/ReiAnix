@@ -1575,7 +1575,7 @@ private fun BooleanSettingRow(
                 ),
                 modifier = Modifier
                     .semantics {
-                        stateDescription = if (checked) "Ativado" else "Desativado"
+                        stateDescription = checkedLabel
                     },
             )
         }
@@ -1918,12 +1918,12 @@ private fun PosterSizeSettingRow(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "0 · Menor",
+                text = stringResource(R.string.poster_size_minimum, 0),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "16 · Maior",
+                text = stringResource(R.string.poster_size_maximum, 16),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1939,11 +1939,12 @@ private fun SettingsActionRow(
     enabled: Boolean = true,
     iconKey: String = text,
 ) {
+    val enabledLabel = stringResource(if (enabled) R.string.choice_enabled else R.string.choice_disabled)
     Row(
         modifier.fillMaxWidth().heightIn(min = 50.dp)
             .settingsClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 14.dp)
-            .semantics { stateDescription = if (enabled) "Habilitado" else "Desabilitado" },
+            .semantics { stateDescription = enabledLabel },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SettingsLeadingIcon(iconKey, Modifier.padding(end = 16.dp))

@@ -64,4 +64,6 @@
     <string name="player_opening_end">Închiderea</string>
     <string name="player_ending_start">Începutul final</string>
     <string name="player_ending_end">Încheiere finală</string>
+    <string name="poster_size_minimum">%1$d · Cel mai mic</string>
+    <string name="poster_size_maximum">%1$d · Cel mai mare</string>
 </resources>

@@ -64,4 +64,6 @@
     <string name="player_opening_end">Açılış sonu</string>
     <string name="player_ending_start">Son başlangıç</string>
     <string name="player_ending_end">Son son</string>
+    <string name="poster_size_minimum">%1$d · En küçük</string>
+    <string name="poster_size_maximum">%1$d · En büyük</string>
 </resources>

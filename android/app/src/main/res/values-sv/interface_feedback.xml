@@ -64,4 +64,6 @@
     <string name="player_opening_end">Öppningsplats</string>
     <string name="player_ending_start">Slutstart</string>
     <string name="player_ending_end">Slutändning</string>
+    <string name="poster_size_minimum">%1$d · Minst</string>
+    <string name="poster_size_maximum">%1$d · Störst</string>
 </resources>

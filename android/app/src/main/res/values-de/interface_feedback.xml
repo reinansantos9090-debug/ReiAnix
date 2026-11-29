@@ -64,4 +64,6 @@
     <string name="player_opening_end">Eröffnungsende</string>
     <string name="player_ending_start">Endbeginn</string>
     <string name="player_ending_end">Endschluss</string>
+    <string name="poster_size_minimum">%1$d · Kleinste Größe</string>
+    <string name="poster_size_maximum">%1$d · Größte Größe</string>
 </resources>

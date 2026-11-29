@@ -64,4 +64,6 @@
     <string name="player_opening_end">Отваряне</string>
     <string name="player_ending_start">Начало на завършване</string>
     <string name="player_ending_end">Окончателен край</string>
+    <string name="poster_size_minimum">%1$d · Най-малък</string>
+    <string name="poster_size_maximum">%1$d · Най-голям</string>
 </resources>

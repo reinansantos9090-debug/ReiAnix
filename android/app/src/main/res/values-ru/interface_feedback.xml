@@ -64,4 +64,6 @@
     <string name="player_opening_end">Конец заставки</string>
     <string name="player_ending_start">Начало титров</string>
     <string name="player_ending_end">Конец титров</string>
+    <string name="poster_size_minimum">%1$d · Минимальный</string>
+    <string name="poster_size_maximum">%1$d · Максимальный</string>
 </resources>

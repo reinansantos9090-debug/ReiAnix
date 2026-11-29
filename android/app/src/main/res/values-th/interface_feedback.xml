@@ -64,4 +64,6 @@
     <string name="player_opening_end">จุดเปิด</string>
     <string name="player_ending_start">เริ่มจบ</string>
     <string name="player_ending_end">จุดปลาย</string>
+    <string name="poster_size_minimum">%1$d · เล็กที่สุด</string>
+    <string name="poster_size_maximum">%1$d · ใหญ่ที่สุด</string>
 </resources>

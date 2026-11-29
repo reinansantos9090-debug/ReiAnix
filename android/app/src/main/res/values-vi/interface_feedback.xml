@@ -64,4 +64,6 @@
     <string name="player_opening_end">Kết thúc mở</string>
     <string name="player_ending_start">Bắt đầu kết thúc</string>
     <string name="player_ending_end">Kết thúc</string>
+    <string name="poster_size_minimum">%1$d · Nhỏ nhất</string>
+    <string name="poster_size_maximum">%1$d · Lớn nhất</string>
 </resources>

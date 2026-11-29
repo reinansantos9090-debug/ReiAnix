@@ -64,4 +64,6 @@
     <string name="player_opening_end">Akhir pembukaan</string>
     <string name="player_ending_start">Permulaan akhir</string>
     <string name="player_ending_end">Akhir akhir</string>
+    <string name="poster_size_minimum">%1$d · Paling kecil</string>
+    <string name="poster_size_maximum">%1$d · Paling besar</string>
 </resources>

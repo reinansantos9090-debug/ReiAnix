@@ -64,4 +64,6 @@
     <string name="player_opening_end">El final de apertura</string>
     <string name="player_ending_start">Inicio final</string>
     <string name="player_ending_end">El final final</string>
+    <string name="poster_size_minimum">%1$d · Menor</string>
+    <string name="poster_size_maximum">%1$d · Mayor</string>
 </resources>

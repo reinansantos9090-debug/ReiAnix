@@ -64,4 +64,6 @@
     <string name="player_opening_end">खोलने का अंत</string>
     <string name="player_ending_start">समाप्ति प्रारंभ</string>
     <string name="player_ending_end">समापन अंत</string>
+    <string name="poster_size_minimum">%1$d · सबसे छोटा</string>
+    <string name="poster_size_maximum">%1$d · सबसे बड़ा</string>
 </resources>

@@ -64,4 +64,6 @@
     <string name="player_opening_end">开放结束</string>
     <string name="player_ending_start">结束开始</string>
     <string name="player_ending_end">终端</string>
+    <string name="poster_size_minimum">%1$d · 最小</string>
+    <string name="poster_size_maximum">%1$d · 最大</string>
 </resources>
