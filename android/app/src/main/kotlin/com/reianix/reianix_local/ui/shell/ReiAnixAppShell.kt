@@ -288,7 +288,7 @@ private fun FloatingBottomNavigation(
                                 val dy = change.position.y - down.position.y
                                 dragging = dragging || abs(dx) > viewConfiguration.touchSlop || abs(dy) > viewConfiguration.touchSlop
                                 if (dragging) {
-                                    val logicalDelta = dx / tabWidth * if (rtl) -1f else 1f
+                                    val logicalDelta = dx / tabWidth * (if (rtl) -1f else 1f)
                                     val index = (start + logicalDelta).coerceIn(0f, (count - 1).toFloat())
                                     target = index.roundToInt()
                                     motion.move(index, change.position.x / size.width.coerceAtLeast(1),
