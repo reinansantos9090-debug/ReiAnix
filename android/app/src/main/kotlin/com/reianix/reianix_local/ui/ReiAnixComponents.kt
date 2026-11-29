@@ -824,6 +824,8 @@ fun ReiAnixAnimeCard(
     )
     val preview = remember(artworkIdentity, title) { mutableStateOf(false) }
     val anchor = remember(artworkIdentity) { mutableStateOf<Rect?>(null) }
+    val coordinates = remember(artworkIdentity) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    var dismissRequest by remember { mutableStateOf(0) }
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
     fun openDetails() {
@@ -833,7 +835,7 @@ fun ReiAnixAnimeCard(
     if (preview.value) {
         val source = remember { anchor.value }
         androidx.compose.ui.window.Dialog(
-            onDismissRequest = { preview.value = false },
+            onDismissRequest = { dismissRequest += 1 },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         ) {
             val entry = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -870,6 +872,10 @@ fun ReiAnixAnimeCard(
                     preview.value = false
                     action?.invoke()
                 }
+            }
+            val initialDismissRequest = remember { dismissRequest }
+            androidx.compose.runtime.LaunchedEffect(dismissRequest) {
+                if (dismissRequest != initialDismissRequest) close()
             }
             BoxWithConstraints(
                 Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { close() },
@@ -931,7 +937,11 @@ fun ReiAnixAnimeCard(
                         .combinedClickable(
                             interactionSource = interaction,
                             indication = androidx.compose.foundation.LocalIndication.current,
-                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); preview.value = true },
+                            onLongClick = {
+                                anchor.value = coordinates[0]?.takeIf { it.isAttached }?.let { posterScreenBounds(it, view) }
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                preview.value = true
+                            },
                             onClick = ::openDetails,
                         )
                         .semantics {
@@ -961,7 +971,7 @@ fun ReiAnixAnimeCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
-                        .onGloballyPositioned { anchor.value = posterScreenBounds(it, view) }
+                        .onGloballyPositioned { coordinates[0] = it }
                         .posterMotion(artworkIdentity.takeIf { selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
                         .graphicsLayer { alpha = if (preview.value) 0f else 1f }
                         .drawWithCache {
