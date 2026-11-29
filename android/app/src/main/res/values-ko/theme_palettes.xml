@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_theme_mode">화면 모드</string>
-    <string name="theme_palette_reianix_blue">ReiAnix 블루</string>
+    <string name="theme_palette_default_blue">기본 파란색</string>
     <string name="theme_palette_crimson">크림슨</string>
     <string name="theme_palette_ocean">오션</string>
     <string name="theme_palette_violet">보라</string>
     <string name="theme_palette_emerald">에메랄드</string>
     <string name="theme_palette_amber">앰버</string>
     <string name="theme_palette_rose">로즈</string>
+    <string name="theme_palette_dandelion_yellow">민들레 노랑</string>
+    <string name="theme_palette_dark_green">진녹색</string>
+    <string name="theme_palette_maroon">적갈색</string>
+    <string name="theme_palette_navy_blue">남색</string>
+    <string name="theme_palette_grey">회색</string>
+    <string name="theme_palette_brown">갈색</string>
+    <string name="theme_palette_periwinkle">페리윙클 블루</string>
+    <string name="theme_palette_turquoise">청록색</string>
+    <string name="theme_palette_apple_green">사과 초록</string>
+    <string name="theme_palette_lavender">라벤더</string>
 </resources>

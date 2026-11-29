@@ -40,7 +40,7 @@ import com.reianix.reianix_local.ui.theme.swatch
 
 private val ReiAnixPalette.label: Int
     get() = when (this) {
-        ReiAnixPalette.DEFAULT -> R.string.theme_palette_reianix_blue
+        ReiAnixPalette.DEFAULT -> R.string.theme_palette_default_blue
         ReiAnixPalette.WHITE -> R.string.choice_white
         ReiAnixPalette.CRIMSON -> R.string.theme_palette_crimson
         ReiAnixPalette.OCEAN -> R.string.theme_palette_ocean
@@ -48,6 +48,16 @@ private val ReiAnixPalette.label: Int
         ReiAnixPalette.EMERALD -> R.string.theme_palette_emerald
         ReiAnixPalette.AMBER -> R.string.theme_palette_amber
         ReiAnixPalette.ROSE -> R.string.theme_palette_rose
+        ReiAnixPalette.DANDELION_YELLOW -> R.string.theme_palette_dandelion_yellow
+        ReiAnixPalette.DARK_GREEN -> R.string.theme_palette_dark_green
+        ReiAnixPalette.MAROON -> R.string.theme_palette_maroon
+        ReiAnixPalette.NAVY_BLUE -> R.string.theme_palette_navy_blue
+        ReiAnixPalette.GREY -> R.string.theme_palette_grey
+        ReiAnixPalette.BROWN -> R.string.theme_palette_brown
+        ReiAnixPalette.PERIWINKLE -> R.string.theme_palette_periwinkle
+        ReiAnixPalette.TURQUOISE -> R.string.theme_palette_turquoise
+        ReiAnixPalette.APPLE_GREEN -> R.string.theme_palette_apple_green
+        ReiAnixPalette.LAVENDER -> R.string.theme_palette_lavender
     }
 
 @Composable

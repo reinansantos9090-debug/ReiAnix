@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_theme_mode">Näyttötila</string>
-    <string name="theme_palette_reianix_blue">ReiAnix-sininen</string>
+    <string name="theme_palette_default_blue">Oletussininen</string>
     <string name="theme_palette_crimson">Karmiininpunainen</string>
     <string name="theme_palette_ocean">Merensininen</string>
     <string name="theme_palette_violet">Violetti</string>
     <string name="theme_palette_emerald">Smaragdinvihreä</string>
     <string name="theme_palette_amber">Meripihka</string>
     <string name="theme_palette_rose">Ruusunpunainen</string>
+    <string name="theme_palette_dandelion_yellow">Voikukankeltainen</string>
+    <string name="theme_palette_dark_green">Tummanvihreä</string>
+    <string name="theme_palette_maroon">Viininpunainen</string>
+    <string name="theme_palette_navy_blue">Laivastonsininen</string>
+    <string name="theme_palette_grey">Harmaa</string>
+    <string name="theme_palette_brown">Ruskea</string>
+    <string name="theme_palette_periwinkle">Talvionsininen</string>
+    <string name="theme_palette_turquoise">Turkoosi</string>
+    <string name="theme_palette_apple_green">Omenanvihreä</string>
+    <string name="theme_palette_lavender">Laventeli</string>
 </resources>

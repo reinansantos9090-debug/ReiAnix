@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_theme_mode">Anzeigemodus</string>
-    <string name="theme_palette_reianix_blue">ReiAnix-Blau</string>
+    <string name="theme_palette_default_blue">Standardblau</string>
     <string name="theme_palette_crimson">Karminrot</string>
     <string name="theme_palette_ocean">Ozeanblau</string>
     <string name="theme_palette_violet">Violett</string>
     <string name="theme_palette_emerald">Smaragdgrün</string>
     <string name="theme_palette_amber">Bernstein</string>
     <string name="theme_palette_rose">Rosa</string>
+    <string name="theme_palette_dandelion_yellow">Löwenzahngelb</string>
+    <string name="theme_palette_dark_green">Dunkelgrün</string>
+    <string name="theme_palette_maroon">Weinrot</string>
+    <string name="theme_palette_navy_blue">Marineblau</string>
+    <string name="theme_palette_grey">Grau</string>
+    <string name="theme_palette_brown">Braun</string>
+    <string name="theme_palette_periwinkle">Immergrünblau</string>
+    <string name="theme_palette_turquoise">Türkis</string>
+    <string name="theme_palette_apple_green">Apfelgrün</string>
+    <string name="theme_palette_lavender">Lavendel</string>
 </resources>

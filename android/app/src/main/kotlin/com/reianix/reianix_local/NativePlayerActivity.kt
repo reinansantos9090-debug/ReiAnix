@@ -98,7 +98,7 @@ import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerUiState
 import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import com.reianix.reianix_local.ui.theme.readSavedReiAnixPalette
-import com.reianix.reianix_local.ui.theme.swatch
+import com.reianix.reianix_local.ui.theme.darkAccent
 import com.reianix.reianix_local.ui.theme.reiAnixVisualScale
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -338,7 +338,7 @@ class NativePlayerActivity : FragmentActivity() {
             setPadding(dp(24), dp(12), dp(24), dp(12))
             setTextColor(Color.WHITE)
             setHintTextColor(0xFFBDBDBD.toInt())
-            backgroundTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
+            backgroundTintList = ColorStateList.valueOf(playerPalette.value.darkAccent.toArgb())
         }
         val dialog = AlertDialog.Builder(this, R.style.ReiAnixPlayerMenuDialogTheme).setTitle(getString(R.string.ui_timer)).setView(input)
             .setPositiveButton(getString(R.string.tail_start), null).setNegativeButton(getString(R.string.locale_cancel), null).create()
@@ -2518,7 +2518,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         preparingIndicator = ProgressBar(this).apply {
             tag = "reianix_player_preparing"
             isIndeterminate = true
-            indeterminateTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
+            indeterminateTintList = ColorStateList.valueOf(playerPalette.value.darkAccent.toArgb())
             visibility = View.VISIBLE
             contentDescription = getString(R.string.tail_prepare_video)
         }
@@ -5866,7 +5866,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (palette != playerPalette.value) {
                 playerPalette.value = palette
                 if (::preparingIndicator.isInitialized) {
-                    preparingIndicator.indeterminateTintList = ColorStateList.valueOf(palette.swatch.toArgb())
+                    preparingIndicator.indeterminateTintList = ColorStateList.valueOf(palette.darkAccent.toArgb())
                 }
             }
         }
@@ -6839,7 +6839,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 inputType = android.text.InputType.TYPE_CLASS_DATETIME or android.text.InputType.TYPE_DATETIME_VARIATION_TIME
                 setTextColor(Color.WHITE)
                 setHintTextColor(0xFFBDBDBD.toInt())
-                backgroundTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
+                backgroundTintList = ColorStateList.valueOf(playerPalette.value.darkAccent.toArgb())
                 setText(valueMs?.let { formatTime(it) }.orEmpty())
             }
 
@@ -6944,7 +6944,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             maxLines = 5
             setTextColor(Color.WHITE)
             setHintTextColor(0xFFBDBDBD.toInt())
-            backgroundTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
+            backgroundTintList = ColorStateList.valueOf(playerPalette.value.darkAccent.toArgb())
             setTextSize(14f)
         }
         val dialog = AlertDialog.Builder(this, R.style.ReiAnixPlayerMenuDialogTheme)

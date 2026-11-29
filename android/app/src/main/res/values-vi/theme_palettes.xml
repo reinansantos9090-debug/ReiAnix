@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_theme_mode">Chế độ hiển thị</string>
-    <string name="theme_palette_reianix_blue">Xanh ReiAnix</string>
+    <string name="theme_palette_default_blue">Xanh dương mặc định</string>
     <string name="theme_palette_crimson">Đỏ thẫm</string>
     <string name="theme_palette_ocean">Đại dương</string>
     <string name="theme_palette_violet">Tím</string>
     <string name="theme_palette_emerald">Lục bảo</string>
     <string name="theme_palette_amber">Hổ phách</string>
     <string name="theme_palette_rose">Hồng</string>
+    <string name="theme_palette_dandelion_yellow">Vàng bồ công anh</string>
+    <string name="theme_palette_dark_green">Xanh lá đậm</string>
+    <string name="theme_palette_maroon">Đỏ rượu vang</string>
+    <string name="theme_palette_navy_blue">Xanh hải quân</string>
+    <string name="theme_palette_grey">Xám</string>
+    <string name="theme_palette_brown">Nâu</string>
+    <string name="theme_palette_periwinkle">Xanh dừa cạn</string>
+    <string name="theme_palette_turquoise">Xanh ngọc lam</string>
+    <string name="theme_palette_apple_green">Xanh táo</string>
+    <string name="theme_palette_lavender">Tím oải hương</string>
 </resources>

@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_theme_mode">Mode tampilan</string>
-    <string name="theme_palette_reianix_blue">Biru ReiAnix</string>
+    <string name="theme_palette_default_blue">Biru bawaan</string>
     <string name="theme_palette_crimson">Merah Kirmizi</string>
     <string name="theme_palette_ocean">Biru Laut</string>
     <string name="theme_palette_violet">Ungu</string>
     <string name="theme_palette_emerald">Zamrud</string>
     <string name="theme_palette_amber">Ambar</string>
     <string name="theme_palette_rose">Merah Muda</string>
+    <string name="theme_palette_dandelion_yellow">Kuning dandelion</string>
+    <string name="theme_palette_dark_green">Hijau tua</string>
+    <string name="theme_palette_maroon">Merah marun</string>
+    <string name="theme_palette_navy_blue">Biru dongker</string>
+    <string name="theme_palette_grey">Abu-abu</string>
+    <string name="theme_palette_brown">Cokelat</string>
+    <string name="theme_palette_periwinkle">Biru periwinkle</string>
+    <string name="theme_palette_turquoise">Toska</string>
+    <string name="theme_palette_apple_green">Hijau apel</string>
+    <string name="theme_palette_lavender">Lavender</string>
 </resources>
