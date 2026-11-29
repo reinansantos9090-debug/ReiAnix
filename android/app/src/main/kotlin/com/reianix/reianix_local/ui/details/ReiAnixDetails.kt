@@ -1026,9 +1026,9 @@ private fun DetailsHero(
                     Button(
                         onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
                         enabled = target?.isPlayable == true,
-                        modifier = Modifier.width(playbackButtonWidth).heightIn(min = 72.dp).testTag("details-play-action"),
+                        modifier = Modifier.width(playbackButtonWidth).heightIn(min = 52.dp).testTag("details-play-action"),
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ReiAnixTokens.Colors.primaryButton,
                             contentColor = Color.White,
@@ -1036,11 +1036,11 @@ private fun DetailsHero(
                             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         ) {
-                            Icon(ReiAnixDetailsShortcutIcons.Play, contentDescription = null, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Text(playbackLabel, style = MaterialTheme.typography.labelMedium,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
