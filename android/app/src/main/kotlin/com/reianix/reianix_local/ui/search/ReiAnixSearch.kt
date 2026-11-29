@@ -153,11 +153,13 @@ fun ReiAnixSearchRoute(
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     val displayedQuery = if (source == "anilist") aniListQuery else searchQuery
 
-    LaunchedEffect(source, aniListQuery, aniListViewModel) {
+    val routeActive = LocalReiAnixDestinationActive.current
+    LaunchedEffect(source, aniListQuery, aniListViewModel, routeActive) {
+        if (!routeActive) return@LaunchedEffect
         aniListViewModel.setDiscoveryQuery(if (source == "anilist") aniListQuery else "")
     }
 
-    if (showFilterSheet && source == "local") {
+    if (routeActive && showFilterSheet && source == "local") {
         ReiAnixSearchFilterSheet(
             filters = searchState.filters,
             genres = genres,
