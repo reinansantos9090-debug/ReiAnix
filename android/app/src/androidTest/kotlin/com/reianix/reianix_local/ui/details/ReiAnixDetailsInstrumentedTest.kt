@@ -186,9 +186,8 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun playbackIsCenteredAndMarathonIsSeparateBelow() {
+    fun playbackRemainsAvailableWithoutMarathonInDetails() {
         var watchedEpisodeId: Long? = null
-        var marathonOpened = false
         composeRule.setContent {
             ReiAnixComposeRoot {
                 ReiAnixDetailsScreen(
@@ -197,25 +196,16 @@ class ReiAnixDetailsInstrumentedTest {
                     onRetry = {},
                     onWatch = { watchedEpisodeId = it },
                     onToggleFavorite = {},
-                    onOpenMarathon = { marathonOpened = true },
                 )
             }
         }
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-playback-actions"))
         val play = composeRule.onNodeWithTag("details-play-action")
-        val marathon = composeRule.onNodeWithTag("details-marathon-action")
         play.assertIsDisplayed()
-        marathon.assertIsDisplayed()
-        val playBounds = play.fetchSemanticsNode().boundsInRoot
-        val marathonBounds = marathon.fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue(marathonBounds.top >= playBounds.bottom)
-        org.junit.Assert.assertTrue(marathonBounds.width > playBounds.width)
-        org.junit.Assert.assertEquals(playBounds.center.x, marathonBounds.center.x, 2f)
+        composeRule.onNodeWithTag("details-marathon-action").assertDoesNotExist()
         play.performClick()
         assertEquals(1L, watchedEpisodeId)
-        marathon.performClick()
-        assertEquals(true, marathonOpened)
     }
 
     @Test
@@ -239,12 +229,13 @@ class ReiAnixDetailsInstrumentedTest {
         }
 
         val synopsis = composeRule.onNode(
-            hasText("Sinopse") and hasAnyAncestor(hasTestTag("details-header-metadata")),
+            hasTestTag("details-synopsis-text") and hasAnyAncestor(hasTestTag("details-header-metadata")),
             useUnmergedTree = true,
         )
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-header-metadata"))
         synopsis.assertExists()
+        composeRule.onNodeWithText("Sinopse").assertDoesNotExist()
         composeRule.onNode(
             hasTestTag("details-tracemoe-identify-button") and hasAnyAncestor(hasTestTag("details-header-metadata")),
             useUnmergedTree = true,
