@@ -568,6 +568,16 @@ class ReiAnixComposeLibraryHost(
                         )
                     }
                     ReiAnixInitialReveal(ready = welcomeRequired != null, enabled = onboardingAllowed)
+                    val reported = remember { androidx.compose.runtime.mutableStateOf(false) }
+                    LaunchedEffect(welcomeRequired, bootstrapState.phase) {
+                        if (!reported.value && welcomeRequired != null &&
+                            (bootstrapState.phase == ReiAnixBootstrapPhase.READY ||
+                                bootstrapState.phase == ReiAnixBootstrapPhase.DEGRADED)) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            activity.reportFullyDrawn()
+                            reported.value = true
+                        }
+                    }
                     }
                 }
                 }
