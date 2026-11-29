@@ -28,6 +28,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -52,6 +53,9 @@ import com.reianix.reianix_local.ui.motion.reiAnixDetailsPopExitTransition
 import com.reianix.reianix_local.ui.motion.reiAnixScreenPopEnterTransition
 import com.reianix.reianix_local.ui.motion.reiAnixScreenPopExitTransition
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
+import com.reianix.reianix_local.ui.motion.reiAnixArtworkDetailsPopEnterTransition
+import com.reianix.reianix_local.ui.motion.reiAnixArtworkDetailsExitTransition
+import com.reianix.reianix_local.ui.motion.reiAnixArtworkDetailsEnterTransition
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.snap
@@ -493,17 +497,22 @@ fun ReiAnixNavigationHost(
             com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection provides posterSelection,
         ) {
         val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
-        val displayedPrimary = currentRoute?.takeIf { it in retainedPrimaryRoutes }
+        val activePrimary = (currentRoute ?: effectiveStartDestination).takeIf { it in retainedPrimaryRoutes }
+        val lastPrimary = remember { androidx.compose.runtime.mutableStateOf(activePrimary) }
+        androidx.compose.runtime.SideEffect { if (activePrimary != null) lastPrimary.value = activePrimary }
+        val displayedPrimary = activePrimary
             ?: visibleEntries.lastOrNull { it.destination.route in retainedPrimaryRoutes }?.destination?.route
+            ?: lastPrimary.value.takeIf { this.isTransitionActive }
         val currentHome by rememberUpdatedState(home)
         val currentLibrary by rememberUpdatedState(library)
         val currentSearch by rememberUpdatedState(search)
         Box(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
-            RetainedPrimaryTabs(currentRoute, displayedPrimary) { route ->
+            RetainedPrimaryTabs(activePrimary, displayedPrimary) { route ->
                 when (route) {
                     ReiAnixRoutes.HOME -> currentHome()
                     ReiAnixRoutes.LIBRARY -> currentLibrary()
                     ReiAnixRoutes.SEARCH -> currentSearch()
+                    else -> Unit
                 }
             }
         NavHost(
@@ -518,7 +527,7 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> EnterTransition.None
-                    ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsEnterTransition()
+                    ReiAnixRouteAnimation.DETAILS -> if (reiAnixSettingsMotionProtected(initialState.destination.route, targetState.destination.route)) reiAnixDetailsEnterTransition() else reiAnixArtworkDetailsEnterTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,
                     )) reiAnixPrimaryTabEnterTransition() else reiAnixScreenEnterTransition()
@@ -542,7 +551,7 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> ExitTransition.None
-                    ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsExitTransition()
+                    ReiAnixRouteAnimation.DETAILS -> if (reiAnixSettingsMotionProtected(initialState.destination.route, targetState.destination.route)) reiAnixDetailsExitTransition() else reiAnixArtworkDetailsExitTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,
                     )) reiAnixPrimaryTabExitTransition() else reiAnixScreenExitTransition()
@@ -556,7 +565,7 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> EnterTransition.None
-                    ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsPopEnterTransition()
+                    ReiAnixRouteAnimation.DETAILS -> if (reiAnixSettingsMotionProtected(initialState.destination.route, targetState.destination.route)) reiAnixDetailsPopEnterTransition() else reiAnixArtworkDetailsPopEnterTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,
                     )) reiAnixPrimaryTabEnterTransition(pop = true) else reiAnixScreenPopEnterTransition()
@@ -570,19 +579,19 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> ExitTransition.None
-                    ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsPopExitTransition()
+                    ReiAnixRouteAnimation.DETAILS -> if (reiAnixSettingsMotionProtected(initialState.destination.route, targetState.destination.route)) reiAnixDetailsPopExitTransition() else reiAnixArtworkDetailsExitTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,
                     )) reiAnixPrimaryTabExitTransition(pop = true) else reiAnixScreenPopExitTransition()
                 }
             },
         ) {
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.HOME) { }
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.LIBRARY) { }
+            composable(ReiAnixRoutes.HOME) { }
+            composable(ReiAnixRoutes.LIBRARY) { }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.MY_LIST) { myList() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.COLLECTIONS) { collections() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.ORGANIZE) { organize() }
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.SEARCH) { }
+            composable(ReiAnixRoutes.SEARCH) { }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS) { settings() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS_GENERAL) { settingsGeneral() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.PROFILE) { profile() }
@@ -696,3 +705,7 @@ fun ReiAnixNavigationHost(
     )
     }
 }
+
+private fun reiAnixSettingsMotionProtected(from: String?, to: String?): Boolean =
+    from in setOf(ReiAnixRoutes.SETTINGS, ReiAnixRoutes.SETTINGS_GENERAL, ReiAnixRoutes.STORAGE) ||
+        to in setOf(ReiAnixRoutes.SETTINGS, ReiAnixRoutes.SETTINGS_GENERAL, ReiAnixRoutes.STORAGE)
