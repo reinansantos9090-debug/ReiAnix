@@ -37,8 +37,7 @@ internal class FloatingIndicatorMotion(initialIndex: Int, private val count: Int
     private var horizontalTravel = 0f
     private var verticalTravel = 0f
     private var downX = 0.5f
-    private var downY = 0.5f
-    private val panel = DampedMotionChannel(0f, 300f, 1f)
+     private val panel = DampedMotionChannel(0f, 300f, 1f)
     private val squeeze = DampedMotionChannel(1f, 267f, .61f)
     private var shiftTarget = 0f
     private var x = 0.5f
@@ -55,7 +54,7 @@ internal class FloatingIndicatorMotion(initialIndex: Int, private val count: Int
         releaseAge = 0f
         x = touchX.coerceIn(0f, 1f)
         y = touchY.coerceIn(0f, 1f)
-        downX = x; downY = y
+        downX = x
         horizontalTravel = 0f; verticalTravel = 0f
         if (animate) running = true else immediate(index)
     }
@@ -83,7 +82,8 @@ internal class FloatingIndicatorMotion(initialIndex: Int, private val count: Int
     }
 
     fun select(index: Int, animate: Boolean) {
-        if (index < 0 || held) return
+        if (index < 0) return
+        if (held && animate) return
         if (!animate) {
             immediate(index)
         } else if (destination != index.toFloat()) {
@@ -95,6 +95,10 @@ internal class FloatingIndicatorMotion(initialIndex: Int, private val count: Int
 
     private fun immediate(index: Int) {
         destination = index.coerceIn(0, count - 1).toFloat()
+        held = false
+        releasing = false
+        releaseAge = 0f
+        shiftTarget = 0f
         center.settle(destination)
         width.settle(1f)
         height.settle(1f)
