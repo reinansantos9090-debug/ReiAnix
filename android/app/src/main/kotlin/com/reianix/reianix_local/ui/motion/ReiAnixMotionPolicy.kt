@@ -47,3 +47,16 @@ internal class PosterMotionSelection {
 
 internal val LocalPosterMotionSelection =
     androidx.compose.runtime.staticCompositionLocalOf<PosterMotionSelection?> { null }
+
+/** Foreground destinations may collect at STARTED, including their entrance
+ * transition. Inactive back-stack entries are normally capped below RESUMED. */
+@androidx.compose.runtime.Composable
+internal fun reiAnixVisibleCollectionState(): androidx.lifecycle.Lifecycle.State =
+    if (LocalReiAnixDestinationActive.current) androidx.lifecycle.Lifecycle.State.STARTED
+    else androidx.lifecycle.Lifecycle.State.RESUMED
+
+/** Animate placement only. Keep decoded artwork opaque when rows reorder. */
+internal fun reiAnixPlacementMotionSpec(): androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset>? =
+    if (ReiAnixMotionPolicy.systemAnimationsEnabled())
+        androidx.compose.animation.core.spring(dampingRatio = .9f, stiffness = 550f)
+    else null
