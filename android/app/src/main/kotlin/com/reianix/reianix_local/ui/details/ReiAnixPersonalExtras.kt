@@ -6,6 +6,7 @@ import com.reianix.reianix_local.R
 
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -523,7 +524,7 @@ internal object ReiAnixDetailsShortcutIcons {
     }
 }
 
-/** Evenly sized Details shortcut with a transparent icon slot and compact label. */
+/** Equal circular shortcut with an accessible label but no visible caption. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -536,36 +537,27 @@ internal fun ReiAnixDetailsQuickAction(
     val color = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
     }
-    Column(
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.18f else 0.09f))
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = null,
+                contentDescription = label,
                 modifier = Modifier.size(24.dp),
                 tint = color,
             )
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            textAlign = TextAlign.Center,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
