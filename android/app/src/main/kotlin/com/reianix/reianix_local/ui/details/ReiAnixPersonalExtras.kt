@@ -404,7 +404,7 @@ internal fun ReiAnixPersonalNoteDialog(
 
 
 /**
- * Five consistent outline silhouettes based on the Details shortcut reference.
+ * Consistent outline silhouettes based on the Details shortcut reference.
  * Each vector shares a 24-unit viewport, round caps/joins and a 2-unit stroke.
  */
 internal object ReiAnixDetailsShortcutIcons {
@@ -486,6 +486,30 @@ internal object ReiAnixDetailsShortcutIcons {
         curveTo(6.5f, 6f, 9.5f, 6f, 9.5f, 8f)
         close()
     }
+    val Play = outline("DetailsCirclePlay") {
+        moveTo(12f, 2.5f)
+        curveTo(17.25f, 2.5f, 21.5f, 6.75f, 21.5f, 12f)
+        curveTo(21.5f, 17.25f, 17.25f, 21.5f, 12f, 21.5f)
+        curveTo(6.75f, 21.5f, 2.5f, 17.25f, 2.5f, 12f)
+        curveTo(2.5f, 6.75f, 6.75f, 2.5f, 12f, 2.5f)
+        close()
+        moveTo(10f, 8f); lineTo(16f, 12f); lineTo(10f, 16f); close()
+    }
+
+    val TraceMoe = outline("DetailsTraceScan") {
+        moveTo(3f, 8f); lineTo(3f, 4f); lineTo(8f, 4f)
+        moveTo(16f, 4f); lineTo(21f, 4f); lineTo(21f, 8f)
+        moveTo(21f, 16f); lineTo(21f, 20f); lineTo(16f, 20f)
+        moveTo(8f, 20f); lineTo(3f, 20f); lineTo(3f, 16f)
+        moveTo(15f, 11f)
+        curveTo(15f, 13.2f, 13.2f, 15f, 11f, 15f)
+        curveTo(8.8f, 15f, 7f, 13.2f, 7f, 11f)
+        curveTo(7f, 8.8f, 8.8f, 7f, 11f, 7f)
+        curveTo(13.2f, 7f, 15f, 8.8f, 15f, 11f)
+        close()
+        moveTo(14f, 14f); lineTo(17f, 17f)
+    }
+
     val Bookmark = outline("DetailsBookmark") {
         moveTo(6f, 3f)
         lineTo(18f, 3f)
@@ -499,7 +523,7 @@ internal object ReiAnixDetailsShortcutIcons {
     }
 }
 
-/** Borderless, evenly sized header action shared by the five Details shortcuts. */
+/** Borderless, evenly sized action shared by the Details shortcuts. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -540,7 +564,7 @@ internal fun ReiAnixDetailsQuickAction(
     }
 }
 
-/** List shortcut in the header, backed by the original local watch-state service. */
+/** List shortcut in the action row, backed by the original local watch-state service. */
 @Composable
 fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
     val context = LocalContext.current
