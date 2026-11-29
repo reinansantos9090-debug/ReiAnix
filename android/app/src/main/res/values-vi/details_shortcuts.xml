@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_shortcut_notes">Ghi chú</string>
+    <string name="details_shortcut_tags">Thẻ</string>
+    <string name="details_shortcut_lists">Danh sách</string>
+</resources>

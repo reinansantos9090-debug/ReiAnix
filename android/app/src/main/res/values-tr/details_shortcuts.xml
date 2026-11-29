@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_shortcut_notes">Notlar</string>
+    <string name="details_shortcut_tags">Etiketler</string>
+    <string name="details_shortcut_lists">Listeler</string>
+</resources>

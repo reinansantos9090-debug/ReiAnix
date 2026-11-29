@@ -6,6 +6,7 @@ import com.reianix.reianix_local.R
 
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -523,7 +524,7 @@ internal object ReiAnixDetailsShortcutIcons {
     }
 }
 
-/** Borderless, evenly sized action shared by the Details shortcuts. */
+/** Evenly sized Details shortcut with a circular icon surface and compact label. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -542,16 +543,23 @@ internal fun ReiAnixDetailsQuickAction(
         modifier = modifier
             .heightIn(min = 56.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = color,
-        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = color,
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -616,7 +624,7 @@ fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
         stateDescription = listDescription
     }) {
         ReiAnixDetailsQuickAction(
-            label = stringResource(R.string.more_add_list),
+            label = stringResource(R.string.details_shortcut_lists),
             icon = ReiAnixDetailsShortcutIcons.Bookmark,
             onClick = { expanded = true },
             enabled = !loading && !saving,

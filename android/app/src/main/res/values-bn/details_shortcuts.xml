@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_shortcut_notes">নোট</string>
+    <string name="details_shortcut_tags">ট্যাগ</string>
+    <string name="details_shortcut_lists">তালিকা</string>
+</resources>

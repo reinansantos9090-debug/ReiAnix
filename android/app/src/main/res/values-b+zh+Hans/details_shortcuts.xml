@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_shortcut_notes">笔记</string>
+    <string name="details_shortcut_tags">标签</string>
+    <string name="details_shortcut_lists">列表</string>
+</resources>

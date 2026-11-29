@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_shortcut_notes">Notities</string>
+    <string name="details_shortcut_tags">Tags</string>
+    <string name="details_shortcut_lists">Lijsten</string>
+</resources>

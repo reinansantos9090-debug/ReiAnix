@@ -1176,8 +1176,8 @@ private fun DetailsHero(
                 .padding(
                     start = responsive.horizontalPadding,
                     end = responsive.horizontalPadding,
-                    top = if (balancePlaybackGap) ReiAnixTokens.Spacing.md + ReiAnixTokens.Spacing.sm else ReiAnixTokens.Spacing.md,
-                    bottom = if (balancePlaybackGap) ReiAnixTokens.Spacing.xs else ReiAnixTokens.Spacing.md,
+                    top = if (balancePlaybackGap) ReiAnixTokens.Spacing.xxl else ReiAnixTokens.Spacing.md,
+                    bottom = if (balancePlaybackGap) ReiAnixTokens.Spacing.none else ReiAnixTokens.Spacing.md,
                 )
                 .testTag("details-playback-actions"),
             verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
@@ -1213,7 +1213,7 @@ private fun DetailsHero(
                         },
                     )
                     ReiAnixDetailsQuickAction(
-                        label = stringResource(R.string.ui_personal_note),
+                        label = stringResource(R.string.details_shortcut_notes),
                         icon = ReiAnixDetailsShortcutIcons.Note,
                         onClick = { showNoteEditor = true },
                         active = !anime.personalNote.isNullOrBlank(),
@@ -1243,7 +1243,7 @@ private fun DetailsHero(
                         }
                     }
                     ReiAnixDetailsQuickAction(
-                        label = stringResource(R.string.ui_add_tag),
+                        label = stringResource(R.string.details_shortcut_tags),
                         icon = ReiAnixDetailsShortcutIcons.Tag,
                         onClick = {
                             tagsDraft = anime.userTags.joinToString(", ")

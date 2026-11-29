@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_shortcut_notes">Tala</string>
+    <string name="details_shortcut_tags">Mga tag</string>
+    <string name="details_shortcut_lists">Listahan</string>
+</resources>
