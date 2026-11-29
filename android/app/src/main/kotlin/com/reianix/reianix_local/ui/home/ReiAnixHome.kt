@@ -1696,7 +1696,7 @@ private fun rememberHomeShelves(animes: List<ReiAnixHomeAnimeUiModel>, active: B
     // Small collections can render immediately, without waiting for a worker.
     // For larger libraries keep a complete previous snapshot while sorting on Default.
     val initial = remember { projectHomeShelves(if (animes.size <= 24) animes else emptyList()) }
-    val shelves by androidx.compose.runtime.produceState(initialValue = initial, active) {
+    val shelves by androidx.compose.runtime.produceState(initialValue = initial, key1 = active) {
         if (!active) return@produceState
         snapshotFlow { latest }.conflate().collect { snapshot ->
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { projectHomeShelves(snapshot) }
