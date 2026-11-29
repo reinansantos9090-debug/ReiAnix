@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Hangerősítés</string>
+    <string name="caption_outline">Körvonal</string>
+    <string name="caption_background">Felirat háttere</string>
+</resources>

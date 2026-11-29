@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">音声ゲイン</string>
+    <string name="caption_outline">縁取り</string>
+    <string name="caption_background">字幕の背景</string>
+</resources>

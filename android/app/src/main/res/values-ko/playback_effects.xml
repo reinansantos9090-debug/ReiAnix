@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">오디오 증폭</string>
+    <string name="caption_outline">윤곽선</string>
+    <string name="caption_background">자막 배경</string>
+</resources>

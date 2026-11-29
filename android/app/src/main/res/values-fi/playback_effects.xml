@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Äänen vahvistus</string>
+    <string name="caption_outline">Ääriviiva</string>
+    <string name="caption_background">Tekstityksen tausta</string>
+</resources>

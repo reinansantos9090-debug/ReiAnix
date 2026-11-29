@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">音频增益</string>
+    <string name="caption_outline">描边</string>
+    <string name="caption_background">字幕背景</string>
+</resources>

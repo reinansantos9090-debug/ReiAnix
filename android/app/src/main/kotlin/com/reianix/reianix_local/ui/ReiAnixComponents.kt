@@ -1,5 +1,27 @@
 package com.reianix.reianix_local.ui
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import com.reianix.reianix_local.ui.motion.posterMotion
+import androidx.compose.foundation.combinedClickable
 import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 
 import com.reianix.reianix_local.R
@@ -745,6 +767,7 @@ fun ReiAnixAnimeCard(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun ReiAnixAnimeCard(
     title: String,
     artworkPath: String?,
@@ -788,15 +811,138 @@ fun ReiAnixAnimeCard(
 
     val openLabel = stringResource(R.string.common_open, animeAccessibilityLabel)
     val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
+    val occurrence = androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) { java.util.UUID.randomUUID().toString() }
+    val selection = com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection.current
+    val motionEnabled = com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed = interaction.collectIsPressedAsState()
+    val tilt = androidx.compose.animation.core.animateFloatAsState(
+        if (motionEnabled && pressed.value) 1f else 0f,
+        animationSpec = if (motionEnabled) androidx.compose.animation.core.spring(stiffness = 600f, dampingRatio = .85f)
+            else androidx.compose.animation.core.snap(),
+        label = "poster depth",
+    )
+    val preview = remember(artworkIdentity, title) { mutableStateOf(false) }
+    val anchor = remember(artworkIdentity) { mutableStateOf<Rect?>(null) }
+    val coordinates = remember(artworkIdentity) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    var dismissRequest by remember { mutableStateOf(0) }
+    val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
+    fun openDetails() {
+        selection?.choose(artworkIdentity, occurrence)
+        onClick?.invoke()
+    }
+    if (preview.value) {
+        val source = remember { anchor.value }
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { dismissRequest += 1 },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            val entry = remember { androidx.compose.animation.core.Animatable(0f) }
+            val actions = remember { androidx.compose.animation.core.Animatable(0f) }
+            val scope = rememberCoroutineScope()
+            var target by remember { mutableStateOf<Rect?>(null) }
+            var closing by remember { mutableStateOf(false) }
+            val dialogView = LocalView.current
+            val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            androidx.compose.runtime.DisposableEffect(window) {
+                if (android.os.Build.VERSION.SDK_INT >= 31 && window != null) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply { blurBehindRadius = 24 }
+                }
+                onDispose {}
+            }
+            androidx.compose.runtime.LaunchedEffect(target != null) {
+                if (target == null) return@LaunchedEffect
+                if (!motionEnabled) {
+                    entry.snapTo(1f); actions.snapTo(1f)
+                } else {
+                    launch { entry.animateTo(1f, androidx.compose.animation.core.spring(stiffness = 480f, dampingRatio = .9f)) }
+                    launch { kotlinx.coroutines.delay(55); actions.animateTo(1f, com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec()) }
+                }
+            }
+            fun close(action: (() -> Unit)? = null) {
+                if (closing) return
+                closing = true
+                scope.launch {
+                    if (motionEnabled) {
+                        launch { actions.animateTo(0f, androidx.compose.animation.core.tween(100)) }
+                        entry.animateTo(0f, androidx.compose.animation.core.spring(stiffness = 650f, dampingRatio = 1f))
+                    }
+                    preview.value = false
+                    action?.invoke()
+                }
+            }
+            val initialDismissRequest = remember { dismissRequest }
+            androidx.compose.runtime.LaunchedEffect(dismissRequest) {
+                if (dismissRequest != initialDismissRequest) close()
+            }
+            BoxWithConstraints(
+                Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { close() },
+                contentAlignment = Alignment.Center,
+            ) {
+                val posterWidth = minOf(maxWidth * .60f, maxHeight * .42f * ReiAnixTokens.Dimensions.posterAspectRatio, 280.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ReiAnixPoster(
+                        localPath = artworkPath, externalUrl = artworkExternalUrl,
+                        contentDescription = title, identity = artworkIdentity,
+                        modifier = Modifier.width(posterWidth).aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                            .onGloballyPositioned { target = posterScreenBounds(it, dialogView) }
+                            .graphicsLayer {
+                                val progress = entry.value
+                                val finish = target
+                                val begin = source
+                                alpha = if (finish == null) 0f else 1f
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                if (begin != null && finish != null && finish.width > 0 && finish.height > 0) {
+                                    scaleX = begin.width / finish.width + (1f - begin.width / finish.width) * progress
+                                    scaleY = begin.height / finish.height + (1f - begin.height / finish.height) * progress
+                                    translationX = (begin.left - finish.left) * (1f - progress)
+                                    translationY = (begin.top - finish.top) * (1f - progress)
+                                } else {
+                                    alpha = progress
+                                    scaleX = .86f + .14f * progress; scaleY = scaleX
+                                }
+                            },
+                        maxDimensionPx = maxDimensionPx,
+                        sourceRevisions = artworkSourceRevisions,
+                    )
+                    Card(
+                        modifier = Modifier.padding(top = 14.dp).widthIn(max = 280.dp).fillMaxWidth(.8f)
+                            .graphicsLayer {
+                                alpha = actions.value
+                                translationY = (1f - actions.value) * 12.dp.toPx()
+                                scaleX = .92f + .08f * actions.value; scaleY = scaleX
+                            },
+                        shape = ReiAnixTokens.Shapes.card,
+                    ) {
+                        TextButton(onClick = { close(::openDetails) }, enabled = !closing) { Text(title, maxLines = 2) }
+                        onFavoriteClick?.let { action ->
+                            TextButton(onClick = { close(action) }, enabled = !closing) { Text(favoriteActionLabel) }
+                        }
+                    }
+                }
+            }
+        }
+    }
     Card(
-        modifier = modifier
+        modifier = modifier.graphicsLayer {
+                rotationY = tilt.value * 3f
+                rotationX = -tilt.value * 2f
+            }
             .fillMaxWidth()
             .then(
                 if (onClick != null) {
                     Modifier
-                        .clickable(
-                            enabled = true,
-                            onClick = onClick,
+                        .combinedClickable(
+                            interactionSource = interaction,
+                            indication = androidx.compose.foundation.LocalIndication.current,
+                            onLongClick = {
+                                anchor.value = coordinates[0]?.takeIf { it.isAttached }?.let { posterScreenBounds(it, view) }
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                preview.value = true
+                            },
+                            onClick = ::openDetails,
                         )
                         .semantics {
                             role = Role.Button
@@ -808,6 +954,7 @@ fun ReiAnixAnimeCard(
                     }
                 },
             ),
+        border = androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
         shape = ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = reiAnixScreenBackground(),
@@ -823,7 +970,21 @@ fun ReiAnixAnimeCard(
                     contentDescription = title,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio),
+                        .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                        .onGloballyPositioned { coordinates[0] = it }
+                        .posterMotion(artworkIdentity.takeIf { selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
+                        .graphicsLayer { alpha = if (preview.value) 0f else 1f }
+                        .drawWithCache {
+                            val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = .10f),
+                                .24f to Color.Transparent,
+                                1f to Color.Transparent,
+                            )
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(sheen)
+                            }
+                        },
                     identity = artworkIdentity,
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,
@@ -1361,5 +1522,20 @@ fun ReiAnixScreen(
                 vertical = ReiAnixTokens.Dimensions.screenTopPadding,
             ),
         content = content,
+    )
+}
+
+/** Translate window-local layout bounds to screen coordinates so the poster
+ * travels from its real shelf position into the preview's separate window. */
+private fun posterScreenBounds(
+    coordinates: androidx.compose.ui.layout.LayoutCoordinates,
+    view: android.view.View,
+): Rect {
+    val screen = IntArray(2)
+    val window = IntArray(2)
+    view.getLocationOnScreen(screen)
+    view.getLocationInWindow(window)
+    return coordinates.boundsInWindow().translate(
+        Offset((screen[0] - window[0]).toFloat(), (screen[1] - window[1]).toFloat())
     )
 }

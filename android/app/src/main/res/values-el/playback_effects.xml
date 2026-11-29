@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Ενίσχυση ήχου</string>
+    <string name="caption_outline">Περίγραμμα</string>
+    <string name="caption_background">Φόντο υποτίτλων</string>
+</resources>

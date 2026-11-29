@@ -956,7 +956,7 @@ private fun ProfileScenes(viewModel: ReiAnixLibraryViewModel, onBack: () -> Unit
                         }
                         Box {
                             IconButton(onClick = { menu = true }, enabled = !saving) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.aux_scene_options)) }
-                            DropdownMenu(menu, { menu = false }) {
+                            com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu(menu, { menu = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.extra_edit)) }, enabled = episode != null && note.clipEndMs != null,
                                     onClick = { menu = false; edit = scene })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.ui_delete)) }, onClick = { menu = false; delete = scene })
