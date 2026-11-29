@@ -43,30 +43,81 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color, val haze: android.graphics.Bitmap)
+internal data class CinematicArtwork(val image: androidx.compose.ui.graphics.ImageBitmap, val tone: androidx.compose.ui.graphics.Color)
+internal val LocalCinematicArtworkReceiver = staticCompositionLocalOf<((CinematicArtwork?) -> Unit)?> { null }
+
+private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color, val cinema: CinematicArtwork)
 private val backdropLooks = android.util.LruCache<String, BackdropLook>(32)
 
 private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
-    val sample = android.graphics.Bitmap.createScaledBitmap(bitmap, 18, 12, true)
-    var weight = 0.0
-    var xMoment = 0.0
-    var yMoment = 0.0
-    for (y in 1 until sample.height) for (x in 1 until sample.width) {
-        val pixel = sample.getPixel(x, y)
-        fun contrast(other: Int): Int = listOf(0, 8, 16).sumOf { shift ->
-            kotlin.math.abs(((pixel shr shift) and 255) - ((other shr shift) and 255))
+    // Work on a small, bounded copy of an already decoded banner, off the UI thread.
+    val w = 96
+    val h = (w.toFloat() * bitmap.height / bitmap.width).roundToInt().coerceIn(32, 96)
+    val sample = android.graphics.Bitmap.createScaledBitmap(bitmap, w, h, true)
+    val pixels = IntArray(w * h)
+    sample.getPixels(pixels, 0, w, 0, 0, w, h)
+    if (sample !== bitmap) sample.recycle()
+    fun luminance(p: Int) = ((p shr 16 and 255) * 3 + (p shr 8 and 255) * 6 + (p and 255)) / 10
+    val columns = FloatArray(w)
+    var red = 0L
+    var green = 0L
+    var blue = 0L
+    for (y in 0 until h) for (x in 0 until w) {
+        val p = pixels[y * w + x]
+        red += p shr 16 and 255
+        green += p shr 8 and 255
+        blue += p and 255
+        if (x > 0 && x < w - 1 && y > h / 12 && y < h * 4 / 5) {
+            val rowWeight = 1f - kotlin.math.abs(y.toFloat() / h - .40f)
+            val contrast = kotlin.math.abs(luminance(pixels[y * w + x + 1]) -
+                luminance(pixels[y * w + x - 1])) +
+                kotlin.math.abs(luminance(p) - luminance(pixels[(y - 1) * w + x]))
+            columns[x] += contrast.coerceAtMost(100) * rowWeight
         }
-        val importance = (contrast(sample.getPixel(x - 1, y)) + contrast(sample.getPixel(x, y - 1))).toDouble()
-        weight += importance
-        xMoment += importance * x
-        yMoment += importance * y
     }
-    val haze = android.graphics.Bitmap.createScaledBitmap(sample, 5, 4, true)
-    val tone = android.graphics.Bitmap.createScaledBitmap(haze, 1, 1, true).getPixel(0, 0)
-    fun bias(moment: Double, dimension: Int) = if (weight == 0.0) 0f else
-        (2 * moment / weight / dimension - 1).toFloat().coerceIn(-.8f, .8f)
-    return BackdropLook(androidx.compose.ui.BiasAlignment(bias(xMoment, 17), bias(yMoment, 11)),
-        androidx.compose.ui.graphics.Color(tone), haze)
+    // Prefer a substantial contiguous region, rather than one isolated bright edge.
+    val window = (w * .42f).roundToInt()
+    var best = (w - window) / 2
+    var score = -1f
+    for (x in 0..w-window) {
+        var sum = 0f
+        for (j in x until x + window) sum += columns[j]
+        sum *= 1f - .12f * kotlin.math.abs((x + window / 2f) / w - .5f)
+        if (sum > score) { score = sum; best = x }
+    }
+    val bias = if (score <= 0f) 0f else (2f * best / (w - window) - 1f).coerceIn(-.8f, .8f)
+    val count = pixels.size.toLong()
+    val color = androidx.compose.ui.graphics.Color(android.graphics.Color.rgb(
+        (red / count).toInt(), (green / count).toInt(), (blue / count).toInt()))
+    // Three separable box passes approximate a broad Gaussian blur without a GPU
+    // effect on every frame. Cache only this tiny backdrop, not the source bitmap.
+    val scratch = IntArray(pixels.size)
+    val radius = (min(w, h) / 8).coerceAtLeast(3)
+    fun pass(src: IntArray, dst: IntArray, horizontal: Boolean) {
+        val length = if (horizontal) w else h
+        val rows = if (horizontal) h else w
+        val divisor = radius * 2 + 1
+        for (row in 0 until rows) {
+            fun index(i: Int) = if (horizontal) row * w + i else i * w + row
+            var r = 0; var g = 0; var b = 0
+            for (i in -radius..radius) {
+                val p = src[index(i.coerceIn(0, length - 1))]
+                r += p shr 16 and 255; g += p shr 8 and 255; b += p and 255
+            }
+            for (i in 0 until length) {
+                dst[index(i)] = android.graphics.Color.rgb(r / divisor, g / divisor, b / divisor)
+                val left = src[index((i - radius).coerceIn(0, length - 1))]
+                val right = src[index((i + radius + 1).coerceIn(0, length - 1))]
+                r += (right shr 16 and 255) - (left shr 16 and 255)
+                g += (right shr 8 and 255) - (left shr 8 and 255)
+                b += (right and 255) - (left and 255)
+            }
+        }
+    }
+    repeat(3) { pass(pixels, scratch, true); pass(scratch, pixels, false) }
+    val blurred = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    return BackdropLook(androidx.compose.ui.BiasAlignment(bias, 0f), color,
+        CinematicArtwork(blurred.asImageBitmap(), color))
 }
 
 private object ArtworkPulse : android.view.Choreographer.FrameCallback {
@@ -368,6 +419,10 @@ fun ReiAnixLocalArtwork(
                 }
                 bitmap = null
             }
+            val receiver = LocalCinematicArtworkReceiver.current
+            androidx.compose.runtime.LaunchedEffect(look, receiver) {
+                if (banner && identity?.endsWith(":backdrop") == true && look != null) receiver?.invoke(look?.cinema)
+            }
             var loading by remember(memoryCacheKey) { mutableStateOf(true) }
             if (loading && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
                 com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
@@ -388,7 +443,7 @@ fun ReiAnixLocalArtwork(
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
-                alignment = look?.focus ?: Alignment.Center,
+                alignment = if (banner) look?.focus ?: Alignment.Center else Alignment.Center,
                 onSuccess = {
                     loading = false
                     if (banner && look == null) bitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
@@ -428,14 +483,11 @@ fun ReiAnixLocalArtwork(
             )
 
             look?.let { sampled ->
-                if (identity?.endsWith(":backdrop") == true) {
-                    androidx.compose.foundation.Image(
-                        bitmap = sampled.haze.asImageBitmap(), contentDescription = null,
-                        modifier = Modifier.fillMaxSize(), alpha = .26f, contentScale = ContentScale.FillBounds,
-                    )
-                }
+                // Keep the original artwork sharp. Feather only its lower edge.
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(androidx.compose.ui.graphics.Color.Transparent, sampled.color.copy(alpha = .32f)))))
+                    0f to androidx.compose.ui.graphics.Color.Transparent,
+                    .55f to androidx.compose.ui.graphics.Color.Transparent,
+                    1f to sampled.color.copy(alpha = .30f))))
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
