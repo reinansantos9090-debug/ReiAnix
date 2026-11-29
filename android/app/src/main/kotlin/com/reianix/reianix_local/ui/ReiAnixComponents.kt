@@ -609,8 +609,40 @@ fun ReiAnixTopBar(
     titleStyle: TextStyle = ReiAnixTokens.TypographyTokens.screenTitle,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onBackground,
     applyResponsiveHorizontalPadding: Boolean = true,
+    stackActionsOnNarrow: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    if (stackActionsOnNarrow && responsive.maxWidth < 360.dp) {
+        Column(
+            modifier = modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .then(if (applyResponsiveHorizontalPadding) Modifier.padding(horizontal = responsive.horizontalPadding) else Modifier),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = ReiAnixTokens.Dimensions.topBarMinHeight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (navigationIcon != null && onNavigationClick != null) {
+                    ReiAnixIconActionButton(navigationIcon, navigationContentDescription, onNavigationClick)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = titleStyle, color = titleColor, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    subtitle?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = ReiAnixTokens.TypographyTokens.secondary, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
