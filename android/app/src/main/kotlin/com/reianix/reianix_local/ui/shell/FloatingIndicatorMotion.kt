@@ -37,7 +37,7 @@ internal class FloatingIndicatorMotion(initialIndex: Int, private val count: Int
     private var horizontalTravel = 0f
     private var verticalTravel = 0f
     private var downX = 0.5f
-     private val panel = DampedMotionChannel(0f, 300f, 1f)
+    private val panel = DampedMotionChannel(0f, 300f, 1f)
     private val squeeze = DampedMotionChannel(1f, 267f, .61f)
     private var shiftTarget = 0f
     private var x = 0.5f
