@@ -2291,8 +2291,8 @@ class ReiAnixLibraryViewModel(
                     }
                     for (first in pending) {
                         val ids = linkedSetOf(first)
-                        repeat(255) {
-                            val next = pending.tryReceive().getOrNull() ?: return@repeat
+                        for (ignored in 0 until 255) {
+                            val next = pending.tryReceive().getOrNull() ?: break
                             ids += next
                         }
                         // Keep every identity, including metadata-only changes.
