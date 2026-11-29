@@ -94,6 +94,7 @@ import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerOptionsPanel
 import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerUiState
 import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
+import com.reianix.reianix_local.ui.theme.reiAnixVisualScale
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -3109,18 +3110,28 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private fun updateComposeOverlayBounds() {
         if (!composeControlsEnabled) return
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val topHeight = dp(
+        val configuration = resources.configuration
+        val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val scale = reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, configuration.fontScale)
+        // Compose is hosted in three independent native overlays. Apply the
+        // same scale to their pixel bounds, preserving real system insets.
+        fun overlayHeight(value: Dp, inset: Int = 0): Int {
+            val base = dp(value)
+            return ((base - inset).coerceAtLeast(0) * scale).roundToInt() + inset
+        }
+        val topHeight = overlayHeight(
             if (landscape) ReiAnixTokens.PlayerDimensions.topOverlayLandscapeHeight
             else ReiAnixTokens.PlayerDimensions.topOverlayPortraitHeight,
+            gestureSafeTop,
         )
-        val centerHeight = dp(
+        val centerHeight = overlayHeight(
             if (landscape) ReiAnixTokens.PlayerDimensions.centerOverlayLandscapeHeight
             else ReiAnixTokens.PlayerDimensions.centerOverlayPortraitHeight,
         )
-        val bottomHeight = dp(
+        val bottomHeight = overlayHeight(
             if (landscape) ReiAnixTokens.PlayerDimensions.bottomOverlayLandscapeHeight
             else ReiAnixTokens.PlayerDimensions.bottomOverlayPortraitHeight,
+            gestureSafeBottom,
         )
         if (::composeTopView.isInitialized) {
             composeTopView.layoutParams = (composeTopView.layoutParams as FrameLayout.LayoutParams).apply {
@@ -3512,6 +3523,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             max(dp(4), gestureSafeRight),
             0,
         )
+        updateComposeOverlayBounds()
         updateMorePanelBounds()
         syncComposePlayerUiState()
     }
