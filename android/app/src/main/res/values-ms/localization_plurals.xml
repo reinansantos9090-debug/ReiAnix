@@ -1,0 +1,8 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="other">%1$d episod</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="other">Masukkan tajuk anime untuk mencari dalam %1$d tajuk pada peranti ini.</item>
+    </plurals>
+</resources>

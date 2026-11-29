@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d epizód</item>
+        <item quantity="other">%1$d epizód</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Írj be egy animecímet a kereséshez %1$d helyi cím között.</item>
+        <item quantity="other">Írj be egy animecímet a kereséshez %1$d helyi cím között.</item>
+    </plurals>
+</resources>

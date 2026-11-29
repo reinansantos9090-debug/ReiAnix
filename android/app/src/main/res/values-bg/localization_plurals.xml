@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d епизод</item>
+        <item quantity="other">%1$d епизода</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Въведете заглавие на аниме, за да търсите в %1$d местно заглавие.</item>
+        <item quantity="other">Въведете заглавие на аниме, за да търсите в %1$d местни заглавия.</item>
+    </plurals>
+</resources>

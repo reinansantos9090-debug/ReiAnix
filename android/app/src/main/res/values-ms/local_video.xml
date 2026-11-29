@@ -1,0 +1,11 @@
+<resources>
+    <string name="local_video_badge">Video</string>
+    <string name="local_video_section">Video</string>
+    <string name="local_video_label">Video tempatan</string>
+    <string name="local_video_actions">Tindakan video untuk %1$s</string>
+    <string name="local_video_delete">Menghapuskan video?</string>
+    <string name="local_video_delete_warning">Fail “%1$s” akan dipadam secara kekal daripada peranti. Rekod video ini dan kemajuan main balik turut dialih keluar daripada pustaka. Tindakan ini tidak boleh dibuat asal.</string>
+    <plurals name="local_video_count">
+        <item quantity="other">%d video</item>
+    </plurals>
+</resources>

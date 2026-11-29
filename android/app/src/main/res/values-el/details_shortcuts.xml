@@ -1,0 +1,5 @@
+<resources>
+    <string name="details_shortcut_notes">Σημειώσεις</string>
+    <string name="details_shortcut_tags">Ετικέτες</string>
+    <string name="details_shortcut_lists">Λίστες</string>
+</resources>

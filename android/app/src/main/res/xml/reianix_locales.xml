@@ -25,4 +25,9 @@
     <locale android:name="hi" />
     <locale android:name="bn" />
     <locale android:name="fi" />
+    <locale android:name="el" />
+    <locale android:name="ms" />
+    <locale android:name="hu" />
+    <locale android:name="da" />
+    <locale android:name="bg" />
 </locale-config>

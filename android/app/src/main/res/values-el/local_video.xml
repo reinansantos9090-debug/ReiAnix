@@ -1,0 +1,12 @@
+<resources>
+    <string name="local_video_badge">Βίντεο</string>
+    <string name="local_video_section">Βίντεο</string>
+    <string name="local_video_label">Τοπικό βίντεο</string>
+    <string name="local_video_actions">Βίντεο δράσεις για το %1$s</string>
+    <string name="local_video_delete">Να διαγράψεις το βίντεο;</string>
+    <string name="local_video_delete_warning">Το αρχείο «%1$s» θα διαγραφεί οριστικά από τη συσκευή. Η καταχώριση αυτού του βίντεο και η πρόοδος αναπαραγωγής του θα αφαιρεθούν επίσης από τη βιβλιοθήκη. Η ενέργεια αυτή δεν μπορεί να αναιρεθεί.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d βίντεο</item>
+        <item quantity="other">%d βίντεο</item>
+    </plurals>
+</resources>
