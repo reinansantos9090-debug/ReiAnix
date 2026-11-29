@@ -1013,7 +1013,10 @@ private fun DetailsHero(
     val actionScope = rememberCoroutineScope()
     val responsive = LocalReiAnixResponsiveMetrics.current
     val heroHeight = responsive.detailsHeroHeight()
-    val posterOverlap = ReiAnixTokens.Dimensions.detailsHeroPosterOverlap
+    val posterWidth = responsive.detailsPosterWidth()
+    val posterHeight = posterWidth / ReiAnixTokens.Dimensions.posterAspectRatio
+    val posterOverlap = responsive.detailsPosterOverlap()
+    val stacked = responsive.maxWidth - responsive.horizontalPadding * 2f < ReiAnixResponsiveBreakpoints.mediumWidth
     val backdropPath = anime.artwork?.backdropLocalPath?.takeIf { it.isNotBlank() }
     val posterPath = anime.artwork?.localPath?.takeIf { it.isNotBlank() }
     val target = anime.playbackTargetEpisode
@@ -1044,7 +1047,11 @@ private fun DetailsHero(
     val hasMarathonContent = anime.seasons.any { it.episodes.isNotEmpty() }
 
     Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
-        Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
+        // The compact poster and backdrop share a single measured parent.
+        // The poster is never placed outside its parent's bounds or clipped at
+        // the banner/content boundary. Reserve just its visible extension.
+        Box(modifier = Modifier.fillMaxWidth().height(heroHeight + if (stacked) posterHeight - posterOverlap else 0.dp)) {
+          Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
             ReiAnixBackdrop(
                 localPath = backdropPath,
                 contentDescription = null,
@@ -1123,19 +1130,22 @@ private fun DetailsHero(
                     )
                 },
             )
+          }
+          if (stacked) {
+              ReiAnixPoster(localPath = posterPath, contentDescription = null,
+                  modifier = Modifier.align(Alignment.BottomCenter).width(posterWidth)
+                      .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                      .clip(ReiAnixTokens.Shapes.artwork),
+                  identity = anime.stableKey + ":poster",
+                  maxDimensionPx = 512,
+                  externalUrl = anime.artwork?.externalUrl,
+                  sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
+          }
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
-            val stacked = maxWidth < ReiAnixResponsiveBreakpoints.mediumWidth
             if (stacked) {
-                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
-                    ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                        modifier = Modifier.width(ReiAnixTokens.Dimensions.detailsHeroPosterWidth).aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
-                            .clip(ReiAnixTokens.Shapes.artwork).offset(y = -posterOverlap),
-                        identity = anime.stableKey + ":poster",
-                        maxDimensionPx = 512,
-                        externalUrl = anime.artwork?.externalUrl,
-                        sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
                     Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -1161,7 +1171,7 @@ private fun DetailsHero(
                         }
                     }) {
                         ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                            modifier = Modifier.width(ReiAnixTokens.Dimensions.detailsHeroPosterWidth).aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio).clip(ReiAnixTokens.Shapes.artwork),
+                            modifier = Modifier.width(posterWidth).aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio).clip(ReiAnixTokens.Shapes.artwork),
                             identity = anime.stableKey + ":poster",
                             maxDimensionPx = 512,
                             externalUrl = anime.artwork?.externalUrl,
