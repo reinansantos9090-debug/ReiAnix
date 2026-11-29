@@ -9,6 +9,10 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.reianix.reianix_local.ui.artwork.ReiAnixArtworkRequestInterceptor
 import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Native process Application and single owner of the existing Kotlin dependency
@@ -57,15 +61,19 @@ class ReiAnixApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         ReiAnixAppLocales.initializeDefault(this)
-        // Remove historical manual diagnostic reports without touching backups or library.
-        runCatching { deleteSharedPreferences("reianix_manual_diagnostics_v1") }
+        // The one-time compatibility migration must precede database startup.
         runCatching { ReiAnixLegacyStorageMigration.migrate(this) }
             .onFailure { Log.w("ReiAnixMigration", "Legacy metadata migration deferred", it) }
         dependencies = ReiAnixAppDependencies(this)
         dependencies.bootstrap.start()
-        if (com.reianix.reianix_local.data.releases.ReiAnixReleaseMonitor.enabled(this)) {
-            runCatching { com.reianix.reianix_local.data.releases.ReiAnixReleaseMonitor.schedule(this) }
-                .onFailure { Log.w(TAG, "Release alerts scheduling deferred", it) }
+        // Housekeeping and WorkManager setup are independent from the first
+        // local catalog frame and the existing durable artwork queue.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { deleteSharedPreferences("reianix_manual_diagnostics_v1") }
+            if (com.reianix.reianix_local.data.releases.ReiAnixReleaseMonitor.enabled(this@ReiAnixApplication)) {
+                runCatching { com.reianix.reianix_local.data.releases.ReiAnixReleaseMonitor.schedule(this@ReiAnixApplication) }
+                    .onFailure { Log.w(TAG, "Release alerts scheduling deferred", it) }
+            }
         }
         Log.i(TAG, "APPLICATION_READY nativeDependencyGraph=lazy bootstrap=started")
     }
