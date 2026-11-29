@@ -1,5 +1,9 @@
 package com.reianix.reianix_local.ui.home
 
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -147,9 +151,9 @@ fun ReiAnixHomeRoute(
     onOpenCollector: () -> Unit = {},
 ) {
     val playEpisode = rememberEpisodeLauncher(viewModel)
-    val state by viewModel.homeState.collectAsStateWithLifecycle()
-    val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
-    val personalListMutationError by viewModel.personalListMutationError.collectAsStateWithLifecycle()
+    val state by viewModel.homeState.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val personalListMutationError by viewModel.personalListMutationError.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val visibleContinueWatching = if (continueWatchingEnabled) {
         continueWatching
     } else {
@@ -773,8 +777,27 @@ private fun ColumnScope.HomeReadyContent(
         return
     }
 
+    var pull by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val stretch = androidx.compose.animation.core.animateFloatAsState(pull, label = "banner stretch")
+    val stretchConnection = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (!listState.canScrollBackward && available.y > 0 && source == NestedScrollSource.UserInput) {
+                    pull = (pull + available.y * .45f).coerceAtMost(140f)
+                }
+                return Offset.Zero
+            }
+        }
+    }
     LazyColumn(
-        modifier = Modifier
+        modifier = Modifier.nestedScroll(stretchConnection).pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                        if (event.changes.none { it.pressed }) pull = 0f
+                    }
+                }
+            }
             .weight(1f)
             .widthIn(max = responsive.contentMaxWidth)
             .fillMaxWidth(),
@@ -790,8 +813,9 @@ private fun ColumnScope.HomeReadyContent(
                 }
                 var slide by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
                 val current = slide.mod(slides.size)
-                LaunchedEffect(slides, current) {
-                    if (slides.size > 1) {
+                val active = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+                LaunchedEffect(slides, current, active) {
+                    if (active && slides.size > 1) {
                         kotlinx.coroutines.delay(8_000L)
                         slide = (current + 1) % slides.size
                     }
@@ -805,6 +829,7 @@ private fun ColumnScope.HomeReadyContent(
                             onSecondaryAction = onHeroSecondaryAction,
                             secondaryLabel = heroSecondaryLabel,
                             scrollOffset = { listState.firstVisibleItemScrollOffset },
+                            pullOffset = { stretch.value },
                         )
                     }
                     if (slides.size > 1) Row(
@@ -932,6 +957,7 @@ private fun HomeHero(
     onWatch: (Long, Long) -> Unit,
     onSecondaryAction: (ReiAnixHomeAnimeUiModel) -> Unit,
     secondaryLabel: (ReiAnixHomeAnimeUiModel) -> String,
+    pullOffset: () -> Float = { 0f },
     scrollOffset: () -> Int = { 0 },
     header: (@Composable () -> Unit)? = null,
 ) {
@@ -956,7 +982,7 @@ private fun HomeHero(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scrollOffset() * .28f },
+                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scrollOffset() * .28f; scaleX = 1f + pullOffset() / size.height.coerceAtLeast(1f); scaleY = scaleX },
                 identity = anime.stableKey,
                 maxDimensionPx = 768,
                 externalUrl = anime.artwork?.backdropExternalUrl,
@@ -1255,6 +1281,7 @@ private fun HomeMediaSection(
             ) { anime ->
                 HomeMediaCard(
                     anime = anime,
+                    modifier = Modifier.animateItem(),
                     cardWidth = cardWidth,
                     onClick = { onOpenDetails(anime.id) },
                 )
@@ -1295,6 +1322,7 @@ private fun HomeSectionHeader(
 private fun HomeMediaCard(
     anime: ReiAnixHomeAnimeUiModel,
     cardWidth: androidx.compose.ui.unit.Dp = ReiAnixTokens.Dimensions.homeCardWidth,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     // Match Coil's poster decode bound to the displayed poster size.
@@ -1305,7 +1333,7 @@ private fun HomeMediaCard(
     // canonical anime card so artwork, state badges and progress never drift.
     ReiAnixAnimeCard(
         anime = anime,
-        modifier = Modifier.width(cardWidth),
+        modifier = modifier.width(cardWidth),
         onClick = onClick,
         maxDimensionPx = requestedPosterDimensionPx,
         bottomBadgeText = presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },

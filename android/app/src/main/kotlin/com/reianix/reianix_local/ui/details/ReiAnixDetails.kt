@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.details
 
+import com.reianix.reianix_local.ui.motion.posterMotion
+import androidx.compose.ui.graphics.graphicsLayer
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -68,7 +70,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -665,11 +667,23 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
     }
 
+    val seasonSlide = remember(anime.id) { androidx.compose.animation.core.Animatable(0f) }
+    var seasonJob by remember(anime.id) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun selectSeason(seasonKey: String) {
         if (anime.seasons.none { it.stableKey == seasonKey }) return
         if (seasonKey == selectedSeasonKey) return
-        savedSeasonKey = seasonKey
-        scrollToDetailsSection(episodeHeadingIndex)
+        val direction = if (anime.seasons.indexOfFirst { it.stableKey == seasonKey } >
+            anime.seasons.indexOfFirst { it.stableKey == selectedSeasonKey }) 1f else -1f
+        seasonJob?.cancel()
+        seasonJob = coroutineScope.launch {
+            val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
+            if (animate) seasonSlide.animateTo(-direction, com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec())
+            savedSeasonKey = seasonKey
+            seasonSlide.snapTo(if (animate) direction else 0f)
+            scrollToDetailsSection(episodeHeadingIndex)
+            if (animate) seasonSlide.animateTo(0f, com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec())
+        }
     }
 
     LazyColumn(
@@ -686,6 +700,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
             contentType = "details-hero",
         ) {
             DetailsHero(
+                scrollOffset = { listState.firstVisibleItemScrollOffset },
                 anime = anime,
                 associationRevision = associationRevision,
                 onBack = onBack,
@@ -768,6 +783,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 key = { episode -> episode.stableKey },
                 contentType = { "details-episode" },
             ) { episode ->
+                Box(Modifier.animateItem().graphicsLayer { translationX = size.width * seasonSlide.value }) {
                 DetailsEpisodeItem(
                     episode = episode,
                     showThumbnail = showThumbnails,
@@ -778,6 +794,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     onSetEpisodeIdentification = onSetEpisodeIdentification,
                     allowEpisodeIdentification = anime.mediaKind != ReiAnixMediaKind.MOVIE && anime.mediaKind != ReiAnixMediaKind.VIDEO,
                 )
+                }
             }
         }
 
@@ -924,6 +941,7 @@ internal fun DetailsAniListAction(
 
 @Composable
 private fun DetailsHero(
+    scrollOffset: () -> Int,
     anime: ReiAnixDetailsAnimeUiModel,
     associationRevision: Long,
     onBack: () -> Unit,
@@ -1121,7 +1139,7 @@ private fun DetailsHero(
             ReiAnixBackdrop(
                 localPath = backdropPath,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scrollOffset() * .25f },
                 identity = anime.stableKey + ":backdrop",
                 fallbackLocalPath = posterPath,
                 maxDimensionPx = 1024,
@@ -1208,7 +1226,7 @@ private fun DetailsHero(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                        modifier = Modifier.width(posterWidth)
+                        modifier = Modifier.width(posterWidth).posterMotion(anime.stableKey)
                             .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                             .clip(ReiAnixTokens.Shapes.artwork)
                             .testTag("details-hero-poster"),

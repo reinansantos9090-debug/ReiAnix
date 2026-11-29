@@ -128,6 +128,7 @@ fun ReiAnixNativePlayerOptionsPanel(
     onPictureInPicture: () -> Unit,
     onInformation: () -> Unit,
     onFavoriteScenes: () -> Unit = {},
+    onAudioGain: () -> Unit = {},
     onSubtitleAppearance: () -> Unit = {},
     onAudioOnlyChanged: (Boolean) -> Unit = {},
     onShortcutsChanged: (List<PlayerShortcut>) -> Unit = {},
@@ -248,6 +249,12 @@ fun ReiAnixNativePlayerOptionsPanel(
                     value = if (state.audioTrackSelectionEnabled) state.audioTrackLabel else stringResource(R.string.ui_unavailable),
                     enabled = state.audioTrackSelectionEnabled && !state.episodeTransitionInProgress,
                     onClick = onAudioTracks,
+                )
+                PlayerOptionActionRow(
+                    icon = Icons.Filled.VolumeUp,
+                    label = stringResource(R.string.playback_gain),
+                    enabled = !state.episodeTransitionInProgress,
+                    onClick = onAudioGain,
                 )
                 PlayerOptionToggleRow(
                     icon = Icons.Filled.VolumeUp,

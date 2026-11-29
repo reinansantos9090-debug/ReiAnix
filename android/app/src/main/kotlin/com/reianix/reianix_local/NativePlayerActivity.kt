@@ -153,6 +153,41 @@ class NativePlayerActivity : FragmentActivity() {
     private val traceId = UUID.randomUUID().toString()
     private val activityInstanceId = UUID.randomUUID().toString()
     private lateinit var player: ExoPlayer
+    private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
+    private var enhancedSession = 0
+    private val appearancePrefs by lazy { getSharedPreferences("playback_effects", MODE_PRIVATE) }
+
+    private fun updateAudioGain(session: Int) {
+        val gain = appearancePrefs.getInt("gain", 0)
+        if (session != enhancedSession || gain == 0) {
+            runCatching { enhancer?.release() }
+            enhancer = null
+            enhancedSession = 0
+        }
+        if (gain == 0 || session <= 0) return
+        runCatching {
+            val effect = enhancer ?: android.media.audiofx.LoudnessEnhancer(session).also {
+                enhancer = it
+                enhancedSession = session
+            }
+            effect.setTargetGain(gain)
+            effect.setEnabled(true)
+        }
+    }
+
+    private fun chooseAudioGain() {
+        val gains = intArrayOf(0, 300, 600, 900)
+        val dialog = AlertDialog.Builder(this, R.style.ReiAnixPlayerMenuDialogTheme)
+            .setTitle(R.string.playback_gain)
+            .setSingleChoiceItems(gains.map { "${it / 100} dB" }.toTypedArray(),
+                gains.indexOf(appearancePrefs.getInt("gain", 0))) { window, index ->
+                appearancePrefs.edit().putInt("gain", gains[index]).apply()
+                updateAudioGain(player.audioSessionId)
+                window.dismiss()
+            }.create()
+        showPlayerMenuDialog(dialog)
+    }
+
     private lateinit var composeTopView: ComposeView
     private lateinit var composeCenterView: ComposeView
     private lateinit var composeBottomView: ComposeView
@@ -1621,6 +1656,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
             generation == playerGeneration &&
                 sessionState == SessionState.ACTIVE &&
                 !playbackErrorForGeneration
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            if (isCurrent()) updateAudioGain(audioSessionId)
+        }
         override fun onEvents(player: Player, events: Player.Events) {
             if (!isCurrent()) return
             if (events.contains(Player.EVENT_RENDERED_FIRST_FRAME)) {
@@ -2361,7 +2399,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
         playerView.subtitleView?.apply {
             setFractionalTextSize((SubtitleViewFraction.DEFAULT * subtitleScale).coerceIn(0.02f, 0.12f))
             setBottomPaddingFraction((subtitleBottomPaddingPercent / 100f).coerceIn(0f, 0.5f))
-            val custom = subtitleColor != "system" || subtitleFont != "system"
+            val edge = appearancePrefs.getInt("edge", CaptionStyleCompat.EDGE_TYPE_OUTLINE)
+            val backdrop = appearancePrefs.getBoolean("caption_background", false)
+            val custom = backdrop || appearancePrefs.contains("edge") || subtitleColor != "system" || subtitleFont != "system"
             setApplyEmbeddedStyles(subtitleEmbeddedStyle && !custom)
             setApplyEmbeddedFontSizes(subtitleEmbeddedStyle && subtitleScale == 1f && !custom)
             setUserDefaultStyle()
@@ -2378,7 +2418,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     else -> Color.WHITE
                 }
                 setStyle(CaptionStyleCompat(color,
-                    Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    if (backdrop) 0xAA000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT, edge,
                     Color.BLACK, font))
             }
         }
@@ -2870,6 +2910,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                                 syncComposePlayerUiState()
                             }
                         },
+                        onAudioGain = { chooseAudioGain() },
                         onSubtitleAppearance = { showSubtitleAppearance() },
                         onAudioOnlyChanged = { enabled -> setAudioOnly(enabled) },
                         onAutoplayChanged = { enabled ->
@@ -6096,6 +6137,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 playerView.player = null
                 logPlayer("PLAYER_VIEW_DETACHED requestId=" + requestId.ifEmpty { "-" })
             }
+            updateAudioGain(0)
             player.release()
             logPlayer("player.release requestId=" + requestId.ifEmpty { "-" })
         } else if (shouldReportExit) {
@@ -6696,7 +6738,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
         val dialog = AlertDialog.Builder(this, R.style.ReiAnixPlayerMenuDialogTheme)
             .setTitle(getString(R.string.ui_custom_subtitles))
-            .setItems(arrayOf(getString(R.string.common_size), getString(R.string.native_vertical_position), getString(R.string.native_text_color), getString(R.string.native_font), getString(R.string.native_original_styles), getString(R.string.native_restore_default)), null)
+            .setItems(arrayOf(getString(R.string.common_size), getString(R.string.native_vertical_position), getString(R.string.native_text_color), getString(R.string.native_font), getString(R.string.native_original_styles), getString(R.string.native_restore_default), getString(R.string.caption_outline), getString(R.string.caption_background)), null)
             .setNegativeButton(getString(R.string.ui_close), null)
             .create()
         // Override the default item click so resetting the settings keeps this
@@ -6730,7 +6772,19 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         subtitleEmbeddedStyle = i == 0
                         persistCanonicalPlayerSetting("audio.subtitle_embedded_style", subtitleEmbeddedStyle.toString())
                     }
+                    6, 7 -> {
+                        val outline = index == 6
+                        val key = if (outline) "edge" else "caption_background"
+                        val checked = if (outline) appearancePrefs.getInt(key, 1) != 0 else appearancePrefs.getBoolean(key, false)
+                        choose(getString(if (outline) R.string.caption_outline else R.string.caption_background),
+                            arrayOf(getString(R.string.choice_disabled), getString(R.string.choice_enabled)), if (checked) 1 else 0) { i ->
+                            appearancePrefs.edit().apply {
+                                if (outline) putInt(key, i) else putBoolean(key, i != 0)
+                            }.apply()
+                        }
+                    }
                     5 -> {
+                        appearancePrefs.edit().remove("edge").remove("caption_background").apply()
                         captionRevision += 1
                         subtitleColor = "system"
                         subtitleFont = "system"

@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import com.reianix.reianix_local.ui.motion.posterMotion
+import androidx.compose.foundation.combinedClickable
 import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 
 import com.reianix.reianix_local.R
@@ -745,6 +748,7 @@ fun ReiAnixAnimeCard(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun ReiAnixAnimeCard(
     title: String,
     artworkPath: String?,
@@ -788,15 +792,52 @@ fun ReiAnixAnimeCard(
 
     val openLabel = stringResource(R.string.common_open, animeAccessibilityLabel)
     val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
+    val selected = androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) { androidx.compose.runtime.mutableStateOf(false) }
+    val preview = remember(artworkIdentity, title) { androidx.compose.runtime.mutableStateOf(false) }
+    if (preview.value) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { preview.value = false }) {
+            val entry = remember { androidx.compose.animation.core.Animatable(0f) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                entry.animateTo(1f, com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec())
+            }
+            val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            androidx.compose.runtime.DisposableEffect(window) {
+                if (android.os.Build.VERSION.SDK_INT >= 31 && window != null) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.attributes = window.attributes.apply { blurBehindRadius = 18 }
+                }
+                onDispose {}
+            }
+            Card(modifier = Modifier.graphicsLayer {
+                alpha = entry.value
+                scaleX = .84f + .16f * entry.value
+                scaleY = scaleX
+                rotationY = (1f - entry.value) * 7f
+            }, shape = ReiAnixTokens.Shapes.card) {
+                Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ReiAnixPoster(
+                        localPath = artworkPath, externalUrl = artworkExternalUrl,
+                        contentDescription = title, identity = artworkIdentity,
+                        modifier = Modifier.fillMaxWidth(.75f).aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio),
+                        sourceRevisions = artworkSourceRevisions,
+                    )
+                    TextButton(onClick = { preview.value = false; selected.value = true; onClick?.invoke() }) { Text(title) }
+                    onFavoriteClick?.let { action ->
+                        TextButton(onClick = { preview.value = false; action() }) { Text(favoriteActionLabel) }
+                    }
+                }
+            }
+        }
+    }
     Card(
         modifier = modifier
             .fillMaxWidth()
             .then(
                 if (onClick != null) {
                     Modifier
-                        .clickable(
-                            enabled = true,
-                            onClick = onClick,
+                        .combinedClickable(
+                            onLongClick = { preview.value = true },
+                            onClick = { selected.value = true; onClick() },
                         )
                         .semantics {
                             role = Role.Button
@@ -808,6 +849,7 @@ fun ReiAnixAnimeCard(
                     }
                 },
             ),
+        border = androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
         shape = ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = reiAnixScreenBackground(),
@@ -823,7 +865,8 @@ fun ReiAnixAnimeCard(
                     contentDescription = title,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio),
+                        .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                        .posterMotion(artworkIdentity.takeIf { selected.value }),
                     identity = artworkIdentity,
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,

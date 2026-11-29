@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.ui.artwork
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawBehind
 import android.content.Context
 import android.net.Uri
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
@@ -39,6 +42,47 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color, val haze: android.graphics.Bitmap)
+private val backdropLooks = android.util.LruCache<String, BackdropLook>(32)
+
+private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
+    val sample = android.graphics.Bitmap.createScaledBitmap(bitmap, 18, 12, true)
+    var weight = 0.0
+    var xMoment = 0.0
+    var yMoment = 0.0
+    for (y in 1 until sample.height) for (x in 1 until sample.width) {
+        val pixel = sample.getPixel(x, y)
+        fun contrast(other: Int): Int = listOf(0, 8, 16).sumOf { shift ->
+            kotlin.math.abs(((pixel shr shift) and 255) - ((other shr shift) and 255))
+        }
+        val importance = (contrast(sample.getPixel(x - 1, y)) + contrast(sample.getPixel(x, y - 1))).toDouble()
+        weight += importance
+        xMoment += importance * x
+        yMoment += importance * y
+    }
+    val haze = android.graphics.Bitmap.createScaledBitmap(sample, 5, 4, true)
+    val tone = android.graphics.Bitmap.createScaledBitmap(haze, 1, 1, true).getPixel(0, 0)
+    fun bias(moment: Double, dimension: Int) = if (weight == 0.0) 0f else
+        (2 * moment / weight / dimension - 1).toFloat().coerceIn(-.8f, .8f)
+    return BackdropLook(androidx.compose.ui.BiasAlignment(bias(xMoment, 17), bias(yMoment, 11)),
+        androidx.compose.ui.graphics.Color(tone), haze)
+}
+
+private object ArtworkPulse : android.view.Choreographer.FrameCallback {
+    private var users = 0
+    val phase = androidx.compose.runtime.mutableFloatStateOf(0f)
+    fun attach() {
+        if (++users == 1) android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+    fun detach() {
+        if (--users == 0) android.view.Choreographer.getInstance().removeFrameCallback(this)
+    }
+    override fun doFrame(frameTimeNanos: Long) {
+        phase.floatValue = (frameTimeNanos % 1400000000L) / 1400000000f
+        if (users > 0) android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+}
 
 private const val TAG = "ReiAnixLocalArtwork"
 
@@ -302,6 +346,7 @@ fun ReiAnixLocalArtwork(
                             Dimension.Pixels(effectiveHeightPx),
                         ),
                     )
+                    .apply { if (artworkType == "backdrop") allowHardware(false) }
                     .crossfade(false)
                     .memoryCacheKey(memoryCacheKey)
                     .diskCacheKey(diskCacheKey)
@@ -309,13 +354,44 @@ fun ReiAnixLocalArtwork(
                     .build()
             }
 
+            val banner = artworkType == "backdrop"
+            var look by remember(memoryCacheKey) { mutableStateOf(if (banner) backdropLooks.get(memoryCacheKey) else null) }
+            var bitmap by remember(memoryCacheKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            androidx.compose.runtime.LaunchedEffect(bitmap, memoryCacheKey) {
+                val image = bitmap ?: return@LaunchedEffect
+                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { sampleBackdrop(image) }.getOrNull()
+                }
+                if (result != null) {
+                    backdropLooks.put(memoryCacheKey, result)
+                    look = result
+                }
+                bitmap = null
+            }
+            var loading by remember(memoryCacheKey) { mutableStateOf(true) }
+            if (loading && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+                com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    ArtworkPulse.attach()
+                    onDispose { ArtworkPulse.detach() }
+                }
+                Box(Modifier.fillMaxSize().drawBehind {
+                    val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
+                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.White.copy(alpha = .09f), androidx.compose.ui.graphics.Color.Transparent),
+                        x - size.width * .3f, x + size.width * .3f + 1f))
+                })
+            }
             AsyncImage(
                 model = request,
                 imageLoader = imageLoader,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
+                alignment = look?.focus ?: Alignment.Center,
                 onSuccess = {
+                    loading = false
+                    if (banner && look == null) bitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
@@ -330,6 +406,7 @@ fun ReiAnixLocalArtwork(
                     )
                 },
                 onError = { state ->
+                    loading = false
                     val error = state.result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
                     if (generateSequence(error) { it.cause }.any { it is java.net.SocketTimeoutException }) {
@@ -350,6 +427,16 @@ fun ReiAnixLocalArtwork(
                 },
             )
 
+            look?.let { sampled ->
+                if (identity?.endsWith(":backdrop") == true) {
+                    androidx.compose.foundation.Image(
+                        bitmap = sampled.haze.asImageBitmap(), contentDescription = null,
+                        modifier = Modifier.fillMaxSize(), alpha = .26f, contentScale = ContentScale.FillBounds,
+                    )
+                }
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(androidx.compose.ui.graphics.Color.Transparent, sampled.color.copy(alpha = .32f)))))
+            }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
             }

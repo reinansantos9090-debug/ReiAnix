@@ -36,7 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
+import com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -241,6 +241,20 @@ fun ReiAnixSearchScreen(
 ) {
     ReiAnixResponsiveRoot {
     val listState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val context = LocalContext.current
+    val history = remember(context) { context.getSharedPreferences("search_history", 0) }
+    var recent by remember(source) {
+        mutableStateOf(runCatching {
+            val entries = org.json.JSONArray(history.getString(source, "[]"))
+            List(entries.length()) { entries.getString(it) }
+        }.getOrDefault(emptyList()))
+    }
+    fun recordSearch() {
+        val term = searchQuery.trim().take(160)
+        if (term.isEmpty()) return
+        recent = (listOf(term) + recent.filterNot { it.equals(term, true) }).take(12)
+        history.edit().putString(source, org.json.JSONArray(recent).toString()).apply()
+    }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -371,12 +385,22 @@ fun ReiAnixSearchScreen(
             ),
             keyboardActions = KeyboardActions(
                 onSearch = {
+                    recordSearch()
                     keyboardController?.hide()
                     focusManager.clearFocus()
                 },
             ),
         )
 
+        if (searchQuery.isBlank() && recent.isNotEmpty()) {
+            LazyRow {
+                items(recent.size) { index ->
+                    androidx.compose.material3.TextButton(onClick = { onQueryChange(recent[index]) }) {
+                        Text(recent[index], maxLines = 1)
+                    }
+                }
+            }
+        }
         if (source == "local" && searchState.filters.hasAnyFilter) {
             SearchActiveFilters(
                 filters = searchState.filters,
@@ -416,7 +440,7 @@ fun ReiAnixSearchScreen(
                         results = aniListState.results,
                         listState = listState,
                         cardSize = cardSize,
-                        onOpenDetails = onOpenAniListDetails,
+                        onOpenDetails = { recordSearch(); onOpenAniListDetails(it) },
                     )
                 }
             } else {
@@ -569,7 +593,7 @@ fun ReiAnixSearchScreen(
                     results = searchState.results,
                     listState = listState,
                     cardSize = cardSize,
-                    onOpenDetails = onOpenDetails,
+                    onOpenDetails = { recordSearch(); onOpenDetails(it) },
                 )
             }
             }

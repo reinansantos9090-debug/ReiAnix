@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.reianix.reianix_local.ui.navigation
 
 import android.net.Uri
@@ -479,6 +481,10 @@ fun ReiAnixNavigationHost(
         onBottomDestinationClick = navController::navigateToTopLevel,
         showBottomNavigation = shouldShowBottomNavigation,
         navigationContent = { innerPadding ->
+        androidx.compose.animation.SharedTransitionLayout {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.reianix.reianix_local.ui.motion.PosterTransition provides this,
+        ) {
         NavHost(
             navController = navController,
             startDestination = effectiveStartDestination,
@@ -660,6 +666,8 @@ fun ReiAnixNavigationHost(
                     ),
                 )
             }
+        }
+        }
         }
         }
     )
