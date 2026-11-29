@@ -6,8 +6,8 @@ internal enum class ReiAnixRouteAnimation { NONE, STANDARD, DETAILS }
 /**
  * Recommendations share the same route pattern but are different back-stack
  * entries; their transitions must not disappear. Re-selecting the same entry
- * never starts another animation. Keep all non-detail routes on the original
- * visual style until frame measurements justify a targeted change.
+ * never starts another animation. Only the four root tab switches are immediate;
+ * internal screens keep their original transition policy.
  */
 internal fun reiAnixRouteAnimation(
     fromRoute: String?,
@@ -16,6 +16,8 @@ internal fun reiAnixRouteAnimation(
     systemAnimationsEnabled: Boolean,
 ): ReiAnixRouteAnimation {
     if (sameEntry || !systemAnimationsEnabled) return ReiAnixRouteAnimation.NONE
+    // Switch root tabs directly, without fading or scaling the whole screen.
+    if (reiAnixIsPrimaryTabTransition(fromRoute, toRoute)) return ReiAnixRouteAnimation.NONE
     if (fromRoute == ReiAnixRoutes.DETAILS ||
         toRoute == ReiAnixRoutes.DETAILS ||
         fromRoute == ReiAnixRoutes.ANILIST_DETAILS ||
