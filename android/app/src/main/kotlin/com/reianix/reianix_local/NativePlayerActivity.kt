@@ -172,6 +172,10 @@ class NativePlayerActivity : FragmentActivity() {
             }
             effect.setTargetGain(gain)
             effect.setEnabled(true)
+        }.onFailure {
+            runCatching { enhancer?.release() }
+            enhancer = null
+            enhancedSession = 0
         }
     }
 
@@ -184,6 +188,12 @@ class NativePlayerActivity : FragmentActivity() {
                 appearancePrefs.edit().putInt("gain", gains[index]).apply()
                 updateAudioGain(player.audioSessionId)
                 window.dismiss()
+                if (gains[index] > 0 && enhancer == null) {
+                    val unavailable = AlertDialog.Builder(this, R.style.ReiAnixPlayerMenuDialogTheme)
+                        .setTitle(R.string.playback_gain).setMessage(R.string.ui_unavailable)
+                        .setPositiveButton(android.R.string.ok, null).create()
+                    showPlayerMenuDialog(unavailable)
+                }
             }.create()
         showPlayerMenuDialog(dialog)
     }

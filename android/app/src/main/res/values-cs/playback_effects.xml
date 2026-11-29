@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Zesílení zvuku</string>
+    <string name="caption_outline">Obrys</string>
+    <string name="caption_background">Pozadí titulků</string>
+</resources>

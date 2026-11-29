@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Audioversterking</string>
+    <string name="caption_outline">Omtrek</string>
+    <string name="caption_background">Ondertitelachtergrond</string>
+</resources>

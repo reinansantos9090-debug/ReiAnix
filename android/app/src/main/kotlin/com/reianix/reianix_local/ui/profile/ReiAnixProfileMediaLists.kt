@@ -192,7 +192,7 @@ internal fun ProfileFavorites(
                 IconButton(onClick = { search = !search; if (!search) query = "" }) { Icon(Icons.Outlined.Search, stringResource(R.string.profile_search_favorites)) }
                 Box {
                     IconButton(onClick = { sortOpen = true }) { Icon(Icons.Outlined.Sort, stringResource(R.string.profile_sort_favorites)) }
-                    DropdownMenu(sortOpen, { sortOpen = false }) {
+                    com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu(sortOpen, { sortOpen = false }) {
                         listOf("az" to stringResource(R.string.choice_name_asc), "za" to stringResource(R.string.choice_name_desc), "recent" to stringResource(R.string.ui_recent_added)).forEach { (key, title) ->
                             DropdownMenuItem(text = { Text(title) }, onClick = { sort = key; sortOpen = false })
                         }

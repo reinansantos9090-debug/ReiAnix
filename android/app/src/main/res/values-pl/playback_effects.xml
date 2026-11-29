@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Wzmocnienie dźwięku</string>
+    <string name="caption_outline">Obrys</string>
+    <string name="caption_background">Tło napisów</string>
+</resources>

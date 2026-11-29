@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import com.reianix.reianix_local.ui.motion.posterMotion
 import androidx.compose.foundation.combinedClickable
@@ -793,6 +794,9 @@ fun ReiAnixAnimeCard(
     val openLabel = stringResource(R.string.common_open, animeAccessibilityLabel)
     val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
     val selected = androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) { androidx.compose.runtime.mutableStateOf(false) }
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed = interaction.collectIsPressedAsState()
+    val tilt = androidx.compose.animation.core.animateFloatAsState(if (pressed.value) 1f else 0f, label = "poster depth")
     val preview = remember(artworkIdentity, title) { androidx.compose.runtime.mutableStateOf(false) }
     if (preview.value) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { preview.value = false }) {
@@ -830,12 +834,17 @@ fun ReiAnixAnimeCard(
         }
     }
     Card(
-        modifier = modifier
+        modifier = modifier.graphicsLayer {
+                rotationY = tilt.value * 3f
+                rotationX = -tilt.value * 2f
+            }
             .fillMaxWidth()
             .then(
                 if (onClick != null) {
                     Modifier
                         .combinedClickable(
+                            interactionSource = interaction,
+                            indication = androidx.compose.foundation.LocalIndication.current,
                             onLongClick = { preview.value = true },
                             onClick = { selected.value = true; onClick() },
                         )

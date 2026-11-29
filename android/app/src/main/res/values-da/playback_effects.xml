@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Lydforstærkning</string>
+    <string name="caption_outline">Omrids</string>
+    <string name="caption_background">Undertekstbaggrund</string>
+</resources>

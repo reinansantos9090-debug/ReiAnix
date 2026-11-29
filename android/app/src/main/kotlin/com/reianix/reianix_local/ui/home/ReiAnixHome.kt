@@ -821,7 +821,7 @@ private fun ColumnScope.HomeReadyContent(
                     }
                 }
                 Box(Modifier.fillMaxWidth().clipToBounds()) {
-                    Crossfade(targetState = slides[current], label = "featured") { anime ->
+                    Crossfade(targetState = slides[current], animationSpec = com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec(), label = "featured") { anime ->
                         HomeHero(
                             anime = anime,
                             header = heroHeader,
@@ -1017,7 +1017,7 @@ private fun HomeHero(
                 // Keep the white header readable even when the app uses a light theme.
                 MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) { header() }
             }
-            Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = heroHeight + with(LocalDensity.current) { pullOffset().toDp() })) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
