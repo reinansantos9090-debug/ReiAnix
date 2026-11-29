@@ -24,10 +24,16 @@ internal val PosterDestination = androidx.compose.runtime.staticCompositionLocal
 @androidx.compose.runtime.Composable
 internal fun androidx.compose.ui.Modifier.posterMotion(key: String?): androidx.compose.ui.Modifier {
     val shared = PosterTransition.current ?: return this
-    val destination = PosterDestination.current ?: return this
+    val destination = PosterDestination.current
+    val retained = LocalRetainedPosterVisibility.current
     if (key == null || !ReiAnixMotionPolicy.systemAnimationsEnabled()) return this
     return with(shared) {
-        this@posterMotion.sharedElement(rememberSharedContentState("poster/$key"), destination)
+        val state = rememberSharedContentState("poster/$key")
+        when {
+            retained != null -> this@posterMotion.sharedElementWithCallerManagedVisibility(state, visible = retained)
+            destination != null -> this@posterMotion.sharedElement(state, destination)
+            else -> this@posterMotion
+        }
     }
 }
 
@@ -60,3 +66,6 @@ internal fun reiAnixPlacementMotionSpec(): androidx.compose.animation.core.Finit
     if (ReiAnixMotionPolicy.systemAnimationsEnabled())
         androidx.compose.animation.core.spring(dampingRatio = .9f, stiffness = 550f)
     else null
+
+/** Only retained root tabs control shared-element visibility themselves. */
+internal val LocalRetainedPosterVisibility = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
