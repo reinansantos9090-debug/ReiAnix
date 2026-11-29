@@ -52,6 +52,18 @@ data class ReiAnixResponsiveMetrics(
     val settingsMaxWidth: Dp,
     val textMaxWidth: Dp,
 ) {
+    // Adapt visual dimensions to the actual viewport, not a device DPI or model.
+    // Keep normal-size phones/tablets on the existing design tokens.
+    val compactVisualScale: Float
+        get() = reiAnixCompactScale(maxWidth.value)
+
+    fun detailsPosterWidth(): Dp =
+        ReiAnixTokens.Dimensions.detailsHeroPosterWidth * compactVisualScale
+
+    fun detailsPosterOverlap(): Dp =
+        (ReiAnixTokens.Dimensions.detailsHeroPosterOverlap * compactVisualScale)
+            .coerceAtMost(detailsPosterWidth() / ReiAnixTokens.Dimensions.posterAspectRatio * 0.5f)
+
     private fun preferredCardWidth(preference: String): Dp =
         when (preference.trim().lowercase()) {
             "small" -> ReiAnixTokens.Dimensions.cardWidthSmall
@@ -101,7 +113,7 @@ data class ReiAnixResponsiveMetrics(
             ReiAnixWindowWidthClass.MEDIUM -> 184.dp
             ReiAnixWindowWidthClass.EXPANDED -> 184.dp
         }
-        return minimum + (maximum - minimum) * fraction
+        return (minimum + (maximum - minimum) * fraction) * compactVisualScale
     }
 
     fun posterRailPadding(size: Int): Dp {
@@ -176,7 +188,7 @@ data class ReiAnixResponsiveMetrics(
             )
         }
         return (maxWidth * 0.56f).coerceIn(
-            ReiAnixTokens.Responsive.homeHeroPortraitMinHeight,
+            ReiAnixTokens.Responsive.homeHeroPortraitMinHeight * compactVisualScale,
             if (widthClass == ReiAnixWindowWidthClass.EXPANDED) {
                 ReiAnixTokens.Responsive.homeHeroExpandedMaxHeight
             } else {
@@ -193,7 +205,7 @@ data class ReiAnixResponsiveMetrics(
             )
         }
         return (maxWidth * 0.66f).coerceIn(
-            ReiAnixTokens.Dimensions.detailsHeroHeight,
+            ReiAnixTokens.Dimensions.detailsHeroHeight * compactVisualScale,
             ReiAnixTokens.Dimensions.detailsHeroMaxHeight,
         )
     }
@@ -213,6 +225,17 @@ data class ReiAnixResponsiveMetrics(
             )
     }
 }
+
+/** Stable, bounded scale for visual layout only; never overrides LocalDensity or fontScale. */
+internal fun reiAnixCompactScale(widthDp: Float): Float =
+    if (!widthDp.isFinite() || widthDp <= 0f) 1f
+    else (widthDp / 360f).coerceIn(0.72f, 1f)
+
+internal fun reiAnixPlayerVisualScale(widthDp: Float, heightDp: Float, landscape: Boolean): Float =
+    if (landscape) minOf(
+        if (widthDp.isFinite() && widthDp > 0f) (widthDp / 640f).coerceIn(0.72f, 1f) else 1f,
+        if (heightDp.isFinite() && heightDp > 0f) (heightDp / 360f).coerceIn(0.72f, 1f) else 1f,
+    ) else reiAnixCompactScale(widthDp)
 
 val LocalReiAnixResponsiveMetrics = staticCompositionLocalOf {
     ReiAnixResponsiveMetrics.compactDefaults()
@@ -243,7 +266,7 @@ fun ReiAnixResponsiveRoot(
         }
 
         val horizontalPadding = when (widthClass) {
-            ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Dimensions.screenHorizontalPadding
+            ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Dimensions.screenHorizontalPadding * reiAnixCompactScale(maxWidth.value)
             ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumHorizontalPadding
             ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedHorizontalPadding
         }
