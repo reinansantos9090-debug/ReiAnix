@@ -362,7 +362,7 @@ private fun ReiAnixLibraryPresentationScreen(
 ) {
     ReiAnixResponsiveRoot {
     var showFilters by rememberSaveable { mutableStateOf(false) }
-    if (showFilters) {
+    if (showFilters && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current) {
         LibraryFiltersDialog(
             filters = filters,
             genres = genres,
