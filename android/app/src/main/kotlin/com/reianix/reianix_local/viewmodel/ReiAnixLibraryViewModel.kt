@@ -2284,10 +2284,25 @@ class ReiAnixLibraryViewModel(
         // downloaded. This independent stream cannot start, delay or retry poster work.
         appDependencies?.candidateMetadataService?.updates?.let { updates ->
             viewModelScope.launch {
-                // Coalesce rapid metadata commits. A full canonical read includes every
-                // committed anime, even if several intermediate signals were skipped.
-                updates.conflate().collect {
-                    refreshNativeCatalog()
+                coroutineScope {
+                    val pending = Channel<Long>(Channel.UNLIMITED)
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        updates.collect { id -> pending.send(id) }
+                    }
+                    var nextMetadataAt = 0L
+                    for (first in pending) {
+                        val remaining = nextMetadataAt - android.os.SystemClock.elapsedRealtime()
+                        if (remaining > 0) delay(remaining)
+                        val ids = linkedSetOf(first)
+                        for (ignored in 0 until 255) {
+                            val next = pending.tryReceive().getOrNull() ?: break
+                            ids += next
+                        }
+                        // Keep every identity, including metadata-only changes.
+                        // Patch the canonical rows instead of rereading all files.
+                        nextMetadataAt = android.os.SystemClock.elapsedRealtime() + 120L
+                        refreshNativeCatalog(ids)
+                    }
                 }
             }
         }
@@ -2298,27 +2313,39 @@ class ReiAnixLibraryViewModel(
         // only changed anime rows, without rescanning media or rescheduling artwork.
         appDependencies?.artworkService?.publishedArtworks?.let { publications ->
             viewModelScope.launch {
-                val affectedEntities = linkedSetOf<Pair<String, String>>()
-                publications
-                    .onEach { publication ->
-                        affectedEntities += publication.entityType to publication.entityId
-                        enqueuePublishedEpisodeThumbnail(publication)
-
-                    }
-                    .debounce(ARTWORK_PROJECTION_REFRESH_DEBOUNCE_MS)
-                    .collect { publication ->
-                        val affected = affectedEntities.toList()
-                        affectedEntities.clear()
-                        val animeIds = linkedSetOf<Long>()
-                        for ((type, rawId) in affected) {
-                            val id = rawId.toLongOrNull()?.takeIf { it > 0L } ?: continue
-                            if (type == "episode") {
-                                nativeLibraryRepository.getEpisode(id)?.animeId?.let(animeIds::add)
-                            } else if (type == "anime" || type == "movie") animeIds += id
+                coroutineScope {
+                    val pending = Channel<Pair<String, String>>(Channel.UNLIMITED)
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        publications.collect { publication ->
+                            enqueuePublishedEpisodeThumbnail(publication)
+                            pending.send(publication.entityType to publication.entityId)
                         }
-
+                    }
+                    var nextPublicationAt = 0L
+                    for (first in pending) {
+                        // First result publishes immediately. Continuous arrivals cannot
+                        // postpone a UI update forever; maintain the existing 180ms ceiling.
+                        val remaining = nextPublicationAt - android.os.SystemClock.elapsedRealtime()
+                        if (remaining > 0) delay(remaining)
+                        val affected = linkedSetOf(first)
+                        while (true) {
+                            val next = pending.tryReceive().getOrNull() ?: break
+                            affected += next
+                        }
+                        val animeIds = withContext(Dispatchers.IO) {
+                            val ids = linkedSetOf<Long>()
+                            for ((type, rawId) in affected) {
+                                val id = rawId.toLongOrNull()?.takeIf { it > 0L } ?: continue
+                                if (type == "episode") {
+                                    nativeLibraryRepository.getEpisode(id)?.animeId?.let(ids::add)
+                                } else if (type == "anime" || type == "movie") ids += id
+                            }
+                            ids
+                        }
+                        nextPublicationAt = android.os.SystemClock.elapsedRealtime() + ARTWORK_PROJECTION_REFRESH_DEBOUNCE_MS
                         if (animeIds.isNotEmpty()) refreshNativeCatalog(animeIds)
                     }
+                }
             }
         }
 
@@ -2423,38 +2450,39 @@ class ReiAnixLibraryViewModel(
                 val changedRows = nativeLibraryRepository.loadLibraryCatalogRows(
                     if (incremental) affectedAnimeIds else null,
                 )
-                // A new catalog member also needs canonical ordering; use the full path.
-                val previousRows = if (incremental) nativeCatalogRows.associateBy { it.anime.id }
-                    else emptyMap()
-                val canPatch = incremental && changedRows.all { changed ->
-                    val previous = previousRows[changed.anime.id]?.anime
-                    previous != null && previous.title == changed.anime.title &&
-                        previous.addedAt == changed.anime.addedAt
-                }
-                // Metadata, progress and membership changes still need SQLite filters/sort.
-                val artworkOnly = canPatch && changedRows.size == affectedAnimeIds.orEmpty().size &&
-                    changedRows.all { changed ->
-                        val previous = previousRows.getValue(changed.anime.id)
-                        previous.copy(
-                            anime = previous.anime.copy(
-                                coverCache = changed.anime.coverCache,
-                                coverUrl = changed.anime.coverUrl,
-                                bannerUrl = changed.anime.bannerUrl,
-                            ),
-                            animeArtwork = changed.animeArtwork,
-                            episodeArtwork = changed.episodeArtwork,
-                        ) == changed
+                val (rows, artworkOnly, projected) = withContext(Dispatchers.Default) {
+                    // A new catalog member also needs canonical ordering; use the full path.
+                    val previousRows = if (incremental) nativeCatalogRows.associateBy { it.anime.id }
+                        else emptyMap()
+                    val canPatch = incremental && changedRows.all { changed ->
+                        val previous = previousRows[changed.anime.id]?.anime
+                        previous != null && previous.title == changed.anime.title &&
+                            previous.addedAt == changed.anime.addedAt
                     }
-                val rows = if (canPatch) {
-                    val changedById = changedRows.associateBy { it.anime.id }
-                    nativeCatalogRows.mapNotNull { old ->
-                        if (old.anime.id in affectedAnimeIds.orEmpty()) changedById[old.anime.id] else old
-                    }
-                } else if (incremental) nativeLibraryRepository.loadLibraryCatalogRows() else changedRows
-                val unchanged = if (canPatch) nativeCatalogState.value.animes
-                    .filterNot { it.id in affectedAnimeIds.orEmpty() }.associateBy { it.id } else emptyMap()
-                val projected = withContext(Dispatchers.Default) {
-                    com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(rows, unchanged)
+                    // Metadata, progress and membership changes still need SQLite filters/sort.
+                    val artworkOnly = canPatch && changedRows.size == affectedAnimeIds.orEmpty().size &&
+                        changedRows.all { changed ->
+                            val previous = previousRows.getValue(changed.anime.id)
+                            previous.copy(
+                                anime = previous.anime.copy(
+                                    coverCache = changed.anime.coverCache,
+                                    coverUrl = changed.anime.coverUrl,
+                                    bannerUrl = changed.anime.bannerUrl,
+                                ),
+                                animeArtwork = changed.animeArtwork,
+                                episodeArtwork = changed.episodeArtwork,
+                            ) == changed
+                        }
+                    val rows = if (canPatch) {
+                        val changedById = changedRows.associateBy { it.anime.id }
+                        nativeCatalogRows.mapNotNull { old ->
+                            if (old.anime.id in affectedAnimeIds.orEmpty()) changedById[old.anime.id] else old
+                        }
+                    } else if (incremental) nativeLibraryRepository.loadLibraryCatalogRows() else changedRows
+                    val unchanged = if (canPatch) nativeCatalogState.value.animes
+                        .filterNot { it.id in affectedAnimeIds.orEmpty() }.associateBy { it.id } else emptyMap()
+                    val projected = com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(rows, unchanged)
+                    Triple(rows, artworkOnly, projected)
                 }
                 nativeCatalogRows = rows
                 nativeCatalogState.value = NativeCatalogState(
