@@ -24,10 +24,19 @@ internal val PosterDestination = androidx.compose.runtime.staticCompositionLocal
 @androidx.compose.runtime.Composable
 internal fun androidx.compose.ui.Modifier.posterMotion(key: String?): androidx.compose.ui.Modifier {
     val shared = PosterTransition.current ?: return this
-    val destination = PosterDestination.current ?: return this
     if (key == null || !ReiAnixMotionPolicy.systemAnimationsEnabled()) return this
+    val retained = LocalRetainedPosterVisibility.current
+    val destination = PosterDestination.current
     return with(shared) {
-        this@posterMotion.sharedElement(rememberSharedContentState("poster/$key"), destination)
+        val state = rememberSharedContentState("poster/$key")
+        val bounds = androidx.compose.animation.BoundsTransform { _, _ ->
+            androidx.compose.animation.core.tween(ReiAnixMotionTokens.POSTER_OPEN, easing = ReiAnixMotionTokens.posterBounds)
+        }
+        when {
+            retained != null -> this@posterMotion.sharedElementWithCallerManagedVisibility(state, visible = retained, boundsTransform = bounds)
+            destination != null -> this@posterMotion.sharedElement(state, destination, boundsTransform = bounds)
+            else -> this@posterMotion
+        }
     }
 }
 
@@ -60,3 +69,6 @@ internal fun reiAnixPlacementMotionSpec(): androidx.compose.animation.core.Finit
     if (ReiAnixMotionPolicy.systemAnimationsEnabled())
         androidx.compose.animation.core.spring(dampingRatio = .9f, stiffness = 550f)
     else null
+
+/** Null means ordinary NavHost-owned transition. */
+internal val LocalRetainedPosterVisibility = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
