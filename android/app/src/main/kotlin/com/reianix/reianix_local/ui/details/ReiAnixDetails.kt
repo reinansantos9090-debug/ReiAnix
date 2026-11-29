@@ -18,6 +18,7 @@ import com.reianix.reianix_local.ui.theme.reiAnixContentBackground
 
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -36,8 +37,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
@@ -58,7 +57,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -77,6 +75,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -151,7 +150,6 @@ import com.reianix.reianix_local.ui.navigation.isActiveDetailsDestination
 import com.reianix.reianix_local.ui.player.rememberEpisodeLauncher
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
-import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveBreakpoints
 import androidx.compose.foundation.layout.widthIn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
@@ -1197,7 +1195,7 @@ private fun DetailsHero(
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 // Under very narrow windows or accessibility scaling, allow
                 // horizontal scrolling rather than crushing the touch targets.
-                val rowWidth = maxWidth.coerceAtLeast(400.dp)
+                val rowWidth = maxWidth.coerceAtLeast(408.dp)
                 val scrollModifier = if (maxWidth < rowWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
                 Row(
                     modifier = scrollModifier.width(rowWidth).testTag("details-quick-actions"),
@@ -1282,12 +1280,23 @@ private fun DetailsHero(
                     )
                 }
             }
-            if (anime.mediaKind != ReiAnixMediaKind.VIDEO) ReiAnixSecondaryButton(
-                text = stringResource(R.string.ui_marathon),
+            if (anime.mediaKind != ReiAnixMediaKind.VIDEO) OutlinedButton(
                 onClick = onOpenMarathon,
                 enabled = hasMarathonContent,
-                modifier = Modifier.fillMaxWidth().testTag("details-marathon-action"),
-            )
+                modifier = Modifier.fillMaxWidth().heightIn(min = ReiAnixTokens.Dimensions.touchTarget)
+                    .testTag("details-marathon-action"),
+                shape = CircleShape,
+                border = BorderStroke(
+                    ReiAnixTokens.Dimensions.borderWidth,
+                    if (hasMarathonContent) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Text(stringResource(R.string.ui_marathon), style = ReiAnixTokens.TypographyTokens.button)
+            }
         }
         val isTraceMoeRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
         val identifyFeedback = when (traceMoeState.status) {
