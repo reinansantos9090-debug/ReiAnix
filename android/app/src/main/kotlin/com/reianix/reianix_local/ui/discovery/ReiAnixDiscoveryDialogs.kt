@@ -262,22 +262,22 @@ fun ReiAnixDurationAnomalyDialog(
 
 @Composable
 fun ReiAnixMarathonDialog(
-    viewModel: ReiAnixLibraryViewModel,
     animeId: Long,
-    currentPath: String?,
+    episodeId: Long,
+    loadPlan: suspend () -> ReiAnixLibraryDiscovery.MarathonPlan,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var plan by remember(viewModel, animeId) { mutableStateOf<ReiAnixLibraryDiscovery.MarathonPlan?>(null) }
-    var loading by remember(viewModel, animeId) { mutableStateOf(true) }
-    var error by remember(viewModel, animeId) { mutableStateOf<String?>(null) }
-    var retryToken by remember(viewModel, animeId) { mutableStateOf(0) }
+    var plan by remember(animeId, episodeId) { mutableStateOf<ReiAnixLibraryDiscovery.MarathonPlan?>(null) }
+    var loading by remember(animeId, episodeId) { mutableStateOf(true) }
+    var error by remember(animeId, episodeId) { mutableStateOf<String?>(null) }
+    var retryToken by remember(animeId, episodeId) { mutableStateOf(0) }
 
-    LaunchedEffect(viewModel, animeId, currentPath, retryToken) {
+    LaunchedEffect(animeId, episodeId, retryToken) {
         loading = true
         error = null
         try {
-            plan = viewModel.queryNativeMarathonPlan(animeId, currentPath)
+            plan = loadPlan()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

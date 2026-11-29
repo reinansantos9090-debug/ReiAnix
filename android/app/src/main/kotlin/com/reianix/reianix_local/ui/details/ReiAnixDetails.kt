@@ -36,11 +36,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,7 +56,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -67,6 +65,8 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -129,7 +129,6 @@ import com.reianix.reianix_local.ui.ReiAnixRecoverableErrorState
 import com.reianix.reianix_local.ui.ReiAnixSecondaryButton
 import com.reianix.reianix_local.ui.ReiAnixSourceUnavailableState
 import com.reianix.reianix_local.ui.artwork.ReiAnixBackdrop
-import com.reianix.reianix_local.ui.discovery.ReiAnixMarathonDialog
 import com.reianix.reianix_local.ui.artwork.ReiAnixEpisodeThumbnail
 import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryUiState
@@ -148,7 +147,6 @@ import com.reianix.reianix_local.ui.navigation.isActiveDetailsDestination
 import com.reianix.reianix_local.ui.player.rememberEpisodeLauncher
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
-import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveBreakpoints
 import androidx.compose.foundation.layout.widthIn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
@@ -208,7 +206,6 @@ fun ReiAnixDetailsRoute(
             android.widget.Toast.makeText(repairContext, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-    var showMarathonDialog by rememberSaveable(canonicalId) { mutableStateOf(false) }
     var showManualAssociation by rememberSaveable(canonicalId) { mutableStateOf(false) }
     var showTraceMoeConsent by rememberSaveable(canonicalId) { mutableStateOf(false) }
     // The Details status can remain READY while the asynchronous local-library
@@ -343,7 +340,6 @@ fun ReiAnixDetailsRoute(
             showManualAssociation = true
         },
         aniListRepairRunning = aniListState.repairRunning,
-        onOpenMarathon = { showMarathonDialog = true },
         onTogglePinned = viewModel::toggleAnimePinnedNative,
         onSavePersonalNote = viewModel::saveAnimePersonalNoteNative,
         onSaveUserTags = viewModel::saveAnimeUserTagsNative,
@@ -386,14 +382,6 @@ fun ReiAnixDetailsRoute(
             onDismiss = { showManualAssociation = false },
         )
     }
-    if (showMarathonDialog) {
-        ReiAnixMarathonDialog(
-            viewModel = viewModel,
-            animeId = canonicalId,
-            currentPath = state.anime?.playbackTargetEpisode?.media?.reference,
-            onDismiss = { showMarathonDialog = false },
-        )
-    }
 }
 
 @Composable
@@ -411,7 +399,6 @@ fun ReiAnixDetailsScreen(
     onSelectSource: () -> Unit = onRetry,
     onManageAniList: () -> Unit = {},
     aniListRepairRunning: Boolean = false,
-    onOpenMarathon: () -> Unit = {},
     onTogglePinned: suspend (Long) -> Boolean = { false },
     onSavePersonalNote: suspend (Long, String?) -> String? = { _, note -> note?.trim()?.takeIf { it.isNotEmpty() } },
     onSaveUserTags: suspend (Long, List<String>) -> List<String> = { _, tags -> tags },
@@ -450,7 +437,6 @@ fun ReiAnixDetailsScreen(
                         onManageAniList = onManageAniList,
                         onManualAniList = onManualAniList,
                         aniListRepairRunning = aniListRepairRunning,
-                        onOpenMarathon = onOpenMarathon,
                         onTogglePinned = onTogglePinned,
                         onSavePersonalNote = onSavePersonalNote,
                         onSaveUserTags = onSaveUserTags,
@@ -615,7 +601,6 @@ private fun ColumnScope.ReiAnixDetailsReady(
     onManageAniList: () -> Unit,
     onManualAniList: (() -> Unit)?,
     aniListRepairRunning: Boolean,
-    onOpenMarathon: () -> Unit,
     onTogglePinned: suspend (Long) -> Boolean,
     onSavePersonalNote: suspend (Long, String?) -> String?,
     onSaveUserTags: suspend (Long, List<String>) -> List<String>,
@@ -706,7 +691,6 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 onManageAniList = onManageAniList,
                 onManualAniList = onManualAniList,
                 aniListRepairRunning = aniListRepairRunning,
-                onOpenMarathon = onOpenMarathon,
                 onTogglePinned = onTogglePinned,
                 onSavePersonalNote = onSavePersonalNote,
                 onSaveUserTags = onSaveUserTags,
@@ -873,79 +857,30 @@ private fun ColumnScope.ReiAnixDetailsReady(
     }
 }
 
-/** Secondary header actions; canonical pin and identification states remain owned by the caller. */
+/** Direct pin action; persistence and the in-flight guard remain owned by the caller. */
 @Composable
-internal fun DetailsOverflowActions(
+internal fun DetailsPinAction(
     pinned: Boolean,
     pinEnabled: Boolean,
-    traceMoeStatus: ReiAnixTraceMoeIdentificationStatus,
     onTogglePinned: () -> Unit,
-    onIdentifyOrCancel: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val pinStateLabel = stringResource(if (pinned) R.string.final_details_pinned else R.string.final_details_unpinned)
-    val running = traceMoeStatus == ReiAnixTraceMoeIdentificationStatus.RUNNING
-    val identifyLabel = when (traceMoeStatus) {
-        ReiAnixTraceMoeIdentificationStatus.RUNNING -> stringResource(R.string.final_details_cancel_id)
-        ReiAnixTraceMoeIdentificationStatus.IDLE -> stringResource(R.string.final_details_identify)
-        ReiAnixTraceMoeIdentificationStatus.SUCCESS -> stringResource(R.string.final_details_identify_again)
-        ReiAnixTraceMoeIdentificationStatus.NO_MATCH,
-        ReiAnixTraceMoeIdentificationStatus.FAILED,
-        ReiAnixTraceMoeIdentificationStatus.CANCELLED -> stringResource(R.string.ui_retry)
-    }
-
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget)
-                .testTag("details-overflow"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.ui_more_options),
-                modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(if (pinned) R.string.flow_unpin else R.string.flow_pin)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                        contentDescription = null,
-                    )
-                },
-                modifier = Modifier.testTag("details-pin").semantics {
-                    selected = pinned
-                    stateDescription = pinStateLabel
-                },
-                enabled = pinEnabled,
-                onClick = {
-                    expanded = false
-                    onTogglePinned()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(identifyLabel) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (running) Icons.Filled.Close else Icons.Filled.ImageSearch,
-                        contentDescription = null,
-                    )
-                },
-                modifier = Modifier.testTag("details-tracemoe-identify-button"),
-                onClick = {
-                    expanded = false
-                    onIdentifyOrCancel()
-                },
-            )
-        }
+    IconButton(
+        onClick = onTogglePinned,
+        enabled = pinEnabled,
+        modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget)
+            .testTag("details-pin").semantics {
+                selected = pinned
+                stateDescription = pinStateLabel
+            },
+    ) {
+        Icon(
+            imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+            contentDescription = stringResource(if (pinned) R.string.flow_unpin else R.string.flow_pin),
+            modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium),
+            tint = if (!pinEnabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                else if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -994,7 +929,6 @@ private fun DetailsHero(
     onManageAniList: () -> Unit,
     onManualAniList: (() -> Unit)?,
     aniListRepairRunning: Boolean,
-    onOpenMarathon: () -> Unit,
     onTogglePinned: suspend (Long) -> Boolean,
     onSavePersonalNote: suspend (Long, String?) -> String?,
     onSaveUserTags: suspend (Long, List<String>) -> List<String>,
@@ -1042,7 +976,6 @@ private fun DetailsHero(
         durationLabel?.let(::add)
     }.joinToString(" • ")
 
-    val hasMarathonContent = anime.seasons.any { it.episodes.isNotEmpty() }
 
     Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
         // Measure the banner and information row together. The overlapping
@@ -1097,17 +1030,9 @@ private fun DetailsHero(
                         DetailsManualAniListAction(onClick = onManualAniList)
                         Spacer(Modifier.width(8.dp))
                     }
-                    DetailsOverflowActions(
+                    DetailsPinAction(
                         pinned = anime.pinned,
                         pinEnabled = !pinSaving,
-                        traceMoeStatus = traceMoeState.status,
-                        onIdentifyOrCancel = {
-                            if (traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING) {
-                                onCancelTraceMoe(anime.id)
-                            } else {
-                                onIdentifyWithTraceMoe(anime.id)
-                            }
-                        },
                         onTogglePinned = {
                             if (!pinSaving) {
                                 pinSaving = true
@@ -1190,60 +1115,6 @@ private fun DetailsHero(
                 )
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Move all five equal-width slots slightly toward the start
-                // without changing their shared center-to-center distance.
-                .padding(
-                    start = responsive.horizontalPadding - minOf(4.dp, responsive.horizontalPadding),
-                    end = responsive.horizontalPadding + minOf(4.dp, responsive.horizontalPadding),
-                    top = 16.dp,
-                    bottom = ReiAnixTokens.Spacing.xs,
-                )
-                .testTag("details-quick-actions"),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            if (anime.mediaKind != ReiAnixMediaKind.VIDEO) DetailsAniListAction(
-                running = aniListRepairRunning,
-                onRepair = onManageAniList,
-                modifier = Modifier.weight(1f).testTag("details-quick-anilist"),
-            )
-            ReiAnixDetailsQuickAction(
-                label = stringResource(R.string.ui_favorites),
-                icon = ReiAnixDetailsShortcutIcons.Favorite,
-                onClick = { onToggleFavorite(anime.id) },
-                active = anime.favorite,
-                modifier = Modifier.weight(1f).testTag("details-quick-favorite").semantics {
-                    stateDescription = favoriteStateLabel
-                },
-            )
-            ReiAnixDetailsQuickAction(
-                label = stringResource(R.string.ui_personal_note),
-                icon = ReiAnixDetailsShortcutIcons.Note,
-                onClick = {
-                    showNoteEditor = true
-                },
-                active = !anime.personalNote.isNullOrBlank(),
-                modifier = Modifier.weight(1f).testTag("details-quick-note"),
-            )
-            ReiAnixDetailsQuickAction(
-                label = stringResource(R.string.ui_add_tag),
-                icon = ReiAnixDetailsShortcutIcons.Tag,
-                onClick = {
-                    tagsDraft = anime.userTags.joinToString(", ")
-                    tagsError = null
-                    showTagsEditor = true
-                },
-                active = anime.userTags.isNotEmpty(),
-                modifier = Modifier.weight(1f).testTag("details-quick-tags"),
-            )
-            ReiAnixPersonalListButton(
-                animeId = anime.id,
-                modifier = Modifier.weight(1f).testTag("details-quick-list"),
-            )
-        }
         // Synopsis and character strip stay before genres and identification feedback.
         Column(
             modifier = Modifier
@@ -1281,6 +1152,121 @@ private fun DetailsHero(
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        // One balanced action row in the former playback area. No card or
+        // surface tint: the shortcuts inherit the Details screen background.
+        val traceRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
+        val traceDescription = when (traceMoeState.status) {
+            ReiAnixTraceMoeIdentificationStatus.RUNNING -> stringResource(R.string.final_details_cancel_id)
+            ReiAnixTraceMoeIdentificationStatus.IDLE -> stringResource(R.string.final_details_identify)
+            ReiAnixTraceMoeIdentificationStatus.SUCCESS -> stringResource(R.string.final_details_identify_again)
+            else -> stringResource(R.string.ui_retry)
+        }
+        val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
+            else stringResource(R.string.flow_playback_unavailable)
+        // Recommendations have their own top inset and a taller heading row.
+        // Redistribute the existing vertical padding to center the shortcuts
+        // optically between the genre text and the recommendation title.
+        val balancePlaybackGap = anime.genres.isNotEmpty() && anime.mediaKind != ReiAnixMediaKind.VIDEO
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .padding(
+                    start = responsive.horizontalPadding,
+                    end = responsive.horizontalPadding,
+                    top = if (balancePlaybackGap) ReiAnixTokens.Spacing.xxl else ReiAnixTokens.Spacing.md,
+                    bottom = if (balancePlaybackGap) ReiAnixTokens.Spacing.none else ReiAnixTokens.Spacing.md,
+                )
+                .testTag("details-playback-actions"),
+            verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                // Under very narrow windows or accessibility scaling, allow
+                // horizontal scrolling rather than crushing the touch targets.
+                val rowWidth = maxWidth.coerceAtLeast(408.dp)
+                val scrollModifier = if (maxWidth < rowWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+                Row(
+                    modifier = scrollModifier.width(rowWidth).testTag("details-quick-actions"),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
+                        DetailsAniListAction(
+                            running = aniListRepairRunning,
+                            onRepair = onManageAniList,
+                            modifier = Modifier.weight(1f).testTag("details-quick-anilist"),
+                        )
+                    } else {
+                        // Keep the central playback action centered without
+                        // exposing the anime-only association shortcut for videos.
+                        Spacer(Modifier.weight(1f))
+                    }
+                    ReiAnixDetailsQuickAction(
+                        label = stringResource(R.string.ui_favorites),
+                        icon = ReiAnixDetailsShortcutIcons.Favorite,
+                        onClick = { onToggleFavorite(anime.id) },
+                        active = anime.favorite,
+                        modifier = Modifier.weight(1f).testTag("details-quick-favorite").semantics {
+                            stateDescription = favoriteStateLabel
+                        },
+                    )
+                    ReiAnixDetailsQuickAction(
+                        label = stringResource(R.string.details_shortcut_notes),
+                        icon = ReiAnixDetailsShortcutIcons.Note,
+                        onClick = { showNoteEditor = true },
+                        active = !anime.personalNote.isNullOrBlank(),
+                        modifier = Modifier.weight(1f).testTag("details-quick-note"),
+                    )
+                    Button(
+                        onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
+                        enabled = target?.isPlayable == true,
+                        modifier = Modifier.weight(2.2f).heightIn(min = 72.dp).testTag("details-play-action"),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ReiAnixTokens.Colors.primaryButton,
+                            contentColor = Color.White,
+                            disabledContainerColor = ReiAnixTokens.Colors.accentDisabled,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(ReiAnixDetailsShortcutIcons.Play, contentDescription = null, modifier = Modifier.size(24.dp))
+                            Text(playbackLabel, style = MaterialTheme.typography.labelMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    ReiAnixDetailsQuickAction(
+                        label = stringResource(R.string.details_shortcut_tags),
+                        icon = ReiAnixDetailsShortcutIcons.Tag,
+                        onClick = {
+                            tagsDraft = anime.userTags.joinToString(", ")
+                            tagsError = null
+                            showTagsEditor = true
+                        },
+                        active = anime.userTags.isNotEmpty(),
+                        modifier = Modifier.weight(1f).testTag("details-quick-tags"),
+                    )
+                    ReiAnixPersonalListButton(
+                        animeId = anime.id,
+                        modifier = Modifier.weight(1f).testTag("details-quick-list"),
+                    )
+                    ReiAnixDetailsQuickAction(
+                        label = "trace.moe",
+                        icon = if (traceRunning) Icons.Filled.Close else ReiAnixDetailsShortcutIcons.TraceMoe,
+                        onClick = {
+                            if (traceRunning) onCancelTraceMoe(anime.id) else onIdentifyWithTraceMoe(anime.id)
+                        },
+                        active = traceRunning,
+                        modifier = Modifier.weight(1f).testTag("details-tracemoe-identify-button").semantics {
+                            contentDescription = traceDescription
+                        },
                     )
                 }
             }
@@ -1378,28 +1364,6 @@ private fun DetailsHero(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = responsive.horizontalPadding, vertical = ReiAnixTokens.Spacing.md)
-                .height(IntrinsicSize.Min)
-                .testTag("details-playback-actions"),
-            horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-        ) {
-            ReiAnixPrimaryButton(
-                text = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel) else stringResource(R.string.flow_playback_unavailable),
-                onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
-                enabled = target?.isPlayable == true,
-                modifier = Modifier.weight(1f).fillMaxHeight().testTag("details-play-action"),
-                leadingIcon = Icons.Filled.PlayArrow,
-            )
-            if (anime.mediaKind != ReiAnixMediaKind.VIDEO) ReiAnixSecondaryButton(
-                text = stringResource(R.string.ui_marathon),
-                onClick = onOpenMarathon,
-                enabled = hasMarathonContent,
-                modifier = Modifier.weight(1f).fillMaxHeight().testTag("details-marathon-action"),
-            )
-        }
         if (showTagsEditor) {
             AlertDialog(
                 onDismissRequest = { if (!tagsSaving) showTagsEditor = false },
@@ -1486,14 +1450,9 @@ private fun DetailsExpandableSynopsis(description: String) {
     var expanded by rememberSaveable(description) { mutableStateOf(false) }
     var truncated by remember(description) { mutableStateOf(false) }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = ReiAnixTokens.Spacing.xs),
+        modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.md, bottom = ReiAnixTokens.Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
     ) {
-        Text(
-            text = stringResource(R.string.ui_synopsis),
-            style = ReiAnixTokens.TypographyTokens.sectionTitle,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
         Text(
             text = description,
             style = MaterialTheme.typography.bodyLarge,

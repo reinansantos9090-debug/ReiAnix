@@ -31,6 +31,7 @@ class ReiAnixPlayerOptionsInstrumentedTest {
         var subtitleSelections = 0
         var appearanceOpens = 0
         var favoriteOpens = 0
+        var marathonOpens = 0
         composeRule.setContent {
             ReiAnixComposeTheme {
                 ReiAnixNativePlayerOptionsPanel(
@@ -57,6 +58,7 @@ class ReiAnixPlayerOptionsInstrumentedTest {
                     onInformation = {},
                     onSubtitleAppearance = { appearanceOpens++ },
                     onFavoriteScenes = { favoriteOpens++ },
+                    onMarathon = { marathonOpens++ },
                     onAudioOnlyChanged = { enabled ->
                         uiState.value = uiState.value.copy(audioOnly = enabled)
                     },
@@ -64,6 +66,8 @@ class ReiAnixPlayerOptionsInstrumentedTest {
             }
         }
 
+        composeRule.onNodeWithContentDescription("Maratona").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(1, marathonOpens) }
         composeRule.onNodeWithContentDescription("Salvar cena").performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(1, favoriteOpens) }
         composeRule.onNodeWithContentDescription("Outras opções").performScrollTo().performClick()

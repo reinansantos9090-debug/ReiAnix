@@ -91,6 +91,8 @@ import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerTopControls
 import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerCenterControls
 import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerBottomControls
 import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerOptionsPanel
+import com.reianix.reianix_local.ui.discovery.ReiAnixMarathonDialog
+import com.reianix.reianix_local.data.library.ReiAnixLibraryDiscovery
 import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerUiState
 import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
@@ -965,6 +967,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
         super.onNewIntent(newIntent)
         val previousAnimeKey = currentAnimePreferencesKey()
+        closeMarathonDialog()
         setIntent(newIntent)
         // Reuse the in-memory profile for another episode of the SAME anime.
         // This also avoids reading a stale disk snapshot while an async
@@ -2846,6 +2849,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         },
                         onMarkers = { showLocalMetadataEditor() },
                         onFavoriteScenes = { showFavoriteScenes() },
+                        onMarathon = { showMarathonDialog() },
+                        marathonAvailable = intent.getStringExtra("animeId")?.toLongOrNull()?.let { it > 0L } == true &&
+                            currentEpisodeId().toLongOrNull()?.let { it > 0L } == true,
                         onShortcutsChanged = { selected ->
                             val validated = runCatching {
                                 PlayerShortcutPolicy.parse(PlayerShortcutPolicy.normalize(
@@ -3483,6 +3489,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             object : androidx.activity.OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (favoriteSceneDialogs.handleBack()) return
+                    if (marathonDialogHost != null) { closeMarathonDialog(); return }
                     if (episodePlaylistOverlay != null) { closeEpisodePlaylist(); return }
                     logPlayer("PLAYER_BACK ANDROID_BACK requestId=" + requestId.ifEmpty { "-" })
                     if (moreVisible) {
@@ -3698,6 +3705,62 @@ override fun onCreate(savedInstanceState: Bundle?) {
             }
             .setNegativeButton(getString(R.string.locale_cancel), null)
             .create().also { showPlayerMenuDialog(it) }
+    }
+
+    private var marathonDialogHost: ComposeView? = null
+
+    private fun closeMarathonDialog() {
+        val host = marathonDialogHost ?: return
+        marathonDialogHost = null
+        if (::root.isInitialized) root.removeView(host)
+    }
+
+    private fun showMarathonDialog() {
+        if (!::player.isInitialized || !::root.isInitialized || locked || inPictureInPicture ||
+            episodeChangePending || favoriteClipSession != null || errorVisible ||
+            sessionState != SessionState.ACTIVE || isFinishing || isDestroyed || marathonDialogHost != null
+        ) return
+        val animeId = intent.getStringExtra("animeId")?.toLongOrNull()?.takeIf { it > 0L } ?: return
+        val episodeId = currentEpisodeId().toLongOrNull()?.takeIf { it > 0L } ?: return
+        val currentPosition = player.currentPosition.coerceAtLeast(0L) / 1000.0
+        val currentDuration = player.duration.takeIf { it > 0L }?.let { it / 1000.0 }
+        findViewByTag<GestureLayer>("reianix_gesture_layer")?.cancelInteractions()
+        setMorePanelVisible(false)
+        touchControls()
+
+        val host = ComposeView(this).apply {
+            tag = "reianix_marathon_dialog"
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                ReiAnixComposeTheme {
+                    ReiAnixMarathonDialog(
+                        animeId = animeId,
+                        episodeId = episodeId,
+                        loadPlan = {
+                            withContext(Dispatchers.IO) {
+                                val repository = ReiAnixAppDependencies.from(applicationContext).sqliteLibraryRepository
+                                val rows = repository.marathonEpisodes(animeId)
+                                // Match by persisted episode identity, not by the player's URI
+                                // representation. Use live progress only for this read-only plan.
+                                val current = rows.firstOrNull { it.id == episodeId }
+                                val snapshot = rows.map { row ->
+                                    if (row.id == episodeId) row.copy(
+                                        duration = currentDuration ?: row.duration,
+                                        progress = currentPosition,
+                                    ) else row
+                                }
+                                ReiAnixLibraryDiscovery.marathonPlan(snapshot, current?.path)
+                            }
+                        },
+                        onDismiss = { closeMarathonDialog() },
+                    )
+                }
+            }
+        }
+        marathonDialogHost = host
+        // The Compose dialog owns its own window; this attached host is not
+        // an additional full-screen touch layer or a second player.
+        root.addView(host, FrameLayout.LayoutParams(1, 1))
     }
 
     private var episodePlaylistOverlay: FrameLayout? = null
@@ -5186,6 +5249,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val isNextRequest = eventType == "player_next_request"
         val isPreviousRequest = eventType == "player_previous_request"
         if (!isNextRequest && !isPreviousRequest) return
+        closeMarathonDialog()
         fun requestEvent(nextEvent: String, previousEvent: String): String =
             if (isNextRequest) nextEvent else previousEvent
 
@@ -5838,6 +5902,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
     }
 
     override fun onStop() {
+        closeMarathonDialog()
         seekScrubVisibility.update(false)
         handler.removeCallbacks(controlsHider)
         closeEpisodePlaylist()
@@ -5894,6 +5959,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         inPictureInPicture = isInPictureInPictureMode
         updatePictureInPictureParams()
         if (isInPictureInPictureMode) {
+            closeMarathonDialog()
             seekScrubVisibility.update(false)
             pictureInPictureSession = true
             handler.removeCallbacks(controlsHider)
@@ -5972,6 +6038,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
     }
 
     override fun onDestroy() {
+        closeMarathonDialog()
         val motion = playerControlsMotion
         playerControlsMotion = null
         motion?.cancel()
