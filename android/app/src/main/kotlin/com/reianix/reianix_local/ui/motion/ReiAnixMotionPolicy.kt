@@ -30,3 +30,20 @@ internal fun androidx.compose.ui.Modifier.posterMotion(key: String?): androidx.c
         this@posterMotion.sharedElement(rememberSharedContentState("poster/$key"), destination)
     }
 }
+
+/** Only the exact card used to open Details participates, even if the same
+ * anime is visible in two Home shelves. The saved occurrence token survives
+ * the normal Navigation save/restore path. */
+internal class PosterMotionSelection {
+    var token = androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+    var key = androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+    fun choose(identity: String?, occurrence: String) {
+        key.value = identity
+        token.value = occurrence
+    }
+}
+
+internal val LocalPosterMotionSelection =
+    androidx.compose.runtime.staticCompositionLocalOf<PosterMotionSelection?> { null }
