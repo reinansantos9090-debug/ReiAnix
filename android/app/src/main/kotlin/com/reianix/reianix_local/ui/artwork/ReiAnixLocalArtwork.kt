@@ -424,7 +424,7 @@ fun ReiAnixLocalArtwork(
                 if (banner && identity?.endsWith(":backdrop") == true && look != null) receiver?.invoke(look?.cinema)
             }
             var loading by remember(memoryCacheKey) { mutableStateOf(true) }
-            if (loading && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+            if (loading && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
                 com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     ArtworkPulse.attach()
