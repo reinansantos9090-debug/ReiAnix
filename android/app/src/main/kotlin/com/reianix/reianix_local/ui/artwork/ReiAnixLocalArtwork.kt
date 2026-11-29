@@ -2,7 +2,8 @@ package com.reianix.reianix_local.ui.artwork
 
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
 import android.content.Context
 import android.net.Uri
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
@@ -430,11 +431,18 @@ fun ReiAnixLocalArtwork(
                     ArtworkPulse.attach()
                     onDispose { ArtworkPulse.detach() }
                 }
-                Box(Modifier.fillMaxSize().drawBehind {
-                    val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
-                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.White.copy(alpha = .09f), androidx.compose.ui.graphics.Color.Transparent),
-                        x - size.width * .3f, x + size.width * .3f + 1f))
+                Box(Modifier.fillMaxSize().drawWithCache {
+                    val band = (size.width * .6f).coerceAtLeast(1f)
+                    val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(androidx.compose.ui.graphics.Color.Transparent,
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
+                            androidx.compose.ui.graphics.Color.Transparent), 0f, band)
+                    onDrawBehind {
+                        val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
+                        translate(left = x - band * .5f) {
+                            drawRect(brush, size = androidx.compose.ui.geometry.Size(band, size.height))
+                        }
+                    }
                 })
             }
             AsyncImage(
