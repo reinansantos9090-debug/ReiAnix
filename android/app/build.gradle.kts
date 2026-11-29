@@ -154,6 +154,11 @@ dependencies {
     // Only installed on the isolated benchmark variant for Macrobenchmark's
     // compilation-profile setup; not added to the official release APK.
     add("benchmarkImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
+    // Install a real collected profile on sideloaded release APKs too.
+    // Until the authorized device produces rules, the release has no new dependency.
+    if (file("src/main/baseline-prof.txt").isFile) {
+        add("releaseImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
+    }
     debugImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
