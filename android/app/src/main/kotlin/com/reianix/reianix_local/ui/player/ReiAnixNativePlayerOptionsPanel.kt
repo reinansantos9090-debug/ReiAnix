@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Replay
@@ -129,6 +130,8 @@ fun ReiAnixNativePlayerOptionsPanel(
     onSubtitleAppearance: () -> Unit = {},
     onAudioOnlyChanged: (Boolean) -> Unit = {},
     onShortcutsChanged: (List<PlayerShortcut>) -> Unit = {},
+    onMarathon: (() -> Unit)? = null,
+    marathonAvailable: Boolean = true,
 ) {
     var page by remember { mutableStateOf(PlayerOptionsPage.MAIN) }
     LaunchedEffect(resetSignal) {
@@ -199,6 +202,12 @@ fun ReiAnixNativePlayerOptionsPanel(
                     icon = Icons.Filled.Gesture,
                     label = stringResource(R.string.ui_gestures),
                     onClick = { page = PlayerOptionsPage.GESTURES },
+                )
+                if (onMarathon != null) PlayerOptionActionRow(
+                    icon = Icons.Filled.PlaylistPlay,
+                    label = stringResource(R.string.ui_marathon),
+                    enabled = marathonAvailable && !state.favoriteClipMode && !state.episodeTransitionInProgress,
+                    onClick = onMarathon,
                 )
                 PlayerOptionActionRow(
                     icon = Icons.Filled.BookmarkBorder,
