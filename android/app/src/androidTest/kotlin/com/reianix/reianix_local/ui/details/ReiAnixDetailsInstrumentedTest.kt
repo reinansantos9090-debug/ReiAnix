@@ -92,7 +92,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun fiveHeaderShortcutsArePresentAndFavoriteDispatchesExistingAction() {
+    fun sixShortcutsSurroundPlaybackAndFavoriteDispatchesExistingAction() {
         var favoriteAnimeId: Long? = null
         val initial = detailsStateWithEpisodes(1)
         val state = initial.copy(
@@ -111,19 +111,23 @@ class ReiAnixDetailsInstrumentedTest {
         }
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-quick-actions"))
-        val shortcutBounds = listOf("anilist", "favorite", "note", "tags", "list").map { shortcut ->
-            composeRule.onNodeWithTag("details-quick-" + shortcut)
-                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val shortcutBounds = listOf(
+            "details-quick-anilist", "details-quick-favorite", "details-quick-note",
+            "details-quick-tags", "details-quick-list", "details-tracemoe-identify-button",
+        ).map { tag ->
+            composeRule.onNodeWithTag(tag).assertExists().fetchSemanticsNode().boundsInRoot
         }
-        // Equal-width touch targets, equal horizontal pitch and common top
-        // edge, allowing for Compose's integer-pixel weight rounding.
+        val playBounds = composeRule.onNodeWithTag("details-play-action").fetchSemanticsNode().boundsInRoot
         val first = shortcutBounds.first()
-        val pitch = shortcutBounds[1].center.x - first.center.x
-        shortcutBounds.forEachIndexed { index, bounds ->
+        shortcutBounds.forEach { bounds ->
             org.junit.Assert.assertEquals(first.width, bounds.width, 2f)
-            org.junit.Assert.assertEquals(first.top, bounds.top, 2f)
-            org.junit.Assert.assertEquals(first.center.x + index * pitch, bounds.center.x, 2f)
+            org.junit.Assert.assertEquals(first.center.y, bounds.center.y, 2f)
         }
+        org.junit.Assert.assertTrue(shortcutBounds[2].right < playBounds.left)
+        org.junit.Assert.assertTrue(playBounds.right < shortcutBounds[3].left)
+        org.junit.Assert.assertEquals(
+            (first.center.x + shortcutBounds.last().center.x) / 2f, playBounds.center.x, 2f,
+        )
         composeRule.onNodeWithTag("details-quick-favorite").performClick()
         assertEquals(700L, favoriteAnimeId)
         composeRule.onNodeWithTag("details-quick-note").performClick()
@@ -136,7 +140,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun headerPinChangesThroughOverflowAndAniListRemainsIndependent() {
+    fun headerPinChangesDirectlyAndAniListRemainsIndependent() {
         val state = mutableStateOf(detailsStateWithEpisodes(1))
         var pinCalls = 0
         var managed = 0
@@ -161,21 +165,14 @@ class ReiAnixDetailsInstrumentedTest {
                 )
             }
         }
-        val overflow = composeRule.onNodeWithTag("details-overflow")
         val pin = composeRule.onNodeWithTag("details-pin")
-        overflow.assertIsDisplayed()
-        pin.assertDoesNotExist()
-        overflow.performClick()
-        composeRule.onNodeWithText("Fixar").assertIsDisplayed()
+        composeRule.onNodeWithTag("details-overflow").assertDoesNotExist()
+        pin.assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Fixar").assertExists()
         pin.performClick()
-        pin.assertDoesNotExist()
-        overflow.performClick()
-        composeRule.onNodeWithText("Desafixar").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Desafixar").assertExists()
         pin.performClick()
-        overflow.performClick()
-        composeRule.onNodeWithText("Fixar").assertIsDisplayed()
-        composeRule.onNodeWithTag("details-tracemoe-identify-button").assertIsDisplayed()
-        composeRule.onNodeWithTag("details-tracemoe-identify-button").performClick()
+        composeRule.onNodeWithContentDescription("Fixar").assertExists()
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-quick-actions"))
         composeRule.onNodeWithTag("details-quick-anilist").performClick()
@@ -189,7 +186,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun playbackAndMarathonShareOneRowAndEqualDimensions() {
+    fun playbackIsCenteredAndMarathonIsSeparateBelow() {
         var watchedEpisodeId: Long? = null
         var marathonOpened = false
         composeRule.setContent {
@@ -212,10 +209,9 @@ class ReiAnixDetailsInstrumentedTest {
         marathon.assertIsDisplayed()
         val playBounds = play.fetchSemanticsNode().boundsInRoot
         val marathonBounds = marathon.fetchSemanticsNode().boundsInRoot
-        assertEquals(playBounds.width, marathonBounds.width, 1f)
-        assertEquals(playBounds.height, marathonBounds.height, 1f)
-        assertEquals(playBounds.top, marathonBounds.top, 1f)
-        org.junit.Assert.assertTrue(playBounds.right < marathonBounds.left)
+        org.junit.Assert.assertTrue(marathonBounds.top >= playBounds.bottom)
+        org.junit.Assert.assertTrue(marathonBounds.width > playBounds.width)
+        org.junit.Assert.assertEquals(playBounds.center.x, marathonBounds.center.x, 2f)
         play.performClick()
         assertEquals(1L, watchedEpisodeId)
         marathon.performClick()
@@ -249,8 +245,10 @@ class ReiAnixDetailsInstrumentedTest {
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-header-metadata"))
         synopsis.assertExists()
-        composeRule.onNodeWithTag("details-tracemoe-identify-button", useUnmergedTree = true)
-            .assertDoesNotExist()
+        composeRule.onNode(
+            hasTestTag("details-tracemoe-identify-button") and hasAnyAncestor(hasTestTag("details-header-metadata")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
     }
 
     @Test
@@ -337,7 +335,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun traceMoeOverflowItemDispatchesTheCurrentAnimeId() {
+    fun traceMoeShortcutDispatchesTheCurrentAnimeId() {
         var requestedAnimeId: Long? = null
 
         composeRule.setContent {
@@ -353,12 +351,11 @@ class ReiAnixDetailsInstrumentedTest {
             }
         }
 
+        composeRule.onNodeWithTag("details-episode-list")
+            .performScrollToNode(hasTestTag("details-quick-actions"))
         val identifyButton = composeRule.onNodeWithTag("details-tracemoe-identify-button")
-        identifyButton.assertDoesNotExist()
-        composeRule.onNodeWithTag("details-overflow").performClick()
-        composeRule.onNodeWithText("Identificar capa").assertIsDisplayed()
-        identifyButton.assertIsDisplayed().performClick()
-        identifyButton.assertDoesNotExist()
+        identifyButton.assertExists().performClick()
+        identifyButton.assertExists()
         assertEquals(700L, requestedAnimeId)
     }
 
@@ -402,7 +399,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun traceMoeRunningOverflowItemCancelsTheCurrentAnimeIdentification() {
+    fun traceMoeRunningShortcutCancelsTheCurrentAnimeIdentification() {
         var cancelledAnimeId: Long? = null
 
         composeRule.setContent {
@@ -422,10 +419,9 @@ class ReiAnixDetailsInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Cancelar identificação").assertDoesNotExist()
-        composeRule.onNodeWithTag("details-overflow").performClick()
-        composeRule.onNodeWithText("Cancelar identificação").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("Cancelar identificação").assertDoesNotExist()
+        composeRule.onNodeWithTag("details-episode-list")
+            .performScrollToNode(hasTestTag("details-quick-actions"))
+        composeRule.onNodeWithTag("details-tracemoe-identify-button").assertExists().performClick()
         assertEquals(700L, cancelledAnimeId)
     }
 
