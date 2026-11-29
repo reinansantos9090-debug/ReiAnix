@@ -3133,27 +3133,18 @@ override fun onCreate(savedInstanceState: Bundle?) {
             else ReiAnixTokens.PlayerDimensions.bottomOverlayPortraitHeight,
             gestureSafeBottom,
         )
-        if (::composeTopView.isInitialized) {
-            composeTopView.layoutParams = (composeTopView.layoutParams as FrameLayout.LayoutParams).apply {
-                width = FrameLayout.LayoutParams.MATCH_PARENT
-                height = topHeight
-                gravity = Gravity.TOP
-            }
+        fun updateBounds(view: ComposeView, targetHeight: Int, targetGravity: Int) {
+            val params = view.layoutParams as FrameLayout.LayoutParams
+            if (params.width == FrameLayout.LayoutParams.MATCH_PARENT &&
+                params.height == targetHeight && params.gravity == targetGravity) return
+            params.width = FrameLayout.LayoutParams.MATCH_PARENT
+            params.height = targetHeight
+            params.gravity = targetGravity
+            view.layoutParams = params
         }
-        if (::composeCenterView.isInitialized) {
-            composeCenterView.layoutParams = (composeCenterView.layoutParams as FrameLayout.LayoutParams).apply {
-                width = FrameLayout.LayoutParams.MATCH_PARENT
-                height = centerHeight
-                gravity = Gravity.CENTER
-            }
-        }
-        if (::composeBottomView.isInitialized) {
-            composeBottomView.layoutParams = (composeBottomView.layoutParams as FrameLayout.LayoutParams).apply {
-                width = FrameLayout.LayoutParams.MATCH_PARENT
-                height = bottomHeight
-                gravity = Gravity.BOTTOM
-            }
-        }
+        if (::composeTopView.isInitialized) updateBounds(composeTopView, topHeight, Gravity.TOP)
+        if (::composeCenterView.isInitialized) updateBounds(composeCenterView, centerHeight, Gravity.CENTER)
+        if (::composeBottomView.isInitialized) updateBounds(composeBottomView, bottomHeight, Gravity.BOTTOM)
     }
 
     private fun syncComposePlayerUiState() {
