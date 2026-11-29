@@ -148,6 +148,7 @@ import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.navigation.isActiveDetailsDestination
 import com.reianix.reianix_local.ui.player.rememberEpisodeLauncher
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
+import com.reianix.reianix_local.ui.theme.reiAnixBaseColorScheme
 import com.reianix.reianix_local.ui.theme.reiAnixPrimaryButtonColor
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.widthIn
@@ -1657,7 +1658,7 @@ private fun DetailsSeasonCard(
             },
         shape = ReiAnixTokens.Shapes.card,
         color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            reiAnixBaseColorScheme().primary.copy(alpha = 0.16f)
         } else {
             reiAnixContentBackground(MaterialTheme.colorScheme.surface)
         },

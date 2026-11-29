@@ -2,6 +2,7 @@ package com.reianix.reianix_local.ui.theme
 
 import androidx.annotation.Keep
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -96,6 +97,15 @@ internal val ReiAnixDarkColorScheme = darkColorScheme(
     scrim = ReiAnixTokens.Colors.overlay,
 )
 
+/** Base colors for UI that keeps the original light or dark appearance. */
+@Composable
+internal fun reiAnixBaseColorScheme(): ColorScheme =
+    if (MaterialTheme.colorScheme.background == ReiAnixLightColorScheme.background) {
+        ReiAnixLightColorScheme
+    } else {
+        ReiAnixDarkColorScheme
+    }
+
 // The approved compact visual language was designed on a roughly 640dp
 // short-edge viewport. Normalize only the Compose presentation on smaller
 // windows; do not modify Android resources, display settings or video pixels.
@@ -150,7 +160,7 @@ fun ReiAnixComposeTheme(
     val activePalette = palette ?: LocalReiAnixPalette.current ?: rememberSavedReiAnixPalette()
     val scheme = remember(activePalette, darkTheme) {
         val base = if (darkTheme) ReiAnixDarkColorScheme else ReiAnixLightColorScheme
-        activePalette.applyTo(base, darkTheme)
+        activePalette.applyAccentTo(base, darkTheme)
     }
     ReiAnixVisualDensity {
         CompositionLocalProvider(LocalReiAnixPalette provides activePalette) {

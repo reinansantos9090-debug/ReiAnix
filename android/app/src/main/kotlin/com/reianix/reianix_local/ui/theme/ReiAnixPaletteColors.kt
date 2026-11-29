@@ -23,41 +23,19 @@ internal val ReiAnixPalette.swatch: Color
         ReiAnixPalette.ROSE -> Color(0xFFF988B1)
     }
 
-internal fun ReiAnixPalette.applyTo(base: ColorScheme, dark: Boolean): ColorScheme {
+internal fun ReiAnixPalette.applyAccentTo(base: ColorScheme, dark: Boolean): ColorScheme {
     if (this == ReiAnixPalette.DEFAULT) return base
 
-    val accent = swatch
-    val primary = if (dark) accent else lerp(accent, Color.Black, 0.57f)
-    val surfaceBase = if (dark) Color.Black else Color.White
-    fun tone(strength: Float): Color = Color(
-        red = surfaceBase.red + (accent.red - surfaceBase.red) * strength,
-        green = surfaceBase.green + (accent.green - surfaceBase.green) * strength,
-        blue = surfaceBase.blue + (accent.blue - surfaceBase.blue) * strength,
-    )
-
     return base.copy(
-        primary = primary,
+        primary = if (dark) swatch else lerp(swatch, Color.Black, 0.57f),
         onPrimary = if (dark) Color.Black else Color.White,
-        primaryContainer = tone(if (dark) 0.21f else 0.20f),
-        surfaceTint = primary,
-        inversePrimary = if (dark) lerp(accent, Color.Black, 0.57f) else accent,
-        background = tone(0.045f),
-        surface = tone(0.085f),
-        surfaceDim = tone(if (dark) 0.045f else 0.17f),
-        surfaceBright = tone(if (dark) 0.15f else 0.03f),
-        surfaceVariant = tone(0.14f),
-        surfaceContainerLowest = tone(if (dark) 0.04f else 0.015f),
-        surfaceContainerLow = tone(0.07f),
-        surfaceContainer = tone(0.095f),
-        surfaceContainerHigh = tone(0.12f),
-        surfaceContainerHighest = tone(0.16f),
     )
 }
 
 @Composable
 internal fun reiAnixDarkPaletteScheme(): ColorScheme {
     val palette = LocalReiAnixPalette.current ?: ReiAnixPalette.DEFAULT
-    return remember(palette) { palette.applyTo(ReiAnixDarkColorScheme, dark = true) }
+    return remember(palette) { palette.applyAccentTo(ReiAnixDarkColorScheme, dark = true) }
 }
 
 @Composable

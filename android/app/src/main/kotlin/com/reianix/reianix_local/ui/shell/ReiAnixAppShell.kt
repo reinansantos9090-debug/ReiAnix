@@ -5,6 +5,7 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.animateColor
 import com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec
 import androidx.compose.animation.core.snap
+import com.reianix.reianix_local.ui.theme.reiAnixBaseColorScheme
 import com.reianix.reianix_local.ui.theme.reiAnixContentBackground
 
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
@@ -106,17 +107,18 @@ private fun ReiAnixBottomNavigation(
     destinations: List<ReiAnixBottomNavDestination>,
     onDestinationClick: (String) -> Unit,
 ) {
+    val navigationColors = reiAnixBaseColorScheme()
     val navigationContainerColor =
-        if (MaterialTheme.colorScheme.background == ReiAnixTokens.Colors.background) {
+        if (navigationColors.background == ReiAnixTokens.Colors.background) {
             ReiAnixTokens.Colors.surfaceNavigation
         } else {
-            MaterialTheme.colorScheme.surface
+            navigationColors.surface
         }
 
     val selectionTransition = updateTransition(selectedRoute, label = "bottom-navigation-selection")
     val animateSelection = ReiAnixMotionPolicy.systemAnimationsEnabled()
-    val selectedColor = MaterialTheme.colorScheme.primary
-    val unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val selectedColor = navigationColors.primary
+    val unselectedColor = navigationColors.onSurfaceVariant
 
     NavigationBar(
         modifier = Modifier
@@ -126,7 +128,7 @@ private fun ReiAnixBottomNavigation(
                 isTraversalGroup = true
             },
         containerColor = reiAnixContentBackground(navigationContainerColor),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = navigationColors.onSurface,
         tonalElevation = ReiAnixTokens.Elevation.none,
         windowInsets = NavigationBarDefaults.windowInsets,
     ) {
@@ -182,10 +184,10 @@ private fun ReiAnixBottomNavigation(
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedIconColor = selectedColor,
+                    selectedTextColor = selectedColor,
+                    unselectedIconColor = unselectedColor,
+                    unselectedTextColor = unselectedColor,
                     indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
             )
