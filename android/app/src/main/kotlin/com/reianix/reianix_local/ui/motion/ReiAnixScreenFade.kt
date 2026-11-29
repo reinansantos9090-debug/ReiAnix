@@ -116,3 +116,16 @@ internal fun Modifier.reiAnixScreenFade(destination: Any?): Modifier {
         scaleY = scale
     }
 }
+
+/** Non-settings details: artwork bounds run on their own 550ms timeline.
+ * Keep the incoming background present; reveal the rest without a second
+ * scale animation on the entire expensive episode tree. */
+internal fun reiAnixArtworkDetailsEnterTransition(): EnterTransition =
+    fadeIn(tween(ReiAnixMotionTokens.POSTER_CONTENT_REVEAL,
+        easing = ReiAnixMotionTokens.standard))
+
+internal fun reiAnixArtworkDetailsPopEnterTransition(): EnterTransition =
+    fadeIn(tween(ReiAnixMotionTokens.NORMAL, easing = ReiAnixMotionTokens.standard))
+
+internal fun reiAnixArtworkDetailsExitTransition(): ExitTransition =
+    fadeOut(tween(ReiAnixMotionTokens.NORMAL, easing = ReiAnixMotionTokens.standard))
