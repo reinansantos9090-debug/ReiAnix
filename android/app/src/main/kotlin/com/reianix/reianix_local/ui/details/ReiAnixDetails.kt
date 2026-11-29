@@ -961,15 +961,13 @@ private fun DetailsHero(
             ?.takeIf { it.isFinite() && it > 0.0 }?.let(::formatDurationLabel)
         listOfNotNull(label, duration).joinToString(" • ")
     } else anime.episodeCount?.takeIf { it > 0 }?.let { stringResource(R.string.final_details_local_label, localizedEpisodeCount(it)) }
-    val expectedEpisodeLabel = anime.announcedEpisodeCount?.takeIf { it > 0 }?.let { stringResource(R.string.final_details_expected, it) }
-    val seasonCountLabel = anime.seasons.size.takeIf { it > 0 }?.let { stringResource(R.string.final_details_seasons, it) }
     val scoreLabel = anime.score?.let { stringResource(R.string.final_details_score, formatScore(it)) }
     val durationLabel = anime.durationMinutes?.takeIf { it > 0 }?.let { stringResource(R.string.final_details_duration, it) }
     // Keep the metadata vertically organized in compact, related lines.
     // No fields are discarded to force the information into the poster height.
     val metadataRows = listOf(
         listOfNotNull(anime.year?.toString(), localizedFormat, localizedStatus),
-        listOfNotNull(localEpisodeLabel, expectedEpisodeLabel, seasonCountLabel),
+        listOfNotNull(localEpisodeLabel),
         listOfNotNull(durationLabel, scoreLabel),
     ).map { it.joinToString(" • ") }.filter { it.isNotBlank() }
 
