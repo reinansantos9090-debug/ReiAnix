@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Режим оформлення</string>
+    <string name="theme_palette_reianix_blue">Синій ReiAnix</string>
+    <string name="theme_palette_crimson">Малиновий</string>
+    <string name="theme_palette_ocean">Океан</string>
+    <string name="theme_palette_violet">Фіолетовий</string>
+    <string name="theme_palette_emerald">Смарагдовий</string>
+    <string name="theme_palette_amber">Бурштиновий</string>
+    <string name="theme_palette_rose">Рожевий</string>
+</resources>

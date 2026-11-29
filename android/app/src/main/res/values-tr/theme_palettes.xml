@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Görüntüleme modu</string>
+    <string name="theme_palette_reianix_blue">ReiAnix Mavisi</string>
+    <string name="theme_palette_crimson">Kızıl</string>
+    <string name="theme_palette_ocean">Okyanus</string>
+    <string name="theme_palette_violet">Menekşe</string>
+    <string name="theme_palette_emerald">Zümrüt</string>
+    <string name="theme_palette_amber">Kehribar</string>
+    <string name="theme_palette_rose">Pembe</string>
+</resources>

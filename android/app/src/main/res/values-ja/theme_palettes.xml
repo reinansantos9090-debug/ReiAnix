@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">表示モード</string>
+    <string name="theme_palette_reianix_blue">ReiAnix ブルー</string>
+    <string name="theme_palette_crimson">クリムゾン</string>
+    <string name="theme_palette_ocean">オーシャン</string>
+    <string name="theme_palette_violet">バイオレット</string>
+    <string name="theme_palette_emerald">エメラルド</string>
+    <string name="theme_palette_amber">アンバー</string>
+    <string name="theme_palette_rose">ローズ</string>
+</resources>

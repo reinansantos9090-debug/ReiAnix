@@ -80,7 +80,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
-import com.reianix.reianix_local.ui.theme.ReiAnixDarkColorScheme
+import com.reianix.reianix_local.ui.theme.reiAnixDarkPaletteScheme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -955,7 +955,7 @@ private fun HomeHero(
         Column(Modifier.fillMaxWidth()) {
             if (header != null) {
                 // Keep the white header readable even when the app uses a light theme.
-                MaterialTheme(colorScheme = ReiAnixDarkColorScheme) { header() }
+                MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) { header() }
             }
             Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
                 Column(

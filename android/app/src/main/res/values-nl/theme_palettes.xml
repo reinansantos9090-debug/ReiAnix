@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Weergavemodus</string>
+    <string name="theme_palette_reianix_blue">ReiAnix-blauw</string>
+    <string name="theme_palette_crimson">Karmozijnrood</string>
+    <string name="theme_palette_ocean">Oceaanblauw</string>
+    <string name="theme_palette_violet">Violet</string>
+    <string name="theme_palette_emerald">Smaragdgroen</string>
+    <string name="theme_palette_amber">Amber</string>
+    <string name="theme_palette_rose">Roze</string>
+</resources>

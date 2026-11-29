@@ -8,10 +8,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import com.reianix.reianix_local.ReiAnixAppDependencies
+import com.reianix.reianix_local.data.settings.ReiAnixPalette
+import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
+import kotlinx.coroutines.CancellationException
 
 private val ReiAnixLightColorScheme = lightColorScheme(
     primary = ReiAnixTokens.Colors.lightPrimary,
@@ -126,16 +133,12 @@ private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
     )
 }
 
-/**
- * Shared Material 3 theme for all future native ReiAnix screens.
- *
- * This step establishes visual tokens only. It does not select a screen,
- * create navigation, or connect to application/domain state.
- */
+/** Shared Material 3 theme and visual density for ReiAnix screens. */
 @Keep
 @Composable
 fun ReiAnixComposeTheme(
     themeMode: String? = null,
+    palette: ReiAnixPalette? = null,
     content: @Composable () -> Unit,
 ) {
     val normalizedMode = themeMode?.trim()?.lowercase().orEmpty()
@@ -144,12 +147,39 @@ fun ReiAnixComposeTheme(
         "system" -> isSystemInDarkTheme()
         else -> true
     }
+    val activePalette = palette ?: LocalReiAnixPalette.current ?: rememberSavedReiAnixPalette()
+    val scheme = remember(activePalette, darkTheme) {
+        val base = if (darkTheme) ReiAnixDarkColorScheme else ReiAnixLightColorScheme
+        activePalette.applyTo(base, darkTheme)
+    }
     ReiAnixVisualDensity {
-        MaterialTheme(
-            colorScheme = if (darkTheme) ReiAnixDarkColorScheme else ReiAnixLightColorScheme,
-            typography = ReiAnixTokens.typography,
-            shapes = ReiAnixTokens.shapes,
-            content = content,
-        )
+        CompositionLocalProvider(LocalReiAnixPalette provides activePalette) {
+            MaterialTheme(
+                colorScheme = scheme,
+                typography = ReiAnixTokens.typography,
+                shapes = ReiAnixTokens.shapes,
+                content = content,
+            )
+        }
     }
 }
+
+@Composable
+private fun rememberSavedReiAnixPalette(): ReiAnixPalette {
+    val context = LocalContext.current.applicationContext
+    val palette by produceState(ReiAnixPalette.DEFAULT, context) {
+        value = readSavedReiAnixPalette(context)
+    }
+    return palette
+}
+
+internal suspend fun readSavedReiAnixPalette(context: android.content.Context): ReiAnixPalette =
+    try {
+        val settings = ReiAnixAppDependencies.from(context).sqliteSettingsRepository
+        ReiAnixPalette.fromKey(settings.getPreference(ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY)?.value)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        android.util.Log.w("ReiAnixTheme", "Could not read the saved palette", error)
+        ReiAnixPalette.DEFAULT
+    }

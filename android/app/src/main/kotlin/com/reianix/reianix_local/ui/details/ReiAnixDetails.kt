@@ -148,6 +148,7 @@ import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.navigation.isActiveDetailsDestination
 import com.reianix.reianix_local.ui.player.rememberEpisodeLauncher
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
+import com.reianix.reianix_local.ui.theme.reiAnixPrimaryButtonColor
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.widthIn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
@@ -1039,9 +1040,9 @@ private fun DetailsHero(
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ReiAnixTokens.Colors.primaryButton,
-                                contentColor = Color.White,
-                                disabledContainerColor = ReiAnixTokens.Colors.accentDisabled,
+                                containerColor = reiAnixPrimaryButtonColor(),
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                disabledContainerColor = reiAnixPrimaryButtonColor(enabled = false),
                                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                         ) {

@@ -83,6 +83,8 @@ import com.reianix.reianix_local.ui.ReiAnixRecoverableErrorState
 import com.reianix.reianix_local.ui.model.ReiAnixSettingsOperationState
 import com.reianix.reianix_local.ui.model.ReiAnixSettingsUiState
 import com.reianix.reianix_local.viewmodel.ReiAnixSettingsViewModel
+import com.reianix.reianix_local.data.settings.ReiAnixPalette
+import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.widthIn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
@@ -888,11 +890,18 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                 }
 
                 "appearance_theme" -> {
+                    val paletteKey = ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY
+                    item(key = "setting:$paletteKey") {
+                        ReiAnixPaletteRow(
+                            selected = ReiAnixPalette.fromKey(state.settings[paletteKey]),
+                            onConfirm = { onUpdateSetting(paletteKey, it.key) },
+                        )
+                    }
                     item(key = "setting:appearance.theme") {
                         ChoiceSettingRow(
                             keyName = "appearance.theme",
-                            title = stringResource(R.string.pref_theme),
-                            description = stringResource(R.string.pref_theme_desc),
+                            title = stringResource(R.string.pref_theme_mode),
+                            description = "",
                             selectedValue = state.settings["appearance.theme"],
                             choices = themeChoices,
                             onSelected = { onUpdateSetting("appearance.theme", it) },

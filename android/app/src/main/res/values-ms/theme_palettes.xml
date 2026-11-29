@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Mod paparan</string>
+    <string name="theme_palette_reianix_blue">Biru ReiAnix</string>
+    <string name="theme_palette_crimson">Merah Kirmizi</string>
+    <string name="theme_palette_ocean">Biru Laut</string>
+    <string name="theme_palette_violet">Ungu</string>
+    <string name="theme_palette_emerald">Zamrud</string>
+    <string name="theme_palette_amber">Ambar</string>
+    <string name="theme_palette_rose">Merah Jambu</string>
+</resources>

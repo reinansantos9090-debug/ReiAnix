@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Режим на изглед</string>
+    <string name="theme_palette_reianix_blue">Синьо ReiAnix</string>
+    <string name="theme_palette_crimson">Пурпурно</string>
+    <string name="theme_palette_ocean">Океан</string>
+    <string name="theme_palette_violet">Виолетово</string>
+    <string name="theme_palette_emerald">Изумрудено</string>
+    <string name="theme_palette_amber">Кехлибар</string>
+    <string name="theme_palette_rose">Розово</string>
+</resources>

@@ -161,7 +161,7 @@ fun ReiAnixWallpaperScope(enabled: Boolean = true, content: @Composable () -> Un
     val image = rememberWallpaperImage(store, wallpaper).image
     // Keep content at a stable composition position when loading/removing the image.
     val visible = enabled && image != null
-    val scheme = if (visible) ReiAnixDarkColorScheme else MaterialTheme.colorScheme
+    val scheme = if (visible) reiAnixDarkPaletteScheme() else MaterialTheme.colorScheme
     val inheritedContent = androidx.compose.material3.LocalContentColor.current
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {

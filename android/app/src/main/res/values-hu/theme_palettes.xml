@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Megjelenítési mód</string>
+    <string name="theme_palette_reianix_blue">ReiAnix-kék</string>
+    <string name="theme_palette_crimson">Karmazsin</string>
+    <string name="theme_palette_ocean">Óceánkék</string>
+    <string name="theme_palette_violet">Ibolya</string>
+    <string name="theme_palette_emerald">Smaragd</string>
+    <string name="theme_palette_amber">Borostyán</string>
+    <string name="theme_palette_rose">Rózsaszín</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Mode d’affichage</string>
+    <string name="theme_palette_reianix_blue">Bleu ReiAnix</string>
+    <string name="theme_palette_crimson">Cramoisi</string>
+    <string name="theme_palette_ocean">Océan</string>
+    <string name="theme_palette_violet">Violet</string>
+    <string name="theme_palette_emerald">Émeraude</string>
+    <string name="theme_palette_amber">Ambre</string>
+    <string name="theme_palette_rose">Rose</string>
+</resources>

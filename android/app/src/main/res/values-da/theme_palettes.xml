@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Visningstilstand</string>
+    <string name="theme_palette_reianix_blue">ReiAnix-blå</string>
+    <string name="theme_palette_crimson">Karmosinrød</string>
+    <string name="theme_palette_ocean">Oceanblå</string>
+    <string name="theme_palette_violet">Violet</string>
+    <string name="theme_palette_emerald">Smaragdgrøn</string>
+    <string name="theme_palette_amber">Rav</string>
+    <string name="theme_palette_rose">Rosa</string>
+</resources>

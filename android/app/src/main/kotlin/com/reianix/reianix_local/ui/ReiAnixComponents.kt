@@ -88,6 +88,7 @@ import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixHomeAnimeUiModel
 import com.reianix.reianix_local.ui.model.presentationStateLabel
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixPrimaryButtonColor
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import kotlin.math.roundToInt
 
@@ -234,9 +235,9 @@ fun ReiAnixPrimaryButton(
             },
         shape = ReiAnixTokens.Shapes.button,
         colors = ButtonDefaults.buttonColors(
-            containerColor = ReiAnixTokens.Colors.primaryButton,
+            containerColor = reiAnixPrimaryButtonColor(),
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = ReiAnixTokens.Colors.accentDisabled,
+            disabledContainerColor = reiAnixPrimaryButtonColor(enabled = false),
             disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = ReiAnixTokens.Colors.disabledTextAlpha),
         ),
     ) {

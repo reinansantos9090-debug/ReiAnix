@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">Režim zobrazení</string>
+    <string name="theme_palette_reianix_blue">Modrá ReiAnix</string>
+    <string name="theme_palette_crimson">Karmínová</string>
+    <string name="theme_palette_ocean">Oceán</string>
+    <string name="theme_palette_violet">Fialová</string>
+    <string name="theme_palette_emerald">Smaragdová</string>
+    <string name="theme_palette_amber">Jantarová</string>
+    <string name="theme_palette_rose">Růžová</string>
+</resources>

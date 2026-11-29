@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -750,7 +751,7 @@ fun ReiAnixNativePlayerBottomControls(
                             modifier = Modifier
                                 .fillMaxWidth(sliderFraction)
                                 .fillMaxHeight()
-                                .background(ReiAnixTokens.Colors.primary),
+                                .background(MaterialTheme.colorScheme.primary),
                         )
                     }
                 }
@@ -895,7 +896,7 @@ fun ReiAnixNativePlayerBottomControls(
                             stateDescription = progressState
                         },
                     colors = SliderDefaults.colors(
-                        thumbColor = ReiAnixTokens.Colors.primary,
+                        thumbColor = MaterialTheme.colorScheme.primary,
                         activeTrackColor = Color.Transparent,
                         inactiveTrackColor = Color.Transparent,
                         // The custom timeline is drawn underneath the Slider. Its
@@ -904,7 +905,7 @@ fun ReiAnixNativePlayerBottomControls(
                         disabledInactiveTrackColor = Color.Transparent,
                         // Hiding the controls disables input before the parent fade
                         // finishes; keep the normal thumb color in that interval.
-                        disabledThumbColor = if (seekAvailable) ReiAnixTokens.Colors.primary
+                        disabledThumbColor = if (seekAvailable) MaterialTheme.colorScheme.primary
                             else SliderDefaults.colors().disabledThumbColor,
                     ),
                     steps = 0,
@@ -1076,7 +1077,7 @@ private fun RowScope.PlayerBottomAction(
                 contentDescription = null,
                 tint = when {
                     !enabled -> ReiAnixTokens.Colors.playerControl.copy(alpha = 0.36f)
-                    active -> ReiAnixTokens.Colors.primary
+                    active -> MaterialTheme.colorScheme.primary
                     else -> ReiAnixTokens.Colors.playerControl
                 },
                 // Lock has a much taller painted silhouette than the other three

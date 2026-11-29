@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">显示模式</string>
+    <string name="theme_palette_reianix_blue">ReiAnix 蓝</string>
+    <string name="theme_palette_crimson">绯红</string>
+    <string name="theme_palette_ocean">海蓝</string>
+    <string name="theme_palette_violet">紫罗兰</string>
+    <string name="theme_palette_emerald">翡翠绿</string>
+    <string name="theme_palette_amber">琥珀</string>
+    <string name="theme_palette_rose">玫瑰红</string>
+</resources>

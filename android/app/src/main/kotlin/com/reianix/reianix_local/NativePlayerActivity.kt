@@ -1,6 +1,7 @@
 package com.reianix.reianix_local
 
 import com.reianix.reianix_local.bridge.NativeMailbox
+import com.reianix.reianix_local.data.settings.ReiAnixPalette
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteSettingsRepository
 import com.reianix.reianix_local.player.DeviceInteractionProfile
@@ -96,6 +97,8 @@ import com.reianix.reianix_local.data.library.ReiAnixLibraryDiscovery
 import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerUiState
 import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
+import com.reianix.reianix_local.ui.theme.readSavedReiAnixPalette
+import com.reianix.reianix_local.ui.theme.swatch
 import com.reianix.reianix_local.ui.theme.reiAnixVisualScale
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -153,6 +156,7 @@ class NativePlayerActivity : FragmentActivity() {
     private lateinit var composeTopView: ComposeView
     private lateinit var composeCenterView: ComposeView
     private lateinit var composeBottomView: ComposeView
+    private val playerPalette = mutableStateOf(ReiAnixPalette.DEFAULT)
     private val composePlayerUiState = mutableStateOf(ReiAnixNativePlayerUiState())
     private val accumulatedSeekSeconds = mutableStateOf(0L)
     private val optionsPanelResetSignal = mutableStateOf(0)
@@ -334,7 +338,7 @@ class NativePlayerActivity : FragmentActivity() {
             setPadding(dp(24), dp(12), dp(24), dp(12))
             setTextColor(Color.WHITE)
             setHintTextColor(0xFFBDBDBD.toInt())
-            backgroundTintList = ColorStateList.valueOf(ReiAnixTokens.Colors.primary.toArgb())
+            backgroundTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
         }
         val dialog = AlertDialog.Builder(this, R.style.ReiAnixPlayerMenuDialogTheme).setTitle(getString(R.string.ui_timer)).setView(input)
             .setPositiveButton(getString(R.string.tail_start), null).setNegativeButton(getString(R.string.locale_cancel), null).create()
@@ -2514,7 +2518,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         preparingIndicator = ProgressBar(this).apply {
             tag = "reianix_player_preparing"
             isIndeterminate = true
-            indeterminateTintList = ColorStateList.valueOf(ReiAnixTokens.Colors.primary.toArgb())
+            indeterminateTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
             visibility = View.VISIBLE
             contentDescription = getString(R.string.tail_prepare_video)
         }
@@ -2820,7 +2824,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             visibility = View.GONE
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                ReiAnixComposeTheme {
+                ReiAnixComposeTheme(palette = playerPalette.value) {
                     ReiAnixNativePlayerOptionsPanel(
                         state = composePlayerUiState.value,
                         showPictureInPicture = !composePlayerUiState.value.favoriteClipMode && canEnterPictureInPicture(),
@@ -3030,7 +3034,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             tag = "reianix_compose_player_top"
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                ReiAnixComposeTheme {
+                ReiAnixComposeTheme(palette = playerPalette.value) {
                     ReiAnixNativePlayerTopControls(
                         state = composePlayerUiState.value,
                         onBack = { finishPlayer("back_button") },
@@ -3042,7 +3046,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             tag = "reianix_compose_player_center"
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                ReiAnixComposeTheme {
+                ReiAnixComposeTheme(palette = playerPalette.value) {
                     ReiAnixNativePlayerCenterControls(
                         state = composePlayerUiState.value,
                         seekSeconds = (effectiveSeekMs / 1_000L).coerceAtLeast(1L),
@@ -3061,7 +3065,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             tag = "reianix_compose_player_bottom"
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                ReiAnixComposeTheme {
+                ReiAnixComposeTheme(palette = playerPalette.value) {
                     ReiAnixNativePlayerBottomControls(
                         state = composePlayerUiState.value,
                         mediaUri = if (composePlayerUiState.value.favoriteClipMode) favoriteClipSession?.scene?.mediaId
@@ -3732,7 +3736,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             tag = "reianix_marathon_dialog"
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
-                ReiAnixComposeTheme {
+                ReiAnixComposeTheme(palette = playerPalette.value) {
                     ReiAnixMarathonDialog(
                         animeId = animeId,
                         episodeId = episodeId,
@@ -3791,7 +3795,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     isClickable = true
                     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
                     setContent {
-                        ReiAnixComposeTheme {
+                        ReiAnixComposeTheme(palette = playerPalette.value) {
                             com.reianix.reianix_local.ui.player.ReiAnixEpisodePlaylist(
                                 episodes = anime.contentEpisodes, currentId = currentEpisodeId().toLongOrNull() ?: -1L,
                                 onClose = { closeEpisodePlaylist() },
@@ -5857,6 +5861,15 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     override fun onStart() {
         super.onStart()
+        lifecycleScope.launch {
+            val palette = readSavedReiAnixPalette(applicationContext)
+            if (palette != playerPalette.value) {
+                playerPalette.value = palette
+                if (::preparingIndicator.isInitialized) {
+                    preparingIndicator.indeterminateTintList = ColorStateList.valueOf(palette.swatch.toArgb())
+                }
+            }
+        }
 
         logPlayer("onStart requestId=" + requestId.ifEmpty { "-" })
         if (!inPictureInPicture) applyImmersiveAfterLayout()
@@ -6826,7 +6839,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 inputType = android.text.InputType.TYPE_CLASS_DATETIME or android.text.InputType.TYPE_DATETIME_VARIATION_TIME
                 setTextColor(Color.WHITE)
                 setHintTextColor(0xFFBDBDBD.toInt())
-                backgroundTintList = ColorStateList.valueOf(ReiAnixTokens.Colors.primary.toArgb())
+                backgroundTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
                 setText(valueMs?.let { formatTime(it) }.orEmpty())
             }
 
@@ -6931,7 +6944,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             maxLines = 5
             setTextColor(Color.WHITE)
             setHintTextColor(0xFFBDBDBD.toInt())
-            backgroundTintList = ColorStateList.valueOf(ReiAnixTokens.Colors.primary.toArgb())
+            backgroundTintList = ColorStateList.valueOf(playerPalette.value.swatch.toArgb())
             setTextSize(14f)
         }
         val dialog = AlertDialog.Builder(this, R.style.ReiAnixPlayerMenuDialogTheme)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_theme_mode">ডিসপ্লে মোড</string>
+    <string name="theme_palette_reianix_blue">ReiAnix নীল</string>
+    <string name="theme_palette_crimson">গাঢ় লাল</string>
+    <string name="theme_palette_ocean">সমুদ্র</string>
+    <string name="theme_palette_violet">বেগুনি</string>
+    <string name="theme_palette_emerald">পান্না</string>
+    <string name="theme_palette_amber">অ্যাম্বার</string>
+    <string name="theme_palette_rose">গোলাপি</string>
+</resources>

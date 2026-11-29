@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Tune
 import com.reianix.reianix_local.player.PlayerShortcut
 import com.reianix.reianix_local.player.PlayerShortcutPolicy
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -508,7 +509,7 @@ fun ReiAnixNativePlayerOptionsPanel(
                                 onCheckedChange = { selected ->
                                     onShortcutsChanged(PlayerShortcutPolicy.toggle(effectiveShortcuts, shortcut, selected))
                                 },
-                                colors = SwitchDefaults.colors(checkedTrackColor = ReiAnixTokens.Colors.primary),
+                                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                             )
                         }
                     }
@@ -755,9 +756,9 @@ private fun PlayerOptionToggleRow(
             enabled = enabled,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = ReiAnixTokens.Colors.primary,
-                checkedBorderColor = ReiAnixTokens.Colors.primary,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedBorderColor = MaterialTheme.colorScheme.primary,
                 uncheckedThumbColor = Color(0xFFBDBDBD),
                 uncheckedTrackColor = Color(0xFF555555),
                 uncheckedBorderColor = Color(0xFF777777),

@@ -108,6 +108,7 @@ class ReiAnixComposeLibraryHost(
             view.tag = CONTENT_TAG
             view.setContent {
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
+            val appearancePalette by settingsViewModel.appearancePalette.collectAsStateWithLifecycle()
             val appearanceCardSize by settingsViewModel.appearanceCardSize.collectAsStateWithLifecycle()
             val appearancePosterSize by settingsViewModel.appearancePosterSize.collectAsStateWithLifecycle()
             val appearanceShowThumbnails by settingsViewModel.appearanceShowThumbnails.collectAsStateWithLifecycle()
@@ -378,6 +379,7 @@ class ReiAnixComposeLibraryHost(
             ProvideLegacyAppLocale {
             ReiAnixComposeRoot(
                 themeMode = themeMode,
+                palette = appearancePalette,
             ) {
                 val navController = rememberNavController()
                     DisposableEffect(navController) {
