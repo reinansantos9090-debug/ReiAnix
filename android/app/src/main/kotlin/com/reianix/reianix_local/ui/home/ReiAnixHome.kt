@@ -52,7 +52,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.animation.Crossfade
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -778,23 +786,49 @@ private fun ColumnScope.HomeReadyContent(
     }
 
     var pull by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val stretch = androidx.compose.animation.core.animateFloatAsState(pull, label = "banner stretch")
-    val stretchConnection = remember(listState) {
+    var fingerDown by remember { mutableStateOf(false) }
+    val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
+    val maxPull = with(LocalDensity.current) { 160.dp.toPx() }
+    val stretch = androidx.compose.animation.core.animateFloatAsState(
+        pull,
+        animationSpec = if (!animate || fingerDown) androidx.compose.animation.core.snap()
+            else androidx.compose.animation.core.spring(dampingRatio = .83f, stiffness = 380f),
+        label = "banner stretch",
+    )
+    val stretchConnection = remember(listState, maxPull, animate) {
         object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (pull <= 0f || available.y >= 0f) return Offset.Zero
+                val consumed = available.y.coerceAtLeast(-pull)
+                pull += consumed
+                return Offset(0f, consumed)
+            }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (!listState.canScrollBackward && available.y > 0 && source == NestedScrollSource.UserInput) {
-                    pull = (pull + available.y * .45f).coerceAtMost(140f)
-                }
-                return Offset.Zero
+                if (!animate || !fingerDown || listState.canScrollBackward || available.y <= 0f ||
+                    source != NestedScrollSource.UserInput) return Offset.Zero
+                val delta = (available.y * .55f * (1f - pull / maxPull).coerceAtLeast(.08f))
+                    .coerceAtMost((maxPull - pull).coerceAtLeast(0f))
+                pull += delta
+                return Offset(0f, delta)
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                pull = 0f
+                return Velocity.Zero
             }
         }
     }
     LazyColumn(
         modifier = Modifier.nestedScroll(stretchConnection).pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
-                        if (event.changes.none { it.pressed }) pull = 0f
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    fingerDown = true
+                    try {
+                        do {
+                            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        fingerDown = false
+                        pull = 0f
                     }
                 }
             }
@@ -811,39 +845,59 @@ private fun ColumnScope.HomeReadyContent(
                     val featured = selectFeaturedAnime(animes)
                     listOf(featured) + animes.asSequence().filter { it.id != featured.id }.take(5).toList()
                 }
-                var slide by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
-                val current = slide.mod(slides.size)
+                val pager = rememberPagerState { slides.size }
+                val scope = rememberCoroutineScope()
                 val active = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
-                LaunchedEffect(slides, current, active) {
-                    if (active && slides.size > 1) {
+                val heroVisible by remember(listState) {
+                    derivedStateOf { listState.firstVisibleItemIndex == 0 }
+                }
+                LaunchedEffect(slides, pager.settledPage, pager.isScrollInProgress, active, heroVisible, fingerDown) {
+                    if (active && heroVisible && !fingerDown && !pager.isScrollInProgress && slides.size > 1) {
                         kotlinx.coroutines.delay(8_000L)
-                        slide = (current + 1) % slides.size
+                        val next = (pager.settledPage + 1) % slides.size
+                        if (animate && next != 0) pager.animateScrollToPage(next)
+                        else pager.scrollToPage(next)
                     }
                 }
                 Box(Modifier.fillMaxWidth().clipToBounds()) {
-                    Crossfade(targetState = slides[current], animationSpec = com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec(), label = "featured") { anime ->
-                        HomeHero(
-                            anime = anime,
-                            header = heroHeader,
-                            onWatch = onWatch,
-                            onSecondaryAction = onHeroSecondaryAction,
-                            secondaryLabel = heroSecondaryLabel,
-                            scrollOffset = { listState.firstVisibleItemScrollOffset },
-                            pullOffset = { stretch.value },
-                        )
+                    HorizontalPager(
+                        state = pager,
+                        beyondViewportPageCount = 0,
+                        key = { slides[it].stableKey },
+                    ) { page ->
+                        val pageOffset = { (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f) }
+                        Box(Modifier.graphicsLayer {
+                            if (animate) alpha = 1f - kotlin.math.abs(pageOffset()) * .12f
+                        }) {
+                            HomeHero(
+                                anime = slides[page],
+                                header = heroHeader,
+                                onWatch = onWatch,
+                                onSecondaryAction = onHeroSecondaryAction,
+                                secondaryLabel = heroSecondaryLabel,
+                                scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
+                                pullOffset = { stretch.value },
+                                pageOffset = { if (animate) pageOffset() else 0f },
+                            )
+                        }
                     }
                     if (slides.size > 1) Row(
-                        Modifier.align(Alignment.BottomCenter),
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         slides.indices.forEach { index ->
                             val width by androidx.compose.animation.core.animateDpAsState(
-                                if (index == current) 14.dp else 5.dp, label = "indicator",
+                                if (index == pager.currentPage) 14.dp else 5.dp,
+                                animationSpec = if (animate) androidx.compose.animation.core.spring(stiffness = 600f)
+                                    else androidx.compose.animation.core.snap(),
+                                label = "indicator",
                             )
                             Box(Modifier.width(width).height(4.dp).background(
-                                if (index == current) Color.White else Color.Gray,
+                                if (index == pager.currentPage) Color.White else Color.Gray,
                                 androidx.compose.foundation.shape.CircleShape,
-                            ))
+                            ).clickable { scope.launch {
+                                if (animate) pager.animateScrollToPage(index) else pager.scrollToPage(index)
+                            } })
                         }
                     }
                 }
@@ -959,6 +1013,7 @@ private fun HomeHero(
     secondaryLabel: (ReiAnixHomeAnimeUiModel) -> String,
     pullOffset: () -> Float = { 0f },
     scrollOffset: () -> Int = { 0 },
+    pageOffset: () -> Float = { 0f },
     header: (@Composable () -> Unit)? = null,
 ) {
     val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
@@ -982,7 +1037,14 @@ private fun HomeHero(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scrollOffset() * .28f; scaleX = 1f + pullOffset() / size.height.coerceAtLeast(1f); scaleY = scaleX },
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
+                    translationY = offset * .28f
+                    translationX = pageOffset() * size.width * .055f
+                    scaleX = 1f + kotlin.math.abs(pageOffset()) * .14f +
+                        (pullOffset() / size.height.coerceAtLeast(1f)).coerceIn(0f, .35f)
+                    scaleY = scaleX
+                },
                 identity = anime.stableKey,
                 maxDimensionPx = 768,
                 externalUrl = anime.artwork?.backdropExternalUrl,
@@ -1017,7 +1079,12 @@ private fun HomeHero(
                 // Keep the white header readable even when the app uses a light theme.
                 MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) { header() }
             }
-            Box(Modifier.fillMaxWidth().heightIn(min = heroHeight + with(LocalDensity.current) { pullOffset().toDp() })) {
+            Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
+                val minimum = (heroHeight.roundToPx() + pullOffset().toInt()).coerceAtLeast(constraints.minHeight)
+                    .coerceAtMost(constraints.maxHeight)
+                val child = measurable.measure(constraints.copy(minHeight = minimum))
+                layout(child.width, child.height) { child.placeRelative(0, 0) }
+            }) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
