@@ -157,7 +157,7 @@ fun ReiAnixSearchRoute(
         aniListViewModel.setDiscoveryQuery(if (source == "anilist") aniListQuery else "")
     }
 
-    if (showFilterSheet && source == "local") {
+    if (LocalReiAnixDestinationActive.current && showFilterSheet && source == "local") {
         ReiAnixSearchFilterSheet(
             filters = searchState.filters,
             genres = genres,
