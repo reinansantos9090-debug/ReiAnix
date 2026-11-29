@@ -15,8 +15,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.RadioButton
@@ -36,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.data.settings.ReiAnixPalette
+import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.ui.theme.reiAnixDarkPaletteScheme
 import com.reianix.reianix_local.ui.theme.swatch
 
@@ -57,7 +56,7 @@ internal fun ReiAnixPaletteRow(selected: ReiAnixPalette, onConfirm: (ReiAnixPale
     val title = stringResource(R.string.pref_theme)
 
     ReiAnixSettingsRow(
-        icon = Icons.Filled.Palette,
+        icon = settingsIcon(ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY),
         title = title,
         description = stringResource(selected.label),
         onClick = { draftKey = selected.key },
