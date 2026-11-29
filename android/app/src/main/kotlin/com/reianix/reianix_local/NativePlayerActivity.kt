@@ -2347,6 +2347,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         activePlayerListener = createPlayerListener(generation)
         activeAnalyticsListener = createAnalyticsListener(generation)
         player.addListener(activePlayerListener!!)
+        updateAudioGain(player.audioSessionId)
         player.addAnalyticsListener(activeAnalyticsListener!!)
         logPlayer("PLAYER_GENERATION_START generation=$generation reason=$reason requestId=" + requestId.ifEmpty { "-" })
     }
@@ -2410,8 +2411,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
             setFractionalTextSize((SubtitleViewFraction.DEFAULT * subtitleScale).coerceIn(0.02f, 0.12f))
             setBottomPaddingFraction((subtitleBottomPaddingPercent / 100f).coerceIn(0f, 0.5f))
             val edge = appearancePrefs.getInt("edge", CaptionStyleCompat.EDGE_TYPE_OUTLINE)
-            val backdrop = appearancePrefs.getBoolean("caption_background", false)
-            val custom = backdrop || appearancePrefs.contains("edge") || subtitleColor != "system" || subtitleFont != "system"
+            val backgroundAlpha = appearancePrefs.getInt("caption_background_alpha",
+                if (appearancePrefs.getBoolean("caption_background", false)) 170 else 0).coerceIn(0, 255)
+            val edgeColor = appearancePrefs.getInt("caption_edge_color", Color.BLACK)
+            val custom = backgroundAlpha > 0 || appearancePrefs.contains("edge") || subtitleColor != "system" || subtitleFont != "system"
             setApplyEmbeddedStyles(subtitleEmbeddedStyle && !custom)
             setApplyEmbeddedFontSizes(subtitleEmbeddedStyle && subtitleScale == 1f && !custom)
             setUserDefaultStyle()
@@ -2428,8 +2431,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     else -> Color.WHITE
                 }
                 setStyle(CaptionStyleCompat(color,
-                    if (backdrop) 0xAA000000.toInt() else Color.TRANSPARENT, Color.TRANSPARENT, edge,
-                    Color.BLACK, font))
+                    Color.argb(backgroundAlpha, 0, 0, 0), Color.TRANSPARENT, edge,
+                    edgeColor, font))
             }
         }
         logPlayer(
@@ -6782,19 +6785,30 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         subtitleEmbeddedStyle = i == 0
                         persistCanonicalPlayerSetting("audio.subtitle_embedded_style", subtitleEmbeddedStyle.toString())
                     }
-                    6, 7 -> {
-                        val outline = index == 6
-                        val key = if (outline) "edge" else "caption_background"
-                        val checked = if (outline) appearancePrefs.getInt(key, 1) != 0 else appearancePrefs.getBoolean(key, false)
-                        choose(getString(if (outline) R.string.caption_outline else R.string.caption_background),
-                            arrayOf(getString(R.string.choice_disabled), getString(R.string.choice_enabled)), if (checked) 1 else 0) { i ->
-                            appearancePrefs.edit().apply {
-                                if (outline) putInt(key, i) else putBoolean(key, i != 0)
-                            }.apply()
+                    6 -> {
+                        val edgeColors = intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.WHITE, Color.YELLOW, Color.CYAN)
+                        val current = if (appearancePrefs.getInt("edge", CaptionStyleCompat.EDGE_TYPE_OUTLINE) == CaptionStyleCompat.EDGE_TYPE_NONE) 0
+                            else edgeColors.indexOf(appearancePrefs.getInt("caption_edge_color", Color.BLACK)).coerceAtLeast(1)
+                        choose(getString(R.string.caption_outline), arrayOf(getString(R.string.choice_disabled),
+                            getString(R.string.native_normal), getString(R.string.choice_white),
+                            getString(R.string.choice_yellow), getString(R.string.choice_cyan)), current) { i ->
+                            appearancePrefs.edit().putInt("edge", if (i == 0) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE)
+                                .putInt("caption_edge_color", if (i == 0) Color.BLACK else edgeColors[i]).apply()
+                        }
+                    }
+                    7 -> {
+                        val opacity = intArrayOf(0, 64, 128, 192, 255)
+                        val saved = appearancePrefs.getInt("caption_background_alpha",
+                            if (appearancePrefs.getBoolean("caption_background", false)) 170 else 0)
+                        val index = opacity.indices.minByOrNull { kotlin.math.abs(opacity[it] - saved) } ?: 0
+                        choose(getString(R.string.caption_background),
+                            arrayOf(getString(R.string.choice_disabled), "25%", "50%", "75%", "100%"), index) { i ->
+                            appearancePrefs.edit().putInt("caption_background_alpha", opacity[i]).remove("caption_background").apply()
                         }
                     }
                     5 -> {
-                        appearancePrefs.edit().remove("edge").remove("caption_background").apply()
+                        appearancePrefs.edit().remove("edge").remove("caption_edge_color")
+                            .remove("caption_background").remove("caption_background_alpha").apply()
                         captionRevision += 1
                         subtitleColor = "system"
                         subtitleFont = "system"
