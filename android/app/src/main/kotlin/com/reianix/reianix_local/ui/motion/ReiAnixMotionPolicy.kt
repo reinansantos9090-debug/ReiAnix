@@ -4,6 +4,15 @@ package com.reianix.reianix_local.ui.motion
 
 import android.animation.ValueAnimator
 import android.os.Build
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 
 /**
  * Reads the Android system animator setting for accessibility.
@@ -32,10 +41,25 @@ internal fun androidx.compose.ui.Modifier.posterMotion(key: String?): androidx.c
         val bounds = androidx.compose.animation.BoundsTransform { _, _ ->
             androidx.compose.animation.core.tween(ReiAnixMotionTokens.POSTER_OPEN, easing = ReiAnixMotionTokens.posterBounds)
         }
-        when {
+        val element = when {
             retained != null -> this@posterMotion.sharedElementWithCallerManagedVisibility(state, visible = retained, boundsTransform = bounds)
             destination != null -> this@posterMotion.sharedElement(state, destination, boundsTransform = bounds)
             else -> this@posterMotion
+        }
+        if (Build.VERSION.SDK_INT < 31 || destination == null) return@with element
+        val blur = remember { Animatable(0f) }
+        val entering = destination.transition.targetState == EnterExitState.Visible &&
+            destination.transition.currentState != EnterExitState.Visible
+        val moving = entering && state.isMatchFound && shared.isTransitionActive
+        LaunchedEffect(moving) {
+            if (moving) {
+                blur.animateTo(1f, tween(120, easing = ReiAnixMotionTokens.standard))
+                blur.animateTo(0f, tween(230, easing = ReiAnixMotionTokens.standard))
+            } else blur.snapTo(0f)
+        }
+        element.graphicsLayer {
+            val radius = 5.dp.toPx() * blur.value
+            renderEffect = if (radius > .1f) BlurEffect(radius, radius, TileMode.Clamp) else null
         }
     }
 }
