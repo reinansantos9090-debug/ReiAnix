@@ -70,6 +70,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -965,227 +966,35 @@ private fun DetailsHero(
     val seasonCountLabel = anime.seasons.size.takeIf { it > 0 }?.let { stringResource(R.string.final_details_seasons, it) }
     val scoreLabel = anime.score?.let { stringResource(R.string.final_details_score, formatScore(it)) }
     val durationLabel = anime.durationMinutes?.takeIf { it > 0 }?.let { stringResource(R.string.final_details_duration, it) }
-    val metadata = buildList {
-        anime.year?.let { add(it.toString()) }
-        localizedStatus?.let { add(it) }
-        localizedFormat?.let { add(it) }
+    val metadataRows = buildList {
+        listOfNotNull(anime.year?.toString(), localizedFormat)
+            .joinToString(" • ").takeIf(String::isNotBlank)?.let(::add)
+        localizedStatus?.let(::add)
         localEpisodeLabel?.let(::add)
         expectedEpisodeLabel?.let(::add)
         seasonCountLabel?.let(::add)
-        scoreLabel?.let(::add)
         durationLabel?.let(::add)
-    }.joinToString(" • ")
+        scoreLabel?.let(::add)
+    }
 
-
-    Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
-        // Measure the banner and information row together. The overlapping
-        // poster is inside the measured parent, never drawn outside its bounds.
-        Layout(
-            modifier = Modifier.fillMaxWidth(),
-            content = {
-        Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
-            ReiAnixBackdrop(
-                localPath = backdropPath,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                identity = anime.stableKey + ":backdrop",
-                fallbackLocalPath = posterPath,
-                maxDimensionPx = 1024,
-                externalUrl = anime.artwork?.backdropExternalUrl,
-                fallbackExternalUrl = anime.artwork?.externalUrl,
-                sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-            )
-            Box(
-                modifier = Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.06f),
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
-                            MaterialTheme.colorScheme.background,
-                        ),
-                    ),
-                ),
-            )
-            ReiAnixTopBar(
-                title = stringResource(R.string.ui_details),
-                modifier = Modifier
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                // A minimal scrim keeps controls readable while
-                                // preserving the original brightness of the banner.
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.16f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.08f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    )
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
-                navigationContentDescription = stringResource(R.string.ui_back),
-                onNavigationClick = onBack,
-                actions = {
-                    if (onManualAniList != null) {
-                        DetailsManualAniListAction(onClick = onManualAniList)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    DetailsPinAction(
-                        pinned = anime.pinned,
-                        pinEnabled = !pinSaving,
-                        onTogglePinned = {
-                            if (!pinSaving) {
-                                pinSaving = true
-                                actionError = null
-                                actionScope.launch {
-                                    try {
-                                        onTogglePinned(anime.id)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        actionError = failure.message?.takeIf(String::isNotBlank)
-                                            ?: context.getString(R.string.final_details_pin_error)
-                                    } finally {
-                                        pinSaving = false
-                                    }
-                                }
-                            }
-                        },
-                    )
-                },
-            )
-        }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
-            // Always keep the approved phone/tablet composition: poster at
-            // the start, title and metadata alongside it. Only dimensions vary.
-            val posterWidth = responsive.detailsPosterWidth().coerceAtMost(maxWidth * 0.34f)
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                    modifier = Modifier.width(posterWidth)
-                        .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
-                        .clip(ReiAnixTokens.Shapes.artwork),
-                    identity = anime.stableKey + ":poster",
-                    maxDimensionPx = 512,
-                    externalUrl = anime.artwork?.externalUrl,
-                    sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
-                Spacer(modifier = Modifier.width(ReiAnixTokens.Spacing.md))
-                Column(
-                    modifier = Modifier.weight(1f).padding(top = posterOverlap + ReiAnixTokens.Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
-                ) {
-                    Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
-                        Text(text = alternate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (metadata.isNotBlank()) Text(text = metadata, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-            },
-        ) { measurables, constraints ->
-            val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-            val banner = measurables[0].measure(childConstraints)
-            val info = measurables[1].measure(childConstraints)
-            val overlap = posterOverlap.roundToPx().coerceIn(0, minOf(banner.height, info.height))
-            val infoY = banner.height - overlap
-            val totalHeight = maxOf(banner.height, infoY + info.height)
-                .coerceIn(constraints.minHeight, constraints.maxHeight)
-            layout(maxOf(banner.width, info.width).coerceIn(constraints.minWidth, constraints.maxWidth), totalHeight) {
-                banner.placeRelative(0, 0)
-                info.placeRelative(0, infoY)
-            }
-        }
-        presentationStateLabel(anime.presentationState)?.let { stateLabel ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
-                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-            ) {
-                ReiAnixBadge(
-                    text = localizedUiLabel(stateLabel),
-                    tone = when (anime.presentationState) {
-                        com.reianix.reianix_local.ui.model.ReiAnixPresentationState.ARTWORK_FAILED ->
-                            ReiAnixBadgeTone.Warning
-                        com.reianix.reianix_local.ui.model.ReiAnixPresentationState.METADATA_MISSING ->
-                            ReiAnixBadgeTone.Warning
-                        else -> ReiAnixBadgeTone.Primary
-                    },
-                )
-            }
-        }
-        // Synopsis and character strip stay before genres and identification feedback.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = responsive.horizontalPadding)
-                .testTag("details-header-metadata"),
-        ) {
-            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
-                DetailsExpandableSynopsis(description)
-            }
-            ReiAnixMetadataCharacters(
-                aniListId = anime.aniListId,
-                associationRevision = associationRevision,
-            )
-        }
-        if (anime.genres.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(
-                        start = responsive.horizontalPadding,
-                        end = responsive.horizontalPadding,
-                        top = ReiAnixTokens.Spacing.xl,
-                        bottom = ReiAnixTokens.Spacing.sm,
-                    )
-                    .testTag("details-genres"),
-                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xl),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                anime.genres.distinctBy { ReiAnixGenreNames.key(it.name) }.forEach { genre ->
-                    Text(
-                        text = localizedGenreLabel(genre.name),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        // One balanced action row in the former playback area. No card or
-        // surface tint: the shortcuts inherit the Details screen background.
-        val traceRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
-        val traceDescription = when (traceMoeState.status) {
-            ReiAnixTraceMoeIdentificationStatus.RUNNING -> stringResource(R.string.final_details_cancel_id)
-            ReiAnixTraceMoeIdentificationStatus.IDLE -> stringResource(R.string.final_details_identify)
-            ReiAnixTraceMoeIdentificationStatus.SUCCESS -> stringResource(R.string.final_details_identify_again)
-            else -> stringResource(R.string.ui_retry)
-        }
-        val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
-            else stringResource(R.string.flow_playback_unavailable)
-        // Recommendations have their own top inset and a taller heading row.
-        // Redistribute the existing vertical padding to center the shortcuts
-        // optically between the genre text and the recommendation title.
-        val balancePlaybackGap = anime.genres.isNotEmpty() && anime.mediaKind != ReiAnixMediaKind.VIDEO
-        Column(
-            modifier = Modifier.fillMaxWidth()
-                .padding(
-                    start = responsive.horizontalPadding,
-                    end = responsive.horizontalPadding,
-                    top = if (balancePlaybackGap) ReiAnixTokens.Spacing.xxl else ReiAnixTokens.Spacing.md,
-                    bottom = if (balancePlaybackGap) ReiAnixTokens.Spacing.none else ReiAnixTokens.Spacing.md,
-                )
-                .testTag("details-playback-actions"),
-            verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-        ) {
+    // One shared action row for both arrangements. No duplicate state or
+    // artwork requests when the available width changes.
+    val traceRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
+    val traceDescription = when (traceMoeState.status) {
+        ReiAnixTraceMoeIdentificationStatus.RUNNING -> stringResource(R.string.final_details_cancel_id)
+        ReiAnixTraceMoeIdentificationStatus.IDLE -> stringResource(R.string.final_details_identify)
+        ReiAnixTraceMoeIdentificationStatus.SUCCESS -> stringResource(R.string.final_details_identify_again)
+        else -> stringResource(R.string.ui_retry)
+    }
+    val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
+        else stringResource(R.string.flow_playback_unavailable)
+    val minimumActionRowWidth = 408.dp
+    val playbackActions: @Composable () -> Unit = {
+        Box(modifier = Modifier.fillMaxWidth().testTag("details-playback-actions")) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 // Under very narrow windows or accessibility scaling, allow
                 // horizontal scrolling rather than crushing the touch targets.
-                val rowWidth = maxWidth.coerceAtLeast(408.dp)
+                val rowWidth = maxWidth.coerceAtLeast(minimumActionRowWidth)
                 val scrollModifier = if (maxWidth < rowWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
                 Row(
                     modifier = scrollModifier.width(rowWidth).testTag("details-quick-actions"),
@@ -1267,6 +1076,222 @@ private fun DetailsHero(
                         modifier = Modifier.weight(1f).testTag("details-tracemoe-identify-button").semantics {
                             contentDescription = traceDescription
                         },
+                    )
+                }
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
+        // Measure the banner and information row together. The overlapping
+        // poster is inside the measured parent, never drawn outside its bounds.
+        Layout(
+            modifier = Modifier.fillMaxWidth(),
+            content = {
+        Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
+            ReiAnixBackdrop(
+                localPath = backdropPath,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                identity = anime.stableKey + ":backdrop",
+                fallbackLocalPath = posterPath,
+                maxDimensionPx = 1024,
+                externalUrl = anime.artwork?.backdropExternalUrl,
+                fallbackExternalUrl = anime.artwork?.externalUrl,
+                sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
+            )
+            Box(
+                modifier = Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.06f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
+                            MaterialTheme.colorScheme.background,
+                        ),
+                    ),
+                ),
+            )
+            ReiAnixTopBar(
+                title = stringResource(R.string.ui_details),
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                // A minimal scrim keeps controls readable while
+                                // preserving the original brightness of the banner.
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.16f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.08f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    )
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                navigationContentDescription = stringResource(R.string.ui_back),
+                onNavigationClick = onBack,
+                actions = {
+                    if (onManualAniList != null) {
+                        DetailsManualAniListAction(onClick = onManualAniList)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    DetailsPinAction(
+                        pinned = anime.pinned,
+                        pinEnabled = !pinSaving,
+                        onTogglePinned = {
+                            if (!pinSaving) {
+                                pinSaving = true
+                                actionError = null
+                                actionScope.launch {
+                                    try {
+                                        onTogglePinned(anime.id)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        actionError = failure.message?.takeIf(String::isNotBlank)
+                                            ?: context.getString(R.string.final_details_pin_error)
+                                    } finally {
+                                        pinSaving = false
+                                    }
+                                }
+                            }
+                        },
+                    )
+                },
+            )
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
+            // Keep the existing 2:3 poster and all seven touch targets.
+            // Use the real, already scaled Compose width rather than the
+            // raw device DPI or an orientation-only breakpoint.
+            val gap = ReiAnixTokens.Spacing.md
+            val minimumPosterWidth = responsive.detailsPosterWidth()
+            val sideBySide = maxWidth >= minimumPosterWidth + gap + minimumActionRowWidth
+            val posterWidth = if (sideBySide) {
+                (maxWidth * 0.30f)
+                    .coerceAtMost(240.dp)
+                    .coerceAtMost(maxWidth - gap - minimumActionRowWidth)
+                    .coerceAtLeast(minimumPosterWidth)
+            } else {
+                minimumPosterWidth.coerceAtMost(maxWidth * 0.34f)
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().testTag("details-side-by-side-header"),
+                verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    ReiAnixPoster(localPath = posterPath, contentDescription = null,
+                        modifier = Modifier.width(posterWidth)
+                            .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                            .clip(ReiAnixTokens.Shapes.artwork)
+                            .testTag("details-hero-poster"),
+                        identity = anime.stableKey + ":poster",
+                        maxDimensionPx = 512,
+                        externalUrl = anime.artwork?.externalUrl,
+                        sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
+                    Spacer(modifier = Modifier.width(gap))
+                    Column(
+                        modifier = Modifier.weight(1f)
+                            .padding(top = if (sideBySide) ReiAnixTokens.Spacing.none else posterOverlap + ReiAnixTokens.Spacing.sm)
+                            .testTag("details-hero-information"),
+                        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
+                    ) {
+                        Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
+                            Text(text = alternate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        metadataRows.forEach { line ->
+                            Text(text = line, style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (sideBySide) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = ReiAnixTokens.Spacing.xs),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            playbackActions()
+                        }
+                    }
+                }
+                // On genuinely narrow windows or large accessibility fonts,
+                // keep the same horizontal order at full width instead of
+                // squeezing the seven actions into the remaining column.
+                if (!sideBySide) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    playbackActions()
+                }
+            }
+        }
+            },
+        ) { measurables, constraints ->
+            val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+            val banner = measurables[0].measure(childConstraints)
+            val info = measurables[1].measure(childConstraints)
+            val overlap = posterOverlap.roundToPx().coerceIn(0, minOf(banner.height, info.height))
+            val infoY = banner.height - overlap
+            val totalHeight = maxOf(banner.height, infoY + info.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(maxOf(banner.width, info.width).coerceIn(constraints.minWidth, constraints.maxWidth), totalHeight) {
+                banner.placeRelative(0, 0)
+                info.placeRelative(0, infoY)
+            }
+        }
+        presentationStateLabel(anime.presentationState)?.let { stateLabel ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+            ) {
+                ReiAnixBadge(
+                    text = localizedUiLabel(stateLabel),
+                    tone = when (anime.presentationState) {
+                        com.reianix.reianix_local.ui.model.ReiAnixPresentationState.ARTWORK_FAILED ->
+                            ReiAnixBadgeTone.Warning
+                        com.reianix.reianix_local.ui.model.ReiAnixPresentationState.METADATA_MISSING ->
+                            ReiAnixBadgeTone.Warning
+                        else -> ReiAnixBadgeTone.Primary
+                    },
+                )
+            }
+        }
+        // Synopsis and character strip stay before genres and identification feedback.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = responsive.horizontalPadding)
+                .testTag("details-header-metadata"),
+        ) {
+            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+                DetailsExpandableSynopsis(description)
+            }
+            ReiAnixMetadataCharacters(
+                aniListId = anime.aniListId,
+                associationRevision = associationRevision,
+            )
+        }
+        if (anime.genres.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(
+                        start = responsive.horizontalPadding,
+                        end = responsive.horizontalPadding,
+                        top = ReiAnixTokens.Spacing.xl,
+                        bottom = ReiAnixTokens.Spacing.sm,
+                    )
+                    .testTag("details-genres"),
+                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xl),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                anime.genres.distinctBy { ReiAnixGenreNames.key(it.name) }.forEach { genre ->
+                    Text(
+                        text = localizedGenreLabel(genre.name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
