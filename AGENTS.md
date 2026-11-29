@@ -25,6 +25,16 @@ A branch ativa contém uma aplicação Android nativa em Kotlin, Jetpack Compose
 - Preserve a integração existente de SAF, MediaStore, scanner/ScanCoordinator, artwork e thumbnails, metadados/AniList, histórico e progresso de reprodução, NativePlayerActivity e Media3/ExoPlayer. Migre as responsabilidades para Kotlin sem descartar seus comportamentos.
 - Não altere applicationId, namespace, assinatura, configuração de release ou identidade do app sem necessidade técnica demonstrada e escopo explícito.
 
+## Regra obrigatória de responsividade híbrida global
+
+- Preserve o sistema híbrido de responsividade aprovado na PR #512 como padrão de toda a interface do ReiAnix. Novas telas, componentes e alterações visuais devem reutilizar a escala proporcional compartilhada de `ReiAnixComposeTheme`/`ReiAnixVisualDensity`, `reiAnixVisualScale` e as métricas de `ReiAnixResponsive.kt`, combinando dimensões proporcionais, restrições reais da janela e limites adequados.
+- Preserve o design original aprovado em todas as densidades, resoluções e orientações: adapte dimensões, fontes, ícones, margens e espaçamentos em conjunto, sem mudar arbitrariamente posições, alinhamentos, ordem ou estrutura. Não substitua a estratégia global por correções isoladas, escalas independentes por tela ou perfis específicos de dispositivos.
+- Mantenha a referência visual atual de 640 dp no lado menor, escala limitada conforme a política existente e proteção contra aplicação duplicada em temas aninhados. Não force a DPI do Android, não altere a densidade dos recursos do sistema e não desative o ajuste de fontes de acessibilidade. Respeite áreas seguras, recortes e dimensões efetivas da janela.
+- Em Detalhes, mantenha a capa à esquerda, sobreposta à região inferior do banner, e título/metadados à direita; preserve a proporção da capa e o enquadramento do banner, sem recortes indevidos, centralização da capa ou espaços vazios artificiais. Na Biblioteca, mantenha título e ações no mesmo cabeçalho horizontal. Preserve também a organização de Início, busca, listas, configurações, diálogos, navegação e demais superfícies.
+- No player, preserve o alinhamento e a distribuição originais dos controles e atalhos nas duas orientações, usando a mesma escala visual nos componentes Compose e nos limites das respectivas sobreposições nativas. Preserve os insets reais e não aplique escala visual ao vídeo, ao motor Media3 ou à lógica de gestos.
+- Não comprometa o desempenho, a velocidade de carregamento de capas e thumbnails, os pipelines de imagens/cache, as animações ou a funcionalidade existente para obter responsividade. Não adicione dependências desnecessárias.
+- Revise regressões em larguras compactas e amplas (por exemplo, 280, 320, 360, 411, 480 e 600 dp), nas duas orientações e com fontes ampliadas, respeitando as regras de validação manual e a proibição de infraestrutura de emuladores deste documento. Não declare validação física ou visual sem evidência; preserve o comportamento aprovado como referência.
+
 ## Proibição absoluta de novos testes/emuladores no repositório
 
 - É proibido adicionar ao repositório qualquer workflow, script, job, etapa de CI ou infraestrutura que crie, inicialize ou execute um emulador Android especificamente para validar uma tarefa, etapa ou alteração.
