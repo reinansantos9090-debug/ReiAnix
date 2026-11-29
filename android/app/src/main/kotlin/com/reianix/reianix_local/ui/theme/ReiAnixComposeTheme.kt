@@ -6,6 +6,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 private val ReiAnixLightColorScheme = lightColorScheme(
     primary = ReiAnixTokens.Colors.lightPrimary,
@@ -83,6 +89,43 @@ internal val ReiAnixDarkColorScheme = darkColorScheme(
     scrim = ReiAnixTokens.Colors.overlay,
 )
 
+// The approved compact visual language was designed on a roughly 640dp
+// short-edge viewport. Normalize only the Compose presentation on smaller
+// windows; do not modify Android resources, display settings or video pixels.
+internal fun reiAnixVisualScale(widthDp: Int, heightDp: Int, fontScale: Float): Float {
+    if (widthDp <= 0 || heightDp <= 0) return 1f
+    val shortEdge = minOf(widthDp, heightDp).toFloat()
+    val base = (shortEdge / 640f).coerceIn(0.60f, 1f)
+    // Gradually give back the OS scale when the user requests larger text.
+    // Large accessibility font settings bypass the visual reduction entirely.
+    val accessibility = ((fontScale - 1f) / 0.5f).coerceIn(0f, 1f)
+    return base + (1f - base) * accessibility
+}
+
+internal val LocalReiAnixVisualScale = staticCompositionLocalOf { 1f }
+private val LocalReiAnixDensityApplied = staticCompositionLocalOf { false }
+
+@Composable
+private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
+    // Profile and other nested themes must not multiply the density twice.
+    if (LocalReiAnixDensityApplied.current) {
+        content()
+        return
+    }
+    val configuration = LocalConfiguration.current
+    val parent = LocalDensity.current
+    val scale = reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, parent.fontScale)
+    val visualDensity = remember(parent, scale) {
+        if (scale == 1f) parent else Density(parent.density * scale, parent.fontScale)
+    }
+    CompositionLocalProvider(
+        LocalDensity provides visualDensity,
+        LocalReiAnixVisualScale provides scale,
+        LocalReiAnixDensityApplied provides true,
+        content = content,
+    )
+}
+
 /**
  * Shared Material 3 theme for all future native ReiAnix screens.
  *
@@ -101,10 +144,12 @@ fun ReiAnixComposeTheme(
         "system" -> isSystemInDarkTheme()
         else -> true
     }
-    MaterialTheme(
-        colorScheme = if (darkTheme) ReiAnixDarkColorScheme else ReiAnixLightColorScheme,
-        typography = ReiAnixTokens.typography,
-        shapes = ReiAnixTokens.shapes,
-        content = content,
-    )
+    ReiAnixVisualDensity {
+        MaterialTheme(
+            colorScheme = if (darkTheme) ReiAnixDarkColorScheme else ReiAnixLightColorScheme,
+            typography = ReiAnixTokens.typography,
+            shapes = ReiAnixTokens.shapes,
+            content = content,
+        )
+    }
 }
