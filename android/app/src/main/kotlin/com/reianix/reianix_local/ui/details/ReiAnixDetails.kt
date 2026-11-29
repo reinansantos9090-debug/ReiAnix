@@ -1014,7 +1014,7 @@ private fun DetailsHero(
     val actionScope = rememberCoroutineScope()
     val responsive = LocalReiAnixResponsiveMetrics.current
     val heroHeight = responsive.detailsHeroHeight()
-    val posterOverlap = ReiAnixTokens.Dimensions.detailsHeroPosterOverlap
+    val posterOverlap = responsive.detailsPosterOverlap()
     val backdropPath = anime.artwork?.backdropLocalPath?.takeIf { it.isNotBlank() }
     val posterPath = anime.artwork?.localPath?.takeIf { it.isNotBlank() }
     val target = anime.playbackTargetEpisode
@@ -1133,7 +1133,7 @@ private fun DetailsHero(
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
             // Always keep the approved phone/tablet composition: poster at
             // the start, title and metadata alongside it. Only dimensions vary.
-            val posterWidth = (maxWidth * 0.34f).coerceAtMost(ReiAnixTokens.Dimensions.detailsHeroPosterWidth)
+            val posterWidth = responsive.detailsPosterWidth().coerceAtMost(maxWidth * 0.34f)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 ReiAnixPoster(localPath = posterPath, contentDescription = null,
                     modifier = Modifier.width(posterWidth)
