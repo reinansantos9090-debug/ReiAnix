@@ -94,6 +94,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -1013,7 +1014,7 @@ private fun DetailsHero(
     val actionScope = rememberCoroutineScope()
     val responsive = LocalReiAnixResponsiveMetrics.current
     val heroHeight = responsive.detailsHeroHeight()
-    val posterOverlap = ReiAnixTokens.Dimensions.detailsHeroPosterOverlap
+    val posterOverlap = responsive.detailsPosterOverlap()
     val backdropPath = anime.artwork?.backdropLocalPath?.takeIf { it.isNotBlank() }
     val posterPath = anime.artwork?.localPath?.takeIf { it.isNotBlank() }
     val target = anime.playbackTargetEpisode
@@ -1044,6 +1045,11 @@ private fun DetailsHero(
     val hasMarathonContent = anime.seasons.any { it.episodes.isNotEmpty() }
 
     Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
+        // Measure the banner and information row together. The overlapping
+        // poster is inside the measured parent, never drawn outside its bounds.
+        Layout(
+            modifier = Modifier.fillMaxWidth(),
+            content = {
         Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
             ReiAnixBackdrop(
                 localPath = backdropPath,
@@ -1125,60 +1131,46 @@ private fun DetailsHero(
             )
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
-            val stacked = maxWidth < ReiAnixResponsiveBreakpoints.mediumWidth
-            if (stacked) {
-                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
-                    ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                        modifier = Modifier.width(ReiAnixTokens.Dimensions.detailsHeroPosterWidth).aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
-                            .clip(ReiAnixTokens.Shapes.artwork).offset(y = -posterOverlap),
-                        identity = anime.stableKey + ":poster",
-                        maxDimensionPx = 512,
-                        externalUrl = anime.artwork?.externalUrl,
-                        sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
+            // Always keep the approved phone/tablet composition: poster at
+            // the start, title and metadata alongside it. Only dimensions vary.
+            val posterWidth = responsive.detailsPosterWidth().coerceAtMost(maxWidth * 0.34f)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                ReiAnixPoster(localPath = posterPath, contentDescription = null,
+                    modifier = Modifier.width(posterWidth)
+                        .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                        .clip(ReiAnixTokens.Shapes.artwork),
+                    identity = anime.stableKey + ":poster",
+                    maxDimensionPx = 512,
+                    externalUrl = anime.artwork?.externalUrl,
+                    sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
+                Spacer(modifier = Modifier.width(ReiAnixTokens.Spacing.md))
+                Column(
+                    modifier = Modifier.weight(1f).padding(top = posterOverlap + ReiAnixTokens.Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
+                ) {
                     Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
                     anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
                         Text(text = alternate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     if (metadata.isNotBlank()) Text(text = metadata, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-            } else {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    // Reserve only the visible part of the overlapping poster; the
-                    // old fixed-height row left a phantom gap under the artwork.
-                    Box(modifier = Modifier.layout { measurable, constraints ->
-                        val poster = measurable.measure(constraints)
-                        val overlap = posterOverlap.roundToPx().coerceIn(0, poster.height)
-                        val height = (poster.height - overlap).coerceAtLeast(constraints.minHeight)
-                        layout(poster.width, height) {
-                            poster.placeRelative(0, -overlap)
-                        }
-                    }) {
-                        ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                            modifier = Modifier.width(ReiAnixTokens.Dimensions.detailsHeroPosterWidth).aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio).clip(ReiAnixTokens.Shapes.artwork),
-                            identity = anime.stableKey + ":poster",
-                            maxDimensionPx = 512,
-                            externalUrl = anime.artwork?.externalUrl,
-                            sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
-                    }
-                    Spacer(modifier = Modifier.width(ReiAnixTokens.Spacing.md))
-                    Column(modifier = Modifier.weight(1f).padding(top = ReiAnixTokens.Spacing.sm), verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs)) {
-                        Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
-                            Text(text = alternate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (metadata.isNotBlank()) Text(text = metadata, style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+            }
+        }
+            },
+        ) { measurables, constraints ->
+            val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+            val banner = measurables[0].measure(childConstraints)
+            val info = measurables[1].measure(childConstraints)
+            val overlap = posterOverlap.roundToPx().coerceIn(0, minOf(banner.height, info.height))
+            val infoY = banner.height - overlap
+            val totalHeight = maxOf(banner.height, infoY + info.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(maxOf(banner.width, info.width).coerceIn(constraints.minWidth, constraints.maxWidth), totalHeight) {
+                banner.placeRelative(0, 0)
+                info.placeRelative(0, infoY)
             }
         }
         presentationStateLabel(anime.presentationState)?.let { stateLabel ->

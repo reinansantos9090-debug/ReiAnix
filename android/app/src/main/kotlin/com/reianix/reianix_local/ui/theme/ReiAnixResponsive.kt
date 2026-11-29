@@ -185,6 +185,14 @@ data class ReiAnixResponsiveMetrics(
         )
     }
 
+    fun detailsPosterWidth(): Dp =
+        ((maxWidth - horizontalPadding * 2f).coerceAtLeast(1.dp) * (112f / 608f))
+            .coerceAtMost(ReiAnixTokens.Dimensions.detailsHeroPosterWidth)
+
+    fun detailsPosterOverlap(): Dp =
+        ReiAnixTokens.Dimensions.detailsHeroPosterOverlap *
+            (detailsPosterWidth() / ReiAnixTokens.Dimensions.detailsHeroPosterWidth)
+
     fun detailsHeroHeight(): Dp {
         if (isLandscape) {
             return (maxWidth * 0.44f).coerceIn(
@@ -192,8 +200,10 @@ data class ReiAnixResponsiveMetrics(
                 ReiAnixTokens.Responsive.detailsHeroLandscapeMaxHeight,
             )
         }
-        return (maxWidth * 0.66f).coerceIn(
-            ReiAnixTokens.Dimensions.detailsHeroHeight,
+        // Preserve the wide reference's framing without a disproportionately
+        // tall banner on narrower viewports (including accessibility mode).
+        return (maxWidth * (300f / 640f)).coerceIn(
+            120.dp,
             ReiAnixTokens.Dimensions.detailsHeroMaxHeight,
         )
     }

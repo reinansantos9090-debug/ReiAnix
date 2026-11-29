@@ -86,6 +86,7 @@ import com.reianix.reianix_local.R
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.reianix.reianix_local.ui.theme.LocalReiAnixVisualScale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -639,8 +640,9 @@ fun ReiAnixNativePlayerBottomControls(
         }
     }
     val screenWidth = LocalConfiguration.current.screenWidthDp
+    val visualScale = LocalReiAnixVisualScale.current
     val previewWidth = if (screenWidth > 0) {
-        minOf(288.dp, (screenWidth.dp - 16.dp).coerceAtLeast(1.dp))
+        minOf(288.dp, (screenWidth.dp / visualScale - 16.dp).coerceAtLeast(1.dp))
     } else 288.dp
 
     LaunchedEffect(state.positionMs, state.durationMs, userDragging) {

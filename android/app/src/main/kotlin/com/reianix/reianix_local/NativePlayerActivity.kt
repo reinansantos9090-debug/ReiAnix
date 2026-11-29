@@ -94,6 +94,7 @@ import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerOptionsPanel
 import com.reianix.reianix_local.ui.player.ReiAnixNativePlayerUiState
 import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
+import com.reianix.reianix_local.ui.theme.reiAnixVisualScale
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -2916,10 +2917,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 }
             }
         }
-        val availablePanelWidth = (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(240))
-        val panelWidth = minOf(dp(410), availablePanelWidth)
-        val availablePanelHeight = (resources.displayMetrics.heightPixels - dp(72)).coerceAtLeast(dp(220))
-        val panelHeight = minOf(dp(380), availablePanelHeight)
+        val availablePanelWidth = (resources.displayMetrics.widthPixels - visualDp(24)).coerceAtLeast(1)
+        val panelWidth = minOf(visualDp(410), availablePanelWidth)
+        val availablePanelHeight = (resources.displayMetrics.heightPixels - visualDp(72)).coerceAtLeast(1)
+        val panelHeight = minOf(visualDp(380), availablePanelHeight)
         // A transparent, clickable layer consumes outside taps without triggering
         // seek/pause gestures on the video underneath. It stays independent from
         // the controls layer and is only visible while the options menu is open.
@@ -2943,8 +2944,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
             panelHeight,
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            topMargin = dp(56)
-            rightMargin = dp(8)
+            topMargin = visualDp(56)
+            rightMargin = visualDp(8)
         })
 
         // Compose owns the primary playback controls. Keep the existing View tree
@@ -2958,6 +2959,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
         // Menu and dismiss scrim are brought above other overlays when opened.
     }
 
+    private fun visualDp(value: Int): Int {
+        val configuration = resources.configuration
+        val scale = reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, configuration.fontScale)
+        return (dp(value) * scale).roundToInt().coerceAtLeast(1)
+    }
+
     private fun updateMorePanelBounds() {
         // The panel was moved from controls to root; preserve the old gesture
         // inset and resize bounds when orientation/configuration changes.
@@ -2965,16 +2972,18 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val params = panel.layoutParams as? FrameLayout.LayoutParams ?: return
         val widthPixels = resources.displayMetrics.widthPixels
         val heightPixels = resources.displayMetrics.heightPixels
-        val desiredWidth = minOf(dp(410), (widthPixels - dp(24)).coerceAtLeast(dp(240)))
-        val desiredHeight = minOf(dp(380), (heightPixels - dp(72)).coerceAtLeast(dp(220)))
-        val desiredRightMargin = dp(8) + max(dp(4), gestureSafeRight)
+        val desiredWidth = minOf(visualDp(410), (widthPixels - visualDp(24)).coerceAtLeast(1))
+        val desiredHeight = minOf(visualDp(380), (heightPixels - visualDp(72)).coerceAtLeast(1))
+        val desiredRightMargin = visualDp(8) + max(visualDp(4), gestureSafeRight)
+        val desiredTopMargin = visualDp(56)
         // Avoid requesting another layout on every insets delivery.
         if (params.width != desiredWidth || params.height != desiredHeight ||
-            params.rightMargin != desiredRightMargin
+            params.rightMargin != desiredRightMargin || params.topMargin != desiredTopMargin
         ) {
             params.width = desiredWidth
             params.height = desiredHeight
             params.rightMargin = desiredRightMargin
+            params.topMargin = desiredTopMargin
             panel.layoutParams = params
         }
     }
@@ -3109,40 +3118,41 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private fun updateComposeOverlayBounds() {
         if (!composeControlsEnabled) return
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val topHeight = dp(
+        val configuration = resources.configuration
+        val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val scale = reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, configuration.fontScale)
+        // Compose is hosted in three independent native overlays. Apply the
+        // same scale to their pixel bounds, preserving real system insets.
+        fun overlayHeight(value: Dp, inset: Int = 0): Int {
+            val base = dp(value)
+            return ((base - inset).coerceAtLeast(0) * scale).roundToInt() + inset
+        }
+        val topHeight = overlayHeight(
             if (landscape) ReiAnixTokens.PlayerDimensions.topOverlayLandscapeHeight
             else ReiAnixTokens.PlayerDimensions.topOverlayPortraitHeight,
+            gestureSafeTop,
         )
-        val centerHeight = dp(
+        val centerHeight = overlayHeight(
             if (landscape) ReiAnixTokens.PlayerDimensions.centerOverlayLandscapeHeight
             else ReiAnixTokens.PlayerDimensions.centerOverlayPortraitHeight,
         )
-        val bottomHeight = dp(
+        val bottomHeight = overlayHeight(
             if (landscape) ReiAnixTokens.PlayerDimensions.bottomOverlayLandscapeHeight
             else ReiAnixTokens.PlayerDimensions.bottomOverlayPortraitHeight,
+            gestureSafeBottom,
         )
-        if (::composeTopView.isInitialized) {
-            composeTopView.layoutParams = (composeTopView.layoutParams as FrameLayout.LayoutParams).apply {
-                width = FrameLayout.LayoutParams.MATCH_PARENT
-                height = topHeight
-                gravity = Gravity.TOP
-            }
+        fun updateBounds(view: ComposeView, targetHeight: Int, targetGravity: Int) {
+            val params = view.layoutParams as FrameLayout.LayoutParams
+            if (params.width == FrameLayout.LayoutParams.MATCH_PARENT &&
+                params.height == targetHeight && params.gravity == targetGravity) return
+            params.width = FrameLayout.LayoutParams.MATCH_PARENT
+            params.height = targetHeight
+            params.gravity = targetGravity
+            view.layoutParams = params
         }
-        if (::composeCenterView.isInitialized) {
-            composeCenterView.layoutParams = (composeCenterView.layoutParams as FrameLayout.LayoutParams).apply {
-                width = FrameLayout.LayoutParams.MATCH_PARENT
-                height = centerHeight
-                gravity = Gravity.CENTER
-            }
-        }
-        if (::composeBottomView.isInitialized) {
-            composeBottomView.layoutParams = (composeBottomView.layoutParams as FrameLayout.LayoutParams).apply {
-                width = FrameLayout.LayoutParams.MATCH_PARENT
-                height = bottomHeight
-                gravity = Gravity.BOTTOM
-            }
-        }
+        if (::composeTopView.isInitialized) updateBounds(composeTopView, topHeight, Gravity.TOP)
+        if (::composeCenterView.isInitialized) updateBounds(composeCenterView, centerHeight, Gravity.CENTER)
+        if (::composeBottomView.isInitialized) updateBounds(composeBottomView, bottomHeight, Gravity.BOTTOM)
     }
 
     private fun syncComposePlayerUiState() {
@@ -3512,6 +3522,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             max(dp(4), gestureSafeRight),
             0,
         )
+        updateComposeOverlayBounds()
         updateMorePanelBounds()
         syncComposePlayerUiState()
     }
@@ -3730,7 +3741,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     }
                 }
                 overlay.addView(panel, FrameLayout.LayoutParams(
-                    min(dp(420), (resources.displayMetrics.widthPixels * .72f).toInt()),
+                    min(visualDp(420), (resources.displayMetrics.widthPixels * .72f).toInt()),
                     ViewGroup.LayoutParams.MATCH_PARENT, Gravity.LEFT))
                 episodePlaylistOverlay = overlay
                 root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
