@@ -18,7 +18,6 @@ import com.reianix.reianix_local.ui.theme.reiAnixContentBackground
 
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -75,7 +74,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -131,7 +129,6 @@ import com.reianix.reianix_local.ui.ReiAnixRecoverableErrorState
 import com.reianix.reianix_local.ui.ReiAnixSecondaryButton
 import com.reianix.reianix_local.ui.ReiAnixSourceUnavailableState
 import com.reianix.reianix_local.ui.artwork.ReiAnixBackdrop
-import com.reianix.reianix_local.ui.discovery.ReiAnixMarathonDialog
 import com.reianix.reianix_local.ui.artwork.ReiAnixEpisodeThumbnail
 import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryUiState
@@ -209,7 +206,6 @@ fun ReiAnixDetailsRoute(
             android.widget.Toast.makeText(repairContext, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-    var showMarathonDialog by rememberSaveable(canonicalId) { mutableStateOf(false) }
     var showManualAssociation by rememberSaveable(canonicalId) { mutableStateOf(false) }
     var showTraceMoeConsent by rememberSaveable(canonicalId) { mutableStateOf(false) }
     // The Details status can remain READY while the asynchronous local-library
@@ -344,7 +340,6 @@ fun ReiAnixDetailsRoute(
             showManualAssociation = true
         },
         aniListRepairRunning = aniListState.repairRunning,
-        onOpenMarathon = { showMarathonDialog = true },
         onTogglePinned = viewModel::toggleAnimePinnedNative,
         onSavePersonalNote = viewModel::saveAnimePersonalNoteNative,
         onSaveUserTags = viewModel::saveAnimeUserTagsNative,
@@ -387,14 +382,6 @@ fun ReiAnixDetailsRoute(
             onDismiss = { showManualAssociation = false },
         )
     }
-    if (showMarathonDialog) {
-        ReiAnixMarathonDialog(
-            viewModel = viewModel,
-            animeId = canonicalId,
-            currentPath = state.anime?.playbackTargetEpisode?.media?.reference,
-            onDismiss = { showMarathonDialog = false },
-        )
-    }
 }
 
 @Composable
@@ -412,7 +399,6 @@ fun ReiAnixDetailsScreen(
     onSelectSource: () -> Unit = onRetry,
     onManageAniList: () -> Unit = {},
     aniListRepairRunning: Boolean = false,
-    onOpenMarathon: () -> Unit = {},
     onTogglePinned: suspend (Long) -> Boolean = { false },
     onSavePersonalNote: suspend (Long, String?) -> String? = { _, note -> note?.trim()?.takeIf { it.isNotEmpty() } },
     onSaveUserTags: suspend (Long, List<String>) -> List<String> = { _, tags -> tags },
@@ -451,7 +437,6 @@ fun ReiAnixDetailsScreen(
                         onManageAniList = onManageAniList,
                         onManualAniList = onManualAniList,
                         aniListRepairRunning = aniListRepairRunning,
-                        onOpenMarathon = onOpenMarathon,
                         onTogglePinned = onTogglePinned,
                         onSavePersonalNote = onSavePersonalNote,
                         onSaveUserTags = onSaveUserTags,
@@ -616,7 +601,6 @@ private fun ColumnScope.ReiAnixDetailsReady(
     onManageAniList: () -> Unit,
     onManualAniList: (() -> Unit)?,
     aniListRepairRunning: Boolean,
-    onOpenMarathon: () -> Unit,
     onTogglePinned: suspend (Long) -> Boolean,
     onSavePersonalNote: suspend (Long, String?) -> String?,
     onSaveUserTags: suspend (Long, List<String>) -> List<String>,
@@ -707,7 +691,6 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 onManageAniList = onManageAniList,
                 onManualAniList = onManualAniList,
                 aniListRepairRunning = aniListRepairRunning,
-                onOpenMarathon = onOpenMarathon,
                 onTogglePinned = onTogglePinned,
                 onSavePersonalNote = onSavePersonalNote,
                 onSaveUserTags = onSaveUserTags,
@@ -946,7 +929,6 @@ private fun DetailsHero(
     onManageAniList: () -> Unit,
     onManualAniList: (() -> Unit)?,
     aniListRepairRunning: Boolean,
-    onOpenMarathon: () -> Unit,
     onTogglePinned: suspend (Long) -> Boolean,
     onSavePersonalNote: suspend (Long, String?) -> String?,
     onSaveUserTags: suspend (Long, List<String>) -> List<String>,
@@ -994,7 +976,6 @@ private fun DetailsHero(
         durationLabel?.let(::add)
     }.joinToString(" • ")
 
-    val hasMarathonContent = anime.seasons.any { it.episodes.isNotEmpty() }
 
     Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
         // Measure the banner and information row together. The overlapping
@@ -1280,23 +1261,6 @@ private fun DetailsHero(
                     )
                 }
             }
-            if (anime.mediaKind != ReiAnixMediaKind.VIDEO) OutlinedButton(
-                onClick = onOpenMarathon,
-                enabled = hasMarathonContent,
-                modifier = Modifier.fillMaxWidth().heightIn(min = ReiAnixTokens.Dimensions.touchTarget)
-                    .testTag("details-marathon-action"),
-                shape = CircleShape,
-                border = BorderStroke(
-                    ReiAnixTokens.Dimensions.borderWidth,
-                    if (hasMarathonContent) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                Text(stringResource(R.string.ui_marathon), style = ReiAnixTokens.TypographyTokens.button)
-            }
         }
         val isTraceMoeRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
         val identifyFeedback = when (traceMoeState.status) {
@@ -1477,14 +1441,9 @@ private fun DetailsExpandableSynopsis(description: String) {
     var expanded by rememberSaveable(description) { mutableStateOf(false) }
     var truncated by remember(description) { mutableStateOf(false) }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = ReiAnixTokens.Spacing.xs),
+        modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.md, bottom = ReiAnixTokens.Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
     ) {
-        Text(
-            text = stringResource(R.string.ui_synopsis),
-            style = ReiAnixTokens.TypographyTokens.sectionTitle,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
         Text(
             text = description,
             style = MaterialTheme.typography.bodyLarge,
