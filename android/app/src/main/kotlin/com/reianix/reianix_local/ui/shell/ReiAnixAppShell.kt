@@ -1,54 +1,81 @@
 package com.reianix.reianix_local.ui.shell
 
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.animateColor
-import com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec
+import android.os.Build
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import com.reianix.reianix_local.ui.theme.reiAnixBaseColorScheme
-import com.reianix.reianix_local.ui.theme.reiAnixContentBackground
-
-import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
-
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.reianix.reianix_local.R
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
-import com.reianix.reianix_local.ui.theme.ReiAnixTokens
+import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 
-/**
- * Global Compose chrome for the ReiAnix incremental native cutover.
- *
- * The shell owns presentation/orchestration only: scaffold, bottom navigation
- * and the system-safe content boundary. Domain state and route definitions stay
- * outside this component.
- */
 data class ReiAnixBottomNavDestination(
     val route: String,
     val label: String,
@@ -57,9 +84,35 @@ data class ReiAnixBottomNavDestination(
     val contentDescription: String = label,
 )
 
-/** Keep only the horizontal cutout clearance on the shared viewport. */
+/** Horizontal cutout clearance for the shared viewport. */
 internal fun reiAnixAppContentInsets(safeInsets: WindowInsets): WindowInsets =
     safeInsets.only(WindowInsetsSides.Horizontal)
+
+/** Stable end-of-list clearance; the floating bar never resizes the NavHost. */
+internal val LocalFloatingNavClearance = staticCompositionLocalOf { 0.dp }
+
+private class FloatingNavScroll : NestedScrollConnection {
+    var expanded by mutableStateOf(true)
+        private set
+    private var travel = 0f
+
+    fun reset() {
+        expanded = true
+        travel = 0f
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val y = consumed.y
+        if (y == 0f) return Offset.Zero
+        if ((y < 0f && travel > 0f) || (y > 0f && travel < 0f)) travel = 0f
+        travel += y
+        if (travel <= -60f || travel >= 60f) {
+            expanded = travel > 0f
+            travel = 0f
+        }
+        return Offset.Zero
+    }
+}
 
 @Composable
 fun ReiAnixAppShell(
@@ -70,127 +123,163 @@ fun ReiAnixAppShell(
     modifier: Modifier = Modifier,
     showBottomNavigation: Boolean = true,
 ) {
-    Scaffold(
-        modifier = modifier,
-        containerColor = reiAnixScreenBackground(),
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        // Every destination owns its top inset at the actual header/scrolling
-        // content. Do not reserve a permanent black strip in the viewport.
-        contentWindowInsets = if (showBottomNavigation) {
-            reiAnixAppContentInsets(WindowInsets.safeDrawing)
-        } else {
-            // No app bottom bar to consume the visible Android navigation bar.
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-        },
-        bottomBar = {
-            // Do not animate the MEASURED HEIGHT of the entire Scaffold during
-            // a route transition. The previous 150 ms expand/shrink forced
-            // repeated layout passes while Details was composing its hero.
-            // NavHost owns the screen animation; the content gets its full
-            // viewport immediately when the bar is no longer needed.
-            if (showBottomNavigation) {
-                ReiAnixBottomNavigation(
-                    selectedRoute = selectedRoute,
-                    destinations = bottomDestinations,
-                    onDestinationClick = onBottomDestinationClick,
-                )
+    val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
+    val scroll = remember { FloatingNavScroll() }
+    val backdrop = remember { HazeState() }
+    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    LaunchedEffect(selectedRoute, visible) { scroll.reset() }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize()
+                .then(if (visible && canBlur) Modifier.hazeSource(backdrop) else Modifier)
+                .then(if (visible) Modifier.nestedScroll(scroll) else Modifier),
+            containerColor = reiAnixScreenBackground(),
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            contentWindowInsets = WindowInsets.safeDrawing.only(
+                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+            ),
+        ) { innerPadding ->
+            CompositionLocalProvider(LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp) {
+                navigationContent(innerPadding)
             }
-        },
-    ) { innerPadding ->
-        navigationContent(innerPadding)
+        }
+        if (visible) {
+            FloatingBottomNavigation(
+                selectedRoute = selectedRoute,
+                destinations = bottomDestinations,
+                expanded = scroll.expanded,
+                backdrop = if (canBlur) backdrop else null,
+                onDestinationClick = onBottomDestinationClick,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun ReiAnixBottomNavigation(
+private fun FloatingBottomNavigation(
     selectedRoute: String?,
     destinations: List<ReiAnixBottomNavDestination>,
+    expanded: Boolean,
+    backdrop: HazeState?,
     onDestinationClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val navigationColors = reiAnixBaseColorScheme()
-    val navigationContainerColor =
-        if (navigationColors.background == ReiAnixTokens.Colors.background) {
-            ReiAnixTokens.Colors.surfaceNavigation
-        } else {
-            navigationColors.surface
-        }
+    val motion = ReiAnixMotionPolicy.systemAnimationsEnabled()
+    val fraction by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = if (motion) tween(300, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)) else snap(),
+        label = "floating-nav-labels",
+    )
+    val selectedIndex = destinations.indexOfFirst { it.route == selectedRoute }
+    val position by animateFloatAsState(
+        targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
+        animationSpec = if (motion) spring(dampingRatio = 0.82f, stiffness = 450f) else snap(),
+        label = "floating-nav-selection",
+    )
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val surface = if (light) MaterialTheme.colorScheme.surface else Color(0xFF1C1C1E)
+    val active = MaterialTheme.colorScheme.primary
+    val inactive = if (light) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF969CA3)
+    val edge = if (light) Color.Black else Color.White
+    val trackHeight = 48.dp + 16.dp * fraction
+    val sideInset = 58.dp - 30.dp * fraction
 
-    val selectionTransition = updateTransition(selectedRoute, label = "bottom-navigation-selection")
-    val animateSelection = ReiAnixMotionPolicy.systemAnimationsEnabled()
-    val selectedColor = MaterialTheme.colorScheme.primary
-    val unselectedColor = navigationColors.onSurfaceVariant
-
-    NavigationBar(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ReiAnixTokens.Dimensions.bottomNavigationMinHeight)
-            .semantics {
-                isTraversalGroup = true
-            },
-        containerColor = reiAnixContentBackground(navigationContainerColor),
-        contentColor = navigationColors.onSurface,
-        tonalElevation = ReiAnixTokens.Elevation.none,
-        windowInsets = NavigationBarDefaults.windowInsets,
+    Box(
+        modifier = modifier.fillMaxWidth().padding(horizontal = sideInset),
+        contentAlignment = Alignment.Center,
     ) {
-        destinations.forEach { destination ->
-            val selected = selectedRoute == destination.route
-            val localizedLabel = when (destination.route) {
-                "home" -> stringResource(R.string.nav_home)
-                "library" -> stringResource(R.string.nav_library)
-                "search" -> stringResource(R.string.nav_search)
-                "settings" -> stringResource(R.string.nav_settings)
-                else -> destination.label
+        BoxWithConstraints(
+            modifier = Modifier
+                .widthIn(max = 400.dp)
+                .fillMaxWidth()
+                .height(trackHeight)
+                .shadow(4.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .then(if (backdrop != null) Modifier.hazeEffect(state = backdrop) {
+                    blurRadius = 24.dp
+                    backgroundColor = surface
+                    tints = listOf(HazeTint(Color.Transparent))
+                    noiseFactor = 0f
+                } else Modifier)
+                .background(surface.copy(alpha = if (backdrop != null) 0.55f else 0.82f))
+                .border(
+                    0.75.dp,
+                    Brush.verticalGradient(listOf(edge.copy(alpha = 0.27f), edge.copy(alpha = 0.02f))),
+                    CircleShape,
+                )
+                .semantics { isTraversalGroup = true },
+        ) {
+            val tabWidth = (maxWidth - 8.dp) / destinations.size
+            if (selectedIndex >= 0) {
+                Box(
+                    Modifier.align(Alignment.CenterStart)
+                        .offset(x = 4.dp + tabWidth * position.coerceIn(0f, destinations.lastIndex.toFloat()))
+                        .width(tabWidth)
+                        .height(trackHeight - 8.dp)
+                        .clip(CircleShape)
+                        .background(active.copy(alpha = 0.15f))
+                        .border(
+                            0.75.dp,
+                            Brush.verticalGradient(listOf(active.copy(alpha = 0.32f), active.copy(alpha = 0.04f))),
+                            CircleShape,
+                        ),
+                )
             }
-            val localizedState = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
-            val contentColor by selectionTransition.animateColor(
-                transitionSpec = { if (animateSelection) reiAnixPrimaryTabMotionSpec() else snap() },
-                label = "bottom-nav-color",
-            ) { route -> if (route == destination.route) selectedColor else unselectedColor }
-            val iconScale by selectionTransition.animateFloat(
-                transitionSpec = { if (animateSelection) reiAnixPrimaryTabMotionSpec() else snap() },
-                label = "bottom-nav-scale",
-            ) { route -> if (route == destination.route) 1f else 0.97f }
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onDestinationClick(destination.route) },
-                modifier = Modifier.semantics {
-                    contentDescription = if (destination.contentDescription == destination.label) localizedLabel else destination.contentDescription
-                    stateDescription = localizedState
-                    role = Role.Tab
-                },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) {
-                            destination.selectedIcon
-                        } else {
-                            destination.unselectedIcon
-                        },
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier
-                            .size(ReiAnixTokens.Dimensions.iconMedium)
-                            .graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 4.dp).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                destinations.forEach { destination ->
+                    val selected = selectedRoute == destination.route
+                    val label = when (destination.route) {
+                        "home" -> stringResource(R.string.nav_home)
+                        "library" -> stringResource(R.string.nav_library)
+                        "search" -> stringResource(R.string.nav_search)
+                        "settings" -> stringResource(R.string.nav_settings)
+                        else -> destination.label
+                    }
+                    val description = if (destination.contentDescription == destination.label) label else destination.contentDescription
+                    val state = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
+                    val tint = if (selected) active else inactive
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onDestinationClick(destination.route) })
+                            .semantics {
+                                contentDescription = description
+                                stateDescription = state
                             },
-                    )
-                },
-                label = {
-                    Text(
-                        text = localizedLabel,
-                        style = ReiAnixTokens.TypographyTokens.navigationLabel,
-                        color = contentColor,
-                        maxLines = 1,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = selectedColor,
-                    selectedTextColor = selectedColor,
-                    unselectedIconColor = unselectedColor,
-                    unselectedTextColor = unselectedColor,
-                    indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-            )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(28.dp).graphicsLayer { translationY = 2.dp.toPx() * fraction },
+                            )
+                            if (fraction > 0f) {
+                                Box(Modifier.height(16.dp * fraction).fillMaxWidth().clipToBounds()
+                                    .graphicsLayer { alpha = fraction }.clearAndSetSemantics {}) {
+                                    Text(
+                                        text = label,
+                                        color = tint,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
