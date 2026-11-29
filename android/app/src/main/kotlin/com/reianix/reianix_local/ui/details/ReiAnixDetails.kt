@@ -724,8 +724,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
         modifier = Modifier
             .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
             .fillMaxWidth()
-            .testTag("details-episode-list")
-            .reiAnixScreenFade(selectedSeasonKey),
+            .testTag("details-episode-list"),
         contentPadding = PaddingValues(bottom = ReiAnixTokens.Spacing.xxxl),
     ) {
         item(
@@ -816,7 +815,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 key = { episode -> episode.stableKey },
                 contentType = { "details-episode" },
             ) { episode ->
-                Box(Modifier.animateItem().graphicsLayer { translationX = size.width * seasonSlide.value }) {
+                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).graphicsLayer { translationX = size.width * seasonSlide.value }) {
                 DetailsEpisodeItem(
                     episode = episode,
                     showThumbnail = showThumbnails,
