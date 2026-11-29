@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Akzentfarbe</string>
     <string name="pref_theme_mode">Anzeigemodus</string>
     <string name="theme_palette_default_blue">Standardblau</string>
     <string name="theme_palette_crimson">Karminrot</string>

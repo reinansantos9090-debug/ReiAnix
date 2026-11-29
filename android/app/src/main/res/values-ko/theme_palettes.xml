@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">강조 색상</string>
     <string name="pref_theme_mode">화면 모드</string>
     <string name="theme_palette_default_blue">기본 파란색</string>
     <string name="theme_palette_crimson">크림슨</string>

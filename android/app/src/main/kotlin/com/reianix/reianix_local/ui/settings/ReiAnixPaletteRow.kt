@@ -63,7 +63,7 @@ private val ReiAnixPalette.label: Int
 @Composable
 internal fun ReiAnixPaletteRow(selected: ReiAnixPalette, onConfirm: (ReiAnixPalette) -> Unit) {
     var draftKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val title = stringResource(R.string.pref_theme)
+    val title = stringResource(R.string.pref_accent_color)
 
     ReiAnixSettingsRow(
         icon = settingsIcon(ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY),

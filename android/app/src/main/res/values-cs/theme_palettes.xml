@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Barva zvýraznění</string>
     <string name="pref_theme_mode">Režim zobrazení</string>
     <string name="theme_palette_default_blue">Výchozí modrá</string>
     <string name="theme_palette_crimson">Karmínová</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Kiemelőszín</string>
     <string name="pref_theme_mode">Megjelenítési mód</string>
     <string name="theme_palette_default_blue">Alapértelmezett kék</string>
     <string name="theme_palette_crimson">Karmazsin</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">অ্যাকসেন্ট রং</string>
     <string name="pref_theme_mode">ডিসপ্লে মোড</string>
     <string name="theme_palette_default_blue">ডিফল্ট নীল</string>
     <string name="theme_palette_crimson">গাঢ় লাল</string>

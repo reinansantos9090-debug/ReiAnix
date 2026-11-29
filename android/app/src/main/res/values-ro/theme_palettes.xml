@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Culoare de accent</string>
     <string name="pref_theme_mode">Mod de afișare</string>
     <string name="theme_palette_default_blue">Albastru implicit</string>
     <string name="theme_palette_crimson">Carmin</string>

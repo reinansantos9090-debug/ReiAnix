@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Акцентен цвят</string>
     <string name="pref_theme_mode">Режим на изглед</string>
     <string name="theme_palette_default_blue">Синьо по подразбиране</string>
     <string name="theme_palette_crimson">Пурпурно</string>

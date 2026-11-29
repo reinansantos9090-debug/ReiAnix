@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Accentfärg</string>
     <string name="pref_theme_mode">Visningsläge</string>
     <string name="theme_palette_default_blue">Standardblå</string>
     <string name="theme_palette_crimson">Karmosinröd</string>

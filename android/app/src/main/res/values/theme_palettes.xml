@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Cor de destaque</string>
     <string name="pref_theme_mode">Modo de exibição</string>
     <string name="theme_palette_default_blue">Azul padrão</string>
     <string name="theme_palette_crimson">Carmesim</string>

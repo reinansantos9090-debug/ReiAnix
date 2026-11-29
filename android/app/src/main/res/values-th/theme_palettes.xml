@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">สีเน้น</string>
     <string name="pref_theme_mode">โหมดการแสดงผล</string>
     <string name="theme_palette_default_blue">สีน้ำเงินเริ่มต้น</string>
     <string name="theme_palette_crimson">แดงเข้ม</string>

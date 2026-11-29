@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Vurgu rengi</string>
     <string name="pref_theme_mode">Görüntüleme modu</string>
     <string name="theme_palette_default_blue">Varsayılan mavi</string>
     <string name="theme_palette_crimson">Kızıl</string>

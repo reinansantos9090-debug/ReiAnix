@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Color de acento</string>
     <string name="pref_theme_mode">Modo de visualización</string>
     <string name="theme_palette_default_blue">Azul predeterminado</string>
     <string name="theme_palette_crimson">Carmesí</string>

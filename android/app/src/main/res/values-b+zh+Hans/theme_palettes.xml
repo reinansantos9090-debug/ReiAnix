@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">强调色</string>
     <string name="pref_theme_mode">显示模式</string>
     <string name="theme_palette_default_blue">默认蓝</string>
     <string name="theme_palette_crimson">绯红</string>

@@ -90,7 +90,7 @@ internal val SettingsDestinations = listOf(
         SettingsEntry("folders", "Pasta da biblioteca", "selecionar pasta pastas cadastradas armazenamento fontes remover pasta adicionar ou alterar pasta"),
     )),
     SettingsDestination("appearance_theme", "Tema", "Aparência", listOf(
-        SettingsEntry("setting:${ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY}", "Tema", "cores paleta azul violeta appearance colors"),
+        SettingsEntry("setting:${ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY}", "Cor de destaque", "tema cor principal cores paleta azul violeta appearance colors accent color"),
         SettingsEntry("setting:appearance.theme", "Modo de exibição", "claro escuro sistema"),
     )),
     SettingsDestination("appearance_library", "Home e Biblioteca", "Aparência", listOf(

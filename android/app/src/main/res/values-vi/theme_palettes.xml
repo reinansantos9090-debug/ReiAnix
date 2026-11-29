@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Màu nhấn</string>
     <string name="pref_theme_mode">Chế độ hiển thị</string>
     <string name="theme_palette_default_blue">Xanh dương mặc định</string>
     <string name="theme_palette_crimson">Đỏ thẫm</string>

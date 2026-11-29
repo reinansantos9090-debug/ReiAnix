@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Kolor akcentu</string>
     <string name="pref_theme_mode">Tryb wyświetlania</string>
     <string name="theme_palette_default_blue">Domyślny niebieski</string>
     <string name="theme_palette_crimson">Karmazyn</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">एक्सेंट रंग</string>
     <string name="pref_theme_mode">डिस्प्ले मोड</string>
     <string name="theme_palette_default_blue">डिफ़ॉल्ट नीला</string>
     <string name="theme_palette_crimson">गहरा लाल</string>

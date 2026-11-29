@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Accentkleur</string>
     <string name="pref_theme_mode">Weergavemodus</string>
     <string name="theme_palette_default_blue">Standaardblauw</string>
     <string name="theme_palette_crimson">Karmozijnrood</string>

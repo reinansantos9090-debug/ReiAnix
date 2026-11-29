@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Χρώμα έμφασης</string>
     <string name="pref_theme_mode">Λειτουργία εμφάνισης</string>
     <string name="theme_palette_default_blue">Προεπιλεγμένο μπλε</string>
     <string name="theme_palette_crimson">Πορφυρό</string>

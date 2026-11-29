@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Акцентний колір</string>
     <string name="pref_theme_mode">Режим оформлення</string>
     <string name="theme_palette_default_blue">Синій за замовчуванням</string>
     <string name="theme_palette_crimson">Малиновий</string>

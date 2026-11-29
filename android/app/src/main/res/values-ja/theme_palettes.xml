@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">アクセントカラー</string>
     <string name="pref_theme_mode">表示モード</string>
     <string name="theme_palette_default_blue">標準の青</string>
     <string name="theme_palette_crimson">クリムゾン</string>

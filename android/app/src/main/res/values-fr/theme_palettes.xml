@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pref_accent_color">Couleur d’accentuation</string>
     <string name="pref_theme_mode">Mode d’affichage</string>
     <string name="theme_palette_default_blue">Bleu par défaut</string>
     <string name="theme_palette_crimson">Cramoisi</string>
