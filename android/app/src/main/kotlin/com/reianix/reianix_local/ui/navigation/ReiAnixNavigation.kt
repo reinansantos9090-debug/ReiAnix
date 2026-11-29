@@ -17,6 +17,9 @@ import androidx.compose.material.icons.outlined.Home as OutlinedHome
 import androidx.compose.material.icons.outlined.List as OutlinedList
 import androidx.compose.material.icons.outlined.Search as OutlinedSearch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
@@ -489,14 +492,26 @@ fun ReiAnixNavigationHost(
             com.reianix.reianix_local.ui.motion.PosterTransition provides this,
             com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection provides posterSelection,
         ) {
+        val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
+        val displayedPrimary = currentRoute?.takeIf { it in retainedPrimaryRoutes }
+            ?: visibleEntries.lastOrNull { it.destination.route in retainedPrimaryRoutes }?.destination?.route
+        val currentHome by rememberUpdatedState(home)
+        val currentLibrary by rememberUpdatedState(library)
+        val currentSearch by rememberUpdatedState(search)
+        Box(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
+            RetainedPrimaryTabs(currentRoute, displayedPrimary) { route ->
+                when (route) {
+                    ReiAnixRoutes.HOME -> currentHome()
+                    ReiAnixRoutes.LIBRARY -> currentLibrary()
+                    ReiAnixRoutes.SEARCH -> currentSearch()
+                }
+            }
         NavHost(
             navController = navController,
             startDestination = effectiveStartDestination,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding),
-            enterTransition = {
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = enterTransition@{
+                if (initialState.destination.route in retainedPrimaryRoutes && targetState.destination.route in retainedPrimaryRoutes) return@enterTransition EnterTransition.None
                 when (reiAnixRouteAnimation(
                     initialState.destination.route, targetState.destination.route,
                     initialState.id == targetState.id,
@@ -510,6 +525,7 @@ fun ReiAnixNavigationHost(
                 }
             },
             exitTransition = exit@{
+                if (initialState.destination.route in retainedPrimaryRoutes && targetState.destination.route in retainedPrimaryRoutes) return@exit ExitTransition.None
                 val fromRoute = initialState.destination.route
                 val fromBottomDestination = fromRoute == ReiAnixRoutes.MY_LIST ||
                     topLevelDestinations.any { it.route == fromRoute }
@@ -532,7 +548,8 @@ fun ReiAnixNavigationHost(
                     )) reiAnixPrimaryTabExitTransition() else reiAnixScreenExitTransition()
                 }
             },
-            popEnterTransition = {
+            popEnterTransition = popEnterTransition@{
+                if (initialState.destination.route in retainedPrimaryRoutes && targetState.destination.route in retainedPrimaryRoutes) return@popEnterTransition EnterTransition.None
                 when (reiAnixRouteAnimation(
                     initialState.destination.route, targetState.destination.route,
                     initialState.id == targetState.id,
@@ -545,7 +562,8 @@ fun ReiAnixNavigationHost(
                     )) reiAnixPrimaryTabEnterTransition(pop = true) else reiAnixScreenPopEnterTransition()
                 }
             },
-            popExitTransition = {
+            popExitTransition = popExitTransition@{
+                if (initialState.destination.route in retainedPrimaryRoutes && targetState.destination.route in retainedPrimaryRoutes) return@popExitTransition ExitTransition.None
                 when (reiAnixRouteAnimation(
                     initialState.destination.route, targetState.destination.route,
                     initialState.id == targetState.id,
@@ -559,12 +577,12 @@ fun ReiAnixNavigationHost(
                 }
             },
         ) {
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.HOME) { home() }
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.LIBRARY) { library() }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.HOME) { }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.LIBRARY) { }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.MY_LIST) { myList() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.COLLECTIONS) { collections() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.ORGANIZE) { organize() }
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.SEARCH) { search() }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.SEARCH) { }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS) { settings() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS_GENERAL) { settingsGeneral() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.PROFILE) { profile() }
@@ -670,6 +688,7 @@ fun ReiAnixNavigationHost(
                     ),
                 )
             }
+        }
         }
         }
         }
