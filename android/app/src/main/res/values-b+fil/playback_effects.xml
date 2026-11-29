@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Pagpapalakas ng audio</string>
+    <string name="caption_outline">Balangkas</string>
+    <string name="caption_background">Background ng subtitle</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">ऑडियो गेन</string>
+    <string name="caption_outline">रूपरेखा</string>
+    <string name="caption_background">सबटाइटल की पृष्ठभूमि</string>
+</resources>

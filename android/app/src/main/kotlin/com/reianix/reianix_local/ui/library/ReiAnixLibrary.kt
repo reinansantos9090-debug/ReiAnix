@@ -155,14 +155,14 @@ fun ReiAnixLibraryRoute(
         viewModel.applyLibrarySortDefault(defaultSortKey)
     }
 
-    val baseState by viewModel.libraryPresentationState.collectAsStateWithLifecycle()
-    val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle()
-    val filters by viewModel.libraryFilters.collectAsStateWithLifecycle()
+    val baseState by viewModel.libraryPresentationState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val filters by viewModel.libraryFilters.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     LaunchedEffect(Unit) { viewModel.refreshPersonalLibraryFilters() }
-    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle()
-    val genres by viewModel.libraryGenres.collectAsStateWithLifecycle()
-    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle()
+    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val genres by viewModel.libraryGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val state = baseState
 
     ReiAnixLibraryPresentationScreen(
@@ -210,18 +210,18 @@ fun ReiAnixLibraryRoute(
     onOpenDetails: (Long) -> Unit,
 ) {
     var showCollections by rememberSaveable { mutableStateOf(false) }
-    val baseState by viewModel.libraryPresentationState.collectAsStateWithLifecycle()
-    val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle()
-    val filters by viewModel.libraryFilters.collectAsStateWithLifecycle()
+    val baseState by viewModel.libraryPresentationState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val filters by viewModel.libraryFilters.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     LaunchedEffect(Unit) { viewModel.refreshPersonalLibraryFilters() }
-    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle()
-    val genres by viewModel.libraryGenres.collectAsStateWithLifecycle()
-    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle()
+    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val genres by viewModel.libraryGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val state = baseState
 
     if (showCollections) {
-        val catalogState by viewModel.uiState.collectAsStateWithLifecycle()
+        val catalogState by viewModel.uiState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
         ReiAnixCollectionsScreen(
             viewModel = viewModel,
             animes = catalogState.animes,
@@ -1124,7 +1124,7 @@ private fun ColumnScope.LibraryReadyContent(
                     val animeId = anime.id
                     val card = remember(anime) { anime.toLibraryCard() }
                     Box(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         LibraryAnimeCard(

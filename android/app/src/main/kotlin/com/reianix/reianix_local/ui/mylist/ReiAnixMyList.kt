@@ -91,11 +91,11 @@ fun ReiAnixMyListRoute(
     cardSize: String = "medium",
 ) {
     ReiAnixResponsiveRoot {
-    val state by viewModel.myListPresentationState.collectAsStateWithLifecycle()
-    val filter by viewModel.myListFilter.collectAsStateWithLifecycle()
-    val visibleAnimes by viewModel.myListAnimes.collectAsStateWithLifecycle()
-    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val mutationError by viewModel.personalListMutationError.collectAsStateWithLifecycle()
+    val state by viewModel.myListPresentationState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val filter by viewModel.myListFilter.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val visibleAnimes by viewModel.myListAnimes.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val mutationError by viewModel.personalListMutationError.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val totalSaved = state.favoriteCount
 
     Column(
@@ -349,11 +349,13 @@ private fun ReiAnixMyListReadyContent(
                     key = { anime -> anime.stableKey },
                     contentType = { "my-list-anime" },
                 ) { anime ->
-                    ReiAnixMyListItem(
-                        anime = anime,
-                        onOpenDetails = { onOpenDetails(anime.id) },
-                        onToggleFavorite = { onToggleFavorite(anime.id) },
-                    )
+                    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null)) {
+                        ReiAnixMyListItem(
+                            anime = anime,
+                            onOpenDetails = { onOpenDetails(anime.id) },
+                            onToggleFavorite = { onToggleFavorite(anime.id) },
+                        )
+                    }
                 }
             }
         }

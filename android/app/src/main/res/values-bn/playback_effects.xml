@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">অডিও গেইন</string>
+    <string name="caption_outline">রূপরেখা</string>
+    <string name="caption_background">সাবটাইটেলের পটভূমি</string>
+</resources>

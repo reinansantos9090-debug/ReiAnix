@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Ses kazancı</string>
+    <string name="caption_outline">Ana hat</string>
+    <string name="caption_background">Altyazı arka planı</string>
+</resources>

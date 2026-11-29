@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.details
 
+import com.reianix.reianix_local.ui.motion.posterMotion
+import androidx.compose.ui.graphics.graphicsLayer
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -68,7 +70,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -665,20 +667,64 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
     }
 
+    val seasonSlide = remember(anime.id) { androidx.compose.animation.core.Animatable(0f) }
+    var seasonJob by remember(anime.id) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun selectSeason(seasonKey: String) {
         if (anime.seasons.none { it.stableKey == seasonKey }) return
         if (seasonKey == selectedSeasonKey) return
-        savedSeasonKey = seasonKey
-        scrollToDetailsSection(episodeHeadingIndex)
+        val direction = if (anime.seasons.indexOfFirst { it.stableKey == seasonKey } >
+            anime.seasons.indexOfFirst { it.stableKey == selectedSeasonKey }) 1f else -1f
+        seasonJob?.cancel()
+        seasonJob = coroutineScope.launch {
+            val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
+            if (animate) seasonSlide.animateTo(-direction, com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec())
+            savedSeasonKey = seasonKey
+            seasonSlide.snapTo(if (animate) direction else 0f)
+            scrollToDetailsSection(episodeHeadingIndex)
+            if (animate) seasonSlide.animateTo(0f, com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabMotionSpec())
+        }
     }
 
+    var cinematic by remember(anime.stableKey) { mutableStateOf<com.reianix.reianix_local.ui.artwork.CinematicArtwork?>(null) }
+    val cinemaReceiver = remember(anime.stableKey) {
+        { image: com.reianix.reianix_local.ui.artwork.CinematicArtwork? -> cinematic = image }
+    }
+    val collapseThreshold = with(LocalDensity.current) { 112.dp.roundToPx() }
+    val compactHeader by remember(listState, collapseThreshold) {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= collapseThreshold
+        }
+    }
+    val background = reiAnixScreenBackground()
+    val tone by androidx.compose.animation.animateColorAsState(
+        targetValue = cinematic?.tone ?: background,
+        animationSpec = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.core.tween(300) else androidx.compose.animation.core.snap(),
+        label = "details artwork tone",
+    )
+    Box(Modifier.fillMaxWidth().weight(1f).background(background)) {
+        cinematic?.let { look ->
+            androidx.compose.foundation.Image(
+                bitmap = look.image, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                alpha = .55f,
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                background.copy(alpha = .58f),
+                androidx.compose.ui.graphics.lerp(background, tone, .14f).copy(alpha = .82f),
+                background.copy(alpha = .94f),
+            ))))
+        }
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.reianix.reianix_local.ui.artwork.LocalCinematicArtworkReceiver provides cinemaReceiver,
+        ) {
     LazyColumn(
         state = listState,
         modifier = Modifier
             .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
             .fillMaxWidth()
-            .testTag("details-episode-list")
-            .reiAnixScreenFade(selectedSeasonKey),
+            .testTag("details-episode-list"),
         contentPadding = PaddingValues(bottom = ReiAnixTokens.Spacing.xxxl),
     ) {
         item(
@@ -686,6 +732,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
             contentType = "details-hero",
         ) {
             DetailsHero(
+                scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
                 anime = anime,
                 associationRevision = associationRevision,
                 onBack = onBack,
@@ -768,6 +815,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 key = { episode -> episode.stableKey },
                 contentType = { "details-episode" },
             ) { episode ->
+                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).graphicsLayer { translationX = size.width * seasonSlide.value }) {
                 DetailsEpisodeItem(
                     episode = episode,
                     showThumbnail = showThumbnails,
@@ -778,6 +826,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     onSetEpisodeIdentification = onSetEpisodeIdentification,
                     allowEpisodeIdentification = anime.mediaKind != ReiAnixMediaKind.MOVIE && anime.mediaKind != ReiAnixMediaKind.VIDEO,
                 )
+                }
             }
         }
 
@@ -859,6 +908,23 @@ private fun ColumnScope.ReiAnixDetailsReady(
             }
         }
     }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = compactHeader,
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+            enter = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) else androidx.compose.animation.EnterTransition.None,
+            exit = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.ExitTransition.None,
+        ) {
+            ReiAnixTopBar(
+                title = anime.title,
+                modifier = Modifier.background(background.copy(alpha = .97f))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                navigationContentDescription = stringResource(R.string.ui_back),
+                onNavigationClick = onBack,
+            )
+        }
+    }
 }
 
 /** Direct pin action; persistence and the in-flight guard remain owned by the caller. */
@@ -924,6 +990,7 @@ internal fun DetailsAniListAction(
 
 @Composable
 private fun DetailsHero(
+    scrollOffset: () -> Int,
     anime: ReiAnixDetailsAnimeUiModel,
     associationRevision: Long,
     onBack: () -> Unit,
@@ -1111,7 +1178,7 @@ private fun DetailsHero(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
+    Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground().copy(alpha = .78f))) {
         // Measure the banner and information row together. The overlapping
         // poster is inside the measured parent, never drawn outside its bounds.
         Layout(
@@ -1121,7 +1188,12 @@ private fun DetailsHero(
             ReiAnixBackdrop(
                 localPath = backdropPath,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
+                    translationY = offset * .25f
+                    scaleX = 1f + (offset / size.height.coerceAtLeast(1f)) * .08f
+                    scaleY = scaleX
+                },
                 identity = anime.stableKey + ":backdrop",
                 fallbackLocalPath = posterPath,
                 maxDimensionPx = 1024,
@@ -1208,7 +1280,7 @@ private fun DetailsHero(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                        modifier = Modifier.width(posterWidth)
+                        modifier = Modifier.width(posterWidth).posterMotion(anime.stableKey)
                             .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                             .clip(ReiAnixTokens.Shapes.artwork)
                             .testTag("details-hero-poster"),

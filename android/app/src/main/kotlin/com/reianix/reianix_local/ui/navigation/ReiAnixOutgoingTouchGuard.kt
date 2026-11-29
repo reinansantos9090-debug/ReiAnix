@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.reianix.reianix_local.ui.navigation
 
 import androidx.compose.animation.EnterExitState
@@ -54,6 +56,7 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
     content: @Composable (NavBackStackEntry) -> Unit,
 ) {
     composable(route = route, arguments = arguments) { entry ->
+        val posterDestination = this
         val foreground by navController.currentBackStackEntryAsState()
         val active = isActiveNavigationDestination(entry.id, foreground?.id)
         val settled = active && !transition.isRunning &&
@@ -76,6 +79,7 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
                 .blockOutgoingDestinationTouches(navController, entry.id),
         ) {
             CompositionLocalProvider(
+                com.reianix.reianix_local.ui.motion.PosterDestination provides posterDestination,
                 LocalReiAnixDestinationActive provides active,
                 LocalReiAnixDestinationSettled provides settled,
             ) {

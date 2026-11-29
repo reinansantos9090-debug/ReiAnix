@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Підсилення звуку</string>
+    <string name="caption_outline">Контур</string>
+    <string name="caption_background">Тло субтитрів</string>
+</resources>

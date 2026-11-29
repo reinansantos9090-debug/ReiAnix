@@ -37,7 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
+import com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -139,15 +139,15 @@ fun ReiAnixSearchRoute(
     viewModel: ReiAnixLibraryViewModel,
     cardSize: String = "medium",
 ) {
-    val libraryState by viewModel.libraryPresentationState.collectAsStateWithLifecycle()
-    val catalogAnimes by viewModel.searchCatalog.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val searchState by viewModel.searchState.collectAsStateWithLifecycle()
-    val genres by viewModel.searchGenres.collectAsStateWithLifecycle()
+    val libraryState by viewModel.libraryPresentationState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val catalogAnimes by viewModel.searchCatalog.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val searchState by viewModel.searchState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val genres by viewModel.searchGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val aniListViewModel: ReiAnixAniListViewModel = composeViewModel(
         factory = ReiAnixAniListViewModelFactory(LocalContext.current),
     )
-    val aniListState by aniListViewModel.uiState.collectAsStateWithLifecycle()
+    val aniListState by aniListViewModel.uiState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     var source by rememberSaveable { mutableStateOf("local") }
     var aniListQuery by rememberSaveable { mutableStateOf("") }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
@@ -242,6 +242,20 @@ fun ReiAnixSearchScreen(
 ) {
     ReiAnixResponsiveRoot {
     val listState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val context = LocalContext.current
+    val history = remember(context) { context.getSharedPreferences("search_history", 0) }
+    var recent by remember(source) {
+        mutableStateOf(runCatching {
+            val entries = org.json.JSONArray(history.getString(source, "[]"))
+            List(entries.length()) { entries.getString(it) }
+        }.getOrDefault(emptyList()))
+    }
+    fun recordSearch() {
+        val term = searchQuery.trim().take(160)
+        if (term.isEmpty()) return
+        recent = (listOf(term) + recent.filterNot { it.equals(term, true) }).take(12)
+        history.edit().putString(source, org.json.JSONArray(recent).toString()).apply()
+    }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -372,12 +386,29 @@ fun ReiAnixSearchScreen(
             ),
             keyboardActions = KeyboardActions(
                 onSearch = {
+                    recordSearch()
                     keyboardController?.hide()
                     focusManager.clearFocus()
                 },
             ),
         )
 
+        if (searchQuery.isBlank() && recent.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ui_history), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                androidx.compose.material3.TextButton(onClick = {
+                    recent = emptyList()
+                    history.edit().remove(source).apply()
+                }) { Text(stringResource(R.string.ui_clear)) }
+            }
+            LazyRow {
+                items(recent, key = { it }) { term ->
+                    androidx.compose.material3.TextButton(onClick = { onQueryChange(term) }) {
+                        Text(term, maxLines = 1)
+                    }
+                }
+            }
+        }
         if (source == "local" && searchState.filters.hasAnyFilter) {
             SearchActiveFilters(
                 filters = searchState.filters,
@@ -417,7 +448,7 @@ fun ReiAnixSearchScreen(
                         results = aniListState.results,
                         listState = listState,
                         cardSize = cardSize,
-                        onOpenDetails = onOpenAniListDetails,
+                        onOpenDetails = { recordSearch(); onOpenAniListDetails(it) },
                     )
                 }
             } else {
@@ -570,7 +601,7 @@ fun ReiAnixSearchScreen(
                     results = searchState.results,
                     listState = listState,
                     cardSize = cardSize,
-                    onOpenDetails = onOpenDetails,
+                    onOpenDetails = { recordSearch(); onOpenDetails(it) },
                 )
             }
             }
@@ -646,7 +677,7 @@ private fun AniListSearchResults(
             key = { anime -> "anilist:" + anime.id },
             contentType = { "anilist-search-result" },
         ) { anime ->
-            ReiAnixSurface(modifier = Modifier.clickable { onOpenDetails(anime.id) }) {
+            ReiAnixSurface(modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).clickable { onOpenDetails(anime.id) }) {
                 Column(modifier = Modifier.padding(ReiAnixTokens.Spacing.sm)) {
                     ReiAnixPoster(
                         localPath = null,
@@ -748,7 +779,7 @@ private fun SearchResults(
             contentType = { "search-result-anime-card" },
         ) { anime ->
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
             ) {
                 ReiAnixAnimeCard(

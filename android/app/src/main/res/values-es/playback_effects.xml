@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Ganancia de audio</string>
+    <string name="caption_outline">Contorno</string>
+    <string name="caption_background">Fondo de subtítulos</string>
+</resources>

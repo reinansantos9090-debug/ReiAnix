@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Khuếch đại âm thanh</string>
+    <string name="caption_outline">Viền</string>
+    <string name="caption_background">Nền phụ đề</string>
+</resources>

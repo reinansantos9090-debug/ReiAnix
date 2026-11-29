@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_gain">Penguatan audio</string>
+    <string name="caption_outline">Garis tepi</string>
+    <string name="caption_background">Latar subtitel</string>
+</resources>
