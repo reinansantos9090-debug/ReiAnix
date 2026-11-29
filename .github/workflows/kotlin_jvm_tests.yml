@@ -40,6 +40,11 @@ on:
       - "android/app/src/main/kotlin/com/reianix/reianix_local/player/FavoriteClip*.kt"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/player/FavoriteSceneDialogs.kt"
       - "android/app/src/test/kotlin/com/reianix/reianix_local/PlayerLocalMetadataStoreTest.kt"
+      - "android/app/src/main/kotlin/com/reianix/reianix_local/ui/shell/**"
+      - "android/app/src/main/kotlin/com/reianix/reianix_local/ui/navigation/**"
+      - "android/app/src/main/kotlin/com/reianix/reianix_local/ui/motion/**"
+      - "android/app/src/test/kotlin/com/reianix/reianix_local/ui/shell/**"
+      - "android/app/src/androidTest/kotlin/com/reianix/reianix_local/ui/navigation/**"
       - ".github/workflows/kotlin_jvm_tests.yml"
   workflow_dispatch:
 
@@ -148,6 +153,7 @@ jobs:
               --tests com.reianix.reianix_local.ReiAnixLibraryFiltersTest \
               --tests com.reianix.reianix_local.ReiAnixLibraryRefreshWindowTest \
               --tests com.reianix.reianix_local.ui.scroll.ReiAnixScrollAwareHeaderStateTest \
+              --tests com.reianix.reianix_local.ui.shell.FloatingMotionPhysicsTest \
               --tests com.reianix.reianix_local.LibraryUiMappersTest \
               --tests com.reianix.reianix_local.ui.artwork.ReiAnixLocalArtworkTest \
               --tests com.reianix.reianix_local.storage.NativeStorageOnboardingStateTest \
