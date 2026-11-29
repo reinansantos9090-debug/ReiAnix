@@ -138,15 +138,15 @@ fun ReiAnixSearchRoute(
     viewModel: ReiAnixLibraryViewModel,
     cardSize: String = "medium",
 ) {
-    val libraryState by viewModel.libraryPresentationState.collectAsStateWithLifecycle()
-    val catalogAnimes by viewModel.searchCatalog.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val searchState by viewModel.searchState.collectAsStateWithLifecycle()
-    val genres by viewModel.searchGenres.collectAsStateWithLifecycle()
+    val libraryState by viewModel.libraryPresentationState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val catalogAnimes by viewModel.searchCatalog.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val searchState by viewModel.searchState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val genres by viewModel.searchGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val aniListViewModel: ReiAnixAniListViewModel = composeViewModel(
         factory = ReiAnixAniListViewModelFactory(LocalContext.current),
     )
-    val aniListState by aniListViewModel.uiState.collectAsStateWithLifecycle()
+    val aniListState by aniListViewModel.uiState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     var source by rememberSaveable { mutableStateOf("local") }
     var aniListQuery by rememberSaveable { mutableStateOf("") }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
@@ -676,7 +676,7 @@ private fun AniListSearchResults(
             key = { anime -> "anilist:" + anime.id },
             contentType = { "anilist-search-result" },
         ) { anime ->
-            ReiAnixSurface(modifier = Modifier.clickable { onOpenDetails(anime.id) }) {
+            ReiAnixSurface(modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).clickable { onOpenDetails(anime.id) }) {
                 Column(modifier = Modifier.padding(ReiAnixTokens.Spacing.sm)) {
                     ReiAnixPoster(
                         localPath = null,
@@ -778,7 +778,7 @@ private fun SearchResults(
             contentType = { "search-result-anime-card" },
         ) { anime ->
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
             ) {
                 ReiAnixAnimeCard(
