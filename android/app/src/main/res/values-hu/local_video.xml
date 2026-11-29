@@ -1,0 +1,12 @@
+<resources>
+    <string name="local_video_badge">Videó</string>
+    <string name="local_video_section">Videók</string>
+    <string name="local_video_label">Helyi videó</string>
+    <string name="local_video_actions">Video akciók a %1$s</string>
+    <string name="local_video_delete">Törölni a videót?</string>
+    <string name="local_video_delete_warning">A(z) „%1$s” fájl végleg törlődik az eszközről. A videó bejegyzése és megtekintési állapota is törlődik a könyvtárból. Ez a művelet nem vonható vissza.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d videó</item>
+        <item quantity="other">%d videó</item>
+    </plurals>
+</resources>

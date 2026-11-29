@@ -1,0 +1,5 @@
+<resources>
+    <string name="details_shortcut_notes">Jegyzetek</string>
+    <string name="details_shortcut_tags">Címkék</string>
+    <string name="details_shortcut_lists">Listák</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="details_shortcut_notes">Бележки</string>
+    <string name="details_shortcut_tags">Етикети</string>
+    <string name="details_shortcut_lists">Списъци</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="local_video_badge">Видео</string>
+    <string name="local_video_section">Видеоклипове</string>
+    <string name="local_video_label">Местно видео</string>
+    <string name="local_video_actions">Видео действия за %1$s</string>
+    <string name="local_video_delete">Да изтриеш видеото?</string>
+    <string name="local_video_delete_warning">Файлът „%1$s“ ще бъде окончателно изтрит от устройството. Записът за видеоклипа и напредъкът на гледане също ще бъдат премахнати от библиотеката. Това действие не може да бъде отменено.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d видеоклип</item>
+        <item quantity="other">%d видеоклипа</item>
+    </plurals>
+</resources>

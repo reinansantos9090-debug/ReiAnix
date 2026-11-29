@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d επεισόδιο</item>
+        <item quantity="other">%1$d επεισόδια</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Πληκτρολογήστε τίτλο άνιμε για αναζήτηση σε %1$d τοπικό τίτλο.</item>
+        <item quantity="other">Πληκτρολογήστε τίτλο άνιμε για αναζήτηση σε %1$d τοπικούς τίτλους.</item>
+    </plurals>
+</resources>

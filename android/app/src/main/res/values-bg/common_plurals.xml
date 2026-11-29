@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="common_anime_count">
+        <item quantity="one">%1$d аниме</item>
+        <item quantity="other">%1$d анимета</item>
+    </plurals>
+    <plurals name="common_result_count">
+        <item quantity="one">%1$d резултат</item>
+        <item quantity="other">%1$d резултата</item>
+    </plurals>
+</resources>
