@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
 import com.reianix.reianix_local.MainActivity
+import com.reianix.reianix_local.R
+import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
 import com.reianix.reianix_local.bridge.NativeInternalIntentGuard
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.resolveNativePlaybackStartPosition
@@ -39,6 +41,7 @@ import com.reianix.reianix_local.data.tracemoe.TraceMoeApiException
 import com.reianix.reianix_local.data.tracemoe.TraceMoeFailureKind
 import com.reianix.reianix_local.data.tracemoe.TraceMoeEpisodeSample
 import com.reianix.reianix_local.data.tracemoe.TraceMoeIdentificationProgress
+import com.reianix.reianix_local.data.tracemoe.TraceMoeIdentificationProgressPhase
 import kotlinx.coroutines.flow.receiveAsFlow
 import com.reianix.reianix_local.storage.VideoThumbnailExtractor
 import com.reianix.reianix_local.bridge.NativeMailbox
@@ -282,6 +285,9 @@ class ReiAnixLibraryViewModel(
 ) :
     ReiAnixViewModel<ReiAnixLibraryUiState>() {
     private val appContext = context.applicationContext
+
+    private fun localizedMessage(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
+        ReiAnixAppLocales.localizedContext(appContext).getString(id, *args)
     /** Loaded only when Collections or Roulette is opened; canonical SQLite preference ownership. */
     val personalCollectionsRepository: ReiAnixPersonalCollectionsRepository by lazy(LazyThreadSafetyMode.NONE) {
         ReiAnixPersonalCollectionsRepository(appContext)
@@ -1312,7 +1318,7 @@ class ReiAnixLibraryViewModel(
         viewModelScope.launch {
             _organizerGenreOperationState.value = ReiAnixOrganizerGenreOperationState(
                 isRunning = true,
-                message = "Classificando gêneros locais ausentes…",
+                message = localizedMessage(R.string.organize_genres_classifying),
             )
             try {
                 nativeGenreRegistry.initialize()
@@ -1331,13 +1337,13 @@ class ReiAnixLibraryViewModel(
                     }
                 val message = when {
                     report.classifiedAnime > 0 && notificationFailed ->
-                        "Gêneros salvos para ${report.classifiedAnime} animes; reabra a biblioteca para atualizar a projeção."
+                        localizedMessage(R.string.organize_genres_saved_refresh, report.classifiedAnime)
                     report.classifiedAnime > 0 ->
-                        "${report.assignedGenreCount} associação(ões) de gênero salvas em ${report.classifiedAnime} animes."
+                        localizedMessage(R.string.organize_genres_saved, report.assignedGenreCount, report.classifiedAnime)
                     report.skippedAuthoritativeMetadata > 0 ->
-                        "Nenhum gênero novo foi inferido. ${report.skippedAuthoritativeMetadata} registro(s) foram preservados por metadados remotos/manuais; títulos sem regra correspondente ficaram sem rótulos."
+                        localizedMessage(R.string.organize_genres_preserved, report.skippedAuthoritativeMetadata)
                     else ->
-                        "Nenhum gênero ausente pôde ser inferido pelas regras locais."
+                        localizedMessage(R.string.organize_genres_no_match)
                 }
                 _organizerGenreOperationState.value = ReiAnixOrganizerGenreOperationState(
                     message = message,
@@ -1348,7 +1354,7 @@ class ReiAnixLibraryViewModel(
             } catch (error: Exception) {
                 Log.e(TAG, "Local genre classification failed", error)
                 _organizerGenreOperationState.value = ReiAnixOrganizerGenreOperationState(
-                    message = "Não foi possível classificar os gêneros locais: ${error.message ?: "erro desconhecido"}",
+                    message = localizedMessage(R.string.organize_genres_failed),
                     isError = true,
                 )
             }
@@ -1569,7 +1575,7 @@ class ReiAnixLibraryViewModel(
         val dependencies = appDependencies
         if (dependencies == null) {
             _missingArtworkRetryState.value = ReiAnixMissingArtworkRetryUiState(
-                message = "O serviço de capas não está disponível agora.",
+                message = localizedMessage(R.string.artwork_retry_unavailable),
                 isError = true,
             )
             missingArtworkRetryLock.set(false)
@@ -1577,7 +1583,7 @@ class ReiAnixLibraryViewModel(
         }
         if (uiState.value.scanInProgress) {
             _missingArtworkRetryState.value = ReiAnixMissingArtworkRetryUiState(
-                message = "Aguarde a leitura da pasta terminar para buscar as capas.",
+                message = localizedMessage(R.string.artwork_retry_scan_pending),
                 isError = true,
             )
             missingArtworkRetryLock.set(false)
@@ -1586,7 +1592,7 @@ class ReiAnixLibraryViewModel(
 
         _missingArtworkRetryState.value = ReiAnixMissingArtworkRetryUiState(
             isRunning = true,
-            message = "Verificando capas que estão faltando...",
+            message = localizedMessage(R.string.artwork_retry_checking),
         )
         viewModelScope.launch {
             try {
@@ -1595,7 +1601,7 @@ class ReiAnixLibraryViewModel(
                 }
                 if (missingAnimeIds.isEmpty()) {
                     _missingArtworkRetryState.value = ReiAnixMissingArtworkRetryUiState(
-                        message = "Todas as capas já estão disponíveis.",
+                        message = localizedMessage(R.string.artwork_retry_all_available),
                     )
                     return@launch
                 }
@@ -1627,18 +1633,18 @@ class ReiAnixLibraryViewModel(
                 }
                 refreshCatalogProjection()
                 _missingArtworkRetryState.value = ReiAnixMissingArtworkRetryUiState(
-                    message = "Busca iniciada para " + missingAnimeIds.size + " anime(s) sem capa.",
+                    message = localizedMessage(R.string.artwork_retry_started, missingAnimeIds.size),
                 )
             } catch (cancelled: CancellationException) {
                 _missingArtworkRetryState.value = ReiAnixMissingArtworkRetryUiState(
-                    message = "A busca de capas foi interrompida.",
+                    message = localizedMessage(R.string.artwork_retry_interrupted),
                     isError = true,
                 )
                 throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "Manual missing-artwork recovery failed", error)
                 _missingArtworkRetryState.value = ReiAnixMissingArtworkRetryUiState(
-                    message = "Não foi possível buscar as capas agora. Verifique a conexão e tente novamente.",
+                    message = localizedMessage(R.string.artwork_retry_failed),
                     isError = true,
                 )
             } finally {
@@ -1658,7 +1664,7 @@ class ReiAnixLibraryViewModel(
         if (!com.reianix.reianix_local.data.tracemoe.ReiAnixTraceMoeConsent.allowed(appContext)) {
             publishTraceMoeIdentificationState(animeId, ReiAnixTraceMoeIdentificationUiState(
                 status = ReiAnixTraceMoeIdentificationStatus.FAILED,
-                message = "Autorize o envio de miniaturas em Configurações > Metadados e Capas > Identificação por imagem.",
+                message = localizedMessage(R.string.trace_permission_required),
             ))
             return
         }
@@ -1670,7 +1676,7 @@ class ReiAnixLibraryViewModel(
                 animeId,
                 ReiAnixTraceMoeIdentificationUiState(
                     status = ReiAnixTraceMoeIdentificationStatus.FAILED,
-                    message = "O serviço de identificação não está disponível.",
+                    message = localizedMessage(R.string.trace_service_unavailable),
                 ),
             )
             return
@@ -1681,7 +1687,7 @@ class ReiAnixLibraryViewModel(
             animeId,
             ReiAnixTraceMoeIdentificationUiState(
                 status = ReiAnixTraceMoeIdentificationStatus.RUNNING,
-                message = "Preparando as miniaturas locais...",
+                message = localizedMessage(R.string.trace_preparing_local),
             ),
         )
         val requestJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -1696,14 +1702,14 @@ class ReiAnixLibraryViewModel(
                     if (matched) {
                         ReiAnixTraceMoeIdentificationUiState(
                             status = ReiAnixTraceMoeIdentificationStatus.SUCCESS,
-                            message = "Identificação confirmada. Atualizando a capa automaticamente.",
+                            message = localizedMessage(R.string.trace_identified),
                         )
                     } else {
                         ReiAnixTraceMoeIdentificationUiState(
                             status = ReiAnixTraceMoeIdentificationStatus.NO_MATCH,
-                            message = "Três respostas válidas foram analisadas, mas não houve correspondência confiável."
+                            message = localizedMessage(R.string.trace_no_match_three)
                                 .takeIf { _traceMoeIdentificationStates.value[animeId]?.validResponses == 3 }
-                                ?: "Não foi possível confirmar uma identificação com as miniaturas disponíveis.",
+                                ?: localizedMessage(R.string.trace_no_match),
                             validResponses = _traceMoeIdentificationStates.value[animeId]?.validResponses ?: 0,
                         )
                     },
@@ -1714,7 +1720,7 @@ class ReiAnixLibraryViewModel(
                         animeId,
                         ReiAnixTraceMoeIdentificationUiState(
                             status = ReiAnixTraceMoeIdentificationStatus.CANCELLED,
-                            message = "Identificação cancelada.",
+                            message = localizedMessage(R.string.trace_cancelled),
                         ),
                     )
                 } else {
@@ -1727,24 +1733,24 @@ class ReiAnixLibraryViewModel(
                         val used = error.quotaUsed
                         val quota = error.quota
                         if (used != null && quota != null) {
-                            "A quota pública do Trace.moe desta conexão foi esgotada ($used/$quota pesquisas nas últimas 24 horas). Aguarde a liberação da janela de 24 horas para tentar novamente."
+                            localizedMessage(R.string.trace_quota_used, used, quota)
                         } else {
-                            "A quota pública do Trace.moe desta conexão foi esgotada. Aguarde a liberação da janela de 24 horas para tentar novamente."
+                            localizedMessage(R.string.trace_quota_exhausted)
                         }
                     }
                     TraceMoeFailureKind.CONCURRENCY_LIMIT ->
-                        "O Trace.moe está ocupado ou atingiu o limite de pesquisas simultâneas. Nenhuma outra thumbnail será enviada nesta tentativa."
+                        localizedMessage(R.string.trace_concurrency_limit)
                     TraceMoeFailureKind.ACCOUNT_STATUS_UNAVAILABLE,
                     TraceMoeFailureKind.PAYMENT_REQUIRED_UNCLASSIFIED ->
-                        "O Trace.moe recusou a pesquisa (HTTP 402), mas não foi possível confirmar se foi quota ou concorrência. A quota não foi considerada esgotada sem essa confirmação."
+                        localizedMessage(R.string.trace_payment_required)
                     TraceMoeFailureKind.AUTHENTICATION ->
-                        "O Trace.moe recusou a autenticação da API. Verifique a chave configurada."
+                        localizedMessage(R.string.trace_auth_failed)
                     TraceMoeFailureKind.FORBIDDEN ->
-                        "O Trace.moe não permitiu esta consulta."
+                        localizedMessage(R.string.trace_forbidden)
                     TraceMoeFailureKind.RATE_LIMITED ->
-                        "O Trace.moe limitou temporariamente as consultas. Tente novamente em instantes."
+                        localizedMessage(R.string.trace_rate_limited)
                     else ->
-                        "A API Trace.moe não respondeu corretamente (${error.kind}${error.httpStatus?.let { " HTTP $it" }.orEmpty()}). Tente novamente."
+                        localizedMessage(R.string.trace_api_failed, "${error.kind}${error.httpStatus?.let { " HTTP $it" }.orEmpty()}")
                 }
                 publishTraceMoeIdentificationState(
                     animeId,
@@ -1760,7 +1766,7 @@ class ReiAnixLibraryViewModel(
                     animeId,
                     ReiAnixTraceMoeIdentificationUiState(
                         status = ReiAnixTraceMoeIdentificationStatus.FAILED,
-                        message = "Ocorreu um erro durante a identificação. Tente novamente.",
+                        message = localizedMessage(R.string.trace_failed),
                     ),
                 )
             } finally {
@@ -1807,17 +1813,30 @@ class ReiAnixLibraryViewModel(
                                 if (number % 1.0 == 0.0) number.toInt().toString()
                                 else number.toString()
                             } ?: it.title?.takeIf(String::isNotBlank) ?: it.id.toString()
-                            "Episódio $numberLabel"
+                            localizedMessage(R.string.polish_episode_number, numberLabel)
                         }
                         val previous = _traceMoeIdentificationStates.value[animeId]
                         publishTraceMoeIdentificationState(
                             animeId,
                             ReiAnixTraceMoeIdentificationUiState(
                                 status = ReiAnixTraceMoeIdentificationStatus.RUNNING,
-                                message = progress.message,
+                                message = when (progress.phase) {
+                                    TraceMoeIdentificationProgressPhase.PREPARING_THUMBNAIL ->
+                                        localizedMessage(R.string.trace_preparing_thumbnail, label ?: localizedMessage(R.string.flow_episode))
+                                    TraceMoeIdentificationProgressPhase.CHECKING_QUOTA,
+                                    TraceMoeIdentificationProgressPhase.WAITING_FOR_QUOTA ->
+                                        localizedMessage(R.string.trace_checking_quota)
+                                    TraceMoeIdentificationProgressPhase.SENDING_TO_API -> localizedMessage(R.string.trace_uploading)
+                                    TraceMoeIdentificationProgressPhase.WAITING_FOR_API -> localizedMessage(R.string.trace_waiting)
+                                    TraceMoeIdentificationProgressPhase.RETRYING_REQUEST -> localizedMessage(R.string.trace_retrying)
+                                    TraceMoeIdentificationProgressPhase.RESPONSE_RECEIVED -> localizedMessage(R.string.trace_response_received)
+                                    TraceMoeIdentificationProgressPhase.SKIPPING_FAILED_EPISODE -> localizedMessage(R.string.trace_skipping_episode)
+                                    TraceMoeIdentificationProgressPhase.VERIFYING_IDENTITY -> localizedMessage(R.string.trace_verifying)
+                                    TraceMoeIdentificationProgressPhase.UPDATING_COVER -> localizedMessage(R.string.trace_fetching_cover)
+                                },
                                 currentEpisodeId = progress.episodeId ?: previous?.currentEpisodeId,
                                 currentEpisodeLabel = label
-                                    ?: progress.episodeId?.let { "Episódio $it" }
+                                    ?: progress.episodeId?.let { localizedMessage(R.string.polish_episode_number, it.toString()) }
                                     ?: previous?.currentEpisodeLabel,
                                 currentThumbnailPath = progress.thumbnailPath ?: previous?.currentThumbnailPath,
                                 validResponses = progress.validResponses,
@@ -2066,13 +2085,13 @@ class ReiAnixLibraryViewModel(
                     if (number % 1.0 == 0.0) number.toInt().toString()
                     else number.toString()
                 } ?: episode.title?.takeIf(String::isNotBlank) ?: episode.id.toString()
-                val episodeLabel = "Episódio $numberLabel"
+                val episodeLabel = localizedMessage(R.string.polish_episode_number, numberLabel)
                 val previousProgress = _traceMoeIdentificationStates.value[animeId]
                 if (previousProgress?.status == ReiAnixTraceMoeIdentificationStatus.RUNNING) {
                     publishTraceMoeIdentificationState(
                         animeId,
                         previousProgress.copy(
-                            message = "Gerando thumbnail local de $episodeLabel...",
+                            message = localizedMessage(R.string.trace_preparing_thumbnail, episodeLabel),
                             currentEpisodeId = episode.id,
                             currentEpisodeLabel = episodeLabel,
                             currentThumbnailPath = null,

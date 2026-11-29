@@ -116,7 +116,7 @@ import com.reianix.reianix_local.ui.scroll.rememberReiAnixScrollAwareHeaderState
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixHomeAnimeUiModel
-import com.reianix.reianix_local.ui.model.presentationStateLabel
+import com.reianix.reianix_local.ui.model.presentationStateLabelRes
 import com.reianix.reianix_local.ui.model.ReiAnixHomeLibraryUiState
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryUiState
@@ -1274,7 +1274,7 @@ private fun HomeMediaCard(
         modifier = Modifier.width(cardWidth),
         onClick = onClick,
         maxDimensionPx = requestedPosterDimensionPx,
-        bottomBadgeText = presentationStateLabel(anime.presentationState),
+        bottomBadgeText = presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }
 

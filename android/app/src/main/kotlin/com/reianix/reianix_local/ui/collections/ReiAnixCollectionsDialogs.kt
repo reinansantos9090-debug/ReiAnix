@@ -843,7 +843,7 @@ private fun ReiAnixRouletteContent(
                                 genre = null; selectedId = null; genreExpanded = false
                             })
                             genres.forEach { option ->
-                                DropdownMenuItem(text = { Text(option) }, onClick = {
+                                DropdownMenuItem(text = { Text(localizedGenreLabel(option)) }, onClick = {
                                     genre = option; selectedId = null; genreExpanded = false
                                 })
                             }
@@ -853,7 +853,11 @@ private fun ReiAnixRouletteContent(
                 Column {
                     TextButton(onClick = { collectionExpanded = true }) {
                         Text(
-                            "Coleção: ${collections.firstOrNull { it.id == collectionId }?.name ?: "Todas"}",
+                            stringResource(
+                                R.string.roulette_collection,
+                                collections.firstOrNull { it.id == collectionId }?.name
+                                    ?: stringResource(R.string.more_all_f),
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -928,7 +932,7 @@ private fun ReiAnixRouletteContent(
                 enabled = candidates.isNotEmpty(),
                 onClick = onSort,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (selectedAnime == null) "Sortear" else "Sortear novamente") }
+            ) { Text(stringResource(if (selectedAnime == null) R.string.roulette_pick else R.string.roulette_pick_again)) }
         }
     } else {
         AlertDialog(
@@ -939,7 +943,7 @@ private fun ReiAnixRouletteContent(
                 Button(
                     enabled = candidates.isNotEmpty(),
                     onClick = onSort,
-                ) { Text(if (selectedAnime == null) "Sortear" else "Sortear novamente") }
+                ) { Text(stringResource(if (selectedAnime == null) R.string.roulette_pick else R.string.roulette_pick_again)) }
             },
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

@@ -656,7 +656,7 @@ private fun AniListSearchResults(
                     )
                     Spacer(modifier = Modifier.height(ReiAnixTokens.Spacing.sm))
                     Text(
-                        text = anime.preferredTitle.ifBlank { "Título AniList #${anime.id}" },
+                        text = anime.preferredTitle.ifBlank { stringResource(R.string.search_anilist_title, anime.id) },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,

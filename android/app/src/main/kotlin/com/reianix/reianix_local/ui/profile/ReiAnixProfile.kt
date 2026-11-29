@@ -78,13 +78,13 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-private data class AvatarPreset(val id: String, val label: String, @DrawableRes val image: Int)
+private data class AvatarPreset(val id: String, @androidx.annotation.StringRes val label: Int, @DrawableRes val image: Int)
 
 private val presets = listOf(
-    AvatarPreset("moon", "Feliz", R.drawable.profile_avatar_raposa_curiosa),
-    AvatarPreset("bolt", "Amoroso", R.drawable.profile_avatar_abraco_raposa),
-    AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, "Estiloso", R.drawable.profile_avatar_dragao_estiloso),
-    AvatarPreset("game", "Divertindo", R.drawable.profile_avatar_festa_raposa),
+    AvatarPreset("moon", R.string.profile_avatar_happy, R.drawable.profile_avatar_raposa_curiosa),
+    AvatarPreset("bolt", R.string.profile_avatar_affectionate, R.drawable.profile_avatar_abraco_raposa),
+    AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
+    AvatarPreset("game", R.string.profile_avatar_playful, R.drawable.profile_avatar_festa_raposa),
 )
 private val defaultAvatarPreset = presets.first { it.id == DEFAULT_PROFILE_AVATAR_ID }
 
@@ -271,9 +271,14 @@ internal fun profileStatistics(animes: List<ReiAnixAnimeRecord>, rows: List<ReiA
         startedIds.size, genres, completed.count { it.missing != true })
 }
 
+@Composable
 private fun timeText(seconds: Double): String {
     val minutes = ((seconds.takeIf { it.isFinite() } ?: 0.0).coerceAtLeast(0.0) / 60).toLong()
-    return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
+    return if (minutes >= 60) {
+        stringResource(R.string.profile_time_hours_minutes, minutes / 60, minutes % 60)
+    } else {
+        stringResource(R.string.profile_time_minutes, minutes)
+    }
 }
 private fun sceneTime(ms: Long) = "%02d:%02d".format(ms / 60_000, (ms / 1000) % 60)
 private fun normalizedMedia(path: String): String = if (path.startsWith("/")) Uri.fromFile(File(path)).toString() else path
@@ -378,8 +383,8 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         ProfileBannerHeader(profile, store, onEditPhoto = { section = "edit" }, retainedImage = bannerImage)
-                        Text(profile.displayName, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
-                        Text(profile.displayBio, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA),
+                        Text(profile.name.ifBlank { stringResource(R.string.extra_profile_username) }, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
+                        Text(profile.bio.ifBlank { stringResource(R.string.profile_default_bio) }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA),
                             textAlign = TextAlign.Center)
                         OutlinedButton(onClick = { section = "edit" }, border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF454545))) {
                             Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp), tint = Color.White)
@@ -736,7 +741,7 @@ internal fun ProfileCustomization(
                                         }.padding(vertical = 8.dp)) {
                                         ProfileAvatar(profile.copy(avatar = p.id, photo = null,
                                             frame = "none"), store, 48.dp)
-                                        Text(p.label, style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(p.label), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -923,7 +928,7 @@ private fun ProfileScenes(viewModel: ReiAnixLibraryViewModel, onBack: () -> Unit
         if (search) ProfileMediaSearch(query) { query = it }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         if (loading || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (!loading && visible.isEmpty()) Text(if (scenes.isEmpty()) "Nenhuma cena salva. Salve trechos no player do ReiAnix." else "Nenhuma cena encontrada.", Modifier.padding(20.dp))
+        if (!loading && visible.isEmpty()) Text(stringResource(if (scenes.isEmpty()) R.string.aux_favorite_scene_here else R.string.profile_scenes_no_match), Modifier.padding(20.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(visible, key = { it.note.id }) { scene ->
                 val episode = matches[scene.mediaId]
@@ -951,11 +956,11 @@ private fun ProfileScenes(viewModel: ReiAnixLibraryViewModel, onBack: () -> Unit
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(note.text, style = MaterialTheme.typography.titleMedium)
                             val animeTitle = episode?.let { titles[it.animeId] } ?: note.animeTitle
-                            Text(animeTitle.ifBlank { "Anime local" }, style = MaterialTheme.typography.bodySmall)
+                            Text(animeTitle.ifBlank { stringResource(R.string.a11y_local_anime) }, style = MaterialTheme.typography.bodySmall)
                             Text(if (episode != null) profileEpisodeLabel(episode.number, episode.episodeTitle, episode.fileName)
                                 else note.episodeLabel.ifBlank { stringResource(R.string.common_local_episode) }, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(sceneTime(note.timestampMs) + (note.clipEndMs?.let { " – " + sceneTime(it) } ?: " · Marcador"),
+                            Text(sceneTime(note.timestampMs) + (note.clipEndMs?.let { " – " + sceneTime(it) } ?: " · " + stringResource(R.string.profile_bookmark)),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (episode == null) Text(stringResource(R.string.extra_profile_original_unavailable), style = MaterialTheme.typography.labelSmall)
                         }

@@ -2,7 +2,9 @@ package com.reianix.reianix_local.viewmodel
 
 import android.util.Log
 import androidx.annotation.Keep
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
+import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.collector.ReiAnixCollectorJourney
 import kotlinx.coroutines.CancellationException
@@ -16,7 +18,7 @@ data class ReiAnixCollectorJourneyUiState(
     val journey: ReiAnixCollectorJourney? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
-    val error: String? = null,
+    @StringRes val error: Int? = null,
 )
 
 @Keep
@@ -51,7 +53,7 @@ class ReiAnixCollectorJourneyViewModel(
                 Log.e(TAG, "Collector Journey refresh failed", error)
                 mutableState.value = mutableState.value.copy(
                     isLoading = false,
-                    error = "Não foi possível consultar os dados canônicos da jornada. Tente atualizar novamente.",
+                    error = R.string.more_journey_error,
                 )
             }
         }
@@ -75,7 +77,7 @@ class ReiAnixCollectorJourneyViewModel(
                 Log.e(TAG, "Collector Journey title selection failed", error)
                 mutableState.value = mutableState.value.copy(
                     isSaving = false,
-                    error = "Não foi possível salvar o título selecionado. O estado confirmado foi preservado.",
+                    error = R.string.collector_title_save_failed,
                 )
             }
         }

@@ -202,7 +202,7 @@ internal fun ReiAnixCollectorJourneyScreen(
                         "activity" -> stringResource(R.string.finish_journey_my_activity)
                         "titles" -> stringResource(R.string.more_journey_titles)
                         "achievements" -> stringResource(R.string.more_achievements)
-                        else -> "Jornada do Colecionador"
+                        else -> stringResource(R.string.collector_journey_title)
                     },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
@@ -223,7 +223,7 @@ internal fun ReiAnixCollectorJourneyScreen(
                 ),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(state.error, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(stringResource(state.error), color = MaterialTheme.colorScheme.onErrorContainer)
                     if (state.journey != null) {
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = onRefresh, enabled = !state.isLoading && !state.isSaving) { Text(stringResource(R.string.ui_retry)) }

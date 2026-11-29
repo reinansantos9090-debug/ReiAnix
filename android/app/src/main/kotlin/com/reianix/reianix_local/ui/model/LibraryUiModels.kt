@@ -1,6 +1,8 @@
 package com.reianix.reianix_local.ui.model
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.reianix.reianix_local.R
 
 /**
  * Immutable presentation models for the existing local library projection.
@@ -40,11 +42,12 @@ enum class ReiAnixPresentationState {
 }
 
 /** Canonical artwork readiness labels used only by presentation surfaces. */
-fun presentationStateLabel(state: ReiAnixPresentationState): String? = when (state) {
-    ReiAnixPresentationState.METADATA_MISSING -> "Metadata pendente"
-    ReiAnixPresentationState.METADATA_READY_ARTWORK_PENDING -> "Capa pendente"
+@StringRes
+fun presentationStateLabelRes(state: ReiAnixPresentationState): Int? = when (state) {
+    ReiAnixPresentationState.METADATA_MISSING -> R.string.common_metadata_pending
+    ReiAnixPresentationState.METADATA_READY_ARTWORK_PENDING -> R.string.common_cover_pending
     ReiAnixPresentationState.READY -> null
-    ReiAnixPresentationState.ARTWORK_FAILED -> "Falha na capa"
+    ReiAnixPresentationState.ARTWORK_FAILED -> R.string.common_cover_failed
 }
 
 enum class ReiAnixMetadataAvailability {

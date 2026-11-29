@@ -317,15 +317,14 @@ internal fun CollectionAnimeRow(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
-                    anime?.title ?: "Anime ausente (ID $animeId)",
+                    anime?.title ?: stringResource(R.string.collection_missing_anime, animeId),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (anime != null) {
                     Text(
-                        if (anime.availableContentCount == 1) "1 episódio disponível"
-                        else "${anime.availableContentCount} episódios disponíveis",
+                        stringResource(R.string.profile_available_episodes, anime.availableContentCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

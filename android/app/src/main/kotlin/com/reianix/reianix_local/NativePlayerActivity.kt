@@ -532,7 +532,7 @@ class NativePlayerActivity : FragmentActivity() {
     private var activeAnalyticsListener: AnalyticsListener? = null
 
     private val titleValue: String
-        get() = favoriteClipSession?.takeUnless { it.restoring }?.scene?.note?.text ?: intent.getStringExtra("title") ?: "Episódio"
+        get() = favoriteClipSession?.takeUnless { it.restoring }?.scene?.note?.text ?: intent.getStringExtra("title") ?: getString(R.string.flow_episode)
 
     private val controlsHider = object : Runnable {
         override fun run() {
@@ -1165,7 +1165,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
 
         findViewByTag<TextView>("reianix_player_title")?.text =
-            newIntent.getStringExtra("title") ?: "Episódio"
+            newIntent.getStringExtra("title") ?: getString(R.string.flow_episode)
         updateEpisodeNavigationButtons()
         findViewByTag<View>("reianix_error_panel")?.visibility = View.GONE
         startLoadingIndicator()
@@ -1218,11 +1218,11 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val explicitTitle = intent.getStringExtra("episodeTitle")?.trim().orEmpty()
         if (explicitTitle.isNotBlank()) return explicitTitle
         val episodeNumber = intent.getStringExtra("episodeNumber")?.trim().orEmpty()
-        if (episodeNumber.isNotBlank()) return "Episódio $episodeNumber"
+        if (episodeNumber.isNotBlank()) return getString(R.string.polish_episode_number, episodeNumber)
         val episodeId = currentEpisodeId()
-        if (episodeId.isNotBlank()) return "Episódio $episodeId"
-        return if (::uri.isInitialized) uri.lastPathSegment?.substringAfterLast("/")?.ifBlank { null } ?: "Arquivo local"
-            else "Arquivo local"
+        if (episodeId.isNotBlank()) return getString(R.string.polish_episode_number, episodeId)
+        return if (::uri.isInitialized) uri.lastPathSegment?.substringAfterLast("/")?.ifBlank { null } ?: getString(R.string.player_local_file)
+            else getString(R.string.player_local_file)
     }
 
     private fun currentMediaId(): String {
@@ -2618,7 +2618,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
         topBar.addView(lockButton, weightParams(48))
 
-        val moreButton = actionButton("Opções", 48) {
+        val moreButton = actionButton(getString(R.string.ui_options), 48) {
             toggleMorePanel()
         }
         moreButton.contentDescription = getString(R.string.ui_more_options)
@@ -3017,7 +3017,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             Log.w("NativePlayerActivity", "EXTERNAL_VIDEO_OPEN_FAILED", error)
             Toast.makeText(
                 this,
-                "Não foi possível abrir o vídeo em outro aplicativo",
+                getString(R.string.player_external_open_failed),
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -3182,11 +3182,11 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         raw
                     }
                 }
-        val episodeLabel = episodeNumber?.let { "Episódio $it" } ?: "Episódio"
+        val episodeLabel = episodeNumber?.let { getString(R.string.polish_episode_number, it) } ?: getString(R.string.flow_episode)
 
         composePlayerUiState.value = ReiAnixNativePlayerUiState(
             title = titleValue,
-            episodeLabel = listOfNotNull(if (inFavoriteClip) "Cena favorita" else episodeLabel, resolution).joinToString(" · "),
+            episodeLabel = listOfNotNull(if (inFavoriteClip) getString(R.string.player_favorite_scene) else episodeLabel, resolution).joinToString(" · "),
             technicalLine = buildPlayerTechnicalLine(),
             positionMs = currentPosition.coerceAtLeast(0L),
             durationMs = currentDuration.coerceAtLeast(0L),
@@ -4065,7 +4065,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                                 } else {
                                     number.toString()
                                 }
-                                "Episódio " + numberLabel
+                                getString(R.string.polish_episode_number, numberLabel)
                             }
                             ?: episode.fileName
                         animeTitle + " • " + episodeTitle
@@ -5531,7 +5531,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 }
                 val targetTitle = target.episodeTitle?.trim()?.takeIf { it.isNotEmpty() }
                     ?: target.fileName.trim().takeIf { it.isNotEmpty() }
-                    ?: "Episódio local"
+                    ?: getString(R.string.common_local_episode)
                 val destinationCanNext = if (selectedNavigation != null) {
                     selectedNavigation.next != null
                 } else if (isNextRequest) {
@@ -6379,7 +6379,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val animeName = scene?.note?.animeTitle?.takeIf { it.isNotBlank() }
             ?: if (sameMedia) titleValue else ""
         val episode = scene?.note?.episodeLabel?.takeIf { it.isNotBlank() }
-            ?: if (sameMedia) currentEpisodeLabel() else "Episódio local"
+            ?: if (sameMedia) currentEpisodeLabel() else getString(R.string.common_local_episode)
         val initialFrame = if (scene == null && sameMedia) {
             val texture = playerView.videoSurfaceView as? android.view.TextureView
             if (texture?.isAvailable == true && texture.width > 0 && texture.height > 0) {
@@ -6830,10 +6830,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 setText(valueMs?.let { formatTime(it) }.orEmpty())
             }
 
-        val openingStart = field("Abertura início", localMetadata.opening?.startMs)
-        val openingEnd = field("Abertura fim", localMetadata.opening?.endMs)
-        val endingStart = field("Encerramento início", localMetadata.ending?.startMs)
-        val endingEnd = field("Encerramento fim", localMetadata.ending?.endMs)
+        val openingStart = field(getString(R.string.player_opening_start), localMetadata.opening?.startMs)
+        val openingEnd = field(getString(R.string.player_opening_end), localMetadata.opening?.endMs)
+        val endingStart = field(getString(R.string.player_ending_start), localMetadata.ending?.startMs)
+        val endingEnd = field(getString(R.string.player_ending_end), localMetadata.ending?.endMs)
 
         container.addView(android.widget.TextView(this).apply {
             text = getString(R.string.tail_local_markers)

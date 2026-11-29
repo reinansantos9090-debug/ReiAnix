@@ -496,7 +496,19 @@ fun ReiAnixNativePlayerOptionsPanel(
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 Text(
-                                    text = shortcut.displayName,
+                                    text = stringResource(
+                                        when (shortcut) {
+                                            PlayerShortcut.LOCK -> R.string.ui_lock
+                                            PlayerShortcut.EPISODES -> R.string.ui_episodes
+                                            PlayerShortcut.NEXT -> R.string.ui_next_episode
+                                            PlayerShortcut.OPTIONS -> R.string.ui_options
+                                            PlayerShortcut.SPEED -> R.string.ui_speed
+                                            PlayerShortcut.CAST -> R.string.ui_cast
+                                            PlayerShortcut.ASPECT -> R.string.ui_aspect
+                                            PlayerShortcut.SKIP_OP_ED -> R.string.ui_skip_op_ed
+                                            PlayerShortcut.AUDIO -> R.string.ui_audio_tracks
+                                        },
+                                    ),
                                     color = Color.White,
                                     fontSize = 13.sp,
                                 )
