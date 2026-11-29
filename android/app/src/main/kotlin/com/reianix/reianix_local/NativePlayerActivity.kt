@@ -2917,10 +2917,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 }
             }
         }
-        val availablePanelWidth = (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(240))
-        val panelWidth = minOf(dp(410), availablePanelWidth)
-        val availablePanelHeight = (resources.displayMetrics.heightPixels - dp(72)).coerceAtLeast(dp(220))
-        val panelHeight = minOf(dp(380), availablePanelHeight)
+        val availablePanelWidth = (resources.displayMetrics.widthPixels - visualDp(24)).coerceAtLeast(1)
+        val panelWidth = minOf(visualDp(410), availablePanelWidth)
+        val availablePanelHeight = (resources.displayMetrics.heightPixels - visualDp(72)).coerceAtLeast(1)
+        val panelHeight = minOf(visualDp(380), availablePanelHeight)
         // A transparent, clickable layer consumes outside taps without triggering
         // seek/pause gestures on the video underneath. It stays independent from
         // the controls layer and is only visible while the options menu is open.
@@ -2944,8 +2944,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
             panelHeight,
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            topMargin = dp(56)
-            rightMargin = dp(8)
+            topMargin = visualDp(56)
+            rightMargin = visualDp(8)
         })
 
         // Compose owns the primary playback controls. Keep the existing View tree
@@ -2959,6 +2959,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
         // Menu and dismiss scrim are brought above other overlays when opened.
     }
 
+    private fun visualDp(value: Int): Int {
+        val configuration = resources.configuration
+        val scale = reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, configuration.fontScale)
+        return (dp(value) * scale).roundToInt().coerceAtLeast(1)
+    }
+
     private fun updateMorePanelBounds() {
         // The panel was moved from controls to root; preserve the old gesture
         // inset and resize bounds when orientation/configuration changes.
@@ -2966,16 +2972,18 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val params = panel.layoutParams as? FrameLayout.LayoutParams ?: return
         val widthPixels = resources.displayMetrics.widthPixels
         val heightPixels = resources.displayMetrics.heightPixels
-        val desiredWidth = minOf(dp(410), (widthPixels - dp(24)).coerceAtLeast(dp(240)))
-        val desiredHeight = minOf(dp(380), (heightPixels - dp(72)).coerceAtLeast(dp(220)))
-        val desiredRightMargin = dp(8) + max(dp(4), gestureSafeRight)
+        val desiredWidth = minOf(visualDp(410), (widthPixels - visualDp(24)).coerceAtLeast(1))
+        val desiredHeight = minOf(visualDp(380), (heightPixels - visualDp(72)).coerceAtLeast(1))
+        val desiredRightMargin = visualDp(8) + max(visualDp(4), gestureSafeRight)
+        val desiredTopMargin = visualDp(56)
         // Avoid requesting another layout on every insets delivery.
         if (params.width != desiredWidth || params.height != desiredHeight ||
-            params.rightMargin != desiredRightMargin
+            params.rightMargin != desiredRightMargin || params.topMargin != desiredTopMargin
         ) {
             params.width = desiredWidth
             params.height = desiredHeight
             params.rightMargin = desiredRightMargin
+            params.topMargin = desiredTopMargin
             panel.layoutParams = params
         }
     }
@@ -3733,7 +3741,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     }
                 }
                 overlay.addView(panel, FrameLayout.LayoutParams(
-                    min(dp(420), (resources.displayMetrics.widthPixels * .72f).toInt()),
+                    min(visualDp(420), (resources.displayMetrics.widthPixels * .72f).toInt()),
                     ViewGroup.LayoutParams.MATCH_PARENT, Gravity.LEFT))
                 episodePlaylistOverlay = overlay
                 root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
