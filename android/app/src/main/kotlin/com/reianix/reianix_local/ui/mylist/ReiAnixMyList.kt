@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.mylist
 
+import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -284,7 +285,7 @@ private fun ReiAnixMyListReadyContent(
                 start = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                 end = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                 top = ReiAnixTokens.Spacing.sm,
-                bottom = ReiAnixTokens.Spacing.huge,
+                bottom = ReiAnixTokens.Spacing.huge + LocalFloatingNavClearance.current,
             ),
             horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
