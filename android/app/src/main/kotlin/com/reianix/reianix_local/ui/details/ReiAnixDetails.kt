@@ -686,6 +686,39 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
     }
 
+    var cinematic by remember(anime.stableKey) { mutableStateOf<com.reianix.reianix_local.ui.artwork.CinematicArtwork?>(null) }
+    val cinemaReceiver = remember(anime.stableKey) {
+        { image: com.reianix.reianix_local.ui.artwork.CinematicArtwork? -> cinematic = image }
+    }
+    val collapseThreshold = with(LocalDensity.current) { 112.dp.roundToPx() }
+    val compactHeader by remember(listState, collapseThreshold) {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= collapseThreshold
+        }
+    }
+    val background = reiAnixScreenBackground()
+    val tone by androidx.compose.animation.animateColorAsState(
+        targetValue = cinematic?.tone ?: background,
+        animationSpec = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.core.tween(300) else androidx.compose.animation.core.snap(),
+        label = "details artwork tone",
+    )
+    Box(Modifier.fillMaxWidth().weight(1f).background(background)) {
+        cinematic?.let { look ->
+            androidx.compose.foundation.Image(
+                bitmap = look.image, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                alpha = .55f,
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                background.copy(alpha = .58f),
+                androidx.compose.ui.graphics.lerp(background, tone, .14f).copy(alpha = .82f),
+                background.copy(alpha = .94f),
+            ))))
+        }
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.reianix.reianix_local.ui.artwork.LocalCinematicArtworkReceiver provides cinemaReceiver,
+        ) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -700,7 +733,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
             contentType = "details-hero",
         ) {
             DetailsHero(
-                scrollOffset = { listState.firstVisibleItemScrollOffset },
+                scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
                 anime = anime,
                 associationRevision = associationRevision,
                 onBack = onBack,
@@ -874,6 +907,23 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     ),
                 )
             }
+        }
+    }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = compactHeader,
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+            enter = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) else androidx.compose.animation.EnterTransition.None,
+            exit = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.ExitTransition.None,
+        ) {
+            ReiAnixTopBar(
+                title = anime.title,
+                modifier = Modifier.background(background.copy(alpha = .97f))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                navigationContentDescription = stringResource(R.string.ui_back),
+                onNavigationClick = onBack,
+            )
         }
     }
 }
@@ -1129,7 +1179,7 @@ private fun DetailsHero(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground())) {
+    Column(modifier = Modifier.fillMaxWidth().background(reiAnixScreenBackground().copy(alpha = .78f))) {
         // Measure the banner and information row together. The overlapping
         // poster is inside the measured parent, never drawn outside its bounds.
         Layout(
@@ -1139,7 +1189,12 @@ private fun DetailsHero(
             ReiAnixBackdrop(
                 localPath = backdropPath,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scrollOffset() * .25f },
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
+                    translationY = offset * .25f
+                    scaleX = 1f + (offset / size.height.coerceAtLeast(1f)) * .08f
+                    scaleY = scaleX
+                },
                 identity = anime.stableKey + ":backdrop",
                 fallbackLocalPath = posterPath,
                 maxDimensionPx = 1024,
