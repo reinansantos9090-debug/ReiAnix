@@ -832,7 +832,11 @@ fun ReiAnixAnimeCard(
         selection?.choose(artworkIdentity, occurrence)
         onClick?.invoke()
     }
-    if (preview.value) {
+    val cardActive = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+    androidx.compose.runtime.LaunchedEffect(cardActive) {
+        if (!cardActive) preview.value = false
+    }
+    if (preview.value && cardActive) {
         val source = remember { anchor.value }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { dismissRequest += 1 },
