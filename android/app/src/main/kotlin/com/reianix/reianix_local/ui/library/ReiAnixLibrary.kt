@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.library
 
+import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.formatDurationLabel
 
 import com.reianix.reianix_local.ui.localizedUiLabel
@@ -918,7 +919,7 @@ private fun ColumnScope.LibraryReadyContent(
                 start = posterGridPadding,
                 end = posterGridPadding,
                 top = ReiAnixTokens.Spacing.xs,
-                bottom = ReiAnixTokens.Spacing.xxl,
+                bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
             ),
             verticalArrangement = Arrangement.spacedBy(posterGridSpacing),
             horizontalArrangement = Arrangement.spacedBy(posterGridSpacing),
