@@ -393,10 +393,17 @@ fun ReiAnixSearchScreen(
         )
 
         if (searchQuery.isBlank() && recent.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ui_history), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                androidx.compose.material3.TextButton(onClick = {
+                    recent = emptyList()
+                    history.edit().remove(source).apply()
+                }) { Text(stringResource(R.string.ui_clear)) }
+            }
             LazyRow {
-                items(recent.size) { index ->
-                    androidx.compose.material3.TextButton(onClick = { onQueryChange(recent[index]) }) {
-                        Text(recent[index], maxLines = 1)
+                items(recent, key = { it }) { term ->
+                    androidx.compose.material3.TextButton(onClick = { onQueryChange(term) }) {
+                        Text(term, maxLines = 1)
                     }
                 }
             }
