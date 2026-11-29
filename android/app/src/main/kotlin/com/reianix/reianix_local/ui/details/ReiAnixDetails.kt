@@ -109,6 +109,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
 import androidx.navigation.NavBackStackEntry
@@ -1188,15 +1189,32 @@ private fun DetailsHero(
                             .testTag("details-hero-information"),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Column(
+                            modifier = Modifier.padding(top = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            val titleStyle = ReiAnixTokens.TypographyTokens.heroTitle
+                            val metadataStyle = MaterialTheme.typography.bodyMedium
+                            val largerMetadataStyle = metadataStyle.copy(
+                                fontSize = metadataStyle.fontSize.value.plus(1f).sp,
+                                lineHeight = metadataStyle.lineHeight.value.plus(1f).sp,
+                            )
+                            Text(
+                                text = anime.title,
+                                style = titleStyle.copy(
+                                    fontSize = titleStyle.fontSize.value.plus(2f).sp,
+                                    lineHeight = titleStyle.lineHeight.value.plus(2f).sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
-                                Text(text = alternate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(text = alternate, style = largerMetadataStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             metadataRows.forEach { line ->
-                                Text(text = line, style = MaterialTheme.typography.bodyMedium,
+                                Text(text = line, style = largerMetadataStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
