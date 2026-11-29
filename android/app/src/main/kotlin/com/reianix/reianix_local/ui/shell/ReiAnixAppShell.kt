@@ -272,7 +272,9 @@ private fun FloatingBottomNavigation(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val start = indexAt(down.position.x).roundToInt()
+                        val tabWidth = ((size.width - 8.dp.toPx()) / count).coerceAtLeast(1f)
                         var target = start
+                        var dragging = false
                         var completed = false
                         motion.begin(start, down.position.x / size.width.coerceAtLeast(1),
                             down.position.y / size.height.coerceAtLeast(1), animate)
@@ -282,17 +284,16 @@ private fun FloatingBottomNavigation(
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (event.changes.count { it.pressed } > 1) break
-                                if (abs(change.position.x - down.position.x) > viewConfiguration.touchSlop ||
-                                    target != start) {
-                                    val index = indexAt(change.position.x)
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+                                dragging = dragging || abs(dx) > viewConfiguration.touchSlop || abs(dy) > viewConfiguration.touchSlop
+                                if (dragging) {
+                                    val logicalDelta = dx / tabWidth * if (rtl) -1f else 1f
+                                    val index = (start + logicalDelta).coerceIn(0f, (count - 1).toFloat())
                                     target = index.roundToInt()
                                     motion.move(index, change.position.x / size.width.coerceAtLeast(1),
                                         change.position.y / size.height.coerceAtLeast(1),
-                                        (change.position.y - down.position.y) / size.height.coerceAtLeast(1), animate)
-                                } else if (abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) {
-                                    motion.move(start.toFloat(), change.position.x / size.width.coerceAtLeast(1),
-                                        change.position.y / size.height.coerceAtLeast(1),
-                                        (change.position.y - down.position.y) / size.height.coerceAtLeast(1), animate)
+                                        dy / size.height.coerceAtLeast(1), animate)
                                 }
                                 change.consume()
                                 if (!change.pressed) {
@@ -319,11 +320,11 @@ private fun FloatingBottomNavigation(
                         translationY = frame.barShift * size.height
                         translationX = frame.panelShift * size.width
                     }
-                    .shadow(4.dp, CircleShape, clip = false)
-                    .clip(CircleShape),
+                    .shadow(4.dp, CircleShape, clip = false),
             ) {
                 Box(
                     Modifier.matchParentSize()
+                        .clip(CircleShape)
                         .reiAnixGlassRefraction(backdrop != null)
                         .then(if (backdrop != null) Modifier.hazeEffect(state = backdrop) {
                             blurRadius = 24.dp
