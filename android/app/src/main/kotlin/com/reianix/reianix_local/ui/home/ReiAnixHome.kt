@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -782,13 +784,44 @@ private fun ColumnScope.HomeReadyContent(
     ) {
         if (animes.isNotEmpty()) {
             item(key = "home-hero") {
-                HomeHero(
-                    anime = selectFeaturedAnime(animes),
-                    header = heroHeader,
-                    onWatch = onWatch,
-                    onSecondaryAction = onHeroSecondaryAction,
-                    secondaryLabel = heroSecondaryLabel,
-                )
+                val slides = remember(animes) {
+                    val featured = selectFeaturedAnime(animes)
+                    listOf(featured) + animes.asSequence().filter { it.id != featured.id }.take(5).toList()
+                }
+                var slide by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+                val current = slide.mod(slides.size)
+                LaunchedEffect(slides, current) {
+                    if (slides.size > 1) {
+                        kotlinx.coroutines.delay(8_000L)
+                        slide = (current + 1) % slides.size
+                    }
+                }
+                Box(Modifier.fillMaxWidth().clipToBounds()) {
+                    Crossfade(targetState = slides[current], label = "featured") { anime ->
+                        HomeHero(
+                            anime = anime,
+                            header = heroHeader,
+                            onWatch = onWatch,
+                            onSecondaryAction = onHeroSecondaryAction,
+                            secondaryLabel = heroSecondaryLabel,
+                            scrollOffset = { listState.firstVisibleItemScrollOffset },
+                        )
+                    }
+                    if (slides.size > 1) Row(
+                        Modifier.align(Alignment.BottomCenter),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        slides.indices.forEach { index ->
+                            val width by androidx.compose.animation.core.animateDpAsState(
+                                if (index == current) 14.dp else 5.dp, label = "indicator",
+                            )
+                            Box(Modifier.width(width).height(4.dp).background(
+                                if (index == current) Color.White else Color.Gray,
+                                androidx.compose.foundation.shape.CircleShape,
+                            ))
+                        }
+                    }
+                }
             }
         }
         if (visibleContinue.isNotEmpty()) {
@@ -899,6 +932,7 @@ private fun HomeHero(
     onWatch: (Long, Long) -> Unit,
     onSecondaryAction: (ReiAnixHomeAnimeUiModel) -> Unit,
     secondaryLabel: (ReiAnixHomeAnimeUiModel) -> String,
+    scrollOffset: () -> Int = { 0 },
     header: (@Composable () -> Unit)? = null,
 ) {
     val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
@@ -922,7 +956,7 @@ private fun HomeHero(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scrollOffset() * .28f },
                 identity = anime.stableKey,
                 maxDimensionPx = 768,
                 externalUrl = anime.artwork?.backdropExternalUrl,
