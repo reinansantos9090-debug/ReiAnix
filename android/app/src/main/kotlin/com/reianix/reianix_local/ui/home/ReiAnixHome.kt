@@ -60,6 +60,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.pager.rememberPagerState
+import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
