@@ -1,0 +1,14 @@
+<resources>
+    <string name="local_video_badge">Відео</string>
+    <string name="local_video_section">Відео</string>
+    <string name="local_video_label">Місцеве відео</string>
+    <string name="local_video_actions">Відео-акції для %1$s</string>
+    <string name="local_video_delete">Витримати відео?</string>
+    <string name="local_video_delete_warning">Файл «%1$s» буде назавжди видалено з пристрою. Запис цього відео та хід його перегляду також буде видалено з бібліотеки. Цю дію неможливо скасувати.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d відео</item>
+        <item quantity="few">%d відео</item>
+        <item quantity="many">%d відео</item>
+        <item quantity="other">%d відео</item>
+    </plurals>
+</resources>

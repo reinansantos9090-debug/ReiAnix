@@ -1,0 +1,14 @@
+<resources>
+    <plurals name="common_anime_count">
+        <item quantity="one">%1$d аніме</item>
+        <item quantity="few">%1$d аніме</item>
+        <item quantity="many">%1$d аніме</item>
+        <item quantity="other">%1$d аніме</item>
+    </plurals>
+    <plurals name="common_result_count">
+        <item quantity="one">%1$d результат</item>
+        <item quantity="few">%1$d результати</item>
+        <item quantity="many">%1$d результатів</item>
+        <item quantity="other">%1$d результату</item>
+    </plurals>
+</resources>

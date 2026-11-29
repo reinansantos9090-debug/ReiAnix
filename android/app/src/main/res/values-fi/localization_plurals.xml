@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d jakso</item>
+        <item quantity="other">%1$d jaksoa</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Hae laitteessa olevasta %1$d nimikkeestä kirjoittamalla animen nimi.</item>
+        <item quantity="other">Hae laitteessa olevasta %1$d nimikkeestä kirjoittamalla animen nimi.</item>
+    </plurals>
+</resources>

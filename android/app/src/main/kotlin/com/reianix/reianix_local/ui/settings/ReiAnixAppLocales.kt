@@ -18,6 +18,7 @@ internal object ReiAnixAppLocales {
     val supported = listOf(
         "pt-BR", "en", "es", "ru", "ja", "de", "ko", "zh-Hans", "it", "fr",
         "id", "pl", "tr", "vi", "nb",
+        "th", "uk", "fil", "nl", "ro", "cs", "sv", "hi", "bn", "fi",
     )
 
     fun selected(context: Context): String =

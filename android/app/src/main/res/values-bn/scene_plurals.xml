@@ -1,0 +1,6 @@
+<resources>
+    <plurals name="aux_saved_scenes">
+        <item quantity="one">%1$dটি সংরক্ষিত দৃশ্য</item>
+        <item quantity="other">%1$dটি সংরক্ষিত দৃশ্য</item>
+    </plurals>
+</resources>

@@ -1,0 +1,14 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$d епізод</item>
+        <item quantity="few">%1$d епізоди</item>
+        <item quantity="many">%1$d епізодів</item>
+        <item quantity="other">%1$d епізоду</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">Введіть назву аніме, щоб знайти потрібне серед %1$d локальної назви.</item>
+        <item quantity="few">Введіть назву аніме, щоб знайти потрібне серед %1$d локальних назв.</item>
+        <item quantity="many">Введіть назву аніме, щоб знайти потрібне серед %1$d локальних назв.</item>
+        <item quantity="other">Введіть назву аніме, щоб знайти потрібне серед %1$d локальних назв.</item>
+    </plurals>
+</resources>

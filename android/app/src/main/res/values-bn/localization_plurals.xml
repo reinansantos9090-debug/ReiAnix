@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="flow_episode_count">
+        <item quantity="one">%1$dটি পর্ব</item>
+        <item quantity="other">%1$dটি পর্ব</item>
+    </plurals>
+    <plurals name="flow_search_titles">
+        <item quantity="one">ডিভাইসে থাকা %1$dটি শিরোনামে খুঁজতে অ্যানিমের নাম লিখুন।</item>
+        <item quantity="other">ডিভাইসে থাকা %1$dটি শিরোনামে খুঁজতে অ্যানিমের নাম লিখুন।</item>
+    </plurals>
+</resources>

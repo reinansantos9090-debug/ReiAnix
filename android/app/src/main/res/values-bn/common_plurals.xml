@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="common_anime_count">
+        <item quantity="one">%1$dটি অ্যানিমে</item>
+        <item quantity="other">%1$dটি অ্যানিমে</item>
+    </plurals>
+    <plurals name="common_result_count">
+        <item quantity="one">%1$dটি ফলাফল</item>
+        <item quantity="other">%1$dটি ফলাফল</item>
+    </plurals>
+</resources>

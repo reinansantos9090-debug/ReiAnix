@@ -1,0 +1,8 @@
+<resources>
+    <plurals name="aux_saved_scenes">
+        <item quantity="one">%1$d збережена сцена</item>
+        <item quantity="few">%1$d збережені сцени</item>
+        <item quantity="many">%1$d збережених сцен</item>
+        <item quantity="other">%1$d збереженої сцени</item>
+    </plurals>
+</resources>

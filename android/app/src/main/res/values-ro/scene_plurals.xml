@@ -1,0 +1,7 @@
+<resources>
+    <plurals name="aux_saved_scenes">
+        <item quantity="one">%1$d scenă salvată</item>
+        <item quantity="few">%1$d scene salvate</item>
+        <item quantity="other">%1$d de scene salvate</item>
+    </plurals>
+</resources>

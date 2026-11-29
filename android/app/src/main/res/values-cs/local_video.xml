@@ -1,0 +1,14 @@
+<resources>
+    <string name="local_video_badge">Video</string>
+    <string name="local_video_section">Video</string>
+    <string name="local_video_label">Místní video</string>
+    <string name="local_video_actions">Video akce pro %1$s</string>
+    <string name="local_video_delete">Vymazat video?</string>
+    <string name="local_video_delete_warning">Soubor „%1$s“ bude trvale smazán ze zařízení. Z knihovny se odstraní také záznam tohoto videa a průběh jeho přehrávání. Tuto akci nelze vrátit zpět.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="few">%d videa</item>
+        <item quantity="many">%d videa</item>
+        <item quantity="other">%d videí</item>
+    </plurals>
+</resources>

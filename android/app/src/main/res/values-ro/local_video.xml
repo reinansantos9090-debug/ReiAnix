@@ -1,0 +1,13 @@
+<resources>
+    <string name="local_video_badge">Video</string>
+    <string name="local_video_section">Videoclipuri</string>
+    <string name="local_video_label">Video local</string>
+    <string name="local_video_actions">Acțiuni video pentru %1$s</string>
+    <string name="local_video_delete">Să ștergeți video?</string>
+    <string name="local_video_delete_warning">Fișierul „%1$s” va fi șters definitiv de pe dispozitiv. Videoclipul și progresul vizionării vor fi eliminate și din bibliotecă. Această acțiune nu poate fi anulată.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d videoclip</item>
+        <item quantity="few">%d videoclipuri</item>
+        <item quantity="other">%d de videoclipuri</item>
+    </plurals>
+</resources>

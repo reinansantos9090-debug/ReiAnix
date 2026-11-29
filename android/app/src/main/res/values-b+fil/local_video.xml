@@ -1,0 +1,12 @@
+<resources>
+    <string name="local_video_badge">Video</string>
+    <string name="local_video_section">Mga Video</string>
+    <string name="local_video_label">Lokal na video</string>
+    <string name="local_video_actions">Mga aksyon sa video para sa %1$s</string>
+    <string name="local_video_delete">I-delete ang video?</string>
+    <string name="local_video_delete_warning">Permanenteng ide-delete sa device ang file na “%1$s”. Aalisin din sa library ang entry at progreso ng panonood ng video na ito. Hindi na mababawi ang aksyong ito.</string>
+    <plurals name="local_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d video</item>
+    </plurals>
+</resources>
