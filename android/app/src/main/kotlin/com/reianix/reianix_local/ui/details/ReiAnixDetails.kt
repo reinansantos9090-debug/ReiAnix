@@ -1167,9 +1167,18 @@ private fun DetailsHero(
         }
         val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
             else stringResource(R.string.flow_playback_unavailable)
+        // Recommendations have their own top inset and a taller heading row.
+        // Redistribute the existing vertical padding to center the shortcuts
+        // optically between the genre text and the recommendation title.
+        val balancePlaybackGap = anime.genres.isNotEmpty() && anime.mediaKind != ReiAnixMediaKind.VIDEO
         Column(
             modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = responsive.horizontalPadding, vertical = ReiAnixTokens.Spacing.md)
+                .padding(
+                    start = responsive.horizontalPadding,
+                    end = responsive.horizontalPadding,
+                    top = if (balancePlaybackGap) ReiAnixTokens.Spacing.md + ReiAnixTokens.Spacing.sm else ReiAnixTokens.Spacing.md,
+                    bottom = if (balancePlaybackGap) ReiAnixTokens.Spacing.xs else ReiAnixTokens.Spacing.md,
+                )
                 .testTag("details-playback-actions"),
             verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
         ) {
