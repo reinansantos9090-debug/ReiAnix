@@ -97,6 +97,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -991,87 +992,118 @@ private fun DetailsHero(
                 // horizontal scrolling rather than crushing the touch targets.
                 val rowWidth = maxWidth.coerceAtLeast(minimumActionRowWidth)
                 val scrollModifier = if (maxWidth < rowWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-                Row(
-                    modifier = scrollModifier.width(rowWidth).testTag("details-quick-actions"),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
-                        DetailsAniListAction(
-                            running = aniListRepairRunning,
-                            onRepair = onManageAniList,
-                            modifier = Modifier.weight(1f).testTag("details-quick-anilist"),
-                        )
-                    } else {
-                        // Keep the central playback action centered without
-                        // exposing the anime-only association shortcut for videos.
-                        Spacer(Modifier.weight(1f))
-                    }
-                    ReiAnixDetailsQuickAction(
-                        label = stringResource(R.string.ui_favorites),
-                        icon = ReiAnixDetailsShortcutIcons.Favorite,
-                        onClick = { onToggleFavorite(anime.id) },
-                        active = anime.favorite,
-                        modifier = Modifier.weight(1f).testTag("details-quick-favorite").semantics {
-                            stateDescription = favoriteStateLabel
-                        },
-                    )
-                    ReiAnixDetailsQuickAction(
-                        label = stringResource(R.string.details_shortcut_notes),
-                        icon = ReiAnixDetailsShortcutIcons.Note,
-                        onClick = { showNoteEditor = true },
-                        active = !anime.personalNote.isNullOrBlank(),
-                        modifier = Modifier.weight(1f).testTag("details-quick-note"),
-                    )
-                    Button(
-                        onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
-                        enabled = target?.isPlayable == true,
-                        modifier = Modifier.width(playbackButtonWidth).heightIn(min = 52.dp).testTag("details-play-action"),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ReiAnixTokens.Colors.primaryButton,
-                            contentColor = Color.White,
-                            disabledContainerColor = ReiAnixTokens.Colors.accentDisabled,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+                // Keep the control row unchanged: the captions have their own
+                // row with identical column widths, so the blue button stays
+                // aligned with the centers of the 48 dp circles.
+                val shortcutWidth = (rowWidth - playbackButtonWidth - 12.dp) / 6f
+                val labelFontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val showShortcutLabels = maxWidth >= rowWidth &&
+                    shortcutWidth >= 52.dp * labelFontScale
+                Column(modifier = scrollModifier.width(rowWidth)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().testTag("details-quick-actions"),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
+                            DetailsAniListAction(
+                                running = aniListRepairRunning,
+                                onRepair = onManageAniList,
+                                modifier = Modifier.weight(1f).testTag("details-quick-anilist"),
+                            )
+                        } else {
+                            // Keep the central playback action centered without
+                            // exposing the anime-only association shortcut for videos.
+                            Spacer(Modifier.weight(1f))
+                        }
+                        ReiAnixDetailsQuickAction(
+                            label = stringResource(R.string.ui_favorites),
+                            icon = ReiAnixDetailsShortcutIcons.Favorite,
+                            onClick = { onToggleFavorite(anime.id) },
+                            active = anime.favorite,
+                            modifier = Modifier.weight(1f).testTag("details-quick-favorite").semantics {
+                                stateDescription = favoriteStateLabel
+                            },
+                        )
+                        ReiAnixDetailsQuickAction(
+                            label = stringResource(R.string.details_shortcut_notes),
+                            icon = ReiAnixDetailsShortcutIcons.Note,
+                            onClick = { showNoteEditor = true },
+                            active = !anime.personalNote.isNullOrBlank(),
+                            modifier = Modifier.weight(1f).testTag("details-quick-note"),
+                        )
+                        Button(
+                            onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
+                            enabled = target?.isPlayable == true,
+                            modifier = Modifier.width(playbackButtonWidth).heightIn(min = 52.dp).testTag("details-play-action"),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ReiAnixTokens.Colors.primaryButton,
+                                contentColor = Color.White,
+                                disabledContainerColor = ReiAnixTokens.Colors.accentDisabled,
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Text(playbackLabel, style = MaterialTheme.typography.labelMedium,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Text(playbackLabel, style = MaterialTheme.typography.labelMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        ReiAnixDetailsQuickAction(
+                            label = stringResource(R.string.details_shortcut_tags),
+                            icon = ReiAnixDetailsShortcutIcons.Tag,
+                            onClick = {
+                                tagsDraft = anime.userTags.joinToString(", ")
+                                tagsError = null
+                                showTagsEditor = true
+                            },
+                            active = anime.userTags.isNotEmpty(),
+                            modifier = Modifier.weight(1f).testTag("details-quick-tags"),
+                        )
+                        ReiAnixPersonalListButton(
+                            animeId = anime.id,
+                            modifier = Modifier.weight(1f).testTag("details-quick-list"),
+                        )
+                        ReiAnixDetailsQuickAction(
+                            label = "trace.moe",
+                            icon = if (traceRunning) Icons.Filled.Close else ReiAnixDetailsShortcutIcons.TraceMoe,
+                            onClick = {
+                                if (traceRunning) onCancelTraceMoe(anime.id) else onIdentifyWithTraceMoe(anime.id)
+                            },
+                            active = traceRunning,
+                            modifier = Modifier.weight(1f).testTag("details-tracemoe-identify-button").semantics {
+                                contentDescription = traceDescription
+                            },
+                        )
+                    }
+                    if (showShortcutLabels) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
+                                DetailsShortcutCaption(
+                                    label = if (aniListRepairRunning) stringResource(R.string.flow_checking) else "AniList",
+                                    modifier = Modifier.weight(1f),
+                                )
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                            DetailsShortcutCaption(stringResource(R.string.ui_favorites), Modifier.weight(1f))
+                            DetailsShortcutCaption(stringResource(R.string.details_shortcut_notes), Modifier.weight(1f))
+                            Spacer(Modifier.width(playbackButtonWidth))
+                            DetailsShortcutCaption(stringResource(R.string.details_shortcut_tags), Modifier.weight(1f))
+                            DetailsShortcutCaption(stringResource(R.string.details_shortcut_lists), Modifier.weight(1f))
+                            DetailsShortcutCaption("trace.moe", Modifier.weight(1f))
                         }
                     }
-                    ReiAnixDetailsQuickAction(
-                        label = stringResource(R.string.details_shortcut_tags),
-                        icon = ReiAnixDetailsShortcutIcons.Tag,
-                        onClick = {
-                            tagsDraft = anime.userTags.joinToString(", ")
-                            tagsError = null
-                            showTagsEditor = true
-                        },
-                        active = anime.userTags.isNotEmpty(),
-                        modifier = Modifier.weight(1f).testTag("details-quick-tags"),
-                    )
-                    ReiAnixPersonalListButton(
-                        animeId = anime.id,
-                        modifier = Modifier.weight(1f).testTag("details-quick-list"),
-                    )
-                    ReiAnixDetailsQuickAction(
-                        label = "trace.moe",
-                        icon = if (traceRunning) Icons.Filled.Close else ReiAnixDetailsShortcutIcons.TraceMoe,
-                        onClick = {
-                            if (traceRunning) onCancelTraceMoe(anime.id) else onIdentifyWithTraceMoe(anime.id)
-                        },
-                        active = traceRunning,
-                        modifier = Modifier.weight(1f).testTag("details-tracemoe-identify-button").semantics {
-                            contentDescription = traceDescription
-                        },
-                    )
                 }
             }
         }
@@ -1466,6 +1498,21 @@ private fun DetailsHero(
             )
         }
     }
+}
+
+/** Visual caption only; the existing button already exposes its accessible label. */
+@Composable
+private fun DetailsShortcutCaption(label: String, modifier: Modifier = Modifier) {
+    Text(
+        text = label,
+        modifier = modifier.clearAndSetSemantics {},
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
