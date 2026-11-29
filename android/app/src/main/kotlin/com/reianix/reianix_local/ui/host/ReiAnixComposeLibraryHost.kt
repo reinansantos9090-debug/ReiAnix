@@ -567,10 +567,10 @@ class ReiAnixComposeLibraryHost(
                             },
                         )
                     }
-                    ReiAnixInitialReveal(ready = welcomeRequired != null, enabled = onboardingAllowed)
+                    val revealed = ReiAnixInitialReveal(ready = welcomeRequired != null, enabled = onboardingAllowed)
                     val reported = remember { androidx.compose.runtime.mutableStateOf(false) }
-                    LaunchedEffect(welcomeRequired, bootstrapState.phase) {
-                        if (!reported.value && welcomeRequired != null &&
+                    LaunchedEffect(welcomeRequired, bootstrapState.phase, revealed) {
+                        if (!reported.value && revealed && welcomeRequired != null &&
                             (bootstrapState.phase == ReiAnixBootstrapPhase.READY ||
                                 bootstrapState.phase == ReiAnixBootstrapPhase.DEGRADED)) {
                             androidx.compose.runtime.withFrameNanos { }
@@ -815,16 +815,20 @@ class ReiAnixComposeLibraryHost(
 /** A draw-only launch cover: no artificial wait, no route-level fade and no
  * change to onboarding or Settings. Reveal starts as soon as the gate resolves. */
 @Composable
-private fun ReiAnixInitialReveal(ready: Boolean, enabled: Boolean) {
-    val opacity = remember { androidx.compose.animation.core.Animatable(1f) }
+private fun ReiAnixInitialReveal(ready: Boolean, enabled: Boolean): Boolean {
+    val completed = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val opacity = remember { androidx.compose.animation.core.Animatable(if (completed.value) 0f else 1f) }
     LaunchedEffect(ready, enabled) {
-        if (!enabled) opacity.snapTo(0f)
-        else if (ready && opacity.value > 0f) {
+        if (!enabled) {
+            opacity.snapTo(0f)
+            completed.value = true
+        } else if (ready && opacity.value > 0f) {
             if (com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled())
                 opacity.animateTo(0f, androidx.compose.animation.core.tween(
                     com.reianix.reianix_local.ui.motion.ReiAnixMotionTokens.LAUNCH_ENTER,
                     easing = com.reianix.reianix_local.ui.motion.ReiAnixMotionTokens.standard))
             else opacity.snapTo(0f)
+            completed.value = true
         }
     }
     val shown by remember(opacity) { androidx.compose.runtime.derivedStateOf { opacity.value > 0f } }
@@ -832,4 +836,5 @@ private fun ReiAnixInitialReveal(ready: Boolean, enabled: Boolean) {
         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value },
         color = androidx.compose.material3.MaterialTheme.colorScheme.background,
     ) {}
+    return !enabled || !shown
 }
