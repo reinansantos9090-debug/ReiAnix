@@ -989,7 +989,7 @@ private fun DetailsHero(
     val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
         else stringResource(R.string.flow_playback_unavailable)
     val minimumActionRowWidth = 408.dp
-    val playbackActions: @Composable () -> Unit = {
+    val playbackActions: @Composable (Dp) -> Unit = { playbackButtonWidth ->
         Box(modifier = Modifier.fillMaxWidth().testTag("details-playback-actions")) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 // Under very narrow windows or accessibility scaling, allow
@@ -1031,7 +1031,7 @@ private fun DetailsHero(
                     Button(
                         onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
                         enabled = target?.isPlayable == true,
-                        modifier = Modifier.weight(2.2f).heightIn(min = 72.dp).testTag("details-play-action"),
+                        modifier = Modifier.width(playbackButtonWidth).heightIn(min = 72.dp).testTag("details-play-action"),
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -1161,20 +1161,17 @@ private fun DetailsHero(
             )
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
-            // Keep the existing 2:3 poster and all seven touch targets.
-            // Use the real, already scaled Compose width rather than the
-            // raw device DPI or an orientation-only breakpoint.
+            // Restore exactly the poster sizing from PR #513.
             val gap = ReiAnixTokens.Spacing.md
-            val minimumPosterWidth = responsive.detailsPosterWidth()
-            val sideBySide = maxWidth >= minimumPosterWidth + gap + minimumActionRowWidth
-            val posterWidth = if (sideBySide) {
-                (maxWidth * 0.30f)
-                    .coerceAtMost(240.dp)
-                    .coerceAtMost(maxWidth - gap - minimumActionRowWidth)
-                    .coerceAtLeast(minimumPosterWidth)
-            } else {
-                minimumPosterWidth.coerceAtMost(maxWidth * 0.34f)
-            }
+            val posterWidth = responsive.detailsPosterWidth().coerceAtMost(maxWidth * 0.34f)
+            // Match the original full-width row's central 2.2:6 weighting.
+            // Only redistribute the space between the six equal shortcuts.
+            val originalRowWidth = maxWidth.coerceAtLeast(minimumActionRowWidth)
+            val playbackButtonWidth = (originalRowWidth - 12.dp) * (2.2f / 8.2f)
+            val actionColumnWidth = maxWidth - posterWidth - gap
+            val requiredActionWidth = (playbackButtonWidth + 48.dp * 6 + 12.dp)
+                .coerceAtLeast(minimumActionRowWidth)
+            val sideBySide = actionColumnWidth >= requiredActionWidth
             Column(
                 modifier = Modifier.fillMaxWidth().testTag("details-side-by-side-header"),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
@@ -1192,7 +1189,7 @@ private fun DetailsHero(
                     Spacer(modifier = Modifier.width(gap))
                     Column(
                         modifier = Modifier.weight(1f)
-                            .padding(top = if (sideBySide) ReiAnixTokens.Spacing.none else posterOverlap + ReiAnixTokens.Spacing.sm)
+                            .padding(top = posterOverlap + ReiAnixTokens.Spacing.sm)
                             .testTag("details-hero-information"),
                         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
                     ) {
@@ -1211,7 +1208,7 @@ private fun DetailsHero(
                                 modifier = Modifier.padding(vertical = ReiAnixTokens.Spacing.xs),
                                 color = MaterialTheme.colorScheme.outlineVariant,
                             )
-                            playbackActions()
+                            playbackActions(playbackButtonWidth)
                         }
                     }
                 }
@@ -1220,7 +1217,7 @@ private fun DetailsHero(
                 // squeezing the seven actions into the remaining column.
                 if (!sideBySide) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    playbackActions()
+                    playbackActions(playbackButtonWidth)
                 }
             }
         }
