@@ -966,16 +966,13 @@ private fun DetailsHero(
     val seasonCountLabel = anime.seasons.size.takeIf { it > 0 }?.let { stringResource(R.string.final_details_seasons, it) }
     val scoreLabel = anime.score?.let { stringResource(R.string.final_details_score, formatScore(it)) }
     val durationLabel = anime.durationMinutes?.takeIf { it > 0 }?.let { stringResource(R.string.final_details_duration, it) }
-    val metadataRows = buildList {
-        listOfNotNull(anime.year?.toString(), localizedFormat)
-            .joinToString(" • ").takeIf(String::isNotBlank)?.let(::add)
-        localizedStatus?.let(::add)
-        localEpisodeLabel?.let(::add)
-        expectedEpisodeLabel?.let(::add)
-        seasonCountLabel?.let(::add)
-        durationLabel?.let(::add)
-        scoreLabel?.let(::add)
-    }
+    // Keep the metadata vertically organized in compact, related lines.
+    // No fields are discarded to force the information into the poster height.
+    val metadataRows = listOf(
+        listOfNotNull(anime.year?.toString(), localizedFormat, localizedStatus),
+        listOfNotNull(localEpisodeLabel, expectedEpisodeLabel, seasonCountLabel),
+        listOfNotNull(durationLabel, scoreLabel),
+    ).map { it.joinToString(" • ") }.filter { it.isNotBlank() }
 
     // One shared action row for both arrangements. No duplicate state or
     // artwork requests when the available width changes.
@@ -1168,6 +1165,7 @@ private fun DetailsHero(
             // Only redistribute the space between the six equal shortcuts.
             val originalRowWidth = maxWidth.coerceAtLeast(minimumActionRowWidth)
             val playbackButtonWidth = (originalRowWidth - 12.dp) * (2.2f / 8.2f)
+            val posterHeight = posterWidth / ReiAnixTokens.Dimensions.posterAspectRatio
             val actionColumnWidth = maxWidth - posterWidth - gap
             val requiredActionWidth = (playbackButtonWidth + 48.dp * 6 + 12.dp)
                 .coerceAtLeast(minimumActionRowWidth)
@@ -1189,26 +1187,31 @@ private fun DetailsHero(
                     Spacer(modifier = Modifier.width(gap))
                     Column(
                         modifier = Modifier.weight(1f)
-                            .padding(top = posterOverlap + ReiAnixTokens.Spacing.sm)
+                            .heightIn(min = posterHeight)
+                            .background(reiAnixScreenBackground())
                             .testTag("details-hero-information"),
-                        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
+                        verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
-                            Text(text = alternate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        metadataRows.forEach { line ->
-                            Text(text = line, style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(text = anime.title, style = ReiAnixTokens.TypographyTokens.heroTitle, color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
+                                Text(text = alternate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            metadataRows.forEach { line ->
+                                Text(text = line, style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         if (sideBySide) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = ReiAnixTokens.Spacing.xs),
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                            )
-                            playbackActions(playbackButtonWidth)
+                            Column {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                                playbackActions(playbackButtonWidth)
+                            }
                         }
                     }
                 }
