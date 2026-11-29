@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -56,6 +58,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -68,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
@@ -101,8 +107,8 @@ private class FloatingNavScroll : NestedScrollConnection {
         travel = 0f
     }
 
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        val y = consumed.y
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        val y = available.y
         if (y == 0f) return Offset.Zero
         if ((y < 0f && travel > 0f) || (y > 0f && travel < 0f)) travel = 0f
         travel += y
@@ -173,9 +179,13 @@ private fun FloatingBottomNavigation(
         label = "floating-nav-labels",
     )
     val selectedIndex = destinations.indexOfFirst { it.route == selectedRoute }
+    var dragIndex by remember(selectedRoute, destinations.size) { mutableStateOf<Float?>(null) }
+    val currentDestinations by rememberUpdatedState(destinations)
+    val currentClick by rememberUpdatedState(onDestinationClick)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val position by animateFloatAsState(
-        targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
-        animationSpec = if (motion) spring(dampingRatio = 0.82f, stiffness = 450f) else snap(),
+        targetValue = dragIndex ?: selectedIndex.coerceAtLeast(0).toFloat(),
+        animationSpec = if (motion && dragIndex == null) spring(dampingRatio = 0.82f, stiffness = 450f) else snap(),
         label = "floating-nav-selection",
     )
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -209,6 +219,25 @@ private fun FloatingBottomNavigation(
                     Brush.verticalGradient(listOf(edge.copy(alpha = 0.27f), edge.copy(alpha = 0.02f))),
                     CircleShape,
                 )
+                .pointerInput(destinations.size, rtl) {
+                    fun indexAt(x: Float): Float {
+                        val padding = 4.dp.toPx()
+                        val step = ((size.width - 2 * padding) / currentDestinations.size).coerceAtLeast(1f)
+                        val physical = (x - padding) / step - 0.5f
+                        val logical = if (rtl) currentDestinations.lastIndex - physical else physical
+                        return logical.coerceIn(0f, currentDestinations.lastIndex.toFloat())
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragIndex = indexAt(it.x) },
+                        onHorizontalDrag = { change, _ -> dragIndex = indexAt(change.position.x) },
+                        onDragCancel = { dragIndex = null },
+                        onDragEnd = {
+                            val target = dragIndex?.roundToInt()
+                            dragIndex = null
+                            target?.let { currentDestinations.getOrNull(it)?.route?.let(currentClick) }
+                        },
+                    )
+                }
                 .semantics { isTraversalGroup = true },
         ) {
             val tabWidth = (maxWidth - 8.dp) / destinations.size
@@ -231,8 +260,9 @@ private fun FloatingBottomNavigation(
                 Modifier.fillMaxSize().padding(horizontal = 4.dp).selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                destinations.forEach { destination ->
+                destinations.forEachIndexed { index, destination ->
                     val selected = selectedRoute == destination.route
+                    val highlighted = (dragIndex?.roundToInt() ?: selectedIndex) == index
                     val label = when (destination.route) {
                         "home" -> stringResource(R.string.nav_home)
                         "library" -> stringResource(R.string.nav_library)
@@ -242,7 +272,7 @@ private fun FloatingBottomNavigation(
                     }
                     val description = if (destination.contentDescription == destination.label) label else destination.contentDescription
                     val state = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
-                    val tint = if (selected) active else inactive
+                    val tint = if (highlighted) active else inactive
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
                             .clip(CircleShape)
@@ -255,7 +285,7 @@ private fun FloatingBottomNavigation(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                                imageVector = if (highlighted) destination.selectedIcon else destination.unselectedIcon,
                                 contentDescription = null,
                                 tint = tint,
                                 modifier = Modifier.size(28.dp).graphicsLayer { translationY = 2.dp.toPx() * fraction },
@@ -268,7 +298,7 @@ private fun FloatingBottomNavigation(
                                         color = tint,
                                         fontSize = 13.sp,
                                         lineHeight = 16.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
