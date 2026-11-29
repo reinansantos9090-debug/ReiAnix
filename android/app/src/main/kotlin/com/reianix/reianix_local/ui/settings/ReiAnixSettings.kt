@@ -358,7 +358,8 @@ fun ReiAnixSettingsScreen(
                     top = ReiAnixTokens.Spacing.sm,
                     bottom = ReiAnixTokens.Spacing.xl,
                 ),
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = if (LocalReiAnixResponsiveMetrics.current.compactVisualScale < 1f ||
+                    LocalReiAnixResponsiveMetrics.current.maxHeight < 600.dp) Arrangement.Top else Arrangement.Center,
             ) {
                 when (state.status) {
                     com.reianix.reianix_local.ui.model.ReiAnixSettingsLoadStatus.LOADING -> {
@@ -445,7 +446,7 @@ private fun SettingsFlatCategoryRow(
     val localizedLabel = localizedSettingsCategory(category.label)
     val localizedDescription = localizedSettingsDescription(category.description)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp)
+        Modifier.fillMaxWidth().heightIn(min = (50.dp * LocalReiAnixResponsiveMetrics.current.compactVisualScale).coerceAtLeast(48.dp))
             .settingsClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = if (showDescription) 12.dp else 0.dp)
             .semantics(mergeDescendants = true) {
