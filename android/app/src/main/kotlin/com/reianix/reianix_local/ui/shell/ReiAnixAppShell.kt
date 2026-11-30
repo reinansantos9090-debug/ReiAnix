@@ -9,7 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.layout
@@ -64,7 +62,6 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -99,8 +96,6 @@ import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
 data class ReiAnixBottomNavDestination(
@@ -133,10 +128,15 @@ private class FloatingNavScroll : NestedScrollConnection {
         if (y == 0f) return Offset.Zero
         if ((y < 0f && travel > 0f) || (y > 0f && travel < 0f)) travel = 0f
         travel += y
-        if (travel <= -60f || travel >= 60f) {
-            expanded = travel > 0f
+        if (travel < -60f && expanded) {
+            expanded = false
+            travel = 0f
+        } else if (travel > 60f && !expanded) {
+            expanded = true
             travel = 0f
         }
+        // Keep the accumulator bounded during a long fling in one direction.
+        travel = travel.coerceIn(-60f, 60f)
         return Offset.Zero
     }
 }
@@ -158,9 +158,7 @@ fun ReiAnixAppShell(
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.fillMaxSize()
-                .then(if (visible && canBlur) Modifier.hazeSource(backdrop) else Modifier)
-                .then(if (visible) Modifier.nestedScroll(scroll) else Modifier),
+            modifier = Modifier.fillMaxSize(),
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets.safeDrawing.only(
@@ -168,7 +166,13 @@ fun ReiAnixAppShell(
             ),
         ) { innerPadding ->
             CompositionLocalProvider(LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp) {
-                navigationContent(innerPadding)
+                Box(
+                    Modifier.fillMaxSize()
+                        .then(if (visible && canBlur) Modifier.hazeSource(backdrop) else Modifier)
+                        .then(if (visible) Modifier.nestedScroll(scroll) else Modifier),
+                ) {
+                    navigationContent(innerPadding)
+                }
             }
         }
         if (visible) {
@@ -498,24 +502,21 @@ private fun FloatingBottomNavigation(
                         transformOrigin = TransformOrigin(frame.touchX, 0.5f)
                         translationY = frame.barShift * size.height
                     }
-                    .shadow(4.dp, CircleShape, clip = false)
                     .clip(CircleShape),
             ) {
-                Box(
-                    Modifier.matchParentSize()
-                        .then(if (backdrop != null) Modifier.hazeEffect(state = backdrop) {
-                            blurRadius = 24.dp
-                            backgroundColor = surface
-                            tints = listOf(HazeTint(Color.Transparent))
-                            noiseFactor = 0f
-                        } else Modifier)
-                        .background(surface.copy(alpha = if (backdrop != null) 0.55f else 0.82f))
-                        .border(0.75.dp, Brush.verticalGradient(listOf(edge.copy(alpha = 0.27f), edge.copy(alpha = 0.02f))), CircleShape)
-                        .drawWithContent {
-                            drawContent()
-                            floatingNavGlow(motion.frame, active, 0.15f)
-                        },
-                )
+                // The backdrop and the glass rim are a dedicated surface.
+                // The interaction glow is recorded above it, not in its blur input.
+                Box(Modifier.matchParentSize().drawWithContent {
+                    drawContent()
+                    floatingNavGlow(motion.frame, active, 0.15f)
+                }) {
+                    ReiAnixGlassSurface(
+                        modifier = Modifier.matchParentSize(),
+                        backdrop = backdrop,
+                        surface = surface,
+                        rim = edge,
+                    )
+                }
                 // Both rows are rendered with a single shared moving mask:
                 // selected color appears only inside the actual glass pill.
                 Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
@@ -532,7 +533,6 @@ private fun FloatingBottomNavigation(
                 if (selectedIndex >= 0) {
                     Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
                         val pill = Path()
-                        val border = Stroke(0.75.dp.toPx())
                         onDrawWithContent {
                             val frame = motion.frame
                             updateFloatingIndicatorPath(pill, frame, count, rtl)
@@ -541,10 +541,6 @@ private fun FloatingBottomNavigation(
                                 floatingNavGlow(frame, active, 0.18f)
                                 this@onDrawWithContent.drawContent()
                             }
-                            drawPath(pill, brush = Brush.verticalGradient(listOf(
-                                active.copy(alpha = 0.32f + frame.glow * 0.20f),
-                                active.copy(alpha = 0.04f),
-                            )), style = border)
                         }
                     }) {
                         FloatingNavVisualRow(destinations, labels, fraction, active, true, motion)
@@ -600,13 +596,13 @@ private fun FloatingNavVisualRow(
         destinations.forEachIndexed { index, destination ->
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.graphicsLayer {
+                    if (active && motion.running) Modifier.graphicsLayer {
                         val frame = motion.frame
                         val coverage = (1f - abs(frame.index - index)).coerceIn(0f, 1f)
-                        val scale = if (active) 1f + (frame.contentScale - 1f) * coverage else 1f
+                        val scale = 1f + (frame.contentScale - 1f) * coverage
                         scaleX = scale
                         scaleY = scale
-                    },
+                    } else Modifier,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
