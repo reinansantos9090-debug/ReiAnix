@@ -1,6 +1,6 @@
 # Otimização da Biblioteca e Home — auditoria de 20 técnicas
 
-Escopo: implementação original sobre a main. Sem streaming, alteração de layout, velocidade/configuração do pipeline de capas ou thumbnails, workflows ou novas dependências de produção. O modo Tudo permanece. Os valores de raio, cor e opacidade da barra permanecem; a amostragem adaptativa do Haze pode produzir pequena diferença visual.
+Escopo: implementação original sobre a main. Sem streaming, alteração de layout, velocidade/configuração do pipeline de capas ou thumbnails, workflows de build existentes; ProfileInstaller passa a integrar a variante de produção para instalar perfis reais. O modo Tudo permanece. Os valores de raio, cor e opacidade da barra permanecem; a amostragem adaptativa do Haze pode produzir pequena diferença visual.
 
 | Nº | Técnica | Situação nesta PR |
 |---|---|---|
@@ -10,20 +10,20 @@ Escopo: implementação original sobre a main. Sem streaming, alteração de lay
 | 4 | Cache direcional | Janela Compose conservadora, 20% à frente e 15% atrás, usando as regras nativas. Nenhum cancelamento adicional da fila de artwork. |
 | 5 | Recomposições | Estado dedicado aos campos renderizados pelo card, distinctUntilChanged e projeção fora de Main. |
 | 6 | Identidade de objetos | Reaproveita objetos inalterados em patches e após projeção integral idêntica. |
-| 7 | Paginação leve | Parcial: consultas de listagem leem IDs, grade observa cartões leves. O catálogo detalhado ainda é materializado para Home, pesquisa, scanner e thumbnails; uma carga de detalhes totalmente sob demanda exigiria mudança maior e validação. |
+| 7 | Paginação leve | Consultas leem IDs e a grade observa somente o conteúdo da janela SQL, sem observar o catálogo detalhado quando a janela está disponível. O catálogo detalhado ainda é materializado para os outros consumidores, em particular o scanner de thumbnails; não se afirma uma migração integral para detalhes sob demanda. |
 | 8 | Observação da rolagem | Emitir somente quando o limiar de paginação passa a ser elegível ou o total muda. |
 | 9 | Home fora da interface | Projeção de seções aquecida no worker do ViewModel, mantendo ordenação e conteúdo. |
 | 10 | Validação de arquivos | Cache limitado apenas de resultados positivos, por revisão de tamanho e mtime. Arquivos inexistentes ou inválidos não são negativamente cacheados. |
 | 11 | Modelos tipados | Projeção SQLite direta em tipos Kotlin, preservando conversões de estado e caminhos de artwork. |
 | 12 | Índices em memória | Mapa de anime por ID e lookup de episódio por anime. |
-| 13 | Resumos incrementais SQL | Parcial: reutilização de resumos por instância e agregações agrupadas por anime para ordenação. Sem tabela materializada ou triggers: o contrato v29 não foi alterado. |
-| 14 | Consultas SQLite | Seleção de IDs sem texto desnecessário; agregações SQL por anime e preservação de desempates. EXPLAIN QUERY PLAN e índices adicionais exigem medição do banco real. |
+| 13 | Resumos incrementais SQL | Parcial: agregações SQL agrupadas e resumos incrementais em memória por identidade imutável, incluindo Home e Continuar assistindo. Tabela SQL materializada/gatilhos não implementados: contrato v29 rejeita gatilhos adicionais; não foi enfraquecido. |
+| 14 | Consultas SQLite | Seleção de IDs, agregações e buscas de artwork usando PK com comparação textual exata. Teste de EXPLAIN QUERY PLAN preparado para confirmar o acesso indexado sem adicionar índices incompatíveis. Não executado. |
 | 15 | Conexões | Cache de até dois leitores ociosos independentes, por caminho e assinatura do arquivo. Escrita, migração e backup/restauração esvaziam o cache; sem alteração de journal ou schema. |
-| 16 | Prioridade de processamento | Parcial: cálculos de catálogo e Home fora de Main e análise decorativa de banner com paralelismo limitado. Não altera prioridade/concorrência do download ou geração de thumbnails. |
+| 16 | Prioridade de processamento | Filas separadas e limitadas para catálogo/páginas, análise decorativa em executor de prioridade Android BACKGROUND. Download e geração de thumbnails conservam seus dispatchers e paralelismo. |
 | 17 | Haze | InputScale.Auto na versão existente, preservando os parâmetros de estilo. Precisa de conferência visual. |
 | 18 | Camadas | Remove camadas de transform/alpha de cards em repouso; cache do shader do shimmer e borda. |
 | 19 | Atividade visual | Impede trabalho de rolagem e preview em rotas inativas; carousel não reinicia por alterações de metadados sem mudar IDs. |
-| 20 | Baseline Profile | Preparação: coletor manual no módulo macrobenchmark já existente. Nenhum perfil fictício e nenhuma execução/automação. O perfil do aplicativo só poderá ser incorporado após coleta no aparelho autorizado. |
+| 20 | Baseline Profile | Coletor e workflow manual para emulador descartável, com catálogo sintético de 120 animes. ProfileInstaller preparado. Perfil ainda não coletado nem incorporado; nenhum workflow disparado. |
 
 ## Aceitação
 
@@ -31,4 +31,10 @@ Não se declara 100% sem lag ou desempenho medido. Validar na versão release, e
 
 ## Baseline Profile
 
-O coletor adicionado em `android/macrobenchmark` usa o módulo de benchmark existente. Em um ambiente Android autorizado com biblioteca populada, onboarding concluído e idioma pt-BR, execute manualmente apenas `ReiAnixProfileGenerator` quando solicitado. Copiar as regras realmente coletadas para o local descrito pela documentação oficial: https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure . Não há arquivo de perfil gerado nem workflow automatizado.
+Workflow manual: `.github/workflows/reianix_baseline_profile.yml`. O GitHub exige que o workflow esteja na branch padrão para disparo manual pela interface Actions. Não altera os workflows existentes nem a assinatura ou ABI do release. Utiliza emulador descartável, dados fictícios e a variante benchmark sem minificação, exclusivamente para coleta de regras de código. Não inclui dados da biblioteca do usuário.
+
+Após execução bem-sucedida, baixar o artefato reianix-baseline-profile e revisar as regras coletadas. Incorporar baseline-prof.txt em android/app/src/main/baseline-prof.txt (e startup-prof.txt, se produzido, em android/app/src/main/startup-prof.txt). As regras são compiladas pelo AGP para o APK/AAB, com ProfileInstaller para os dispositivos compatíveis. Não foi disparada coleta, não foram geradas regras e não se declara o perfil ativo nesta PR. Referência: https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure .
+
+## Limites restantes
+
+A carga inteiramente sob demanda de detalhes e o cache materializado incremental dentro do SQLite requerem uma alteração coordenada de arquitetura e contrato. Foram preservados o catálogo canônico e os consumidores de thumbnails, scanner e pesquisa. Nenhuma medição em aparelho, build, teste ou execução do workflow foi iniciada. O uso dos índices existentes foi melhorado; não há garantia de 100% sem lag.
