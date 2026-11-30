@@ -31,6 +31,19 @@ class ReiAnixSqliteLibraryRepository(
 ) {
     constructor(context: Context) : this(ReiAnixSqliteDatabase(context))
 
+    // Removed roots are not temporarily missing files. Retain durable data
+    // for history and re-import, but exclude them from local membership.
+    private fun visibleLibraryEpisode(alias: String): String = """
+        (
+            EXISTS (SELECT 1 FROM episode_observations o
+                    WHERE o.episode_id=$alias.id AND o.state NOT IN ('scope_removed','superseded'))
+            OR (
+                COALESCE($alias.availability_state,'') != 'scope_removed'
+                AND NOT EXISTS (SELECT 1 FROM episode_observations o WHERE o.episode_id=$alias.id)
+            )
+        )
+    """.trimIndent()
+
     suspend fun inspectSchema(): ReiAnixSqliteSchemaSnapshot = withContext(Dispatchers.IO) {
         database.inspectSchema()
     }
@@ -97,7 +110,7 @@ class ReiAnixSqliteLibraryRepository(
                 SELECT a.id, a.title, a.year, a.season, a.status, a.media_kind,
                        a.cover_cache, a.cover_url, a.added_at, a.genres
                 FROM anime a
-                WHERE EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id)
+                WHERE EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")})
                 ORDER BY CASE WHEN a.year IS NULL THEN 1 ELSE 0 END,
                          a.year DESC, a.title COLLATE NOCASE ASC, a.id ASC
                 """.trimIndent(),
@@ -222,22 +235,7 @@ class ReiAnixSqliteLibraryRepository(
         val args = mutableListOf<String>()
 
         if (libraryOnly) {
-            where += """EXISTS (
-                SELECT 1 FROM episodes el
-                WHERE el.anime_id=a.id AND (
-                    NOT EXISTS (
-                        SELECT 1 FROM episode_observations ol WHERE ol.episode_id=el.id
-                    )
-                    OR EXISTS (
-                        SELECT 1 FROM episode_observations ol
-                        WHERE ol.episode_id=el.id AND ol.state != 'scope_removed'
-                    )
-                    OR (
-                        SELECT COUNT(DISTINCT ol.source_kind || '|' || COALESCE(ol.scope_ref, ''))
-                        FROM episode_observations ol WHERE ol.episode_id=el.id
-                    ) < 2
-                )
-            )"""
+            where += "EXISTS (SELECT 1 FROM episodes el WHERE el.anime_id=a.id AND ${visibleLibraryEpisode("el")})"
         }
 
         val canonicalGenre = genreKey?.takeIf { it.startsWith(ReiAnixGenreNames.PREFIX) }
@@ -314,7 +312,7 @@ class ReiAnixSqliteLibraryRepository(
                     "COALESCE(a.season,'') LIKE ? COLLATE NOCASE",
                     "COALESCE(a.status,'') LIKE ? COLLATE NOCASE",
                     "COALESCE(a.format,'') LIKE ? COLLATE NOCASE",
-                    "EXISTS (SELECT 1 FROM episodes es WHERE es.anime_id=a.id AND (COALESCE(es.episode_title,'') LIKE ? COLLATE NOCASE OR (COALESCE(es.file_name,'') || ' ' || COALESCE(es.source_folder,'') || ' episode ' || COALESCE(CAST(es.number AS TEXT),'') || ' ep ' || COALESCE(CAST(es.number AS TEXT),'') || ' season ' || CAST(es.season AS TEXT) || ' s' || printf('%02d',es.season) || 'e' || printf('%02d',CAST(COALESCE(es.number,0) AS INTEGER))) LIKE ? COLLATE NOCASE))",
+                    "EXISTS (SELECT 1 FROM episodes es WHERE es.anime_id=a.id ${if (libraryOnly) "AND ${visibleLibraryEpisode("es")}" else ""} AND (COALESCE(es.episode_title,'') LIKE ? COLLATE NOCASE OR (COALESCE(es.file_name,'') || ' ' || COALESCE(es.source_folder,'') || ' episode ' || COALESCE(CAST(es.number AS TEXT),'') || ' ep ' || COALESCE(CAST(es.number AS TEXT),'') || ' season ' || CAST(es.season AS TEXT) || ' s' || printf('%02d',es.season) || 'e' || printf('%02d',CAST(COALESCE(es.number,0) AS INTEGER))) LIKE ? COLLATE NOCASE))",
                     "EXISTS (SELECT 1 FROM anime_genres ags JOIN genres gs ON gs.id=ags.genre_id LEFT JOIN genre_aliases gas ON gas.genre_id=gs.id WHERE ags.anime_id=a.id AND (gs.canonical_name LIKE ? COLLATE NOCASE OR COALESCE(gas.alias,'') LIKE ? COLLATE NOCASE))",
                 )
                 repeat(15) { candidateArgs += "%$variant%" }
@@ -347,7 +345,7 @@ class ReiAnixSqliteLibraryRepository(
                    COALESCE((SELECT GROUP_CONCAT(COALESCE(e.episode_title,'') || ' ' || e.file_name ||
                              ' episode ' || COALESCE(CAST(e.number AS TEXT),'') ||
                              ' ep ' || COALESCE(CAST(e.number AS TEXT),''), ' ')
-                             FROM episodes e WHERE e.anime_id=a.id), '') AS episode_search_text,
+                             FROM episodes e WHERE e.anime_id=a.id ${if (libraryOnly) "AND ${visibleLibraryEpisode("e")}" else ""}), '') AS episode_search_text,
                    COALESCE((SELECT GROUP_CONCAT(g.canonical_name || ' ' || COALESCE(ga.alias,''), ' ')
                              FROM anime_genres ag JOIN genres g ON g.id=ag.genre_id
                              LEFT JOIN genre_aliases ga ON ga.genre_id=g.id WHERE ag.anime_id=a.id), '') AS genre_search_text
@@ -1082,7 +1080,7 @@ class ReiAnixSqliteLibraryRepository(
                 episodeIds.forEach { episodeId ->
                     connection.execSQL(
                         "UPDATE episode_observations SET state='volume_unavailable',error=?,last_checked_at=? " +
-                            "WHERE volume_id=? AND episode_id=? AND state != 'missing'",
+                            "WHERE volume_id=? AND episode_id=? AND state NOT IN ('missing','scope_removed','superseded')",
                         arrayOf(reason, now, volumeId, episodeId),
                     )
                     recomputeEpisodeAvailability(connection, episodeId)
@@ -1305,11 +1303,36 @@ class ReiAnixSqliteLibraryRepository(
                     arrayOf(now, scope),
                 )
             }
-            episodes.forEach { recomputeEpisodeAvailability(connection, it) }
+            episodes.forEach { episodeId ->
+                recomputeEpisodeAvailability(connection, episodeId)
+                // Switch to the surviving grant's URI if the episode is shared.
+                connection.rawQuery(
+                    """SELECT o.uri, COALESCE(f.path,o.scope_ref)
+                       FROM episode_observations o
+                       JOIN episodes e ON e.id=o.episode_id
+                       LEFT JOIN folders f ON o.source_kind='saf' AND
+                           (f.path=o.scope_ref OR f.saf_identity=o.scope_ref)
+                       WHERE o.episode_id=? AND o.state='available'
+                         AND NOT EXISTS (SELECT 1 FROM episodes other
+                                         WHERE other.path=o.uri AND other.id<>e.id)
+                       ORDER BY CASE WHEN o.uri=e.path THEN 0 ELSE 1 END,
+                                o.last_checked_at DESC,o.id DESC LIMIT 1""",
+                    arrayOf(episodeId.toString()),
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        connection.update("episodes", ContentValues().apply {
+                            put("path", cursor.getString(0))
+                            put("source_folder", cursor.getString(1))
+                        }, "id=?", arrayOf(episodeId.toString()))
+                    }
+                }
+            }
+            val prefix = normalized.trimEnd('/') + "/"
             connection.execSQL(
-                "UPDATE episodes SET missing=1, availability_state='scope_removed' WHERE source_folder=? " +
-                    "AND id NOT IN (SELECT episode_id FROM episode_observations)",
-                arrayOf(normalized),
+                "UPDATE episodes SET missing=1, availability_state='scope_removed' " +
+                    "WHERE (source_folder=? OR substr(source_folder,1,?)=?) " +
+                    "AND NOT EXISTS (SELECT 1 FROM episode_observations o WHERE o.episode_id=episodes.id)",
+                arrayOf(normalized, prefix.length.toString(), prefix),
             )
             connection.delete("folders", "path=? AND kind='saf'", arrayOf(normalized)) > 0
         }
@@ -1327,7 +1350,9 @@ class ReiAnixSqliteLibraryRepository(
                 val kind = c.getString(1).orEmpty().trim().lowercase().ifBlank { "source" }
                 val scope = c.getString(2).orEmpty().trim()
                 val volume = c.getString(3).orEmpty().trim()
-                val key = if (volume.isNotEmpty()) "$source|volume|$volume" else "$source|$kind|$scope"
+                // SAF roots on the same physical volume are independent grants.
+                val key = if (source == "saf" || volume.isEmpty()) "$source|$kind|$scope"
+                    else "$source|volume|$volume"
                 if (!latestByLocation.containsKey(key)) latestByLocation[key] = c.getString(4).orEmpty().trim().lowercase()
             }
         }
@@ -1418,8 +1443,8 @@ class ReiAnixSqliteLibraryRepository(
      * Reads a coherent bounded domain of catalog records from the existing SQLite source.
      * The UI already requires anime and episode relationships in memory; grouping is performed
      * after set-based SQL queries, rather than issuing one query per anime or per artwork item.
-     * Episode observations that are exclusively removed from multiple scopes remain excluded
-     * under the same legacy projection rules.
+     * Episodes exclusively belonging to removed scopes are excluded, even if
+     * they were discovered in just one folder. Durable history is retained.
      */
     // The read lock covers the SQLite snapshot, not the subsequent in-memory grouping.
     private data class CatalogRawRows(
@@ -1459,19 +1484,7 @@ class ReiAnixSqliteLibraryRepository(
             val episodes = connection.rawQuery(
                 """
                 SELECT e.* FROM episodes e
-                WHERE (
-                    NOT EXISTS (
-                      SELECT 1 FROM episode_observations o WHERE o.episode_id=e.id
-                    )
-                    OR EXISTS (
-                      SELECT 1 FROM episode_observations o
-                      WHERE o.episode_id=e.id AND o.state != 'scope_removed'
-                    )
-                    OR (
-                      SELECT COUNT(DISTINCT o.source_kind || '|' || COALESCE(o.scope_ref, ''))
-                      FROM episode_observations o WHERE o.episode_id=e.id
-                    ) < 2
-                  )
+                WHERE ${visibleLibraryEpisode("e")}
                 $episodeFilter
                 ORDER BY e.anime_id, e.season, e.number, e.absolute_number, e.file_name
                 """.trimIndent(),
@@ -1602,6 +1615,22 @@ class ReiAnixSqliteLibraryRepository(
                     runCatching { onTransactionOutcome?.invoke(outcome, committedReport) }
                 },
             ) { db ->
+                // A delayed scan/recovery must not repopulate an explicitly
+                // removed SAF source. Membership is checked in the write transaction.
+                if (snapshot.source.equals("saf", ignoreCase = true) &&
+                    snapshot.scopeReference.startsWith("content://", ignoreCase = true) &&
+                    !db.rawQuery(
+                        "SELECT 1 FROM folders WHERE kind='saf' AND path=? LIMIT 1",
+                        arrayOf(snapshot.scopeReference),
+                    ).use { it.moveToFirst() }
+                ) {
+                    return@transaction NativeLibraryIndexReport(
+                        operationId = snapshot.operationId,
+                        inserted = 0, updated = 0, unchanged = 0, ambiguous = 0,
+                        rejectedOutOfScope = snapshot.items.size,
+                        reconciledMissing = 0, reconciliationAuthorized = false,
+                    ).also { transactionReport = it }
+                }
                 var inserted = 0
                 var updated = 0
                 var unchanged = 0
@@ -1832,7 +1861,8 @@ class ReiAnixSqliteLibraryRepository(
                         .replace('\\', '/').trimEnd('/')
                     val prefix = "$root/"
                     val scopedRows = db.rawQuery(
-                        "SELECT * FROM episodes WHERE source_folder = ? OR substr(source_folder, 1, ?) = ?",
+                        "SELECT * FROM episodes WHERE (source_folder = ? OR substr(source_folder, 1, ?) = ?) " +
+                            "AND COALESCE(availability_state,'') != 'scope_removed'",
                         arrayOf(root, prefix.length.toString(), prefix),
                     ).use { cursor ->
                         buildList { while (cursor.moveToNext()) add(cursor.toEpisodeRecord()) }
