@@ -1053,6 +1053,15 @@ class ReiAnixLibraryViewModel(
                 emptyList(),
             )
 
+    // The grid observes only card data; changes to an episode description or an
+    // invisible detail no longer invalidate every visible poster.
+    internal val filteredLibraryCards: StateFlow<List<com.reianix.reianix_local.ui.library.LibraryCardRenderData>> =
+        filteredLibraryAnimes
+            .map { animes -> animes.map { it.libraryCard } }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(DERIVED_FLOW_STOP_TIMEOUT_MS), emptyList())
+
     private val _myListFilter = MutableStateFlow(ReiAnixMyListFilter.ALL)
 
     val myListFilter: StateFlow<ReiAnixMyListFilter> = _myListFilter.asStateFlow()
