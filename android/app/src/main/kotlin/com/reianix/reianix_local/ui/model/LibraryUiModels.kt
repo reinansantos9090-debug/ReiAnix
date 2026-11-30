@@ -2,6 +2,7 @@ package com.reianix.reianix_local.ui.model
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.reianix.reianix_local.ui.library.toLibraryCard
 import com.reianix.reianix_local.R
 
 /**
@@ -323,6 +324,8 @@ data class ReiAnixAnimeUiModel(
 
     val contentEpisodes: List<ReiAnixEpisodeUiModel>
         get() = flattenedEpisodes
+
+    internal val libraryCard by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { toLibraryCard() }
 
     // The Home, Library, filters and counters access these getters repeatedly.
     // Cache their immutable per-anime result in one pass instead of scanning
