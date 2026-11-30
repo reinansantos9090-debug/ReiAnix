@@ -58,6 +58,27 @@ class ReiAnixSqliteRepositoryRuntimeTest {
     }
 
     @Test
+    fun artworkIdentityLookupUsesPrimaryKeyAndKeepsExactTextSemantics() {
+        createCanonicalFixture()
+        SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            val predicate = "a.id=CAST(? AS INTEGER) AND CAST(a.id AS TEXT)=?"
+            db.rawQuery("EXPLAIN QUERY PLAN SELECT 1 FROM anime a WHERE $predicate", arrayOf("1", "1")).use { cursor ->
+                val plan = buildList {
+                    while (cursor.moveToNext()) add(cursor.getString(3))
+                }.joinToString(" ")
+                assertTrue(plan, plan.contains("SEARCH", ignoreCase = true) &&
+                    plan.contains("PRIMARY KEY", ignoreCase = true))
+            }
+            db.rawQuery("SELECT 1 FROM anime a WHERE $predicate", arrayOf("1", "1")).use {
+                assertTrue(it.moveToFirst())
+            }
+            db.rawQuery("SELECT 1 FROM anime a WHERE $predicate", arrayOf("01", "01")).use {
+                assertFalse(it.moveToFirst())
+            }
+        }
+    }
+
+    @Test
     fun personalCollectionsPersistOrderedMembershipAndCustomPosterInCanonicalSqlite() = runBlocking {
         createCanonicalFixture()
         val firstSession = ReiAnixPersonalCollectionsRepository(context)
