@@ -46,7 +46,7 @@ class ReiAnixProfileGenerator {
         check(device.wait(Until.hasObject(By.descStartsWith("Abrir ")), 10_000L))
         scroll()
         selectTab("Buscar")
-        selectTab("Configurações")
+        selectTab("Ajustes")
         selectTab("Biblioteca")
         selectTab("Início")
     }
