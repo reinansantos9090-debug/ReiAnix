@@ -1491,7 +1491,7 @@ class ReiAnixSqliteLibraryRepository(
         val artworkFilter = ids?.let {
             " AND ((art.entity_type IN ('anime','movie') AND art.entity_id IN ($it)) OR " +
                 "(art.entity_type='episode' AND EXISTS (SELECT 1 FROM episodes pe " +
-                "WHERE CAST(pe.id AS TEXT)=art.entity_id AND pe.anime_id IN ($it))))"
+                "WHERE pe.id=CAST(art.entity_id AS INTEGER) AND CAST(pe.id AS TEXT)=art.entity_id AND pe.anime_id IN ($it))))"
         }.orEmpty()
         val genreFilter = ids?.let { " WHERE ag.anime_id IN ($it)" }.orEmpty()
         val rawRows = database.readConsistentSnapshot { connection ->
@@ -1538,13 +1538,13 @@ class ReiAnixSqliteLibraryRepository(
                     (
                         art.entity_type IN ('anime','movie')
                         AND EXISTS (
-                            SELECT 1 FROM anime a WHERE CAST(a.id AS TEXT)=art.entity_id
+                            SELECT 1 FROM anime a WHERE a.id=CAST(art.entity_id AS INTEGER) AND CAST(a.id AS TEXT)=art.entity_id
                         )
                     )
                     OR (
                         art.entity_type='episode' AND art.artwork_type='episode_thumbnail'
                         AND EXISTS (
-                            SELECT 1 FROM episodes e WHERE CAST(e.id AS TEXT)=art.entity_id
+                            SELECT 1 FROM episodes e WHERE e.id=CAST(art.entity_id AS INTEGER) AND CAST(e.id AS TEXT)=art.entity_id
                         )
                     )
                 )
