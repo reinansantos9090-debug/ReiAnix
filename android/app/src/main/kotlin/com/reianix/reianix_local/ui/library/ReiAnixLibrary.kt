@@ -67,6 +67,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -827,6 +829,7 @@ private fun LibraryFiltersDialog(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun ColumnScope.LibraryReadyContent(
     state: com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState,
     cardSize: String = "medium",
@@ -864,11 +867,9 @@ private fun ColumnScope.LibraryReadyContent(
     }
     val posterGridPadding = responsive.posterRailPadding(posterSize)
     val posterGridSpacing = responsive.posterGridSpacing(posterSize) + 1.dp
-    val gridState = rememberSaveable(
-        saver = LazyGridState.Saver,
-    ) {
-        LazyGridState()
-    }
+    // Reuse recently composed grid items on reversal, with a bounded ahead window.
+    val cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.20f, behindFraction = 0.15f) }
+    val gridState = rememberLazyGridState(cacheWindow = cacheWindow)
 
     // Scroll observation should not restart its coroutine whenever the page
     // count or background scan state changes. Read the latest callback/flags
