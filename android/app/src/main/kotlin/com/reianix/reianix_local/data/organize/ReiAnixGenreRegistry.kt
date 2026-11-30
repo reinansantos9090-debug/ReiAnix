@@ -146,7 +146,7 @@ class ReiAnixGenreRegistry(private val database: ReiAnixSqliteDatabase) {
             val now = nowSeconds()
             connection.execSQL(
                 "INSERT OR IGNORE INTO anime_genres(anime_id,genre_id,source,created_at,updated_at) VALUES(?,?,?,?,?)",
-                arrayOf(animeId, genreId, source.normalizedSource(), now, now),
+                arrayOf<Any?>(animeId, genreId, source.normalizedSource(), now, now),
             )
             true
         }
@@ -162,12 +162,12 @@ class ReiAnixGenreRegistry(private val database: ReiAnixSqliteDatabase) {
             if (source == null) {
                 connection.execSQL(
                     "DELETE FROM anime_genres WHERE anime_id=? AND genre_id=?",
-                    arrayOf(animeId, genreId),
+                    arrayOf<Any?>(animeId, genreId),
                 )
             } else {
                 connection.execSQL(
                     "DELETE FROM anime_genres WHERE anime_id=? AND genre_id=? AND source=?",
-                    arrayOf(animeId, genreId, source.normalizedSource()),
+                    arrayOf<Any?>(animeId, genreId, source.normalizedSource()),
                 )
             }
             true
@@ -273,7 +273,7 @@ class ReiAnixGenreRegistry(private val database: ReiAnixSqliteDatabase) {
                     connection.execSQL(
                         "UPDATE anime SET genres=? WHERE id=? " +
                             "AND (genres IS NULL OR TRIM(genres)='' OR TRIM(genres)='[]')",
-                        arrayOf(encoded, candidate.id),
+                        arrayOf<Any?>(encoded, candidate.id),
                     )
                     val wrote = connection.rawQuery(
                         "SELECT genres FROM anime WHERE id=?",
@@ -330,7 +330,7 @@ class ReiAnixGenreRegistry(private val database: ReiAnixSqliteDatabase) {
         connection.execSQL(
             "INSERT INTO genres(id,canonical_name,normalized_name,source,is_system,is_custom,created_at,updated_at) " +
                 "VALUES(?,?,?,?,?,?,?,?)",
-            arrayOf(id, name, normalized, source.normalizedSource(), if (isSystem) 1 else 0, if (isCustom) 1 else 0, now, now),
+            arrayOf<Any?>(id, name, normalized, source.normalizedSource(), if (isSystem) 1 else 0, if (isCustom) 1 else 0, now, now),
         )
         return genreById(connection, id) ?: error("Gênero registrado, mas não foi possível relê-lo.")
     }
@@ -372,7 +372,7 @@ class ReiAnixGenreRegistry(private val database: ReiAnixSqliteDatabase) {
             "INSERT INTO genre_aliases(genre_id,alias,normalized_alias,source,created_at,updated_at) " +
                 "VALUES(?,?,?,?,?,?) ON CONFLICT(normalized_alias) DO UPDATE SET " +
                 "alias=excluded.alias,updated_at=excluded.updated_at",
-            arrayOf(genreId, alias, normalized, source.normalizedSource(), now, now),
+            arrayOf<Any?>(genreId, alias, normalized, source.normalizedSource(), now, now),
         )
         return genreById(connection, target.id)
     }
@@ -393,7 +393,7 @@ class ReiAnixGenreRegistry(private val database: ReiAnixSqliteDatabase) {
         if (replaceSource) {
             connection.execSQL(
                 "DELETE FROM anime_genres WHERE anime_id=? AND source=?",
-                arrayOf(animeId, normalizedSource),
+                arrayOf<Any?>(animeId, normalizedSource),
             )
         }
         val distinctNames = names.asSequence()
@@ -408,11 +408,11 @@ class ReiAnixGenreRegistry(private val database: ReiAnixSqliteDatabase) {
             val now = nowSeconds()
             connection.execSQL(
                 "INSERT OR IGNORE INTO anime_genres(anime_id,genre_id,source,created_at,updated_at) VALUES(?,?,?,?,?)",
-                arrayOf(animeId, genre.id, normalizedSource, now, now),
+                arrayOf<Any?>(animeId, genre.id, normalizedSource, now, now),
             )
             connection.execSQL(
                 "UPDATE anime_genres SET updated_at=? WHERE anime_id=? AND genre_id=? AND source=?",
-                arrayOf(now, animeId, genre.id, normalizedSource),
+                arrayOf<Any?>(now, animeId, genre.id, normalizedSource),
             )
             result += genreById(connection, genre.id) ?: genre
         }

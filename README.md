@@ -5,8 +5,8 @@ ReiAnix é uma biblioteca Android nativa para organizar e reproduzir vídeos de 
 ## Ambiente de desenvolvimento
 
 - JDK 17
-- Android SDK Platform 36 e Build Tools 36.0.0
-- Gradle 8.11.1 instalado no ambiente
+- Android SDK Platform 37.0 e Build Tools 36.0.0
+- Gradle 9.4.1 instalado no ambiente
 
 O projeto Android independente fica em `android/`. O repositório não inclui Gradle Wrapper; os comandos abaixo usam a instalação local de Gradle.
 

@@ -11,7 +11,7 @@ val reianixEnableR8 = providers.gradleProperty("reianixEnableR8")
 
 android {
     namespace = "com.reianix.reianix_local"
-    compileSdk = 36
+    compileSdk = 37
 
     // Keep app languages available offline in Play-delivered app bundles.
     bundle {
@@ -134,15 +134,14 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 dependencies {
     // Native AndroidX/Compose dependencies used by the installed application.
     implementation("androidx.activity:activity-ktx:1.13.0")
-    // Compose line compatible with the existing compileSdk 36 / AGP 8.9.1 toolchain.
     implementation(platform("androidx.compose:compose-bom:2026.06.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("io.coil-kt:coil:2.7.0")
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
+    implementation("io.coil-kt.coil3:coil-network-cache-control:3.6.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.compose.material3:material3")
-    // Backdrop-only glass blur for the floating navigation; compatible with Kotlin 2.2.
-    implementation("dev.chrisbanes.haze:haze:1.6.10")
+    implementation("dev.chrisbanes.haze:haze:1.7.3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -169,7 +168,6 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
     // Cast 22.3.x targets MediaRouter 1.8; Cast 23.x requires 1.9 / Android 37.
-    // Keep the supported Android 36 / AGP 8.9.1 build without unsafe downgrades.
     implementation("com.google.android.gms:play-services-cast-framework:22.3.0")
     // The 17.5.x UI pulls Compose Adaptive 1.3 (SDK 37 / AGP 9.1).
     // Keep the compatible classic OSS viewer and generated license resources.

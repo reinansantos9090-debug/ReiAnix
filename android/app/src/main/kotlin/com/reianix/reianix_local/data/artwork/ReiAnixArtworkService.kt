@@ -1012,7 +1012,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         "UPDATE artwork SET priority=MIN(COALESCE(priority,350),350),updated_at=? WHERE entity_type=? AND entity_id=? " +
                             "AND artwork_type=? AND external_url IS NOT NULL AND external_url!=? AND manual=0 " +
                             "AND LOWER(COALESCE(source,'')) NOT IN ('manual','local')",
-                        arrayOf(now, entity, id.toString(), type, url),
+                        arrayOf<Any?>(now, entity, id.toString(), type, url),
                     )
                 }
                 val values = ContentValues().apply {
@@ -2150,7 +2150,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 if (ok && durationMs > 0L) {
                     val seconds = durationMs / 1000.0
                     db.execSQL("UPDATE episodes SET duration=CASE WHEN COALESCE(duration,0)<=0 AND ?>0 THEN ? ELSE duration END WHERE id=?",
-                        arrayOf(seconds, seconds, episodeId))
+                        arrayOf<Any?>(seconds, seconds, episodeId))
                 }
                 ok
             }

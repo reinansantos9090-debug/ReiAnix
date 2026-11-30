@@ -210,7 +210,7 @@ suspend fun ReiAnixSqliteLibraryRepository.markCandidateMetadataRecoveryAttempt(
             ON CONFLICT(key) DO UPDATE SET
               value=excluded.value, updated_at=excluded.updated_at
             """.trimIndent(),
-            arrayOf(metadataRecoveryAttemptKey(animeId, source), attemptedAtSeconds.toString(), attemptedAtSeconds),
+            arrayOf<Any?>(metadataRecoveryAttemptKey(animeId, source), attemptedAtSeconds.toString(), attemptedAtSeconds),
         )
     }
 }

@@ -480,11 +480,11 @@ fun ReiAnixNavigationHost(
         bottomDestinations = topLevelDestinations,
         onBottomDestinationClick = navController::navigateToTopLevel,
         showBottomNavigation = shouldShowBottomNavigation,
-        navigationContent = { innerPadding ->
+        navigationContent = { innerPadding, contentSurface ->
         val posterSelection = androidx.compose.runtime.remember {
             com.reianix.reianix_local.ui.motion.PosterMotionSelection()
         }
-        androidx.compose.animation.SharedTransitionLayout {
+        androidx.compose.animation.SharedTransitionLayout(modifier = Modifier.fillMaxSize().then(contentSurface)) {
         androidx.compose.runtime.CompositionLocalProvider(
             com.reianix.reianix_local.ui.motion.PosterTransition provides this,
             com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection provides posterSelection,

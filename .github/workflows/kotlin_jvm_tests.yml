@@ -69,13 +69,13 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools build-tools;36.0.0 platforms;android-36"
+          packages: "platform-tools build-tools;36.0.0 platforms;android-37.0"
           accept-android-sdk-licenses: true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "9.4.1"
 
       - name: Validate native source layout
         shell: bash

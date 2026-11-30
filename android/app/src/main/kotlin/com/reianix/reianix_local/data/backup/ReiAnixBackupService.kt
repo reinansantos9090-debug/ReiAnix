@@ -1050,7 +1050,7 @@ class ReiAnixBackupService(context: Context) {
         states.forEach { (id, missing, state) ->
             db.execSQL(
                 "UPDATE episodes SET missing=?,availability_state=? WHERE id=? AND availability_state!='scope_removed'",
-                arrayOf(missing, state, id),
+                arrayOf<Any?>(missing, state, id),
             )
         }
     }

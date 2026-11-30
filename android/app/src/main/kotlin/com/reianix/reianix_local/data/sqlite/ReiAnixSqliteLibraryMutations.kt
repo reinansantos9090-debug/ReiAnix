@@ -479,7 +479,7 @@ suspend fun ReiAnixSqliteLibraryRepository.setAniListMatchByLookupTitle(
         } else {
             connection.execSQL(
                 "INSERT OR REPLACE INTO associations(lookup_title, anilist_id) VALUES(?, ?)",
-                arrayOf(lookup, anilistId),
+                arrayOf<Any?>(lookup, anilistId),
             )
         }
         true
@@ -633,7 +633,7 @@ suspend fun ReiAnixSqliteLibraryRepository.resolvePendingAniListMatch(
 
         connection.execSQL(
             "INSERT OR REPLACE INTO associations(lookup_title, anilist_id) VALUES(?, ?)",
-            arrayOf(lookup, anilistId),
+            arrayOf<Any?>(lookup, anilistId),
         )
 
         // Deletion is intentionally last: any earlier failure rolls back all writes.

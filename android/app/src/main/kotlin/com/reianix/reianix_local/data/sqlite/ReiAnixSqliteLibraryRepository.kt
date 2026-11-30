@@ -799,7 +799,7 @@ class ReiAnixSqliteLibraryRepository(
                        saf_volume_id = COALESCE(excluded.saf_volume_id, folders.saf_volume_id),
                        saf_identity = COALESCE(excluded.saf_identity, folders.saf_identity),
                        last_error = NULL""",
-                arrayOf(
+                arrayOf<Any?>(
                     reference, normalizedName, authorization, accountId,
                     System.currentTimeMillis() / 1000.0, safAuthority,
                     safDocumentId, safVolumeId, safIdentity,
@@ -994,7 +994,7 @@ class ReiAnixSqliteLibraryRepository(
                 if (source.second == newName) return@transaction result("already_reconciled", source.first)
                 connection.execSQL(
                     "UPDATE episodes SET file_name=?,missing=0,availability_state='available' WHERE id=? AND path=?",
-                    arrayOf(newName, source.first, newReference),
+                    arrayOf<Any?>(newName, source.first, newReference),
                 )
                 return@transaction result("reconciled", source.first)
             }
@@ -1038,12 +1038,12 @@ class ReiAnixSqliteLibraryRepository(
 
             connection.execSQL(
                 "UPDATE episodes SET path=?,file_name=?,missing=0,availability_state='available' WHERE id=? AND path=?",
-                arrayOf(newReference, newName, episodeId, oldReference),
+                arrayOf<Any?>(newReference, newName, episodeId, oldReference),
             )
             connection.execSQL(
                 "UPDATE episode_observations SET uri=?,state='available',error=NULL,last_seen=?,last_checked_at=? " +
                     "WHERE episode_id=? AND source_kind='saf' AND uri=?",
-                arrayOf(newReference, now, now, episodeId, oldReference),
+                arrayOf<Any?>(newReference, now, now, episodeId, oldReference),
             )
             result("reconciled", episodeId)
         }
@@ -1091,7 +1091,7 @@ class ReiAnixSqliteLibraryRepository(
                     connection.execSQL(
                         "UPDATE episode_observations SET state='volume_unavailable',error=?,last_checked_at=? " +
                             "WHERE volume_id=? AND episode_id=? AND state != 'missing'",
-                        arrayOf(reason, now, volumeId, episodeId),
+                        arrayOf<Any?>(reason, now, volumeId, episodeId),
                     )
                     recomputeEpisodeAvailability(connection, episodeId)
                 }
@@ -1142,13 +1142,13 @@ class ReiAnixSqliteLibraryRepository(
             connection.execSQL(
                 "INSERT INTO preferences(key,value,updated_at) VALUES(?,?,?) " +
                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-                arrayOf("native_volume_states", merged.toString(), now),
+                arrayOf<Any?>("native_volume_states", merged.toString(), now),
             )
             if (eventAt > 0.0) {
                 connection.execSQL(
                     "INSERT INTO preferences(key,value,updated_at) VALUES(?,?,?) " +
                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-                    arrayOf("native_volume_event_at", maxOf(eventAt, lastEventAt).toString(), now),
+                    arrayOf<Any?>("native_volume_event_at", maxOf(eventAt, lastEventAt).toString(), now),
                 )
             }
             JSONObject(merged.toString()).put("ignored", false)
@@ -1310,7 +1310,7 @@ class ReiAnixSqliteLibraryRepository(
                 connection.execSQL(
                     "UPDATE episode_observations SET state='scope_removed', error='source_removed', last_checked_at=? " +
                         "WHERE source_kind='saf' AND scope_ref=?",
-                    arrayOf(now, scope),
+                    arrayOf<Any?>(now, scope),
                 )
             }
             episodes.forEach { recomputeEpisodeAvailability(connection, it) }
@@ -1350,7 +1350,7 @@ class ReiAnixSqliteLibraryRepository(
             else -> 1 to "missing"
         }
         connection.execSQL("UPDATE episodes SET missing=?, availability_state=? WHERE id=?",
-            arrayOf(missing, availability, episodeId))
+            arrayOf<Any?>(missing, availability, episodeId))
     }
 
     suspend fun artworkForAnime(animeId: Long): List<ReiAnixArtworkRecord> =
@@ -1851,7 +1851,7 @@ class ReiAnixSqliteLibraryRepository(
                         db.execSQL(
                             "UPDATE episode_observations SET state = ?, last_checked_at = ? " +
                                 "WHERE episode_id = ? AND source_kind = ? AND scope_kind = ? AND scope_ref = ? AND state = ?",
-                            arrayOf("missing", System.currentTimeMillis() / 1000.0, episode.id, snapshot.source, "root", snapshot.scopeReference, "available"),
+                            arrayOf<Any?>("missing", System.currentTimeMillis() / 1000.0, episode.id, snapshot.source, "root", snapshot.scopeReference, "available"),
                         )
                         missing++
                     }
@@ -1882,7 +1882,7 @@ class ReiAnixSqliteLibraryRepository(
         db.execSQL(
             "UPDATE episode_observations SET state = ?, last_checked_at = ? " +
                 "WHERE episode_id = ? AND source_kind = ? AND scope_kind = ? AND scope_ref = ? AND uri != ? AND state = ?",
-            arrayOf("superseded", now, episodeId, snapshot.source, "root", snapshot.scopeReference, item.location, "available"),
+            arrayOf<Any?>("superseded", now, episodeId, snapshot.source, "root", snapshot.scopeReference, item.location, "available"),
         )
         val identity = item.stableIdentity.orEmpty()
         val fingerprint = listOf(identity, item.fileName, item.sizeBytes?.toString().orEmpty(),

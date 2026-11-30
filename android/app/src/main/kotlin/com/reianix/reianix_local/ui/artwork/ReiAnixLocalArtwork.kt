@@ -1,44 +1,36 @@
 package com.reianix.reianix_local.ui.artwork
 
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.drawWithCache
-import android.content.Context
 import android.net.Uri
-import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size as DrawSize
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import coil.ImageLoader
-import coil.Coil
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Dimension
-import coil.size.Scale
-import coil.size.Size
+import coil3.compose.AsyncImage
+import coil3.BitmapImage
+import coil3.compose.rememberConstraintsSizeResolver
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.size.SizeResolver
+import coil3.size.pxOrElse
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import coil3.size.Dimension
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import com.reianix.reianix_local.ui.ReiAnixArtworkMissingState
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import java.io.File
@@ -134,41 +126,23 @@ private fun createCinematicBackdrop(sample: BackdropPixels, color: androidx.comp
     return CinematicArtwork(blurred.asImageBitmap(), color)
 }
 
-private object ArtworkPulse : android.view.Choreographer.FrameCallback {
-    private var users = 0
-    val phase = androidx.compose.runtime.mutableFloatStateOf(0f)
-    fun attach() {
-        if (++users == 1) android.view.Choreographer.getInstance().postFrameCallback(this)
-    }
-    fun detach() {
-        if (--users == 0) android.view.Choreographer.getInstance().removeFrameCallback(this)
-    }
-    override fun doFrame(frameTimeNanos: Long) {
-        phase.floatValue = (frameTimeNanos % 1400000000L) / 1400000000f
-        if (users > 0) android.view.Choreographer.getInstance().postFrameCallback(this)
-    }
-}
-
-private val artworkShimmerColors = listOf(
-    androidx.compose.ui.graphics.Color.Transparent,
-    androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
-    androidx.compose.ui.graphics.Color.Transparent,
-)
-
 private class BackdropPresentation(cacheKey: String) {
-    var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
     var look by mutableStateOf(backdropLooks.get(cacheKey))
     var cinema by mutableStateOf<CinematicArtwork?>(null)
 }
 
 @Composable
-private fun rememberBackdropPresentation(cacheKey: String, identity: String?): BackdropPresentation {
+private fun rememberBackdropPresentation(
+    cacheKey: String,
+    identity: String?,
+    sourceBitmap: android.graphics.Bitmap?,
+): BackdropPresentation {
     val presentation = remember(cacheKey) { BackdropPresentation(cacheKey) }
     val receiver = LocalCinematicArtworkReceiver.current.takeIf { identity?.endsWith(":backdrop") == true }
     val needsCinema = receiver != null
     val cachedCinema = remember(cacheKey, needsCinema) { if (needsCinema) cinematicBackdrops.get(cacheKey) else null }
     val cinema = if (needsCinema) presentation.cinema ?: cachedCinema else null
-    val bitmap = if (presentation.look == null || (needsCinema && cinema == null)) presentation.sourceBitmap else null
+    val bitmap = if (presentation.look == null || (needsCinema && cinema == null)) sourceBitmap else null
     androidx.compose.runtime.LaunchedEffect(bitmap, cacheKey, needsCinema) {
         val image = bitmap ?: return@LaunchedEffect
         val cachedLook = presentation.look
@@ -196,61 +170,8 @@ private fun rememberBackdropPresentation(cacheKey: String, identity: String?): B
     return presentation
 }
 
-private const val TAG = "ReiAnixLocalArtwork"
-
-/** A single shell-provided preference. The default keeps existing fast image rendering. */
+/** A single shell-provided preference. */
 val LocalReiAnixRemoteArtworkAllowed = staticCompositionLocalOf { true }
-
-/**
- * Holds ONLY memory-cache keys (never Bitmaps or Drawables). On a return from
- * Home/Details to Library, Coil can paint the previous successful decode while
- * resolving a changed target size or local-file revision of that SAME source.
- *
- * This supplements Coil's memory/disk caches without pinning large posters or
- * modifying their download order. An evicted entry simply yields no placeholder.
- */
-internal class ArtworkLastSuccessfulMemoryKeys(private val maxEntries: Int = 128) {
-    init { require(maxEntries > 0) }
-    private data class SuccessKeyEntry(
-        val source: String,
-        val revision: String,
-        val memoryKey: String,
-    )
-    private val entries = object : LinkedHashMap<String, SuccessKeyEntry>(16, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<String, SuccessKeyEntry>?,
-        ): Boolean = size > maxEntries
-    }
-
-    private fun slot(identity: String, type: String) = type + "|" + identity
-
-    @Synchronized
-    fun placeholderKey(
-        identity: String,
-        type: String,
-        source: String,
-        revision: String,
-        currentKey: String,
-    ): String {
-        // Never show a different candidate or stale regenerated file.
-        return entries[slot(identity, type)]?.takeIf {
-            it.source == source && it.revision == revision
-        }?.memoryKey ?: currentKey
-    }
-
-    @Synchronized
-    fun recordSuccess(
-        identity: String,
-        type: String,
-        source: String,
-        revision: String,
-        key: String,
-    ) {
-        entries[slot(identity, type)] = SuccessKeyEntry(source, revision, key)
-    }
-}
-
-private val lastSuccessfulArtworkKeys = ArtworkLastSuccessfulMemoryKeys()
 
 /**
  * Skips recently failed remote URLs only when another artwork candidate exists.
@@ -299,21 +220,6 @@ internal class ArtworkRemoteFailureCooldown(
     }
 }
 
-private val recentRemoteArtworkFailures = ArtworkRemoteFailureCooldown()
-
-/**
- * One process-wide Coil loader for Compose artwork.
- *
- * ReiAnixArtworkService owns persistent artwork materialization for Compose.
- * Coil renders local results and may temporarily use an external URL while native
- * download completes; Coil caches do not replace canonical SQLite artwork records.
- */
-private object ReiAnixArtworkImageLoader {
-    // Reuse the Application's Coil image loader. A second loader used to create
-    // an independent bitmap cache and could fetch an identical cover again.
-    fun get(context: Context): ImageLoader = Coil.imageLoader(context.applicationContext)
-}
-
 /**
  * Artwork resolution order:
  * 1. materialized/local path
@@ -341,217 +247,97 @@ fun ReiAnixLocalArtwork(
     sourceRevisions: Map<String, String> = emptyMap(),
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val remoteAllowed = LocalReiAnixRemoteArtworkAllowed.current
+    val banner = artworkType == "backdrop"
+    val decodeScale = if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
+    val artwork = remember(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, artworkType,
+        remoteAllowed, sourceRevisions, decodeScale, banner) {
+        ArtworkLoad(artworkCandidatesForType(
+            artworkType, localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, remoteAllowed,
+        ).map { source ->
+            val revision = sourceRevisions[source].orEmpty()
+            val decodeSource = canonicalArtworkDecodeSource(source)
+            ArtworkCandidate(
+                source = source,
+                memoryKey = buildArtworkMemoryCacheKey(decodeSource, revision, decodeScale, !banner),
+                diskKey = buildArtworkDiskCacheKey(source, revision),
+            )
+        })
+    }
 
-    // Source selection, identity and the Coil loader are independent of layout.
-    // Hoist them out of BoxWithConstraints so each lazy item subcomposes only
-    // the image request whose first-frame dimensions must remain exact.
-    val candidates = remember(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, artworkType, remoteAllowed) {
-        artworkCandidatesForType(
-            artworkType = artworkType,
-            localPath = localPath,
-            fallbackLocalPath = fallbackLocalPath,
-            externalUrl = externalUrl,
-            fallbackExternalUrl = fallbackExternalUrl,
-            allowRemoteArtwork = remoteAllowed,
-        )
-    }
-    val stableIdentity = remember(
-        identity,
-        localPath,
-        fallbackLocalPath,
-        externalUrl,
-        fallbackExternalUrl,
-    ) {
-        identity?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: candidates.firstOrNull().orEmpty()
-    }
-    var candidateIndex by remember(stableIdentity, candidates) {
-        mutableIntStateOf(recentRemoteArtworkFailures.nextCandidateIndex(candidates, 0) ?: 0)
-    }
-    val source = candidates.getOrNull(candidateIndex)
-    var isMissing by remember(stableIdentity, candidates) {
-        mutableStateOf(false)
-    }
-    val imageLoader = ReiAnixArtworkImageLoader.get(context)
-
-    BoxWithConstraints(
-        modifier = modifier
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+    Box(
+        modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        val measuredWidthPx = if (maxWidth != Dp.Infinity) {
-            with(density) { maxWidth.toPx().roundToInt() }
-        } else {
-            0
-        }
-        val measuredHeightPx = if (maxHeight != Dp.Infinity) {
-            with(density) { maxHeight.toPx().roundToInt() }
-        } else {
-            0
-        }
-
-        val requestWidthPx = requestDimension(measuredWidthPx, maxDimensionPx)
-        val requestHeightPx = requestDimension(measuredHeightPx, maxDimensionPx)
-        val fallbackDimensionPx = resolveTargetDimensionPx(
-            widthPx = measuredWidthPx,
-            heightPx = measuredHeightPx,
-            maxDimensionPx = maxDimensionPx,
-        )
-        val effectiveWidthPx = if (requestWidthPx > 0) requestWidthPx else fallbackDimensionPx
-        val effectiveHeightPx = if (requestHeightPx > 0) requestHeightPx else fallbackDimensionPx
-
-        if (source == null) {
-
+        val first = artwork.candidates.firstOrNull()
+        if (first == null) {
             ReiAnixArtworkMissingState(label = placeholder)
-        } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-        } else {
-            // A regenerated local thumbnail can keep the same path; include its file
-            // revision so Coil cannot continue serving a previously cached black frame.
-            val banner = artworkType == "backdrop"
-            val decodeScale = if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
-            val sourceRevision = sourceRevisions[source].orEmpty()
-            val decodeSource = remember(source) { canonicalArtworkDecodeSource(source) }
-            val memoryCacheKey = remember(
-                decodeSource,
-                sourceRevision,
-                effectiveWidthPx,
-                effectiveHeightPx,
-                decodeScale,
-                banner,
-            ) {
-                buildArtworkMemoryCacheKey(
-                    stableIdentity = stableIdentity,
-                    source = decodeSource,
-                    widthPx = effectiveWidthPx,
-                    heightPx = effectiveHeightPx,
-                    sourceRevision = sourceRevision,
-                    decodeScale = decodeScale,
-                    allowHardware = !banner,
-                )
+        } else if (maxDimensionPx > 0) {
+            val constraints = rememberConstraintsSizeResolver()
+            val sizeResolver = remember(constraints, maxDimensionPx) {
+                SizeResolver { constrainArtworkSize(constraints.size(), maxDimensionPx) }
             }
-            val diskCacheKey = remember(source, sourceRevision) {
-                buildArtworkDiskCacheKey(source, sourceRevision)
-            }
-            val placeholderKey = remember(stableIdentity, artworkType, decodeSource, sourceRevision, memoryCacheKey) {
-                lastSuccessfulArtworkKeys.placeholderKey(
-                    identity = stableIdentity,
-                    type = artworkType,
-                    source = decodeSource,
-                    revision = sourceRevision,
-                    currentKey = memoryCacheKey,
-                )
-            }
-            val request = remember(
-                context,
-                memoryCacheKey,
-                diskCacheKey,
-                placeholderKey,
-                effectiveWidthPx,
-                effectiveHeightPx,
-            ) {
+            val request = remember(context, artwork, sizeResolver, decodeScale, banner) {
                 ImageRequest.Builder(context)
-                    .data(coilData(source))
-                    .size(
-                        Size(
-                            Dimension.Pixels(effectiveWidthPx),
-                            Dimension.Pixels(effectiveHeightPx),
-                        ),
-                    )
+                    .data(artwork)
+                    .size(sizeResolver)
                     .scale(decodeScale)
+                    .precision(Precision.INEXACT)
                     .allowHardware(!banner)
                     .crossfade(false)
-                    .memoryCacheKey(memoryCacheKey)
-                    .diskCacheKey(diskCacheKey)
-                    .placeholderMemoryCacheKey(placeholderKey)
+                    .placeholderMemoryCacheKey(first.memoryKey)
                     .build()
             }
+            var isMissing by remember(artwork) { mutableStateOf(false) }
+            val loadedBackdrop = if (banner) remember(artwork) {
+                mutableStateOf<Pair<String, android.graphics.Bitmap>?>(null)
+            } else null
+            val backdrop = if (loadedBackdrop != null) rememberBackdropPresentation(
+                loadedBackdrop.value?.first ?: first.memoryKey, identity, loadedBackdrop.value?.second,
+            ) else null
 
-            val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
-            var loading by remember(memoryCacheKey) { mutableStateOf(true) }
-            if (loading && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
-                com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    ArtworkPulse.attach()
-                    onDispose { ArtworkPulse.detach() }
-                }
-                Box(Modifier.fillMaxSize().drawWithCache {
-                    val halfWidth = size.width * .3f
-                    val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
-                    val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        artworkShimmerColors, endX = gradientSize.width,
-                    )
-                    onDrawBehind {
-                        val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
-                        translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
-                    }
-                })
-            }
             AsyncImage(
                 model = request,
-                imageLoader = imageLoader,
                 contentDescription = contentDescription,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(constraints),
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
                 onSuccess = {
-                    loading = false
-                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    recentRemoteArtworkFailures.recordSuccess(source)
-                    // The same source may become readable after its revision
-                    // changes. A prior terminal failure must not keep the
-                    // "Sem poster" overlay above a successfully decoded image.
                     if (isMissing) isMissing = false
-                    lastSuccessfulArtworkKeys.recordSuccess(
-                        identity = stableIdentity,
-                        type = artworkType,
-                        source = decodeSource,
-                        revision = sourceRevision,
-                        key = memoryCacheKey,
-                    )
-                },
-                onError = { state ->
-                    loading = false
-                    val error = state.result.throwable
-                    recentRemoteArtworkFailures.recordFailure(source)
-                    if (generateSequence(error) { it.cause }.any { it is java.net.SocketTimeoutException }) {
-                        // A timeout is expected to be recoverable by another candidate.
-                        // Avoid emitting an entire OkHttp stack trace for every recycled grid item.
-                        Log.w(TAG, "Artwork candidate timed out candidateIndex=" + candidateIndex)
-                    } else {
-                        Log.w(TAG, "Artwork candidate failed candidateIndex=" + candidateIndex, error)
-                    }
-
-                    val next = recentRemoteArtworkFailures.nextCandidateIndex(candidates, candidateIndex + 1)
-                    if (next != null) {
-                        isMissing = false
-                        candidateIndex = next
-                    } else {
-                        isMissing = true
+                    if (loadedBackdrop != null) {
+                        val bitmap = (it.result.image as? BitmapImage)?.bitmap
+                        if (bitmap != null) {
+                            loadedBackdrop.value = (it.result.request.memoryCacheKey ?: first.memoryKey) to bitmap
+                        }
                     }
                 },
+                onError = { isMissing = true },
             )
 
             backdrop?.look?.let { sampled ->
-                // Keep the original artwork sharp. Feather only its lower edge.
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to androidx.compose.ui.graphics.Color.Transparent,
-                    .55f to androidx.compose.ui.graphics.Color.Transparent,
-                    1f to sampled.color.copy(alpha = .30f))))
+                Box(Modifier.fillMaxSize().drawWithCache {
+                    val gradient = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to androidx.compose.ui.graphics.Color.Transparent,
+                        .55f to androidx.compose.ui.graphics.Color.Transparent,
+                        1f to sampled.color.copy(alpha = .30f),
+                    )
+                    onDrawBehind { drawRect(gradient) }
+                })
             }
-            if (isMissing) {
-                ReiAnixArtworkMissingState(label = placeholder)
-            }
+            if (isMissing) ReiAnixArtworkMissingState(label = placeholder)
         }
     }
+}
+
+/** Apply the existing decode limit to the same constraints used to measure AsyncImage. */
+internal fun constrainArtworkSize(size: Size, maxDimensionPx: Int): Size {
+    val measuredWidth = size.width.pxOrElse { 0 }
+    val measuredHeight = size.height.pxOrElse { 0 }
+    val fallback = resolveTargetDimensionPx(measuredWidth, measuredHeight, maxDimensionPx)
+    return Size(
+        if (measuredWidth > 0) min(measuredWidth, maxDimensionPx) else fallback,
+        if (measuredHeight > 0) min(measuredHeight, maxDimensionPx) else fallback,
+    )
 }
 
 internal fun artworkSourceKind(source: String?): String = when {
@@ -562,11 +348,6 @@ internal fun artworkSourceKind(source: String?): String = when {
     source.startsWith("file://", ignoreCase = true) -> "file_uri"
     source.startsWith("android.resource://", ignoreCase = true) -> "android_resource"
     else -> "local_file"
-}
-
-internal fun bucketDimensionPx(dimension: Int, step: Int = 32): Int {
-    if (dimension <= 0) return 0
-    return ((dimension + step / 2) / step) * step
 }
 
 internal fun localArtworkSourceRevision(source: String?): String {
@@ -585,17 +366,15 @@ internal fun localArtworkSourceRevision(source: String?): String {
 }
 
 internal fun buildArtworkMemoryCacheKey(
-    @Suppress("UNUSED_PARAMETER") stableIdentity: String,
     source: String,
-    widthPx: Int,
-    heightPx: Int,
     sourceRevision: String = "",
     decodeScale: Scale = Scale.FILL,
     allowHardware: Boolean = true,
 ): String {
     val decodeConfig = if (allowHardware) "default" else "software"
-    return "reianix-artwork|${source.length}:$source|${sourceRevision.length}:$sourceRevision|" +
-        "${bucketDimensionPx(widthPx)}x${bucketDimensionPx(heightPx)}|$decodeScale|$decodeConfig"
+    // Coil checks the cached bitmap against the resolved request size. Sharing
+    // the source key lets a larger decode satisfy a smaller compatible request.
+    return "reianix-artwork|${source.length}:$source|${sourceRevision.length}:$sourceRevision|$decodeScale|$decodeConfig"
 }
 
 private fun canonicalArtworkDecodeSource(source: String): String = when (artworkSourceKind(source)) {
@@ -662,7 +441,7 @@ internal fun artworkCandidates(
     return (local + remote).distinct()
 }
 
-private fun coilData(source: String): Any =
+internal fun coilArtworkData(source: String): Any =
     when {
         source.startsWith("content://", ignoreCase = true) ||
             source.startsWith("file://", ignoreCase = true) ||
@@ -758,11 +537,6 @@ fun ReiAnixEpisodeThumbnail(
         fallbackExternalUrl = fallbackExternalUrl,
         sourceRevisions = sourceRevisions,
     )
-}
-
-private fun requestDimension(measured: Int, maxDimensionPx: Int): Int {
-    if (maxDimensionPx <= 0) return 0
-    return if (measured > 0) min(measured, maxDimensionPx) else 0
 }
 
 internal fun resolveTargetDimensionPx(

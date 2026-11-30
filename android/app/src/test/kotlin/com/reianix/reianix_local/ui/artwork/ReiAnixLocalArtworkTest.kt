@@ -8,49 +8,14 @@ import org.junit.Test
 class ReiAnixLocalArtworkTest {
 
     @Test
-    fun previouslyDecodedPosterIsAvailableAsMemoryPlaceholderOnNavigation() {
-        val keys = ArtworkLastSuccessfulMemoryKeys(maxEntries = 2)
-        val poster = "/saved/rezero-poster.webp"
-        assertEquals("decode-320", keys.placeholderKey("anime:8", "poster", poster, "v1", "decode-320"))
-        keys.recordSuccess("anime:8", "poster", poster, "v1", "decode-320")
-
-        // Same validated poster and file revision at different Home/Library sizes.
-        assertEquals("decode-320", keys.placeholderKey("anime:8", "poster", poster, "v1", "decode-512"))
-    }
-
-    @Test
-    fun memoryPlaceholderNeverReusesAnotherAnimeOrAnOldPosterSource() {
-        val keys = ArtworkLastSuccessfulMemoryKeys(maxEntries = 2)
-        keys.recordSuccess("anime:8", "poster", "/saved/old.webp", "v1", "old-success")
-
-        assertEquals(
-            "new-request",
-            keys.placeholderKey("anime:9", "poster", "/saved/old.webp", "v1", "new-request"),
-        )
-        assertEquals(
-            "new-request",
-            keys.placeholderKey("anime:8", "backdrop", "/saved/old.webp", "v1", "new-request"),
-        )
-        assertEquals(
-            "new-request",
-            keys.placeholderKey("anime:8", "poster", "/saved/corrected.webp", "v1", "new-request"),
-        )
-        // A regenerated file must never display the previous (potentially wrong) poster.
-        assertEquals(
-            "corrected-request",
-            keys.placeholderKey("anime:8", "poster", "/saved/old.webp", "v2", "corrected-request"),
-        )
-    }
-
-    @Test
-    fun rememberedMemoryKeysHaveABoundedSizeAndNeverPinBitmaps() {
-        val keys = ArtworkLastSuccessfulMemoryKeys(maxEntries = 2)
-        keys.recordSuccess("anime:1", "poster", "a", "v1", "key-a")
-        keys.recordSuccess("anime:2", "poster", "b", "v1", "key-b")
-        keys.recordSuccess("anime:3", "poster", "c", "v1", "key-c")
-        assertEquals("new-a", keys.placeholderKey("anime:1", "poster", "a", "v1", "new-a"))
-        assertEquals("key-b", keys.placeholderKey("anime:2", "poster", "b", "v1", "new-b"))
-        assertEquals("key-c", keys.placeholderKey("anime:3", "poster", "c", "v1", "new-c"))
+    fun sharedMemoryKeyNeverReusesAnotherSourceRevisionOrDecodeConfiguration() {
+        val source = "/saved/poster.webp"
+        val key = buildArtworkMemoryCacheKey(source, "v1")
+        assertEquals(key, buildArtworkMemoryCacheKey(source, "v1"))
+        assertNotEquals(key, buildArtworkMemoryCacheKey("/saved/other.webp", "v1"))
+        assertNotEquals(key, buildArtworkMemoryCacheKey(source, "v2"))
+        assertNotEquals(key, buildArtworkMemoryCacheKey(source, "v1", allowHardware = false))
+        assertNotEquals(key, buildArtworkMemoryCacheKey(source, "v1", decodeScale = coil3.size.Scale.FIT))
     }
 
     @Test
@@ -70,26 +35,10 @@ class ReiAnixLocalArtworkTest {
     }
 
     @Test
-    fun artworkCacheKeysStayStableAcrossRecompositionInputs() {
-        val memoryA = buildArtworkMemoryCacheKey("anime:10:poster", "https://img/a.jpg", 320, 480)
-        val memoryB = buildArtworkMemoryCacheKey("anime:10:poster", "https://img/a.jpg", 322, 484)
-        val memoryDifferentSize = buildArtworkMemoryCacheKey("anime:10:poster", "https://img/a.jpg", 512, 768)
-        val diskA = buildArtworkDiskCacheKey("https://img/a.jpg")
-        val diskB = buildArtworkDiskCacheKey("https://img/a.jpg")
-
-        assertEquals(memoryA, memoryB)
-        assertEquals(diskA, diskB)
-        assertNotEquals(memoryA, memoryDifferentSize)
-        val memoryRevisionA = buildArtworkMemoryCacheKey(
-            "episode:42:thumbnail", "/cache/episode.jpg", 320, 180, "1024-1000",
-        )
-        val memoryRevisionB = buildArtworkMemoryCacheKey(
-            "episode:42:thumbnail", "/cache/episode.jpg", 320, 180, "1030-2000",
-        )
-        val diskRevisionA = buildArtworkDiskCacheKey("/cache/episode.jpg", "1024-1000")
-        val diskRevisionB = buildArtworkDiskCacheKey("/cache/episode.jpg", "1030-2000")
-        assertNotEquals(memoryRevisionA, memoryRevisionB)
-        assertNotEquals(diskRevisionA, diskRevisionB)
+    fun diskKeyKeepsCommittedHttpCacheAndSeparatesRevisions() {
+        val url = "https://img/a.jpg"
+        assertEquals("reianix-artwork-disk|" + url, buildArtworkDiskCacheKey(url))
+        assertNotEquals(buildArtworkDiskCacheKey(url, "v1"), buildArtworkDiskCacheKey(url, "v2"))
     }
 
     @Test
@@ -110,11 +59,11 @@ class ReiAnixLocalArtworkTest {
     }
 
     @Test
-    fun bucketDimensionPxRoundsToNearestStep() {
-        assertEquals(320, bucketDimensionPx(320))
-        assertEquals(320, bucketDimensionPx(322))
-        assertEquals(512, bucketDimensionPx(512))
-        assertEquals(0, bucketDimensionPx(0))
+    fun artworkSizeUsesConstraintsWithoutExceedingExistingCap() {
+        assertEquals(coil3.size.Size(240, 320), constrainArtworkSize(coil3.size.Size(240, 440), 320))
+        assertEquals(coil3.size.Size(192, 192), constrainArtworkSize(coil3.size.Size(
+            coil3.size.Dimension.Undefined, coil3.size.Dimension.Pixels(192),
+        ), 320))
     }
 
     @Test

@@ -32,13 +32,13 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;36.0.0"
           accept-android-sdk-licenses: true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "9.4.1"
 
       - name: Initialize Android SDK and ADB diagnostics
         shell: bash
@@ -80,7 +80,7 @@ jobs:
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           test -n "$compile_sdk"
           test -n "$build_tools_version"
-          platform_dir="$sdk_root/platforms/android-$compile_sdk"
+          platform_dir="$sdk_root/platforms/android-${compile_sdk}.0"
           build_tools_dir="$sdk_root/build-tools/$build_tools_version"
           test -s "$platform_dir/android.jar"
           test -s "$build_tools_dir/source.properties"
@@ -114,7 +114,7 @@ jobs:
 
       - name: Generate Gradle Wrapper for this CI run
         working-directory: android
-        run: gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+        run: gradle wrapper --gradle-version 9.4.1 --distribution-type bin
 
       - name: Verify Gradle Wrapper availability and version
         working-directory: android
@@ -123,7 +123,7 @@ jobs:
           set -euo pipefail
           ./gradlew --version 2>&1 | tee -a "$RUNNER_TEMP/android-sdk-adb-certification.log"
           test -s gradle/wrapper/gradle-wrapper.properties
-          grep -Fq 'gradle-8.11.1-bin.zip' gradle/wrapper/gradle-wrapper.properties
+          grep -Fq 'gradle-9.4.1-bin.zip' gradle/wrapper/gradle-wrapper.properties
 
       - name: List ADB devices without requiring a connected phone
         shell: bash
@@ -164,17 +164,17 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;36.0.0"
           accept-android-sdk-licenses: true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "9.4.1"
 
       - name: Generate temporary Gradle Wrapper for CI
         working-directory: android
-        run: gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+        run: gradle wrapper --gradle-version 9.4.1 --distribution-type bin
 
       - name: Validate native entry point and repository integrity
         shell: bash

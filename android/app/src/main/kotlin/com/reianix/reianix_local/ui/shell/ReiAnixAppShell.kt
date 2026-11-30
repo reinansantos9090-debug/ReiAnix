@@ -48,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.layout
@@ -146,29 +145,34 @@ fun ReiAnixAppShell(
     selectedRoute: String?,
     bottomDestinations: List<ReiAnixBottomNavDestination>,
     onBottomDestinationClick: (String) -> Unit,
-    navigationContent: @Composable (PaddingValues) -> Unit,
+    navigationContent: @Composable (PaddingValues, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     showBottomNavigation: Boolean = true,
 ) {
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
     val scroll = remember { FloatingNavScroll() }
     val backdrop = remember { HazeState() }
-    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val canBlur = visible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val background = reiAnixScreenBackground()
+    // Capture the navigation viewport, outside the floating controls. Keep the
+    // background inside this source so transparent screens sample the same pixels.
+    val contentSurface = Modifier
+        .then(if (canBlur) Modifier.hazeSource(backdrop) else Modifier)
+        .background(background)
     LaunchedEffect(selectedRoute, visible) { scroll.clearScrollTravel() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize()
-                .then(if (visible && canBlur) Modifier.hazeSource(backdrop) else Modifier)
                 .then(if (visible) Modifier.nestedScroll(scroll) else Modifier),
-            containerColor = reiAnixScreenBackground(),
+            containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
             ),
         ) { innerPadding ->
             CompositionLocalProvider(LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp) {
-                navigationContent(innerPadding)
+                navigationContent(innerPadding, contentSurface)
             }
         }
         if (visible) {
@@ -497,9 +501,10 @@ private fun FloatingBottomNavigation(
                         scaleY = frame.barScale
                         transformOrigin = TransformOrigin(frame.touchX, 0.5f)
                         translationY = frame.barShift * size.height
-                    }
-                    .shadow(4.dp, CircleShape, clip = false)
-                    .clip(CircleShape),
+                        shadowElevation = 4.dp.toPx()
+                        shape = CircleShape
+                        clip = true
+                    },
             ) {
                 Box(
                     Modifier.matchParentSize()

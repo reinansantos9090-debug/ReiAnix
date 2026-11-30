@@ -198,7 +198,7 @@ private suspend fun ReiAnixSqliteLibraryRepository.persistVerifiedExternalCatalo
             INSERT INTO preferences(key,value,updated_at) VALUES(?,?,?)
             ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
             """.trimIndent(),
-            arrayOf(
+            arrayOf<Any?>(
                 preferenceKey,
                 ReiAnixExternalCatalogIdsCodec.encode(merged),
                 System.currentTimeMillis() / 1000.0,

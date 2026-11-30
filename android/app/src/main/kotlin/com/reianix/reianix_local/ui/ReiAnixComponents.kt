@@ -84,6 +84,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -930,11 +931,24 @@ fun ReiAnixAnimeCard(
             }
         }
     }
+    val tilted by remember(tilt, pressed, motionEnabled) {
+        derivedStateOf { motionEnabled && (pressed.value || tilt.value != 0f) }
+    }
+    val posterBorder = remember {
+        androidx.compose.foundation.BorderStroke(
+            0.7.dp,
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)),
+            ),
+        )
+    }
     Card(
-        modifier = modifier.graphicsLayer {
+        modifier = modifier.then(
+            if (tilted) Modifier.graphicsLayer {
                 rotationY = tilt.value * 3f
                 rotationX = -tilt.value * 2f
-            }
+            } else Modifier,
+        )
             .fillMaxWidth()
             .then(
                 if (onClick != null) {
@@ -959,7 +973,7 @@ fun ReiAnixAnimeCard(
                     }
                 },
             ),
-        border = androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
+        border = posterBorder,
         shape = ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = reiAnixScreenBackground(),
@@ -978,16 +992,18 @@ fun ReiAnixAnimeCard(
                         .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                         .onGloballyPositioned { coordinates[0] = it }
                         .posterMotion(artworkIdentity.takeIf { occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
-                        .graphicsLayer { alpha = if (preview.value) 0f else 1f }
                         .drawWithCache {
+                            val height = size.height * .24f
                             val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = .10f),
-                                .24f to Color.Transparent,
-                                1f to Color.Transparent,
+                                colors = listOf(Color.White.copy(alpha = .10f), Color.Transparent),
+                                endY = if (height > 0f) height else 1f,
                             )
+                            val bounds = androidx.compose.ui.geometry.Size(size.width, height)
                             onDrawWithContent {
-                                drawContent()
-                                drawRect(sheen)
+                                if (!preview.value) {
+                                    drawContent()
+                                    if (height > 0f) drawRect(sheen, size = bounds)
+                                }
                             }
                         },
                     identity = artworkIdentity,
