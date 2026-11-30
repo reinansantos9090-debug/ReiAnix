@@ -785,6 +785,7 @@ fun ReiAnixAnimeCard(
     artworkIdentity: String? = null,
     artworkSourceRevisions: Map<String, String> = emptyMap(),
     bottomBadgeText: String? = null,
+    exactPosterSize: androidx.compose.ui.unit.IntSize? = null,
 ) {
     val metadataText = remember(metadata) { metadata.joinToString(" • ") }
     val accessibilityMetadata = remember(metadata) {
@@ -813,7 +814,8 @@ fun ReiAnixAnimeCard(
     val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
     val occurrence = androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) { java.util.UUID.randomUUID().toString() }
     val selection = com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection.current
-    val motionEnabled = com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+    val motionEnabled = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+        com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed = interaction.collectIsPressedAsState()
     val tilt = androidx.compose.animation.core.animateFloatAsState(
@@ -832,7 +834,11 @@ fun ReiAnixAnimeCard(
         selection?.choose(artworkIdentity, occurrence)
         onClick?.invoke()
     }
-    if (preview.value) {
+    val cardActive = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+    androidx.compose.runtime.LaunchedEffect(cardActive) {
+        if (!cardActive) preview.value = false
+    }
+    if (preview.value && cardActive) {
         val source = remember { anchor.value }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { dismissRequest += 1 },
@@ -989,6 +995,7 @@ fun ReiAnixAnimeCard(
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,
                     sourceRevisions = artworkSourceRevisions,
+                    exactSizePx = exactPosterSize,
                 )
                 if (favorite || watching || watched || completed) {
                     Text(
