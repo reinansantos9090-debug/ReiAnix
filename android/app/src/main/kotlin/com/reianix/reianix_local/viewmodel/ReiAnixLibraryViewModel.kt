@@ -2456,6 +2456,8 @@ class ReiAnixLibraryViewModel(
                 val projected = withContext(Dispatchers.Default) {
                     com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(rows, unchanged)
                 }
+                val visibleIds = rows.mapTo(HashSet(rows.size)) { it.anime.id }
+                val removedMembers = nativeCatalogRows.any { it.anime.id !in visibleIds }
                 nativeCatalogRows = rows
                 nativeCatalogState.value = NativeCatalogState(
                     status = if (projected.animes.isEmpty()) {
@@ -2467,6 +2469,14 @@ class ReiAnixLibraryViewModel(
                     continueWatching = projected.continueWatching,
                     searchRevision = nativeCatalogState.value.searchRevision + if (artworkOnly) 0L else 1L,
                 )
+                if (removedMembers) {
+                    // Don't keep removed cards in a retained page while the
+                    // replacement SQL page is being loaded.
+                    val byId = projected.animes.associateBy { it.id }
+                    nativePagedLibraryState.value = nativePagedLibraryState.value.let { page ->
+                        page.copy(animes = page.animes.mapNotNull { byId[it.id] })
+                    }
+                }
                 if (artworkOnly) {
                     val byId = projected.animes.associateBy { it.id }
                     nativePagedLibraryState.value = nativePagedLibraryState.value.let { page ->
@@ -2778,7 +2788,12 @@ class ReiAnixLibraryViewModel(
     fun onSafRemovalTerminal(reference: String) {
         pendingSafRemovalReferences.remove(reference.trim())
         refreshNativeFolders()
-        repository.publishCatalog()
+        viewModelScope.launch {
+            // Refresh the committed native catalog directly; do not wait for
+            // the compatibility mailbox or a new disk/metadata scan.
+            refreshNativeCatalog()
+            repository.publishCatalog()
+        }
     }
 
     fun applyLibraryFilters(filters: ReiAnixLibraryFilters) {
