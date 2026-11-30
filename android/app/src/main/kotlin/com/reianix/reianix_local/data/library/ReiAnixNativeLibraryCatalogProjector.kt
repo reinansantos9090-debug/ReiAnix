@@ -79,11 +79,23 @@ internal object ReiAnixNativeLibraryCatalogProjector {
                 previousAnimes[row.anime.id]?.takeIf { it == candidate } ?: candidate.also { it.libraryCard }
             }
         }
-        val continueWatching = animes.asSequence()
-            .flatMap { it.continueWatchingEntries.asSequence() }
-            .sortedWith(compareByDescending<Pair<Double, ReiAnixContinueWatchingUiModel>> { it.first }
-                .thenByDescending { it.second.episodeId })
-            .take(CONTINUE_WATCHING_LIMIT).map { it.second }.toList()
+        // Keep only the best 12 entries instead of sorting every in-progress
+        // episode in the catalog on each publication. Preserve the previous
+        // timestamp/episode-ID ordering and the per-anime immutable summaries.
+        val order = compareByDescending<Pair<Double, ReiAnixContinueWatchingUiModel>> { it.first }
+            .thenByDescending { it.second.episodeId }
+        val best = java.util.PriorityQueue(CONTINUE_WATCHING_LIMIT, order.reversed())
+        for (anime in animes) {
+            for (entry in anime.continueWatchingEntries) {
+                if (best.size < CONTINUE_WATCHING_LIMIT) {
+                    best.add(entry)
+                } else if (order.compare(entry, best.peek()) < 0) {
+                    best.poll()
+                    best.add(entry)
+                }
+            }
+        }
+        val continueWatching = best.sortedWith(order).map { it.second }
 
         return ReiAnixNativeLibraryCatalogSnapshot(
             animes = animes,

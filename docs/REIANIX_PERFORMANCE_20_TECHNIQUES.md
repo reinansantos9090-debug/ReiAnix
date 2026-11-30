@@ -16,14 +16,14 @@ Escopo: implementação original sobre a main. Sem streaming, alteração de lay
 | 10 | Validação de arquivos | Cache limitado apenas de resultados positivos, por revisão de tamanho e mtime. Arquivos inexistentes ou inválidos não são negativamente cacheados. |
 | 11 | Modelos tipados | Projeção SQLite direta em tipos Kotlin, preservando conversões de estado e caminhos de artwork. |
 | 12 | Índices em memória | Mapa de anime por ID e lookup de episódio por anime. |
-| 13 | Resumos incrementais SQL | Parcial: agregações SQL agrupadas e resumos incrementais em memória por identidade imutável, incluindo Home e Continuar assistindo. Tabela SQL materializada/gatilhos não implementados: contrato v29 rejeita gatilhos adicionais; não foi enfraquecido. |
+| 13 | Resumos incrementais SQL | Parcial: agregações SQL agrupadas e resumos incrementais em memória por identidade imutável, incluindo Home e Continuar assistindo. Seleção global de Continuar assistindo limitada aos 12 melhores por fila de prioridade, sem ordenar a lista integral a cada publicação. Tabela SQL materializada/gatilhos não implementados: contrato v29 rejeita gatilhos adicionais; não foi enfraquecido. |
 | 14 | Consultas SQLite | Seleção de IDs, agregações e buscas de artwork usando PK com comparação textual exata. Teste de EXPLAIN QUERY PLAN preparado para confirmar o acesso indexado sem adicionar índices incompatíveis. Não executado. |
 | 15 | Conexões | Cache de até dois leitores ociosos independentes, por caminho e assinatura do arquivo. Escrita, migração e backup/restauração esvaziam o cache; sem alteração de journal ou schema. |
 | 16 | Prioridade de processamento | Filas separadas e limitadas para catálogo/páginas, análise decorativa em executor de prioridade Android BACKGROUND. Download e geração de thumbnails conservam seus dispatchers e paralelismo. |
 | 17 | Haze | InputScale.Auto na versão existente, preservando os parâmetros de estilo. Precisa de conferência visual. |
 | 18 | Camadas | Remove camadas de transform/alpha de cards em repouso; cache do shader do shimmer e borda. |
 | 19 | Atividade visual | Impede trabalho de rolagem e preview em rotas inativas; carousel não reinicia por alterações de metadados sem mudar IDs. |
-| 20 | Baseline Profile | Coletor e workflow manual para emulador descartável, com catálogo sintético de 120 animes. ProfileInstaller preparado. Perfil ainda não coletado nem incorporado; nenhum workflow disparado. |
+| 20 | Baseline Profile | Coletor e workflow manual (também habilitado na PR 532) para emulador descartável, com catálogo sintético de 120 animes. ProfileInstaller preparado. Perfil ainda não coletado nem incorporado; a execução da PR gera um artefato para revisão, sem commit automático. |
 
 ## Aceitação
 
@@ -31,10 +31,10 @@ Não se declara 100% sem lag ou desempenho medido. Validar na versão release, e
 
 ## Baseline Profile
 
-Workflow manual: `.github/workflows/reianix_baseline_profile.yml`. O GitHub exige que o workflow esteja na branch padrão para disparo manual pela interface Actions. Não altera os workflows existentes nem a assinatura ou ABI do release. Utiliza emulador descartável, dados fictícios e a variante benchmark sem minificação, exclusivamente para coleta de regras de código. Não inclui dados da biblioteca do usuário.
+Workflow: `.github/workflows/reianix_baseline_profile.yml`. A PR 532 pode iniciar a coleta por sincronização de arquivos do coletor; a interface Actions para disparo manual exige o workflow na branch padrão. O gerador sintético é executado via heredoc do shell, sem arquivo Python no repositório, preservando a verificação de integridade do APK. Não altera os workflows existentes nem a assinatura ou ABI do release. Utiliza emulador descartável, dados fictícios e a variante benchmark sem minificação, exclusivamente para coleta de regras de código. Não inclui dados da biblioteca do usuário.
 
-Após execução bem-sucedida, baixar o artefato reianix-baseline-profile e revisar as regras coletadas. Incorporar baseline-prof.txt em android/app/src/main/baseline-prof.txt (e startup-prof.txt, se produzido, em android/app/src/main/startup-prof.txt). As regras são compiladas pelo AGP para o APK/AAB, com ProfileInstaller para os dispositivos compatíveis. Não foi disparada coleta, não foram geradas regras e não se declara o perfil ativo nesta PR. Referência: https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure .
+Após execução bem-sucedida, baixar o artefato reianix-baseline-profile e revisar as regras coletadas. Incorporar baseline-prof.txt em android/app/src/main/baseline-prof.txt (e startup-prof.txt, se produzido, em android/app/src/main/startup-prof.txt). As regras são compiladas pelo AGP para o APK/AAB, com ProfileInstaller para os dispositivos compatíveis. A coleta depende de execução bem-sucedida do workflow; não se declara o perfil ativo nesta PR sem regras reais incorporadas. Referência: https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure .
 
 ## Limites restantes
 
-A carga inteiramente sob demanda de detalhes e o cache materializado incremental dentro do SQLite requerem uma alteração coordenada de arquitetura e contrato. Foram preservados o catálogo canônico e os consumidores de thumbnails, scanner e pesquisa. Nenhuma medição em aparelho, build, teste ou execução do workflow foi iniciada. O uso dos índices existentes foi melhorado; não há garantia de 100% sem lag.
+A carga inteiramente sob demanda de detalhes e o cache materializado incremental dentro do SQLite requerem uma alteração coordenada de arquitetura e contrato. Foram preservados o catálogo canônico e os consumidores de thumbnails, scanner e pesquisa. Nenhuma medição em aparelho físico foi realizada. O uso dos índices existentes foi melhorado; não há garantia de 100% sem lag.
