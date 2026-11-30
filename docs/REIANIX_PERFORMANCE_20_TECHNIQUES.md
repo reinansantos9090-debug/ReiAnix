@@ -10,13 +10,13 @@ Escopo: implementação original sobre a main. Sem streaming, alteração de lay
 | 4 | Cache direcional | Janela Compose conservadora, 20% à frente e 15% atrás, usando as regras nativas. Nenhum cancelamento adicional da fila de artwork. |
 | 5 | Recomposições | Estado dedicado aos campos renderizados pelo card, distinctUntilChanged e projeção fora de Main. |
 | 6 | Identidade de objetos | Reaproveita objetos inalterados em patches e após projeção integral idêntica. |
-| 7 | Paginação leve | Consultas leem IDs e a grade observa somente o conteúdo da janela SQL, sem observar o catálogo detalhado quando a janela está disponível. O catálogo detalhado ainda é materializado para os outros consumidores, em particular o scanner de thumbnails; não se afirma uma migração integral para detalhes sob demanda. |
+| 7 | Paginação leve | Janela SQL independente da projeção detalhada global: lê e projeta somente IDs solicitados quando os modelos canônicos ainda não estão disponíveis. Tudo continua sem limite, com lotes automáticos de 36. O catálogo completo é carregado separadamente para Home, pesquisa e scanner de thumbnails. |
 | 8 | Observação da rolagem | Emitir somente quando o limiar de paginação passa a ser elegível ou o total muda. |
 | 9 | Home fora da interface | Projeção de seções aquecida no worker do ViewModel, mantendo ordenação e conteúdo. |
 | 10 | Validação de arquivos | Cache limitado apenas de resultados positivos, por revisão de tamanho e mtime. Arquivos inexistentes ou inválidos não são negativamente cacheados. |
 | 11 | Modelos tipados | Projeção SQLite direta em tipos Kotlin, preservando conversões de estado e caminhos de artwork. |
 | 12 | Índices em memória | Mapa de anime por ID e lookup de episódio por anime. |
-| 13 | Resumos incrementais SQL | Parcial: agregações SQL agrupadas e resumos incrementais em memória por identidade imutável, incluindo Home e Continuar assistindo. Seleção global de Continuar assistindo limitada aos 12 melhores por fila de prioridade, sem ordenar a lista integral a cada publicação. Tabela SQL materializada/gatilhos não implementados: contrato v29 rejeita gatilhos adicionais; não foi enfraquecido. |
+| 13 | Resumos incrementais SQL | Parcial: agregações SQL agrupadas e resumos incrementais em memória por identidade imutável, incluindo Home e Continuar assistindo. Seleção global de Continuar assistindo limitada aos 12 melhores por fila de prioridade, sem ordenar a lista integral a cada publicação. Contagens globais atualizadas por delta de IDs modificados. Tabela SQL materializada/gatilhos não implementados: contrato v29 rejeita gatilhos adicionais; não foi enfraquecido. |
 | 14 | Consultas SQLite | Seleção de IDs, agregações e buscas de artwork usando PK com comparação textual exata. Teste de EXPLAIN QUERY PLAN preparado para confirmar o acesso indexado sem adicionar índices incompatíveis. Não executado. |
 | 15 | Conexões | Cache de até dois leitores ociosos independentes, por caminho e assinatura do arquivo. Escrita, migração e backup/restauração esvaziam o cache; sem alteração de journal ou schema. |
 | 16 | Prioridade de processamento | Filas separadas e limitadas para catálogo/páginas, análise decorativa em executor de prioridade Android BACKGROUND. Download e geração de thumbnails conservam seus dispatchers e paralelismo. |
@@ -37,4 +37,4 @@ Após execução bem-sucedida, baixar o artefato reianix-baseline-profile e revi
 
 ## Limites restantes
 
-A carga inteiramente sob demanda de detalhes e o cache materializado incremental dentro do SQLite requerem uma alteração coordenada de arquitetura e contrato. Foram preservados o catálogo canônico e os consumidores de thumbnails, scanner e pesquisa. Nenhuma medição em aparelho físico foi realizada. O uso dos índices existentes foi melhorado; não há garantia de 100% sem lag.
+A janela da Biblioteca independe do catálogo completo; a carga inteiramente sob demanda para os demais consumidores e o cache materializado incremental dentro do SQLite ainda requerem uma alteração coordenada de arquitetura e contrato. Foram preservados o catálogo canônico e os consumidores de thumbnails, scanner e pesquisa. Nenhuma medição em aparelho físico foi realizada. O uso dos índices existentes foi melhorado; não há garantia de 100% sem lag.

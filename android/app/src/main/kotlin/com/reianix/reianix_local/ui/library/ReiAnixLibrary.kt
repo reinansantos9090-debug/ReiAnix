@@ -406,7 +406,7 @@ private fun ReiAnixLibraryPresentationScreen(
             }
         }
 
-        val hasReadyContent = state.animeCount > 0 ||
+        val hasReadyContent = visibleAnimes.isNotEmpty() || state.animeCount > 0 ||
             (!state.scanInProgress && state.status == ReiAnixLibraryLoadStatus.READY)
         if (!hasReadyContent) header()
 
@@ -439,7 +439,7 @@ private fun ReiAnixLibraryPresentationScreen(
             )
         }
 
-        val waitingForInitialCatalog = state.animeCount == 0 &&
+        val waitingForInitialCatalog = visibleAnimes.isEmpty() && state.animeCount == 0 &&
             (state.scanInProgress || state.status == ReiAnixLibraryLoadStatus.LOADING)
         var showInitialIndicator by remember(waitingForInitialCatalog) { mutableStateOf(false) }
         LaunchedEffect(waitingForInitialCatalog) {
@@ -452,7 +452,7 @@ private fun ReiAnixLibraryPresentationScreen(
         // A non-empty canonical snapshot is usable even while the source is
         // being checked or the scanner is reconciling it. Never replace that
         // catalog with a full-screen loading state.
-        if (state.animeCount > 0) {
+        if (visibleAnimes.isNotEmpty() || state.animeCount > 0) {
             renderReadyContent()
         } else if (waitingForInitialCatalog && !showInitialIndicator) {
             Box(Modifier.weight(1f))

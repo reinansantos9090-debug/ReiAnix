@@ -373,6 +373,7 @@ class ReiAnixLibraryViewModel(
         // Artwork publications change card presentation, not SQLite result membership.
         val searchRevision: Long = 0L,
         val byId: Map<Long, com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel> = emptyMap(),
+        val counts: CatalogCounts = CatalogCounts(0, 0, 0),
     )
 
     private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
@@ -951,17 +952,9 @@ class ReiAnixLibraryViewModel(
         val favoriteCount: Int,
     )
 
-    private val catalogCounts: StateFlow<CatalogCounts> = canonicalCatalog
-        .map { animes ->
-            CatalogCounts(
-                animeCount = animes.size,
-                availableEpisodeCount = animes.sumOf { it.availableContentCount },
-                favoriteCount = animes.count { it.favorite },
-            )
-        }
+    private val catalogCounts: StateFlow<CatalogCounts> = nativeCatalogState
+        .map { it.counts }
         .distinctUntilChanged()
-        // Counting all episodes is a catalog-change operation, never a frame-time UI task.
-        .flowOn(Dispatchers.Default)
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(DERIVED_FLOW_STOP_TIMEOUT_MS),
@@ -973,7 +966,7 @@ class ReiAnixLibraryViewModel(
         catalogCounts,
         pagedLibraryState,
     ) { source, counts, page ->
-        val canonicalReady = counts.animeCount > 0
+        val canonicalReady = counts.animeCount > 0 || page.animes.isNotEmpty()
         val dataState = when {
             canonicalReady && page.error != null ->
                 ReiAnixLibraryDataState.CANONICAL_READY_PAGE_ERROR
@@ -1027,10 +1020,11 @@ class ReiAnixLibraryViewModel(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val filteredLibraryAnimes: StateFlow<List<com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel>> =
         pagedLibraryState
-            .map { it.animes to it.pageSize }
+            .map { Triple(it.animes, it.pageSize, it.status) }
             .distinctUntilChanged()
-            .flatMapLatest { (pageItems, pageSize) ->
-                if (pageItems.isNotEmpty()) {
+            .flatMapLatest { (pageItems, pageSize, status) ->
+                if (pageItems.isNotEmpty() ||
+                    status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.EMPTY) {
                     // Once the SQL window is present, stop collecting the complete
                     // catalog for this projection. Loading/diagnostic changes do
                     // not rebuild the window; only page contents do.
@@ -1044,8 +1038,8 @@ class ReiAnixLibraryViewModel(
                                 animes = canonical,
                                 filters = filters,
                             )
-                            if (pageSize == REIANIX_LIBRARY_ALL_ITEMS) requested
-                            else requested.take(pageSize.coerceIn(12, 72))
+                            requested.take(if (pageSize == REIANIX_LIBRARY_ALL_ITEMS)
+                                ReiAnixLibraryQueryService.DEFAULT_PAGE_SIZE else pageSize.coerceIn(12, 72))
                         }
                     }
                 }
@@ -1143,8 +1137,17 @@ class ReiAnixLibraryViewModel(
      * watched changes are reflected by the same real-library snapshot.
      */
     fun detailsState(animeId: Long): kotlinx.coroutines.flow.Flow<ReiAnixDetailsUiState> =
-        uiState
-            .map { state -> projectDetailsState(state, animeId) }
+        combine(uiState, pagedLibraryState) { state, page ->
+            // A visible SQLite page can arrive before the background catalog.
+            // Keep Details usable immediately, without replacing canonical data.
+            val early = if (state.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.LOADING)
+                page.animes.firstOrNull { it.id == animeId } else null
+            projectDetailsState(
+                if (early != null && state.animes.none { it.id == animeId })
+                    state.copy(animes = listOf(early), status = com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.READY)
+                else state, animeId,
+            )
+        }
             .flowOn(Dispatchers.Default)
             .distinctUntilChanged()
 
@@ -2443,11 +2446,23 @@ class ReiAnixLibraryViewModel(
     private suspend fun refreshNativeCatalog(affectedAnimeIds: Set<Long>? = null) {
         nativeCatalogReloadMutex.withLock {
             try {
+                // Start the visible SQL window before reading every episode for
+                // Home, scanner, search and thumbnail consumers.
+                if (nativeCatalogState.value.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.LOADING &&
+                    nativePageGeneration.get() == 0L && canonicalConsumersStarted) {
+                    val filters = libraryFilters.value
+                    loadNativeLibraryPage(
+                        query = filters.query, genre = filters.selectedGenreKey ?: "Todos",
+                        sort = filters.sort, favoritesOnly = filters.favoritesOnly,
+                        watchingOnly = filters.watchingOnly, completedOnly = filters.completedOnly,
+                    )
+                }
+                val previousCatalog = nativeCatalogState.value
                 val incremental = affectedAnimeIds != null && nativeCatalogRows.isNotEmpty()
                 val changedRows = nativeLibraryRepository.loadLibraryCatalogRows(
                     if (incremental) affectedAnimeIds else null,
                 )
-                val (rows, artworkOnly, projected) = withContext(catalogProjectionDispatcher) {
+                val (rows, artworkOnly, projectedAndCounts) = withContext(catalogProjectionDispatcher) {
                     // A new catalog member also needs canonical ordering; use the full path.
                     val previousRows = if (incremental) nativeCatalogRows.associateBy { it.anime.id }
                         else emptyMap()
@@ -2481,8 +2496,26 @@ class ReiAnixLibraryViewModel(
                     val projected = com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(
                         rows, unchanged, nativeCatalogState.value.byId,
                     )
-                    Triple(rows, artworkOnly, projected)
+                    // Update global counts only for changed IDs on a patch.
+                    // Preserve the exact UI availability/category semantics.
+                    val counts = if (canPatch) {
+                        var count = previousCatalog.counts
+                        for (id in affectedAnimeIds.orEmpty()) {
+                            val before = previousCatalog.byId[id]
+                            val after = projected.byId[id]
+                            if (before === after) continue
+                            count = CatalogCounts(
+                                count.animeCount + (if (after != null) 1 else 0) - (if (before != null) 1 else 0),
+                                count.availableEpisodeCount + (after?.availableContentCount ?: 0) - (before?.availableContentCount ?: 0),
+                                count.favoriteCount + (if (after?.favorite == true) 1 else 0) - (if (before?.favorite == true) 1 else 0),
+                            )
+                        }
+                        count
+                    } else CatalogCounts(projected.animes.size,
+                        projected.animes.sumOf { it.availableContentCount }, projected.animes.count { it.favorite })
+                    Triple(rows, artworkOnly, projected to counts)
                 }
+                val (projected, counts) = projectedAndCounts
                 nativeCatalogRows = rows
                 nativeCatalogState.value = NativeCatalogState(
                     status = if (projected.animes.isEmpty()) {
@@ -2492,6 +2525,7 @@ class ReiAnixLibraryViewModel(
                     },
                     animes = projected.animes,
                     byId = projected.byId,
+                    counts = counts,
                     continueWatching = projected.continueWatching,
                     searchRevision = nativeCatalogState.value.searchRevision + if (artworkOnly) 0L else 1L,
                 )
@@ -2556,12 +2590,16 @@ class ReiAnixLibraryViewModel(
         completedOnly: Boolean = false,
         reset: Boolean = page == 0,
     ) {
+        if (!canonicalConsumersStarted) return
         val requestedPage = page.coerceAtLeast(0)
         val normalizedPageSize = if (pageSize == REIANIX_LIBRARY_ALL_ITEMS) {
             REIANIX_LIBRARY_ALL_ITEMS
         } else {
             pageSize.coerceIn(12, 72)
         }
+        // "Tudo" stays unlimited; only the internal read window is bounded.
+        val batchSize = if (normalizedPageSize == REIANIX_LIBRARY_ALL_ITEMS)
+            ReiAnixLibraryQueryService.DEFAULT_PAGE_SIZE else normalizedPageSize
         val generation = if (reset) {
             nativePageGeneration.incrementAndGet()
         } else {
@@ -2586,22 +2624,20 @@ class ReiAnixLibraryViewModel(
                 watchingOnly = watchingOnly,
                 completedOnly = completedOnly,
                 maxQueryRows = ReiAnixLibraryQueryService.MAX_SEARCH_RESULTS,
-            )
+            )?.let { index ->
+                if (normalizedPageSize == REIANIX_LIBRARY_ALL_ITEMS)
+                    previous.loadedPage.coerceIn(0, ReiAnixLibraryQueryService.MAX_SEARCH_RESULTS / batchSize - 1)
+                else index
+            }
         } else {
             null
         }
         // Preserve all fully-loaded pages up to the SQLite search batch limit.
         // This prevents a progress/metadata update from bouncing a scrolled grid
         // back to its first page. Never change the actual poster lookup pipeline.
-        val queryLimit = if (retainedPageIndex != null &&
-            normalizedPageSize != REIANIX_LIBRARY_ALL_ITEMS
-        ) {
-            (retainedPageIndex + 1) * normalizedPageSize
-        } else if (normalizedPageSize == REIANIX_LIBRARY_ALL_ITEMS) {
-            ReiAnixLibraryQueryService.DEFAULT_PAGE_SIZE
-        } else {
-            normalizedPageSize
-        }
+        val queryLimit = if (retainedPageIndex != null) {
+            (retainedPageIndex + 1) * batchSize
+        } else batchSize
         nativePagedLibraryState.value = if (reset && retainedPageIndex != null) {
             previous.copy(
                 generation = generation,
@@ -2641,11 +2677,9 @@ class ReiAnixLibraryViewModel(
 
         if (reset) nativePageJob?.cancel()
         nativePageJob = viewModelScope.launch(pageProjectionDispatcher) {
-            val catalog = nativeCatalogState.value
-            if (catalog.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.LOADING) return@launch
             if (generation != nativePageGeneration.get()) return@launch
 
-            val offsetLong = requestedPage.toLong() * normalizedPageSize.toLong()
+            val offsetLong = requestedPage.toLong() * batchSize.toLong()
             val offset = offsetLong.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             val current = nativePagedLibraryState.value
             if (current.generation != generation) return@launch
@@ -2657,32 +2691,47 @@ class ReiAnixLibraryViewModel(
                 completedOnly = completedOnly,
                 sortLabel = sort,
                 limit = queryLimit,
-                offset = if (normalizedPageSize == REIANIX_LIBRARY_ALL_ITEMS) 0 else offset,
+                offset = offset,
                 libraryOnly = true,
-                allResults = normalizedPageSize == REIANIX_LIBRARY_ALL_ITEMS,
+                allResults = false,
                 watchState = personalFilters.watchState,
                 labelFilter = personalFilters.labelFilter,
             )) {
                 is ReiAnixLibraryQueryResult.Success -> {
                     val pageResult = result.value
-                    // Artwork can commit while the page's SQL query is in flight.
-                    // Resolve its IDs against the latest projection, so an older
-                    // captured snapshot cannot replace newly displayed artwork.
+                    // Use current canonical models when available. Otherwise load
+                    // only the requested SQL IDs, never wait for the full catalog.
                     val byId = nativeCatalogState.value.byId
                     val missingIds = pageResult.animeIds.filterNot(byId::containsKey)
-                    if (missingIds.isNotEmpty()) {
-                        nativePagedLibraryState.value = current.copy(
-                            status = if (current.animes.isEmpty()) {
-                                com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.ERROR
-                            } else current.status,
-                            isLoading = false,
-                            isRefreshingPage = false,
-                            error = "A consulta SQLite encontrou alterações concorrentes; a biblioteca será relida.",
-                        )
-                        refreshNativeCatalog()
+                    val targeted = try {
+                        if (missingIds.isEmpty()) emptyMap() else {
+                            val rows = nativeLibraryRepository.loadLibraryCatalogRows(missingIds.toSet())
+                            com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.projectPage(rows)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (generation == nativePageGeneration.get()) {
+                            val latest = nativePagedLibraryState.value
+                            nativePagedLibraryState.value = latest.copy(
+                                status = if (latest.animes.isEmpty()) com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.ERROR else latest.status,
+                                isLoading = false, isRefreshingPage = false,
+                                error = error.message ?: "Não foi possível consultar a página SQLite.",
+                            )
+                        }
                         return@launch
                     }
-                    val pageItems = pageResult.animeIds.mapNotNull(byId::get)
+                    val latestById = nativeCatalogState.value.byId
+                    val pageItems = pageResult.animeIds.mapNotNull { latestById[it] ?: targeted[it] }
+                    if (pageItems.size != pageResult.animeIds.size) {
+                        if (generation == nativePageGeneration.get()) {
+                            nativePagedLibraryState.value = nativePagedLibraryState.value.copy(
+                                isLoading = false, isRefreshingPage = false,
+                                error = "A biblioteca foi alterada durante a consulta.",
+                            )
+                        }
+                        return@launch
+                    }
                     if (generation != nativePageGeneration.get()) return@launch
                     val currentState = nativePagedLibraryState.value
                     if (currentState.generation != generation) return@launch

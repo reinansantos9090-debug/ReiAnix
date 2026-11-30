@@ -103,6 +103,10 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         )
     }
 
+    /** Project only requested page rows, without building global shelves or resume lists. */
+    fun projectPage(rows: List<ReiAnixLibraryCatalogRow>): Map<Long, ReiAnixAnimeUiModel> =
+        rows.associate { row -> row.anime.id to projectAnime(row).also { it.libraryCard } }
+
     private fun projectAnime(row: ReiAnixLibraryCatalogRow): ReiAnixAnimeUiModel {
         val anime = row.anime
         val orderedEpisodes = row.episodes.sortedWith(

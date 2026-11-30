@@ -29,8 +29,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: android-actions/setup-android@v3
       - name: Prepare SDK
-        run: sdkmanager 'platforms;android-36'
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build isolated benchmark APKs
         run: gradle -p android --no-daemon -PreianixProfileEmulator=true :app:assembleBenchmark :macrobenchmark:assembleBenchmark
       - name: Collect on a disposable Android emulator
