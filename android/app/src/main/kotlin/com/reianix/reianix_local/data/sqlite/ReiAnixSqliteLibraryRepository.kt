@@ -330,13 +330,51 @@ class ReiAnixSqliteLibraryRepository(
             "Assistidos recentemente" -> "COALESCE((SELECT MAX(e.last_played_at) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
             "Progresso" -> "COALESCE((SELECT AVG(CASE WHEN COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available' AND COALESCE(e.duration,0)>0 THEN MIN(1.0, MAX(COALESCE(e.progress,0),0)/e.duration) ELSE 0 END) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
             "Episódio" -> "CASE WHEN (SELECT e.number FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available' ORDER BY e.season ASC, e.number ASC, e.id ASC LIMIT 1) IS NULL THEN 1 ELSE 0 END ASC, (SELECT e.number FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available' ORDER BY e.season ASC, e.number ASC, e.id ASC LIMIT 1) ASC, a.title COLLATE NOCASE ASC, a.id DESC"
-            "Temporada + episódio" -> "CASE WHEN (SELECT MIN(e.season) FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available') IS NULL THEN 1 ELSE 0 END ASC, (SELECT MIN(e.season) FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available') ASC, CASE WHEN (SELECT MIN(e.number) FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available') IS NULL THEN 1 ELSE 0 END ASC, (SELECT MIN(e.number) FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available') ASC, a.title COLLATE NOCASE ASC, a.id ASC"
+            "Temporada + episódio" -> "(episode_order.min_season IS NULL) ASC, episode_order.min_season ASC, (episode_order.min_number IS NULL) ASC, episode_order.min_number ASC, a.title COLLATE NOCASE ASC, a.id ASC"
             "Modificação" -> "COALESCE((SELECT MAX(e.modified_at) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
             "Duração" -> "COALESCE((SELECT SUM(COALESCE(e.duration,0)) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
             "Tamanho" -> "COALESCE((SELECT SUM(COALESCE(e.file_size,0)) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
             "Favoritos primeiro" -> "COALESCE(a.favorite,0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
             "Fixados primeiro" -> "COALESCE(a.is_pinned,0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
             else -> "a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC"
+        }
+
+        // One grouped read for this sort replaces four correlated episode scans.
+        val sortJoin = if (sortLabel?.trim() == "Temporada + episódio") """
+            LEFT JOIN (
+                SELECT anime_id, MIN(season) AS min_season, MIN(number) AS min_number
+                FROM episodes WHERE COALESCE(missing,0)=0
+                AND COALESCE(availability_state,'available')='available' GROUP BY anime_id
+            ) episode_order ON episode_order.anime_id=a.id
+        """.trimIndent().let { " " + it } else ""
+
+        if (!needsPostFilter) {
+            val predicate = if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")
+            val context = currentCoroutineContext()
+            return@withContext database.read { connection ->
+                context.ensureActive()
+                val ids = buildList {
+                    val paging = if (allResults) "" else " LIMIT ? OFFSET ?"
+                    val bindings = if (allResults) args.toTypedArray()
+                        else (args + listOf(limit.toString(), offset.toString())).toTypedArray()
+                    connection.rawQuery("SELECT a.id FROM anime a" + sortJoin + predicate + " ORDER BY " + sort + paging, bindings).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            context.ensureActive()
+                            add(cursor.getLong(0))
+                        }
+                    }
+                }
+                val total = if (allResults) ids.size else connection.rawQuery(
+                    "SELECT COUNT(*) FROM anime a" + predicate, args.toTypedArray(),
+                ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+                ReiAnixSqliteSearchPage(
+                    animeIds = ids,
+                    offset = if (allResults) 0 else offset,
+                    limit = if (allResults) ids.size else limit,
+                    hasMore = !allResults && offset.toLong() + ids.size < total.toLong(),
+                    totalCount = total,
+                )
+            }
         }
 
         val sql = """
@@ -355,7 +393,7 @@ class ReiAnixSqliteLibraryRepository(
                    ${if (needsGenreNames) """, COALESCE((SELECT GROUP_CONCAT(g.canonical_name, char(31))
                        FROM anime_genres ag JOIN genres g ON g.id=ag.genre_id
                        WHERE ag.anime_id=a.id), '') AS canonical_genre_names""" else ""}
-            FROM anime a
+            FROM anime a$sortJoin
             ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")}
             ORDER BY $sort
             ${if (!needsPostFilter && !allResults) "LIMIT ? OFFSET ?" else ""}
