@@ -69,6 +69,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
@@ -905,8 +909,17 @@ private fun ColumnScope.LibraryReadyContent(
             )
         },
     ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val columns = remember(posterGridMinimum) { GridCells.Adaptive(minSize = posterGridMinimum) }
+        val cellWidths = remember(constraints.maxWidth, posterGridPadding, posterGridSpacing, columns, density) {
+            if (!constraints.hasBoundedWidth) emptyList() else with(density) {
+                val available = (constraints.maxWidth - 2 * posterGridPadding.roundToPx()).coerceAtLeast(1)
+                with(columns) { calculateCrossAxisCellSizes(available, posterGridSpacing.roundToPx()) }
+            }
+        }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = posterGridMinimum),
+            columns = columns,
             state = gridState,
             modifier = Modifier
                 .fillMaxSize(),
@@ -1111,12 +1124,16 @@ private fun ColumnScope.LibraryReadyContent(
                     )
                 }
             } else {
-                items(
+                itemsIndexed(
                     items = visibleAnimes,
-                    key = { card -> card.artworkIdentity },
-                    contentType = { "library-anime-card" },
-                ) { card ->
+                    key = { _, card -> card.artworkIdentity },
+                    contentType = { _, _ -> "library-anime-card" },
+                ) { index, card ->
                     val animeId = card.id
+                    val exactPosterSize = if (cellWidths.isEmpty()) null else {
+                        val width = cellWidths[index % cellWidths.size]
+                        IntSize(width, (width / ReiAnixTokens.Dimensions.posterAspectRatio).roundToInt())
+                    }
                     Box(
                         modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
@@ -1127,6 +1144,7 @@ private fun ColumnScope.LibraryReadyContent(
                             onClick = remember(onOpenDetails, animeId) { { onOpenDetails(animeId) } },
                             onToggleFavorite = remember(onToggleFavorite, animeId) { { onToggleFavorite(animeId) } },
                             maxDimensionPx = posterRequestDimensionPx,
+                            exactPosterSize = exactPosterSize,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = ReiAnixTokens.Dimensions.gridMaxItemWidth),
@@ -1150,6 +1168,7 @@ private fun ColumnScope.LibraryReadyContent(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1326,6 +1345,7 @@ private fun LibraryAnimeCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     maxDimensionPx: Int,
+    exactPosterSize: IntSize? = null,
     modifier: Modifier = Modifier,
 ) {
     ReiAnixAnimeCard(
@@ -1347,6 +1367,7 @@ private fun LibraryAnimeCard(
         bottomBadgeText = if (card.isVideo) stringResource(R.string.local_video_badge) else card.badge?.let { stringResource(it) },
         onFavoriteClick = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
+        exactPosterSize = exactPosterSize,
     )
 }
 
