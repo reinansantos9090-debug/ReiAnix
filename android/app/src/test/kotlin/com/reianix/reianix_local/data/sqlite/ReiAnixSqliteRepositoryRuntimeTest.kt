@@ -117,7 +117,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
         database.transaction(onOutcome = { outcomes += it }) { connection ->
             connection.execSQL(
                 "INSERT INTO preferences(key, value, updated_at) VALUES(?, ?, ?)",
-                arrayOf("native.test.transaction_outcome", "committed", 1.0),
+                arrayOf<Any?>("native.test.transaction_outcome", "committed", 1.0),
             )
         }
         assertEquals(listOf(ReiAnixSqliteTransactionOutcome.COMMITTED), outcomes)
@@ -715,7 +715,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
             database.transaction { connection ->
                 connection.execSQL(
                     "UPDATE episodes SET progress = ? WHERE id = ?",
-                    arrayOf(999.0, 7L),
+                    arrayOf<Any?>(999.0, 7L),
                 )
                 throw IllegalStateException("force rollback")
             }
@@ -1681,7 +1681,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
     fun indexingInsertsOnceAndReexecutionPreservesExistingEpisodeIdentity() = runBlocking {
         createCanonicalFixture()
         SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            db.execSQL("UPDATE episodes SET source_folder = ? WHERE id = ?", arrayOf("/media/show", 7L))
+            db.execSQL("UPDATE episodes SET source_folder = ? WHERE id = ?", arrayOf<Any?>("/media/show", 7L))
         }
         val repository = ReiAnixSqliteLibraryRepository(context)
         val snapshot = NativeLibraryScanSnapshot(
@@ -1725,7 +1725,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
     fun partialOrCancelledScanNeverMarksOldRowsMissing() = runBlocking {
         createCanonicalFixture()
         SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            db.execSQL("UPDATE episodes SET source_folder = ? WHERE id = ?", arrayOf("/media/show", 7L))
+            db.execSQL("UPDATE episodes SET source_folder = ? WHERE id = ?", arrayOf<Any?>("/media/show", 7L))
         }
         val report = ReiAnixSqliteLibraryRepository(context).indexDiscoveredMedia(
             NativeLibraryScanSnapshot(
@@ -1751,10 +1751,10 @@ class ReiAnixSqliteRepositoryRuntimeTest {
     fun emptyCompleteScanMarksOnlyRowsInsideTheVerifiedScopeMissing() = runBlocking {
         createCanonicalFixture()
         SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            db.execSQL("UPDATE episodes SET source_folder = ? WHERE id = ?", arrayOf("/media/show", 7L))
+            db.execSQL("UPDATE episodes SET source_folder = ? WHERE id = ?", arrayOf<Any?>("/media/show", 7L))
             db.execSQL(
                 "INSERT INTO episodes(id, anime_id, path, file_name, season, number, source_folder) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                arrayOf(8L, 1L, "/media/other/episode-02.mkv", "episode-02.mkv", 1, 2.0, "/media/other"),
+                arrayOf<Any?>(8L, 1L, "/media/other/episode-02.mkv", "episode-02.mkv", 1, 2.0, "/media/other"),
             )
         }
         val repository = ReiAnixSqliteLibraryRepository(context)
@@ -1783,7 +1783,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
         createCanonicalFixture()
         SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             db.execSQL("UPDATE episodes SET source_folder = ?, media_identity = ? WHERE id = ?",
-                arrayOf("/media/show", "shared:primary:show/episode-01.mkv", 7L))
+                arrayOf<Any?>("/media/show", "shared:primary:show/episode-01.mkv", 7L))
         }
         val report = ReiAnixSqliteLibraryRepository(context).indexDiscoveredMedia(
             NativeLibraryScanSnapshot(
@@ -1881,7 +1881,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
         SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             db.execSQL(
                 "UPDATE episodes SET source_folder = ?, media_identity = ? WHERE id = ?",
-                arrayOf("/media/show", "shared:primary:show/episode-01.mkv", 7L),
+                arrayOf<Any?>("/media/show", "shared:primary:show/episode-01.mkv", 7L),
             )
             db.execSQL(
                 """
@@ -1889,7 +1889,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
                     episode_id, source_kind, scope_kind, scope_ref, uri, first_seen, last_seen, state
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
-                arrayOf(7L, "saf", "root", "saf://tree", "/media/show/episode-01.mkv", 1000.0, 1000.0, "available"),
+                arrayOf<Any?>(7L, "saf", "root", "saf://tree", "/media/show/episode-01.mkv", 1000.0, 1000.0, "available"),
             )
         }
         val repository = ReiAnixSqliteLibraryRepository(context)
@@ -2139,7 +2139,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
             db.execSQL(
                 """UPDATE anime SET english=?, romaji=?, native=?, aliases=?, genres=?, year=?
                    WHERE id=?""".trimIndent(),
-                arrayOf("São Paulo", "Shingeki no Kyojin", "進撃の巨人",
+                arrayOf<Any?>("São Paulo", "Shingeki no Kyojin", "進撃の巨人",
                     """["Attack on Titan","進撃の巨人"]""", """["Action"]""", 2026, 1),
             )
             db.execSQL(
@@ -2286,7 +2286,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
                 for (animeId in 10L until 235L) {
                     db.execSQL(
                         "INSERT INTO anime(id, lookup_title, title, added_at, favorite) VALUES (?, ?, ?, ?, 0)",
-                        arrayOf(animeId, "bulk-" + animeId, "Bulk " + animeId, animeId.toDouble()),
+                        arrayOf<Any?>(animeId, "bulk-" + animeId, "Bulk " + animeId, animeId.toDouble()),
                     )
                 }
                 db.setTransactionSuccessful()
@@ -2346,7 +2346,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
         SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             db.execSQL(
                 "UPDATE episodes SET progress = ?, watched = ?, last_played_at = ? WHERE id = ?",
-                arrayOf(11.0, 1, 1_700_000_000.0, 7L),
+                arrayOf<Any?>(11.0, 1, 1_700_000_000.0, 7L),
             )
         }
 
@@ -2400,7 +2400,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
         SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             db.execSQL(
                 "UPDATE episodes SET media_identity = ?, source_folder = ?, relative_path = ?, volume_id = ? WHERE id = ?",
-                arrayOf("persisted-media-identity", "/media/show", "Season 1/Episode 01.mkv", "volume-1", 7L),
+                arrayOf<Any?>("persisted-media-identity", "/media/show", "Season 1/Episode 01.mkv", "volume-1", 7L),
             )
         }
         assertEquals(
@@ -2810,7 +2810,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
             }
             db.execSQL(
                 "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
-                arrayOf(schema.getInt("schema_version"), 1_000.0),
+                arrayOf<Any?>(schema.getInt("schema_version"), 1_000.0),
             )
             db.execSQL(
                 """
