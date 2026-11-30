@@ -376,6 +376,10 @@ class ReiAnixLibraryViewModel(
 
     private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
     private val nativeCatalogReloadMutex = Mutex()
+    // Catalog projection is latency-sensitive; do not share an unbounded queue
+    // of decorative/derived computations with page requests.
+    private val catalogProjectionDispatcher = Dispatchers.Default.limitedParallelism(1)
+    private val pageProjectionDispatcher = Dispatchers.Default.limitedParallelism(1)
     // Snapshot rows are a projection cache of SQLite, never an independent writer.
     private var nativeCatalogRows = emptyList<com.reianix.reianix_local.data.sqlite.ReiAnixLibraryCatalogRow>()
     // All catalog and Details requests share this one serial extraction lane.
@@ -2442,7 +2446,7 @@ class ReiAnixLibraryViewModel(
                 val changedRows = nativeLibraryRepository.loadLibraryCatalogRows(
                     if (incremental) affectedAnimeIds else null,
                 )
-                val (rows, artworkOnly, projected) = withContext(Dispatchers.Default) {
+                val (rows, artworkOnly, projected) = withContext(catalogProjectionDispatcher) {
                     // A new catalog member also needs canonical ordering; use the full path.
                     val previousRows = if (incremental) nativeCatalogRows.associateBy { it.anime.id }
                         else emptyMap()
@@ -2635,7 +2639,7 @@ class ReiAnixLibraryViewModel(
         }
 
         if (reset) nativePageJob?.cancel()
-        nativePageJob = viewModelScope.launch(Dispatchers.Default) {
+        nativePageJob = viewModelScope.launch(pageProjectionDispatcher) {
             val catalog = nativeCatalogState.value
             if (catalog.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.LOADING) return@launch
             if (generation != nativePageGeneration.get()) return@launch
