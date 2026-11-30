@@ -845,7 +845,8 @@ private fun ColumnScope.HomeReadyContent(
                 val heroVisible by remember(listState) {
                     derivedStateOf { listState.firstVisibleItemIndex == 0 }
                 }
-                LaunchedEffect(slides, pager.settledPage, pager.isScrollInProgress, active, heroVisible, fingerDown) {
+                val slideIdentities = remember(slides) { slides.map { it.stableKey } }
+                LaunchedEffect(slideIdentities, pager.settledPage, pager.isScrollInProgress, active, heroVisible, fingerDown) {
                     if (active && heroVisible && !fingerDown && !pager.isScrollInProgress && slides.size > 1) {
                         kotlinx.coroutines.delay(8_000L)
                         val next = if (pager.settledPage < Int.MAX_VALUE - 2) pager.settledPage + 1 else initialPage
