@@ -2,7 +2,8 @@ package com.reianix.reianix_local.ui.artwork
 
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
 import android.content.Context
 import android.net.Uri
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
@@ -48,6 +49,8 @@ internal val LocalCinematicArtworkReceiver = staticCompositionLocalOf<((Cinemati
 
 private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color, val cinema: CinematicArtwork)
 private val backdropLooks = android.util.LruCache<String, BackdropLook>(32)
+// Only decorative analysis uses this lane; image decoding is unchanged.
+private val backdropAnalysis = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
 
 private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
     // Work on a small, bounded copy of an already decoded banner, off the UI thread.
@@ -278,6 +281,7 @@ fun ReiAnixLocalArtwork(
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
+    exactSizePx: androidx.compose.ui.unit.IntSize? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -315,23 +319,8 @@ fun ReiAnixLocalArtwork(
     }
     val imageLoader = ReiAnixArtworkImageLoader.get(context)
 
-    BoxWithConstraints(
-        modifier = modifier
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        val measuredWidthPx = if (maxWidth != Dp.Infinity) {
-            with(density) { maxWidth.toPx().roundToInt() }
-        } else {
-            0
-        }
-        val measuredHeightPx = if (maxHeight != Dp.Infinity) {
-            with(density) { maxHeight.toPx().roundToInt() }
-        } else {
-            0
-        }
-
+    val frameModifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+    val content: @Composable (Int, Int) -> Unit = { measuredWidthPx, measuredHeightPx ->
         val requestWidthPx = requestDimension(measuredWidthPx, maxDimensionPx)
         val requestHeightPx = requestDimension(measuredHeightPx, maxDimensionPx)
         val fallbackDimensionPx = resolveTargetDimensionPx(
@@ -410,8 +399,8 @@ fun ReiAnixLocalArtwork(
             var bitmap by remember(memoryCacheKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
             androidx.compose.runtime.LaunchedEffect(bitmap, memoryCacheKey) {
                 val image = bitmap ?: return@LaunchedEffect
-                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    runCatching { sampleBackdrop(image) }.getOrNull()
+                val result = kotlinx.coroutines.withContext(backdropAnalysis) {
+                    backdropLooks.get(memoryCacheKey) ?: runCatching { sampleBackdrop(image) }.getOrNull()
                 }
                 if (result != null) {
                     backdropLooks.put(memoryCacheKey, result)
@@ -430,11 +419,17 @@ fun ReiAnixLocalArtwork(
                     ArtworkPulse.attach()
                     onDispose { ArtworkPulse.detach() }
                 }
-                Box(Modifier.fillMaxSize().drawBehind {
-                    val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
-                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                Box(Modifier.fillMaxSize().drawWithCache {
+                    val band = size.width * .6f + 1f
+                    val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
                         listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.White.copy(alpha = .09f), androidx.compose.ui.graphics.Color.Transparent),
-                        x - size.width * .3f, x + size.width * .3f + 1f))
+                        0f, band)
+                    onDrawBehind {
+                        val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
+                        translate(left = x - size.width * .3f) {
+                            drawRect(brush, size = androidx.compose.ui.geometry.Size(band, size.height))
+                        }
+                    }
                 })
             }
             AsyncImage(
@@ -492,6 +487,19 @@ fun ReiAnixLocalArtwork(
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
             }
+        }
+    }
+    // Known-size grid posters skip a subcomposition. Other artwork retains
+    // the original size resolver, cache keys and fallback semantics.
+    if (exactSizePx != null && exactSizePx.width > 0 && exactSizePx.height > 0) {
+        Box(frameModifier, contentAlignment = Alignment.Center) {
+            content(exactSizePx.width, exactSizePx.height)
+        }
+    } else {
+        BoxWithConstraints(frameModifier, contentAlignment = Alignment.Center) {
+            val width = if (maxWidth != Dp.Infinity) with(density) { maxWidth.toPx().roundToInt() } else 0
+            val height = if (maxHeight != Dp.Infinity) with(density) { maxHeight.toPx().roundToInt() } else 0
+            content(width, height)
         }
     }
 }
@@ -614,6 +622,7 @@ fun ReiAnixPoster(
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
+    exactSizePx: androidx.compose.ui.unit.IntSize? = null,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -629,6 +638,7 @@ fun ReiAnixPoster(
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,
         sourceRevisions = sourceRevisions,
+        exactSizePx = exactSizePx,
     )
 }
 
