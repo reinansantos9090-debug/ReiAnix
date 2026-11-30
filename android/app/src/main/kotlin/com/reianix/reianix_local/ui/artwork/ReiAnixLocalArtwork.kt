@@ -40,6 +40,7 @@ import coil.size.Size
 import com.reianix.reianix_local.ui.ReiAnixArtworkMissingState
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import java.io.File
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -49,8 +50,16 @@ internal val LocalCinematicArtworkReceiver = staticCompositionLocalOf<((Cinemati
 
 private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color, val cinema: CinematicArtwork)
 private val backdropLooks = android.util.LruCache<String, BackdropLook>(32)
-// Only decorative analysis uses this lane; image decoding is unchanged.
-private val backdropAnalysis = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
+// Process-owned, lazy single worker for decorative sampling only. Android's
+// background scheduler priority keeps this away from the UI and artwork decoding.
+private val backdropAnalysis by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+        Thread({
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            task.run()
+        }, "ReiAnix-backdrop-analysis").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
+}
 
 private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
     // Work on a small, bounded copy of an already decoded banner, off the UI thread.
