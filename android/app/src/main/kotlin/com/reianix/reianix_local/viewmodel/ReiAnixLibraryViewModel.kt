@@ -331,7 +331,7 @@ class ReiAnixLibraryViewModel(
         const val ARTWORK_PROJECTION_REFRESH_DEBOUNCE_MS = 180L
 
         internal fun projectHomeState(state: ReiAnixLibraryUiState): ReiAnixHomeLibraryUiState =
-            ReiAnixHomeLibraryUiState.from(state)
+            ReiAnixHomeLibraryUiState.from(state).also { it.shelves }
 
         internal fun projectDetailsState(
             state: ReiAnixLibraryUiState,
