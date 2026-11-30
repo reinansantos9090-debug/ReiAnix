@@ -109,6 +109,7 @@ class ReiAnixComposeLibraryHost(
             view.setContent {
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
             val appearancePalette by settingsViewModel.appearancePalette.collectAsStateWithLifecycle()
+            val navigationStyle by settingsViewModel.navigationStyle.collectAsStateWithLifecycle()
             val appearanceCardSize by settingsViewModel.appearanceCardSize.collectAsStateWithLifecycle()
             val appearancePosterSize by settingsViewModel.appearancePosterSize.collectAsStateWithLifecycle()
             val appearanceShowThumbnails by settingsViewModel.appearanceShowThumbnails.collectAsStateWithLifecycle()
@@ -444,6 +445,7 @@ class ReiAnixComposeLibraryHost(
                                 },
                             )
                         },
+                        navigationStyle = navigationStyle,
                         appearanceCardSize = appearanceCardSize,
                         appearanceShowThumbnails = appearanceShowThumbnails,
                         libraryPageSize = libraryPageSize,

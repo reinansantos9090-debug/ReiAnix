@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Estilo de la barra de navegación</string>
+    <string name="choice_navigation_floating">Flotante</string>
+    <string name="choice_navigation_classic">Clásica</string>
+</resources>

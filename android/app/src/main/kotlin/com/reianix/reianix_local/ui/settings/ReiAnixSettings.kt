@@ -900,6 +900,16 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                             onConfirm = { onUpdateSetting(paletteKey, it.key) },
                         )
                     }
+                    item(key = "setting:${ReiAnixSettingsContract.NAVIGATION_STYLE_KEY}") {
+                        ChoiceSettingRow(
+                            keyName = ReiAnixSettingsContract.NAVIGATION_STYLE_KEY,
+                            title = stringResource(R.string.pref_navigation_style),
+                            description = "",
+                            selectedValue = ReiAnixSettingsContract.navigationStyle(state.settings[ReiAnixSettingsContract.NAVIGATION_STYLE_KEY]),
+                            choices = listOf(SettingChoice("floating", "Flutuante"), SettingChoice("classic", "Clássica")),
+                            onSelected = { onUpdateSetting(ReiAnixSettingsContract.NAVIGATION_STYLE_KEY, it) },
+                        )
+                    }
                     item(key = "setting:appearance.theme") {
                         ChoiceSettingRow(
                             keyName = "appearance.theme",

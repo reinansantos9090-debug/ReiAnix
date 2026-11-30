@@ -318,6 +318,7 @@ fun ReiAnixNavigationHost(
     recovery: @Composable () -> Unit = {},
     details: @Composable (ReiAnixDetailsArgs) -> Unit = {},
     appearanceCardSize: String = "medium",
+    navigationStyle: String = "floating",
     appearanceShowThumbnails: Boolean = true,
     libraryPageSize: Int = 0,
     librarySortDefault: String = "added_desc",
@@ -381,6 +382,7 @@ fun ReiAnixNavigationHost(
             )
         },
         appearanceCardSize = appearanceCardSize,
+        navigationStyle = navigationStyle,
         appearanceShowThumbnails = appearanceShowThumbnails,
         settings = settings,
         settingsGeneral = settingsGeneral,
@@ -421,6 +423,7 @@ fun ReiAnixNavigationHost(
     details: @Composable (ReiAnixDetailsArgs) -> Unit,
     player: @Composable (ReiAnixPlayerArgs) -> Unit,
     appearanceCardSize: String = "medium",
+    navigationStyle: String = "floating",
     appearanceShowThumbnails: Boolean = true,
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
     navController: NavHostController = rememberNavController(),
@@ -480,6 +483,7 @@ fun ReiAnixNavigationHost(
         bottomDestinations = topLevelDestinations,
         onBottomDestinationClick = navController::navigateToTopLevel,
         showBottomNavigation = shouldShowBottomNavigation,
+        navigationStyle = navigationStyle,
         navigationContent = { innerPadding ->
         val posterSelection = androidx.compose.runtime.remember {
             com.reianix.reianix_local.ui.motion.PosterMotionSelection()

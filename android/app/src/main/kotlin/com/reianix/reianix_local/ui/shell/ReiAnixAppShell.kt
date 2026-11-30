@@ -141,29 +141,35 @@ fun ReiAnixAppShell(
     navigationContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     showBottomNavigation: Boolean = true,
+    navigationStyle: String = "floating",
 ) {
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
+    val floating = visible && navigationStyle != "classic"
+    val classic = visible && !floating
     val scroll = remember { FloatingNavScroll() }
     val backdrop = remember { HazeState() }
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    LaunchedEffect(selectedRoute, visible) { scroll.clearScrollTravel() }
+    LaunchedEffect(selectedRoute, floating) { scroll.clearScrollTravel() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize()
-                .then(if (visible && canBlur) Modifier.hazeSource(backdrop) else Modifier)
-                .then(if (visible) Modifier.nestedScroll(scroll) else Modifier),
+                .then(if (floating && canBlur) Modifier.hazeSource(backdrop) else Modifier)
+                .then(if (floating) Modifier.nestedScroll(scroll) else Modifier),
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
+            bottomBar = {
+                if (classic) ClassicBottomNavigation(selectedRoute, bottomDestinations, onBottomDestinationClick)
+            },
             contentWindowInsets = WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
             ),
         ) { innerPadding ->
-            CompositionLocalProvider(LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp) {
+            CompositionLocalProvider(LocalFloatingNavClearance provides if (floating) 78.dp else 0.dp) {
                 navigationContent(innerPadding)
             }
         }
-        if (visible) {
+        if (floating) {
             FloatingBottomNavigation(
                 selectedRoute = selectedRoute,
                 destinations = bottomDestinations,
@@ -172,6 +178,73 @@ fun ReiAnixAppShell(
                 onDestinationClick = onBottomDestinationClick,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun ClassicBottomNavigation(
+    selectedRoute: String?,
+    destinations: List<ReiAnixBottomNavDestination>,
+    onDestinationClick: (String) -> Unit,
+) {
+    val active = MaterialTheme.colorScheme.primary
+    val inactive = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .height(64.dp)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        destinations.forEach { destination ->
+            val selected = destination.route == selectedRoute
+            val label = when (destination.route) {
+                "home" -> stringResource(R.string.nav_home)
+                "library" -> stringResource(R.string.nav_library)
+                "search" -> stringResource(R.string.nav_search)
+                "settings" -> stringResource(R.string.nav_settings)
+                else -> destination.label
+            }
+            val description = if (destination.contentDescription == destination.label) label else destination.contentDescription
+            val state = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
+            val tint = if (selected) active else inactive
+            val interaction = remember(destination.route) { MutableInteractionSource() }
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight()
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = { onDestinationClick(destination.route) },
+                    )
+                    .semantics {
+                        contentDescription = description
+                        stateDescription = state
+                    }
+                    .padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp),
+                )
+                Text(
+                    text = label,
+                    color = tint,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {},
+                )
+            }
         }
     }
 }
