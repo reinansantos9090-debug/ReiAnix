@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.ui.model
 
 import androidx.annotation.Keep
+import com.reianix.reianix_local.ui.home.ReiAnixHomeSections
 
 @Keep
 enum class ReiAnixLibraryLoadStatus {
@@ -70,6 +71,8 @@ data class ReiAnixHomeLibraryUiState(
     val sourceAvailable: Boolean = false,
     val sourceState: String = "UNKNOWN",
     val error: String? = null,
+    val sections: ReiAnixHomeSections? = null,
+    val animesById: Map<Long, ReiAnixHomeAnimeUiModel> = emptyMap(),
 ) {
     companion object {
         fun from(state: ReiAnixLibraryUiState): ReiAnixHomeLibraryUiState {
@@ -88,45 +91,42 @@ data class ReiAnixHomeLibraryUiState(
 
             return ReiAnixHomeLibraryUiState(
                 status = homeStatus,
-                animes = state.animes.map { anime ->
-                    val targetEpisode = anime.playbackTargetEpisodeId?.let { targetId ->
-                        anime.contentEpisodes.firstOrNull { it.id == targetId }
-                    }
-                    ReiAnixHomeAnimeUiModel(
-                        id = anime.id,
-                        title = anime.title,
-                        year = anime.year,
-                        genres = anime.genres,
-                        favorite = anime.favorite,
-                        mediaKind = anime.mediaKind,
-                        artwork = anime.artwork,
-                        presentationState = anime.presentationState,
-                        playbackTargetEpisodeId = anime.playbackTargetEpisodeId,
-                        availableContentCount = anime.contentEpisodes.count { episode ->
-                            episode.media.availability == ReiAnixMediaAvailability.AVAILABLE
-                        },
-                        playbackActionLabel = targetEpisode?.playbackActionLabel ?: "Assistir",
-                        isWatching = anime.isWatching,
-                        score = anime.score,
-                        addedAt = anime.addedAt,
-                        lastPlayedAt = anime.lastPlayedAt,
-                        pinned = anime.pinned,
-                        description = anime.description,
-                        status = anime.status,
-                        format = anime.format,
-                        studio = anime.studio,
-                        localVideoDurationSeconds = anime.localVideoDurationSeconds,
-                        latestUnwatchedEpisodeAt = if (anime.mediaKind == ReiAnixMediaKind.MOVIE || anime.mediaKind == ReiAnixMediaKind.VIDEO) null else
-                            anime.seasons.asSequence().flatMap { it.episodes.asSequence() }
-                                .filter { it.media.availability == ReiAnixMediaAvailability.AVAILABLE && !it.isWatched }
-                                .mapNotNull { it.modifiedAt?.takeIf { time -> time.isFinite() && time > 0.0 } }
-                                .map { if (it > 100_000_000_000.0) it / 1000.0 else it }
-                                .maxOrNull(),
-                    )
-                },
+                animes = state.animes.map(::projectAnime),
                 sourceAvailable = state.sourceAvailable,
                 sourceState = state.sourceState,
                 error = state.error,
+            )
+        }
+
+        internal fun projectAnime(anime: ReiAnixAnimeUiModel): ReiAnixHomeAnimeUiModel {
+            return ReiAnixHomeAnimeUiModel(
+                id = anime.id,
+                title = anime.title,
+                year = anime.year,
+                genres = anime.genres,
+                favorite = anime.favorite,
+                mediaKind = anime.mediaKind,
+                artwork = anime.artwork,
+                presentationState = anime.presentationState,
+                playbackTargetEpisodeId = anime.playbackTargetEpisodeId,
+                availableContentCount = anime.availableContentCount,
+                playbackActionLabel = anime.playbackTargetEpisode?.playbackActionLabel ?: "Assistir",
+                isWatching = anime.isWatching,
+                score = anime.score,
+                addedAt = anime.addedAt,
+                lastPlayedAt = anime.lastPlayedAt,
+                pinned = anime.pinned,
+                description = anime.description,
+                status = anime.status,
+                format = anime.format,
+                studio = anime.studio,
+                localVideoDurationSeconds = anime.localVideoDurationSeconds,
+                latestUnwatchedEpisodeAt = if (anime.mediaKind == ReiAnixMediaKind.MOVIE || anime.mediaKind == ReiAnixMediaKind.VIDEO) null else
+                    anime.seasons.asSequence().flatMap { it.episodes.asSequence() }
+                        .filter { it.media.availability == ReiAnixMediaAvailability.AVAILABLE && !it.isWatched }
+                        .mapNotNull { it.modifiedAt?.takeIf { time -> time.isFinite() && time > 0.0 } }
+                        .map { if (it > 100_000_000_000.0) it / 1000.0 else it }
+                        .maxOrNull(),
             )
         }
     }

@@ -22,7 +22,12 @@ import org.json.JSONException
  */
 object LibraryUiMappers {
 
-    fun anime(source: Map<String, Any?>): ReiAnixAnimeUiModel {
+    fun anime(source: Map<String, Any?>): ReiAnixAnimeUiModel = anime(source, null)
+
+    internal fun anime(
+        source: Map<String, Any?>,
+        episodeProjection: ReiAnixAnimeUiModel?,
+    ): ReiAnixAnimeUiModel {
         val id = source.requiredLong("id")
         val metadata = source.mapValue("meta")
         val title = source.stringOrNull("main_title")
@@ -33,6 +38,7 @@ object LibraryUiMappers {
         // A malformed fallback value must not be silently hidden by a valid override.
         val metadataYear = metadata.intOrNull("year")
         val sourceYear = source.intOrNull("year")
+        val resolvedArtwork = artwork(source, metadata)
 
         return ReiAnixAnimeUiModel(
             id = id,
@@ -45,7 +51,7 @@ object LibraryUiMappers {
             mediaKind = mediaKind(
                 source.stringOrNull("media_kind") ?: metadata.stringOrNull("media_kind"),
             ),
-            artwork = artwork(source, metadata),
+            artwork = resolvedArtwork,
             metadataAvailability = metadataAvailability(
                 metadata.stringOrNull("metadata_status")
                     ?: source.stringOrNull("metadata_status"),
@@ -58,15 +64,15 @@ object LibraryUiMappers {
                     || metadata.stringOrNull("anilist_id") != null
                     || metadata.stringOrNull("metadata_status") != null
                     || source.stringOrNull("metadata_status") != null,
-                hasLocalArtwork = artwork(source, metadata)?.isAvailable == true,
+                hasLocalArtwork = resolvedArtwork?.isAvailable == true,
                 hasCoverUrl = metadata.stringOrNull("cover_url") != null
                     || source.stringOrNull("cover_url") != null,
             ),
-            seasons = source.listOfMaps("seasons").map { season(it, id) },
-            specials = source.listOfMaps("specials")
+            seasons = episodeProjection?.seasons ?: source.listOfMaps("seasons").map { season(it, id) },
+            specials = episodeProjection?.specials ?: source.listOfMaps("specials")
                 .flatMap { it.listOfMaps("episodes") }
                 .map { episode(it, id) },
-            mediaFiles = source.listOfMaps("media_files").map { episode(it, id) },
+            mediaFiles = episodeProjection?.mediaFiles ?: source.listOfMaps("media_files").map { episode(it, id) },
             playbackTargetEpisodeId = source.longOrNull("playback_target_episode_id"),
             score = metadata.doubleOrNull("score") ?: source.doubleOrNull("score"),
             addedAt = metadata.doubleOrNull("added_at") ?: source.doubleOrNull("added_at"),

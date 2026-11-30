@@ -59,11 +59,9 @@ class ReiAnixLibraryQueryService(
         allResults: Boolean = false,
         watchState: String = "ALL",
         labelFilter: String = "ALL",
+        retainLibraryWindow: Boolean = false,
     ): ReiAnixLibraryQueryResult<ReiAnixSqliteSearchPage> =
         this.query("searchAnime") {
-            require(limit in 1..MAX_SEARCH_RESULTS) {
-                "Search page size must be between 1 and $MAX_SEARCH_RESULTS."
-            }
             require(offset >= 0) { "Search offset cannot be negative." }
             require(!allResults || offset == 0) { "All-results queries must start at offset zero." }
             val page = repository.searchAnimeIds(
@@ -79,6 +77,7 @@ class ReiAnixLibraryQueryService(
                 allResults = allResults,
                 watchState = watchState,
                 labelFilter = labelFilter,
+                retainLibraryWindow = retainLibraryWindow,
             )
             if (page.animeIds.isEmpty()) ReiAnixLibraryQueryResult.Empty("searchAnime")
             else ReiAnixLibraryQueryResult.Success(page)

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -34,6 +33,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -88,6 +95,7 @@ import kotlin.math.sqrt
 import kotlin.math.ceil
 import kotlin.math.min
 import com.reianix.reianix_local.R
+import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 import dev.chrisbanes.haze.HazeState
@@ -329,7 +337,7 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int)
     }
 }
 
-private fun DrawScope.floatingIndicatorPath(frame: FloatingIndicatorFrame, count: Int, rtl: Boolean): Path {
+private fun DrawScope.updateFloatingIndicatorPath(path: Path, frame: FloatingIndicatorFrame, count: Int, rtl: Boolean) {
     val inset = 4.dp.toPx()
     val tab = ((size.width - inset * 2f) / count).coerceAtLeast(0f)
     val innerHeight = (size.height - inset * 2f).coerceAtLeast(0f)
@@ -339,7 +347,8 @@ private fun DrawScope.floatingIndicatorPath(frame: FloatingIndicatorFrame, count
     val halfW = tab * frame.widthScale / 2f
     val halfH = innerHeight * frame.heightScale / 2f
     val radius = min(tab, innerHeight) / 2f
-    return Path().apply {
+    path.apply {
+        rewind()
         addRoundRect(RoundRect(
             left = cx - halfW,
             top = cy - halfH,
@@ -370,7 +379,7 @@ private fun FloatingBottomNavigation(
     modifier: Modifier = Modifier,
 ) {
     val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
-    val fraction by animateFloatAsState(
+    val fraction = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (animate) tween(300, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)) else snap(),
         label = "floating-nav-labels",
@@ -400,8 +409,6 @@ private fun FloatingBottomNavigation(
     val active = MaterialTheme.colorScheme.primary
     val inactive = if (light) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF969CA3)
     val edge = if (light) Color.Black else Color.White
-    val trackHeight = 48.dp + 16.dp * fraction
-    val sideInset = 58.dp - 30.dp * fraction
     val labels = destinations.map { destination ->
         when (destination.route) {
             "home" -> stringResource(R.string.nav_home)
@@ -413,11 +420,28 @@ private fun FloatingBottomNavigation(
     }
 
     Box(
-        modifier = modifier.fillMaxWidth().padding(horizontal = sideInset),
+        modifier = modifier.fillMaxWidth().layout { measurable, constraints ->
+            val inset = (58.dp - 30.dp * fraction.value).roundToPx()
+            val horizontal = inset * 2
+            val child = measurable.measure(Constraints(
+                minWidth = (constraints.minWidth - horizontal).coerceAtLeast(0),
+                maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth - horizontal).coerceAtLeast(0)
+                    else Constraints.Infinity,
+                minHeight = constraints.minHeight,
+                maxHeight = constraints.maxHeight,
+            ))
+            layout(constraints.constrainWidth(child.width + horizontal), child.height) {
+                child.placeRelative(inset, 0)
+            }
+        },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().height(trackHeight)
+            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().layout { measurable, constraints ->
+                val height = constraints.constrainHeight((48.dp + 16.dp * fraction.value).roundToPx())
+                val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                layout(child.width, child.height) { child.placeRelative(0, 0) }
+            }
                 .pointerInput(motion, count, rtl, animate) {
                     fun indexAt(x: Float): Float {
                         val inset = 4.dp.toPx()
@@ -494,28 +518,34 @@ private fun FloatingBottomNavigation(
                 )
                 // Both rows are rendered with a single shared moving mask:
                 // selected color appears only inside the actual glass pill.
-                Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithContent {
-                    if (selectedIndex >= 0) {
-                        clipPath(floatingIndicatorPath(motion.frame, count, rtl), ClipOp.Difference) {
-                            this@drawWithContent.drawContent()
-                        }
-                    } else drawContent()
+                Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
+                    val pill = Path()
+                    onDrawWithContent {
+                        if (selectedIndex >= 0) {
+                            updateFloatingIndicatorPath(pill, motion.frame, count, rtl)
+                            clipPath(pill, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+                        } else drawContent()
+                    }
                 }) {
                     FloatingNavVisualRow(destinations, labels, fraction, inactive, false, motion)
                 }
                 if (selectedIndex >= 0) {
-                    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithContent {
-                        val frame = motion.frame
-                        val pill = floatingIndicatorPath(frame, count, rtl)
-                        clipPath(pill) {
-                            drawRect(active.copy(alpha = 0.15f))
-                            floatingNavGlow(frame, active, 0.18f)
-                            this@drawWithContent.drawContent()
+                    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
+                        val pill = Path()
+                        val border = Stroke(0.75.dp.toPx())
+                        onDrawWithContent {
+                            val frame = motion.frame
+                            updateFloatingIndicatorPath(pill, frame, count, rtl)
+                            clipPath(pill) {
+                                drawRect(active.copy(alpha = 0.15f))
+                                floatingNavGlow(frame, active, 0.18f)
+                                this@onDrawWithContent.drawContent()
+                            }
+                            drawPath(pill, brush = Brush.verticalGradient(listOf(
+                                active.copy(alpha = 0.32f + frame.glow * 0.20f),
+                                active.copy(alpha = 0.04f),
+                            )), style = border)
                         }
-                        drawPath(pill, brush = Brush.verticalGradient(listOf(
-                            active.copy(alpha = 0.32f + frame.glow * 0.20f),
-                            active.copy(alpha = 0.04f),
-                        )), style = Stroke(0.75.dp.toPx()))
                     }) {
                         FloatingNavVisualRow(destinations, labels, fraction, active, true, motion)
                     }
@@ -542,7 +572,11 @@ private fun FloatingBottomNavigation(
                     ).semantics {
                         contentDescription = description
                         stateDescription = state
-                    })
+                    }.then(
+                        if (BuildConfig.BUILD_TYPE == "benchmark" &&
+                            (destination.route == "home" || destination.route == "library")
+                        ) Modifier.testTag("reianix-benchmark-${destination.route}-tab") else Modifier,
+                    ))
                 }
             }
         }
@@ -553,11 +587,12 @@ private fun FloatingBottomNavigation(
 private fun FloatingNavVisualRow(
     destinations: List<ReiAnixBottomNavDestination>,
     labels: List<String>,
-    fraction: Float,
+    fraction: State<Float>,
     tint: Color,
     active: Boolean,
     motion: FloatingIndicatorMotion,
 ) {
+    val showLabels by remember(fraction) { derivedStateOf { fraction.value > 0f } }
     Row(
         Modifier.fillMaxSize().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -578,11 +613,14 @@ private fun FloatingNavVisualRow(
                         imageVector = if (active) destination.selectedIcon else destination.unselectedIcon,
                         contentDescription = null,
                         tint = tint,
-                        modifier = Modifier.size(28.dp).graphicsLayer { translationY = 2.dp.toPx() * fraction },
+                        modifier = Modifier.size(28.dp).graphicsLayer { translationY = 2.dp.toPx() * fraction.value },
                     )
-                    if (fraction > 0f) {
-                        Box(Modifier.height(16.dp * fraction).fillMaxWidth().clipToBounds()
-                            .graphicsLayer { alpha = fraction }) {
+                    if (showLabels) {
+                        Box(Modifier.layout { measurable, constraints ->
+                            val height = constraints.constrainHeight((16.dp * fraction.value).roundToPx())
+                            val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                            layout(child.width, child.height) { child.placeRelative(0, 0) }
+                        }.fillMaxWidth().clipToBounds().graphicsLayer { alpha = fraction.value }) {
                             Text(
                                 text = labels[index],
                                 color = tint,

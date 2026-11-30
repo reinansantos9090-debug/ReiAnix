@@ -6,7 +6,7 @@ import coil.request.SuccessResult
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Coalesces simultaneous HTTP requests for the SAME artwork cache key and size.
+ * Coalesces simultaneous requests for the same artwork cache key and size.
  * The first request always runs immediately. Waiting requests proceed normally
  * after it has populated Coil's disk/memory cache. This neither changes the
  * canonical artwork source nor cancels work during scrolling.
@@ -50,24 +50,24 @@ internal class ArtworkInFlightRequests {
     }
 }
 
-/** Applied only to ReiAnix's remote artwork requests, not local thumbnails. */
+/** Coalesce remote reads through the disk cache and equivalent local decodes through memory. */
 class ReiAnixArtworkRequestInterceptor : Interceptor {
     private val inFlight = ArtworkInFlightRequests()
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val diskKey = chain.request.diskCacheKey
+        val memoryKey = chain.request.memoryCacheKey?.key
         val source = chain.request.data.toString()
-        if (
-            diskKey.isNullOrBlank() ||
-            !diskKey.startsWith("reianix-artwork-disk|") ||
-            !(source.startsWith("https://", ignoreCase = true) ||
-                source.startsWith("http://", ignoreCase = true))
-        ) {
-            return chain.proceed(chain.request)
+        val remote = source.startsWith("https://", ignoreCase = true) || source.startsWith("http://", ignoreCase = true)
+        val cacheKey = when {
+            remote && diskKey?.startsWith("reianix-artwork-disk|") == true -> diskKey
+            !remote && memoryKey?.startsWith("reianix-artwork|") == true -> memoryKey
+            else -> return chain.proceed(chain.request)
         }
         return inFlight.run(
-            key = diskKey + "|" + chain.size,
-            successful = { it is SuccessResult },
+            key = cacheKey + "|" + chain.size,
+            // Local misses should let every waiting item fall back without serial retries.
+            successful = { !remote || it is SuccessResult },
         ) {
             chain.proceed(chain.request)
         }

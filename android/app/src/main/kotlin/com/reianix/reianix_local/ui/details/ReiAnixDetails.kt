@@ -198,13 +198,20 @@ fun ReiAnixDetailsRoute(
     // Starting with a synthetic LOADING state flashes the entire Details content
     // until the asynchronous flow emits, even though the anime is available.
     val initialDetailsState = remember(viewModel, canonicalId) {
-        ReiAnixLibraryViewModel.projectDetailsState(viewModel.uiState.value, canonicalId)
+        viewModel.currentDetailsState(canonicalId)
     }
+    val active = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+    val minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState()
     val state by detailsStateFlow.collectAsStateWithLifecycle(
         initialValue = initialDetailsState,
+        minActiveState = minActiveState,
     )
-    val traceMoeStates by viewModel.traceMoeIdentificationStates.collectAsStateWithLifecycle()
-    val traceMoeState = traceMoeStates[canonicalId] ?: ReiAnixTraceMoeIdentificationUiState()
+    val traceMoeFlow = remember(viewModel, canonicalId) { viewModel.traceMoeState(canonicalId) }
+    val traceMoeState by traceMoeFlow.collectAsStateWithLifecycle(
+        initialValue = viewModel.traceMoeIdentificationStates.value[canonicalId]
+            ?: ReiAnixTraceMoeIdentificationUiState(),
+        minActiveState = minActiveState,
+    )
     val aniListViewModel: ReiAnixAniListViewModel = composeViewModel(
         factory = ReiAnixAniListViewModelFactory(LocalContext.current),
     )
@@ -217,47 +224,22 @@ fun ReiAnixDetailsRoute(
     }
     var showManualAssociation by rememberSaveable(canonicalId) { mutableStateOf(false) }
     var showTraceMoeConsent by rememberSaveable(canonicalId) { mutableStateOf(false) }
-    // The Details status can remain READY while the asynchronous local-library
-    // projection gains a media URI, corrected availability/duration, or a newly
-    // published thumbnail. Include those source facts in a stable effect key so a
-    // first request made before local media becomes resolvable is not the only one.
-    val thumbnailRequestRevision = remember(state.anime) {
-        state.anime?.let { anime ->
-            (anime.seasons.flatMap { it.episodes } + anime.specials + anime.mediaFiles)
-                .distinctBy { it.id }
-                .sortedBy { it.id }
-                .joinToString(separator = "|") { episode ->
-                    listOf(
-                        episode.id.toString(),
-                        episode.media.reference.orEmpty(),
-                        episode.media.uri.orEmpty(),
-                        episode.media.path.orEmpty(),
-                        episode.media.mediaIdentity.orEmpty(),
-                        episode.media.availability.name,
-                        episode.media.sourceAvailabilityState.orEmpty(),
-                        episode.fileSizeBytes?.toString().orEmpty(),
-                        episode.modifiedAt?.toString().orEmpty(),
-                        episode.durationSeconds?.toString().orEmpty(),
-                        episode.artwork?.localPath.orEmpty(),
-                    ).joinToString(separator = "\u001f")
-                }
-        }.orEmpty()
-    }
-
-    LaunchedEffect(canonicalId, state.status) {
-        if (state.status == ReiAnixDetailsLoadStatus.READY) {
+    // Source revisions are projected from the canonical episode records.
+    // Publishing an image for an unchanged source should not enqueue the season again.
+    LaunchedEffect(canonicalId, state.status, active) {
+        if (active && state.status == ReiAnixDetailsLoadStatus.READY) {
             aniListViewModel.autoMatchAniList(canonicalId)
         }
     }
 
-    LaunchedEffect(canonicalId, state.status, thumbnailRequestRevision) {
-        if (state.status == ReiAnixDetailsLoadStatus.READY) {
+    LaunchedEffect(canonicalId, state.status, state.mediaRevision, active) {
+        if (active && state.status == ReiAnixDetailsLoadStatus.READY) {
             viewModel.requestMissingEpisodeThumbnails(canonicalId)
         }
     }
 
-    LaunchedEffect(aniListState.associationRevision) {
-        if (aniListState.associationRevision > 0L) viewModel.refreshDetails(canonicalId)
+    LaunchedEffect(aniListState.associationRevision, active) {
+        if (active && aniListState.associationRevision > 0L) viewModel.refreshDetails(canonicalId)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current

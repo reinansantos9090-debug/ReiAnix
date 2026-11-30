@@ -27,7 +27,9 @@ class ReiAnixCandidateMetadataService(
     val updates = mutableUpdates.asSharedFlow()
 
     fun notifyVerifiedMetadataCommitted(animeId: Long) {
-        if (animeId > 0L) mutableUpdates.tryEmit(animeId)
+        if (animeId > 0L && !mutableUpdates.tryEmit(animeId)) {
+            scope.launch { mutableUpdates.emit(animeId) }
+        }
     }
 
     fun offerKitsu(animeId: Long, remote: ReiAnixCatalogAnime) {
@@ -72,7 +74,7 @@ class ReiAnixCandidateMetadataService(
         scope.launch {
             try {
                 if (library.mergeCandidateMetadataGaps(animeId, candidate)) {
-                    mutableUpdates.tryEmit(animeId)
+                    mutableUpdates.emit(animeId)
 
                 }
             } catch (cancelled: CancellationException) {

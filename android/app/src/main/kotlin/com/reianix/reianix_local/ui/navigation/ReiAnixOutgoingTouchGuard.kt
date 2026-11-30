@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import com.reianix.reianix_local.BuildConfig
 
 /**
  * Compare back-stack entry identities, not destination names. Every outgoing
@@ -62,6 +64,13 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
         val settled = active && !transition.isRunning &&
             transition.currentState == EnterExitState.Visible &&
             transition.targetState == EnterExitState.Visible
+        val benchmarkTag = if (BuildConfig.BUILD_TYPE == "benchmark" && settled) {
+            when (route) {
+                ReiAnixRoutes.DETAILS -> "reianix-benchmark-details-settled"
+                ReiAnixRoutes.LIBRARY -> "reianix-benchmark-library-settled"
+                else -> null
+            }
+        } else null
         val touchPlacement = if (route == ReiAnixRoutes.DETAILS) {
             if (foreground?.destination?.route == ReiAnixRoutes.LIBRARY) {
                 Modifier.drawOutgoingDetailsInPlace()
@@ -76,6 +85,7 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
             Modifier
                 .fillMaxSize()
                 .then(touchPlacement)
+                .then(if (benchmarkTag != null) Modifier.testTag(benchmarkTag) else Modifier)
                 .blockOutgoingDestinationTouches(navController, entry.id),
         ) {
             CompositionLocalProvider(

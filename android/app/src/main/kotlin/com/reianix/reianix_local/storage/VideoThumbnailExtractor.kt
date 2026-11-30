@@ -8,43 +8,57 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
+import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-/**
- * Keep validation of an already verified JPEG in memory until its file revision
- * changes. Without this, every library/cache lookup decodes the JPEG again,
- * allocating Bitmaps and increasing GC pressure during rapid navigation.
- */
-internal class ValidatedThumbnailFiles(private val maxEntries: Int = 512) {
+internal data class ImageFileRevision(val size: Long, val modifiedAt: Long, val fileKey: Any? = null)
+
+internal fun imageFileRevision(file: File): ImageFileRevision? {
+    if (Build.VERSION.SDK_INT >= 26) return readImageFileRevision(file)
+    val length = file.length()
+    if (length <= 0L || !file.isFile) return null
+    return ImageFileRevision(length, file.lastModified())
+}
+
+@RequiresApi(26)
+private fun readImageFileRevision(file: File): ImageFileRevision? = runCatching {
+    val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+    if (!attributes.isRegularFile || attributes.size() <= 0L) return null
+    ImageFileRevision(attributes.size(), attributes.lastModifiedTime().to(TimeUnit.NANOSECONDS), attributes.fileKey())
+}.getOrNull()
+
+/** Memoizes successful image validation for one file revision and one validation policy. */
+internal class ValidatedFileRevisions(private val maxEntries: Int = 512) {
     init { require(maxEntries > 0) }
 
-    private data class Revision(val length: Long, val modifiedAt: Long)
-    private val verified = object : LinkedHashMap<String, Revision>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Revision>?): Boolean =
+    private val verified = object : LinkedHashMap<String, ImageFileRevision>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageFileRevision>?): Boolean =
             size > maxEntries
     }
 
     @Synchronized
-    fun isVerified(file: File): Boolean {
-        if (!file.isFile || file.length() <= 0L) return false
-        return verified[file.absolutePath] == Revision(file.length(), file.lastModified())
-    }
+    fun isVerified(file: File, revision: ImageFileRevision? = imageFileRevision(file)): Boolean =
+        revision != null && verified[file.absolutePath] == revision
 
     @Synchronized
-    fun recordVerified(file: File) {
-        if (file.isFile && file.length() > 0L) {
-            verified[file.absolutePath] = Revision(file.length(), file.lastModified())
-        }
+    fun recordVerified(file: File, revision: ImageFileRevision? = imageFileRevision(file)) {
+        if (revision != null) verified[file.absolutePath] = revision
     }
 
     @Synchronized fun clear() = verified.clear()
 }
+
+internal typealias ValidatedThumbnailFiles = ValidatedFileRevisions
 
 /** Back off only repeat failures for the SAME video revision, never the first extraction. */
 internal class FailedThumbnailCooldown(
@@ -548,9 +562,9 @@ object VideoThumbnailExtractor {
     }
 
     private fun isValidCachedThumbnail(file: File): Boolean {
-        if (validatedThumbnailFiles.isVerified(file)) return true
+        val revision = imageFileRevision(file) ?: return false
+        if (validatedThumbnailFiles.isVerified(file, revision)) return true
         val valid = runCatching {
-            if (!file.isFile || file.length() <= 0L) return false
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
@@ -569,8 +583,9 @@ object VideoThumbnailExtractor {
                 decoded.recycle()
             }
         }.getOrDefault(false)
-        if (valid) validatedThumbnailFiles.recordVerified(file)
-        return valid
+        if (!valid || imageFileRevision(file) != revision) return false
+        validatedThumbnailFiles.recordVerified(file, revision)
+        return true
     }
 
     private fun extractLocked(

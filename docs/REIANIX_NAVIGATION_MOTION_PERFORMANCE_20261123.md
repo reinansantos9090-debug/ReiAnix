@@ -43,17 +43,59 @@ adb shell setprop log.tag.ReiAnixJank INFO
 adb shell am force-stop com.reianix.app
 ```
 
-O benchmark AndroidX utiliza a variante isolada `benchmark`, não altera a assinatura ou o perfilamento do release oficial. Exige app instalado, configurado e Biblioteca com animes.
-Não existe emulador ou workflow de instrumentação neste repositório.
-Execute manualmente o módulo **somente num aparelho físico de testes**:
+## Macrobenchmark em aparelho físico
+
+Conecte somente o aparelho físico de testes. Use Android 14 (API 34) ou
+superior para redefinir a compilação ART sem reinstalar o aplicativo.
+Instale a variante `benchmark` e, no aparelho, conclua a configuração da
+biblioteca local. Essa variante tem o mesmo ID de pacote e uma chave local, por
+isso use um aparelho de testes sem uma instalação do release oficial. A
+biblioteca deve conter animes locais com episódios e capas e fornecer várias
+telas de rolagem tanto na Home quanto na Biblioteca. Aguarde o fim da leitura
+inicial antes de medir.
 
 ```bash
-gradle -p android :macrobenchmark:connectedBenchmarkAndroidTest
+adb devices -l
+gradle -p android :app:installBenchmark
+gradle -p android :macrobenchmark:connectedBenchmarkAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
 ```
 
-Antes de comparar, reinstale duas versões em condições equivalentes e compare
-`FrameTimingMetric` (p50/p90/p95 e frames lentos). A medição tem efeito
-de instrumentação e depende de dispositivo, modo de energia e conteúdos.
+Os cenários medem rolagem na Home, rolagem na Biblioteca, Biblioteca →
+Detalhes → Voltar e oito idas e voltas entre Home e Biblioteca no mesmo
+processo. As rolagens usam quatro gestos com tempo para carregar itens recém
+visíveis. Compare `frameDurationCpuMs`, `frameOverrunMs` (p50, p90, p95 e p99)
+e `frameCount` nos relatórios JSON e nos traces do Perfetto em
+`android/macrobenchmark/build/outputs/connected_android_test_additional_output/`.
+Compare as versões no mesmo aparelho, com o mesmo conteúdo, resolução,
+taxa de atualização, estado inicial do cache e modo de energia.
+
+Para acompanhar memória, faça uma passagem manual no mesmo processo. Registre
+`adb shell dumpsys meminfo com.reianix.app` após abrir a Home, após rolar as
+duas telas e após repetir a troca de abas e a abertura de Detalhes. Guarde os
+valores de PSS e as condições de cada amostra junto dos traces.
+
+## Gerar o Baseline Profile em aparelho físico
+
+Use a mesma biblioteca preparada. Execute somente o coletor abaixo. A opção
+`reianixEnableR8=false` mantém os nomes de classes e métodos que o AGP usará
+para converter o perfil do aplicativo.
+
+```bash
+gradle -p android :macrobenchmark:connectedBenchmarkAndroidTest \
+  -PreianixEnableR8=false \
+  -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=BaselineProfile
+```
+
+Após a coleta bem-sucedida, procure `reianix-baseline-prof.txt` em
+`android/macrobenchmark/build/outputs/connected_android_test_additional_output/`.
+Revise as regras coletadas e copie o arquivo para
+`android/app/src/main/baseline-prof.txt`, o caminho que o AGP 8.9.1 lê no
+build normal do aplicativo. Volte ao build com R8 padrão para validar o
+empacotamento em `assets/dexopt/baseline.prof` e repetir o Macrobenchmark com
+o perfil presente. Registre o SHA, modelo, API, dados e métricas das medições.
+O perfil de navegação e rolagem ainda depende de uma coleta física bem-sucedida.
+[Documentação Android sobre Baseline Profiles manuais](https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure)
 
 ## Riscos e verificações
 

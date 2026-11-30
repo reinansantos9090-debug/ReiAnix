@@ -9,17 +9,22 @@ import com.reianix.reianix_local.data.organize.ReiAnixGenreNames
 import com.reianix.reianix_local.data.organize.parseReiAnixGenreNames
 import com.reianix.reianix_local.ui.model.ReiAnixGenreUiModel
 
+import com.reianix.reianix_local.data.sqlite.ReiAnixArtworkRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixEpisodeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryCatalogRow
 import com.reianix.reianix_local.ui.mapper.LibraryUiMappers
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
+import com.reianix.reianix_local.ui.model.ReiAnixArtworkUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixConsumptionState
+import com.reianix.reianix_local.ui.model.ReiAnixEpisodeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 import com.reianix.reianix_local.ui.model.ReiAnixMediaAvailability
 import org.json.JSONArray
 import java.io.File
 import android.net.Uri
+import com.reianix.reianix_local.storage.ValidatedFileRevisions
+import com.reianix.reianix_local.storage.imageFileRevision
 import com.reianix.reianix_local.ui.artwork.localArtworkSourceRevision
 
 /** A single canonical SQLite read projected into the existing immutable Compose models. */
@@ -29,6 +34,8 @@ internal data class ReiAnixNativeLibraryCatalogSnapshot(
 )
 
 internal object ReiAnixNativeLibraryCatalogProjector {
+    private val readableArtworkRevisions = ValidatedFileRevisions()
+
     // Catalog worker only: stale pointers must not hide another saved poster.
     private fun hasReadableArtworkFile(path: String): Boolean {
         if (path.isBlank()) return false
@@ -37,10 +44,14 @@ internal object ReiAnixNativeLibraryCatalogProjector {
             val file = if (path.startsWith("file://")) {
                 Uri.parse(path).path?.let(::File) ?: return@runCatching false
             } else File(path)
-            if (!file.isFile || !file.canRead() || file.length() <= 0L) return@runCatching false
+            if (!file.canRead()) return@runCatching false
+            val revision = imageFileRevision(file) ?: return@runCatching false
+            if (readableArtworkRevisions.isVerified(file, revision)) return@runCatching true
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
-            bounds.outWidth > 0 && bounds.outHeight > 0
+            val readable = bounds.outWidth > 0 && bounds.outHeight > 0 && imageFileRevision(file) == revision
+            if (readable) readableArtworkRevisions.recordVerified(file, revision)
+            readable
         }.getOrDefault(false)
     }
 
@@ -51,57 +62,66 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         unchangedAnimes: Map<Long, ReiAnixAnimeUiModel> = emptyMap(),
     ): ReiAnixNativeLibraryCatalogSnapshot {
         val animes = rows.map { unchangedAnimes[it.anime.id] ?: projectAnime(it) }
-        val lastPlayedByEpisodeId = rows.asSequence()
-            .flatMap { it.episodes.asSequence() }
-            .associate { it.id to (it.lastPlayedAt ?: 0.0) }
-        val continueWatching = buildList {
-            for (anime in animes) {
-                val playable = if (anime.mediaKind == ReiAnixMediaKind.VIDEO) {
-                    anime.contentEpisodes
-                } else if (anime.mediaKind == ReiAnixMediaKind.MOVIE) {
-                    anime.mediaFiles
-                } else {
-                    anime.seasons.flatMap { it.episodes }
-                }
-                for (episode in playable) {
-                    if (episode.consumptionState != ReiAnixConsumptionState.IN_PROGRESS ||
-                        episode.media.availability != ReiAnixMediaAvailability.AVAILABLE
-                    ) continue
-                    add(
-                        ReiAnixContinueWatchingUiModel(
-                            episodeId = episode.id,
-                            animeId = anime.id,
-                            animeTitle = anime.title,
-                            seasonNumber = episode.seasonNumber,
-                            number = episode.number,
-                            title = episode.title,
-                            fileName = episode.fileName,
-                            progressSeconds = episode.progressSeconds,
-                            durationSeconds = episode.durationSeconds,
-                            artwork = episode.artwork,
-                        ),
-                    )
-                }
-            }
-        }.sortedWith(
-            compareByDescending<ReiAnixContinueWatchingUiModel> { lastPlayedByEpisodeId[it.episodeId] ?: 0.0 }
-                .thenByDescending { it.episodeId },
-        ).take(CONTINUE_WATCHING_LIMIT)
-
         return ReiAnixNativeLibraryCatalogSnapshot(
             animes = animes,
-            continueWatching = continueWatching,
+            continueWatching = combineContinueWatching(animes.asSequence().flatMap(::continueWatching)),
         )
     }
 
-    private fun projectAnime(row: ReiAnixLibraryCatalogRow): ReiAnixAnimeUiModel {
+    internal data class ContinueWatchingCandidate(
+        val model: ReiAnixContinueWatchingUiModel,
+        val lastPlayedAt: Double,
+    )
+
+    private val continueWatchingOrder = compareByDescending<ContinueWatchingCandidate> { it.lastPlayedAt }
+        .thenByDescending { it.model.episodeId }
+
+    internal fun combineContinueWatching(candidates: Sequence<ContinueWatchingCandidate>): List<ReiAnixContinueWatchingUiModel> =
+        candidates.sortedWith(continueWatchingOrder).take(CONTINUE_WATCHING_LIMIT).map { it.model }.toList()
+
+    internal fun continueWatching(anime: ReiAnixAnimeUiModel): List<ContinueWatchingCandidate> {
+        val playable = when (anime.mediaKind) {
+            ReiAnixMediaKind.VIDEO -> anime.contentEpisodes.asSequence()
+            ReiAnixMediaKind.MOVIE -> anime.mediaFiles.asSequence()
+            else -> anime.seasons.asSequence().flatMap { it.episodes.asSequence() }
+        }
+        return playable.filter {
+            it.consumptionState == ReiAnixConsumptionState.IN_PROGRESS &&
+                it.media.availability == ReiAnixMediaAvailability.AVAILABLE
+        }.map { episode ->
+            ContinueWatchingCandidate(
+                model = ReiAnixContinueWatchingUiModel(
+                    episodeId = episode.id,
+                    animeId = anime.id,
+                    animeTitle = anime.title,
+                    seasonNumber = episode.seasonNumber,
+                    number = episode.number,
+                    title = episode.title,
+                    fileName = episode.fileName,
+                    progressSeconds = episode.progressSeconds,
+                    durationSeconds = episode.durationSeconds,
+                    artwork = episode.artwork,
+                ),
+                lastPlayedAt = episode.lastPlayedAt ?: 0.0,
+            )
+        }.sortedWith(continueWatchingOrder).take(CONTINUE_WATCHING_LIMIT).toList()
+    }
+
+    internal fun projectAnime(
+        row: ReiAnixLibraryCatalogRow,
+        artworkOnlyUpdate: ReiAnixCatalogProjection.Entry? = null,
+        revalidateAllEpisodes: Boolean = false,
+        revalidateEpisodeIds: Set<Long> = emptySet(),
+    ): ReiAnixAnimeUiModel {
         val anime = row.anime
-        val orderedEpisodes = row.episodes.sortedWith(
-            compareBy<ReiAnixEpisodeRecord> { it.season }
-                .thenBy { it.number ?: -1.0 }
-                .thenBy { it.fileName.lowercase() }
-                .thenBy { it.path.lowercase() },
-        )
+        val orderedEpisodes = if (artworkOnlyUpdate == null || artworkOnlyUpdate.anime.mediaKind == ReiAnixMediaKind.VIDEO) {
+            row.episodes.sortedWith(
+                compareBy<ReiAnixEpisodeRecord> { it.season }
+                    .thenBy { it.number ?: -1.0 }
+                    .thenBy { it.fileName.lowercase() }
+                    .thenBy { it.path.lowercase() },
+            )
+        } else emptyList()
         // Reuse the episodes already loaded by this background projection. Existing
         // automatic remote artwork on a personal capture is hidden, not deleted.
         val personalVideo = LocalCatalogLookupPolicy.needsEvidence(anime.lookupTitle, anime.mediaKind) &&
@@ -109,9 +129,13 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         // Presentation-only category: retain persisted episode IDs, file paths and
         // playback bookkeeping; do not migrate or re-index the library.
         val displayKind = if (personalVideo) "video" else anime.mediaKind
-        val specialEpisodes = if (personalVideo) emptyList() else orderedEpisodes.filter { it.episodeType?.lowercase() in specialTypes }
-        val movieEpisodes = if (personalVideo) orderedEpisodes else orderedEpisodes.filter { it.episodeType?.lowercase() == "movie" }
-        val regularEpisodes = if (personalVideo) emptyList() else orderedEpisodes.filter {
+        val specialEpisodes = if (artworkOnlyUpdate != null || personalVideo) emptyList() else orderedEpisodes.filter { it.episodeType?.lowercase() in specialTypes }
+        val movieEpisodes = when {
+            artworkOnlyUpdate != null -> emptyList()
+            personalVideo -> orderedEpisodes
+            else -> orderedEpisodes.filter { it.episodeType?.lowercase() == "movie" }
+        }
+        val regularEpisodes = if (artworkOnlyUpdate != null || personalVideo) emptyList() else orderedEpisodes.filter {
             it.episodeType?.lowercase() !in specialTypes && it.episodeType?.lowercase() != "movie"
         }
         val personalManualFields = if (personalVideo) parseStringArray(anime.metadataManualFieldsJson).toSet() else emptySet()
@@ -125,6 +149,11 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         val genreNames = preservedGenres.map { it.name }
         val adultArtwork = ReiAnixAdultArtworkPolicy.blocked(genreNames) ||
             ReiAnixAdultArtworkPolicy.blocked(legacyGenres) || ReiAnixAdultArtworkPolicy.blockedJson(anime.genresJson)
+        val episodeProjection = artworkOnlyUpdate?.let { previous ->
+            if (adultArtwork) previous.anime else updateEpisodeArtwork(
+                previous.anime, previous.row.episodeArtwork, row.episodeArtwork, revalidateAllEpisodes, revalidateEpisodeIds,
+            )
+        }
         val animeArtwork = when {
             adultArtwork -> emptyList()
             !personalVideo -> row.animeArtwork
@@ -193,9 +222,11 @@ internal object ReiAnixNativeLibraryCatalogProjector {
                 "episodes" to episodes.map { episodeMap(it, anime.id, row, adultArtwork) },
             )
         }
-        val lastPlayed = row.episodes.mapNotNull { it.lastPlayedAt }.maxOrNull()
-        val availableEpisodes = row.episodes.filter(::isAvailable)
-        val target = playbackTarget(if (personalVideo) "movie" else anime.mediaKind, availableEpisodes)
+        val lastPlayed = if (episodeProjection == null) row.episodes.mapNotNull { it.lastPlayedAt }.maxOrNull()
+            else episodeProjection.lastPlayedAt
+        val targetId = if (episodeProjection == null) {
+            playbackTarget(if (personalVideo) "movie" else anime.mediaKind, row.episodes.filter(::isAvailable))?.id
+        } else episodeProjection.playbackTargetEpisodeId
 
         val projection = linkedMapOf<String, Any?>(
             "id" to anime.id,
@@ -230,7 +261,7 @@ internal object ReiAnixNativeLibraryCatalogProjector {
             "artwork_external_url" to primaryExternalArtwork,
             "artwork_backdrop_local_path" to (backdrop?.localPath ?: localVideoPoster),
             "backdrop_external_url" to backdrop?.externalUrl,
-            "playback_target_episode_id" to target?.id,
+            "playback_target_episode_id" to targetId,
             "score" to anime.score?.takeIf { visibleField("score") }?.toDouble(),
             "year" to anime.year.takeIf { visibleField("year") },
             "added_at" to anime.addedAt,
@@ -240,7 +271,53 @@ internal object ReiAnixNativeLibraryCatalogProjector {
             "presentation_state" to null,
         )
         // Do not zip a shortened ID list against mixed legacy/registered names.
-        return LibraryUiMappers.anime(projection).copy(genres = preservedGenres)
+        return LibraryUiMappers.anime(projection, episodeProjection).copy(genres = preservedGenres)
+    }
+
+    private fun updateEpisodeArtwork(
+        anime: ReiAnixAnimeUiModel,
+        before: Map<Long, ReiAnixArtworkRecord>,
+        after: Map<Long, ReiAnixArtworkRecord>,
+        revalidateAll: Boolean,
+        revalidateIds: Set<Long>,
+    ): ReiAnixAnimeUiModel {
+        if (!revalidateAll && revalidateIds.isEmpty() && before == after) return anime
+
+        fun update(episode: ReiAnixEpisodeUiModel): ReiAnixEpisodeUiModel {
+            val record = after[episode.id]
+            if (!revalidateAll && episode.id !in revalidateIds && record == before[episode.id]) return episode
+            val path = record?.localPath
+            val localPath = path?.trim()?.takeIf(String::isNotEmpty)
+            val externalUrl = record?.externalUrl?.trim()?.takeIf(String::isNotEmpty)
+            val artwork = if (localPath != null || externalUrl != null) ReiAnixArtworkUiModel(
+                localPath = localPath,
+                externalUrl = externalUrl,
+                sourceRevisions = if (path != null) mapOf(path to localArtworkSourceRevision(path)) else emptyMap(),
+            ) else null
+            return if (episode.artwork == artwork) episode else episode.copy(artwork = artwork)
+        }
+
+        val seasons = anime.seasons.reuseUnchanged { season ->
+            val episodes = season.episodes.reuseUnchanged(::update)
+            if (episodes === season.episodes) season else season.copy(episodes = episodes)
+        }
+        val specials = anime.specials.reuseUnchanged(::update)
+        val mediaFiles = anime.mediaFiles.reuseUnchanged(::update)
+        return if (seasons === anime.seasons && specials === anime.specials && mediaFiles === anime.mediaFiles) anime
+        else anime.copy(seasons = seasons, specials = specials, mediaFiles = mediaFiles)
+    }
+
+    private inline fun <T : Any> List<T>.reuseUnchanged(transform: (T) -> T): List<T> {
+        var changed: MutableList<T>? = null
+        for (index in indices) {
+            val before = this[index]
+            val after = transform(before)
+            if (before !== after) {
+                val entries = changed ?: toMutableList().also { changed = it }
+                entries[index] = after
+            }
+        }
+        return changed ?: this
     }
 
     private fun episodeMap(

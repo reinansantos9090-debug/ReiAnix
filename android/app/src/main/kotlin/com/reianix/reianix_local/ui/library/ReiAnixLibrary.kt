@@ -85,7 +85,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
+import androidx.compose.foundation.gestures.stopScroll
+import com.reianix.reianix_local.BuildConfig
+import com.reianix.reianix_local.ui.model.ReiAnixLibraryCardUiModel
+import com.reianix.reianix_local.ui.model.toLibraryCard
+import com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
@@ -124,9 +128,7 @@ import com.reianix.reianix_local.ui.ReiAnixSearchField
 import com.reianix.reianix_local.ui.ReiAnixScannerInProgressState
 import com.reianix.reianix_local.ui.ReiAnixSourceUnavailableState
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
-import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 import com.reianix.reianix_local.ui.model.ReiAnixArtworkUiModel
-import com.reianix.reianix_local.ui.model.presentationStateLabelRes
 import com.reianix.reianix_local.ui.model.ReiAnixGenreUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryUiState
@@ -156,10 +158,9 @@ fun ReiAnixLibraryRoute(
     }
 
     val baseState by viewModel.libraryPresentationState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
-    val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val gridContent by viewModel.libraryGridContent.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val filters by viewModel.libraryFilters.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     LaunchedEffect(Unit) { viewModel.refreshPersonalLibraryFilters() }
-    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val genres by viewModel.libraryGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
@@ -168,7 +169,7 @@ fun ReiAnixLibraryRoute(
     ReiAnixLibraryPresentationScreen(
         state = state,
         filters = filters,
-        visibleAnimes = visibleAnimes,
+        cards = gridContent.cards,
         genres = genres,
         cardSize = cardSize,
         isRefreshing = isRefreshing,
@@ -198,8 +199,9 @@ fun ReiAnixLibraryRoute(
         },
         onToggleFavorite = viewModel::toggleFavorite,
         onOpenCollections = { navController.navigate(ReiAnixRoutes.COLLECTIONS) { launchSingleTop = true } },
-        hasMore = pageState.hasMore,
-        isLoadingMore = pageState.isLoadingMore,
+        hasMore = gridContent.hasMore,
+        isLoadingMore = gridContent.isLoadingMore,
+        isLoadingFirstPage = gridContent.isLoadingFirstPage,
         onLoadMore = viewModel::loadNextLibraryPage,
     )
 }
@@ -211,10 +213,9 @@ fun ReiAnixLibraryRoute(
 ) {
     var showCollections by rememberSaveable { mutableStateOf(false) }
     val baseState by viewModel.libraryPresentationState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
-    val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val gridContent by viewModel.libraryGridContent.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val filters by viewModel.libraryFilters.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     LaunchedEffect(Unit) { viewModel.refreshPersonalLibraryFilters() }
-    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val genres by viewModel.libraryGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
@@ -234,7 +235,7 @@ fun ReiAnixLibraryRoute(
     ReiAnixLibraryPresentationScreen(
         state = state,
         filters = filters,
-        visibleAnimes = visibleAnimes,
+        cards = gridContent.cards,
         genres = genres,
         isRefreshing = isRefreshing,
         missingArtworkRetryState = missingArtworkRetryState,
@@ -252,8 +253,9 @@ fun ReiAnixLibraryRoute(
         onOpenDetails = onOpenDetails,
         onToggleFavorite = viewModel::toggleFavorite,
         onOpenCollections = { showCollections = true },
-        hasMore = pageState.hasMore,
-        isLoadingMore = pageState.isLoadingMore,
+        hasMore = gridContent.hasMore,
+        isLoadingMore = gridContent.isLoadingMore,
+        isLoadingFirstPage = gridContent.isLoadingFirstPage,
         onLoadMore = viewModel::loadNextLibraryPage,
     )
 }
@@ -308,7 +310,7 @@ fun ReiAnixLibraryScreen(
         state = presentation,
         filters = filters,
         cardSize = cardSize,
-        visibleAnimes = visibleAnimes,
+        cards = remember(visibleAnimes) { visibleAnimes.map { it.toLibraryCard() } },
         genres = genres,
         isRefreshing = isRefreshing,
         missingArtworkRetryState = missingArtworkRetryState,
@@ -328,6 +330,9 @@ fun ReiAnixLibraryScreen(
         onSearch = onSearch,
         onOpenStorage = onOpenStorage,
         onOpenCollections = onOpenCollections,
+        hasMore = hasMore,
+        isLoadingMore = isLoadingMore,
+        onLoadMore = onLoadMore,
     )
 }
 
@@ -336,7 +341,7 @@ private fun ReiAnixLibraryPresentationScreen(
     state: com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState,
     filters: ReiAnixLibraryFilters,
     cardSize: String = "medium",
-    visibleAnimes: List<ReiAnixAnimeUiModel>,
+    cards: List<ReiAnixLibraryCardUiModel>,
     genres: List<ReiAnixGenreUiModel>,
     isRefreshing: Boolean = false,
     missingArtworkRetryState: ReiAnixMissingArtworkRetryUiState = ReiAnixMissingArtworkRetryUiState(),
@@ -357,6 +362,7 @@ private fun ReiAnixLibraryPresentationScreen(
     onOpenCollections: (() -> Unit)? = null,
     hasMore: Boolean = false,
     isLoadingMore: Boolean = false,
+    isLoadingFirstPage: Boolean = false,
     onLoadMore: () -> Unit = {},
     onSelectSource: () -> Unit = onRefresh,
 ) {
@@ -409,7 +415,7 @@ private fun ReiAnixLibraryPresentationScreen(
                 state = state,
                 header = header,
                 filters = filters,
-                visibleAnimes = visibleAnimes,
+                cards = cards,
                 genres = genres,
                 isRefreshing = isRefreshing,
                 missingArtworkRetryState = missingArtworkRetryState,
@@ -427,6 +433,7 @@ private fun ReiAnixLibraryPresentationScreen(
                 onRefresh = onRefresh,
                 hasMore = hasMore,
                 isLoadingMore = isLoadingMore,
+                isLoadingFirstPage = isLoadingFirstPage,
                 onLoadMore = onLoadMore,
                 errorMessage = state.error,
                 modifier = Modifier.weight(1f),
@@ -827,7 +834,7 @@ private fun ColumnScope.LibraryReadyContent(
     state: com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState,
     cardSize: String = "medium",
     filters: ReiAnixLibraryFilters,
-    visibleAnimes: List<ReiAnixAnimeUiModel>,
+    cards: List<ReiAnixLibraryCardUiModel>,
     genres: List<ReiAnixGenreUiModel>,
     isRefreshing: Boolean,
     missingArtworkRetryState: ReiAnixMissingArtworkRetryUiState,
@@ -845,6 +852,7 @@ private fun ColumnScope.LibraryReadyContent(
     onRefresh: () -> Unit,
     hasMore: Boolean = false,
     isLoadingMore: Boolean = false,
+    isLoadingFirstPage: Boolean = false,
     onLoadMore: () -> Unit = {},
     errorMessage: String? = null,
     modifier: Modifier = Modifier,
@@ -871,23 +879,19 @@ private fun ColumnScope.LibraryReadyContent(
     // from snapshot state, while preserving the exact prefetch threshold.
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
     val currentCanLoadMore by rememberUpdatedState(hasMore && !isLoadingMore)
-    LaunchedEffect(gridState) {
+    val active = LocalReiAnixDestinationActive.current
+    LaunchedEffect(gridState, active) {
+        if (!active) {
+            gridState.stopScroll()
+            return@LaunchedEffect
+        }
         snapshotFlow {
+            if (!currentCanLoadMore) return@snapshotFlow false
             val layout = gridState.layoutInfo
-            Triple(
-                layout.visibleItemsInfo.lastOrNull()?.index,
-                layout.totalItemsCount,
-                currentCanLoadMore,
-            )
-        }.collect { (lastVisibleIndex, total, canLoadMore) ->
-            if (
-                canLoadMore &&
-                lastVisibleIndex != null &&
-                total > 0 &&
-                lastVisibleIndex >= total - 6
-            ) {
-                currentOnLoadMore()
-            }
+            val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
+            layout.totalItemsCount > 0 && lastVisibleIndex >= layout.totalItemsCount - 6
+        }.collect { nearEnd ->
+            if (nearEnd) currentOnLoadMore()
         }
     }
 
@@ -913,8 +917,7 @@ private fun ColumnScope.LibraryReadyContent(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = posterGridMinimum),
             state = gridState,
-            modifier = Modifier
-                .fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
             contentPadding = PaddingValues(
                 start = posterGridPadding,
                 end = posterGridPadding,
@@ -1046,7 +1049,7 @@ private fun ColumnScope.LibraryReadyContent(
                 }
             }
 
-            if (filters.hasAnyFilter) {
+            if (filters.hasAnyFilter && !isLoadingFirstPage) {
                 item(
                     key = "library-filter-summary",
                     span = { GridItemSpan(maxLineSpan) },
@@ -1057,7 +1060,7 @@ private fun ColumnScope.LibraryReadyContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = libraryResultLabel(visibleAnimes.size),
+                            text = libraryResultLabel(cards.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -1091,7 +1094,20 @@ private fun ColumnScope.LibraryReadyContent(
                 }
             }
 
-            if (visibleAnimes.isEmpty()) {
+            if (isLoadingFirstPage) {
+                item(
+                    key = "library-loading-results",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "library-loading-results",
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(ReiAnixTokens.Spacing.md),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (cards.isEmpty()) {
                 item(
                     key = "library-empty-results",
                     span = { GridItemSpan(maxLineSpan) },
@@ -1117,29 +1133,30 @@ private fun ColumnScope.LibraryReadyContent(
                 }
             } else {
                 items(
-                    items = visibleAnimes,
-                    key = { anime -> anime.stableKey },
+                    items = cards,
+                    key = { it.stableKey },
                     contentType = { "library-anime-card" },
-                ) { anime ->
-                    val animeId = anime.id
-                    val card = remember(anime) { anime.toLibraryCard() }
+                ) { card ->
+                    val animeId = card.id
                     Box(
                         modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         LibraryAnimeCard(
                             card = card,
-                            availableContentCount = anime.availableContentCount,
                             onClick = remember(onOpenDetails, animeId) { { onOpenDetails(animeId) } },
                             onToggleFavorite = remember(onToggleFavorite, animeId) { { onToggleFavorite(animeId) } },
                             maxDimensionPx = posterRequestDimensionPx,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = ReiAnixTokens.Dimensions.gridMaxItemWidth),
+                                .widthIn(max = ReiAnixTokens.Dimensions.gridMaxItemWidth)
+                                .then(if (BuildConfig.BUILD_TYPE == "benchmark") {
+                                    Modifier.testTag("reianix-benchmark-library-card")
+                                } else Modifier),
                         )
                     }
                 }
-                if (isLoadingMore && visibleAnimes.isNotEmpty()) {
+                if (isLoadingMore && cards.isNotEmpty()) {
                     item(
                         key = "library-loading-more",
                         span = { GridItemSpan(maxLineSpan) },
@@ -1327,22 +1344,25 @@ private fun libraryFilterTabOptions(
 
 @Composable
 private fun LibraryAnimeCard(
-    card: LibraryCardRenderData,
-    availableContentCount: Int,
+    card: ReiAnixLibraryCardUiModel,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     maxDimensionPx: Int,
     modifier: Modifier = Modifier,
 ) {
+    val count = card.availableContentCount
+    val countLabel = if (count <= 0) null else if (card.isVideo) {
+        card.localVideoDurationSeconds?.let(::formatDurationLabel)
+            ?: androidx.compose.ui.res.pluralStringResource(R.plurals.local_video_count, count, count)
+    } else localizedEpisodeCount(count)
+    val metadata = remember(card.yearLabel, countLabel) { listOfNotNull(card.yearLabel, countLabel) }
     ReiAnixAnimeCard(
         title = card.title,
         artworkPath = card.artwork?.localPath,
         artworkExternalUrl = card.artwork?.externalUrl,
-        artworkIdentity = card.artworkIdentity,
+        artworkIdentity = card.stableKey,
         artworkSourceRevisions = card.artwork?.sourceRevisions.orEmpty(),
-        metadata = if (availableContentCount > 0) card.metadata +
-            (if (card.isVideo) card.videoDurationLabel ?: androidx.compose.ui.res.pluralStringResource(R.plurals.local_video_count, availableContentCount, availableContentCount)
-            else localizedEpisodeCount(availableContentCount)) else card.metadata,
+        metadata = metadata,
         progress = card.progress,
         favorite = card.favorite,
         watching = card.watching,
@@ -1355,39 +1375,6 @@ private fun LibraryAnimeCard(
         maxDimensionPx = maxDimensionPx,
     )
 }
-
-/** Only fields rendered in the card participate in Compose's equality check. */
-@Immutable
-private data class LibraryCardRenderData(
-    val title: String,
-    val artwork: ReiAnixArtworkUiModel?,
-    val artworkIdentity: String,
-    val metadata: List<String>,
-    val progress: Float?,
-    val favorite: Boolean,
-    val watching: Boolean,
-    val watched: Boolean,
-    val completed: Boolean,
-    @androidx.annotation.StringRes val badge: Int?,
-    val isVideo: Boolean = false,
-    val videoDurationLabel: String? = null,
-)
-
-private fun ReiAnixAnimeUiModel.toLibraryCard(): LibraryCardRenderData = LibraryCardRenderData(
-    title = title,
-    artwork = artwork,
-    artworkIdentity = stableKey,
-    metadata = listOfNotNull(year?.toString()),
-    progress = resumeProgressFraction,
-    favorite = favorite,
-    watching = isWatching,
-    watched = hasWatchedEpisode,
-    completed = isCompleted,
-    badge = presentationStateLabelRes(presentationState)
-        ?: if (mediaKind == ReiAnixMediaKind.MOVIE) R.string.flow_movie else null,
-    isVideo = mediaKind == ReiAnixMediaKind.VIDEO,
-    videoDurationLabel = localVideoDurationSeconds?.let(::formatDurationLabel),
-)
 
 @Composable
 private fun libraryResultLabel(count: Int): String =

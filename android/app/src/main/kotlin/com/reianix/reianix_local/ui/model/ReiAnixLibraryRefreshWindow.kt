@@ -5,8 +5,7 @@ package com.reianix.reianix_local.ui.model
  * if the requested filters and sort are unchanged. A new search/filter still
  * clears the old results immediately rather than showing unrelated titles.
  *
- * Non-all-results queries are bounded by the SQLite query API's maximum batch;
- * preserve whole pages so the next pagination offset never skips any items.
+ * Retain the whole loaded window, even when it exceeds a normal search batch.
  */
 internal object ReiAnixLibraryRefreshWindow {
     fun retainedPageIndex(
@@ -18,7 +17,6 @@ internal object ReiAnixLibraryRefreshWindow {
         favoritesOnly: Boolean,
         watchingOnly: Boolean,
         completedOnly: Boolean,
-        maxQueryRows: Int,
     ): Int? {
         if (previous.status != ReiAnixLibraryLoadStatus.READY ||
             previous.animes.isEmpty() ||
@@ -32,9 +30,6 @@ internal object ReiAnixLibraryRefreshWindow {
             previous.completedOnly != completedOnly
         ) return null
 
-        if (pageSize == 0) return 0 // all-results queries already fetch the entire window
-        val maxWholePages = maxQueryRows / pageSize
-        if (maxWholePages <= 0) return null
-        return previous.loadedPage.coerceIn(0, maxWholePages - 1)
+        return if (pageSize == 0) 0 else previous.loadedPage
     }
 }

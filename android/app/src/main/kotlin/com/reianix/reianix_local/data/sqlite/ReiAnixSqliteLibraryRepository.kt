@@ -20,6 +20,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+// Stay below the bind variable limit on older Android SQLite versions.
+private const val CATALOG_ARTWORK_ID_BATCH_SIZE = 900
+
 /**
  * Native repository against the existing canonical library.sqlite3.
  *
@@ -210,9 +213,14 @@ class ReiAnixSqliteLibraryRepository(
         allResults: Boolean = false,
         watchState: String = "ALL",
         labelFilter: String = "ALL",
+        retainLibraryWindow: Boolean = false,
     ): ReiAnixSqliteSearchPage = withContext(Dispatchers.IO) {
-        require(limit in 1..ReiAnixLibraryQueryService.MAX_SEARCH_RESULTS) {
-            "Search page size must be between 1 and ${ReiAnixLibraryQueryService.MAX_SEARCH_RESULTS}."
+        require(!retainLibraryWindow || (libraryOnly && offset == 0 && !allResults)) {
+            "A retained library window must be a bounded prefix of the library."
+        }
+        val maxLimit = if (retainLibraryWindow) Int.MAX_VALUE - 1 else ReiAnixLibraryQueryService.MAX_SEARCH_RESULTS
+        require(limit in 1..maxLimit) {
+            "Search page size must be between 1 and $maxLimit."
         }
         require(offset >= 0) { "Search offset cannot be negative." }
         require(!allResults || offset == 0) { "All-results queries must start at offset zero." }
@@ -1439,11 +1447,6 @@ class ReiAnixSqliteLibraryRepository(
         val ids = animeIds?.joinToString(",")
         val animeFilter = ids?.let { " WHERE id IN ($it)" }.orEmpty()
         val episodeFilter = ids?.let { " AND e.anime_id IN ($it)" }.orEmpty()
-        val artworkFilter = ids?.let {
-            " AND ((art.entity_type IN ('anime','movie') AND art.entity_id IN ($it)) OR " +
-                "(art.entity_type='episode' AND EXISTS (SELECT 1 FROM episodes pe " +
-                "WHERE CAST(pe.id AS TEXT)=art.entity_id AND pe.anime_id IN ($it))))"
-        }.orEmpty()
         val genreFilter = ids?.let { " WHERE ag.anime_id IN ($it)" }.orEmpty()
         val rawRows = database.readConsistentSnapshot { connection ->
             val animes = connection.rawQuery(
@@ -1482,36 +1485,35 @@ class ReiAnixSqliteLibraryRepository(
                 }
             }
 
-            val artwork = connection.rawQuery(
-                """
-                SELECT art.* FROM artwork art
-                WHERE (
-                    (
-                        art.entity_type IN ('anime','movie')
-                        AND EXISTS (
-                            SELECT 1 FROM anime a WHERE CAST(a.id AS TEXT)=art.entity_id
-                        )
-                    )
-                    OR (
-                        art.entity_type='episode' AND art.artwork_type='episode_thumbnail'
-                        AND EXISTS (
-                            SELECT 1 FROM episodes e WHERE CAST(e.id AS TEXT)=art.entity_id
-                        )
-                    )
-                )
-                $artworkFilter
-                ORDER BY art.priority DESC, art.updated_at DESC, art.id DESC
-                """.trimIndent(),
-                null,
-            ).use { cursor ->
-                buildList {
-                    while (cursor.moveToNext()) {
-                        val artworkRecord = cursor.toArtworkRecord()
-                        if (shouldIncludeArtworkRecord(artworkRecord.status, artworkRecord.localPath)) {
-                            add(artworkRecord)
+            if (episodes.isEmpty()) return@readConsistentSnapshot CatalogRawRows(animes, episodes, emptyList(), emptyList())
+
+            val eligibleAnimeIds = episodes.mapTo(hashSetOf()) { it.animeId }
+            val artwork = buildList<ReiAnixArtworkRecord> {
+                fun addArtwork(entityIds: Sequence<Long>, entityFilter: String) {
+                    entityIds.map { it.toString() }.chunked(CATALOG_ARTWORK_ID_BATCH_SIZE).forEach { batch ->
+                        val placeholders = batch.joinToString(",") { "?" }
+                        connection.rawQuery(
+                            """
+                            SELECT * FROM artwork INDEXED BY idx_artwork_entity
+                            WHERE $entityFilter AND entity_id IN ($placeholders)
+                            ORDER BY priority DESC, updated_at DESC, id DESC
+                            """.trimIndent(),
+                            batch.toTypedArray(),
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) add(cursor.toArtworkRecord())
                         }
                     }
                 }
+
+                // Each entity stays in one batch, with anime and movie variants ordered together.
+                addArtwork(
+                    animes.asSequence().map { it.id }.filter { it in eligibleAnimeIds },
+                    "entity_type IN ('anime','movie')",
+                )
+                addArtwork(
+                    episodes.asSequence().map { it.id },
+                    "entity_type='episode' AND artwork_type='episode_thumbnail'",
+                )
             }
 
             val genres = connection.rawQuery(
@@ -1539,42 +1541,40 @@ class ReiAnixSqliteLibraryRepository(
 
             CatalogRawRows(animes, episodes, artwork, genres)
         }
-        if (rawRows.animes.isEmpty()) return@withContext emptyList<ReiAnixLibraryCatalogRow>()
+        if (rawRows.episodes.isEmpty()) return@withContext emptyList<ReiAnixLibraryCatalogRow>()
         val (animes, episodes, artwork, genres) = rawRows
 
         val episodesByAnime = episodes.groupBy { it.animeId }
-            val genresByAnime = genres.groupBy({ it.first }, { it.second })
-            val artworkByAnime = buildMap<Long, MutableList<ReiAnixArtworkRecord>> {
-                for (item in artwork) {
-                    if (item.entityType != "anime" && item.entityType != "movie") continue
-                    val animeId = item.entityId.toLongOrNull() ?: continue
-                    getOrPut(animeId) { mutableListOf() }.add(item)
+        val genresByAnime = genres.groupBy({ it.first }, { it.second })
+        val artworkByAnime = mutableMapOf<Long, MutableList<ReiAnixArtworkRecord>>()
+        val episodeIdToAnimeId = episodes.associate { it.id to it.animeId }
+        val episodeArtworkByAnime = mutableMapOf<Long, MutableMap<Long, ReiAnixArtworkRecord>>()
+        for (item in artwork) {
+            val entityId = item.entityId.toLongOrNull() ?: continue
+            if (item.entityType == "episode") {
+                if (item.localPath.isNullOrBlank() && item.externalUrl.isNullOrBlank()) continue
+                val animeId = episodeIdToAnimeId[entityId] ?: continue
+                if (episodeArtworkByAnime[animeId]?.containsKey(entityId) == true) continue
+                if (shouldIncludeArtworkRecord(item.status, item.localPath)) {
+                    episodeArtworkByAnime.getOrPut(animeId) { linkedMapOf() }[entityId] = item
                 }
+            } else if (shouldIncludeArtworkRecord(item.status, item.localPath)) {
+                artworkByAnime.getOrPut(entityId) { mutableListOf() }.add(item)
             }
-            val episodeIdToAnimeId = episodes.associate { it.id to it.animeId }
-            val episodeArtworkByAnime = buildMap<Long, MutableMap<Long, ReiAnixArtworkRecord>> {
-                for (item in artwork) {
-                    if (item.entityType != "episode" || item.artworkType != "episode_thumbnail") continue
-                    val episodeId = item.entityId.toLongOrNull() ?: continue
-                    if (item.localPath.isNullOrBlank() && item.externalUrl.isNullOrBlank()) continue
-                    val animeId = episodeIdToAnimeId[episodeId] ?: continue
-                    val rowsForAnime = getOrPut(animeId) { linkedMapOf() }
-                    if (!rowsForAnime.containsKey(episodeId)) rowsForAnime[episodeId] = item
-                }
-            }
+        }
 
-            animes.mapNotNull { anime ->
-                val animeEpisodes = episodesByAnime[anime.id].orEmpty()
-                // LibraryStore.catalog() excludes anime that have no surviving local episode rows.
-                if (animeEpisodes.isEmpty()) return@mapNotNull null
-                ReiAnixLibraryCatalogRow(
-                    anime = anime,
-                    episodes = animeEpisodes,
-                    animeArtwork = artworkByAnime[anime.id].orEmpty(),
-                    episodeArtwork = episodeArtworkByAnime[anime.id].orEmpty(),
-                    genres = genresByAnime[anime.id].orEmpty(),
-                )
-            }
+        animes.mapNotNull { anime ->
+            val animeEpisodes = episodesByAnime[anime.id].orEmpty()
+            // LibraryStore.catalog() excludes anime that have no surviving local episode rows.
+            if (animeEpisodes.isEmpty()) return@mapNotNull null
+            ReiAnixLibraryCatalogRow(
+                anime = anime,
+                episodes = animeEpisodes,
+                animeArtwork = artworkByAnime[anime.id].orEmpty(),
+                episodeArtwork = episodeArtworkByAnime[anime.id].orEmpty(),
+                genres = genresByAnime[anime.id].orEmpty(),
+            )
+        }
     }
 
     /**
