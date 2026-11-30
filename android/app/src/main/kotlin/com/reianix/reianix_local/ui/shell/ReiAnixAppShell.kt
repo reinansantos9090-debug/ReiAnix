@@ -92,6 +92,7 @@ import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
@@ -480,6 +481,8 @@ private fun FloatingBottomNavigation(
                 Box(
                     Modifier.matchParentSize()
                         .then(if (backdrop != null) Modifier.hazeEffect(state = backdrop) {
+                            // Scale only the blur input; retain radius, tint and opacity.
+                            inputScale = HazeInputScale.Auto
                             blurRadius = 24.dp
                             backgroundColor = surface
                             tints = listOf(HazeTint(Color.Transparent))
