@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.home
 
+import com.reianix.reianix_local.ui.diagnostics.LocalRenderDiagnosticMode
+
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -1061,6 +1063,7 @@ private fun HomeHero(
     header: (@Composable () -> Unit)? = null,
 ) {
     val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
+    val hideBackgroundEffects = LocalRenderDiagnosticMode.current.hideBackgroundEffects
     val wallpaperVisible = LocalReiAnixWallpaperVisible.current
     val background = MaterialTheme.colorScheme.background
     // Header and hero share one image, one scroll item and one measurement.
@@ -1112,7 +1115,7 @@ private fun HomeHero(
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
             )
 
-            Box(
+            if (!hideBackgroundEffects) Box(
                 Modifier.fillMaxSize()
                     .background(
                         Brush.horizontalGradient(

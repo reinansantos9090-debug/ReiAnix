@@ -2,6 +2,8 @@
 
 package com.reianix.reianix_local.ui.navigation
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderDiagnostic
+
 import android.net.Uri
 import androidx.annotation.Keep
 import androidx.compose.ui.Modifier
@@ -473,13 +475,15 @@ fun ReiAnixNavigationHost(
         enabled = showBottomNavigation,
     )
 
-    ReiAnixWallpaperScope(enabled = currentRoute != ReiAnixRoutes.PLAYER && currentRoute != ReiAnixRoutes.RECOVERY) {
+    val renderDiagnosticMode = ReiAnixRenderDiagnostic.activeFor(currentRoute)
+    ReiAnixWallpaperScope(enabled = currentRoute != ReiAnixRoutes.PLAYER && currentRoute != ReiAnixRoutes.RECOVERY && !renderDiagnosticMode.hideBackgroundEffects) {
     ReiAnixAppShell(
         modifier = modifier,
         selectedRoute = selectedBottomRoute,
         bottomDestinations = topLevelDestinations,
         onBottomDestinationClick = navController::navigateToTopLevel,
         showBottomNavigation = shouldShowBottomNavigation,
+        diagnosticMode = renderDiagnosticMode,
         navigationContent = { innerPadding ->
         val posterSelection = androidx.compose.runtime.remember {
             com.reianix.reianix_local.ui.motion.PosterMotionSelection()

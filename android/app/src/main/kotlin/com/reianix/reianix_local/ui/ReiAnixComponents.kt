@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui
 
+import com.reianix.reianix_local.ui.diagnostics.LocalRenderDiagnosticMode
+
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawWithCache
@@ -815,11 +817,12 @@ fun ReiAnixAnimeCard(
         mutableStateOf<String?>(null)
     }
     val selection = com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection.current
+    val hideCardEffects = LocalRenderDiagnosticMode.current.hideCardEffects
     val motionEnabled = com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed = interaction.collectIsPressedAsState()
     val tilt = androidx.compose.animation.core.animateFloatAsState(
-        if (motionEnabled && pressed.value) 1f else 0f,
+        if (!hideCardEffects && motionEnabled && pressed.value) 1f else 0f,
         animationSpec = if (motionEnabled) androidx.compose.animation.core.spring(stiffness = 600f, dampingRatio = .85f)
             else androidx.compose.animation.core.snap(),
         label = "poster depth",
@@ -931,10 +934,10 @@ fun ReiAnixAnimeCard(
         }
     }
     Card(
-        modifier = modifier.graphicsLayer {
+        modifier = modifier.then(if (hideCardEffects) Modifier else Modifier.graphicsLayer {
                 rotationY = tilt.value * 3f
                 rotationX = -tilt.value * 2f
-            }
+            })
             .fillMaxWidth()
             .then(
                 if (onClick != null) {
@@ -959,8 +962,8 @@ fun ReiAnixAnimeCard(
                     }
                 },
             ),
-        border = androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
-        shape = ReiAnixTokens.Shapes.card,
+        border = if (hideCardEffects) null else androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
+        shape = if (hideCardEffects) androidx.compose.ui.graphics.RectangleShape else ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = reiAnixScreenBackground(),
             contentColor = if (LocalReiAnixWallpaperVisible.current) MaterialTheme.colorScheme.onSurface
@@ -978,8 +981,8 @@ fun ReiAnixAnimeCard(
                         .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                         .onGloballyPositioned { coordinates[0] = it }
                         .posterMotion(artworkIdentity.takeIf { occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
-                        .graphicsLayer { alpha = if (preview.value) 0f else 1f }
-                        .drawWithCache {
+                        .then(if (!hideCardEffects || preview.value) Modifier.graphicsLayer { alpha = if (preview.value) 0f else 1f } else Modifier)
+                        .then(if (hideCardEffects) Modifier else Modifier.drawWithCache {
                             val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
                                 0f to Color.White.copy(alpha = .10f),
                                 .24f to Color.Transparent,
@@ -989,7 +992,7 @@ fun ReiAnixAnimeCard(
                                 drawContent()
                                 drawRect(sheen)
                             }
-                        },
+                        }),
                     identity = artworkIdentity,
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,
