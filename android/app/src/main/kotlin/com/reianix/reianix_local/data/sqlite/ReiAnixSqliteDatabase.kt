@@ -28,21 +28,60 @@ enum class ReiAnixSqliteTransactionOutcome {
 class ReiAnixSqliteDatabase(context: Context) {
     private val appContext = context.applicationContext
     private val databaseFile = ReiAnixSqliteDatabase.canonicalFile(appContext)
-    // Concurrent independent readers share the file safely; writes/migrations remain exclusive.
-    private val connectionLock = ReentrantReadWriteLock(true)
-    @Volatile private var contractValidated = false
+    // All wrappers for the same canonical path must share the maintenance gate.
+    // Keep independent readers (not one serial SQLite connection) and only reuse
+    // idle read-only handles. A writer, recovery or migration drains the cache.
+    private val gate = gates.computeIfAbsent(databaseFile.absolutePath) { ConnectionGate() }
+    private val connectionLock = gate.lock
+    private var contractValidated: Boolean
+        get() = gate.contractValidated
+        set(value) { gate.contractValidated = value }
+
+    private fun fileStamp(): FileStamp? = runCatching {
+        val stat = android.system.Os.stat(databaseFile.absolutePath)
+        FileStamp(stat.st_dev, stat.st_ino, stat.st_size, databaseFile.lastModified())
+    }.getOrNull()
+
+    private fun borrowReader(): Pair<SQLiteDatabase, FileStamp?> = synchronized(gate) {
+        val stamp = fileStamp()
+        if (gate.stamp != stamp) {
+            gate.closeIdle()
+            if (gate.stamp != null) contractValidated = false
+            gate.stamp = stamp
+        }
+        val reader = if (stamp != null) gate.idle.pollLast() else null
+        (reader ?: openExisting(readOnly = true)) to stamp
+    }
+
+    private fun recycleReader(database: SQLiteDatabase, stamp: FileStamp?, successful: Boolean) {
+        synchronized(gate) {
+            if (successful && stamp != null && stamp == gate.stamp && stamp == fileStamp() &&
+                database.isOpen && !database.inTransaction() && gate.idle.size < 2 &&
+                !connectionLock.isWriteLockedByCurrentThread
+            ) {
+                gate.idle.addLast(database)
+            } else {
+                database.close()
+            }
+        }
+    }
+
+    private inline fun <T> withReader(block: (SQLiteDatabase) -> T): T {
+        val (database, stamp) = borrowReader()
+        var successful = false
+        try {
+            return block(database).also { successful = true }
+        } finally {
+            recycleReader(database, stamp, successful)
+        }
+    }
     private val canonicalContract: JSONObject by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         loadCanonicalContract()
     }
 
     internal fun <T> read(block: (SQLiteDatabase) -> T): T =
         connectionLock.readLock().withLock {
-            val database = openExisting(readOnly = true)
-            try {
-                block(database)
-            } finally {
-                database.close()
-            }
+            withReader(block)
         }
 
     /**
@@ -52,8 +91,7 @@ class ReiAnixSqliteDatabase(context: Context) {
      */
     internal fun <T> readConsistentSnapshot(block: (SQLiteDatabase) -> T): T =
         connectionLock.readLock().withLock {
-            val database = openExisting(readOnly = true)
-            try {
+            withReader { database ->
                 if (android.os.Build.VERSION.SDK_INT < 35) {
                     block(database)
                 } else {
@@ -66,8 +104,6 @@ class ReiAnixSqliteDatabase(context: Context) {
                         database.endTransaction()
                     }
                 }
-            } finally {
-                database.close()
             }
         }
 
@@ -81,6 +117,12 @@ class ReiAnixSqliteDatabase(context: Context) {
         onOutcome: ((ReiAnixSqliteTransactionOutcome) -> Unit)? = null,
         block: (SQLiteDatabase) -> T,
     ): T = connectionLock.writeLock().withLock {
+        synchronized(gate) {
+            gate.closeIdle()
+            val stamp = fileStamp()
+            if (gate.stamp != null && gate.stamp != stamp) contractValidated = false
+            gate.stamp = stamp
+        }
         val database = openExisting(readOnly = false)
         try {
             database.beginTransactionNonExclusive()
@@ -108,6 +150,10 @@ class ReiAnixSqliteDatabase(context: Context) {
             }
         } finally {
             database.close()
+            synchronized(gate) {
+                gate.closeIdle()
+                gate.stamp = fileStamp()
+            }
         }
     }
 
@@ -119,10 +165,15 @@ class ReiAnixSqliteDatabase(context: Context) {
      */
     internal fun <T> withExclusiveFileMaintenance(block: (File) -> T): T =
         connectionLock.writeLock().withLock {
+            synchronized(gate) { gate.closeIdle() }
             try {
                 block(databaseFile)
             } finally {
-                contractValidated = false
+                synchronized(gate) {
+                    gate.closeIdle()
+                    gate.stamp = null
+                    contractValidated = false
+                }
             }
         }
 
@@ -145,12 +196,22 @@ class ReiAnixSqliteDatabase(context: Context) {
      */
     internal fun initializeOrMigrate(allowCreate: Boolean = false): ReiAnixSqliteSchemaSnapshot =
         connectionLock.writeLock().withLock {
+            synchronized(gate) {
+                gate.closeIdle()
+                gate.stamp = null
+                contractValidated = false
+            }
             ReiAnixSqliteSchemaManager.initialize(
                 databaseFile = databaseFile,
                 allowCreate = allowCreate,
                 contract = canonicalContract,
                 inspectSchema = { connection -> inspectSchema(connection) },
-            ).also { contractValidated = true }
+            ).also {
+                synchronized(gate) {
+                    gate.stamp = fileStamp()
+                    contractValidated = true
+                }
+            }
         }
 
     internal fun inspectSchema(): ReiAnixSqliteSchemaSnapshot =
@@ -584,7 +645,20 @@ class ReiAnixSqliteDatabase(context: Context) {
         return issues
     }
 
+    private data class FileStamp(val device: Long, val inode: Long, val size: Long, val modified: Long)
+
+    private class ConnectionGate {
+        val lock = ReentrantReadWriteLock(true)
+        @Volatile var contractValidated = false
+        var stamp: FileStamp? = null
+        val idle = java.util.ArrayDeque<SQLiteDatabase>()
+        fun closeIdle() {
+            while (idle.isNotEmpty()) idle.removeLast().close()
+        }
+    }
+
     companion object {
+        private val gates = java.util.concurrent.ConcurrentHashMap<String, ConnectionGate>()
         /**
          * Single path authority shared by bootstrap, repositories, diagnostics and recovery.
          * The app-private relative identity is stable and does not expose the full local path.
