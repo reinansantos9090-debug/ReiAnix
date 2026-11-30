@@ -931,11 +931,19 @@ fun ReiAnixAnimeCard(
             }
         }
     }
+    // Avoid a transform layer for every resting grid card. Only the pressed
+    // card owns one while its existing tilt animation is actually nonzero.
+    val tilted by remember(tilt) { androidx.compose.runtime.derivedStateOf { tilt.value != 0f } }
+    val cardBorder = remember {
+        androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f))))
+    }
     Card(
-        modifier = modifier.graphicsLayer {
+        modifier = modifier.then(
+            if (tilted) Modifier.graphicsLayer {
                 rotationY = tilt.value * 3f
                 rotationX = -tilt.value * 2f
-            }
+            } else Modifier
+        )
             .fillMaxWidth()
             .then(
                 if (onClick != null) {
@@ -960,7 +968,7 @@ fun ReiAnixAnimeCard(
                     }
                 },
             ),
-        border = androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
+        border = cardBorder,
         shape = ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = reiAnixScreenBackground(),
@@ -979,7 +987,7 @@ fun ReiAnixAnimeCard(
                         .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                         .onGloballyPositioned { coordinates[0] = it }
                         .posterMotion(artworkIdentity.takeIf { selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
-                        .graphicsLayer { alpha = if (preview.value) 0f else 1f }
+                        .then(if (preview.value) Modifier.graphicsLayer { alpha = 0f } else Modifier)
                         .drawWithCache {
                             val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
                                 0f to Color.White.copy(alpha = .10f),
