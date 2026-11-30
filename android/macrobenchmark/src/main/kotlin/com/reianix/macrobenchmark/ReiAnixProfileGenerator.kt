@@ -10,7 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Opt-in collection on an authorized physical device with a populated local
+ * Opt-in collection on an authorized device or disposable emulator with a populated local
  * library and Portuguese (Brazil) interface. Never invoked by PR CI.
  * Startup and navigation are collected separately so startup profile does not
  * pull every later UI path into the first dex files.
@@ -46,6 +46,7 @@ class ReiAnixProfileGenerator {
         check(device.wait(Until.hasObject(By.descStartsWith("Abrir ")), 10_000L))
         scroll()
         selectTab("Buscar")
+        selectTab("Configurações")
         selectTab("Biblioteca")
         selectTab("Início")
     }
