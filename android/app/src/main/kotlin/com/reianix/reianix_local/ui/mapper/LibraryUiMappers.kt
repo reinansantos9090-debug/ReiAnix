@@ -232,14 +232,14 @@ object LibraryUiMappers {
         )
     }
 
-    private fun mediaKind(value: String?): ReiAnixMediaKind = when (value?.lowercase()) {
+    internal fun mediaKind(value: String?): ReiAnixMediaKind = when (value?.lowercase()) {
         "series", "anime" -> ReiAnixMediaKind.SERIES
         "movie", "film" -> ReiAnixMediaKind.MOVIE
         "video" -> ReiAnixMediaKind.VIDEO
         else -> ReiAnixMediaKind.UNKNOWN
     }
 
-    private fun consumptionState(value: String?): ReiAnixConsumptionState? = when (value?.lowercase()) {
+    internal fun consumptionState(value: String?): ReiAnixConsumptionState? = when (value?.lowercase()) {
         "unwatched" -> ReiAnixConsumptionState.UNWATCHED
         "in_progress" -> ReiAnixConsumptionState.IN_PROGRESS
         "completed" -> ReiAnixConsumptionState.COMPLETED
@@ -248,7 +248,7 @@ object LibraryUiMappers {
         else -> ReiAnixConsumptionState.UNKNOWN
     }
 
-    private fun presentationState(
+    internal fun presentationState(
         value: String?,
         artworkAvailable: Boolean?,
         metadataAvailable: Boolean,
@@ -269,7 +269,7 @@ object LibraryUiMappers {
         else -> ReiAnixPresentationState.METADATA_READY_ARTWORK_PENDING
     }
 
-    private fun metadataAvailability(value: String?): ReiAnixMetadataAvailability = when (value?.lowercase()) {
+    internal fun metadataAvailability(value: String?): ReiAnixMetadataAvailability = when (value?.lowercase()) {
         "available" -> ReiAnixMetadataAvailability.AVAILABLE
         "stale" -> ReiAnixMetadataAvailability.STALE
         "manual" -> ReiAnixMetadataAvailability.MANUAL
