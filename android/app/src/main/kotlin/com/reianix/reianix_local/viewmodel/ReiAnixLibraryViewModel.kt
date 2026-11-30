@@ -1478,7 +1478,7 @@ class ReiAnixLibraryViewModel(
         val results = if (selection.ids.isEmpty()) {
             emptyList()
         } else {
-            val byId = catalog.animes.associateBy { it.id }
+            val byId = catalog.byId
             selection.ids.mapNotNull(byId::get)
         }
         val missingProjection = selection.ids.isNotEmpty() && results.isEmpty()
@@ -2301,8 +2301,8 @@ class ReiAnixLibraryViewModel(
                     }
                     for (first in pending) {
                         val ids = linkedSetOf(first)
-                        repeat(255) {
-                            val next = pending.tryReceive().getOrNull() ?: return@repeat
+                        for (index in 0 until 255) {
+                            val next = pending.tryReceive().getOrNull() ?: break
                             ids += next
                         }
                         refreshNativeCatalog(ids)
