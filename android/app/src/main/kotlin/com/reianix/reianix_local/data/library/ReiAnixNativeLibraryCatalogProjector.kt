@@ -62,7 +62,7 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         rows: List<ReiAnixLibraryCatalogRow>,
         unchangedAnimes: Map<Long, ReiAnixAnimeUiModel> = emptyMap(),
     ): ReiAnixNativeLibraryCatalogSnapshot {
-        val animes = rows.map { unchangedAnimes[it.anime.id] ?: projectAnime(it) }
+        val animes = rows.map { unchangedAnimes[it.anime.id] ?: projectAnime(it).also { anime -> anime.libraryCard } }
         val lastPlayedByEpisodeId = rows.asSequence()
             .flatMap { it.episodes.asSequence() }
             .associate { it.id to (it.lastPlayedAt ?: 0.0) }
