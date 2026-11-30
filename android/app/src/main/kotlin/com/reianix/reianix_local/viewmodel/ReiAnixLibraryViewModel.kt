@@ -371,6 +371,7 @@ class ReiAnixLibraryViewModel(
         val error: String? = null,
         // Artwork publications change card presentation, not SQLite result membership.
         val searchRevision: Long = 0L,
+        val byId: Map<Long, com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel> = emptyMap(),
     )
 
     private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
@@ -1985,7 +1986,7 @@ class ReiAnixLibraryViewModel(
     private suspend fun generateEpisodeThumbnailBatch(batch: EpisodeThumbnailQueue.Batch) {
         val animeId = batch.animeId
         val priority = batch.priority
-        val anime = nativeCatalogState.value.animes.firstOrNull { it.id == animeId } ?: return
+        val anime = nativeCatalogState.value.byId[animeId] ?: return
         if (!priority && com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
                 .blocked(anime.genres.map { it.name })) return
         val pending = anime.contentEpisodes.filter { thumbnailMediaRevision(it) != null }.distinctBy { it.id }
@@ -2069,7 +2070,7 @@ class ReiAnixLibraryViewModel(
                 episodeThumbnailQueue.defer(batch)
                 return
             }
-            val currentAnime = nativeCatalogState.value.animes.firstOrNull { it.id == animeId }
+            val currentAnime = nativeCatalogState.value.byId[animeId]
                 ?: return
             val currentEpisode = currentAnime.contentEpisodes.firstOrNull { it.id == episode.id }
                 ?: continue
@@ -2191,7 +2192,7 @@ class ReiAnixLibraryViewModel(
 
     /** Queue usable saved thumbnails for the one anime explicitly requested by the user. */
     private suspend fun enqueuePersistedEpisodeThumbnailsForTraceMoe(animeId: Long) {
-        val anime = nativeCatalogState.value.animes.firstOrNull { it.id == animeId } ?: return
+        val anime = nativeCatalogState.value.byId[animeId] ?: return
 
         // Inspect and queue one episode at a time. Building/validating a complete
         // season-sized list before sending anything delayed episode 1 behind every
@@ -2284,10 +2285,19 @@ class ReiAnixLibraryViewModel(
         // downloaded. This independent stream cannot start, delay or retry poster work.
         appDependencies?.candidateMetadataService?.updates?.let { updates ->
             viewModelScope.launch {
-                // Coalesce rapid metadata commits. A full canonical read includes every
-                // committed anime, even if several intermediate signals were skipped.
-                updates.conflate().collect {
-                    refreshNativeCatalog()
+                coroutineScope {
+                    val pending = Channel<Long>(Channel.UNLIMITED)
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        updates.collect { id -> pending.send(id) }
+                    }
+                    for (first in pending) {
+                        val ids = linkedSetOf(first)
+                        repeat(255) {
+                            val next = pending.tryReceive().getOrNull() ?: return@repeat
+                            ids += next
+                        }
+                        refreshNativeCatalog(ids)
+                    }
                 }
             }
         }
@@ -2423,38 +2433,39 @@ class ReiAnixLibraryViewModel(
                 val changedRows = nativeLibraryRepository.loadLibraryCatalogRows(
                     if (incremental) affectedAnimeIds else null,
                 )
-                // A new catalog member also needs canonical ordering; use the full path.
-                val previousRows = if (incremental) nativeCatalogRows.associateBy { it.anime.id }
-                    else emptyMap()
-                val canPatch = incremental && changedRows.all { changed ->
-                    val previous = previousRows[changed.anime.id]?.anime
-                    previous != null && previous.title == changed.anime.title &&
-                        previous.addedAt == changed.anime.addedAt
-                }
-                // Metadata, progress and membership changes still need SQLite filters/sort.
-                val artworkOnly = canPatch && changedRows.size == affectedAnimeIds.orEmpty().size &&
-                    changedRows.all { changed ->
-                        val previous = previousRows.getValue(changed.anime.id)
-                        previous.copy(
-                            anime = previous.anime.copy(
-                                coverCache = changed.anime.coverCache,
-                                coverUrl = changed.anime.coverUrl,
-                                bannerUrl = changed.anime.bannerUrl,
-                            ),
-                            animeArtwork = changed.animeArtwork,
-                            episodeArtwork = changed.episodeArtwork,
-                        ) == changed
+                val (rows, artworkOnly, projected) = withContext(Dispatchers.Default) {
+                    // A new catalog member also needs canonical ordering; use the full path.
+                    val previousRows = if (incremental) nativeCatalogRows.associateBy { it.anime.id }
+                        else emptyMap()
+                    val canPatch = incremental && changedRows.all { changed ->
+                        val previous = previousRows[changed.anime.id]?.anime
+                        previous != null && previous.title == changed.anime.title &&
+                            previous.addedAt == changed.anime.addedAt
                     }
-                val rows = if (canPatch) {
-                    val changedById = changedRows.associateBy { it.anime.id }
-                    nativeCatalogRows.mapNotNull { old ->
-                        if (old.anime.id in affectedAnimeIds.orEmpty()) changedById[old.anime.id] else old
-                    }
-                } else if (incremental) nativeLibraryRepository.loadLibraryCatalogRows() else changedRows
-                val unchanged = if (canPatch) nativeCatalogState.value.animes
-                    .filterNot { it.id in affectedAnimeIds.orEmpty() }.associateBy { it.id } else emptyMap()
-                val projected = withContext(Dispatchers.Default) {
-                    com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(rows, unchanged)
+                    // Metadata, progress and membership changes still need SQLite filters/sort.
+                    val artworkOnly = canPatch && changedRows.size == affectedAnimeIds.orEmpty().size &&
+                        changedRows.all { changed ->
+                            val previous = previousRows.getValue(changed.anime.id)
+                            previous.copy(
+                                anime = previous.anime.copy(
+                                    coverCache = changed.anime.coverCache,
+                                    coverUrl = changed.anime.coverUrl,
+                                    bannerUrl = changed.anime.bannerUrl,
+                                ),
+                                animeArtwork = changed.animeArtwork,
+                                episodeArtwork = changed.episodeArtwork,
+                            ) == changed
+                        }
+                    val rows = if (canPatch) {
+                        val changedById = changedRows.associateBy { it.anime.id }
+                        nativeCatalogRows.mapNotNull { old ->
+                            if (old.anime.id in affectedAnimeIds.orEmpty()) changedById[old.anime.id] else old
+                        }
+                    } else if (incremental) nativeLibraryRepository.loadLibraryCatalogRows() else changedRows
+                    val unchanged = if (canPatch) nativeCatalogState.value.animes
+                        .filterNot { it.id in affectedAnimeIds.orEmpty() }.associateBy { it.id } else emptyMap()
+                    val projected = com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(rows, unchanged)
+                    Triple(rows, artworkOnly, projected)
                 }
                 nativeCatalogRows = rows
                 nativeCatalogState.value = NativeCatalogState(
@@ -2464,13 +2475,20 @@ class ReiAnixLibraryViewModel(
                         com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.READY
                     },
                     animes = projected.animes,
+                    byId = projected.byId,
                     continueWatching = projected.continueWatching,
                     searchRevision = nativeCatalogState.value.searchRevision + if (artworkOnly) 0L else 1L,
                 )
                 if (artworkOnly) {
-                    val byId = projected.animes.associateBy { it.id }
-                    nativePagedLibraryState.value = nativePagedLibraryState.value.let { page ->
-                        page.copy(animes = page.animes.mapNotNull { byId[it.id] })
+                    val page = nativePagedLibraryState.value
+                    val updatedItems = withContext(Dispatchers.Default) { page.animes.mapNotNull { projected.byId[it.id] } }
+                    // A concurrent filter/page request must not be overwritten by this refresh.
+                    if (nativePagedLibraryState.value === page) {
+                        nativePagedLibraryState.value = page.copy(animes = updatedItems)
+                    } else {
+                        nativePagedLibraryState.value = nativePagedLibraryState.value.let { current ->
+                            current.copy(animes = current.animes.mapNotNull { projected.byId[it.id] })
+                        }
                     }
                     return@withLock
                 }
@@ -2634,7 +2652,7 @@ class ReiAnixLibraryViewModel(
                     // Artwork can commit while the page's SQL query is in flight.
                     // Resolve its IDs against the latest projection, so an older
                     // captured snapshot cannot replace newly displayed artwork.
-                    val byId = nativeCatalogState.value.animes.associateBy { it.id }
+                    val byId = nativeCatalogState.value.byId
                     val missingIds = pageResult.animeIds.filterNot(byId::containsKey)
                     if (missingIds.isNotEmpty()) {
                         nativePagedLibraryState.value = current.copy(
@@ -2853,7 +2871,7 @@ class ReiAnixLibraryViewModel(
             _personalListMutationError.value = null
             when (val result = personalListService.toggle(animeId)) {
                 is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> {
-                    refreshNativeCatalog()
+                    refreshNativeCatalog(setOf(animeId))
                     repository.publishCatalog()
                 }
                 com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.NotFound ->
@@ -2871,22 +2889,23 @@ class ReiAnixLibraryViewModel(
 
     suspend fun personalListItems() = personalListService.list()
 
-    suspend fun addToPersonalList(animeId: Long) = updatePersonalListMembership {
+    suspend fun addToPersonalList(animeId: Long) = updatePersonalListMembership(animeId) {
         personalListService.add(animeId)
     }
 
-    suspend fun removeFromPersonalList(animeId: Long) = updatePersonalListMembership {
+    suspend fun removeFromPersonalList(animeId: Long) = updatePersonalListMembership(animeId) {
         personalListService.remove(animeId)
     }
 
     private suspend fun updatePersonalListMembership(
+        animeId: Long,
         operation: suspend () -> com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result<Boolean>,
     ): com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result<Boolean> {
         _personalListMutationError.value = null
         val result = operation()
         when (result) {
             is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> {
-                refreshNativeCatalog()
+                refreshNativeCatalog(setOf(animeId))
                 repository.publishCatalog()
             }
             com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.NotFound ->
@@ -2911,7 +2930,7 @@ class ReiAnixLibraryViewModel(
             _consumptionMutationError.value = null
             try {
                 consumptionService.setWatched(episodeId, watched)
-                refreshNativeCatalog()
+                refreshNativeCatalog(nativeLibraryRepository.getEpisode(episodeId)?.animeId?.let { setOf(it) })
                 // The projection bridge only republishes compatibility/diagnostic state;
                 // the watched-state mutation itself is performed once by Kotlin.
                 repository.publishCatalog()
@@ -2929,7 +2948,7 @@ class ReiAnixLibraryViewModel(
     /** Persist personal pin state in the canonical SQLite store and refresh native projections. */
     suspend fun toggleAnimePinnedNative(animeId: Long): Boolean {
         val pinned = nativeLibraryRepository.toggleAnimePinned(animeId)
-        refreshNativeCatalog()
+        refreshNativeCatalog(setOf(animeId))
         repository.publishCatalog()
         return pinned
     }
@@ -2937,7 +2956,7 @@ class ReiAnixLibraryViewModel(
     /** Save the private note without modifying remote editorial metadata or another store. */
     suspend fun saveAnimePersonalNoteNative(animeId: Long, note: String?): String? {
         val saved = nativeLibraryRepository.setAnimePersonalNote(animeId, note)
-        refreshNativeCatalog()
+        refreshNativeCatalog(setOf(animeId))
         repository.publishCatalog()
         return saved
     }
@@ -2945,7 +2964,7 @@ class ReiAnixLibraryViewModel(
     /** Persist normalized personal tags in the canonical anime.user_tags field. */
     suspend fun saveAnimeUserTagsNative(animeId: Long, tags: List<String>): List<String> {
         val saved = nativeLibraryRepository.setAnimeUserTags(animeId, tags)
-        refreshNativeCatalog()
+        refreshNativeCatalog(setOf(animeId))
         repository.publishCatalog()
         return saved
     }
@@ -2965,7 +2984,7 @@ class ReiAnixLibraryViewModel(
             episodeType = episodeType,
             title = title,
         )
-        refreshNativeCatalog()
+        refreshNativeCatalog(nativeLibraryRepository.getEpisode(episodeId)?.animeId?.let { setOf(it) })
         repository.publishCatalog()
     }
 
