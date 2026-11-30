@@ -26,9 +26,15 @@ import com.reianix.reianix_local.ui.artwork.localArtworkSourceRevision
 internal data class ReiAnixNativeLibraryCatalogSnapshot(
     val animes: List<ReiAnixAnimeUiModel>,
     val continueWatching: List<ReiAnixContinueWatchingUiModel>,
+    val byId: Map<Long, ReiAnixAnimeUiModel> = animes.associateBy { it.id },
 )
 
 internal object ReiAnixNativeLibraryCatalogProjector {
+    // Only successful validations are cached; a missing/invalid file is always retried.
+    // The size/mtime signature is the same revision contract used by Coil.
+    private data class ArtworkFileStamp(val length: Long, val modified: Long)
+    private val validatedArtwork = android.util.LruCache<String, ArtworkFileStamp>(2048)
+
     // Catalog worker only: stale pointers must not hide another saved poster.
     private fun hasReadableArtworkFile(path: String): Boolean {
         if (path.isBlank()) return false
@@ -37,10 +43,16 @@ internal object ReiAnixNativeLibraryCatalogProjector {
             val file = if (path.startsWith("file://")) {
                 Uri.parse(path).path?.let(::File) ?: return@runCatching false
             } else File(path)
-            if (!file.isFile || !file.canRead() || file.length() <= 0L) return@runCatching false
+            if (!file.isFile || !file.canRead()) return@runCatching false
+            val stamp = ArtworkFileStamp(file.length(), file.lastModified())
+            if (stamp.length <= 0L) return@runCatching false
+            val key = file.absolutePath
+            if (validatedArtwork.get(key) == stamp) return@runCatching true
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
-            bounds.outWidth > 0 && bounds.outHeight > 0
+            (bounds.outWidth > 0 && bounds.outHeight > 0).also { valid ->
+                if (valid) validatedArtwork.put(key, stamp) else validatedArtwork.remove(key)
+            }
         }.getOrDefault(false)
     }
 
