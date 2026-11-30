@@ -96,7 +96,7 @@ data class ReiAnixHomeLibraryUiState(
                 status = homeStatus,
                 animes = state.animes.map { anime ->
                     val targetEpisode = anime.playbackTargetEpisodeId?.let { targetId ->
-                        anime.contentEpisodes.firstOrNull { it.id == targetId }
+                        anime.episodeById(targetId)
                     }
                     ReiAnixHomeAnimeUiModel(
                         id = anime.id,
