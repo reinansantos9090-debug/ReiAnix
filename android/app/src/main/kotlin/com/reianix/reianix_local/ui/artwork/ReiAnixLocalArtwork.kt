@@ -339,6 +339,7 @@ fun ReiAnixLocalArtwork(
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
+    clipArtwork: Boolean = true,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -378,7 +379,7 @@ fun ReiAnixLocalArtwork(
 
     BoxWithConstraints(
         modifier = modifier
-            .clip(shape)
+            .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -685,6 +686,7 @@ fun ReiAnixPoster(
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
+    clipArtwork: Boolean = true,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -696,6 +698,7 @@ fun ReiAnixPoster(
         shape = ReiAnixTokens.Shapes.artwork,
         identity = identity,
         artworkType = "poster",
+        clipArtwork = clipArtwork,
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,

@@ -2,6 +2,9 @@
 
 package com.reianix.reianix_local.ui.navigation
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformance
+import com.reianix.reianix_local.ui.diagnostics.RenderPerformanceMode
+
 import android.net.Uri
 import androidx.annotation.Keep
 import androidx.compose.ui.Modifier
@@ -473,6 +476,13 @@ fun ReiAnixNavigationHost(
         enabled = showBottomNavigation,
     )
 
+    val performanceMode = ReiAnixRenderPerformance.mode
+    val testSurface = currentRoute == ReiAnixRoutes.HOME || currentRoute == ReiAnixRoutes.LIBRARY
+    val hideBarForComparison = when (performanceMode) {
+        RenderPerformanceMode.NO_BAR_HOME -> currentRoute == ReiAnixRoutes.HOME
+        RenderPerformanceMode.NO_BAR_LIBRARY -> currentRoute == ReiAnixRoutes.LIBRARY
+        else -> false
+    }
     ReiAnixWallpaperScope(enabled = currentRoute != ReiAnixRoutes.PLAYER && currentRoute != ReiAnixRoutes.RECOVERY) {
     ReiAnixAppShell(
         modifier = modifier,
@@ -480,6 +490,10 @@ fun ReiAnixNavigationHost(
         bottomDestinations = topLevelDestinations,
         onBottomDestinationClick = navController::navigateToTopLevel,
         showBottomNavigation = shouldShowBottomNavigation,
+        lightweightBar = performanceMode != RenderPerformanceMode.ORIGINAL,
+        lightweightCards = testSurface && performanceMode != RenderPerformanceMode.ORIGINAL,
+        flatCards = testSurface && (performanceMode == RenderPerformanceMode.FLAT_CARDS || hideBarForComparison),
+        hideBarForComparison = hideBarForComparison,
         navigationContent = { innerPadding ->
         val posterSelection = androidx.compose.runtime.remember {
             com.reianix.reianix_local.ui.motion.PosterMotionSelection()
