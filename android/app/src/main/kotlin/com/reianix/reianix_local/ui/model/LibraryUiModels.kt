@@ -325,6 +325,15 @@ data class ReiAnixAnimeUiModel(
     val contentEpisodes: List<ReiAnixEpisodeUiModel>
         get() = flattenedEpisodes
 
+    private val episodesById by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        // Preserve first match semantics of the old linear lookup.
+        buildMap<Long, ReiAnixEpisodeUiModel> {
+            for (episode in contentEpisodes) if (!containsKey(episode.id)) put(episode.id, episode)
+        }
+    }
+
+    internal fun episodeById(id: Long): ReiAnixEpisodeUiModel? = episodesById[id]
+
     internal val libraryCard by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { toLibraryCard() }
 
     // The Home, Library, filters and counters access these getters repeatedly.
