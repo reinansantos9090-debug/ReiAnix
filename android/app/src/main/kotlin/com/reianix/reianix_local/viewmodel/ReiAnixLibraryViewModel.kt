@@ -2081,7 +2081,7 @@ class ReiAnixLibraryViewModel(
             }
             val currentAnime = nativeCatalogState.value.byId[animeId]
                 ?: return
-            val currentEpisode = currentAnime.contentEpisodes.firstOrNull { it.id == episode.id }
+            val currentEpisode = currentAnime.episodeById(episode.id)
                 ?: continue
             if (thumbnailMediaRevision(currentEpisode) != thumbnailMediaRevision(episode)) continue
             if (!priority && com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
@@ -2473,7 +2473,9 @@ class ReiAnixLibraryViewModel(
                     } else if (incremental) nativeLibraryRepository.loadLibraryCatalogRows() else changedRows
                     val unchanged = if (canPatch) nativeCatalogState.value.animes
                         .filterNot { it.id in affectedAnimeIds.orEmpty() }.associateBy { it.id } else emptyMap()
-                    val projected = com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(rows, unchanged)
+                    val projected = com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProjector.project(
+                        rows, unchanged, nativeCatalogState.value.byId,
+                    )
                     Triple(rows, artworkOnly, projected)
                 }
                 nativeCatalogRows = rows
