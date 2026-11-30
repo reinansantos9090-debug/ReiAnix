@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -1023,32 +1024,32 @@ class ReiAnixLibraryViewModel(
             ReiAnixLibraryPresentationUiState(),
         )
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val filteredLibraryAnimes: StateFlow<List<com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel>> =
-        combine(
-            canonicalCatalog,
-            pagedLibraryState,
-            libraryFilters,
-        ) { canonical, page, filters ->
-            if (page.animes.isNotEmpty()) {
-                page.animes
-            } else if (filters.hasPersonalFilters) {
-                // Personal status is stored in preferences, not the canonical card projection.
-                // Never use the unfiltered fallback for an empty personal-filter query.
-                emptyList()
-            } else if (canonical.isNotEmpty()) {
-                val requested = ReiAnixLibraryFilterEngine.filter(
-                    animes = canonical,
-                    filters = filters,
-                )
-                if (page.pageSize == REIANIX_LIBRARY_ALL_ITEMS) {
-                    requested
+        pagedLibraryState
+            .map { it.animes to it.pageSize }
+            .distinctUntilChanged()
+            .flatMapLatest { (pageItems, pageSize) ->
+                if (pageItems.isNotEmpty()) {
+                    // Once the SQL window is present, stop collecting the complete
+                    // catalog for this projection. Loading/diagnostic changes do
+                    // not rebuild the window; only page contents do.
+                    kotlinx.coroutines.flow.flowOf(pageItems)
                 } else {
-                    requested.take(page.pageSize.coerceIn(12, 72))
+                    combine(canonicalCatalog, libraryFilters) { canonical, filters ->
+                        if (filters.hasPersonalFilters || canonical.isEmpty()) {
+                            emptyList()
+                        } else {
+                            val requested = ReiAnixLibraryFilterEngine.filter(
+                                animes = canonical,
+                                filters = filters,
+                            )
+                            if (pageSize == REIANIX_LIBRARY_ALL_ITEMS) requested
+                            else requested.take(pageSize.coerceIn(12, 72))
+                        }
+                    }
                 }
-            } else {
-                emptyList()
             }
-        }
             .flowOn(Dispatchers.Default)
             .distinctUntilChanged()
             .stateIn(
