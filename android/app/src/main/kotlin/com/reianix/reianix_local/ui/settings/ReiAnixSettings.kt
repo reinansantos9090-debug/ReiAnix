@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.settings
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderDiagnosticSetting
+
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.privacy.TraceMoeConsentDialog
 
@@ -417,6 +419,9 @@ fun ReiAnixSettingsScreen(
                         }
 
 
+                        item(key = "settings:render-diagnostic") {
+                            ReiAnixRenderDiagnosticSetting()
+                        }
                         item(key = "settings:footer") {
                             Column(
                                 modifier = Modifier

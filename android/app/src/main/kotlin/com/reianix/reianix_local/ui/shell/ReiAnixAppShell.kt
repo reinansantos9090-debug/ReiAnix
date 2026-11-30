@@ -1,5 +1,9 @@
 package com.reianix.reianix_local.ui.shell
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderDiagnostic
+import com.reianix.reianix_local.ui.diagnostics.RenderDiagnosticMode
+import com.reianix.reianix_local.ui.diagnostics.LocalRenderDiagnosticMode
+
 import android.os.Build
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -149,37 +153,49 @@ fun ReiAnixAppShell(
     navigationContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     showBottomNavigation: Boolean = true,
+    diagnosticMode: RenderDiagnosticMode = RenderDiagnosticMode.A,
 ) {
+    // Preserve the list viewport and clearance in every diagnostic mode.
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
+    val showBar = visible && !diagnosticMode.hideNavigation
     val scroll = remember { FloatingNavScroll() }
     val backdrop = remember { HazeState() }
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    LaunchedEffect(selectedRoute, visible) { scroll.clearScrollTravel() }
+    val useBlur = showBar && canBlur && !diagnosticMode.hideBlur
+    LaunchedEffect(selectedRoute, showBar) { scroll.clearScrollTravel() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize()
-                .then(if (visible && canBlur) Modifier.hazeSource(backdrop) else Modifier)
-                .then(if (visible) Modifier.nestedScroll(scroll) else Modifier),
+                .then(if (useBlur) Modifier.hazeSource(backdrop) else Modifier)
+                .then(if (showBar) Modifier.nestedScroll(scroll) else Modifier),
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
             ),
         ) { innerPadding ->
-            CompositionLocalProvider(LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp) {
+            CompositionLocalProvider(
+                LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp,
+                LocalRenderDiagnosticMode provides diagnosticMode,
+            ) {
                 navigationContent(innerPadding)
             }
         }
-        if (visible) {
+        if (showBar) {
             FloatingBottomNavigation(
                 selectedRoute = selectedRoute,
                 destinations = bottomDestinations,
                 expanded = scroll.expanded,
-                backdrop = if (canBlur) backdrop else null,
+                backdrop = if (useBlur) backdrop else null,
+                keepBlurBackgroundAlpha = canBlur && diagnosticMode.hideBlur,
                 onDestinationClick = onBottomDestinationClick,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
             )
+        }
+        // The hidden-bar modes must have an escape without changing the measured layout.
+        androidx.activity.compose.BackHandler(enabled = visible && diagnosticMode.hideNavigation) {
+            ReiAnixRenderDiagnostic.reset()
         }
     }
 }
@@ -377,6 +393,7 @@ private fun FloatingBottomNavigation(
     backdrop: HazeState?,
     onDestinationClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    keepBlurBackgroundAlpha: Boolean = false,
 ) {
     val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
     val fraction = animateFloatAsState(
@@ -509,7 +526,7 @@ private fun FloatingBottomNavigation(
                             tints = listOf(HazeTint(Color.Transparent))
                             noiseFactor = 0f
                         } else Modifier)
-                        .background(surface.copy(alpha = if (backdrop != null) 0.55f else 0.82f))
+                        .background(surface.copy(alpha = if (backdrop != null || keepBlurBackgroundAlpha) 0.55f else 0.82f))
                         .border(0.75.dp, Brush.verticalGradient(listOf(edge.copy(alpha = 0.27f), edge.copy(alpha = 0.02f))), CircleShape)
                         .drawWithContent {
                             drawContent()

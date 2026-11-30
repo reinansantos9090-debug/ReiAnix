@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.artwork
 
+import com.reianix.reianix_local.ui.diagnostics.LocalRenderDiagnosticMode
+
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawWithCache
@@ -343,6 +345,7 @@ fun ReiAnixLocalArtwork(
     val context = LocalContext.current
     val density = LocalDensity.current
     val remoteAllowed = LocalReiAnixRemoteArtworkAllowed.current
+    val diagnosticMode = LocalRenderDiagnosticMode.current
 
     // Source selection, identity and the Coil loader are independent of layout.
     // Hoist them out of BoxWithConstraints so each lazy item subcomposes only
@@ -378,7 +381,7 @@ fun ReiAnixLocalArtwork(
 
     BoxWithConstraints(
         modifier = modifier
-            .clip(shape)
+            .then(if (diagnosticMode.hideCardEffects && artworkType == "poster") Modifier else Modifier.clip(shape))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -403,7 +406,10 @@ fun ReiAnixLocalArtwork(
         val effectiveWidthPx = if (requestWidthPx > 0) requestWidthPx else fallbackDimensionPx
         val effectiveHeightPx = if (requestHeightPx > 0) requestHeightPx else fallbackDimensionPx
 
-        if (source == null) {
+        if (diagnosticMode.hideImages) {
+            // Keep the measured slot, but create no painter, Coil request or animated placeholder.
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
+        } else if (source == null) {
 
             ReiAnixArtworkMissingState(label = placeholder)
         } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
