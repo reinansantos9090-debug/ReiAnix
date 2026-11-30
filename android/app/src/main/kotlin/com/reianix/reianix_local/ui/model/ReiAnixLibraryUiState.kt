@@ -71,6 +71,12 @@ data class ReiAnixHomeLibraryUiState(
     val sourceState: String = "UNKNOWN",
     val error: String? = null,
 ) {
+    // The production ViewModel warms this on Dispatchers.Default before publishing.
+    // Test/standalone callers retain the exact synchronous fallback.
+    internal val shelves by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        com.reianix.reianix_local.ui.home.projectHomeShelves(animes)
+    }
+
     companion object {
         fun from(state: ReiAnixLibraryUiState): ReiAnixHomeLibraryUiState {
             // A first scan can legitimately publish an empty catalog while work
@@ -102,9 +108,7 @@ data class ReiAnixHomeLibraryUiState(
                         artwork = anime.artwork,
                         presentationState = anime.presentationState,
                         playbackTargetEpisodeId = anime.playbackTargetEpisodeId,
-                        availableContentCount = anime.contentEpisodes.count { episode ->
-                            episode.media.availability == ReiAnixMediaAvailability.AVAILABLE
-                        },
+                        availableContentCount = anime.availableContentCount,
                         playbackActionLabel = targetEpisode?.playbackActionLabel ?: "Assistir",
                         isWatching = anime.isWatching,
                         score = anime.score,
