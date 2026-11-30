@@ -89,6 +89,16 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             matchingFallbacks += listOf("release")
+            // The manual profile collector runs on an x86_64 emulator. This
+            // opt-in flag affects only the benchmark variant, never Play APKs.
+            if (providers.gradleProperty("reianixProfileEmulator").orNull == "true") {
+                ndk {
+                    abiFilters.clear()
+                    abiFilters += "x86_64"
+                }
+                isMinifyEnabled = false
+                isShrinkResources = false
+            }
         }
     }
 }
@@ -151,9 +161,9 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.8")
     // Opt-in route-tagged frame diagnostics; disabled in normal app usage.
     implementation("androidx.metrics:metrics-performance:1.0.0")
-    // Only installed on the isolated benchmark variant for Macrobenchmark's
-    // compilation-profile setup; not added to the official release APK.
-    add("benchmarkImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
+    // Install real packaged profiles on supported Android versions, including
+    // sideloaded builds. No profile rules are fabricated here.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     debugImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
