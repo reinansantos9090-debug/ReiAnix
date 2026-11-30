@@ -327,26 +327,37 @@ class ReiAnixSqliteLibraryRepository(
         val sort = when (sortLabel?.trim()) {
             "Nome A-Z" -> "a.title COLLATE NOCASE ASC, a.id ASC"
             "Nome Z-A" -> "a.title COLLATE NOCASE DESC, a.id DESC"
-            "Assistidos recentemente" -> "COALESCE((SELECT MAX(e.last_played_at) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
-            "Progresso" -> "COALESCE((SELECT AVG(CASE WHEN COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available' AND COALESCE(e.duration,0)>0 THEN MIN(1.0, MAX(COALESCE(e.progress,0),0)/e.duration) ELSE 0 END) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
+            "Assistidos recentemente" -> "COALESCE(episode_order.metric,0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
+            "Progresso" -> "COALESCE(episode_order.metric,0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
             "Episódio" -> "CASE WHEN (SELECT e.number FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available' ORDER BY e.season ASC, e.number ASC, e.id ASC LIMIT 1) IS NULL THEN 1 ELSE 0 END ASC, (SELECT e.number FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 AND COALESCE(e.availability_state,'available')='available' ORDER BY e.season ASC, e.number ASC, e.id ASC LIMIT 1) ASC, a.title COLLATE NOCASE ASC, a.id DESC"
             "Temporada + episódio" -> "(episode_order.min_season IS NULL) ASC, episode_order.min_season ASC, (episode_order.min_number IS NULL) ASC, episode_order.min_number ASC, a.title COLLATE NOCASE ASC, a.id ASC"
-            "Modificação" -> "COALESCE((SELECT MAX(e.modified_at) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
-            "Duração" -> "COALESCE((SELECT SUM(COALESCE(e.duration,0)) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
-            "Tamanho" -> "COALESCE((SELECT SUM(COALESCE(e.file_size,0)) FROM episodes e WHERE e.anime_id=a.id),0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
+            "Modificação" -> "COALESCE(episode_order.metric,0) DESC, a.title COLLATE NOCASE ASC, a.id DESC"
+            "Duração" -> "COALESCE(episode_order.metric,0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
+            "Tamanho" -> "COALESCE(episode_order.metric,0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
             "Favoritos primeiro" -> "COALESCE(a.favorite,0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
             "Fixados primeiro" -> "COALESCE(a.is_pinned,0) DESC, a.title COLLATE NOCASE ASC, a.id ASC"
             else -> "a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC"
         }
 
-        // One grouped read for this sort replaces four correlated episode scans.
+        // Aggregate each requested metric once per anime in SQLite. No schema
+        // changes or secondary database are required.
+        val metricExpression = when (sortLabel?.trim()) {
+            "Assistidos recentemente" -> "MAX(last_played_at)"
+            "Progresso" -> "AVG(CASE WHEN COALESCE(missing,0)=0 AND COALESCE(availability_state,'available')='available' AND COALESCE(duration,0)>0 THEN MIN(1.0, MAX(COALESCE(progress,0),0)/duration) ELSE 0 END)"
+            "Modificação" -> "MAX(modified_at)"
+            "Duração" -> "SUM(COALESCE(duration,0))"
+            "Tamanho" -> "SUM(COALESCE(file_size,0))"
+            else -> null
+        }
         val sortJoin = if (sortLabel?.trim() == "Temporada + episódio") """
             LEFT JOIN (
                 SELECT anime_id, MIN(season) AS min_season, MIN(number) AS min_number
                 FROM episodes WHERE COALESCE(missing,0)=0
                 AND COALESCE(availability_state,'available')='available' GROUP BY anime_id
             ) episode_order ON episode_order.anime_id=a.id
-        """.trimIndent().let { " " + it } else ""
+        """.trimIndent().let { " " + it } else if (metricExpression != null) {
+            " LEFT JOIN (SELECT anime_id, $metricExpression AS metric FROM episodes GROUP BY anime_id) episode_order ON episode_order.anime_id=a.id"
+        } else ""
 
         if (!needsPostFilter) {
             val predicate = if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")
