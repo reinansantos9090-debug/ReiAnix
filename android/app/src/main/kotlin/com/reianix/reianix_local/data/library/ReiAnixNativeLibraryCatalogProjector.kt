@@ -12,6 +12,11 @@ import com.reianix.reianix_local.ui.model.ReiAnixGenreUiModel
 import com.reianix.reianix_local.data.sqlite.ReiAnixEpisodeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryCatalogRow
 import com.reianix.reianix_local.ui.mapper.LibraryUiMappers
+import com.reianix.reianix_local.ui.model.ReiAnixArtworkUiModel
+import com.reianix.reianix_local.ui.model.ReiAnixEpisodeUiModel
+import com.reianix.reianix_local.ui.model.ReiAnixLocalMediaUiModel
+import com.reianix.reianix_local.ui.model.ReiAnixSeasonUiModel
+import com.reianix.reianix_local.data.contract.ReiAnixContractValues
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixConsumptionState
@@ -33,7 +38,9 @@ internal object ReiAnixNativeLibraryCatalogProjector {
     // Only successful validations are cached; a missing/invalid file is always retried.
     // The size/mtime signature is the same revision contract used by Coil.
     private data class ArtworkFileStamp(val length: Long, val modified: Long)
-    private val validatedArtwork = android.util.LruCache<String, ArtworkFileStamp>(2048)
+    private val validatedArtwork = object : LinkedHashMap<String, ArtworkFileStamp>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ArtworkFileStamp>?): Boolean = size > 2048
+    }
 
     // Catalog worker only: stale pointers must not hide another saved poster.
     private fun hasReadableArtworkFile(path: String): Boolean {
@@ -47,11 +54,13 @@ internal object ReiAnixNativeLibraryCatalogProjector {
             val stamp = ArtworkFileStamp(file.length(), file.lastModified())
             if (stamp.length <= 0L) return@runCatching false
             val key = file.absolutePath
-            if (validatedArtwork.get(key) == stamp) return@runCatching true
+            if (synchronized(validatedArtwork) { validatedArtwork[key] == stamp }) return@runCatching true
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
             (bounds.outWidth > 0 && bounds.outHeight > 0).also { valid ->
-                if (valid) validatedArtwork.put(key, stamp) else validatedArtwork.remove(key)
+                synchronized(validatedArtwork) {
+                    if (valid) validatedArtwork[key] = stamp else validatedArtwork.remove(key)
+                }
             }
         }.getOrDefault(false)
     }
@@ -172,142 +181,144 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         val primaryExternalArtwork = selectedPoster?.externalUrl
             ?: anime.coverUrl?.takeIf { showCoverUrl }?.takeIf(String::isNotBlank)
             ?: posterCandidates.firstOrNull { !it.externalUrl.isNullOrBlank() }?.externalUrl
-        val meta = linkedMapOf<String, Any?>(
-            "title" to anime.title,
-            "romaji" to anime.romaji.takeIf { visibleField("romaji") },
-            "english" to anime.english.takeIf { visibleField("english") },
-            "native" to anime.nativeTitle.takeIf { visibleField("native") },
-            "aliases" to parseStringArray(anime.aliasesJson).takeIf { visibleField("aliases") }.orEmpty(),
-            "description" to anime.description.takeIf { !adultArtwork && visibleField("description") },
-            "cover_url" to anime.coverUrl.takeIf { showCoverUrl },
-            "cover_cache" to anime.coverCache.takeIf { showCoverCache },
-            "banner_url" to anime.bannerUrl.takeIf { !adultArtwork && visibleField("banner_url") },
-            "genres" to genreNames,
-            "year" to anime.year.takeIf { visibleField("year") },
-            "season" to anime.season.takeIf { visibleField("season") },
-            "status" to anime.status.takeIf { visibleField("status") },
-            "episodes_count" to anime.episodesCount.takeIf { visibleField("episodes_count") },
-            "duration" to anime.duration.takeIf { visibleField("duration") },
-            "score" to anime.score?.takeIf { visibleField("score") }?.toDouble(),
-            "format" to anime.format.takeIf { visibleField("format") },
-            "studio" to anime.studio.takeIf { visibleField("studio") },
-            "metadata_status" to anime.metadataStatus,
-            "anilist_id" to anime.anilistId?.toString(),
-            "favorite" to anime.favorite,
-            "is_pinned" to anime.isPinned,
-            "added_at" to anime.addedAt,
-            "media_kind" to displayKind,
-        )
         val seasonGroups = regularEpisodes.groupBy { it.season }.toSortedMap().map { (season, episodes) ->
-            mapOf(
-                "season" to season,
-                "season_name" to "Temporada $season",
-                "episodes" to episodes.map { episodeMap(it, anime.id, row, adultArtwork) },
+            ReiAnixSeasonUiModel(
+                animeId = anime.id,
+                number = season,
+                title = "Temporada $season",
+                episodes = episodes.map { projectEpisode(it, anime.id, row, adultArtwork) },
             )
         }
         val lastPlayed = row.episodes.mapNotNull { it.lastPlayedAt }.maxOrNull()
         val availableEpisodes = row.episodes.filter(::isAvailable)
         val target = playbackTarget(if (personalVideo) "movie" else anime.mediaKind, availableEpisodes)
-
-        val projection = linkedMapOf<String, Any?>(
-            "id" to anime.id,
-            "title" to anime.title,
-            "main_title" to anime.title,
-            "lookup_title" to anime.lookupTitle,
-            "anilist_id" to anime.anilistId?.toString(),
-            "meta" to meta,
-            "favorite" to (anime.favorite == true),
-            "is_pinned" to (anime.isPinned == true),
-            "user_tags" to parseStringArray(anime.userTagsJson),
-            "personal_note" to anime.personalNote,
-            "genres" to genreNames,
-            "seasons" to seasonGroups,
-            "specials" to if (specialEpisodes.isEmpty()) emptyList<Any>() else listOf(
-                mapOf(
-                    "season_name" to "Especiais",
-                    "season" to null,
-                    "episodes" to specialEpisodes.map { episodeMap(it, anime.id, row, adultArtwork) },
-                ),
-            ),
-            "media_files" to movieEpisodes.map {
-                val mapped = episodeMap(it, anime.id, row, adultArtwork)
-                if (personalVideo) mapped + mapOf("episode_type" to "video", "number" to null, "season" to null) else mapped
-            },
-            // File metadata is captured with the background catalog projection,
-            // never during Compose composition. Preserve same-path regeneration keys.
-            "artwork_source_revisions" to (animeArtwork.mapNotNull { it.localPath } +
-                listOfNotNull(anime.coverCache.takeIf { showCoverCache }, localVideoPoster)).distinct().associateWith(::localArtworkSourceRevision),
-            "artwork_available" to (!adultArtwork && (!primaryLocalArtwork.isNullOrBlank() || (showCoverCache && !anime.coverCache.isNullOrBlank()))),
-            "artwork_local_path" to primaryLocalArtwork,
-            "artwork_external_url" to primaryExternalArtwork,
-            "artwork_backdrop_local_path" to (backdrop?.localPath ?: localVideoPoster),
-            "backdrop_external_url" to backdrop?.externalUrl,
-            "playback_target_episode_id" to target?.id,
-            "score" to anime.score?.takeIf { visibleField("score") }?.toDouble(),
-            "year" to anime.year.takeIf { visibleField("year") },
-            "added_at" to anime.addedAt,
-            "last_played_at" to lastPlayed,
-            "media_kind" to displayKind,
-            "metadata_status" to anime.metadataStatus,
-            "presentation_state" to null,
+        val coverUrl = anime.coverUrl.takeIf { showCoverUrl }.cleanText()
+        val posterLocal = primaryLocalArtwork.cleanText()
+        val posterExternal = primaryExternalArtwork.cleanText() ?: coverUrl
+        val backdropLocal = (backdrop?.localPath ?: localVideoPoster).cleanText()
+        val backdropExternal = backdrop?.externalUrl.cleanText()
+            ?: anime.bannerUrl.takeIf { !adultArtwork && visibleField("banner_url") }.cleanText()
+        val artwork = if (posterLocal == null && posterExternal == null &&
+            backdropLocal == null && backdropExternal == null) null else ReiAnixArtworkUiModel(
+            localPath = posterLocal,
+            externalUrl = posterExternal,
+            backdropLocalPath = backdropLocal,
+            backdropExternalUrl = backdropExternal,
+            sourceRevisions = (animeArtwork.mapNotNull { it.localPath } +
+                listOfNotNull(anime.coverCache.takeIf { showCoverCache }, localVideoPoster))
+                .distinct().associateWith(::localArtworkSourceRevision),
         )
-        // Do not zip a shortened ID list against mixed legacy/registered names.
-        return LibraryUiMappers.anime(projection).copy(genres = preservedGenres)
+        val metadataStatus = anime.metadataStatus.cleanText()
+        require(anime.id > 0L) { "Invalid library identifier 'id': IDs must be positive." }
+        val title = anime.title.cleanText() ?: anime.lookupTitle.cleanText()
+            ?: throw IllegalArgumentException("Missing required library field: lookup_title")
+        return ReiAnixAnimeUiModel(
+            id = anime.id,
+            title = title,
+            year = anime.year.takeIf { visibleField("year") },
+            aniListId = anime.anilistId?.toString()?.toIntOrNull()?.takeIf { it > 0 },
+            genres = preservedGenres,
+            favorite = anime.favorite == true,
+            mediaKind = LibraryUiMappers.mediaKind(displayKind.cleanText()),
+            artwork = artwork,
+            metadataAvailability = LibraryUiMappers.metadataAvailability(metadataStatus),
+            presentationState = LibraryUiMappers.presentationState(
+                value = null,
+                artworkAvailable = !adultArtwork && (!primaryLocalArtwork.isNullOrBlank() ||
+                    (showCoverCache && !anime.coverCache.isNullOrBlank())),
+                metadataAvailable = anime.anilistId != null || metadataStatus != null,
+                hasLocalArtwork = artwork?.isAvailable == true,
+                hasCoverUrl = coverUrl != null,
+            ),
+            seasons = seasonGroups,
+            specials = specialEpisodes.map { projectEpisode(it, anime.id, row, adultArtwork) },
+            mediaFiles = movieEpisodes.map { projectEpisode(it, anime.id, row, adultArtwork, personalVideo) },
+            playbackTargetEpisodeId = target?.id,
+            score = anime.score?.takeIf { visibleField("score") }?.toDouble(),
+            addedAt = ReiAnixContractValues.doubleOrNull(anime.addedAt, "added_at"),
+            lastPlayedAt = ReiAnixContractValues.doubleOrNull(lastPlayed, "last_played_at"),
+            pinned = anime.isPinned == true,
+            description = anime.description.takeIf { !adultArtwork && visibleField("description") }.cleanText(),
+            romajiTitle = anime.romaji.takeIf { visibleField("romaji") }.cleanText(),
+            englishTitle = anime.english.takeIf { visibleField("english") }.cleanText(),
+            nativeTitle = anime.nativeTitle.takeIf { visibleField("native") }.cleanText(),
+            aliases = parseStringArray(anime.aliasesJson).takeIf { visibleField("aliases") }.orEmpty(),
+            userTags = parseStringArray(anime.userTagsJson),
+            personalNote = anime.personalNote.cleanText(),
+            status = anime.status.takeIf { visibleField("status") }.cleanText(),
+            format = anime.format.takeIf { visibleField("format") }.cleanText(),
+            durationMinutes = anime.duration.takeIf { visibleField("duration") },
+            studio = anime.studio.takeIf { visibleField("studio") }.cleanText(),
+            seasonLabel = anime.season.takeIf { visibleField("season") }.cleanText(),
+            announcedEpisodeCount = anime.episodesCount.takeIf { visibleField("episodes_count") },
+        )
     }
 
-    private fun episodeMap(
+    private fun String?.cleanText(): String? = this?.trim()?.takeIf(String::isNotEmpty)
+
+    private fun projectEpisode(
         episode: ReiAnixEpisodeRecord,
         animeId: Long,
         row: ReiAnixLibraryCatalogRow,
         adultArtwork: Boolean,
-    ): Map<String, Any?> {
-        val availability = episode.availabilityState?.trim()?.takeIf { it.isNotEmpty() }
+        personalVideo: Boolean = false,
+    ): ReiAnixEpisodeUiModel {
+        require(episode.id > 0L) { "Invalid library identifier 'id': IDs must be positive." }
+        val availability = episode.availabilityState.cleanText()
             ?: if (episode.missing == true) "missing" else "available"
         val progress = episode.progress?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
         val duration = episode.duration?.takeIf { it.isFinite() && it > 0.0 }
         val completed = episode.watched == true ||
             (duration != null && (progress.coerceAtMost(duration) / duration) >= COMPLETION_RATIO)
         val state = when {
-            completed && episode.watched == true -> "watched"
-            completed -> "completed"
-            episode.missing != true && progress > 0.0 -> "in_progress"
-            else -> "unwatched"
+            completed && episode.watched == true -> ReiAnixConsumptionState.WATCHED
+            completed -> ReiAnixConsumptionState.COMPLETED
+            episode.missing != true && progress > 0.0 -> ReiAnixConsumptionState.IN_PROGRESS
+            else -> ReiAnixConsumptionState.UNWATCHED
         }
-        val artwork = row.episodeArtwork[episode.id].takeUnless { adultArtwork }
-        return linkedMapOf(
-            "id" to episode.id,
-            "anime_id" to animeId,
-            "season" to episode.season,
-            "number" to episode.number,
-            "absolute_number" to episode.absoluteNumber,
-            "episode_title" to episode.episodeTitle,
-            "title" to episode.fileName,
-            "file_name" to episode.fileName,
-            "path" to episode.path,
-            "uri" to episode.path,
-            "progress" to episode.progress,
-            "duration" to episode.duration,
-            "watched" to (episode.watched == true),
-            "consumption_state" to state,
-            "missing" to (episode.missing == true),
-            "availability_state" to availability,
-            "last_played_at" to episode.lastPlayedAt,
-            "modified_at" to episode.modifiedAt,
-            "file_size" to episode.fileSize,
-            "media_identity" to episode.mediaIdentity,
-            "mime_type" to episode.mimeType,
-            "episode_type" to episode.episodeType,
-            "identification_source" to episode.identificationSource,
-            "identification_confidence" to episode.identificationConfidence,
-            "manual_override" to (episode.manualOverride == true),
-            "source_folder" to episode.sourceFolder,
-            "relative_path" to episode.relativePath,
-            "volume_id" to episode.volumeId,
-            "volume_uuid" to episode.volumeUuid,
-            "artwork_source_revisions" to listOfNotNull(artwork?.localPath)
-                .associateWith(::localArtworkSourceRevision),
-            "artwork_local_path" to artwork?.localPath,
-            "artwork_external_url" to artwork?.externalUrl,
+        val reference = episode.path.cleanText()
+        val isContent = reference?.startsWith("content://", ignoreCase = true) == true
+        val mediaAvailability = if (episode.missing == true) ReiAnixMediaAvailability.MISSING
+            else when (availability.lowercase()) {
+                "available" -> ReiAnixMediaAvailability.AVAILABLE
+                "missing" -> ReiAnixMediaAvailability.MISSING
+                "scope_unavailable" -> ReiAnixMediaAvailability.SCOPE_UNAVAILABLE
+                "volume_unavailable" -> ReiAnixMediaAvailability.VOLUME_UNAVAILABLE
+                else -> ReiAnixMediaAvailability.UNKNOWN
+            }
+        val record = row.episodeArtwork[episode.id].takeUnless { adultArtwork }
+        val posterLocal = record?.localPath.cleanText()
+        val posterExternal = record?.externalUrl.cleanText()
+        return ReiAnixEpisodeUiModel(
+            id = episode.id,
+            animeId = animeId,
+            seasonNumber = episode.season.takeUnless { personalVideo },
+            number = ReiAnixContractValues.doubleOrNull(episode.number.takeUnless { personalVideo }, "number"),
+            title = episode.episodeTitle.cleanText(),
+            fileName = episode.fileName.cleanText()
+                ?: throw IllegalArgumentException("Missing required library field: file_name"),
+            media = ReiAnixLocalMediaUiModel(
+                reference = reference,
+                uri = reference.takeIf { isContent },
+                path = reference.takeUnless { isContent },
+                mediaIdentity = episode.mediaIdentity.cleanText(),
+                sourceAvailabilityState = availability,
+                availability = mediaAvailability,
+            ),
+            progressSeconds = ReiAnixContractValues.doubleOrNull(episode.progress, "progress"),
+            durationSeconds = ReiAnixContractValues.doubleOrNull(episode.duration, "duration"),
+            watched = episode.watched == true,
+            consumptionState = state,
+            artwork = if (posterLocal == null && posterExternal == null) null else ReiAnixArtworkUiModel(
+                localPath = posterLocal,
+                externalUrl = posterExternal,
+                sourceRevisions = listOfNotNull(record?.localPath).associateWith(::localArtworkSourceRevision),
+            ),
+            lastPlayedAt = ReiAnixContractValues.doubleOrNull(episode.lastPlayedAt, "last_played_at"),
+            modifiedAt = ReiAnixContractValues.doubleOrNull(episode.modifiedAt, "modified_at"),
+            fileSizeBytes = episode.fileSize,
+            episodeType = if (personalVideo) "video" else episode.episodeType.cleanText(),
+            manualOverride = episode.manualOverride == true,
         )
     }
 
