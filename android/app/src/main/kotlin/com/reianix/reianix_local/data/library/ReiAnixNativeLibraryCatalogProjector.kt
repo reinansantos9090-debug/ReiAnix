@@ -79,42 +79,11 @@ internal object ReiAnixNativeLibraryCatalogProjector {
                 previousAnimes[row.anime.id]?.takeIf { it == candidate } ?: candidate.also { it.libraryCard }
             }
         }
-        val lastPlayedByEpisodeId = rows.asSequence()
-            .flatMap { it.episodes.asSequence() }
-            .associate { it.id to (it.lastPlayedAt ?: 0.0) }
-        val continueWatching = buildList {
-            for (anime in animes) {
-                val playable = if (anime.mediaKind == ReiAnixMediaKind.VIDEO) {
-                    anime.contentEpisodes
-                } else if (anime.mediaKind == ReiAnixMediaKind.MOVIE) {
-                    anime.mediaFiles
-                } else {
-                    anime.seasons.flatMap { it.episodes }
-                }
-                for (episode in playable) {
-                    if (episode.consumptionState != ReiAnixConsumptionState.IN_PROGRESS ||
-                        episode.media.availability != ReiAnixMediaAvailability.AVAILABLE
-                    ) continue
-                    add(
-                        ReiAnixContinueWatchingUiModel(
-                            episodeId = episode.id,
-                            animeId = anime.id,
-                            animeTitle = anime.title,
-                            seasonNumber = episode.seasonNumber,
-                            number = episode.number,
-                            title = episode.title,
-                            fileName = episode.fileName,
-                            progressSeconds = episode.progressSeconds,
-                            durationSeconds = episode.durationSeconds,
-                            artwork = episode.artwork,
-                        ),
-                    )
-                }
-            }
-        }.sortedWith(
-            compareByDescending<ReiAnixContinueWatchingUiModel> { lastPlayedByEpisodeId[it.episodeId] ?: 0.0 }
-                .thenByDescending { it.episodeId },
-        ).take(CONTINUE_WATCHING_LIMIT)
+        val continueWatching = animes.asSequence()
+            .flatMap { it.continueWatchingEntries.asSequence() }
+            .sortedWith(compareByDescending<Pair<Double, ReiAnixContinueWatchingUiModel>> { it.first }
+                .thenByDescending { it.second.episodeId })
+            .take(CONTINUE_WATCHING_LIMIT).map { it.second }.toList()
 
         return ReiAnixNativeLibraryCatalogSnapshot(
             animes = animes,
