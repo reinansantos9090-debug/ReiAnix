@@ -159,7 +159,7 @@ fun ReiAnixLibraryRoute(
     val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val filters by viewModel.libraryFilters.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     LaunchedEffect(Unit) { viewModel.refreshPersonalLibraryFilters() }
-    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val visibleAnimes by viewModel.filteredLibraryCards.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val genres by viewModel.libraryGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
@@ -214,7 +214,7 @@ fun ReiAnixLibraryRoute(
     val pageState by viewModel.pagedLibraryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val filters by viewModel.libraryFilters.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     LaunchedEffect(Unit) { viewModel.refreshPersonalLibraryFilters() }
-    val visibleAnimes by viewModel.filteredLibraryAnimes.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
+    val visibleAnimes by viewModel.filteredLibraryCards.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val genres by viewModel.libraryGenres.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
     val missingArtworkRetryState by viewModel.missingArtworkRetryState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
@@ -308,7 +308,7 @@ fun ReiAnixLibraryScreen(
         state = presentation,
         filters = filters,
         cardSize = cardSize,
-        visibleAnimes = visibleAnimes,
+        visibleAnimes = remember(visibleAnimes) { visibleAnimes.map { it.libraryCard } },
         genres = genres,
         isRefreshing = isRefreshing,
         missingArtworkRetryState = missingArtworkRetryState,
@@ -336,7 +336,7 @@ private fun ReiAnixLibraryPresentationScreen(
     state: com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState,
     filters: ReiAnixLibraryFilters,
     cardSize: String = "medium",
-    visibleAnimes: List<ReiAnixAnimeUiModel>,
+    visibleAnimes: List<LibraryCardRenderData>,
     genres: List<ReiAnixGenreUiModel>,
     isRefreshing: Boolean = false,
     missingArtworkRetryState: ReiAnixMissingArtworkRetryUiState = ReiAnixMissingArtworkRetryUiState(),
@@ -827,7 +827,7 @@ private fun ColumnScope.LibraryReadyContent(
     state: com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState,
     cardSize: String = "medium",
     filters: ReiAnixLibraryFilters,
-    visibleAnimes: List<ReiAnixAnimeUiModel>,
+    visibleAnimes: List<LibraryCardRenderData>,
     genres: List<ReiAnixGenreUiModel>,
     isRefreshing: Boolean,
     missingArtworkRetryState: ReiAnixMissingArtworkRetryUiState,
@@ -871,23 +871,18 @@ private fun ColumnScope.LibraryReadyContent(
     // from snapshot state, while preserving the exact prefetch threshold.
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
     val currentCanLoadMore by rememberUpdatedState(hasMore && !isLoadingMore)
-    LaunchedEffect(gridState) {
+    val screenActive = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+    LaunchedEffect(gridState, screenActive) {
+        if (!screenActive) return@LaunchedEffect
         snapshotFlow {
             val layout = gridState.layoutInfo
-            Triple(
-                layout.visibleItemsInfo.lastOrNull()?.index,
-                layout.totalItemsCount,
-                currentCanLoadMore,
-            )
-        }.collect { (lastVisibleIndex, total, canLoadMore) ->
-            if (
-                canLoadMore &&
-                lastVisibleIndex != null &&
-                total > 0 &&
-                lastVisibleIndex >= total - 6
-            ) {
-                currentOnLoadMore()
-            }
+            val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index
+            val total = layout.totalItemsCount
+            // Only crossing the pagination threshold or changing the page size emits.
+            if (currentCanLoadMore && lastVisibleIndex != null && total > 0 &&
+                lastVisibleIndex >= total - 6) total else null
+        }.collect { readyTotal ->
+            if (readyTotal != null) currentOnLoadMore()
         }
     }
 
@@ -1118,18 +1113,17 @@ private fun ColumnScope.LibraryReadyContent(
             } else {
                 items(
                     items = visibleAnimes,
-                    key = { anime -> anime.stableKey },
+                    key = { card -> card.artworkIdentity },
                     contentType = { "library-anime-card" },
-                ) { anime ->
-                    val animeId = anime.id
-                    val card = remember(anime) { anime.toLibraryCard() }
+                ) { card ->
+                    val animeId = card.id
                     Box(
                         modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         LibraryAnimeCard(
                             card = card,
-                            availableContentCount = anime.availableContentCount,
+                            availableContentCount = card.availableContentCount,
                             onClick = remember(onOpenDetails, animeId) { { onOpenDetails(animeId) } },
                             onToggleFavorite = remember(onToggleFavorite, animeId) { { onToggleFavorite(animeId) } },
                             maxDimensionPx = posterRequestDimensionPx,
@@ -1358,7 +1352,9 @@ private fun LibraryAnimeCard(
 
 /** Only fields rendered in the card participate in Compose's equality check. */
 @Immutable
-private data class LibraryCardRenderData(
+internal data class LibraryCardRenderData(
+    val id: Long,
+    val availableContentCount: Int,
     val title: String,
     val artwork: ReiAnixArtworkUiModel?,
     val artworkIdentity: String,
@@ -1373,7 +1369,9 @@ private data class LibraryCardRenderData(
     val videoDurationLabel: String? = null,
 )
 
-private fun ReiAnixAnimeUiModel.toLibraryCard(): LibraryCardRenderData = LibraryCardRenderData(
+internal fun ReiAnixAnimeUiModel.toLibraryCard(): LibraryCardRenderData = LibraryCardRenderData(
+    id = id,
+    availableContentCount = availableContentCount,
     title = title,
     artwork = artwork,
     artworkIdentity = stableKey,
