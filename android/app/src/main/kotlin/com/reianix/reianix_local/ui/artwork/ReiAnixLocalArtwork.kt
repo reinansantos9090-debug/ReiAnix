@@ -2,7 +2,7 @@ package com.reianix.reianix_local.ui.artwork
 
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import android.content.Context
 import android.net.Uri
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
@@ -22,7 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +37,7 @@ import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Dimension
+import coil.size.Scale
 import coil.size.Size
 import com.reianix.reianix_local.ui.ReiAnixArtworkMissingState
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
@@ -46,10 +49,12 @@ import kotlin.math.roundToInt
 internal data class CinematicArtwork(val image: androidx.compose.ui.graphics.ImageBitmap, val tone: androidx.compose.ui.graphics.Color)
 internal val LocalCinematicArtworkReceiver = staticCompositionLocalOf<((CinematicArtwork?) -> Unit)?> { null }
 
-private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color, val cinema: CinematicArtwork)
+private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color)
+private data class BackdropPixels(val width: Int, val height: Int, val pixels: IntArray)
 private val backdropLooks = android.util.LruCache<String, BackdropLook>(32)
+private val cinematicBackdrops = android.util.LruCache<String, CinematicArtwork>(32)
 
-private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
+private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropPixels {
     // Work on a small, bounded copy of an already decoded banner, off the UI thread.
     val w = 96
     val h = (w.toFloat() * bitmap.height / bitmap.width).roundToInt().coerceIn(32, 96)
@@ -57,6 +62,11 @@ private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
     val pixels = IntArray(w * h)
     sample.getPixels(pixels, 0, w, 0, 0, w, h)
     if (sample !== bitmap) sample.recycle()
+    return BackdropPixels(w, h, pixels)
+}
+
+private fun analyzeBackdrop(sample: BackdropPixels): BackdropLook {
+    val (w, h, pixels) = sample
     fun luminance(p: Int) = ((p shr 16 and 255) * 3 + (p shr 8 and 255) * 6 + (p and 255)) / 10
     val columns = FloatArray(w)
     var red = 0L
@@ -89,6 +99,11 @@ private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
     val count = pixels.size.toLong()
     val color = androidx.compose.ui.graphics.Color(android.graphics.Color.rgb(
         (red / count).toInt(), (green / count).toInt(), (blue / count).toInt()))
+    return BackdropLook(androidx.compose.ui.BiasAlignment(bias, 0f), color)
+}
+
+private fun createCinematicBackdrop(sample: BackdropPixels, color: androidx.compose.ui.graphics.Color): CinematicArtwork {
+    val (w, h, pixels) = sample
     // Three separable box passes approximate a broad Gaussian blur without a GPU
     // effect on every frame. Cache only this tiny backdrop, not the source bitmap.
     val scratch = IntArray(pixels.size)
@@ -116,8 +131,7 @@ private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropLook {
     }
     repeat(3) { pass(pixels, scratch, true); pass(scratch, pixels, false) }
     val blurred = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
-    return BackdropLook(androidx.compose.ui.BiasAlignment(bias, 0f), color,
-        CinematicArtwork(blurred.asImageBitmap(), color))
+    return CinematicArtwork(blurred.asImageBitmap(), color)
 }
 
 private object ArtworkPulse : android.view.Choreographer.FrameCallback {
@@ -133,6 +147,53 @@ private object ArtworkPulse : android.view.Choreographer.FrameCallback {
         phase.floatValue = (frameTimeNanos % 1400000000L) / 1400000000f
         if (users > 0) android.view.Choreographer.getInstance().postFrameCallback(this)
     }
+}
+
+private val artworkShimmerColors = listOf(
+    androidx.compose.ui.graphics.Color.Transparent,
+    androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
+    androidx.compose.ui.graphics.Color.Transparent,
+)
+
+private class BackdropPresentation(cacheKey: String) {
+    var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
+    var look by mutableStateOf(backdropLooks.get(cacheKey))
+    var cinema by mutableStateOf<CinematicArtwork?>(null)
+}
+
+@Composable
+private fun rememberBackdropPresentation(cacheKey: String, identity: String?): BackdropPresentation {
+    val presentation = remember(cacheKey) { BackdropPresentation(cacheKey) }
+    val receiver = LocalCinematicArtworkReceiver.current.takeIf { identity?.endsWith(":backdrop") == true }
+    val needsCinema = receiver != null
+    val cachedCinema = remember(cacheKey, needsCinema) { if (needsCinema) cinematicBackdrops.get(cacheKey) else null }
+    val cinema = if (needsCinema) presentation.cinema ?: cachedCinema else null
+    val bitmap = if (presentation.look == null || (needsCinema && cinema == null)) presentation.sourceBitmap else null
+    androidx.compose.runtime.LaunchedEffect(bitmap, cacheKey, needsCinema) {
+        val image = bitmap ?: return@LaunchedEffect
+        val cachedLook = presentation.look
+        val makeCinema = needsCinema && cinema == null
+        val analyzed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                val sample = sampleBackdrop(image)
+                val look = cachedLook ?: analyzeBackdrop(sample)
+                look to if (makeCinema) createCinematicBackdrop(sample, look.color) else null
+            }.getOrNull()
+        } ?: return@LaunchedEffect
+        val (look, cinema) = analyzed
+        if (cachedLook == null) {
+            backdropLooks.put(cacheKey, look)
+            presentation.look = look
+        }
+        if (cinema != null) {
+            cinematicBackdrops.put(cacheKey, cinema)
+            presentation.cinema = cinema
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(cinema, receiver) {
+        if (cinema != null) receiver?.invoke(cinema)
+    }
+    return presentation
 }
 
 private const val TAG = "ReiAnixLocalArtwork"
@@ -355,30 +416,36 @@ fun ReiAnixLocalArtwork(
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
+            val banner = artworkType == "backdrop"
+            val decodeScale = if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
             val sourceRevision = sourceRevisions[source].orEmpty()
+            val decodeSource = remember(source) { canonicalArtworkDecodeSource(source) }
             val memoryCacheKey = remember(
-                stableIdentity,
-                source,
+                decodeSource,
                 sourceRevision,
                 effectiveWidthPx,
                 effectiveHeightPx,
+                decodeScale,
+                banner,
             ) {
                 buildArtworkMemoryCacheKey(
                     stableIdentity = stableIdentity,
-                    source = source,
+                    source = decodeSource,
                     widthPx = effectiveWidthPx,
                     heightPx = effectiveHeightPx,
                     sourceRevision = sourceRevision,
+                    decodeScale = decodeScale,
+                    allowHardware = !banner,
                 )
             }
-            val diskCacheKey = remember(stableIdentity, source, sourceRevision) {
+            val diskCacheKey = remember(source, sourceRevision) {
                 buildArtworkDiskCacheKey(source, sourceRevision)
             }
-            val placeholderKey = remember(stableIdentity, artworkType, source, sourceRevision, memoryCacheKey) {
+            val placeholderKey = remember(stableIdentity, artworkType, decodeSource, sourceRevision, memoryCacheKey) {
                 lastSuccessfulArtworkKeys.placeholderKey(
                     identity = stableIdentity,
                     type = artworkType,
-                    source = source,
+                    source = decodeSource,
                     revision = sourceRevision,
                     currentKey = memoryCacheKey,
                 )
@@ -388,6 +455,8 @@ fun ReiAnixLocalArtwork(
                 memoryCacheKey,
                 diskCacheKey,
                 placeholderKey,
+                effectiveWidthPx,
+                effectiveHeightPx,
             ) {
                 ImageRequest.Builder(context)
                     .data(coilData(source))
@@ -397,7 +466,8 @@ fun ReiAnixLocalArtwork(
                             Dimension.Pixels(effectiveHeightPx),
                         ),
                     )
-                    .apply { if (artworkType == "backdrop") allowHardware(false) }
+                    .scale(decodeScale)
+                    .allowHardware(!banner)
                     .crossfade(false)
                     .memoryCacheKey(memoryCacheKey)
                     .diskCacheKey(diskCacheKey)
@@ -405,24 +475,7 @@ fun ReiAnixLocalArtwork(
                     .build()
             }
 
-            val banner = artworkType == "backdrop"
-            var look by remember(memoryCacheKey) { mutableStateOf(if (banner) backdropLooks.get(memoryCacheKey) else null) }
-            var bitmap by remember(memoryCacheKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
-            androidx.compose.runtime.LaunchedEffect(bitmap, memoryCacheKey) {
-                val image = bitmap ?: return@LaunchedEffect
-                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    runCatching { sampleBackdrop(image) }.getOrNull()
-                }
-                if (result != null) {
-                    backdropLooks.put(memoryCacheKey, result)
-                    look = result
-                }
-                bitmap = null
-            }
-            val receiver = LocalCinematicArtworkReceiver.current
-            androidx.compose.runtime.LaunchedEffect(look, receiver) {
-                if (banner && identity?.endsWith(":backdrop") == true && look != null) receiver?.invoke(look?.cinema)
-            }
+            val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
             var loading by remember(memoryCacheKey) { mutableStateOf(true) }
             if (loading && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
                 com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
@@ -430,11 +483,16 @@ fun ReiAnixLocalArtwork(
                     ArtworkPulse.attach()
                     onDispose { ArtworkPulse.detach() }
                 }
-                Box(Modifier.fillMaxSize().drawBehind {
-                    val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
-                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.White.copy(alpha = .09f), androidx.compose.ui.graphics.Color.Transparent),
-                        x - size.width * .3f, x + size.width * .3f + 1f))
+                Box(Modifier.fillMaxSize().drawWithCache {
+                    val halfWidth = size.width * .3f
+                    val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
+                    val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        artworkShimmerColors, endX = gradientSize.width,
+                    )
+                    onDrawBehind {
+                        val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
+                        translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
+                    }
                 })
             }
             AsyncImage(
@@ -443,10 +501,10 @@ fun ReiAnixLocalArtwork(
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
-                alignment = if (banner) look?.focus ?: Alignment.Center else Alignment.Center,
+                alignment = backdrop?.look?.focus ?: Alignment.Center,
                 onSuccess = {
                     loading = false
-                    if (banner && look == null) bitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
@@ -455,7 +513,7 @@ fun ReiAnixLocalArtwork(
                     lastSuccessfulArtworkKeys.recordSuccess(
                         identity = stableIdentity,
                         type = artworkType,
-                        source = source,
+                        source = decodeSource,
                         revision = sourceRevision,
                         key = memoryCacheKey,
                     )
@@ -482,7 +540,7 @@ fun ReiAnixLocalArtwork(
                 },
             )
 
-            look?.let { sampled ->
+            backdrop?.look?.let { sampled ->
                 // Keep the original artwork sharp. Feather only its lower edge.
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
                     0f to androidx.compose.ui.graphics.Color.Transparent,
@@ -527,15 +585,28 @@ internal fun localArtworkSourceRevision(source: String?): String {
 }
 
 internal fun buildArtworkMemoryCacheKey(
-    stableIdentity: String,
+    @Suppress("UNUSED_PARAMETER") stableIdentity: String,
     source: String,
     widthPx: Int,
     heightPx: Int,
     sourceRevision: String = "",
+    decodeScale: Scale = Scale.FILL,
+    allowHardware: Boolean = true,
 ): String {
-    val base = "reianix-artwork|" + stableIdentity + "|" + source + "|" +
-        bucketDimensionPx(widthPx) + "x" + bucketDimensionPx(heightPx)
-    return if (sourceRevision.isBlank()) base else base + "|revision:" + sourceRevision
+    val decodeConfig = if (allowHardware) "default" else "software"
+    return "reianix-artwork|${source.length}:$source|${sourceRevision.length}:$sourceRevision|" +
+        "${bucketDimensionPx(widthPx)}x${bucketDimensionPx(heightPx)}|$decodeScale|$decodeConfig"
+}
+
+private fun canonicalArtworkDecodeSource(source: String): String = when (artworkSourceKind(source)) {
+    "local_file" -> File(source).absolutePath
+    "file_uri" -> {
+        val uri = runCatching { java.net.URI(source) }.getOrNull()
+        if (uri?.rawAuthority.isNullOrEmpty() && uri?.rawQuery == null && uri?.rawFragment == null) uri?.path ?: source
+        else source
+    }
+    "remote_http" -> source.substringBefore(':').lowercase() + ":" + source.substringAfter(':')
+    else -> source
 }
 
 internal fun buildArtworkDiskCacheKey(source: String, sourceRevision: String = ""): String =

@@ -128,8 +128,7 @@ data class ReiAnixEpisodeUiModel(
      * Episode identity is the persisted SQLite primary key. It is global and
      * remains stable across progress-only snapshot updates.
      */
-    val stableKey: String
-        get() = "episode:" + id
+    val stableKey: String = "episode:" + id
 
     val isCompleted: Boolean
         get() = consumptionState == ReiAnixConsumptionState.COMPLETED ||
@@ -192,8 +191,7 @@ data class ReiAnixContinueWatchingUiModel(
     val durationSeconds: Double?,
     val artwork: ReiAnixArtworkUiModel?,
 ) {
-    val stableKey: String
-        get() = "episode:" + episodeId
+    val stableKey: String = "episode:" + episodeId
 
     val displayTitle: String
         get() = title?.takeIf { it.isNotBlank() } ?: fileName
@@ -219,8 +217,8 @@ data class ReiAnixSeasonUiModel(
      * Episode IDs are sorted before signing so the identity never depends on
      * the current season/episode ordering in the Compose tree.
      */
-    val stableKey: String
-        get() {
+    val stableKey: String = number?.let { "anime:$animeId:season:number:$it" }
+        ?: run {
             val normalizedTitle = title
                 .trim()
                 .lowercase()
@@ -234,17 +232,12 @@ data class ReiAnixSeasonUiModel(
                 .joinToString(separator = "-")
                 .ifBlank { "empty" }
 
-            return buildString {
+            buildString {
                 append("anime:")
                 append(animeId)
                 append(":season:")
 
                 when {
-                    number != null -> {
-                        append("number:")
-                        append(number)
-                    }
-
                     normalizedTitle != null -> {
                         append("title:")
                         append(normalizedTitle)
@@ -306,8 +299,7 @@ data class ReiAnixAnimeUiModel(
     val announcedEpisodeCount: Int? = null,
     val aniListId: Int? = null,
 ) {
-    val stableKey: String
-        get() = "anime:" + id
+    val stableKey: String = "anime:" + id
 
     /**
      * Flattened once per immutable anime instance. The previous computed getter
@@ -323,6 +315,17 @@ data class ReiAnixAnimeUiModel(
 
     val contentEpisodes: List<ReiAnixEpisodeUiModel>
         get() = flattenedEpisodes
+
+    internal val playbackTargetEpisode by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        playbackTargetEpisodeId?.let { target -> contentEpisodes.firstOrNull { it.id == target } }
+    }
+
+    internal val detailsArtwork by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val thumbnail = if (mediaKind == ReiAnixMediaKind.VIDEO && artwork?.localPath.isNullOrBlank()) {
+            contentEpisodes.firstNotNullOfOrNull { it.artwork?.takeIf { art -> !art.localPath.isNullOrBlank() } }
+        } else null
+        thumbnail?.copy(backdropLocalPath = thumbnail.localPath) ?: artwork
+    }
 
     // The Home, Library, filters and counters access these getters repeatedly.
     // Cache their immutable per-anime result in one pass instead of scanning
@@ -416,6 +419,5 @@ data class ReiAnixHomeAnimeUiModel(
     val latestUnwatchedEpisodeAt: Double? = null,
     val localVideoDurationSeconds: Double? = null,
 ) {
-    val stableKey: String
-        get() = "anime:" + id
+    val stableKey: String = "anime:" + id
 }

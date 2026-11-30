@@ -12,9 +12,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import com.reianix.reianix_local.data.organize.ReiAnixGenreNames
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.heading
@@ -54,15 +54,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.pager.rememberPagerState
+import com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
+import com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -106,7 +113,11 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.navigation.NavHostController
 import com.reianix.reianix_local.ui.ReiAnixEmptyLibraryState
 import com.reianix.reianix_local.ui.ReiAnixCompactButton
@@ -129,14 +140,12 @@ import com.reianix.reianix_local.ui.library.rememberReiAnixLibraryViewModel
 import com.reianix.reianix_local.ui.scroll.ReiAnixScrollAwareHeader
 import com.reianix.reianix_local.ui.scroll.ReiAnixScrollAwareHeaderState
 import com.reianix.reianix_local.ui.scroll.rememberReiAnixScrollAwareHeaderState
-import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixHomeAnimeUiModel
 import com.reianix.reianix_local.ui.model.presentationStateLabelRes
 import com.reianix.reianix_local.ui.model.ReiAnixHomeLibraryUiState
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryUiState
-import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.navigation.navigateToMyList
@@ -161,18 +170,25 @@ fun ReiAnixHomeRoute(
     onOpenCollector: () -> Unit = {},
 ) {
     val playEpisode = rememberEpisodeLauncher(viewModel)
-    val state by viewModel.homeState.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
-    val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
-    val personalListMutationError by viewModel.personalListMutationError.collectAsStateWithLifecycle(minActiveState = com.reianix.reianix_local.ui.motion.reiAnixVisibleCollectionState())
-    val visibleContinueWatching = if (continueWatchingEnabled) {
-        continueWatching
+    val state by viewModel.homeState.collectAsStateWithLifecycle(minActiveState = reiAnixVisibleCollectionState())
+    val personalListMutationError by viewModel.personalListMutationError.collectAsStateWithLifecycle(minActiveState = reiAnixVisibleCollectionState())
+    val hasContinueWatching = if (continueWatchingEnabled && continueWatchingLimit > 0) {
+        viewModel.hasContinueWatching.collectAsStateWithLifecycle(minActiveState = reiAnixVisibleCollectionState()).value
     } else {
-        emptyList()
+        false
+    }
+    val continueWatching: @Composable () -> List<ReiAnixContinueWatchingUiModel> = {
+        if (continueWatchingEnabled) {
+            viewModel.continueWatching.collectAsStateWithLifecycle(minActiveState = reiAnixVisibleCollectionState()).value
+        } else {
+            emptyList()
+        }
     }
 
     ReiAnixHomeObservedScreen(
         state = state,
-        continueWatching = visibleContinueWatching,
+        hasContinueWatching = hasContinueWatching,
+        continueWatching = continueWatching,
         continueWatchingLimit = continueWatchingLimit.coerceAtLeast(0),
         personalListMutationError = personalListMutationError,
         onDismissMutationError = viewModel::clearPersonalListMutationError,
@@ -202,7 +218,8 @@ fun ReiAnixHomeRoute(
 @Composable
 private fun ReiAnixHomeObservedScreen(
     state: ReiAnixHomeLibraryUiState,
-    continueWatching: List<ReiAnixContinueWatchingUiModel>,
+    hasContinueWatching: Boolean,
+    continueWatching: @Composable () -> List<ReiAnixContinueWatchingUiModel>,
     continueWatchingLimit: Int = Int.MAX_VALUE,
     personalListMutationError: String?,
     onDismissMutationError: () -> Unit,
@@ -279,6 +296,7 @@ private fun ReiAnixHomeObservedScreen(
                         state = state,
                         scrollHeaderState = if (overlayHeader) null else scrollHeaderState,
                         heroHeader = if (overlayHeader) header else null,
+                        hasContinueWatching = hasContinueWatching,
                         continueWatching = continueWatching,
                         continueWatchingLimit = continueWatchingLimit,
                         cardSize = cardSize,
@@ -300,6 +318,7 @@ private fun ReiAnixHomeObservedScreen(
                         state = state,
                         scrollHeaderState = if (overlayHeader) null else scrollHeaderState,
                         heroHeader = if (overlayHeader) header else null,
+                        hasContinueWatching = hasContinueWatching,
                         continueWatching = continueWatching,
                         continueWatchingLimit = continueWatchingLimit,
                         cardSize = cardSize,
@@ -325,6 +344,7 @@ private fun ReiAnixHomeObservedScreen(
                         state = state,
                         scrollHeaderState = if (overlayHeader) null else scrollHeaderState,
                         heroHeader = if (overlayHeader) header else null,
+                        hasContinueWatching = hasContinueWatching,
                         continueWatching = continueWatching,
                         continueWatchingLimit = continueWatchingLimit,
                         cardSize = cardSize,
@@ -368,6 +388,7 @@ private fun ReiAnixHomeObservedScreen(
                 state = state,
                 scrollHeaderState = if (overlayHeader) null else scrollHeaderState,
                 heroHeader = if (overlayHeader) header else null,
+                hasContinueWatching = hasContinueWatching,
                 continueWatching = continueWatching,
                 continueWatchingLimit = continueWatchingLimit,
                 cardSize = cardSize,
@@ -389,7 +410,8 @@ private fun ColumnScope.HomeObservedContent(
     state: ReiAnixHomeLibraryUiState,
     scrollHeaderState: ReiAnixScrollAwareHeaderState?,
     heroHeader: (@Composable () -> Unit)?,
-    continueWatching: List<ReiAnixContinueWatchingUiModel>,
+    hasContinueWatching: Boolean,
+    continueWatching: @Composable () -> List<ReiAnixContinueWatchingUiModel>,
     continueWatchingLimit: Int = Int.MAX_VALUE,
     cardSize: String = "medium",
     showThumbnails: Boolean = true,
@@ -399,12 +421,15 @@ private fun ColumnScope.HomeObservedContent(
     onOpenMyList: () -> Unit,
     onOpenLibrary: () -> Unit,
 ) {
+    val sections = state.sections ?: return
     val inListLabel = stringResource(R.string.flow_in_my_list)
     val addListLabel = stringResource(R.string.flow_add_my_list)
     HomeReadyContent(
-        animes = state.animes,
+        sections = sections,
+        animesById = state.animesById,
         scrollHeaderState = scrollHeaderState,
         heroHeader = heroHeader,
+        hasContinueWatching = hasContinueWatching,
         continueWatching = continueWatching,
         continueWatchingLimit = continueWatchingLimit,
         cardSize = cardSize,
@@ -662,18 +687,24 @@ private fun ColumnScope.HomeContent(
     onOpenMyList: () -> Unit,
     onOpenLibrary: () -> Unit,
 ) {
-    val homeState = remember(state) {
-        ReiAnixHomeLibraryUiState.from(state)
+    // Standalone screen callers supply whole UI models directly. The observed
+    // route receives the corresponding projection from the ViewModel worker.
+    val animes = remember(state.animes) {
+        state.animes.map { ReiAnixHomeLibraryUiState.projectAnime(it) }
     }
+    val sections = remember(animes) { buildReiAnixHomeSections(animes) }
+    val animesById = remember(animes) { animes.associateBy { it.id } }
 
     val detailsLabel = stringResource(R.string.ui_details)
     HomeReadyContent(
-        animes = homeState.animes,
+        sections = sections,
+        animesById = animesById,
         heroHeader = heroHeader,
-        continueWatching = state.continueWatching,
+        hasContinueWatching = state.continueWatching.isNotEmpty(),
+        continueWatching = { state.continueWatching },
         cardSize = cardSize,
-                    showThumbnails = showThumbnails,
-                    onOpenDetails = onOpenDetails,
+        showThumbnails = showThumbnails,
+        onOpenDetails = onOpenDetails,
         onWatch = onWatch,
         onHeroSecondaryAction = { featured -> onOpenDetails(featured.id) },
         heroSecondaryLabel = { detailsLabel },
@@ -684,8 +715,10 @@ private fun ColumnScope.HomeContent(
 
 @Composable
 private fun ColumnScope.HomeReadyContent(
-    animes: List<ReiAnixHomeAnimeUiModel>,
-    continueWatching: List<ReiAnixContinueWatchingUiModel>,
+    sections: ReiAnixHomeSections,
+    animesById: Map<Long, ReiAnixHomeAnimeUiModel>,
+    hasContinueWatching: Boolean,
+    continueWatching: @Composable () -> List<ReiAnixContinueWatchingUiModel>,
     continueWatchingLimit: Int = Int.MAX_VALUE,
     cardSize: String = "medium",
     showThumbnails: Boolean = true,
@@ -698,8 +731,11 @@ private fun ColumnScope.HomeReadyContent(
     scrollHeaderState: ReiAnixScrollAwareHeaderState? = null,
     heroHeader: (@Composable () -> Unit)? = null,
 ) {
+    val active = LocalReiAnixDestinationActive.current
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    LaunchedEffect(listState, scrollHeaderState) {
+    StopHomeScrollWhenInactive(listState, active)
+    LaunchedEffect(listState, scrollHeaderState, active) {
+        if (!active) return@LaunchedEffect
         val headerState = scrollHeaderState ?: return@LaunchedEffect
         snapshotFlow {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
@@ -710,47 +746,8 @@ private fun ColumnScope.HomeReadyContent(
     val responsive = LocalReiAnixResponsiveMetrics.current
     val posterSize = LocalReiAnixPosterSize.current
     val posterCardWidth = responsive.posterCardWidth(posterSize)
-    val recentlyAdded = remember(animes) { buildRecentlyAddedItems(animes) }
-    val recentlyWatched = remember(animes) { buildRecentlyWatchedItems(animes) }
-    val favorites = remember(animes) { animes.filter { it.favorite }.distinctBy { it.id } }
-    val available = remember(animes) {
-        topHomeItems(
-            animes.asSequence().filter { it.availableContentCount > 0 }.distinctBy { it.id },
-            compareByDescending<ReiAnixHomeAnimeUiModel> { it.isWatching }
-                .thenByDescending { it.lastPlayedAt ?: Double.NEGATIVE_INFINITY }
-                .thenByDescending { it.addedAt ?: Double.NEGATIVE_INFINITY }
-                .thenBy { it.title.trim().lowercase() },
-        )
-    }
-    val genreSections = remember(animes) { buildHomeGenreSections(animes) }
-    val newEpisodes = remember(animes) {
-        val now = System.currentTimeMillis() / 1000.0
-        animes.filter {
-            val timestamp = it.latestUnwatchedEpisodeAt
-            timestamp != null && timestamp in (now - 30 * 86400.0)..now
-        }.distinctBy { it.id }.sortedByDescending { it.latestUnwatchedEpisodeAt }
-    }
-    val airing = remember(animes) {
-        animes.filter { it.status?.trim()?.uppercase(Locale.ROOT)?.replace(' ', '_') in
-            setOf("RELEASING", "CURRENT", "AIRING", "CURRENTLY_AIRING", "EM_LANÇAMENTO", "EM_EXIBIÇÃO") }
-            .distinctBy { it.id }
-    }
-    val topRated = remember(animes) {
-        topHomeItems(animes.asSequence().filter { (it.score ?: 0.0) > 0.0 }.distinctBy { it.id },
-            compareByDescending<ReiAnixHomeAnimeUiModel> { it.score ?: 0.0 })
-    }
-    val recommended = remember(animes) { buildHomeRecommendations(animes) }
-    val visibleContinue = remember(continueWatching, continueWatchingLimit) {
-        continueWatching.take(continueWatchingLimit.coerceAtLeast(0))
-    }
     var expandedSection by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = expandedSection != null) { expandedSection = null }
-    val movies = remember(animes) {
-        animes.asSequence()
-            .filter { it.mediaKind == ReiAnixMediaKind.MOVIE }
-            .distinctBy { it.id }
-            .toList()
-    }
+    BackHandler(enabled = active && expandedSection != null) { expandedSection = null }
 
     if (expandedSection != null) {
         val isContinue = expandedSection == "continue"
@@ -759,27 +756,28 @@ private fun ColumnScope.HomeReadyContent(
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
             onNavigationClick = { expandedSection = null },
         )
+        val gridModifier = Modifier.weight(1f).fillMaxWidth()
         if (isContinue) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(responsive.homeContinueCardWidth),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = responsive.horizontalPadding, end = responsive.horizontalPadding, top = responsive.horizontalPadding, bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(continueWatching, key = { it.stableKey }) { episode ->
-                    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null)) { HomeContinueCard(episode, showThumbnails, onWatch) }
-                }
-            }
+            HomeExpandedContinueWatching(
+                modifier = gridModifier,
+                continueWatching = continueWatching,
+                showThumbnails = showThumbnails,
+                onWatch = onWatch,
+            )
         } else {
+            val gridState = rememberLazyGridState()
+            StopHomeScrollWhenInactive(gridState, active)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(posterCardWidth),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = gridModifier,
+                state = gridState,
+                userScrollEnabled = active,
                 contentPadding = PaddingValues(start = responsive.horizontalPadding, end = responsive.horizontalPadding, top = responsive.horizontalPadding, bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(newEpisodes, key = { it.stableKey }) { anime ->
+                items(sections.newEpisodeIds, key = { "anime:$it" }, contentType = { "home-media-anime" }) { animeId ->
+                    val anime = animesById.getValue(animeId)
                     HomeMediaCard(anime, posterCardWidth, Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null)) { onOpenDetails(anime.id) }
                 }
             }
@@ -790,17 +788,27 @@ private fun ColumnScope.HomeReadyContent(
     var pull by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var fingerDown by remember { mutableStateOf(false) }
     val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
+    LaunchedEffect(active) {
+        if (!active) {
+            fingerDown = false
+            pull = 0f
+        }
+    }
     // A compact ReiAnix hero must not stretch by the same absolute distance
     // as a full-screen hero. Limit expansion to 16% of its normal body height.
     val maxPull = with(LocalDensity.current) {
         minOf(48.dp, responsive.homeHeroHeight() * .16f).toPx().coerceAtLeast(1f)
     }
-    val stretch = androidx.compose.animation.core.animateFloatAsState(
-        pull,
-        animationSpec = if (!animate || fingerDown) androidx.compose.animation.core.snap()
-            else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 320f),
-        label = "banner stretch",
-    )
+    val stretch = if (active) {
+        androidx.compose.animation.core.animateFloatAsState(
+            pull,
+            animationSpec = if (!animate || fingerDown) androidx.compose.animation.core.snap()
+                else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 320f),
+            label = "banner stretch",
+        )
+    } else {
+        null
+    }
     val stretchConnection = remember(listState, maxPull, animate) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -829,7 +837,8 @@ private fun ColumnScope.HomeReadyContent(
         }
     }
     LazyColumn(
-        modifier = Modifier.nestedScroll(stretchConnection).pointerInput(Unit) {
+        modifier = Modifier.nestedScroll(stretchConnection).pointerInput(active) {
+                if (!active) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                     fingerDown = true
@@ -845,37 +854,50 @@ private fun ColumnScope.HomeReadyContent(
             }
             .weight(1f)
             .widthIn(max = responsive.contentMaxWidth)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .testTag("reianix-benchmark-home-list"),
         state = listState,
+        userScrollEnabled = active,
         contentPadding = PaddingValues(bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        if (animes.isNotEmpty()) {
-            item(key = "home-hero") {
-                val slides = remember(animes) {
-                    val featured = selectFeaturedAnime(animes)
-                    listOf(featured) + animes.asSequence().filter { it.id != featured.id }.take(5).toList()
-                }
+        val slides = sections.heroIds
+        if (slides.isNotEmpty()) {
+            item(key = "home-hero", contentType = "home-hero") {
                 val initialPage = if (slides.size > 1) (Int.MAX_VALUE / 2 / slides.size) * slides.size else 0
                 val pager = rememberPagerState(initialPage = initialPage) {
                     if (slides.size > 1) Int.MAX_VALUE else 1
                 }
                 val scope = rememberCoroutineScope()
-                val active = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
                 val heroVisible by remember(listState) {
                     derivedStateOf { listState.firstVisibleItemIndex == 0 }
                 }
-                LaunchedEffect(slides, pager.settledPage, pager.isScrollInProgress, active, heroVisible, fingerDown) {
-                    if (active && heroVisible && !fingerDown && !pager.isScrollInProgress && slides.size > 1) {
-                        kotlinx.coroutines.delay(8_000L)
-                        val next = if (pager.settledPage < Int.MAX_VALUE - 2) pager.settledPage + 1 else initialPage
-                        if (animate) pager.animateScrollToPage(next) else pager.scrollToPage(next)
+                val carouselActive = active && heroVisible && slides.size > 1
+                StopHomeScrollWhenInactive(pager, carouselActive)
+                LaunchedEffect(slides, pager, carouselActive, fingerDown, animate) {
+                    if (!carouselActive || fingerDown) return@LaunchedEffect
+                    while (true) {
+                        val page = snapshotFlow {
+                            pager.settledPage.takeUnless { pager.isScrollInProgress }
+                        }.filterNotNull().first()
+                        val interacted = withTimeoutOrNull(8_000L) {
+                            snapshotFlow { pager.isScrollInProgress || pager.settledPage != page }.first { it }
+                        }
+                        if (interacted != null || pager.isScrollInProgress || pager.settledPage != page) continue
+                        val next = if (page < Int.MAX_VALUE - 2) page + 1 else initialPage
+                        // Input can cancel the scroll mutation while the timer keeps waiting for an idle page.
+                        coroutineScope {
+                            launch {
+                                if (animate) pager.animateScrollToPage(next) else pager.scrollToPage(next)
+                            }
+                        }
                     }
                 }
                 Box(Modifier.fillMaxWidth().clipToBounds()) {
                     HorizontalPager(
                         state = pager,
                         beyondViewportPageCount = 0,
+                        userScrollEnabled = active,
                         key = { it },
                     ) { page ->
                         val pageOffset = { (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f) }
@@ -883,13 +905,13 @@ private fun ColumnScope.HomeReadyContent(
                             if (animate) alpha = 1f - kotlin.math.abs(pageOffset()) * .12f
                         }) {
                             HomeHero(
-                                anime = slides[page % slides.size],
+                                anime = animesById.getValue(slides[page % slides.size]),
                                 header = heroHeader,
                                 onWatch = onWatch,
                                 onSecondaryAction = onHeroSecondaryAction,
                                 secondaryLabel = heroSecondaryLabel,
                                 scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
-                                pullOffset = { stretch.value },
+                                pullOffset = { stretch?.value ?: 0f },
                                 pageOffset = { if (animate) pageOffset() else 0f },
                             )
                         }
@@ -899,16 +921,21 @@ private fun ColumnScope.HomeReadyContent(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         slides.indices.forEach { index ->
-                            val width by androidx.compose.animation.core.animateDpAsState(
-                                if (index == pager.currentPage % slides.size) 14.dp else 5.dp,
-                                animationSpec = if (animate) androidx.compose.animation.core.spring(stiffness = 600f)
-                                    else androidx.compose.animation.core.snap(),
-                                label = "indicator",
-                            )
+                            val isSelected = index == pager.currentPage % slides.size
+                            val targetWidth = if (isSelected) 14.dp else 5.dp
+                            val width = if (animate && carouselActive) {
+                                androidx.compose.animation.core.animateDpAsState(
+                                    targetWidth,
+                                    animationSpec = androidx.compose.animation.core.spring(stiffness = 600f),
+                                    label = "indicator",
+                                ).value
+                            } else {
+                                targetWidth
+                            }
                             Box(Modifier.width(width).height(4.dp).background(
-                                if (index == pager.currentPage % slides.size) Color.White else Color.Gray,
+                                if (isSelected) Color.White else Color.Gray,
                                 androidx.compose.foundation.shape.CircleShape,
-                            ).clickable { scope.launch {
+                            ).clickable(enabled = carouselActive) { scope.launch {
                                 val current = pager.currentPage
                                 var delta = index - current % slides.size
                                 if (delta > slides.size / 2) delta -= slides.size
@@ -921,108 +948,107 @@ private fun ColumnScope.HomeReadyContent(
                 }
             }
         }
-        if (visibleContinue.isNotEmpty()) {
-            item(key = "home-section-continue") {
+        if (hasContinueWatching) {
+            item(key = "home-section-continue", contentType = "home-continue-section") {
                 HomeContinueSection(
-                    items = visibleContinue,
+                    continueWatching = continueWatching,
+                    limit = continueWatchingLimit,
                     showThumbnails = showThumbnails,
                     onWatch = onWatch,
                     onSeeAll = { expandedSection = "continue" },
                 )
             }
         }
-        if (newEpisodes.isNotEmpty()) {
-            item(key = "home-section-new-episodes") {
+        homeMediaSection(
+            "new-episodes", R.string.ui_new_episodes, sections.newEpisodePreviewIds,
+            animesById, posterCardWidth, onOpenDetails,
+            onSeeAll = { expandedSection = "new" },
+        )
+        homeMediaSection(
+            "recently-added", R.string.ui_recent_added, sections.recentlyAddedIds,
+            animesById, posterCardWidth, onOpenDetails,
+        )
+        homeMediaSection(
+            "available", R.string.ui_available, sections.availableIds,
+            animesById, posterCardWidth, onOpenDetails,
+        )
+        homeMediaSection(
+            "recently-watched", R.string.ui_recent_watched, sections.recentlyWatchedIds,
+            animesById, posterCardWidth, onOpenDetails,
+        )
+        homeMediaSection(
+            "my-list", R.string.ui_my_list, sections.favoriteIds,
+            animesById, posterCardWidth, onOpenDetails,
+            contentDescriptionRes = R.string.a11y_home_my_list,
+        )
+        homeMediaSection(
+            "airing", R.string.flow_airing, sections.airingIds,
+            animesById, posterCardWidth, onOpenDetails,
+        )
+        homeMediaSection(
+            "rated", R.string.flow_top_rated, sections.topRatedIds,
+            animesById, posterCardWidth, onOpenDetails,
+        )
+        homeMediaSection(
+            "recommended", R.string.more_recommendations, sections.recommendedIds,
+            animesById, posterCardWidth, onOpenDetails,
+        )
+        sections.genreSections.forEach { section ->
+            item(key = "home-section-genre:" + section.key, contentType = "home-media-section") {
+                val title = localizedGenreLabel(section.title)
                 HomeMediaSection(
-                    title = stringResource(R.string.ui_new_episodes),
-                    items = newEpisodes.take(12),
+                    title = title,
+                    animeIds = section.animeIds,
+                    animesById = animesById,
                     cardWidth = posterCardWidth,
                     onOpenDetails = onOpenDetails,
-                    contentDescription = stringResource(R.string.a11y_home_section, stringResource(R.string.ui_new_episodes)),
-                    onSeeAll = { expandedSection = "new" },
+                    contentDescription = stringResource(R.string.a11y_home_section, title),
                 )
             }
         }
-        if (recentlyAdded.isNotEmpty()) {
-            item(key = "home-section-recently-added") {
-                HomeMediaSection(
-                    title = stringResource(R.string.ui_recent_added),
-                    items = recentlyAdded,
-                    cardWidth = posterCardWidth,
-                    onOpenDetails = onOpenDetails,
-                    contentDescription = stringResource(R.string.a11y_home_section, stringResource(R.string.ui_recent_added)),
-                )
-            }
-        }
-        if (available.isNotEmpty()) {
-            item(key = "home-section-available") {
-                HomeMediaSection(
-                    title = stringResource(R.string.ui_available),
-                    items = available,
-                    cardWidth = posterCardWidth,
-                    onOpenDetails = onOpenDetails,
-                    contentDescription = stringResource(R.string.a11y_home_section, stringResource(R.string.ui_available)),
-                )
-            }
-        }
-
-        if (recentlyWatched.isNotEmpty()) {
-            item(key = "home-section-recently-watched") {
-                HomeMediaSection(
-                    title = stringResource(R.string.ui_recent_watched),
-                    items = recentlyWatched,
-                    cardWidth = posterCardWidth,
-                    onOpenDetails = onOpenDetails,
-                    contentDescription = stringResource(R.string.a11y_home_section, stringResource(R.string.ui_recent_watched)),
-                )
-            }
-        }
-        if (favorites.isNotEmpty()) {
-            item(key = "home-section-my-list") {
-                HomeMediaSection(
-                    title = stringResource(R.string.ui_my_list),
-                    items = favorites,
-                    cardWidth = posterCardWidth,
-                    onOpenDetails = onOpenDetails,
-                    contentDescription = stringResource(R.string.a11y_home_my_list),
-                )
-            }
-        }
-        listOf(
-            Triple("airing", R.string.flow_airing, airing),
-            Triple("rated", R.string.flow_top_rated, topRated),
-            Triple("recommended", R.string.more_recommendations, recommended),
-        ).forEach { (key, title, cards) ->
-            if (cards.isNotEmpty()) {
-                item(key = "home-section-" + key) {
-                    HomeMediaSection(stringResource(title), cards, posterCardWidth, onOpenDetails, stringResource(R.string.a11y_home_section, stringResource(title)))
-                }
-            }
-        }
-        genreSections.forEach { section ->
-            item(key = "home-section-genre:" + section.key) {
-                HomeMediaSection(
-                    title = localizedGenreLabel(section.title),
-                    items = section.items,
-                    cardWidth = posterCardWidth,
-                    onOpenDetails = onOpenDetails,
-                    contentDescription = stringResource(R.string.a11y_home_section, localizedGenreLabel(section.title)),
-                )
-            }
-        }
-        if (movies.isNotEmpty()) {
-            item(key = "home-section-movies") {
-                HomeMediaSection(
-                    title = stringResource(R.string.ui_movies),
-                    items = movies,
-                    cardWidth = posterCardWidth,
-                    onOpenDetails = onOpenDetails,
-                    contentDescription = stringResource(R.string.a11y_home_section, stringResource(R.string.ui_movies)),
-                )
-            }
-        }
+        homeMediaSection(
+            "movies", R.string.ui_movies, sections.movieIds,
+            animesById, posterCardWidth, onOpenDetails,
+        )
     }
 }
+
+private fun LazyListScope.homeMediaSection(
+    key: String,
+    titleRes: Int,
+    animeIds: List<Long>,
+    animesById: Map<Long, ReiAnixHomeAnimeUiModel>,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    onOpenDetails: (Long) -> Unit,
+    contentDescriptionRes: Int? = null,
+    onSeeAll: (() -> Unit)? = null,
+) {
+    if (animeIds.isEmpty()) return
+    item(key = "home-section-" + key, contentType = "home-media-section") {
+        val title = stringResource(titleRes)
+        HomeMediaSection(
+            title = title,
+            animeIds = animeIds,
+            animesById = animesById,
+            cardWidth = cardWidth,
+            onOpenDetails = onOpenDetails,
+            contentDescription = if (contentDescriptionRes == null) {
+                stringResource(R.string.a11y_home_section, title)
+            } else {
+                stringResource(contentDescriptionRes)
+            },
+            onSeeAll = onSeeAll,
+        )
+    }
+}
+
+@Composable
+private fun StopHomeScrollWhenInactive(state: ScrollableState, active: Boolean) {
+    LaunchedEffect(state, active) {
+        if (!active) state.stopScroll(MutatePriority.PreventUserInput)
+    }
+}
+
 @Composable
 private fun HomeHero(
     anime: ReiAnixHomeAnimeUiModel,
@@ -1208,12 +1234,59 @@ private fun HomeHero(
 }
 
 @Composable
+private fun HomeExpandedContinueWatching(
+    modifier: Modifier,
+    continueWatching: @Composable () -> List<ReiAnixContinueWatchingUiModel>,
+    showThumbnails: Boolean,
+    onWatch: (Long, Long) -> Unit,
+) {
+    val episodes = continueWatching()
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val active = LocalReiAnixDestinationActive.current
+    val state = rememberLazyGridState()
+    StopHomeScrollWhenInactive(state, active)
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(responsive.homeContinueCardWidth),
+        modifier = modifier,
+        state = state,
+        userScrollEnabled = active,
+        contentPadding = PaddingValues(
+            start = responsive.horizontalPadding,
+            end = responsive.horizontalPadding,
+            top = responsive.horizontalPadding,
+            bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(episodes, key = { it.stableKey }, contentType = { "home-continue-episode" }) { episode ->
+            Box(
+                Modifier.animateItem(
+                    fadeInSpec = null,
+                    placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(),
+                    fadeOutSpec = null,
+                ),
+            ) {
+                HomeContinueCard(episode, showThumbnails, onWatch)
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeContinueSection(
-    items: List<ReiAnixContinueWatchingUiModel>,
+    continueWatching: @Composable () -> List<ReiAnixContinueWatchingUiModel>,
+    limit: Int,
     showThumbnails: Boolean = true,
     onWatch: (Long, Long) -> Unit,
     onSeeAll: (() -> Unit)? = null,
 ) {
+    val episodes = continueWatching()
+    val items = remember(episodes, limit) { episodes.take(limit) }
+    if (items.isEmpty()) return
+    val active = LocalReiAnixDestinationActive.current
+    val state = rememberLazyListState()
+    StopHomeScrollWhenInactive(state, active)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1226,8 +1299,8 @@ private fun HomeContinueSection(
         )
 
         LazyRow(
-            modifier = Modifier,
-
+            state = state,
+            userScrollEnabled = active,
             contentPadding = PaddingValues(
                 end = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
             ),
@@ -1355,7 +1428,8 @@ private fun homeAnimeCardWidth(
 @Composable
 private fun HomeMediaSection(
     title: String,
-    items: List<ReiAnixHomeAnimeUiModel>,
+    animeIds: List<Long>,
+    animesById: Map<Long, ReiAnixHomeAnimeUiModel>,
     cardWidth: androidx.compose.ui.unit.Dp = ReiAnixTokens.Dimensions.homeCardWidth,
     onOpenDetails: (Long) -> Unit,
     contentDescription: String,
@@ -1365,6 +1439,9 @@ private fun HomeMediaSection(
     val posterSize = LocalReiAnixPosterSize.current
     val railPadding = responsive.posterRailPadding(posterSize)
     val railSpacing = responsive.posterRailSpacing(posterSize)
+    val active = LocalReiAnixDestinationActive.current
+    val state = rememberLazyListState()
+    StopHomeScrollWhenInactive(state, active)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1377,14 +1454,17 @@ private fun HomeMediaSection(
             modifier = Modifier.semantics {
                 this.contentDescription = contentDescription
             },
+            state = state,
+            userScrollEnabled = active,
             contentPadding = PaddingValues(end = railPadding),
             horizontalArrangement = Arrangement.spacedBy(railSpacing),
         ) {
             items(
-                items = items,
-                key = { it.stableKey },
+                items = animeIds,
+                key = { "anime:$it" },
                 contentType = { "home-media-anime" },
-            ) { anime ->
+            ) { animeId ->
+                val anime = animesById.getValue(animeId)
                 HomeMediaCard(
                     anime = anime,
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null),
@@ -1445,128 +1525,6 @@ private fun HomeMediaCard(
         bottomBadgeText = presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }
-
-private fun selectFeaturedAnime(items: List<ReiAnixHomeAnimeUiModel>): ReiAnixHomeAnimeUiModel =
-    items.firstOrNull {
-        it.playbackTargetEpisodeId != null && it.playbackActionLabel != "Indisponível"
-    }
-        ?: items.firstOrNull { it.isWatching }
-        ?: items.firstOrNull { it.favorite }
-        ?: items.firstOrNull { it.pinned }
-        ?: items.firstOrNull()
-        ?: error("Home hero requested without library data")
-
-/**
- * Maintain only the twelve best cards rather than sorting a full large catalog.
- * Original input order is retained for equal-ranked cards (stable sort semantics).
- */
-private fun topHomeItems(
-    items: Sequence<ReiAnixHomeAnimeUiModel>,
-    comparator: Comparator<ReiAnixHomeAnimeUiModel>,
-    limit: Int = 12,
-): List<ReiAnixHomeAnimeUiModel> {
-    data class Ranked(val anime: ReiAnixHomeAnimeUiModel, val index: Int)
-    val order = Comparator<Ranked> { left, right ->
-        val ranked = comparator.compare(left.anime, right.anime)
-        if (ranked != 0) ranked else left.index.compareTo(right.index)
-    }
-    val top = java.util.PriorityQueue<Ranked>(limit, order.reversed())
-    items.forEachIndexed { index, anime ->
-        if (top.size < limit) {
-            top.add(Ranked(anime, index))
-        } else if (comparator.compare(anime, top.peek().anime) < 0) {
-            // Allocate a wrapper only for cards that actually enter the top twelve.
-            // Equal-ranked later cards never replace earlier cards.
-            top.poll()
-            top.add(Ranked(anime, index))
-        }
-    }
-    return top.sortedWith(order).map { it.anime }
-}
-
-private fun buildRecentlyAddedItems(
-    items: List<ReiAnixHomeAnimeUiModel>,
-): List<ReiAnixHomeAnimeUiModel> =
-    topHomeItems(
-        items.asSequence().filter { it.addedAt?.isFinite() == true }.distinctBy { it.id },
-        compareByDescending<ReiAnixHomeAnimeUiModel> { it.addedAt ?: Double.NEGATIVE_INFINITY }
-            .thenBy { it.title.trim().lowercase() },
-    )
-
-private fun buildRecentlyWatchedItems(
-    items: List<ReiAnixHomeAnimeUiModel>,
-): List<ReiAnixHomeAnimeUiModel> =
-    topHomeItems(
-        items.asSequence()
-            .filter { it.lastPlayedAt?.isFinite() == true && (it.lastPlayedAt ?: 0.0) > 0.0 }
-            .distinctBy { it.id },
-        compareByDescending<ReiAnixHomeAnimeUiModel> { it.lastPlayedAt ?: Double.NEGATIVE_INFINITY }
-            .thenBy { it.title.trim().lowercase() },
-    )
-
-private fun buildHomeGenreSections(
-    items: List<ReiAnixHomeAnimeUiModel>,
-): List<HomeGenreSection> {
-    data class MutableSection(
-        val key: String,
-        val title: String,
-        val items: MutableList<ReiAnixHomeAnimeUiModel>,
-        val seenIds: MutableSet<Long>,
-    )
-
-    val sections = linkedMapOf<String, MutableSection>()
-
-    items.forEach { anime ->
-        anime.genres.forEach { genre ->
-            val title = genre.name.trim()
-            if (title.isNotEmpty()) {
-                val key = ReiAnixGenreNames.key(title)
-                val section = sections.getOrPut(key) {
-                    MutableSection(
-                        key = key,
-                        title = ReiAnixGenreNames.label(title),
-                        items = mutableListOf(),
-                        seenIds = hashSetOf(),
-                    )
-                }
-                if (section.seenIds.add(anime.id)) {
-                    section.items += anime
-                }
-            }
-        }
-    }
-
-    return sections.values
-        .filter { it.items.isNotEmpty() }
-        .sortedBy { com.reianix.reianix_local.data.organize.normalizeReiAnixGenre(it.title) }
-        .map { HomeGenreSection(it.key, it.title, it.items.toList()) }
-}
-
-private fun buildHomeRecommendations(items: List<ReiAnixHomeAnimeUiModel>): List<ReiAnixHomeAnimeUiModel> {
-    val liked = items.filter { it.favorite || it.isWatching || (it.lastPlayedAt ?: 0.0) > 0.0 }
-    val likedIds = liked.mapTo(hashSetOf()) { it.id }
-    val genreWeights = mutableMapOf<String, Int>()
-    liked.forEach { anime ->
-        anime.genres.map { ReiAnixGenreNames.key(it.name) }.distinct().forEach { key ->
-            genreWeights[key] = (genreWeights[key] ?: 0) + if (anime.favorite) 2 else 1
-        }
-    }
-    if (genreWeights.isEmpty()) return emptyList()
-    val candidates = items.asSequence().filter { it.id !in likedIds && it.availableContentCount > 0 }
-        .distinctBy { it.id }
-        .map { anime ->
-            anime to anime.genres.map { ReiAnixGenreNames.key(it.name) }.distinct().sumOf { genreWeights[it] ?: 0 }
-        }.filter { it.second > 0 }
-    return candidates.sortedWith(compareByDescending<Pair<ReiAnixHomeAnimeUiModel, Int>> { it.second }
-        .thenByDescending { it.first.score ?: 0.0 }.thenBy { it.first.id })
-        .take(12).map { it.first }.toList()
-}
-
-private data class HomeGenreSection(
-    val key: String,
-    val title: String,
-    val items: List<ReiAnixHomeAnimeUiModel>,
-)
 
 @Composable
 private fun ColumnScope.HomeLoading() {

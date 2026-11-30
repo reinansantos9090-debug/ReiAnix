@@ -811,7 +811,9 @@ fun ReiAnixAnimeCard(
 
     val openLabel = stringResource(R.string.common_open, animeAccessibilityLabel)
     val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
-    val occurrence = androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) { java.util.UUID.randomUUID().toString() }
+    var occurrence by androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) {
+        mutableStateOf<String?>(null)
+    }
     val selection = com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection.current
     val motionEnabled = com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -829,7 +831,10 @@ fun ReiAnixAnimeCard(
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
     fun openDetails() {
-        selection?.choose(artworkIdentity, occurrence)
+        selection?.let {
+            val token = occurrence ?: java.util.UUID.randomUUID().toString().also { occurrence = it }
+            it.choose(artworkIdentity, token)
+        }
         onClick?.invoke()
     }
     if (preview.value) {
@@ -972,7 +977,7 @@ fun ReiAnixAnimeCard(
                         .fillMaxWidth()
                         .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                         .onGloballyPositioned { coordinates[0] = it }
-                        .posterMotion(artworkIdentity.takeIf { selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
+                        .posterMotion(artworkIdentity.takeIf { occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
                         .graphicsLayer { alpha = if (preview.value) 0f else 1f }
                         .drawWithCache {
                             val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(

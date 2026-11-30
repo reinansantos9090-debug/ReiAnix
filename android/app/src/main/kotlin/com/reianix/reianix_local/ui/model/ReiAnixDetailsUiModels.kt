@@ -49,8 +49,7 @@ data class ReiAnixDetailsAnimeUiModel(
     val playbackTargetEpisode: ReiAnixEpisodeUiModel? = null,
     val aniListId: Int? = null,
 ) {
-    val stableKey: String
-        get() = "anime:" + id
+    val stableKey: String = "anime:" + id
 
     val preferredAlternateTitle: String?
         get() = sequenceOf(nativeTitle, romajiTitle, englishTitle)
@@ -65,25 +64,22 @@ data class ReiAnixDetailsUiState(
     val sourceAvailable: Boolean = false,
     val sourceState: String = "UNKNOWN",
     val error: String? = null,
+    val mediaRevision: Long = 0,
 )
 
 object ReiAnixDetailsUiStateProjection {
     fun from(
         state: ReiAnixLibraryUiState,
         animeId: Long,
+    ): ReiAnixDetailsUiState = from(state, state.animes.firstOrNull { it.id == animeId }, mediaRevision = 0)
+
+    internal fun from(
+        state: ReiAnixLibraryUiState,
+        anime: ReiAnixAnimeUiModel?,
+        mediaRevision: Long,
     ): ReiAnixDetailsUiState {
-        val anime = state.animes.firstOrNull { it.id == animeId }
         if (anime != null) {
-            val target = anime.playbackTargetEpisodeId?.let { targetId ->
-                anime.contentEpisodes.firstOrNull { it.id == targetId }
-            }
-            val playableTarget = target?.takeIf { it.isPlayable }
-            val videoThumbnail = if (anime.mediaKind == ReiAnixMediaKind.VIDEO) {
-                anime.contentEpisodes.firstNotNullOfOrNull { it.artwork?.takeIf { art -> !art.localPath.isNullOrBlank() } }
-            } else null
-            val detailArtwork = if (videoThumbnail != null && anime.artwork?.localPath.isNullOrBlank()) {
-                videoThumbnail.copy(backdropLocalPath = videoThumbnail.localPath)
-            } else anime.artwork
+            val playableTarget = anime.playbackTargetEpisode?.takeIf { it.isPlayable }
 
             return ReiAnixDetailsUiState(
                 status = ReiAnixDetailsLoadStatus.READY,
@@ -95,7 +91,7 @@ object ReiAnixDetailsUiStateProjection {
                     genres = anime.genres,
                     score = anime.score,
                     favorite = anime.favorite,
-                    artwork = detailArtwork,
+                    artwork = anime.detailsArtwork,
                     episodeCount = anime.availableContentCount.takeIf { it > 0 },
                     playbackTargetEpisodeId = playableTarget?.id,
                     shouldContinue = playableTarget?.consumptionState == ReiAnixConsumptionState.IN_PROGRESS,
@@ -123,6 +119,7 @@ object ReiAnixDetailsUiStateProjection {
                 ),
                 sourceAvailable = state.sourceAvailable,
                 sourceState = state.sourceState,
+                mediaRevision = mediaRevision,
             )
         }
 

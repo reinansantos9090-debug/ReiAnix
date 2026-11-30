@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalContext
 import com.reianix.reianix_local.data.profile.ReiAnixProfileStore
 import com.reianix.reianix_local.data.settings.ReiAnixPalette
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
 
 @Keep
@@ -19,6 +23,7 @@ import com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme
  * services remain outside this theme/background wrapper.
  */
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 fun ReiAnixComposeRoot(
     themeMode: String? = null,
     palette: ReiAnixPalette = ReiAnixPalette.DEFAULT,
@@ -30,7 +35,10 @@ fun ReiAnixComposeRoot(
     }
     ReiAnixComposeTheme(themeMode = themeMode, palette = palette) {
         androidx.compose.foundation.layout.Box(
-            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .then(if (BuildConfig.BUILD_TYPE == "benchmark") {
+                    Modifier.semantics { testTagsAsResourceId = true }
+                } else Modifier),
         ) {
             content()
         }

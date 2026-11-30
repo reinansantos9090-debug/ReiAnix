@@ -1711,45 +1711,49 @@ class ReiAnixAniListIntegrationService(
                     AniListError.InvalidRequest("Não foi possível preparar a capa e o banner. Os dados anteriores foram mantidos."),
                 )
             } else null
-            if (automaticKitsuUpgrade && !mayUpgrade()) return AniListResult.Failure(
-                AniListError.InvalidRequest("Automatic upgrade deferred."),
-            )
-            val updated = library.updateAniListMetadataAndAssociation(
-                patch = ReiAnixAnimeMetadataPatch(
-                    animeId = local.id,
-                    title = remote.preferredTitle.takeIf { it.isNotBlank() },
-                    romaji = remote.titleRomaji,
-                    english = remote.titleEnglish,
-                    nativeTitle = remote.titleNative,
-                    aliasesJson = remote.synonyms.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
-                    description = displayDescription,
-                    descriptionOriginal = remoteOriginalDescription,
-                    coverUrl = if (artworkEnabled) prepared?.poster?.url ?: remote.coverExtraLargeUrl ?: remote.coverLargeUrl else null,
-                    bannerUrl = remote.bannerUrl.takeIf { artworkEnabled },
-                    genresJson = remote.genres.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
-                    year = remote.seasonYear,
-                    season = remote.season,
-                    status = remote.status,
-                    episodesCount = remote.episodes,
-                    duration = remote.durationMinutes,
-                    score = remote.averageScore,
-                    format = remote.format,
-                    studio = remote.studios.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                    metadataFetchedAt = System.currentTimeMillis() / 1000.0,
-                ),
-                anilistId = remote.id.toLong(),
-                manual = manual,
-                score = score,
-                margin = margin,
-                traceMoeConfirmed = traceMoeConfirmed,
-                explicitRepair = explicitRepair,
-                expectedAssociationId = local.anilistId,
-                correctManualMusic = correctManualMusic,
-                preparedArtwork = prepared,
-                manualSelection = manualSelection,
-                protectManualRefresh = manual && !manualSelection,
-                automaticKitsuUpgrade = automaticKitsuUpgrade,
-            )
+            val updated = try {
+                if (automaticKitsuUpgrade && !mayUpgrade()) return AniListResult.Failure(
+                    AniListError.InvalidRequest("Automatic upgrade deferred."),
+                )
+                library.updateAniListMetadataAndAssociation(
+                    patch = ReiAnixAnimeMetadataPatch(
+                        animeId = local.id,
+                        title = remote.preferredTitle.takeIf { it.isNotBlank() },
+                        romaji = remote.titleRomaji,
+                        english = remote.titleEnglish,
+                        nativeTitle = remote.titleNative,
+                        aliasesJson = remote.synonyms.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
+                        description = displayDescription,
+                        descriptionOriginal = remoteOriginalDescription,
+                        coverUrl = if (artworkEnabled) prepared?.poster?.url ?: remote.coverExtraLargeUrl ?: remote.coverLargeUrl else null,
+                        bannerUrl = remote.bannerUrl.takeIf { artworkEnabled },
+                        genresJson = remote.genres.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
+                        year = remote.seasonYear,
+                        season = remote.season,
+                        status = remote.status,
+                        episodesCount = remote.episodes,
+                        duration = remote.durationMinutes,
+                        score = remote.averageScore,
+                        format = remote.format,
+                        studio = remote.studios.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                        metadataFetchedAt = System.currentTimeMillis() / 1000.0,
+                    ),
+                    anilistId = remote.id.toLong(),
+                    manual = manual,
+                    score = score,
+                    margin = margin,
+                    traceMoeConfirmed = traceMoeConfirmed,
+                    explicitRepair = explicitRepair,
+                    expectedAssociationId = local.anilistId,
+                    correctManualMusic = correctManualMusic,
+                    preparedArtwork = prepared,
+                    manualSelection = manualSelection,
+                    protectManualRefresh = manual && !manualSelection,
+                    automaticKitsuUpgrade = automaticKitsuUpgrade,
+                )
+            } finally {
+                prepared?.releaseCacheFiles?.invoke()
+            }
             if (updated.anilistId != remote.id.toLong() || (automaticKitsuUpgrade &&
                     (updated.anilistMatchManual == true || updated.metadataSource.equals("manual", true) ||
                         updated.metadataStatus.equals("manual", true)))) {

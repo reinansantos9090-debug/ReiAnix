@@ -51,7 +51,6 @@ class ReiAnixLibraryRefreshWindowTest {
         genre: String? = previous.genreKey,
         favorite: Boolean = previous.favoritesOnly,
         pageSize: Int = previous.pageSize,
-        maxRows: Int = 398,
     ) = ReiAnixLibraryRefreshWindow.retainedPageIndex(
         previous = previous,
         pageSize = pageSize,
@@ -61,7 +60,6 @@ class ReiAnixLibraryRefreshWindowTest {
         favoritesOnly = favorite,
         watchingOnly = previous.watchingOnly,
         completedOnly = previous.completedOnly,
-        maxQueryRows = maxRows,
     )
 
     @Test
@@ -90,9 +88,9 @@ class ReiAnixLibraryRefreshWindowTest {
     }
 
     @Test
-    fun cappedRefreshKeepsWholePagesSoNextOffsetDoesNotSkipRows() {
-        assertEquals(1, retained(state(loadedPage = 9), maxRows = 100))
-        assertEquals(0, retained(state(pageSize = 72, loadedPage = 5), maxRows = 100))
+    fun refreshKeepsTheAnchorWindowBeyondTheNormalSearchLimit() {
+        assertEquals(11, retained(state(loadedPage = 11)))
+        assertEquals(5, retained(state(pageSize = 72, loadedPage = 5)))
     }
 
     @Test
