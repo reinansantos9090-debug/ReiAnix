@@ -336,6 +336,47 @@ data class ReiAnixAnimeUiModel(
 
     internal val libraryCard by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { toLibraryCard() }
 
+    // Materialize each summary once for an immutable canonical anime; changed
+    // IDs receive new instances, while other entries reuse the same summaries.
+    internal val continueWatchingEntries: List<Pair<Double, ReiAnixContinueWatchingUiModel>> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val playable = when (mediaKind) {
+            ReiAnixMediaKind.VIDEO -> contentEpisodes.asSequence()
+            ReiAnixMediaKind.MOVIE -> mediaFiles.asSequence()
+            else -> seasons.asSequence().flatMap { it.episodes.asSequence() }
+        }
+        playable.filter {
+            it.consumptionState == ReiAnixConsumptionState.IN_PROGRESS &&
+                it.media.availability == ReiAnixMediaAvailability.AVAILABLE
+        }.map { episode ->
+            (episode.lastPlayedAt ?: 0.0) to ReiAnixContinueWatchingUiModel(
+                episodeId = episode.id, animeId = id, animeTitle = title,
+                seasonNumber = episode.seasonNumber, number = episode.number,
+                title = episode.title, fileName = episode.fileName,
+                progressSeconds = episode.progressSeconds, durationSeconds = episode.durationSeconds,
+                artwork = episode.artwork,
+            )
+        }.toList()
+    }
+
+    internal val homeCard: ReiAnixHomeAnimeUiModel by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val target = playbackTargetEpisodeId?.let(::episodeById)
+        ReiAnixHomeAnimeUiModel(
+            id = id, title = title, year = year, genres = genres, favorite = favorite,
+            mediaKind = mediaKind, artwork = artwork, presentationState = presentationState,
+            playbackTargetEpisodeId = playbackTargetEpisodeId,
+            availableContentCount = availableContentCount,
+            playbackActionLabel = target?.playbackActionLabel ?: "Assistir",
+            isWatching = isWatching, score = score, addedAt = addedAt, lastPlayedAt = lastPlayedAt,
+            pinned = pinned, description = description, status = status, format = format, studio = studio,
+            localVideoDurationSeconds = localVideoDurationSeconds,
+            latestUnwatchedEpisodeAt = if (mediaKind == ReiAnixMediaKind.MOVIE || mediaKind == ReiAnixMediaKind.VIDEO) null else
+                seasons.asSequence().flatMap { it.episodes.asSequence() }
+                    .filter { it.media.availability == ReiAnixMediaAvailability.AVAILABLE && !it.isWatched }
+                    .mapNotNull { it.modifiedAt?.takeIf { time -> time.isFinite() && time > 0.0 } }
+                    .map { if (it > 100_000_000_000.0) it / 1000.0 else it }.maxOrNull(),
+        )
+    }
+
     // The Home, Library, filters and counters access these getters repeatedly.
     // Cache their immutable per-anime result in one pass instead of scanning
     // episodes three separate times for every unrelated state emission.
