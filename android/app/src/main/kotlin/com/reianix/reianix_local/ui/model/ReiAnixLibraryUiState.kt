@@ -94,40 +94,7 @@ data class ReiAnixHomeLibraryUiState(
 
             return ReiAnixHomeLibraryUiState(
                 status = homeStatus,
-                animes = state.animes.map { anime ->
-                    val targetEpisode = anime.playbackTargetEpisodeId?.let { targetId ->
-                        anime.episodeById(targetId)
-                    }
-                    ReiAnixHomeAnimeUiModel(
-                        id = anime.id,
-                        title = anime.title,
-                        year = anime.year,
-                        genres = anime.genres,
-                        favorite = anime.favorite,
-                        mediaKind = anime.mediaKind,
-                        artwork = anime.artwork,
-                        presentationState = anime.presentationState,
-                        playbackTargetEpisodeId = anime.playbackTargetEpisodeId,
-                        availableContentCount = anime.availableContentCount,
-                        playbackActionLabel = targetEpisode?.playbackActionLabel ?: "Assistir",
-                        isWatching = anime.isWatching,
-                        score = anime.score,
-                        addedAt = anime.addedAt,
-                        lastPlayedAt = anime.lastPlayedAt,
-                        pinned = anime.pinned,
-                        description = anime.description,
-                        status = anime.status,
-                        format = anime.format,
-                        studio = anime.studio,
-                        localVideoDurationSeconds = anime.localVideoDurationSeconds,
-                        latestUnwatchedEpisodeAt = if (anime.mediaKind == ReiAnixMediaKind.MOVIE || anime.mediaKind == ReiAnixMediaKind.VIDEO) null else
-                            anime.seasons.asSequence().flatMap { it.episodes.asSequence() }
-                                .filter { it.media.availability == ReiAnixMediaAvailability.AVAILABLE && !it.isWatched }
-                                .mapNotNull { it.modifiedAt?.takeIf { time -> time.isFinite() && time > 0.0 } }
-                                .map { if (it > 100_000_000_000.0) it / 1000.0 else it }
-                                .maxOrNull(),
-                    )
-                },
+                animes = state.animes.map { it.homeCard },
                 sourceAvailable = state.sourceAvailable,
                 sourceState = state.sourceState,
                 error = state.error,
