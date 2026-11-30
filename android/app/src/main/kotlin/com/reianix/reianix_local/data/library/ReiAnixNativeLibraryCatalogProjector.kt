@@ -70,8 +70,15 @@ internal object ReiAnixNativeLibraryCatalogProjector {
     fun project(
         rows: List<ReiAnixLibraryCatalogRow>,
         unchangedAnimes: Map<Long, ReiAnixAnimeUiModel> = emptyMap(),
+        previousAnimes: Map<Long, ReiAnixAnimeUiModel> = emptyMap(),
     ): ReiAnixNativeLibraryCatalogSnapshot {
-        val animes = rows.map { unchangedAnimes[it.anime.id] ?: projectAnime(it).also { anime -> anime.libraryCard } }
+        val animes = rows.map { row ->
+            unchangedAnimes[row.anime.id] ?: projectAnime(row).let { candidate ->
+                // Full reads still validate artwork and file revisions. Reuse the
+                // old instance only when the newly projected result is identical.
+                previousAnimes[row.anime.id]?.takeIf { it == candidate } ?: candidate.also { it.libraryCard }
+            }
+        }
         val lastPlayedByEpisodeId = rows.asSequence()
             .flatMap { it.episodes.asSequence() }
             .associate { it.id to (it.lastPlayedAt ?: 0.0) }
