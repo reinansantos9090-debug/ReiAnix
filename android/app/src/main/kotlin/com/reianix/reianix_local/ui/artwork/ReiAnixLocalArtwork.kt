@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +36,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.ImageLoader
 import coil.Coil
 import coil.compose.AsyncImage
@@ -362,7 +367,6 @@ fun ReiAnixLocalArtwork(
     BoxWithConstraints(
         modifier = modifier
             .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
-            .then(if (posterDecoration) Modifier.posterTopDecoration(shape) else Modifier)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -384,15 +388,15 @@ fun ReiAnixLocalArtwork(
         }
 
         if (source == null) {
-
             ReiAnixArtworkMissingState(label = placeholder)
+            if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
         } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+            if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
@@ -456,7 +460,14 @@ fun ReiAnixLocalArtwork(
             }
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
-            // Static loading placeholder: no frame callback or animated overlay.
+            // A state belongs to this exact request (including source revision
+            // and dimensions), not to the recycled card or the anime ID alone.
+            val imageVisible = if (posterDecoration) remember(request) { mutableStateOf(false) } else null
+            if (posterDecoration && !isMissing && imageVisible?.value != true) {
+                // Draw behind the image so an immediately available cached image
+                // is never covered by a loading effect.
+                PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
+            }
             AsyncImage(
                 model = request,
                 imageLoader = imageLoader,
@@ -464,7 +475,12 @@ fun ReiAnixLocalArtwork(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
+                onLoading = { state ->
+                    // A real cached image can already be the request placeholder.
+                    imageVisible?.value = state.painter != null
+                },
                 onSuccess = {
+                    imageVisible?.value = true
                     backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
@@ -480,6 +496,7 @@ fun ReiAnixLocalArtwork(
                     )
                 },
                 onError = { state ->
+                    imageVisible?.value = false
                     val error = state.result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
                     if (generateSequence(error) { it.cause }.any { it is java.net.SocketTimeoutException }) {
@@ -509,6 +526,7 @@ fun ReiAnixLocalArtwork(
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
+                if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
             }
         }
     }
@@ -634,8 +652,73 @@ private fun coilData(source: String): Any =
             File(source)
     }
 
+// One frame clock shared by the empty posters, not by successfully loaded
+// images. All operations run on the Compose/Android main thread.
+private object PosterPlaceholderPulse : android.view.Choreographer.FrameCallback {
+    private var users = 0
+    val phase = androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    fun attach() {
+        if (++users == 1) android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    fun detach() {
+        if (--users == 0) android.view.Choreographer.getInstance().removeFrameCallback(this)
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        phase.floatValue = (frameTimeNanos % 1_400_000_000L) / 1_400_000_000f
+        if (users > 0) android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+}
+
+private val posterPlaceholderShimmerColors = listOf(
+    Color.Transparent,
+    Color.White.copy(alpha = .09f),
+    Color.Transparent,
+)
+
+@Composable
+private fun PosterPlaceholderEffect(modifier: Modifier, shape: Shape) {
+    val active = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+        com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    if (active) {
+        DisposableEffect(lifecycle) {
+            var attached = false
+            fun sync() {
+                val shouldAttach = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (attached != shouldAttach) {
+                    attached = shouldAttach
+                    if (attached) PosterPlaceholderPulse.attach() else PosterPlaceholderPulse.detach()
+                }
+            }
+            val observer = LifecycleEventObserver { _, _ -> sync() }
+            lifecycle.addObserver(observer)
+            sync()
+            onDispose {
+                lifecycle.removeObserver(observer)
+                if (attached) PosterPlaceholderPulse.detach()
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .posterTopDecoration(shape)
+            .then(if (active) Modifier.drawWithCache {
+                val halfWidth = size.width * .3f
+                val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
+                val brush = Brush.horizontalGradient(posterPlaceholderShimmerColors, endX = gradientSize.width)
+                onDrawBehind {
+                    val x = (PosterPlaceholderPulse.phase.floatValue * 2f - .5f) * size.width
+                    translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
+                }
+            } else Modifier),
+    )
+}
+
 // Static decoration inside the existing poster clip. Cache brushes and draw
-// only the non-transparent upper portion; no animation or extra graphicsLayer.
+// only the non-transparent upper portion; no extra graphicsLayer.
 private fun Modifier.posterTopDecoration(shape: Shape): Modifier = this
     .border(
         width = 0.7.dp,
