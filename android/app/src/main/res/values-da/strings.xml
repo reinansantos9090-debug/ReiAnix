@@ -1291,4 +1291,6 @@
     <string name="about_version">Udgave %1$s</string>
     <string name="about_playback_engine">Afspilning: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Opbevaring: MediaStore, SAF og native mediescannere.</string>
+    <string name="pref_poster_depth">Dybdeeffekter på plakater</string>
+    <string name="pref_poster_depth_desc">Tilføjer en gradientkant og glans øverst. Slå fra for maksimal jævnhed.</string>
 </resources>

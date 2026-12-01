@@ -1291,4 +1291,6 @@
     <string name="about_version">Verze %1$s</string>
     <string name="about_playback_engine">Hra: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Složení: MediaStore, SAF a nativní mediální skenery.</string>
+    <string name="pref_poster_depth">Efekty hloubky plakátů</string>
+    <string name="pref_poster_depth_desc">Přidá přechodový rámeček a horní lesk. Pro nejplynulejší posouvání vypněte.</string>
 </resources>

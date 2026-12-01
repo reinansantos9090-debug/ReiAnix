@@ -1291,4 +1291,6 @@
     <string name="about_version">Ang bersyon %1$s</string>
     <string name="about_playback_engine">Playback: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Pag-iimbak: MediaStore, SAF, at native media scanners.</string>
+    <string name="pref_poster_depth">Mga depth effect ng poster</string>
+    <string name="pref_poster_depth_desc">Nagdaragdag ng gradient na border at kislap sa itaas. I-off para sa pinakamakinis na pag-scroll.</string>
 </resources>
