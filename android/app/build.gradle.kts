@@ -137,6 +137,7 @@ dependencies {
     // Compose line compatible with the existing compileSdk 36 / AGP 8.9.1 toolchain.
     implementation(platform("androidx.compose:compose-bom:2026.06.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
+    implementation(project(":recycling"))
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-cache-control:3.3.0")
@@ -152,9 +153,7 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.8")
     // Opt-in route-tagged frame diagnostics; disabled in normal app usage.
     implementation("androidx.metrics:metrics-performance:1.0.0")
-    // Only installed on the isolated benchmark variant for Macrobenchmark's
-    // compilation-profile setup; not added to the official release APK.
-    add("benchmarkImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     debugImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.library
 
+import com.reianix.reianix_local.ui.recycling.ReiAnixRecycledList
+import com.reianix.reianix_local.ui.recycling.rememberReiAnixRecycledListState
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.formatDurationLabel
 
@@ -65,8 +67,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.snapshotFlow
@@ -85,7 +85,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.gestures.stopScroll
 import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryCardUiModel
 import com.reianix.reianix_local.ui.model.toLibraryCard
@@ -868,11 +867,7 @@ private fun ColumnScope.LibraryReadyContent(
     }
     val posterGridPadding = responsive.posterRailPadding(posterSize)
     val posterGridSpacing = responsive.posterGridSpacing(posterSize) + 1.dp
-    val gridState = rememberSaveable(
-        saver = LazyGridState.Saver,
-    ) {
-        LazyGridState()
-    }
+    val gridState = rememberReiAnixRecycledListState()
 
     // Scroll observation should not restart its coroutine whenever the page
     // count or background scan state changes. Read the latest callback/flags
@@ -887,9 +882,8 @@ private fun ColumnScope.LibraryReadyContent(
         }
         snapshotFlow {
             if (!currentCanLoadMore) return@snapshotFlow false
-            val layout = gridState.layoutInfo
-            val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
-            layout.totalItemsCount > 0 && lastVisibleIndex >= layout.totalItemsCount - 6
+            val lastVisibleIndex = gridState.lastVisibleItemIndex
+            lastVisibleIndex >= 0 && lastVisibleIndex >= gridState.totalItemsCount - 6
         }.collect { nearEnd ->
             if (nearEnd) currentOnLoadMore()
         }
@@ -914,8 +908,10 @@ private fun ColumnScope.LibraryReadyContent(
             )
         },
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = posterGridMinimum),
+        ReiAnixRecycledList(
+            minColumnWidth = posterGridMinimum,
+            userScrollEnabled = active,
+            accessibilityId = R.id.reianix_benchmark_library_grid,
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
             contentPadding = PaddingValues(
@@ -924,13 +920,13 @@ private fun ColumnScope.LibraryReadyContent(
                 top = ReiAnixTokens.Spacing.xs,
                 bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
             ),
-            verticalArrangement = Arrangement.spacedBy(posterGridSpacing),
-            horizontalArrangement = Arrangement.spacedBy(posterGridSpacing),
+            verticalSpacing = posterGridSpacing,
+            horizontalSpacing = posterGridSpacing,
         ) {
             // The title and search belong to the same scroll surface.
             item(
                 key = "library-header",
-                span = { GridItemSpan(maxLineSpan) },
+                fullWidth = true,
                 contentType = "library-header",
             ) {
                 header()
@@ -939,7 +935,7 @@ private fun ColumnScope.LibraryReadyContent(
             if (!errorMessage.isNullOrBlank()) {
                 item(
                     key = "library-error-banner",
-                    span = { GridItemSpan(maxLineSpan) },
+                    fullWidth = true,
                     contentType = "library-error-banner",
                 ) {
                     ReiAnixRecoverableErrorState(
@@ -953,7 +949,7 @@ private fun ColumnScope.LibraryReadyContent(
 
             item(
                 key = "library-search",
-                span = { GridItemSpan(maxLineSpan) },
+                fullWidth = true,
                 contentType = "library-search",
             ) {
                 ReiAnixSearchField(
@@ -989,7 +985,7 @@ private fun ColumnScope.LibraryReadyContent(
 
             item(
                 key = "library-filters",
-                span = { GridItemSpan(maxLineSpan) },
+                fullWidth = true,
                 contentType = "library-filters",
             ) {
                 Row(
@@ -1031,7 +1027,7 @@ private fun ColumnScope.LibraryReadyContent(
             if (!missingArtworkRetryState.message.isNullOrBlank()) {
                 item(
                     key = "library-missing-artwork-retry-status",
-                    span = { GridItemSpan(maxLineSpan) },
+                    fullWidth = true,
                     contentType = "library-missing-artwork-retry-status",
                 ) {
                     Text(
@@ -1052,7 +1048,7 @@ private fun ColumnScope.LibraryReadyContent(
             if (filters.hasAnyFilter && !isLoadingFirstPage) {
                 item(
                     key = "library-filter-summary",
-                    span = { GridItemSpan(maxLineSpan) },
+                    fullWidth = true,
                     contentType = "library-filter-summary",
                 ) {
                     Row(
@@ -1083,7 +1079,7 @@ private fun ColumnScope.LibraryReadyContent(
             if (state.scanInProgress && isRefreshing) {
                 item(
                     key = "library-scanner",
-                    span = { GridItemSpan(maxLineSpan) },
+                    fullWidth = true,
                     contentType = "library-scanner",
                 ) {
                     ReiAnixScannerInProgressState(
@@ -1097,7 +1093,7 @@ private fun ColumnScope.LibraryReadyContent(
             if (isLoadingFirstPage) {
                 item(
                     key = "library-loading-results",
-                    span = { GridItemSpan(maxLineSpan) },
+                    fullWidth = true,
                     contentType = "library-loading-results",
                 ) {
                     Box(
@@ -1110,7 +1106,7 @@ private fun ColumnScope.LibraryReadyContent(
             } else if (cards.isEmpty()) {
                 item(
                     key = "library-empty-results",
-                    span = { GridItemSpan(maxLineSpan) },
+                    fullWidth = true,
                     contentType = "library-empty-results",
                 ) {
                     ReiAnixEmptyLibraryState(
@@ -1139,7 +1135,7 @@ private fun ColumnScope.LibraryReadyContent(
                 ) { card ->
                     val animeId = card.id
                     Box(
-                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         LibraryAnimeCard(
@@ -1159,7 +1155,7 @@ private fun ColumnScope.LibraryReadyContent(
                 if (isLoadingMore && cards.isNotEmpty()) {
                     item(
                         key = "library-loading-more",
-                        span = { GridItemSpan(maxLineSpan) },
+                        fullWidth = true,
                         contentType = "library-loading-more",
                     ) {
                         Box(

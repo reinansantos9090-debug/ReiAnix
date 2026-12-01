@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.details
 
+import com.reianix.reianix_local.ui.recycling.ReiAnixRecycledList
+import com.reianix.reianix_local.ui.recycling.ReiAnixRecycledListState
 import com.reianix.reianix_local.ui.motion.posterMotion
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -49,7 +51,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -633,9 +634,9 @@ private fun ColumnScope.ReiAnixDetailsReady(
 
     val listState = rememberSaveable(
         anime.id,
-        saver = LazyListState.Saver,
+        saver = ReiAnixRecycledListState.Saver,
     ) {
-        LazyListState()
+        ReiAnixRecycledListState()
     }
     val coroutineScope = rememberCoroutineScope()
     val hasSeasons = anime.seasons.isNotEmpty()
@@ -711,8 +712,9 @@ private fun ColumnScope.ReiAnixDetailsReady(
         androidx.compose.runtime.CompositionLocalProvider(
             com.reianix.reianix_local.ui.artwork.LocalCinematicArtworkReceiver provides cinemaReceiver,
         ) {
-    LazyColumn(
+    ReiAnixRecycledList(
         state = listState,
+        accessibilityId = R.id.details_episode_list,
         modifier = Modifier
             .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
             .fillMaxWidth()
@@ -807,7 +809,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 key = { episode -> episode.stableKey },
                 contentType = { "details-episode" },
             ) { episode ->
-                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).graphicsLayer { translationX = size.width * seasonSlide.value }) {
+                Box(Modifier.graphicsLayer { translationX = size.width * seasonSlide.value }) {
                 DetailsEpisodeItem(
                     episode = episode,
                     showThumbnail = showThumbnails,

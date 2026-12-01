@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ReiAnixNative"
 include(":app")
+include(":recycling")
 include(":macrobenchmark")

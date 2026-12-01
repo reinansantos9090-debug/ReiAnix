@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.ui.search
 
+import com.reianix.reianix_local.ui.recycling.ReiAnixRecycledList
+import com.reianix.reianix_local.ui.recycling.ReiAnixRecycledListState
+import com.reianix.reianix_local.ui.recycling.rememberReiAnixRecycledListState
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -100,11 +103,6 @@ import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
@@ -241,7 +239,7 @@ fun ReiAnixSearchScreen(
     onOpenAniListDetails: (Int) -> Unit = {},
 ) {
     ReiAnixResponsiveRoot {
-    val listState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val listState = rememberReiAnixRecycledListState()
     val context = LocalContext.current
     val history = remember(context) { context.getSharedPreferences("search_history", 0) }
     var recent by remember(source) {
@@ -636,14 +634,12 @@ private fun AniListSearchPromptState(message: String) {
 @Composable
 private fun AniListSearchResults(
     results: List<AniListAnime>,
-    listState: LazyGridState,
+    listState: ReiAnixRecycledListState,
     cardSize: String,
     onOpenDetails: (Int) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(
-            minSize = LocalReiAnixResponsiveMetrics.current.gridItemMinWidth(cardSize),
-        ),
+    ReiAnixRecycledList(
+        minColumnWidth = LocalReiAnixResponsiveMetrics.current.gridItemMinWidth(cardSize),
         state = listState,
         modifier = Modifier
             .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
@@ -654,13 +650,13 @@ private fun AniListSearchResults(
             top = ReiAnixTokens.Spacing.sm,
             bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
         ),
-        horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+        horizontalSpacing = ReiAnixTokens.Spacing.sm,
+        verticalSpacing = ReiAnixTokens.Spacing.sm,
     ) {
         item(
             key = "anilist-search-results-header",
             contentType = "anilist-search-results-header",
-            span = { GridItemSpan(maxLineSpan) },
+            fullWidth = true,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = ReiAnixTokens.Spacing.xs),
@@ -677,7 +673,7 @@ private fun AniListSearchResults(
             key = { anime -> "anilist:" + anime.id },
             contentType = { "anilist-search-result" },
         ) { anime ->
-            ReiAnixSurface(modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).clickable { onOpenDetails(anime.id) }) {
+            ReiAnixSurface(modifier = Modifier.clickable { onOpenDetails(anime.id) }) {
                 Column(modifier = Modifier.padding(ReiAnixTokens.Spacing.sm)) {
                     ReiAnixPoster(
                         localPath = null,
@@ -721,18 +717,16 @@ private fun AniListSearchResults(
 @Composable
 private fun SearchResults(
     results: List<ReiAnixAnimeUiModel>,
-    listState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    listState: ReiAnixRecycledListState,
     cardSize: String,
     onOpenDetails: (Long) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(
-            minSize = if (cardSize.equals("medium", ignoreCase = true)) {
-                LocalReiAnixResponsiveMetrics.current.libraryGridMinWidth("medium")
-            } else {
-                LocalReiAnixResponsiveMetrics.current.gridItemMinWidth(cardSize)
-            },
-        ),
+    ReiAnixRecycledList(
+        minColumnWidth = if (cardSize.equals("medium", ignoreCase = true)) {
+            LocalReiAnixResponsiveMetrics.current.libraryGridMinWidth("medium")
+        } else {
+            LocalReiAnixResponsiveMetrics.current.gridItemMinWidth(cardSize)
+        },
         state = listState,
         modifier = Modifier
             .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
@@ -743,13 +737,13 @@ private fun SearchResults(
             top = ReiAnixTokens.Spacing.sm,
             bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
         ),
-        horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+        horizontalSpacing = ReiAnixTokens.Spacing.sm,
+        verticalSpacing = ReiAnixTokens.Spacing.sm,
     ) {
         item(
             key = "search-results-header",
             contentType = "search-results-header",
-            span = { GridItemSpan(maxLineSpan) },
+            fullWidth = true,
         ) {
             Row(
                 modifier = Modifier
@@ -779,7 +773,7 @@ private fun SearchResults(
             contentType = { "search-result-anime-card" },
         ) { anime ->
             Column(
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
             ) {
                 ReiAnixAnimeCard(

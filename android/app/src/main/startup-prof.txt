@@ -1,0 +1,5 @@
+Lcom/reianix/reianix_local/ReiAnixApplication;
+Lcom/reianix/reianix_local/MainActivity;
+Lcom/reianix/reianix_local/ReiAnixAppDependencies;
+SLcom/reianix/reianix_local/ReiAnixApplication;->onCreate()V
+SLcom/reianix/reianix_local/MainActivity;->onCreate(Landroid/os/Bundle;)V
