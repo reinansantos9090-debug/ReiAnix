@@ -1,6 +1,8 @@
 package com.reianix.reianix_local.data.anilist
 
 import android.system.Os
+import com.reianix.reianix_local.storage.ImageFileRevision
+import com.reianix.reianix_local.storage.imageFileRevision
 import android.text.Html
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,8 @@ class ReiAnixAniListDescriptionLocalizer(
     private val transport: AniListTranslationTransport = HttpUrlConnectionAniListTranslationTransport(),
 ) {
     private val cacheMutex = Mutex()
+    private var cachedRoot: JSONObject? = null
+    private var cachedRootRevision: ImageFileRevision? = null
     private val translationQuota = ReiAnixMyMemoryQuota(File(cacheFile.parentFile, "mymemory-quota-v1.json"))
     private val translationPermits = Semaphore(MAX_CONCURRENT_TRANSLATIONS)
     private val keyLocks = ConcurrentHashMap<String, Mutex>()
@@ -327,16 +331,26 @@ class ReiAnixAniListDescriptionLocalizer(
         return translated.takeIf { isValidTranslation(original, it) && isPtBrDescription(it) }
     }
 
-    private suspend fun readCacheEntry(key: String): JSONObject? = cacheMutex.withLock {
-        withContext(Dispatchers.IO) {
-            val file = cacheFile
-            if (!file.isFile) return@withContext null
-            try {
-                JSONObject(file.readText(Charsets.UTF_8)).optJSONObject(key)
-            } catch (_: Exception) {
-                null
-            }
+    // Called only under cacheMutex on IO. Atomic replacement or external cache
+    // deletion changes the file revision and invalidates the in-memory representation.
+    private fun readCacheRoot(): JSONObject? {
+        val revision = imageFileRevision(cacheFile)
+        if (revision == null) {
+            cachedRoot = null
+            cachedRootRevision = null
+            return null
         }
+        if (cachedRootRevision == revision) cachedRoot?.let { return it }
+        val parsed = runCatching { JSONObject(cacheFile.readText(Charsets.UTF_8)) }.getOrNull()
+        if (imageFileRevision(cacheFile) == revision) {
+            cachedRoot = parsed
+            cachedRootRevision = revision
+        }
+        return parsed
+    }
+
+    private suspend fun readCacheEntry(key: String): JSONObject? = cacheMutex.withLock {
+        withContext(Dispatchers.IO) { readCacheRoot()?.optJSONObject(key) }
     }
 
     private suspend fun cacheEntry(key: String, entry: JSONObject) {
@@ -346,9 +360,10 @@ class ReiAnixAniListDescriptionLocalizer(
                 val parent = file.parentFile ?: return@withContext
                 try {
                     if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) return@withContext
-                    val root = if (file.isFile) {
-                        try { JSONObject(file.readText(Charsets.UTF_8)) } catch (_: Exception) { JSONObject() }
-                    } else JSONObject()
+                    val root = readCacheRoot() ?: JSONObject()
+                    // Never expose an uncommitted mutation through a cache hit.
+                    cachedRoot = null
+                    cachedRootRevision = null
                     root.put(key, entry)
                     trimCache(root)
                     val temporary = File.createTempFile(".anilist-ptbr-", ".tmp", parent)
@@ -373,6 +388,8 @@ class ReiAnixAniListDescriptionLocalizer(
                                 temporary.copyTo(file, overwrite = false)
                             }
                         }
+                        cachedRootRevision = imageFileRevision(file)
+                        cachedRoot = root.takeIf { cachedRootRevision != null }
                     } finally {
                         if (temporary.exists()) temporary.delete()
                     }
