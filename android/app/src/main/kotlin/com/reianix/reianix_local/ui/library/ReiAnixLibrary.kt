@@ -875,11 +875,7 @@ private fun ColumnScope.LibraryReadyContent(
     val openDetailsState = rememberUpdatedState(onOpenDetails)
     val favoriteState = rememberUpdatedState(onToggleFavorite)
     val placementMotion = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec()
-    val gridState = rememberSaveable(
-        saver = LazyGridState.Saver,
-    ) {
-        LazyGridState()
-    }
+    val gridState = com.reianix.reianix_local.ui.motion.rememberReiAnixRetainedGridState()
 
     // Scroll observation should not restart its coroutine whenever the page
     // count or background scan state changes. Read the latest callback/flags
@@ -1140,24 +1136,23 @@ private fun ColumnScope.LibraryReadyContent(
                 ) { index ->
                     val card = cards[index]
                     val animeId = card.id
-                    Box(
-                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = placementMotion, fadeOutSpec = null).fillMaxWidth(),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        LibraryAnimeCard(
-                            card = card,
-                            onClick = remember(animeId) { { openDetailsState.value(animeId) } },
-                            onToggleFavorite = remember(animeId) { { favoriteState.value(animeId) } },
-                            measuredPosterSize = if (posterSizes.isEmpty()) null else posterSizes[index % posterSizes.size],
-                            maxDimensionPx = posterRequestDimensionPx,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = ReiAnixTokens.Dimensions.gridMaxItemWidth)
-                                .then(if (BuildConfig.BUILD_TYPE == "benchmark") {
-                                    Modifier.testTag("reianix-benchmark-library-card")
-                                } else Modifier),
-                        )
-                    }
+                    // The card already occupies the entire grid cell. Attach
+                    // placement motion to that root rather than measuring a
+                    // second full-width Box for every visible item.
+                    LibraryAnimeCard(
+                        card = card,
+                        onClick = remember(animeId) { { openDetailsState.value(animeId) } },
+                        onToggleFavorite = remember(animeId) { { favoriteState.value(animeId) } },
+                        measuredPosterSize = if (posterSizes.isEmpty()) null else posterSizes[index % posterSizes.size],
+                        maxDimensionPx = posterRequestDimensionPx,
+                        modifier = Modifier
+                            .animateItem(fadeInSpec = null, placementSpec = placementMotion, fadeOutSpec = null)
+                            .fillMaxWidth()
+                            .widthIn(max = ReiAnixTokens.Dimensions.gridMaxItemWidth)
+                            .then(if (BuildConfig.BUILD_TYPE == "benchmark") {
+                                Modifier.testTag("reianix-benchmark-library-card")
+                            } else Modifier),
+                    )
                 }
                 if (isLoadingMore && cards.isNotEmpty()) {
                     item(
@@ -1213,6 +1208,7 @@ private fun LibraryGridWithMeasuredPosters(
         LazyVerticalGrid(
             columns = columns,
             state = state,
+            userScrollEnabled = LocalReiAnixDestinationActive.current,
             modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
             contentPadding = PaddingValues(
                 start = horizontalPadding,
@@ -1424,6 +1420,7 @@ private fun LibraryAnimeCard(
         onFavoriteClick = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
         measuredPosterSize = measuredPosterSize,
+        showMissingPosterLabel = false,
     )
 }
 

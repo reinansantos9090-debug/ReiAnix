@@ -714,9 +714,8 @@ fun ReiAnixAnimeCard(
         artworkPath = anime.artwork?.localPath,
         artworkExternalUrl = anime.artwork?.externalUrl,
         artworkSourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-        metadata = buildList {
-            anime.year?.let { add(it.toString()) }
-            countLabel?.let(::add)
+        metadata = remember(anime.year, countLabel) {
+            listOfNotNull(anime.year?.toString(), countLabel)
         },
         // This summary is already cached per immutable anime. Rewalking every
         // episode while a lazy grid card enters composition adds work on the UI thread.
@@ -754,9 +753,8 @@ fun ReiAnixAnimeCard(
         artworkPath = anime.artwork?.localPath,
         artworkExternalUrl = anime.artwork?.externalUrl,
         artworkSourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-        metadata = buildList {
-            anime.year?.let { add(it.toString()) }
-            countLabel?.let(::add)
+        metadata = remember(anime.year, countLabel) {
+            listOfNotNull(anime.year?.toString(), countLabel)
         },
         progress = null,
         measuredPosterSize = measuredPosterSize,
@@ -793,16 +791,17 @@ fun ReiAnixAnimeCard(
     artworkSourceRevisions: Map<String, String> = emptyMap(),
     bottomBadgeText: String? = null,
     measuredPosterSize: IntSize? = null,
+    showMissingPosterLabel: Boolean = true,
 ) {
     val metadataText = remember(metadata) { metadata.joinToString(" • ") }
     val accessibilityMetadata = remember(metadata) {
         metadata.filter { it.isNotBlank() }.joinToString(" • ")
     }
     val statusLabel = when {
-        completed -> localizedUiLabel("Concluído")
-        watching -> localizedUiLabel("Assistindo")
-        watched -> localizedUiLabel("Assistido")
-        favorite -> localizedUiLabel("Na Minha Lista")
+        completed -> stringResource(R.string.flow_finished)
+        watching -> stringResource(R.string.ui_watching)
+        watched -> stringResource(R.string.common_watched)
+        favorite -> stringResource(R.string.common_in_list)
         else -> null
     }
     val progressLabel = progress?.takeIf { it.isFinite() && it > 0f }?.let {
@@ -817,8 +816,10 @@ fun ReiAnixAnimeCard(
         }.joinToString(", ")
     }
 
-    val openLabel = stringResource(R.string.common_open, animeAccessibilityLabel)
-    val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
+    val openLabel = if (onClick != null) stringResource(R.string.common_open, animeAccessibilityLabel)
+        else animeAccessibilityLabel
+    val favoriteActionLabel = if (onFavoriteClick != null)
+        stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist) else ""
     var occurrence by androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) {
         mutableStateOf<String?>(null)
     }
@@ -1012,18 +1013,15 @@ fun ReiAnixAnimeCard(
                 // Shared elements may be measured with transition-specific
                 // constraints; keep their original dynamic sizing.
                 measuredLayoutSize = measuredPosterSize.takeIf { selectedPosterKey == null },
+                showMissingLabel = showMissingPosterLabel,
                 maxDimensionPx = maxDimensionPx,
                 externalUrl = artworkExternalUrl,
                 sourceRevisions = artworkSourceRevisions,
             )
             if (favorite || watching || watched || completed) {
                 Text(
-                    text = when {
-                        completed -> stringResource(R.string.flow_finished)
-                        watching -> stringResource(R.string.ui_watching)
-                        watched -> stringResource(R.string.common_watched)
-                        else -> stringResource(R.string.ui_my_list)
-                    },
+                    text = if (completed || watching || watched) statusLabel.orEmpty()
+                        else stringResource(R.string.ui_my_list),
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
                     modifier = Modifier
@@ -1165,6 +1163,15 @@ fun ReiAnixEpisodeCard(
 ) {
     val episodeColors = reiAnixBaseColorScheme()
     val playable = episode.isPlayable && onPlay != null
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val thumbnailSize = with(LocalDensity.current) {
+        // The row already measures the thumbnail at these fixed dimensions.
+        // Keep the adaptive fallback in extremely narrow or constrained hosts.
+        if (responsive.maxWidth >= 240.dp && responsive.maxHeight >= 100.dp)
+            IntSize(ReiAnixTokens.Dimensions.episodeThumbnailWidth.roundToPx(),
+                ReiAnixTokens.Dimensions.episodeThumbnailHeight.roundToPx())
+        else null
+    }
     val progressDescription = episode.progressPercent?.let { stringResource(R.string.common_watched_percent, it) }
     val currentDescription = if (isCurrent) stringResource(R.string.common_now) else if (isNext) stringResource(R.string.ui_next) else null
     val completionDescription = if (episode.isCompleted) stringResource(R.string.flow_finished) else if (episode.consumptionState == com.reianix.reianix_local.ui.model.ReiAnixConsumptionState.IN_PROGRESS) stringResource(R.string.common_in_progress) else null
@@ -1177,7 +1184,7 @@ fun ReiAnixEpisodeCard(
         }
     }
     val durationLabel = remember(episode.durationSeconds) {
-        episode.durationSeconds?.let(::formatDurationLabel) ?: "—"
+        episode.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }?.let(::formatDurationLabel) ?: "—"
     }
     val episodeAccessibilityLabel = remember(numberLabel, episode.displayTitle, durationLabel,
         progressDescription, currentDescription, completionDescription, unavailableDescription, playbackDescription) {
@@ -1235,6 +1242,7 @@ fun ReiAnixEpisodeCard(
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         identity = episode.stableKey,
+                        measuredLayoutSize = thumbnailSize,
                         externalUrl = episode.artwork?.externalUrl,
                         sourceRevisions = episode.artwork?.sourceRevisions.orEmpty(),
                     )
