@@ -37,6 +37,7 @@ import java.util.Locale
 // Resolve only display strings; route keys and stored preferences stay unchanged.
 @Composable
 internal fun localizedSettingsCategory(value: String): String = when (value) {
+    "Diagnóstico de desempenho" -> stringResource(R.string.performance_title)
     "Geral" -> stringResource(R.string.settings_general)
     "Player" -> stringResource(R.string.settings_player)
     "Metadados e Capas" -> stringResource(R.string.settings_metadata)
