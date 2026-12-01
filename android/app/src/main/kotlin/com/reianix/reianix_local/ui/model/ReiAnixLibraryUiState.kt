@@ -73,6 +73,7 @@ data class ReiAnixHomeLibraryUiState(
     val error: String? = null,
     val sections: ReiAnixHomeSections? = null,
     val animesById: Map<Long, ReiAnixHomeAnimeUiModel> = emptyMap(),
+    val startupPreview: Boolean = false,
 ) {
     companion object {
         fun from(state: ReiAnixLibraryUiState): ReiAnixHomeLibraryUiState {

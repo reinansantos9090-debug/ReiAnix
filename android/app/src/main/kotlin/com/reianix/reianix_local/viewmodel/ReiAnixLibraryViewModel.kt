@@ -23,6 +23,7 @@ import com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProject
 import com.reianix.reianix_local.data.library.differsOnlyInArtworkFrom
 import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryCatalogRow
 import com.reianix.reianix_local.ui.home.buildReiAnixHomeSections
+import com.reianix.reianix_local.ui.home.ReiAnixHomeStartupSnapshot
 import com.reianix.reianix_local.ui.home.sameHomeSectionInputs
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryGridContent
@@ -389,6 +390,10 @@ class ReiAnixLibraryViewModel(
     // Sharing jobs use the same ViewModel lifecycle, including cleanup on destruction.
     private val projectionScope = CoroutineScope(viewModelScope.coroutineContext + Dispatchers.Default)
     private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
+    // Display-only prefix: never feeds canonical membership, playback or thumbnail work.
+    private val startupHomePreview = MutableStateFlow<ReiAnixHomeLibraryUiState?>(null)
+    private val homeStartupSnapshot = ReiAnixHomeStartupSnapshot(appContext)
+    private val homeSnapshotWrites = Channel<List<Long>>(Channel.CONFLATED)
     private val nativeCatalogReloadMutex = Mutex()
     // All catalog and Details requests share this one serial extraction lane.
     private val episodeThumbnailQueue = EpisodeThumbnailQueue()
@@ -895,11 +900,27 @@ class ReiAnixLibraryViewModel(
                 animes = animes,
                 sections = if (sameSections) previous.sections else buildReiAnixHomeSections(animes),
                 animesById = animes.associateBy { it.id },
-            ).also { previousHomeContent = it }
+            ).also { next ->
+                previousHomeContent = next
+                val ids = next.sections?.let { sections ->
+                    (sections.heroIds + sections.newEpisodePreviewIds + sections.recentlyAddedIds +
+                        sections.availableIds).distinct().take(ReiAnixHomeStartupSnapshot.PREFIX_LIMIT)
+                }.orEmpty()
+                if (catalog.entries.isNotEmpty() || nativeCatalogState.value.status == ReiAnixLibraryLoadStatus.EMPTY) {
+                    homeSnapshotWrites.trySend(ids)
+                }
+            }
         }.distinctUntilChanged()
 
-    val homeState: StateFlow<ReiAnixHomeLibraryUiState> = combine(homeContent, homeAvailability) { content, availability ->
-        availability.copy(animes = content.animes, sections = content.sections, animesById = content.animesById)
+    val homeState: StateFlow<ReiAnixHomeLibraryUiState> = combine(homeContent, homeAvailability, startupHomePreview) { content, availability, preview ->
+        if (content.animes.isEmpty() && preview != null &&
+            availability.status in setOf(ReiAnixLibraryLoadStatus.LOADING, ReiAnixLibraryLoadStatus.READY) &&
+            nativeCatalogState.value.status !in setOf(ReiAnixLibraryLoadStatus.EMPTY, ReiAnixLibraryLoadStatus.ERROR)
+        ) {
+            preview.copy(sourceAvailable = availability.sourceAvailable, sourceState = availability.sourceState)
+        } else {
+            availability.copy(animes = content.animes, sections = content.sections, animesById = content.animesById)
+        }
     }.stateIn(projectionScope, SharingStarted.Eagerly, ReiAnixHomeLibraryUiState())
 
     private val _libraryFilters = MutableStateFlow(ReiAnixLibraryFilters())
@@ -2234,6 +2255,17 @@ class ReiAnixLibraryViewModel(
     private val initialCatalogLoadFinished = CompletableDeferred<Unit>()
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            for (ids in homeSnapshotWrites) homeStartupSnapshot.write(ids)
+        }
+        viewModelScope.launch {
+            homeState.collect { state ->
+                if (!state.startupPreview && (state.animes.isNotEmpty() ||
+                        state.status == ReiAnixLibraryLoadStatus.EMPTY || state.status == ReiAnixLibraryLoadStatus.ERROR)) {
+                    startupHomePreview.value = null
+                }
+            }
+        }
         val dependencies = appDependencies
         viewModelScope.launch {
             // Queue projection-only refreshes until the canonical database is healthy.
@@ -2515,7 +2547,27 @@ class ReiAnixLibraryViewModel(
                     updated?.let { ReiAnixCatalogProjection(it, catalog.positions, episodeOwners ?: catalog.episodeOwners) }
                         ?: catalog
                 } else {
-                    val entries = rows.map(::project)
+                    // Prioritize the last visible Home IDs, intersected with the
+                    // current canonical rows. Reuse each projection in the final catalog.
+                    val prioritized = if (initialReadStarted != null && rows.size > ReiAnixHomeStartupSnapshot.PREFIX_LIMIT) {
+                        val ids = withContext(Dispatchers.IO) { homeStartupSnapshot.read() }
+                        val byId = rows.associateBy { it.anime.id }
+                        (ids.asSequence().mapNotNull { byId[it] } + rows.asSequence())
+                            .distinctBy { it.anime.id }.take(ReiAnixHomeStartupSnapshot.PREFIX_LIMIT)
+                            .map { it.anime.id to project(it) }.toMap()
+                    } else emptyMap()
+                    if (prioritized.isNotEmpty()) {
+                        val visible = rows.mapNotNull { prioritized[it.anime.id]?.home }
+                        startupHomePreview.value = ReiAnixHomeLibraryUiState(
+                            status = ReiAnixLibraryLoadStatus.READY,
+                            animes = visible,
+                            sections = buildReiAnixHomeSections(visible),
+                            animesById = visible.associateBy { it.id },
+                            startupPreview = true,
+                        )
+                        Log.d(TAG, "INITIAL_HOME_PREFIX_READY count=${visible.size} durationMs=${android.os.SystemClock.elapsedRealtime() - initialReadStarted!!}")
+                    }
+                    val entries = rows.map { prioritized[it.anime.id] ?: project(it) }
                     val positions = buildMap {
                         entries.forEachIndexed { index, entry -> put(entry.anime.id, index) }
                     }

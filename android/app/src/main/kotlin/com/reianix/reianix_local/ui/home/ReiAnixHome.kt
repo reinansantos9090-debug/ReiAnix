@@ -24,6 +24,9 @@ import com.reianix.reianix_local.ui.theme.LocalReiAnixWallpaperVisible
 
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -238,7 +241,15 @@ private fun ReiAnixHomeObservedScreen(
 ) {
     ReiAnixResponsiveRoot {
     val scrollHeaderState = rememberReiAnixScrollAwareHeaderState()
-    val hasPreviousContent = state.animes.isNotEmpty()
+    val initialLoading = state.status == ReiAnixLibraryLoadStatus.LOADING && state.animes.isEmpty()
+    val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
+    Crossfade(
+        targetState = initialLoading,
+        animationSpec = if (animate) tween(320) else snap(),
+        modifier = Modifier.fillMaxSize(),
+        label = "home-initial-content",
+    ) { showSkeleton ->
+    val hasPreviousContent = !showSkeleton && state.animes.isNotEmpty()
     val hasOperationalError = state.status == ReiAnixLibraryLoadStatus.ERROR ||
         !state.error.isNullOrBlank()
     val operationalNotice = when {
@@ -272,7 +283,7 @@ private fun ReiAnixHomeObservedScreen(
             ReiAnixScrollAwareHeader(state = scrollHeaderState) { header() }
         }
 
-        if (!personalListMutationError.isNullOrBlank()) {
+        if (!showSkeleton && !personalListMutationError.isNullOrBlank()) {
             HomeNotice(
                 message = personalListMutationError,
                 isError = true,
@@ -289,7 +300,9 @@ private fun ReiAnixHomeObservedScreen(
             )
         }
 
-        when (state.status) {
+        if (showSkeleton) {
+            HomeLoading()
+        } else when (state.status) {
             ReiAnixLibraryLoadStatus.LOADING -> {
                 if (state.animes.isNotEmpty()) {
                     HomeObservedContent(
@@ -401,7 +414,7 @@ private fun ReiAnixHomeObservedScreen(
             )
         }
     }
-
+    } // initial skeleton crossfade
     }
 }
 
@@ -434,9 +447,10 @@ private fun ColumnScope.HomeObservedContent(
         continueWatchingLimit = continueWatchingLimit,
         cardSize = cardSize,
                     showThumbnails = showThumbnails,
-                    onOpenDetails = onOpenDetails,
-        onWatch = onWatch,
-        onHeroSecondaryAction = { featured -> onToggleFavorite(featured.id) },
+        onOpenDetails = { id -> if (!state.startupPreview) onOpenDetails(id) },
+        onWatch = { episode, anime -> if (!state.startupPreview) onWatch(episode, anime) },
+        onHeroSecondaryAction = { featured -> if (!state.startupPreview) onToggleFavorite(featured.id) },
+        startupPreview = state.startupPreview,
         heroSecondaryLabel = { anime ->
             if (anime.favorite) inListLabel else addListLabel
         },
@@ -730,6 +744,7 @@ private fun ColumnScope.HomeReadyContent(
     onOpenLibrary: () -> Unit,
     scrollHeaderState: ReiAnixScrollAwareHeaderState? = null,
     heroHeader: (@Composable () -> Unit)? = null,
+    startupPreview: Boolean = false,
 ) {
     val active = LocalReiAnixDestinationActive.current
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -872,7 +887,7 @@ private fun ColumnScope.HomeReadyContent(
                 val heroVisible by remember(listState) {
                     derivedStateOf { listState.firstVisibleItemIndex == 0 }
                 }
-                val carouselActive = active && heroVisible && slides.size > 1
+                val carouselActive = active && heroVisible && slides.size > 1 && !startupPreview
                 StopHomeScrollWhenInactive(pager, carouselActive)
                 LaunchedEffect(slides, pager, carouselActive, fingerDown, animate) {
                     if (!carouselActive || fingerDown) return@LaunchedEffect
@@ -962,7 +977,7 @@ private fun ColumnScope.HomeReadyContent(
         homeMediaSection(
             "new-episodes", R.string.ui_new_episodes, sections.newEpisodePreviewIds,
             animesById, posterCardWidth, onOpenDetails,
-            onSeeAll = { expandedSection = "new" },
+            onSeeAll = if (startupPreview) null else ({ expandedSection = "new" }),
         )
         homeMediaSection(
             "recently-added", R.string.ui_recent_added, sections.recentlyAddedIds,
@@ -1528,9 +1543,33 @@ private fun HomeMediaCard(
 
 @Composable
 private fun ColumnScope.HomeLoading() {
-    // Keep the existing screen geometry while SQLite restores the saved catalog.
-    // A transient startup state should not replace the Home with a spinning loader.
-    Spacer(modifier = Modifier.weight(1f).fillMaxWidth())
+    // Lightweight static placeholders; no perpetual animation or artificial delay.
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val posterWidth = responsive.posterCardWidth(LocalReiAnixPosterSize.current)
+    val surface = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier.weight(1f).fillMaxWidth().clearAndSetSemantics {},
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(responsive.homeHeroHeight()).background(surface)) {
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(responsive.horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.fillMaxWidth(.56f).height(20.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .10f), shape))
+                Box(Modifier.fillMaxWidth(.34f).height(12.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), shape))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.width(124.dp).height(16.dp).background(surface, shape))
+            Row(Modifier.fillMaxWidth().clipToBounds(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(5) {
+                    Box(Modifier.width(posterWidth).aspectRatio(2f / 3f).background(surface, shape))
+                }
+            }
+        }
+    }
 }
 
 @Composable
