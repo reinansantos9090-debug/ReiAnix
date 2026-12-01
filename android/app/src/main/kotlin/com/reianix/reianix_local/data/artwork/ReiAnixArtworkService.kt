@@ -308,6 +308,8 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private val forceFollowUpIds = ConcurrentHashMap.newKeySet<Long>()
     private val candidateFollowUpRequests = ConcurrentHashMap<Long, List<ReiAnixArtworkCandidate>>()
     private val permits = Semaphore(2)
+    private val artworkPipelinePermits = Semaphore(4)
+    private val artworkCompletionPermits = Semaphore(2)
     private val backfillRunning = AtomicBoolean(false)
     private val missingPosterBackfillRunning = AtomicBoolean(false)
     private val cacheClearInProgress = AtomicBoolean(false)
@@ -929,7 +931,11 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             return false
         }
         var trimNeeded = false
-        val materialized = permits.withPermit {
+        val materialized = artworkPipelinePermits.withPermit {
+            permits.acquire()
+            var transferHeld = true
+            var completionHeld = false
+            try {
             currentCoroutineContext().ensureActive()
             // Recheck inside the download permit: a queued metadata candidate may
             // have become unnecessary while the first poster was being saved.
@@ -947,7 +953,13 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             var associationSaved = false
             val pins = CacheFilePins()
             try {
-                val completedImage = download(key, url, pins)
+                val completedImage = download(key, url, pins) {
+                    // Bound validation and persistence before allowing another GET.
+                    artworkCompletionPermits.acquire()
+                    completionHeld = true
+                    permits.release()
+                    transferHeld = false
+                }
                 image = completedImage
                 currentCoroutineContext().ensureActive()
                 val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
@@ -981,6 +993,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             } finally {
                 pins.close()
                 if (!associationSaved) image?.let { removeIfUnreferenced(it.file) }
+            }
+            } finally {
+                if (transferHeld) permits.release()
+                if (completionHeld) artworkCompletionPermits.release()
             }
         }
         if (trimNeeded) cacheTrimRequests.trySend(Unit)
@@ -1118,7 +1134,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    private suspend fun download(key: String, rawUrl: String, pins: CacheFilePins): Downloaded {
+    private suspend fun download(
+        key: String, rawUrl: String, pins: CacheFilePins,
+        onTransferCompleted: (suspend () -> Unit)? = null,
+    ): Downloaded {
         check(ensureArtworkCacheDirectory(cacheDirectory)) { "Artwork cache directory unavailable." }
         val url = URL(rawUrl)
         if (!safeUrl(rawUrl)) throw InvalidImage("Remote artwork requires HTTPS.")
@@ -1147,8 +1166,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             BufferedInputStream(conn.inputStream).use { input ->
                 FileOutputStream(tmp).use { output ->
                     val buffer = ByteArray(64 * 1024)
+                    val downloadContext = currentCoroutineContext()
+                    kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
                     while (true) {
-                        currentCoroutineContext().ensureActive()
+                        downloadContext.ensureActive()
                         val n = input.read(buffer)
                         if (n < 0) break
                         if (n == 0) continue
@@ -1159,9 +1180,13 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         digest.update(buffer, 0, n); output.write(buffer, 0, n)
                     }
                     output.flush(); output.fd.sync()
+                    }
                 }
             }
             if (total == 0L) throw InvalidImage("Empty image response.")
+            conn.disconnect()
+            onTransferCompleted?.invoke()
+            currentCoroutineContext().ensureActive()
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
             val bounds = decodeImageDimensions(tmp, ext) ?: throw InvalidImage("Image decoding validation failed.")
             val checksum = digest.digest().toHex()
