@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.artwork
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import coil.intercept.Interceptor
 import coil.request.ImageResult
 import coil.request.SuccessResult
@@ -67,7 +69,8 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
             !remote && memoryKey?.startsWith("reianix-artwork|") == true -> memoryKey
             else -> return chain.proceed(chain.request)
         }
-        return inFlight.run(
+        return Capture.measure(if (remote) "coil.remote_request" else "coil.local_request") {
+            inFlight.run(
             key = cacheKey + "|" + chain.size,
             // Local misses should let every waiting item fall back without serial retries.
             successful = { !remote || it is SuccessResult },
@@ -83,6 +86,7 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
                 val local = chain.proceed(chain.request.newBuilder().data(shared).build())
                 if (local is SuccessResult) local else chain.proceed(chain.request)
             } else chain.proceed(chain.request)
+            }
         }
     }
 }
