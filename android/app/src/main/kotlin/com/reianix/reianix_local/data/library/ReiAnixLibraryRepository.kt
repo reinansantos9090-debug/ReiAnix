@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -256,10 +257,13 @@ class ReiAnixLibraryRepository(context: Context) : AutoCloseable {
         val requestId: String,
     )
     private var inFlightPage: InFlightPage? = null
+    // FileObserver may report CREATE, CLOSE_WRITE and MOVED_TO for a
+    // single atomic projection. Keep only one pending reread while one runs.
+    private val snapshotRefreshRequests = Channel<Unit>(Channel.CONFLATED)
     private val snapshotObserver = object : FileObserver(bridgeDirectory.path, FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE or FileObserver.CREATE) {
         override fun onEvent(event: Int, path: String?) {
             if (path == snapshotFile.name) {
-                scope.launch { loadSnapshot() }
+                snapshotRefreshRequests.trySend(Unit)
             }
         }
     }
@@ -277,7 +281,10 @@ class ReiAnixLibraryRepository(context: Context) : AutoCloseable {
         commandResultDirectory.mkdirs()
         snapshotObserver.startWatching()
         commandResultObserver.startWatching()
-        scope.launch { loadSnapshot() }
+        scope.launch {
+            for (ignored in snapshotRefreshRequests) loadSnapshot()
+        }
+        snapshotRefreshRequests.trySend(Unit)
     }
 
     /**
@@ -747,6 +754,7 @@ class ReiAnixLibraryRepository(context: Context) : AutoCloseable {
     override fun close() {
         snapshotObserver.stopWatching()
         commandResultObserver.stopWatching()
+        snapshotRefreshRequests.close()
         scope.coroutineContext[Job]?.cancel()
         synchronized(refreshRequestGuard) {
             activeRefreshRequestId = null

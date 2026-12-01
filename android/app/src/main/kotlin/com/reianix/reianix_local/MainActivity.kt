@@ -159,6 +159,8 @@ class MainActivity : ComponentActivity() {
     private val seenPlayerRequestIds = LinkedHashSet<String>()
     private val safChangeScanJobs = ConcurrentHashMap<String, Job>()
     private var safTreeObserverSyncJob: Job? = null
+    private var lifecycleStoragePublishJob: Job? = null
+    private var lifecycleStoragePublishPending = false
     private var nativeBootstrapDecisionComplete = false
     private val pendingNativeIntentsBeforeBootstrap = ArrayList<Intent>()
     private var lastObservedMediaAccess: String? = null
@@ -2224,9 +2226,7 @@ class MainActivity : ComponentActivity() {
         // fsync-backed mailbox events. On returning from the player, running it
         // on the Activity thread can block the first library frame. Preserve the
         // complete status/inventory contract but publish it on the IO dispatcher.
-        lifecycleScope.launch(Dispatchers.IO) {
-            publishStorageStatus()
-        }
+        scheduleLifecycleStoragePublication()
 
         // A permission transition is an explicit capability change. Ordinary
         // foreground/background transitions never initiate a library scan.
@@ -2262,11 +2262,29 @@ class MainActivity : ComponentActivity() {
         lastObservedBroadAccess = BroadStorageScanner.hasAccess(this)
         // Durable mailbox writes and volume inspection should not block the
         // first frame when Android recreates the Activity.
-        lifecycleScope.launch(Dispatchers.IO) {
-            publishStorageStatus()
-        }
+        scheduleLifecycleStoragePublication()
         synchronizeSafTreeChangeObservers()
         dispatchPendingSafTreeChanges()
+    }
+
+    /** One IO publication at a time, with a trailing refresh if another
+     * resume arrived while it ran. Explicit permission/storage commands still
+     * publish their own correlated result immediately. */
+    private fun scheduleLifecycleStoragePublication() {
+        lifecycleStoragePublishPending = true
+        if (lifecycleStoragePublishJob?.isActive == true) return
+        lifecycleStoragePublishJob = lifecycleScope.launch {
+            while (lifecycleStoragePublishPending) {
+                lifecycleStoragePublishPending = false
+                try {
+                    withContext(Dispatchers.IO) { publishStorageStatus() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(tag, "Lifecycle storage publication failed", error)
+                }
+            }
+        }
     }
 
     private fun synchronizeSafTreeChangeObservers(forceInventoryCheck: Boolean = false) {
@@ -3901,7 +3919,7 @@ class MainActivity : ComponentActivity() {
         val appContext = applicationContext
         val lifecycleSnapshot = if (activityResumed) "RESUMED" else "PAUSED"
         val inventoryStartedAtMs = System.currentTimeMillis()
-        lifecycleScope.launch(Dispatchers.IO) {
+        val inventoryJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val trees = JSONArray()
                 val permissions = appContext.contentResolver.persistedUriPermissions
@@ -3924,16 +3942,19 @@ class MainActivity : ComponentActivity() {
                         .put("inventoryStartedAtMs", inventoryStartedAtMs)
                         .put("inventoryCompletedAtMs", System.currentTimeMillis())
                         .put("lifecycle", lifecycleSnapshot)))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 Log.e(LOG_TAG, "SAF inventory failed", exception)
                 NativeMailbox.write(appContext, JSONObject().put("type", "saf_error")
                     .put("message", "Não foi possível validar as pastas SAF persistidas.")
                     .put("payload", JSONObject().put("source", "saf").put("status", SafScanner.STATUS_UNAVAILABLE)
                         .put("stage", "inventory")))
-            } finally {
-                safInventoryInFlight.set(false)
             }
         }
+        // Also release the process-wide gate if the Activity is destroyed
+        // before the dispatched coroutine gets a chance to enter its body.
+        inventoryJob.invokeOnCompletion { safInventoryInFlight.set(false) }
     }
     private fun handleBroadSettingsReturn(requestId: String?, origin: String) {
         if (!broadStoragePermissionPending) {

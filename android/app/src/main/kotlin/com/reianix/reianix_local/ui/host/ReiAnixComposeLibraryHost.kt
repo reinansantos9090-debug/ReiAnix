@@ -16,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -29,6 +28,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.flow.first
 import com.reianix.reianix_local.MainActivity
 import com.reianix.reianix_local.ReiAnixBootstrapPhase
 import com.reianix.reianix_local.ReiAnixBootstrapPersistenceStatus
@@ -305,6 +306,11 @@ class ReiAnixComposeLibraryHost(
                     )
                 }
 
+                // Optional metadata-only recovery need not compete with the
+                // initial layout or start while the Activity is backgrounded.
+                // Do not gate the ordinary missing-artwork discovery above.
+                activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                androidx.compose.runtime.withFrameNanos { }
                 // Prefer AniList for existing AniList posters; this metadata-only
                 // lookup does not request artwork or change existing poster scheduling.
                 try {
@@ -321,6 +327,7 @@ class ReiAnixComposeLibraryHost(
                     )
                 }
 
+                activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
                 // Backfill synopsis/details for posters already on disk from older
                 // sessions. The recovery is metadata-only and yields whenever artwork
                 // is actively downloading; it never queues a poster or a media scan.
@@ -364,7 +371,8 @@ class ReiAnixComposeLibraryHost(
                     try {
                         withContext(Dispatchers.IO) {
                             dependencies.aniListIntegrationService.upgradeKitsuLibraryToAniList {
-                                ordinaryEnrichmentPasses.value == 0 &&
+                                activity.lifecycle.currentStateFlow.value.isAtLeast(Lifecycle.State.RESUMED) &&
+                                    ordinaryEnrichmentPasses.value == 0 &&
                                     !libraryViewModel.uiState.value.scanInProgress &&
                                     dependencies.artworkService.isOrdinaryArtworkIdle()
                             }
@@ -803,28 +811,12 @@ class ReiAnixComposeLibraryHost(
     }
 }
 
-/** A draw-only launch cover: no artificial wait, no route-level fade and no
- * change to onboarding or Settings. Reveal starts as soon as the gate resolves. */
+/** Keep an unresolved first-run decision covered, but never delay a known
+ * route or add an animated full-screen alpha layer during initial rendering. */
 @Composable
 private fun ReiAnixInitialReveal(ready: Boolean, enabled: Boolean) {
-    val completed = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val opacity = remember { androidx.compose.animation.core.Animatable(if (completed.value) 0f else 1f) }
-    LaunchedEffect(ready, enabled) {
-        if (!enabled) {
-            opacity.snapTo(0f)
-            completed.value = true
-        } else if (ready && opacity.value > 0f) {
-            if (com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled())
-                opacity.animateTo(0f, androidx.compose.animation.core.tween(
-                    400,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(.2f, 0f, 0f, 1f)))
-            else opacity.snapTo(0f)
-            completed.value = true
-        }
-    }
-    val shown by remember(opacity) { androidx.compose.runtime.derivedStateOf { opacity.value > 0f } }
-    if (enabled && shown) Surface(
-        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value },
+    if (enabled && !ready) Surface(
+        modifier = Modifier.fillMaxSize(),
         color = androidx.compose.material3.MaterialTheme.colorScheme.background,
     ) {}
 }
