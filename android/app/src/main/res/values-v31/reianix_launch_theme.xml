@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The mandatory system starting window has no duplicate brand. -->
+    <style name="ReiAnixLaunchTheme" parent="@style/ReiAnixTheme">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/reianix_launch_clear</item>
+    </style>
+</resources>

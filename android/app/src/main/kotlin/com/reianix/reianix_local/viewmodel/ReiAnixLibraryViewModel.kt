@@ -2239,12 +2239,14 @@ class ReiAnixLibraryViewModel(
         initialCatalogLoadFinished.await()
         val initial = nativeCatalogState.value
         if (initial.status != ReiAnixLibraryLoadStatus.READY || initial.animes.isEmpty()) return
-        homeState.first { state ->
-            (state.animes.isNotEmpty() && state.sections != null &&
-                state.status != ReiAnixLibraryLoadStatus.EMPTY) ||
-                state.status == ReiAnixLibraryLoadStatus.ERROR ||
-                nativeCatalogState.value.status == ReiAnixLibraryLoadStatus.EMPTY
-        }
+        // Observe both flows, including empty/error transitions without a new Home emission.
+        combine(nativeCatalogState, homeState) { catalog, home ->
+            catalog.status == ReiAnixLibraryLoadStatus.EMPTY ||
+                catalog.status == ReiAnixLibraryLoadStatus.ERROR ||
+                home.status == ReiAnixLibraryLoadStatus.ERROR ||
+                (home.animes.isNotEmpty() && home.sections != null &&
+                    home.status != ReiAnixLibraryLoadStatus.EMPTY)
+        }.first { it }
     }
 
     init {

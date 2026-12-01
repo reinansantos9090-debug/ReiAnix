@@ -192,11 +192,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var composeLibraryHost: ReiAnixComposeLibraryHost
-    // The platform's starting window hands off to one lightweight branded view.
-    // It is replaced by the existing Compose host, not layered over the Home.
+    // The launch theme has no platform icon. This is the only visible
+    // brand on a configured launch, replaced by the existing Compose host.
     private var initialBrandView: com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView? = null
 
     private fun showInitialBrand() {
+        if (initialBrandView != null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Remove the unbranded system window once the first frame is ready.
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
         val brand = com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView(this)
         initialBrandView = brand
         setContentView(brand)
@@ -1251,7 +1256,27 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The manifest launch theme controls only the OS starting window.
+        setTheme(R.style.ReiAnixTheme)
         super.onCreate(savedInstanceState)
+
+        val launchIntent = intent
+        val welcomePrefs = getSharedPreferences(NATIVE_STORAGE_ONBOARDING_PREFS, MODE_PRIVATE)
+        val welcomeDismissed = welcomePrefs.getBoolean(NATIVE_STORAGE_ONBOARDING_DISMISSED, false)
+        val initialWelcomeRequired = when {
+            welcomePrefs.getBoolean(WELCOME_INITIALIZED, false) ->
+                !welcomePrefs.getBoolean(WELCOME_COMPLETED, false)
+            welcomeDismissed -> false
+            else -> null
+        }
+        // Install the sole brand before state restoration and service setup.
+        val retainSplash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            savedInstanceState == null && launchIntent.action == Intent.ACTION_MAIN &&
+            (launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER) ||
+                launchIntent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) &&
+            initialWelcomeRequired == false
+        if (retainSplash) showInitialBrand()
+
         if (navigationJankEnabled) {
             // Initialize before the Compose tree is created so its per-route
             // PerformanceMetricsState tags can be attached from navigation.
@@ -1261,7 +1286,6 @@ class MainActivity : ComponentActivity() {
                 }
             }.also { it.isTrackingEnabled = false }
         }
-        val launchIntent = intent
         MainEntryPoint.onActivityCreated(this)
         installSystemBackHandler()
         nativeRequestState.bind(this)
@@ -1328,28 +1352,12 @@ class MainActivity : ComponentActivity() {
                 if (activityResumed) dispatchPendingSafTreeChanges()
             }
         }
-        val welcomePrefs = getSharedPreferences(NATIVE_STORAGE_ONBOARDING_PREFS, MODE_PRIVATE)
-        val welcomeDismissed = welcomePrefs.getBoolean(NATIVE_STORAGE_ONBOARDING_DISMISSED, false)
         _nativeStorageOnboardingState.value = _nativeStorageOnboardingState.value.copy(
             dismissed = welcomeDismissed,
         )
         // A fresh install and an upgrade can both lack a welcome preference.
         // Let the canonical folder check distinguish them before exposing Home.
-        _welcomeNeedsSetup.value = when {
-            welcomePrefs.getBoolean(WELCOME_INITIALIZED, false) ->
-                !welcomePrefs.getBoolean(WELCOME_COMPLETED, false)
-            welcomeDismissed -> false
-            else -> null
-        }
-        // Only a normal, configured cold launch gets the branded loading view.
-        // The platform icon can appear briefly before the Activity's first frame.
-        // Initial setup, picker/player return and Activity recreation bypass it.
-        val retainSplash = Build.VERSION.SDK_INT >= 31 && savedInstanceState == null &&
-            launchIntent.action == Intent.ACTION_MAIN &&
-            (launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER) ||
-                launchIntent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) &&
-            _welcomeNeedsSetup.value == false && !safPickerPending
-        if (retainSplash) showInitialBrand()
+        _welcomeNeedsSetup.value = initialWelcomeRequired
 
         // Keep the application shell and Settings available even when canonical SQLite
         // validation fails. Database-dependent native operations remain gated by the

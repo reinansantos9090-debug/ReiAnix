@@ -74,6 +74,7 @@ internal class ReiAnixStartupBrandView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (textWidth <= 0f) return
         icon?.draw(canvas)
         canvas.drawText(wordmark, textX, baseline, textPaint)
     }
@@ -102,7 +103,7 @@ internal class ReiAnixStartupBrandView(context: Context) : View(context) {
         if (animator != null) return
         // Subtle moving blue highlight, always retaining the approved white-to-blue
         // direction; no text opacity pulse and no minimum display duration.
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        val nextAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1800L
             interpolator = LinearInterpolator()
             repeatCount = ValueAnimator.INFINITE
@@ -113,8 +114,10 @@ internal class ReiAnixStartupBrandView(context: Context) : View(context) {
                 gradient?.setLocalMatrix(shaderMatrix)
                 invalidate()
             }
-            start()
         }
+        // Publish before starting so callbacks cancel the correct instance.
+        animator = nextAnimator
+        nextAnimator.start()
     }
 
     internal fun stopAnimation() {
@@ -126,6 +129,8 @@ internal class ReiAnixStartupBrandView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         animator?.cancel()
         animator = null
+        shaderMatrix.reset()
+        gradient?.setLocalMatrix(shaderMatrix)
         super.onDetachedFromWindow()
     }
 }
