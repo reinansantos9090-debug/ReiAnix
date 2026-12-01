@@ -113,6 +113,7 @@ class ReiAnixComposeLibraryHost(
             val navigationStyle by settingsViewModel.navigationStyle.collectAsStateWithLifecycle()
             val appearanceCardSize by settingsViewModel.appearanceCardSize.collectAsStateWithLifecycle()
             val appearancePosterSize by settingsViewModel.appearancePosterSize.collectAsStateWithLifecycle()
+            val posterDepthEnabled by settingsViewModel.posterDepthEnabled.collectAsStateWithLifecycle()
             val appearanceShowThumbnails by settingsViewModel.appearanceShowThumbnails.collectAsStateWithLifecycle()
             val remoteArtworkAllowed by settingsViewModel.artworkDownloadsAllowed.collectAsStateWithLifecycle()
             val libraryPageSize by settingsViewModel.libraryPageSize.collectAsStateWithLifecycle()
@@ -422,6 +423,7 @@ class ReiAnixComposeLibraryHost(
                     Box(modifier = Modifier.fillMaxSize()) {
                     CompositionLocalProvider(
                         LocalReiAnixPosterSize provides appearancePosterSize,
+                        com.reianix.reianix_local.ui.diagnostics.LocalPosterDepthEnabled provides posterDepthEnabled,
                         LocalReiAnixRemoteArtworkAllowed provides remoteArtworkAllowed,
                     ) {
                     ReiAnixNavigationHost(

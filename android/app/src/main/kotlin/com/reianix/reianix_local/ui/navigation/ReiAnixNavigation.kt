@@ -495,7 +495,7 @@ fun ReiAnixNavigationHost(
         showBottomNavigation = shouldShowBottomNavigation,
         navigationStyle = navigationStyle,
         lightweightBar = performanceMode != RenderPerformanceMode.ORIGINAL,
-        lightweightCards = testSurface && performanceMode != RenderPerformanceMode.ORIGINAL,
+        lightweightCards = performanceMode != RenderPerformanceMode.ORIGINAL,
         flatCards = testSurface && (performanceMode == RenderPerformanceMode.FLAT_CARDS || hideBarForComparison),
         hideBarForComparison = hideBarForComparison,
         navigationContent = { innerPadding ->
