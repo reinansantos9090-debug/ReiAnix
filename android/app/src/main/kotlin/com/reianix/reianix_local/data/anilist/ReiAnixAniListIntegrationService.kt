@@ -1414,7 +1414,7 @@ class ReiAnixAniListIntegrationService(
                 val remoteId = slots.first().aniListId.takeIf { it in 1L..Int.MAX_VALUE.toLong() } ?: continue
                 writePersistedArtworkDiscoveryAttemptAt(library.database, id, System.currentTimeMillis() / 1000.0, prefix)
                 val remote = when (val result = client.getAnime(remoteId.toInt())) {
-                    is AniListResult.Success -> result.value
+                    is AniListResult.Success -> result.value ?: continue
                     is AniListResult.Failure -> continue
                 }
                 if (remote.id.toLong() != remoteId) continue
