@@ -882,11 +882,38 @@ class ReiAnixLibraryViewModel(
     // Keep lightweight Home data prepared even before the route is mounted.
     // Section membership remains independent of visual changes (covers and badges).
     private var previousHomeContent = ReiAnixHomeLibraryUiState()
-    private val homeContent = nativeCatalogState.map { it.catalog }.distinctUntilChanged()
-        .map { catalog ->
+    private var previousHomeCatalogRevision = -1L
+    private val homeContent = nativeCatalogState
+        .distinctUntilChanged { before, after -> before.catalog === after.catalog }
+        .map { state ->
+            val catalog = state.catalog
             val previous = previousHomeContent
             val entries = catalog.entries
             val sectionsCurrent = previous.sections?.hasCurrentNewEpisodes() == true
+            val patchIds = state.patchedAnimeIds.takeIf {
+                state.revision == previousHomeCatalogRevision + 1L && entries.size == previous.animes.size
+            }
+            previousHomeCatalogRevision = state.revision
+            if (sectionsCurrent && patchIds != null) {
+                val changed = patchIds.mapNotNull { id ->
+                    val index = catalog.positions[id] ?: return@mapNotNull null
+                    entries[index].home.takeIf { it !== previous.animes[index] }?.let { index to it }
+                }
+                if (changed.isEmpty()) return@map previous
+                val animes = previous.animes.toMutableList()
+                val byId = previous.animesById.toMutableMap()
+                var sameSections = true
+                for ((index, anime) in changed) {
+                    if (!animes[index].sameHomeSectionInputs(anime)) sameSections = false
+                    animes[index] = anime
+                    byId[anime.id] = anime
+                }
+                return@map ReiAnixHomeLibraryUiState(
+                    animes = animes,
+                    sections = if (sameSections) previous.sections else buildReiAnixHomeSections(animes),
+                    animesById = byId,
+                ).also { previousHomeContent = it }
+            }
             if (sectionsCurrent && entries.size == previous.animes.size &&
                 entries.indices.all { entries[it].home === previous.animes[it] }
             ) return@map previous
