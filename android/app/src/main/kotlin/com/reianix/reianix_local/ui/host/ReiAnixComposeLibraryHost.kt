@@ -376,12 +376,16 @@ class ReiAnixComposeLibraryHost(
                 ).debounce(1_000L).conflate().collect {
                     try {
                         withContext(Dispatchers.IO) {
-                            dependencies.aniListIntegrationService.upgradeKitsuLibraryToAniList {
+                            val ordinaryWorkIdle = {
                                 activity.lifecycle.currentStateFlow.value.isAtLeast(Lifecycle.State.RESUMED) &&
                                     ordinaryEnrichmentPasses.value == 0 &&
                                     !libraryViewModel.uiState.value.scanInProgress &&
                                     dependencies.artworkService.isOrdinaryArtworkIdle()
                             }
+                            dependencies.aniListIntegrationService.repairConflictingArtwork(
+                                dependencies.artworkService, ordinaryWorkIdle,
+                            )
+                            dependencies.aniListIntegrationService.upgradeKitsuLibraryToAniList(ordinaryWorkIdle)
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled

@@ -6,6 +6,7 @@ import com.reianix.reianix_local.data.sqlite.localCatalogLookup
 
 import com.reianix.reianix_local.data.organize.ReiAnixGenreRegistry
 import com.reianix.reianix_local.data.artwork.ReiAnixArtworkCandidate
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkService
 import com.reianix.reianix_local.data.artwork.ReiAnixPreparedRepairArtwork
 import com.reianix.reianix_local.data.artwork.ReiAnixAniListCoverCandidate
 import com.reianix.reianix_local.data.artwork.aniListArtworkCandidateKey
@@ -312,6 +313,7 @@ class ReiAnixAniListIntegrationService(
     )
     private val missingArtworkLookupAttempts = ConcurrentHashMap<Long, Long>()
     private val missingArtworkRecoveryRunning = AtomicBoolean(false)
+    private val conflictingArtworkRecoveryRunning = AtomicBoolean(false)
 
     constructor(context: Context) : this(
         client = ReiAnixAniListClient(),
@@ -1373,11 +1375,61 @@ class ReiAnixAniListIntegrationService(
         }
         if (candidatesById.isEmpty()) return emptyList()
         // Do not use identity confidence, exact-title checks, or metadata similarity to
-        // decide which AniList images can be published. Keep the provider's result order.
-        val artworkCandidates = usableAniListArtworkCandidates(candidatesById.values)
+        // decide which AniList images can be published. If the already-associated
+        // ID appears among the same results, try its images first; retain all fallbacks.
+        val known = local.anilistId?.let { id -> candidatesById.values.firstOrNull { it.id.toLong() == id } }
+        val ordered = if (known != null) listOf(known) + candidatesById.values.filter { it.id != known.id }
+            else candidatesById.values.toList()
+        val artworkCandidates = usableAniListArtworkCandidates(ordered)
         // No extra API call: candidate metadata arrives in the same AniList response.
         artworkCandidates.firstOrNull()?.let { candidateMetadataPublisher?.invoke(local.id, it) }
         return artworkCandidates
+    }
+
+    /** Targeted verification only after ordinary work settles. No title search,
+     * new identity assignment, metadata rewrite or first-load validation gate.
+     */
+    internal suspend fun repairConflictingArtwork(
+        artwork: ReiAnixArtworkService,
+        ordinaryWorkIdle: () -> Boolean,
+    ) = withContext(Dispatchers.IO) {
+        if (!isAniListEnabled() || !settingEnabled("artwork.enabled", true) ||
+            !conflictingArtworkRecoveryRunning.compareAndSet(false, true)) return@withContext
+        try {
+            // Never compete with the ordinary initial poster/backdrop queue.
+            while (!ordinaryWorkIdle()) delay(500L)
+            val conflicts = artwork.findConflictingArtwork().groupBy { it.animeId }
+            if (conflicts.isEmpty()) return@withContext
+            val prefix = "__reianix.internal.conflicting_artwork_attempt_v1."
+            val attempts = readPersistedArtworkDiscoveryAttemptTimes(library.database, prefix)
+            val now = System.currentTimeMillis() / 1000.0
+            val eligible = conflicts.entries.filter { (id, _) ->
+                val previous = attempts[id]
+                previous == null || now - previous >= 24L * 60L * 60L
+            }.take(6)
+            for ((id, slots) in eligible) {
+                currentCoroutineContext().ensureActive()
+                if (!ordinaryWorkIdle() || !isAniListEnabled() || !settingEnabled("artwork.enabled", true)) break
+                val remoteId = slots.first().aniListId.takeIf { it in 1L..Int.MAX_VALUE.toLong() } ?: continue
+                writePersistedArtworkDiscoveryAttemptAt(library.database, id, System.currentTimeMillis() / 1000.0, prefix)
+                val remote = when (val result = client.getAnime(remoteId.toInt())) {
+                    is AniListResult.Success -> result.value
+                    is AniListResult.Failure -> continue
+                }
+                if (remote.id.toLong() != remoteId) continue
+                for (slot in slots) {
+                    if (!ordinaryWorkIdle()) break
+                    val urls = if (slot.type == "poster") remote.coverCandidates.mapNotNull { validReiAnixArtworkHttpUrl(it.url) }
+                        else listOfNotNull(validReiAnixArtworkHttpUrl(remote.bannerUrl))
+                    // A provider may intentionally share an image between IDs.
+                    // Only the exact record supplies the replacement URL; a
+                    // duplicate alone cannot decide which anime owns the bytes.
+                    artwork.replaceConflictingArtwork(slot, urls, ordinaryWorkIdle)
+                }
+            }
+        } finally {
+            conflictingArtworkRecoveryRunning.set(false)
+        }
     }
 
     private suspend fun readArtworkDiscoveryCursor(): Long = withContext(Dispatchers.IO) {

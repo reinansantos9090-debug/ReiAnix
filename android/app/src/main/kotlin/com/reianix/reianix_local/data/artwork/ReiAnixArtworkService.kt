@@ -92,6 +92,40 @@ data class ReiAnixArtworkCandidate(
     }
 }
 
+/** A visible automatic image and its persisted association at the time of an audit.
+ * A duplicate is a reason to look up the exact record, never proof of a wrong image.
+ */
+internal data class ReiAnixArtworkConflictSlot(
+    val animeId: Long,
+    val aniListId: Long,
+    val entity: String,
+    val type: String,
+    val canonicalUrl: String?,
+    val coverCache: String?,
+    val rowId: Long?,
+    val path: String,
+    val url: String?,
+    val checksum: String?,
+    val obsolete: Boolean,
+)
+
+internal fun conflictingArtworkSlots(slots: List<ReiAnixArtworkConflictSlot>): List<ReiAnixArtworkConflictSlot> {
+    // Group by kind and evidence, not by title. Sharing between local entries
+    // associated with the same AniList ID is normal (e.g. a split local season).
+    val owners = HashMap<Triple<String, String, String>, MutableSet<Long>>()
+    fun keys(slot: ReiAnixArtworkConflictSlot) = buildList {
+        add(Triple(slot.type, "path", slot.path))
+        slot.url?.takeIf(String::isNotBlank)?.let { add(Triple(slot.type, "url", it)) }
+        slot.checksum?.takeIf(String::isNotBlank)?.let { add(Triple(slot.type, "checksum", it)) }
+    }
+    slots.forEach { slot -> keys(slot).forEach { key ->
+        owners.getOrPut(key) { hashSetOf() }.add(slot.aniListId)
+    } }
+    return slots.filter { slot ->
+        slot.obsolete || keys(slot).any { (owners[it]?.size ?: 0) > 1 }
+    }
+}
+
 /** Attempts candidates and URL variants in provider order, continuing after failed URLs. */
 internal suspend fun firstSuccessfulArtworkCandidate(
     candidates: List<ReiAnixArtworkCandidate>,
@@ -312,6 +346,186 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     /** Read-only gate for supplementary work; never delays ordinary artwork requests. */
     fun isOrdinaryArtworkIdle(): Boolean = !backfillRunning.get() && !missingPosterBackfillRunning.get() &&
         !cacheClearInProgress.get() && jobs.isEmpty() && candidateFollowUpRequests.isEmpty() && forceFollowUpIds.isEmpty()
+
+    /**
+     * Cheap background audit of the currently selected ready artwork. No bitmap
+     * decoding, hashing, episode projection, metadata search or cache invalidation.
+     * The normal first-success download path never awaits this audit.
+     */
+    internal fun findConflictingArtwork(): List<ReiAnixArtworkConflictSlot> {
+        data class Ready(val id: Long, val type: String, val path: String, val url: String?,
+                         val checksum: String?, val obsolete: Boolean, val owned: Boolean)
+        data class Album(val id: Long, val aniId: Long, val entity: String,
+                         val cover: String?, val coverUrl: String?, val bannerUrl: String?,
+                         val fields: String?, val ready: MutableList<Ready> = arrayListOf())
+        val albums = database.read { db ->
+            db.rawQuery(
+                """
+                SELECT a.id,a.anilist_id,a.media_kind,a.cover_cache,a.cover_url,a.banner_url,
+                       a.metadata_manual_fields,art.id,art.artwork_type,art.local_path,
+                       art.external_url,art.checksum,art.variant,art.manual,art.source
+                FROM anime a
+                LEFT JOIN artwork art ON art.entity_type IN ('anime','movie')
+                    AND art.entity_id=CAST(a.id AS TEXT)
+                    AND art.artwork_type IN ('poster','cover','backdrop','banner')
+                    AND art.status='ready' AND TRIM(COALESCE(art.local_path,''))!=''
+                WHERE a.anilist_id>0 AND EXISTS (
+                    SELECT 1 FROM episodes e WHERE e.anime_id=a.id
+                        AND COALESCE(e.availability_state,'')!='scope_removed'
+                )
+                ORDER BY a.id,art.manual DESC,art.priority DESC,art.updated_at DESC,art.id DESC
+                """.trimIndent(), null,
+            ).use { cursor ->
+                val result = linkedMapOf<Long, Album>()
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    val album = result.getOrPut(id) {
+                        Album(id, cursor.getLong(1), if (cursor.getString(2).equals("movie", true)) "movie" else "anime",
+                            cursor.getString(3)?.trim()?.takeIf(String::isNotBlank),
+                            cursor.getString(4), cursor.getString(5), cursor.getString(6))
+                    }
+                    if (!cursor.isNull(7)) {
+                        val type = if (cursor.getString(8) in setOf("poster","cover")) "poster" else "backdrop"
+                        val source = cursor.getString(14)
+                        album.ready.add(Ready(cursor.getLong(7), type, cursor.getString(9),
+                            cursor.getString(10), cursor.getString(11),
+                            cursor.getString(12).equals("obsolete", true),
+                            cursor.getInt(13) != 0 || source.equals("manual", true) || source.equals("local", true)))
+                    }
+                }
+                result.values.toList()
+            }
+        }
+        val slots = buildList {
+            for (album in albums) {
+                for (type in listOf("poster", "backdrop")) {
+                    val poster = type == "poster"
+                    if (ownsManualField(album.fields, if (poster) "cover_url" else "banner_url") ||
+                        (poster && ownsManualField(album.fields, "cover_cache"))) continue
+                    val rows = album.ready.filter { it.type == type }
+                    if (rows.any { it.owned }) continue
+                    // Match the projector: a persisted cover pointer wins over
+                    // other automatic posters; backdrops follow row priority.
+                    val selected = if (poster && album.cover != null) rows.firstOrNull { it.path == album.cover }
+                        else rows.firstOrNull()
+                    val path = (if (poster) album.cover else null) ?: selected?.path ?: continue
+                    val canonical = if (poster) album.coverUrl else album.bannerUrl
+                    add(ReiAnixArtworkConflictSlot(album.id, album.aniId, album.entity, type,
+                        canonical, album.cover, selected?.id, path, selected?.url, selected?.checksum,
+                        selected?.obsolete == true && !canonical.isNullOrBlank() && selected.url != canonical))
+                }
+            }
+        }
+        return conflictingArtworkSlots(slots)
+    }
+
+    /**
+     * The caller has obtained the image URL from the exact persisted AniList ID.
+     * Download first; then replace only the affected automatic artwork role,
+     * atomically. A failed lookup/download leaves the existing image untouched.
+     */
+    internal suspend fun replaceConflictingArtwork(
+        slot: ReiAnixArtworkConflictSlot,
+        urls: List<String>,
+        ordinaryWorkIdle: () -> Boolean,
+    ): Boolean {
+        val anime = loadAnime(slot.animeId) ?: return false
+        if (anime.anilistId != slot.aniListId || anime.adultArtwork || isPersonalVideo(slot.animeId, anime)) return false
+        if (!remoteArtworkEnabled() || !ordinaryWorkIdle()) return false
+        val poster = slot.type == "poster"
+        val kinds = if (poster) "('poster','cover')" else "('backdrop','banner')"
+        val column = if (poster) "cover_url" else "banner_url"
+        for (url in urls.distinct()) {
+            if (!safeUrl(url) || !ordinaryWorkIdle()) continue
+            val key = remoteKey(slot.aniListId, url, slot.type)
+            val pins = CacheFilePins()
+            var image: Downloaded? = null
+            var committed = false
+            try {
+                val downloaded = permits.withPermit {
+                    if (!ordinaryWorkIdle() || !remoteArtworkEnabled()) return@withPermit null
+                    download(key, url, pins)
+                } ?: return false
+                image = downloaded
+                currentCoroutineContext().ensureActive()
+                if (cacheClearInProgress.get() || !remoteArtworkEnabled()) return false
+                committed = database.transaction { db ->
+                    if (cacheClearInProgress.get()) return@transaction false
+                    val current = db.rawQuery(
+                        "SELECT anilist_id,cover_cache,$column,metadata_manual_fields,media_kind FROM anime WHERE id=?",
+                        arrayOf(slot.animeId.toString()),
+                    ).use { c ->
+                        c.moveToFirst() && !c.isNull(0) && c.getLong(0) == slot.aniListId &&
+                            c.getString(2) == slot.canonicalUrl &&
+                            (!poster || c.getString(1)?.trim()?.takeIf(String::isNotBlank) == slot.coverCache) &&
+                            !ownsManualField(c.getString(3), column) &&
+                            (!poster || !ownsManualField(c.getString(3), "cover_cache")) &&
+                            (if (c.getString(4).equals("movie", true)) "movie" else "anime") == slot.entity
+                    }
+                    if (!current) return@transaction false
+                    val where = "entity_type IN ('anime','movie') AND entity_id=? AND artwork_type IN $kinds"
+                    val args = arrayOf(slot.animeId.toString())
+                    val owned = db.rawQuery(
+                        "SELECT 1 FROM artwork WHERE $where AND (COALESCE(manual,0)=1 OR LOWER(COALESCE(source,'')) IN ('manual','local')) LIMIT 1",
+                        args,
+                    ).use { it.moveToFirst() }
+                    if (owned) return@transaction false
+                    val unchanged = if (slot.rowId != null) {
+                        db.rawQuery(
+                            "SELECT local_path,external_url FROM artwork WHERE $where AND id=? AND status='ready'",
+                            arrayOf(slot.animeId.toString(), slot.rowId.toString()),
+                        ).use { it.moveToFirst() && it.getString(0) == slot.path && it.getString(1) == slot.url }
+                    } else poster && slot.coverCache == slot.path
+                    if (!unchanged) return@transaction false
+                    // Do not replace a newer published backdrop while the
+                    // verification was in flight.
+                    if (!poster) {
+                        val selectedId = db.rawQuery(
+                            "SELECT id FROM artwork WHERE $where AND status='ready' ORDER BY manual DESC,priority DESC,updated_at DESC,id DESC LIMIT 1",
+                            args,
+                        ).use { if (it.moveToFirst()) it.getLong(0) else null }
+                        if (selectedId != slot.rowId) return@transaction false
+                    }
+                    if (slot.url == url && slot.canonicalUrl == url && slot.path == downloaded.file.absolutePath &&
+                        slot.checksum == downloaded.checksum && !slot.obsolete) return@transaction false
+                    // Keep the files themselves: the normal cache trimmer alone
+                    // removes unreferenced bytes, including shared legacy paths.
+                    db.delete("artwork", "$where AND COALESCE(manual,0)=0 AND LOWER(COALESCE(source,'')) NOT IN ('manual','local')", args)
+                    val now = nowSeconds()
+                    db.insertOrThrow("artwork", null, ContentValues().apply {
+                        put("entity_type", slot.entity); put("entity_id", slot.animeId.toString())
+                        put("artwork_type", slot.type); put("source", "cache"); put("source_ref", url)
+                        put("external_url", url); put("local_path", downloaded.file.absolutePath)
+                        put("manual", 0); put("priority", 400); put("status", "ready")
+                        put("discovered_at", now); put("updated_at", now); put("last_attempt_at", now)
+                        put("failure_count", 0); put("artwork_key", key); put("variant", "large")
+                        put("byte_size", downloaded.bytes); put("width", downloaded.width); put("height", downloaded.height)
+                        put("checksum", downloaded.checksum); put("content_type", downloaded.mime)
+                        put("last_access", now); put("http_status", downloaded.status)
+                    })
+                    check(db.update("anime", ContentValues().apply {
+                        put(column, url)
+                        if (poster) put("cover_cache", downloaded.file.absolutePath)
+                    }, "id=? AND anilist_id=?", arrayOf(slot.animeId.toString(), slot.aniListId.toString())) == 1)
+                    true
+                }
+                if (committed) {
+                    publish("artwork_published", slot.entity, slot.animeId.toString(), slot.type,
+                        downloaded.file.absolutePath, url, key, url, downloaded.mime)
+                    requestCacheTrim()
+                }
+                return committed
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Verified artwork repair failed for animeId=" + slot.animeId, error)
+            } finally {
+                pins.close()
+                if (!committed) image?.let { removeIfUnreferenced(it.file) }
+            }
+        }
+        return false
+    }
 
     private data class Anime(
         val anilistId: Long?,
@@ -932,7 +1146,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val oldPath = loadAnime(id)?.coverCache?.trim().orEmpty()
         if (oldPath.isEmpty() || !validImage(oldPath)) return false
         val pathRows = rowsForPath(entity, id.toString(), type, oldPath)
-        if (pathRows.isNotEmpty() && pathRows.none {
+        if (pathRows.none {
                 it.status.equals("ready", true) && (it.source.equals("manual", true) ||
                     it.source.equals("local", true) || it.url == url)
             }) return false
@@ -1118,7 +1332,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun persistDownloaded(rowId: Long, id: Long, type: String, url: String, key: String, image: Downloaded): SaveResult =
         database.transaction { db ->
             val row = artworkById(db, rowId) ?: return@transaction SaveResult(false, false)
-            if (row.manual || row.source.equals("manual", true) || row.source.equals("local", true)) return@transaction SaveResult(false, false)
+            if (row.manual || row.source.equals("manual", true) || row.source.equals("local", true) ||
+                row.url != url || row.key != key || !row.status.equals("downloading", true)
+            ) return@transaction SaveResult(false, false)
             val current = urlCurrent(db, id, type, url)
             val now = nowSeconds()
             val values = ContentValues().apply {
