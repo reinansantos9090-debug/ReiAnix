@@ -16,6 +16,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import com.reianix.reianix_local.ui.artwork.ReiAnixMeasuredPosterGrid
+import com.reianix.reianix_local.ui.artwork.posterSizeAtColumn
+import com.reianix.reianix_local.ui.artwork.rememberFixedPosterSize
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -775,7 +779,7 @@ private fun ColumnScope.HomeReadyContent(
             ObserveCoverViewport(gridState, active,
                 scrolling = { gridState.isScrollInProgress },
                 keys = { gridState.layoutInfo.visibleItemsInfo.map { it.key } })
-            LazyVerticalGrid(
+            ReiAnixMeasuredPosterGrid(
                 columns = GridCells.Adaptive(posterCardWidth),
                 modifier = gridModifier,
                 state = gridState,
@@ -783,10 +787,11 @@ private fun ColumnScope.HomeReadyContent(
                 contentPadding = PaddingValues(start = responsive.horizontalPadding, end = responsive.horizontalPadding, top = responsive.horizontalPadding, bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(sections.newEpisodeIds, key = { "anime:$it" }, contentType = { "home-media-anime" }) { animeId ->
+            ) { posterSizes ->
+                itemsIndexed(sections.newEpisodeIds, key = { _, id -> "anime:$id" }, contentType = { _, _ -> "home-media-anime" }) { index, animeId ->
                     val anime = animesById.getValue(animeId)
-                    HomeMediaCard(anime, posterCardWidth, Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null)) { onOpenDetails(anime.id) }
+                    HomeMediaCard(anime, posterCardWidth, Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null),
+                        measuredPosterSize = posterSizeAtColumn(posterSizes, index)) { onOpenDetails(anime.id) }
                 }
             }
         }
@@ -1453,6 +1458,7 @@ private fun HomeMediaSection(
     val posterSize = LocalReiAnixPosterSize.current
     val railPadding = responsive.posterRailPadding(posterSize)
     val railSpacing = responsive.posterRailSpacing(posterSize)
+    val measuredPosterSize = rememberFixedPosterSize(cardWidth)
     val active = LocalReiAnixDestinationActive.current
     val state = rememberLazyListState()
     StopHomeScrollWhenInactive(state, active)
@@ -1486,6 +1492,7 @@ private fun HomeMediaSection(
                     anime = anime,
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null),
                     cardWidth = cardWidth,
+                    measuredPosterSize = measuredPosterSize,
                     onClick = { onOpenDetails(anime.id) },
                 )
             }
@@ -1526,6 +1533,7 @@ private fun HomeMediaCard(
     anime: ReiAnixHomeAnimeUiModel,
     cardWidth: androidx.compose.ui.unit.Dp = ReiAnixTokens.Dimensions.homeCardWidth,
     modifier: Modifier = Modifier,
+    measuredPosterSize: androidx.compose.ui.unit.IntSize? = null,
     onClick: () -> Unit,
 ) {
     // Match Coil's poster decode bound to the displayed poster size.
@@ -1539,6 +1547,7 @@ private fun HomeMediaCard(
         modifier = modifier.width(cardWidth),
         onClick = onClick,
         maxDimensionPx = requestedPosterDimensionPx,
+        measuredPosterSize = measuredPosterSize,
         bottomBadgeText = presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }

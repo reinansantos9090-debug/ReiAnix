@@ -71,6 +71,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import com.reianix.reianix_local.ui.artwork.ReiAnixMeasuredPosterGrid
+import com.reianix.reianix_local.ui.artwork.posterSizeAtColumn
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
@@ -919,10 +922,11 @@ private fun ColumnScope.LibraryReadyContent(
             )
         },
     ) {
-        LazyVerticalGrid(
+        ReiAnixMeasuredPosterGrid(
             columns = GridCells.Adaptive(minSize = posterGridMinimum),
             state = gridState,
-            modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
+            modifier = Modifier.fillMaxSize(),
+            gridModifier = Modifier.testTag("reianix-benchmark-library-grid"),
             contentPadding = PaddingValues(
                 start = posterGridPadding,
                 end = posterGridPadding,
@@ -931,7 +935,7 @@ private fun ColumnScope.LibraryReadyContent(
             ),
             verticalArrangement = Arrangement.spacedBy(posterGridSpacing),
             horizontalArrangement = Arrangement.spacedBy(posterGridSpacing),
-        ) {
+        ) { posterSizes ->
             // The title and search belong to the same scroll surface.
             item(
                 key = "library-header",
@@ -1137,11 +1141,11 @@ private fun ColumnScope.LibraryReadyContent(
                     )
                 }
             } else {
-                items(
+                itemsIndexed(
                     items = cards,
-                    key = { it.stableKey },
-                    contentType = { "library-anime-card" },
-                ) { card ->
+                    key = { _, card -> card.stableKey },
+                    contentType = { _, _ -> "library-anime-card" },
+                ) { index, card ->
                     val animeId = card.id
                     Box(
                         modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
@@ -1152,6 +1156,7 @@ private fun ColumnScope.LibraryReadyContent(
                             onClick = remember(onOpenDetails, animeId) { { onOpenDetails(animeId) } },
                             onToggleFavorite = remember(onToggleFavorite, animeId) { { onToggleFavorite(animeId) } },
                             maxDimensionPx = posterRequestDimensionPx,
+                            measuredPosterSize = posterSizeAtColumn(posterSizes, index),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = ReiAnixTokens.Dimensions.gridMaxItemWidth)
@@ -1354,6 +1359,7 @@ private fun LibraryAnimeCard(
     onToggleFavorite: () -> Unit,
     maxDimensionPx: Int,
     modifier: Modifier = Modifier,
+    measuredPosterSize: androidx.compose.ui.unit.IntSize? = null,
 ) {
     val count = card.availableContentCount
     val countLabel = if (count <= 0) null else if (card.isVideo) {
@@ -1378,6 +1384,7 @@ private fun LibraryAnimeCard(
         bottomBadgeText = if (card.isVideo) stringResource(R.string.local_video_badge) else card.badge?.let { stringResource(it) },
         onFavoriteClick = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
+        measuredPosterSize = measuredPosterSize,
     )
 }
 

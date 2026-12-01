@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
+import com.reianix.reianix_local.data.artwork.ReiAnixSharedArtworkCache
 
 import coil3.intercept.Interceptor
 import coil3.request.ImageResult
@@ -90,7 +91,15 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
             // Local misses should let every waiting item fall back without serial retries.
             successful = { !remote || it is SuccessResult },
         ) {
-            chain.proceed()
+            val shared = if (remote && source.startsWith("https://", true) &&
+                chain.request.extras[ReiAnixSharedArtworkCache.POSTER_EXTRA] == true &&
+                diskKey == ReiAnixSharedArtworkCache.diskKey(source) &&
+                ReiAnixSharedArtworkCache.hasCandidate(source)
+            ) withContext(Dispatchers.IO) { ReiAnixSharedArtworkCache.availableFile(source) } else null
+            if (shared != null) {
+                val local = chain.withRequest(chain.request.newBuilder().data(shared).build()).proceed()
+                if (local is SuccessResult) local else chain.proceed()
+            } else chain.proceed()
         }
     }
 }

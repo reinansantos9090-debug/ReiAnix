@@ -52,6 +52,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import coil3.SingletonImageLoader
+import okio.buffer
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -781,6 +783,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 jobs.values.toList().also { active -> active.forEach { it.cancel() } }
             }
             inFlight.joinAll()
+            ReiAnixSharedArtworkCache.clear()
             scheduledRetries.joinAll()
             backfill?.join()
             synchronized(jobs) {
@@ -881,12 +884,13 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             var associationSaved = false
             val pins = CacheFilePins()
             try {
-                val completedImage = download(key, url, pins, id, urgent = force)
+                val completedImage = download(key, url, pins, id, urgent = force, reuseCoilPoster = type == POSTER && !force)
                 image = completedImage
                 currentCoroutineContext().ensureActive()
                 val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
                 if (!saved.saved) return@withPermit false
                 associationSaved = true
+                if (type == POSTER) ReiAnixSharedArtworkCache.record(url, completedImage.file)
                 trimNeeded = true
                 if (saved.current || !requireCurrentUrl) publish(
                     "artwork_published", entity, id.toString(), type,
@@ -1061,16 +1065,19 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
     private suspend fun download(
         key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
+        reuseCoilPoster: Boolean = false,
     ): Downloaded = withContext(ReiAnixArtworkWorkPolicy.transferDispatcher) {
-        downloadOnWorker(key, rawUrl, pins, animeId, urgent)
+        downloadOnWorker(key, rawUrl, pins, animeId, urgent, reuseCoilPoster)
     }
 
     private suspend fun downloadOnWorker(
         key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
+        reuseCoilPoster: Boolean = false,
     ): Downloaded {
         check(ensureArtworkCacheDirectory(cacheDirectory)) { "Artwork cache directory unavailable." }
         val url = URL(rawUrl)
         if (!safeUrl(rawUrl)) throw InvalidImage("Remote artwork requires HTTPS.")
+        if (reuseCoilPoster) reuseCoilCachedPoster(key, rawUrl, pins)?.let { return it }
         val conn = url.openConnection() as? HttpURLConnection ?: throw InvalidImage("Not an HTTP connection.")
         val tmp = File(cacheDirectory, "." + key + "-" + UUID.randomUUID() + ".tmp")
         val jobContext = currentCoroutineContext()
@@ -1095,67 +1102,110 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             val declared = conn.contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
             if (declared.isNotEmpty() && !declared.startsWith("image/")) throw InvalidImage("Content-Type is not image.")
             if (conn.getHeaderFieldLong("Content-Length", -1L) > MAX_DOWNLOAD_BYTES) throw InvalidImage("Artwork exceeds 32 MiB.")
-            val digest = MessageDigest.getInstance("SHA-256")
-            val header = ByteArrayOutputStream(32)
-            var total = 0L
-            BufferedInputStream(conn.inputStream).use { input ->
-                FileOutputStream(tmp).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        if (n == 0) continue
-                        total += n.toLong()
-                        if (total > MAX_DOWNLOAD_BYTES) throw InvalidImage("Artwork exceeds 32 MiB.")
-                        val remaining = 32 - header.size()
-                        if (remaining > 0) header.write(buffer, 0, minOf(remaining, n))
-                        digest.update(buffer, 0, n); output.write(buffer, 0, n)
-                    }
-                    output.flush(); output.fd.sync()
-                }
-            }
+            val bytes = BufferedInputStream(conn.inputStream).use { copyArtworkBytes(it, tmp) }
             // Release the HTTP lane before joining the shared validation lane.
             conn.disconnect()
             lease.close()
-            if (total == 0L) throw InvalidImage("Empty image response.")
-            val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
-            if (!validImage(tmp, ext)) throw InvalidImage("Image decoding validation failed.")
-            val bounds = imageDimensions(tmp.absolutePath, ext) ?: throw InvalidImage("Invalid image dimensions.")
-            val checksum = digest.digest().toHex()
-            // Content-addressed names avoid replacing the previous valid image while an
-            // update is materialized. Same-directory rename is atomic on filesystems that
-            // support it. API 24-25 and unusual filesystems fall back to a copied file that
-            // is validated before its path is ever committed to SQLite.
-            val target = File(cacheDirectory, key + "-" + checksum + ext)
-            pins.pin(target)
-            if (target.exists()) {
-                if (validImage(target, ext)) {
-                    tmp.delete()
-                    return Downloaded(
-                        target, total, bounds.first, bounds.second, checksum,
-                        declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
-                    )
-                }
-                if (!target.delete()) throw IOException("Could not replace an invalid artwork cache file.")
-            }
-            if (!tmp.renameTo(target)) {
-                try {
-                    tmp.copyTo(target, overwrite = false)
-                    if (!validImage(target, ext)) throw IOException("Promoted artwork copy failed validation.")
-                } catch (error: Exception) {
-                    target.delete()
-                    throw IOException("Could not safely promote the downloaded artwork.", error)
-                }
-                tmp.delete()
-            }
-            return Downloaded(
-                target, total, bounds.first, bounds.second, checksum,
-                declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
-            )
+            return promoteDownloadedArtwork(key, tmp, bytes, declared, code, pins)
         } finally {
             try { tmp.delete(); conn.disconnect() } finally { lease.close() }
         }
+    }
+
+    private data class ArtworkBytes(val total: Long, val header: ByteArray, val checksum: String)
+
+    /** Stream both network and cached bytes through the same bounds and digest. */
+    private suspend fun copyArtworkBytes(input: InputStream, tmp: File): ArtworkBytes {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val header = ByteArrayOutputStream(32)
+        var total = 0L
+        FileOutputStream(tmp).use { output ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                if (n == 0) continue
+                total += n.toLong()
+                if (total > MAX_DOWNLOAD_BYTES) throw InvalidImage("Artwork exceeds 32 MiB.")
+                val remaining = 32 - header.size()
+                if (remaining > 0) header.write(buffer, 0, minOf(remaining, n))
+                digest.update(buffer, 0, n)
+                output.write(buffer, 0, n)
+            }
+            output.flush()
+            output.fd.sync()
+        }
+        return ArtworkBytes(total, header.toByteArray(), digest.digest().toHex())
+    }
+
+    /**
+     * A completed Coil disk snapshot is already available without HTTP. Copy its
+     * exact URL bytes into the existing native temporary file, validate/promote
+     * normally, and commit through persistDownloaded. Forced repair bypasses this.
+     * Never wait for an in-progress Coil writer or change network retry policy.
+     */
+    private suspend fun reuseCoilCachedPoster(key: String, url: String, pins: CacheFilePins): Downloaded? {
+        val tmp = File(cacheDirectory, "." + key + "-" + UUID.randomUUID() + ".tmp")
+        return try {
+            val cache = SingletonImageLoader.get(appContext).diskCache ?: return null
+            val snapshot = cache.openSnapshot(ReiAnixSharedArtworkCache.diskKey(url)) ?: return null
+            val bytes = snapshot.use {
+                val length = cache.fileSystem.metadata(it.data).size ?: return null
+                if (length <= 0 || length > MAX_DOWNLOAD_BYTES) return null
+                cache.fileSystem.source(it.data).buffer().inputStream().use { input ->
+                    copyArtworkBytes(input, tmp)
+                }
+            }
+            promoteDownloadedArtwork(key, tmp, bytes, "", 200, pins)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A stale/corrupt/evicted cache entry never blocks normal HTTP.
+            null
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun promoteDownloadedArtwork(
+        key: String, tmp: File, bytes: ArtworkBytes, declared: String, code: Int, pins: CacheFilePins,
+    ): Downloaded {
+        if (bytes.total == 0L) throw InvalidImage("Empty image response.")
+        val ext = imageExtension(bytes.header) ?: throw InvalidImage("Unknown image signature.")
+        if (!validImage(tmp, ext)) throw InvalidImage("Image decoding validation failed.")
+        val bounds = imageDimensions(tmp.absolutePath, ext) ?: throw InvalidImage("Invalid image dimensions.")
+        val checksum = bytes.checksum
+        // Content-addressed names avoid replacing the previous valid image while an
+        // update is materialized. Same-directory rename is atomic on filesystems that
+        // support it. API 24-25 and unusual filesystems fall back to a copied file that
+        // is validated before its path is ever committed to SQLite.
+        val target = File(cacheDirectory, key + "-" + checksum + ext)
+        pins.pin(target)
+        if (target.exists()) {
+            if (validImage(target, ext)) {
+                tmp.delete()
+                return Downloaded(
+                    target, bytes.total, bounds.first, bounds.second, checksum,
+                    declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
+                )
+            }
+            if (!target.delete()) throw IOException("Could not replace an invalid artwork cache file.")
+        }
+        if (!tmp.renameTo(target)) {
+            try {
+                tmp.copyTo(target, overwrite = false)
+                if (!validImage(target, ext)) throw IOException("Promoted artwork copy failed validation.")
+            } catch (error: Exception) {
+                target.delete()
+                throw IOException("Could not safely promote the downloaded artwork.", error)
+            }
+            tmp.delete()
+        }
+        return Downloaded(
+            target, bytes.total, bounds.first, bounds.second, checksum,
+            declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
+        )
     }
 
     private fun persistDownloaded(rowId: Long, id: Long, type: String, url: String, key: String, image: Downloaded): SaveResult =

@@ -107,6 +107,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import com.reianix.reianix_local.ui.artwork.ReiAnixMeasuredPosterGrid
+import com.reianix.reianix_local.ui.artwork.posterSizeAtColumn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
@@ -645,7 +648,7 @@ private fun AniListSearchResults(
     cardSize: String,
     onOpenDetails: (Int) -> Unit,
 ) {
-    LazyVerticalGrid(
+    ReiAnixMeasuredPosterGrid(
         columns = GridCells.Adaptive(
             minSize = LocalReiAnixResponsiveMetrics.current.gridItemMinWidth(cardSize),
         ),
@@ -661,7 +664,8 @@ private fun AniListSearchResults(
         ),
         horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-    ) {
+        posterInset = ReiAnixTokens.Spacing.sm,
+    ) { posterSizes ->
         item(
             key = "anilist-search-results-header",
             contentType = "anilist-search-results-header",
@@ -677,11 +681,11 @@ private fun AniListSearchResults(
                 ReiAnixBadge(text = results.size.toString(), tone = ReiAnixBadgeTone.Neutral)
             }
         }
-        items(
+        itemsIndexed(
             items = results,
-            key = { anime -> "anilist:" + anime.id },
-            contentType = { "anilist-search-result" },
-        ) { anime ->
+            key = { _, anime -> "anilist:" + anime.id },
+            contentType = { _, _ -> "anilist-search-result" },
+        ) { index, anime ->
             ReiAnixSurface(modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).clickable { onOpenDetails(anime.id) }) {
                 Column(modifier = Modifier.padding(ReiAnixTokens.Spacing.sm)) {
                     ReiAnixPoster(
@@ -689,6 +693,7 @@ private fun AniListSearchResults(
                         contentDescription = stringResource(R.string.a11y_cover, anime.preferredTitle),
                         modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
                         identity = "anilist:" + anime.id,
+                        measuredLayoutSize = posterSizeAtColumn(posterSizes, index),
                         externalUrl = anime.coverExtraLargeUrl ?: anime.coverLargeUrl,
                     )
                     Spacer(modifier = Modifier.height(ReiAnixTokens.Spacing.sm))
@@ -730,7 +735,7 @@ private fun SearchResults(
     cardSize: String,
     onOpenDetails: (Long) -> Unit,
 ) {
-    LazyVerticalGrid(
+    ReiAnixMeasuredPosterGrid(
         columns = GridCells.Adaptive(
             minSize = if (cardSize.equals("medium", ignoreCase = true)) {
                 LocalReiAnixResponsiveMetrics.current.libraryGridMinWidth("medium")
@@ -750,7 +755,7 @@ private fun SearchResults(
         ),
         horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-    ) {
+    ) { posterSizes ->
         item(
             key = "search-results-header",
             contentType = "search-results-header",
@@ -778,11 +783,11 @@ private fun SearchResults(
             }
         }
 
-        items(
+        itemsIndexed(
             items = results,
-            key = { anime -> anime.stableKey },
-            contentType = { "search-result-anime-card" },
-        ) { anime ->
+            key = { _, anime -> anime.stableKey },
+            contentType = { _, _ -> "search-result-anime-card" },
+        ) { index, anime ->
             Column(
                 modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
@@ -792,6 +797,7 @@ private fun SearchResults(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onOpenDetails(anime.id) },
                     maxDimensionPx = 320,
+                    measuredPosterSize = posterSizeAtColumn(posterSizes, index),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

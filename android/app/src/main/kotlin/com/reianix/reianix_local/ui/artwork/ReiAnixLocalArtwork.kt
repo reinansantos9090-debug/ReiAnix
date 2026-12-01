@@ -11,6 +11,7 @@ import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -45,6 +47,8 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.BitmapImage
 import coil3.request.allowHardware
+import coil3.request.allowRgb565
+import com.reianix.reianix_local.data.artwork.ReiAnixSharedArtworkCache
 import coil3.request.crossfade
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -361,6 +365,11 @@ private object ReiAnixArtworkImageLoader {
     // Reuse the Application's Coil image loader. A second loader used to create
     // an independent bitmap cache and could fetch an identical cover again.
     fun get(context: Context): ImageLoader = SingletonImageLoader.get(context.applicationContext)
+
+    private var lowRam: Boolean? = null
+    fun isLowRam(context: Context): Boolean = lowRam ?: (
+        context.applicationContext.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+    ).also { lowRam = it }
 }
 
 /**
@@ -390,6 +399,7 @@ fun ReiAnixLocalArtwork(
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
+    measuredLayoutSize: IntSize? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -427,39 +437,12 @@ fun ReiAnixLocalArtwork(
     }
     val imageLoader = ReiAnixArtworkImageLoader.get(context)
 
-    BoxWithConstraints(
-        modifier = modifier
-            .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
-            .then(if (posterDecoration) Modifier.posterTopDecoration(shape) else Modifier)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        val measuredWidthPx = if (maxWidth != Dp.Infinity) {
-            with(density) { maxWidth.toPx().roundToInt() }
-        } else {
-            0
-        }
-        val measuredHeightPx = if (maxHeight != Dp.Infinity) {
-            with(density) { maxHeight.toPx().roundToInt() }
-        } else {
-            0
-        }
-
-        // Match the actual poster slot as in #565, while retaining the existing
-        // maximum decode dimension and aspect ratio when a large card exceeds it.
-        val posterDimensions = if (artworkType == "poster") {
-            resolvePosterDecodeDimensions(measuredWidthPx, measuredHeightPx, maxDimensionPx)
-        } else null
-        val requestWidthPx = posterDimensions?.first ?: requestDimension(measuredWidthPx, maxDimensionPx)
-        val requestHeightPx = posterDimensions?.second ?: requestDimension(measuredHeightPx, maxDimensionPx)
-        val fallbackDimensionPx = resolveTargetDimensionPx(
-            widthPx = measuredWidthPx,
-            heightPx = measuredHeightPx,
-            maxDimensionPx = maxDimensionPx,
-        )
-        val effectiveWidthPx = if (requestWidthPx > 0) requestWidthPx else fallbackDimensionPx
-        val effectiveHeightPx = if (requestHeightPx > 0) requestHeightPx else fallbackDimensionPx
-
+    val artworkModifier = modifier
+        .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
+        .then(if (posterDecoration) Modifier.posterTopDecoration(shape) else Modifier)
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+    val rgb565 = artworkType == "poster" && ReiAnixArtworkImageLoader.isLowRam(context)
+    val artworkContent: @Composable BoxScope.(Int, Int) -> Unit = { effectiveWidthPx, effectiveHeightPx ->
         if (source == null) {
 
             ReiAnixArtworkMissingState(label = placeholder)
@@ -476,6 +459,7 @@ fun ReiAnixLocalArtwork(
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
             val banner = artworkType == "backdrop"
+            val hardware = !banner && !rgb565
             val decodeScale = if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
             val sourceRevision = sourceRevisions[source].orEmpty()
             val decodeSource = remember(source) { canonicalArtworkDecodeSource(source) }
@@ -485,7 +469,8 @@ fun ReiAnixLocalArtwork(
                 effectiveWidthPx,
                 effectiveHeightPx,
                 decodeScale,
-                banner,
+                hardware,
+                rgb565,
             ) {
                 buildArtworkMemoryCacheKey(
                     stableIdentity = stableIdentity,
@@ -494,7 +479,8 @@ fun ReiAnixLocalArtwork(
                     heightPx = effectiveHeightPx,
                     sourceRevision = sourceRevision,
                     decodeScale = decodeScale,
-                    allowHardware = !banner,
+                    allowHardware = hardware,
+                    allowRgb565 = rgb565,
                 )
             }
             val diskCacheKey = remember(source, sourceRevision) {
@@ -530,12 +516,14 @@ fun ReiAnixLocalArtwork(
                         ),
                     )
                     .scale(decodeScale)
-                    .allowHardware(!banner)
+                    .allowHardware(hardware)
+                    .allowRgb565(rgb565)
                     .crossfade(artworkType == "poster" && posterAnimationsEnabled)
                     .memoryCacheKey(memoryCacheKey)
                     .diskCacheKey(diskCacheKey)
                     .placeholderMemoryCacheKey(placeholderKey)
                     .apply {
+                        if (artworkType == "poster") extras[ReiAnixSharedArtworkCache.POSTER_EXTRA] = true
                         if (artworkType != "episode_thumbnail") {
                             decoderCoroutineContext(ReiAnixArtworkWorkPolicy.decodeDispatcher)
                             extras[ReiAnixArtworkWorkPolicy.COVER_EXTRA] = true
@@ -632,6 +620,29 @@ fun ReiAnixLocalArtwork(
             }
         }
     }
+    // Common grid/rail posters have exact first-measure dimensions from their
+    // parent. No per-card BoxWithConstraints (and no deferred first load).
+    val known = measuredLayoutSize?.takeIf { it.width > 0 && it.height > 0 }
+    if (artworkType == "poster" && (known != null || source == null)) {
+        val size = remember(known, maxDimensionPx) {
+            known?.let { resolvePosterDecodeDimensions(it.width, it.height, maxDimensionPx) }
+        }
+        Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+            artworkContent(size?.first ?: 0, size?.second ?: 0)
+        }
+    } else {
+        // Unpredictable slots (including shared-element transitions) retain
+        // the original synchronous constraints-aware path.
+        BoxWithConstraints(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+            val width = if (maxWidth != Dp.Infinity) with(density) { maxWidth.toPx().roundToInt() } else 0
+            val height = if (maxHeight != Dp.Infinity) with(density) { maxHeight.toPx().roundToInt() } else 0
+            val proportional = if (artworkType == "poster") resolvePosterDecodeDimensions(width, height, maxDimensionPx) else null
+            val fallback = resolveTargetDimensionPx(width, height, maxDimensionPx)
+            val w = proportional?.first ?: requestDimension(width, maxDimensionPx).takeIf { it > 0 } ?: fallback
+            val h = proportional?.second ?: requestDimension(height, maxDimensionPx).takeIf { it > 0 } ?: fallback
+            artworkContent(w, h)
+        }
+    }
 }
 
 internal fun artworkSourceKind(source: String?): String = when {
@@ -672,8 +683,9 @@ internal fun buildArtworkMemoryCacheKey(
     sourceRevision: String = "",
     decodeScale: Scale = Scale.FILL,
     allowHardware: Boolean = true,
+    allowRgb565: Boolean = false,
 ): String {
-    val decodeConfig = if (allowHardware) "default" else "software"
+    val decodeConfig = if (allowRgb565) "rgb565" else if (allowHardware) "default" else "software"
     return "reianix-artwork|${source.length}:$source|${sourceRevision.length}:$sourceRevision|" +
         "${bucketDimensionPx(widthPx)}x${bucketDimensionPx(heightPx)}|$decodeScale|$decodeConfig"
 }
@@ -690,8 +702,7 @@ private fun canonicalArtworkDecodeSource(source: String): String = when (artwork
 }
 
 internal fun buildArtworkDiskCacheKey(source: String, sourceRevision: String = ""): String =
-    "reianix-artwork-disk|" + source +
-        if (sourceRevision.isBlank()) "" else "|revision:" + sourceRevision
+    ReiAnixSharedArtworkCache.diskKey(source, sourceRevision)
 
 internal fun localArtworkCandidates(
     localPath: String?,
@@ -789,6 +800,7 @@ fun ReiAnixPoster(
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
+    measuredLayoutSize: IntSize? = null,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -802,6 +814,7 @@ fun ReiAnixPoster(
         artworkType = "poster",
         clipArtwork = clipArtwork,
         posterDecoration = posterDecoration,
+        measuredLayoutSize = measuredLayoutSize,
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,

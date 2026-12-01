@@ -701,6 +701,7 @@ fun ReiAnixAnimeCard(
     maxDimensionPx: Int = 512,
     bottomBadgeText: String? = null,
     onFavoriteClick: (() -> Unit)? = null,
+    measuredPosterSize: androidx.compose.ui.unit.IntSize? = null,
 ) {
     val countLabel = anime.availableContentCount.takeIf { it > 0 }?.let {
         if (anime.mediaKind == ReiAnixMediaKind.VIDEO) anime.localVideoDurationSeconds?.let(::formatDurationLabel)
@@ -728,6 +729,7 @@ fun ReiAnixAnimeCard(
         onFavoriteClick = onFavoriteClick,
         maxDimensionPx = maxDimensionPx,
         artworkIdentity = anime.stableKey,
+        measuredPosterSize = measuredPosterSize,
         bottomBadgeText = bottomBadgeText ?: if (anime.mediaKind == ReiAnixMediaKind.VIDEO) stringResource(R.string.local_video_badge) else presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }
@@ -740,6 +742,7 @@ fun ReiAnixAnimeCard(
     maxDimensionPx: Int = 512,
     bottomBadgeText: String? = null,
     onFavoriteClick: (() -> Unit)? = null,
+    measuredPosterSize: androidx.compose.ui.unit.IntSize? = null,
 ) {
     val countLabel = anime.availableContentCount.takeIf { it > 0 }?.let {
         if (anime.mediaKind == ReiAnixMediaKind.VIDEO) anime.localVideoDurationSeconds?.let(::formatDurationLabel)
@@ -765,6 +768,7 @@ fun ReiAnixAnimeCard(
         onFavoriteClick = onFavoriteClick,
         maxDimensionPx = maxDimensionPx,
         artworkIdentity = anime.stableKey,
+        measuredPosterSize = measuredPosterSize,
         bottomBadgeText = bottomBadgeText ?: if (anime.mediaKind == ReiAnixMediaKind.VIDEO) stringResource(R.string.local_video_badge) else presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }
@@ -788,6 +792,7 @@ fun ReiAnixAnimeCard(
     artworkIdentity: String? = null,
     artworkSourceRevisions: Map<String, String> = emptyMap(),
     bottomBadgeText: String? = null,
+    measuredPosterSize: androidx.compose.ui.unit.IntSize? = null,
 ) {
     val metadataText = remember(metadata) { metadata.joinToString(" • ") }
     val accessibilityMetadata = remember(metadata) {
@@ -1003,6 +1008,9 @@ fun ReiAnixAnimeCard(
                         }),
                     clipArtwork = cardStyle != AnimeCardRenderStyle.FLAT,
                     posterDecoration = cardStyle == AnimeCardRenderStyle.LIGHT,
+                    measuredLayoutSize = measuredPosterSize.takeUnless {
+                        occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity
+                    },
                     identity = artworkIdentity,
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,
