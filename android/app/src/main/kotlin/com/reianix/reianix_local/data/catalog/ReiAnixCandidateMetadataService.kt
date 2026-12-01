@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 
 /**
  * Independent metadata companion to the existing poster pipeline.
@@ -25,12 +26,51 @@ class ReiAnixCandidateMetadataService(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutableUpdates = MutableSharedFlow<Long>(extraBufferCapacity = 128)
     val updates = mutableUpdates.asSharedFlow()
+    private data class Pending(val animeId: Long, val candidate: ReiAnixCandidateMetadata)
+    private val pending = LinkedHashSet<Pending>()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val pendingUpdates = LinkedHashSet<Long>()
+    private val updateWake = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        scope.launch {
+            for (ignored in wake) {
+                while (true) {
+                    val next = synchronized(pending) {
+                        pending.firstOrNull()?.also { pending.remove(it) }
+                    } ?: break
+                    try {
+                        if (library.mergeCandidateMetadataGaps(next.animeId, next.candidate)) {
+                            notifyVerifiedMetadataCommitted(next.animeId)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A failed metadata-only candidate must not block the next one.
+                    }
+                }
+            }
+        }
+        scope.launch {
+            for (ignored in updateWake) {
+                while (true) {
+                    val id = synchronized(pendingUpdates) {
+                        pendingUpdates.firstOrNull()?.also { pendingUpdates.remove(it) }
+                    } ?: break
+                    mutableUpdates.emit(id)
+                }
+            }
+        }
+    }
 
     fun notifyVerifiedMetadataCommitted(animeId: Long): Boolean {
         if (animeId <= 0L) return false
         val observed = mutableUpdates.subscriptionCount.value > 0
-        if (!mutableUpdates.tryEmit(animeId)) {
-            scope.launch { mutableUpdates.emit(animeId) }
+        synchronized(pendingUpdates) {
+            if (pendingUpdates.isNotEmpty() || !mutableUpdates.tryEmit(animeId)) {
+                pendingUpdates.add(animeId)
+                updateWake.trySend(Unit)
+            }
         }
         return observed
     }
@@ -74,17 +114,7 @@ class ReiAnixCandidateMetadataService(
 
     private fun queue(animeId: Long, candidate: ReiAnixCandidateMetadata) {
         if (animeId <= 0L) return
-        scope.launch {
-            try {
-                if (library.mergeCandidateMetadataGaps(animeId, candidate)) {
-                    mutableUpdates.emit(animeId)
-
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-
-            }
-        }
+        synchronized(pending) { pending.add(Pending(animeId, candidate)) }
+        wake.trySend(Unit)
     }
 }
