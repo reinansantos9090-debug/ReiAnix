@@ -170,6 +170,7 @@ private fun rememberBackdropPresentation(cacheKey: String, identity: String?): B
             cinematicBackdrops.put(cacheKey, cinema)
             presentation.cinema = cinema
         }
+        if (presentation.sourceBitmap === image) presentation.sourceBitmap = null
     }
     androidx.compose.runtime.LaunchedEffect(cinema, receiver) {
         if (cinema != null) receiver?.invoke(cinema)
@@ -455,6 +456,8 @@ fun ReiAnixLocalArtwork(
             }
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
+            val LocalCinematicArtworkReceiverAvailable = LocalCinematicArtworkReceiver.current != null &&
+                identity?.endsWith(":backdrop") == true
             // A state belongs to this exact request (including source revision
             // and dimensions), not to the recycled card or the anime ID alone.
             val imageVisible = if (posterDecoration) remember(request) { mutableStateOf(false) } else null
@@ -476,7 +479,10 @@ fun ReiAnixLocalArtwork(
                 },
                 onSuccess = {
                     imageVisible?.value = true
-                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    if (backdrop != null && (backdrop.look == null ||
+                            (LocalCinematicArtworkReceiverAvailable && backdrop.cinema == null))) {
+                        backdrop.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    }
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
