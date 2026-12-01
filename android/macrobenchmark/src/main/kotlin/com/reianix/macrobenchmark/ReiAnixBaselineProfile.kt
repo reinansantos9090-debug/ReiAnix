@@ -15,6 +15,15 @@ class ReiAnixBaselineProfile {
     @get:Rule val baselineProfileRule = BaselineProfileRule()
 
     @Test
+    fun collectStartup() = baselineProfileRule.collect(
+        packageName = REIANIX_PACKAGE,
+        outputFilePrefix = "reianix-startup",
+        includeInStartupProfile = true,
+    ) {
+        launchReiAnix()
+    }
+
+    @Test
     fun collectNavigationAndScrolling() = baselineProfileRule.collect(
         packageName = REIANIX_PACKAGE,
         outputFilePrefix = "reianix",

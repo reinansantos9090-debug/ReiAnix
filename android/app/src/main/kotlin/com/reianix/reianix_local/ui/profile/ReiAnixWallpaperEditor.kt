@@ -26,7 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.reianix.reianix_local.data.profile.PersonalArt
 import com.reianix.reianix_local.data.profile.ReiAnixArtPack
 import com.reianix.reianix_local.data.profile.ReiAnixWallpaper

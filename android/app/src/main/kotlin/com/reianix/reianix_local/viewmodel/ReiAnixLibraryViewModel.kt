@@ -16,6 +16,8 @@ import com.reianix.reianix_local.ReiAnixBootstrapState
 import androidx.annotation.Keep
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import com.reianix.reianix_local.data.library.ReiAnixCatalogProjection
@@ -2511,12 +2513,12 @@ class ReiAnixLibraryViewModel(
                 }
 
                 val result = if (canPatch) {
-                    var updated: MutableList<ReiAnixCatalogProjection.Entry>? = null
+                    var updated: PersistentList.Builder<ReiAnixCatalogProjection.Entry>? = null
                     for (row in rows) {
                         val index = catalog.positions.getValue(row.anime.id)
                         val replacement = project(row)
                         if (catalog.entries[index] === replacement) continue
-                        val entries = updated ?: catalog.entries.toMutableList().also { updated = it }
+                        val entries = updated ?: catalog.entries.builder().also { updated = it }
                         val previousEntry = entries[index]
                         entries[index] = replacement
                         val oldEpisodes = previousEntry.row.episodes
@@ -2528,10 +2530,10 @@ class ReiAnixLibraryViewModel(
                             row.episodes.forEach { owners[it.id] = row.anime.id }
                         }
                     }
-                    updated?.let { ReiAnixCatalogProjection(it, catalog.positions, episodeOwners ?: catalog.episodeOwners) }
+                    updated?.let { ReiAnixCatalogProjection(it.build(), catalog.positions, episodeOwners ?: catalog.episodeOwners) }
                         ?: catalog
                 } else {
-                    val entries = rows.map(::project)
+                    val entries = rows.mapTo(persistentListOf<ReiAnixCatalogProjection.Entry>().builder(), ::project).build()
                     val positions = buildMap {
                         entries.forEachIndexed { index, entry -> put(entry.anime.id, index) }
                     }

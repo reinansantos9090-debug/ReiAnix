@@ -1,8 +1,8 @@
 package com.reianix.reianix_local.ui.artwork
 
-import coil.intercept.Interceptor
-import coil.request.ImageResult
-import coil.request.SuccessResult
+import coil3.intercept.Interceptor
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -56,7 +56,7 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val diskKey = chain.request.diskCacheKey
-        val memoryKey = chain.request.memoryCacheKey?.key
+        val memoryKey = chain.request.memoryCacheKey
         val source = chain.request.data.toString()
         val remote = source.startsWith("https://", ignoreCase = true) || source.startsWith("http://", ignoreCase = true)
         val cacheKey = when {

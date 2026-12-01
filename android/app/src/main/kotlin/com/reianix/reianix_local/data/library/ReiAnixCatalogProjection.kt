@@ -6,10 +6,12 @@ import com.reianix.reianix_local.ui.model.ReiAnixHomeLibraryUiState
 import com.reianix.reianix_local.ui.model.ReiAnixHomeAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryCardUiModel
 import com.reianix.reianix_local.ui.model.toLibraryCard
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 
 /** Immutable view of canonical rows, sharing its ID index whenever ordering is unchanged. */
 internal class ReiAnixCatalogProjection(
-    val entries: List<Entry> = emptyList(),
+    val entries: PersistentList<Entry> = persistentListOf(),
     val positions: Map<Long, Int> = emptyMap(),
     val episodeOwners: Map<Long, Long> = emptyMap(),
 ) {
