@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -335,8 +337,6 @@ fun ReiAnixLocalArtwork(
     posterDecoration: Boolean = false,
     measuredLayoutSize: IntSize? = null,
 ) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
     val remoteAllowed = LocalReiAnixRemoteArtworkAllowed.current
 
     // Source selection and the Coil loader are independent of measurement.
@@ -352,6 +352,21 @@ fun ReiAnixLocalArtwork(
             allowRemoteArtwork = remoteAllowed,
         )
     }
+    if (artworkType == "poster") {
+        ReiAnixPosterImage(
+            candidates = candidates,
+            sourceRevisions = sourceRevisions,
+            contentDescription = contentDescription,
+            placeholder = placeholder,
+            modifier = modifier.then(if (clipArtwork) Modifier.clip(shape) else Modifier),
+            contentScale = contentScale,
+            measuredSize = measuredLayoutSize,
+        )
+        return
+    }
+
+    val context = LocalContext.current
+    val density = LocalDensity.current
     val stableIdentity = remember(
         identity,
         localPath,
@@ -545,6 +560,63 @@ fun ReiAnixLocalArtwork(
     }
 }
 
+/** The visible poster owns its Coil request and uses layout constraints when no size is known. */
+@Composable
+private fun ReiAnixPosterImage(
+    candidates: List<String>,
+    sourceRevisions: Map<String, String>,
+    contentDescription: String?,
+    placeholder: String,
+    modifier: Modifier,
+    contentScale: ContentScale,
+    measuredSize: IntSize?,
+) {
+    val context = LocalContext.current
+    val request = remember(context, candidates, sourceRevisions, measuredSize) {
+        val sources = candidates.map { PosterArtworkSource(it, sourceRevisions[it].orEmpty()) }
+        sources.firstOrNull()?.let { source ->
+            ImageRequest.Builder(context)
+                .crossfade(true)
+                .posterSource(source)
+                .apply {
+                    if (sources.size > 1) setParameter(POSTER_FALLBACKS, sources.drop(1), memoryCacheKey = null)
+                    if (measuredSize != null && measuredSize.width > 0 && measuredSize.height > 0) {
+                        size(measuredSize.width, measuredSize.height)
+                    }
+                }
+                .build()
+        }
+    }
+    var failed by remember(request) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+                onSuccess = { failed = false },
+                onError = { failed = true },
+            )
+        }
+        if (request == null || failed) {
+            Text(
+                text = contentDescription?.takeIf { it.isNotBlank() } ?: placeholder,
+                modifier = Modifier.padding(horizontal = ReiAnixTokens.Spacing.sm),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 internal fun artworkSourceKind(source: String?): String = when {
     source.isNullOrBlank() -> "none"
     source.startsWith("https://", ignoreCase = true) ||
@@ -653,7 +725,7 @@ internal fun artworkCandidates(
     return (local + remote).distinct()
 }
 
-private fun coilData(source: String): Any =
+internal fun coilData(source: String): Any =
     when {
         source.startsWith("content://", ignoreCase = true) ||
             source.startsWith("file://", ignoreCase = true) ||
