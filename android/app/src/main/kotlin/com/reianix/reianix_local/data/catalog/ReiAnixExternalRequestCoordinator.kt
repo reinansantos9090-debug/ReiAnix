@@ -66,16 +66,7 @@ class ReiAnixExternalRequestCoordinator(
                 created = scope.async(start = CoroutineStart.LAZY) {
                     try {
                         withTimeout(requestTimeoutMillis) {
-                            permits.withPermit {
-                                awaitSourcePause(source)
-                                val result = operation()
-                                val rateLimit = (result as? ReiAnixCatalogResult.Failure)
-                                    ?.error as? ReiAnixCatalogError.RateLimited
-                                if (rateLimit != null) {
-                                    deferSource(source, rateLimit.retryAfterMillis ?: DEFAULT_RETRY_AFTER_MILLIS)
-                                }
-                                result
-                            }
+                            executeWithSourcePermit(source, operation)
                         }
                     } finally {
                         // Timeout/owner cancellation must not leave a completed Deferred in the
@@ -96,6 +87,22 @@ class ReiAnixExternalRequestCoordinator(
         return deferred.await() as T
     }
 
+    private suspend fun <T> executeWithSourcePermit(source: ReiAnixCatalogSource, operation: suspend () -> T): T {
+        while (true) {
+            awaitSourcePause(source)
+            permits.acquire()
+            try {
+                if (sourcePauseMillis(source) > 0L) continue
+                val result = operation()
+                val rateLimit = (result as? ReiAnixCatalogResult.Failure)?.error as? ReiAnixCatalogError.RateLimited
+                if (rateLimit != null) deferSource(source, rateLimit.retryAfterMillis ?: DEFAULT_RETRY_AFTER_MILLIS)
+                return result
+            } finally {
+                permits.release()
+            }
+        }
+    }
+
     /** Apply Retry-After to later requests from the same source without retry loops. */
     private suspend fun deferSource(source: ReiAnixCatalogSource, retryAfterMillis: Long) {
         val bounded = retryAfterMillis.coerceIn(1L, MAX_RETRY_AFTER_MILLIS)
@@ -107,15 +114,17 @@ class ReiAnixExternalRequestCoordinator(
 
     private suspend fun awaitSourcePause(source: ReiAnixCatalogSource) {
         while (true) {
-            val waitMillis = sourcePauseMutex.withLock {
-                val until = sourceBlockedUntilMillis[source] ?: return@withLock 0L
-                val wait = (until - System.currentTimeMillis()).coerceAtLeast(0L)
-                if (wait == 0L) sourceBlockedUntilMillis.remove(source)
-                wait
-            }
+            val waitMillis = sourcePauseMillis(source)
             if (waitMillis == 0L) return
             delay(waitMillis)
         }
+    }
+
+    private suspend fun sourcePauseMillis(source: ReiAnixCatalogSource): Long = sourcePauseMutex.withLock {
+        val until = sourceBlockedUntilMillis[source] ?: return@withLock 0L
+        val wait = (until - System.currentTimeMillis()).coerceAtLeast(0L)
+        if (wait == 0L) sourceBlockedUntilMillis.remove(source)
+        wait
     }
 
     suspend fun activeRequestCount(): Int = mutex.withLock { inFlight.size }
