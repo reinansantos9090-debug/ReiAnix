@@ -97,7 +97,6 @@ internal val SettingsDestinations = listOf(
     SettingsDestination("appearance_library", "Home e Biblioteca", "Aparência", listOf(
         SettingsEntry("setting:appearance.card_size", "Cards da Busca e Minha Lista"),
         SettingsEntry("setting:appearance.poster_size", "Tamanho dos pôsteres (0–16)", ""),
-        SettingsEntry("setting:${ReiAnixSettingsContract.POSTER_DEPTH_KEY}", "Efeitos de profundidade das capas", "brilho borda degradê pôster poster depth effects sheen border"),
         SettingsEntry("setting:appearance.show_thumbnails", "Miniaturas de episódios na Home"),
         SettingsEntry("setting:library.continue_watching", "Continuar assistindo"),
         SettingsEntry("setting:library.continue_watching_limit", "Limite de continuar assistindo"),
