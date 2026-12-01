@@ -233,14 +233,20 @@ class ReiAnixExternalCatalogIntegrationService(
             val rows = library.listAnimeAfterExternalCatalogCursor(cursor, batchSize)
             if (rows.isEmpty()) break
 
+            var persistedCursor = cursor
             for (row in rows) {
                 currentCoroutineContext().ensureActive()
-                if (isEligible(row) && enrichOne(row, forceRetry)) enriched++
-                // Commit progress per row. If an exception/cancellation happens before
-                // this write, the same row is retried; later rows are never skipped.
-                library.setExternalCatalogCursor(row.id)
+                if (isEligible(row)) {
+                    // Persist skipped rows together before starting remote work.
+                    // Eligible rows retain the same per-row durable checkpoint.
+                    if (persistedCursor != cursor) library.setExternalCatalogCursor(cursor)
+                    if (enrichOne(row, forceRetry)) enriched++
+                    library.setExternalCatalogCursor(row.id)
+                    persistedCursor = row.id
+                }
                 cursor = row.id
             }
+            if (persistedCursor != cursor) library.setExternalCatalogCursor(cursor)
         }
         return enriched
     }
