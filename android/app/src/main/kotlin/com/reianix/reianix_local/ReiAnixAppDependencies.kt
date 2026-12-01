@@ -52,7 +52,7 @@ class ReiAnixAppDependencies(context: Context) {
     }
 
     val sqliteDatabase: ReiAnixSqliteDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        ReiAnixSqliteDatabase(appContext)
+        ReiAnixSqliteDatabase(appContext, reuseReadConnections = true)
     }
 
     val sqliteLibraryRepository: ReiAnixSqliteLibraryRepository by lazy(
