@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.ui.artwork
 
+import com.reianix.reianix_local.ui.hybrid.LocalHybridArtwork
+import com.reianix.reianix_local.ui.hybrid.NativeArtworkImage
+
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawWithCache
@@ -476,20 +479,9 @@ fun ReiAnixLocalArtwork(
                 // is never covered by a loading effect.
                 PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
             }
-            AsyncImage(
-                model = request,
-                imageLoader = imageLoader,
-                contentDescription = contentDescription,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = contentScale,
-                alignment = backdrop?.look?.focus ?: Alignment.Center,
-                onLoading = { state ->
-                    // A real cached image can already be the request placeholder.
-                    imageVisible?.value = state.painter != null
-                },
-                onSuccess = {
+            val handleSuccess: (coil3.request.SuccessResult) -> Unit = { result ->
                     imageVisible?.value = true
-                    backdrop?.sourceBitmap = (it.result.image as? BitmapImage)?.bitmap
+                    backdrop?.sourceBitmap = (result.image as? BitmapImage)?.bitmap
                     if (artworkSourceKind(source) == "remote_http") recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
@@ -502,10 +494,10 @@ fun ReiAnixLocalArtwork(
                         revision = sourceRevision,
                         key = memoryCacheKey,
                     )
-                },
-                onError = { state ->
+            }
+            val handleError: (coil3.request.ErrorResult) -> Unit = { result ->
                     imageVisible?.value = false
-                    val error = state.result.throwable
+                    val error = result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
                     if (generateSequence(error) { it.cause }.any { it is java.net.SocketTimeoutException }) {
                         // A timeout is expected to be recoverable by another candidate.
@@ -522,8 +514,23 @@ fun ReiAnixLocalArtwork(
                     } else {
                         isMissing = true
                     }
-                },
-            )
+            }
+            if (LocalHybridArtwork.current && artworkType == "episode_thumbnail") {
+                NativeArtworkImage(request, contentDescription, Modifier.fillMaxSize(), contentScale,
+                    onSuccess = handleSuccess, onError = handleError)
+            } else {
+                AsyncImage(
+                    model = request,
+                    imageLoader = imageLoader,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = contentScale,
+                    alignment = backdrop?.look?.focus ?: Alignment.Center,
+                    onLoading = { state -> imageVisible?.value = state.painter != null },
+                    onSuccess = { handleSuccess(it.result) },
+                    onError = { handleError(it.result) },
+                )
+            }
 
             backdrop?.look?.let { sampled ->
                 // Keep the original artwork sharp. Feather only its lower edge.
@@ -603,14 +610,19 @@ private fun ReiAnixPosterImage(
         contentAlignment = Alignment.Center,
     ) {
         if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = contentDescription,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = contentScale,
-                onSuccess = { failed = false },
-                onError = { failed = true },
-            )
+            if (LocalHybridArtwork.current) {
+                NativeArtworkImage(request, contentDescription, Modifier.fillMaxSize(), contentScale,
+                    onSuccess = { failed = false }, onError = { failed = true })
+            } else {
+                AsyncImage(
+                    model = request,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = contentScale,
+                    onSuccess = { failed = false },
+                    onError = { failed = true },
+                )
+            }
         }
         if (showMissingLabel && (request == null || failed)) {
             Text(

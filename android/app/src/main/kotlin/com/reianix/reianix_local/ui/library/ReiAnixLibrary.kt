@@ -1,5 +1,12 @@
 package com.reianix.reianix_local.ui.library
 
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerGrid
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerColumn
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerRow
+import com.reianix.reianix_local.ui.hybrid.HybridScrollState
+import com.reianix.reianix_local.ui.hybrid.HybridScope
+import com.reianix.reianix_local.ui.hybrid.rememberHybridScrollState
+
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.formatDurationLabel
 
@@ -875,7 +882,7 @@ private fun ColumnScope.LibraryReadyContent(
     val openDetailsState = rememberUpdatedState(onOpenDetails)
     val favoriteState = rememberUpdatedState(onToggleFavorite)
     val placementMotion = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec()
-    val gridState = com.reianix.reianix_local.ui.motion.rememberReiAnixRetainedGridState()
+    val gridState = rememberHybridScrollState()
 
     // Scroll observation should not restart its coroutine whenever the page
     // count or background scan state changes. Read the latest callback/flags
@@ -890,9 +897,8 @@ private fun ColumnScope.LibraryReadyContent(
         }
         snapshotFlow {
             if (!currentCanLoadMore) return@snapshotFlow false
-            val layout = gridState.layoutInfo
-            val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
-            layout.totalItemsCount > 0 && lastVisibleIndex >= layout.totalItemsCount - 6
+            val lastVisibleIndex = gridState.lastVisibleItemIndex
+            gridState.totalItemsCount > 0 && lastVisibleIndex >= gridState.totalItemsCount - 6
         }.collect { nearEnd ->
             if (nearEnd) currentOnLoadMore()
         }
@@ -1133,6 +1139,7 @@ private fun ColumnScope.LibraryReadyContent(
                     count = cards.size,
                     key = { cards[it].stableKey },
                     contentType = { "library-anime-card" },
+                    version = { index -> listOf(cards[index], posterRequestDimensionPx, posterSizes.getOrNull(index % posterSizes.size.coerceAtLeast(1))) },
                 ) { index ->
                     val card = cards[index]
                     val animeId = card.id
@@ -1184,11 +1191,11 @@ private fun ColumnScope.LibraryReadyContent(
 @Composable
 private fun LibraryGridWithMeasuredPosters(
     minimum: Dp,
-    state: LazyGridState,
+    state: HybridScrollState,
     horizontalPadding: Dp,
     bottomPadding: Dp,
     spacing: Dp,
-    content: LazyGridScope.(List<IntSize>) -> Unit,
+    content: HybridScope.(List<IntSize>) -> Unit,
 ) {
     val density = LocalDensity.current
     val columns = remember(minimum) { GridCells.Adaptive(minimum) }
@@ -1205,7 +1212,7 @@ private fun LibraryGridWithMeasuredPosters(
                 }
             }.takeIf { it.all { size -> size.width > 0 && size.height > 0 } }.orEmpty()
         }
-        LazyVerticalGrid(
+        HybridRecyclerGrid(
             columns = columns,
             state = state,
             userScrollEnabled = LocalReiAnixDestinationActive.current,

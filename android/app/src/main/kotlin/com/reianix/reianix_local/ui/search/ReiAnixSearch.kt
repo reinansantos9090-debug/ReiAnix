@@ -1,5 +1,12 @@
 package com.reianix.reianix_local.ui.search
 
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerGrid
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerColumn
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerRow
+import com.reianix.reianix_local.ui.hybrid.HybridScrollState
+import com.reianix.reianix_local.ui.hybrid.HybridScope
+import com.reianix.reianix_local.ui.hybrid.rememberHybridScrollState
+
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -241,7 +248,7 @@ fun ReiAnixSearchScreen(
     onOpenAniListDetails: (Int) -> Unit = {},
 ) {
     ReiAnixResponsiveRoot {
-    val listState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val listState = rememberHybridScrollState()
     val context = LocalContext.current
     val history = remember(context) { context.getSharedPreferences("search_history", 0) }
     var recent by remember(source) {
@@ -636,11 +643,11 @@ private fun AniListSearchPromptState(message: String) {
 @Composable
 private fun AniListSearchResults(
     results: List<AniListAnime>,
-    listState: LazyGridState,
+    listState: HybridScrollState,
     cardSize: String,
     onOpenDetails: (Int) -> Unit,
 ) {
-    LazyVerticalGrid(
+    HybridRecyclerGrid(
         columns = GridCells.Adaptive(
             minSize = LocalReiAnixResponsiveMetrics.current.gridItemMinWidth(cardSize),
         ),
@@ -676,6 +683,7 @@ private fun AniListSearchResults(
             items = results,
             key = { anime -> "anilist:" + anime.id },
             contentType = { "anilist-search-result" },
+            version = { listOf(it, onOpenDetails) },
         ) { anime ->
             ReiAnixSurface(modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).clickable { onOpenDetails(anime.id) }) {
                 Column(modifier = Modifier.padding(ReiAnixTokens.Spacing.sm)) {
@@ -721,11 +729,11 @@ private fun AniListSearchResults(
 @Composable
 private fun SearchResults(
     results: List<ReiAnixAnimeUiModel>,
-    listState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    listState: HybridScrollState,
     cardSize: String,
     onOpenDetails: (Long) -> Unit,
 ) {
-    LazyVerticalGrid(
+    HybridRecyclerGrid(
         columns = GridCells.Adaptive(
             minSize = if (cardSize.equals("medium", ignoreCase = true)) {
                 LocalReiAnixResponsiveMetrics.current.libraryGridMinWidth("medium")
@@ -777,6 +785,7 @@ private fun SearchResults(
             items = results,
             key = { anime -> anime.stableKey },
             contentType = { "search-result-anime-card" },
+            version = { listOf(it, onOpenDetails) },
         ) { anime ->
             Column(
                 modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),

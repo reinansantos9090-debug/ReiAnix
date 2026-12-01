@@ -62,7 +62,7 @@ android {
 
     buildTypes {
         getByName("release") {
-            // CI disables R8 for PR preview builds and keeps it enabled on main releases.
+            // PR previews and official releases use the same optimized code path.
             isMinifyEnabled = reianixEnableR8
             isShrinkResources = reianixEnableR8
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

@@ -13,3 +13,6 @@ HPLcom/reianix/reianix_local/ui/theme/ReiAnixResponsiveKt*;->**(**)**
 HPLcom/reianix/reianix_local/ui/shell/ReiAnixAppShellKt*;->**(**)**
 HPLcom/reianix/reianix_local/ui/model/ReiAnixEpisodeUiModel;->**(**)**
 HPLcom/reianix/reianix_local/ui/model/ReiAnixLibraryCardUiModel;->**(**)**
+
+HPLcom/reianix/reianix_local/ui/hybrid/**;->**(**)**
+HPLcom/reianix/reianix_local/ui/search/ReiAnixSearchKt*;->**(**)**

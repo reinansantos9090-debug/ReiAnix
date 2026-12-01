@@ -1,5 +1,12 @@
 package com.reianix.reianix_local.ui.details
 
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerGrid
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerColumn
+import com.reianix.reianix_local.ui.hybrid.HybridRecyclerRow
+import com.reianix.reianix_local.ui.hybrid.HybridScrollState
+import com.reianix.reianix_local.ui.hybrid.HybridScope
+import com.reianix.reianix_local.ui.hybrid.rememberHybridScrollState
+
 import androidx.compose.foundation.gestures.stopScroll
 
 import com.reianix.reianix_local.ui.motion.posterMotion
@@ -635,7 +642,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
     }
 
     val listState = androidx.compose.runtime.key(anime.id) {
-        com.reianix.reianix_local.ui.motion.rememberReiAnixRetainedListState()
+        rememberHybridScrollState()
     }
     val destinationActive = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
     LaunchedEffect(listState, destinationActive) {
@@ -721,7 +728,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
         androidx.compose.runtime.CompositionLocalProvider(
             com.reianix.reianix_local.ui.artwork.LocalCinematicArtworkReceiver provides cinemaReceiver,
         ) {
-    LazyColumn(
+    HybridRecyclerColumn(
         state = listState,
         userScrollEnabled = destinationActive,
         modifier = Modifier
@@ -817,6 +824,8 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 items = season.episodes,
                 key = { episode -> episode.stableKey },
                 contentType = { "details-episode" },
+                version = { ep -> listOf(ep, showThumbnails, ep.id == currentEpisode?.id, ep.id == nextEpisode?.id,
+                    anime.mediaKind, onWatch, onDeleteEpisode, onSetEpisodeIdentification, seasonSlide) },
             ) { episode ->
                 Box(Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).graphicsLayer { translationX = size.width * seasonSlide.value }) {
                 DetailsEpisodeItem(
@@ -853,6 +862,8 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 items = anime.mediaFiles,
                 key = { episode -> "movie:" + episode.id },
                 contentType = { "details-movie" },
+                version = { ep -> listOf(ep, showThumbnails, ep.id == currentEpisode?.id, ep.id == nextEpisode?.id,
+                    anime.mediaKind, onWatch, onDeleteEpisode, onSetEpisodeIdentification, seasonSlide) },
             ) { episode ->
                 DetailsEpisodeItem(
                     episode = episode,
@@ -881,6 +892,8 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 items = anime.specials,
                 key = { episode -> "special:" + episode.id },
                 contentType = { "details-special" },
+                version = { ep -> listOf(ep, showThumbnails, ep.id == currentEpisode?.id, ep.id == nextEpisode?.id,
+                    anime.mediaKind, onWatch, onDeleteEpisode, onSetEpisodeIdentification, seasonSlide) },
             ) { episode ->
                 DetailsEpisodeItem(
                     episode = episode,

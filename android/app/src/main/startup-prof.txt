@@ -1,0 +1,3 @@
+# Manually authored startup seed, not generated from a benchmark.
+SLcom/reianix/reianix_local/ReiAnixApplication;->onCreate()V
+SLcom/reianix/reianix_local/MainActivity;->onCreate(Landroid/os/Bundle;)V
