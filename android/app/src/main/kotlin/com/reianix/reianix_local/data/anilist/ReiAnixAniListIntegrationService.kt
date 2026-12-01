@@ -294,6 +294,7 @@ class ReiAnixAniListIntegrationService(
     private val prepareRepairArtwork: (suspend (Long, AniListAnime) -> ReiAnixPreparedRepairArtwork?)? = null,
     private val traceMoeConsent: () -> Boolean = { false },
     private val automaticRepairClient: ReiAnixAniListClient = client,
+    private val canonicalArtworkPublisher: ((Long) -> Boolean)? = null,
 ) {
     private val effectiveGenreRegistry: ReiAnixGenreRegistry by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         genreRegistry ?: ReiAnixGenreRegistry(library.database)
@@ -1780,6 +1781,11 @@ class ReiAnixAniListIntegrationService(
                     Log.w(TAG, "Could not persist AniList fallback cover candidates for animeId=" + updated.id, error)
                 }
             }
+            // The normal artwork request need not wait for editorial genre synchronization.
+            // The fallback variants above are still persisted before the request.
+            val artworkRequestedEarly = artworkEnabled && prepared == null &&
+                !manual && !traceMoeConfirmed && !explicitRepair &&
+                canonicalArtworkPublisher?.invoke(updated.id) == true
             // Keep genre identity associations aligned when AniList supplied real labels;
             // empty remote arrays intentionally do not erase previously persisted genres.
             if (remote.genres.isNotEmpty() && !manualFieldOwnsGenres(updated.metadataManualFieldsJson)) {
@@ -1802,7 +1808,7 @@ class ReiAnixAniListIntegrationService(
             if (artworkEnabled && prepared == null && (manual || traceMoeConfirmed || explicitRepair)) {
                 explicitArtworkPublisher?.invoke(updated.id)
             }
-            enqueueMetadataCommit(updated.id, requestArtwork = artworkEnabled && prepared == null)
+            enqueueMetadataCommit(updated.id, requestArtwork = artworkEnabled && prepared == null && !artworkRequestedEarly)
             AniListResult.Success(updated)
         } catch (cancelled: CancellationException) {
             throw cancelled
