@@ -2389,7 +2389,8 @@ class ReiAnixLibraryViewModel(
                     val episodeIds = affectedEpisodes.toSet()
                     affected.clear()
                     affectedEpisodes.clear()
-                    refreshNativeCatalog(ids, revalidateArtwork = true, revalidateEpisodeIds = episodeIds)
+                    refreshNativeCatalog(ids, revalidateArtwork = true, revalidateEpisodeIds = episodeIds,
+                        artworkOnly = episodeIds.isEmpty())
                 }
             }
         }
@@ -2494,6 +2495,7 @@ class ReiAnixLibraryViewModel(
         revalidateArtwork: Boolean = false,
         revalidateAllEpisodes: Boolean = false,
         revalidateEpisodeIds: Set<Long> = emptySet(),
+        artworkOnly: Boolean = false,
     ) = withContext(Dispatchers.Default) {
         if (affectedAnimeIds?.isEmpty() == true) return@withContext
         nativeCatalogReloadMutex.withLock {
@@ -2502,7 +2504,12 @@ class ReiAnixLibraryViewModel(
                 val initialReadStarted = if (previous.status == ReiAnixLibraryLoadStatus.LOADING) android.os.SystemClock.elapsedRealtime() else null
                 val catalog = previous.catalog
                 val incremental = affectedAnimeIds != null && catalog.entries.isNotEmpty()
-                val changedRows = nativeLibraryRepository.loadLibraryCatalogRows(
+                val previousRows = if (incremental && artworkOnly) affectedAnimeIds.orEmpty()
+                    .mapNotNull { catalog[it]?.row } else emptyList()
+                val artworkRows = if (artworkOnly && previousRows.isNotEmpty() &&
+                    previousRows.size == affectedAnimeIds?.size
+                ) nativeLibraryRepository.refreshAnimeArtworkRows(previousRows) else null
+                val changedRows = artworkRows ?: nativeLibraryRepository.loadLibraryCatalogRows(
                     if (incremental) affectedAnimeIds else null,
                 )
                 // Add/remove/reorder only after reading the canonical SQL order.
