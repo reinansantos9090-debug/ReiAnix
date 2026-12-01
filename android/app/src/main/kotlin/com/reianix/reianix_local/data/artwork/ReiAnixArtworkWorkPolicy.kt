@@ -1,5 +1,9 @@
 package com.reianix.reianix_local.data.artwork
 
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 import android.os.Process
 import android.os.SystemClock
 import android.view.FrameMetrics
@@ -36,6 +40,8 @@ internal object ReiAnixArtworkWorkPolicy {
     @Volatile private var pressureUntil = 0L
     private var slowFrames = 0
     private var transferActive = false
+    private val activeCoverRequests = AtomicInteger(0)
+    private val presentationMutex = Mutex()
     private val waiters = ArrayList<Waiter>()
     private class Waiter(val since: Long, val visible: () -> Boolean)
 
@@ -53,6 +59,11 @@ internal object ReiAnixArtworkWorkPolicy {
     val transferDispatcher = backgroundExecutor("ReiAnix-cover-transfer", 2).asCoroutineDispatcher()
 
     fun <T> validate(block: () -> T): T = runBlocking(decodeDispatcher) { block() }
+
+    fun coverRequestStarted() { activeCoverRequests.incrementAndGet() }
+    fun coverRequestFinished() { activeCoverRequests.decrementAndGet() }
+
+    suspend fun paceDecodedCover() = presentationMutex.withLock { awaitPresentationFrame() }
 
     fun updateViewport(owner: Any, isScrolling: Boolean, ids: Set<Long>) {
         synchronized(lock) {
@@ -99,7 +110,7 @@ internal object ReiAnixArtworkWorkPolicy {
         val budgetNs = (1_000_000_000.0 / rate).toLong()
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             // Ignore historical metrics when no artwork transfer is pending.
-            val busy = synchronized(lock) { transferActive || waiters.isNotEmpty() }
+            val busy = activeCoverRequests.get() > 0 || synchronized(lock) { transferActive || waiters.isNotEmpty() }
             if (busy) recordFrame(metrics.getMetric(FrameMetrics.TOTAL_DURATION), budgetNs)
         }
         window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
@@ -210,5 +221,6 @@ internal object ReiAnixArtworkWorkPolicy {
         }
     }
 
+    const val COVER_PARAMETER = "reianix-cover-work"
     fun publicationBatchLimit(): Int = if (underPressure()) 2 else 6
 }

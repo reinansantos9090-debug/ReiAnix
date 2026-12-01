@@ -1,5 +1,7 @@
 package com.reianix.reianix_local
 
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
+
 import android.util.Log
 import android.app.Application
 import android.app.ActivityManager
@@ -30,7 +32,9 @@ class ReiAnixApplication : Application(), ImageLoaderFactory {
                     .addInterceptor { chain ->
                         if (!chain.request().url.isHttps) throw java.io.IOException("Remote artwork requires HTTPS")
                         chain.proceed(chain.request())
-                    }.build()
+                    }
+                    .addInterceptor(ReiAnixArtworkWorkPolicy.coilNetworkInterceptor())
+                    .build()
             }
             .memoryCache {
                 MemoryCache.Builder(this)
@@ -45,8 +49,8 @@ class ReiAnixApplication : Application(), ImageLoaderFactory {
                     .maximumMaxSizeBytes(512L * 1024 * 1024)
                     .build()
             }
-            // Coil 2.7's existing BitmapFactory parallelism default is four:
-            // make it explicit without lowering first-load throughput.
+            // Thumbnail requests retain the original decoder capacity. Poster and
+            // backdrop requests explicitly select the shared serial cover CPU lane.
             .bitmapFactoryMaxParallelism(4)
             .components {
                 add(ReiAnixArtworkRequestInterceptor())

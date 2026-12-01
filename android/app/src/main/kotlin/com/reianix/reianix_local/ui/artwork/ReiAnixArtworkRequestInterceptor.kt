@@ -1,5 +1,11 @@
 package com.reianix.reianix_local.ui.artwork
 
+import coil.decode.DataSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
+
 import coil.intercept.Interceptor
 import coil.request.ImageResult
 import coil.request.SuccessResult
@@ -55,6 +61,21 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
     private val inFlight = ArtworkInFlightRequests()
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val cover = chain.request.parameters.value<Boolean>(ReiAnixArtworkWorkPolicy.COVER_PARAMETER) == true
+        if (!cover) return execute(chain)
+        ReiAnixArtworkWorkPolicy.coverRequestStarted()
+        try {
+            val result = execute(chain)
+            if (result is SuccessResult && result.dataSource != DataSource.MEMORY_CACHE) {
+                withContext(Dispatchers.Main.immediate) { ReiAnixArtworkWorkPolicy.paceDecodedCover() }
+            }
+            return result
+        } finally {
+            ReiAnixArtworkWorkPolicy.coverRequestFinished()
+        }
+    }
+
+    private suspend fun execute(chain: Interceptor.Chain): ImageResult {
         val diskKey = chain.request.diskCacheKey
         val memoryKey = chain.request.memoryCacheKey?.key
         val source = chain.request.data.toString()
