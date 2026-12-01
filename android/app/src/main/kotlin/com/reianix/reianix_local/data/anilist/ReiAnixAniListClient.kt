@@ -284,6 +284,14 @@ class ReiAnixAniListClient(
         query: String,
         variables: JSONObject,
         decode: (JSONObject) -> AniListResult<T>,
+    ): AniListResult<T> = withContext(Dispatchers.Default) {
+        executeInternal(query, variables, decode)
+    }
+
+    private suspend fun <T> executeInternal(
+        query: String,
+        variables: JSONObject,
+        decode: (JSONObject) -> AniListResult<T>,
     ): AniListResult<T> {
         val response = try {
             requestMutex.withLock {
