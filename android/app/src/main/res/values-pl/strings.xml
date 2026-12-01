@@ -1291,4 +1291,6 @@
     <string name="about_version">Wersja %1$s</string>
     <string name="about_playback_engine">Odtwarzanie: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Przechowywanie: MediaStore, SAF i native media scanners.</string>
+    <string name="pref_poster_depth">Efekty głębi plakatów</string>
+    <string name="pref_poster_depth_desc">Dodaje statyczną ramkę i górny połysk do pustych lub wczytywanych plakatów. Efekt znika po wyświetleniu obrazu.</string>
 </resources>

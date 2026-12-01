@@ -63,6 +63,12 @@ class ReiAnixSettingsViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), 8)
 
+    val posterDepthEnabled: StateFlow<Boolean> = uiState
+        .map { it.settings[ReiAnixSettingsContract.POSTER_DEPTH_KEY] != "false" }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L),
+            uiState.value.settings[ReiAnixSettingsContract.POSTER_DEPTH_KEY] != "false")
+
     val artworkDownloadsAllowed: StateFlow<Boolean> = uiState
         .map { state -> state.settings["artwork.enabled"] != "false" }
         .distinctUntilChanged()

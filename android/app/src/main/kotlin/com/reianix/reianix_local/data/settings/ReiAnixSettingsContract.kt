@@ -64,6 +64,7 @@ data class ReiAnixSettingDefinition(
 object ReiAnixSettingsContract {
     const val APPEARANCE_PALETTE_KEY = "appearance.palette"
     const val NAVIGATION_STYLE_KEY = "appearance.navigation_style"
+    const val POSTER_DEPTH_KEY = "appearance.poster_depth"
 
     fun navigationStyle(value: String?): String = when (value) {
         "floating", "classic", "capsules" -> value
@@ -100,6 +101,7 @@ object ReiAnixSettingsContract {
         ),
         enum("appearance.card_size", "medium", "small", "medium", "large"),
         int("appearance.poster_size", 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
+        bool(POSTER_DEPTH_KEY, true),
         bool("appearance.show_thumbnails", true),
         enum("library.sort_default", "added_desc", "added_desc", "title_asc", "title_desc", "recently_watched"),
         int("library.page_size", 0, 0, 24, 36, 48, 72),

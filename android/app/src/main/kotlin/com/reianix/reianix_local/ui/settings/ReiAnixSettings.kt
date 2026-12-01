@@ -950,6 +950,15 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                             onSelected = { onUpdateSetting("appearance.poster_size", it.toString()) },
                         )
                     }
+                    item(key = "setting:${ReiAnixSettingsContract.POSTER_DEPTH_KEY}") {
+                        BooleanSettingRow(
+                            keyName = ReiAnixSettingsContract.POSTER_DEPTH_KEY,
+                            title = stringResource(R.string.pref_poster_depth),
+                            description = stringResource(R.string.pref_poster_depth_desc),
+                            checked = state.settings[ReiAnixSettingsContract.POSTER_DEPTH_KEY] != "false",
+                            onCheckedChange = { onUpdateSetting(ReiAnixSettingsContract.POSTER_DEPTH_KEY, it.toString()) },
+                        )
+                    }
                     item(key = "setting:appearance.show_thumbnails") {
                         BooleanSettingRow(
                             keyName = "appearance.show_thumbnails",

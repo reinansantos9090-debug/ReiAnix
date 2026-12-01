@@ -1291,4 +1291,6 @@
     <string name="about_version">Versio %1$s</string>
     <string name="about_playback_engine">Näyttely: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Säiliö: MediaStore, SAF ja alkuperäiset mediaskannerit.</string>
+    <string name="pref_poster_depth">Julisteiden syvyystehosteet</string>
+    <string name="pref_poster_depth_desc">Lisää staattisen reunuksen ja yläosan kiillon tyhjiin tai latautuviin julisteisiin. Tehoste katoaa, kun kuva näkyy.</string>
 </resources>

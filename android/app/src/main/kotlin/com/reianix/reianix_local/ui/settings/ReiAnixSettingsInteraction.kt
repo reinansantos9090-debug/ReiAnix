@@ -85,6 +85,7 @@ internal fun settingsIcon(key: String): ImageVector = when (key) {
     "appearance.theme" -> Icons.Filled.DarkMode
     "appearance.card_size" -> Icons.Filled.CropPortrait
     "appearance.poster_size" -> Icons.Filled.PhotoSizeSelectSmall
+    ReiAnixSettingsContract.POSTER_DEPTH_KEY -> Icons.Filled.Gradient
     "appearance.show_thumbnails" -> Icons.Filled.Collections
     "library.continue_watching" -> Icons.Filled.VideoLibrary
     "library.continue_watching_limit" -> Icons.Filled.PlaylistPlay

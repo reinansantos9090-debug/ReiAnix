@@ -268,6 +268,10 @@ object ReiAnixTokens {
         val card = androidx.compose.foundation.shape.RoundedCornerShape(Dimensions.cornerRadius)
         val large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
         val artwork = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+        // One asymmetric clip for posters, without changing other artwork.
+        val poster = androidx.compose.foundation.shape.RoundedCornerShape(
+            topStart = 12.dp, topEnd = 12.dp, bottomStart = 8.dp, bottomEnd = 8.dp,
+        )
         val hero = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
         val dialog = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
         val sheet = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)

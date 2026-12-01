@@ -825,12 +825,14 @@ fun ReiAnixAnimeCard(
     val selection = com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection.current
     val cardStyle = LocalAnimeCardRenderStyle.current
     val lightweight = cardStyle != AnimeCardRenderStyle.ORIGINAL
+    val posterDepth = cardStyle == AnimeCardRenderStyle.LIGHT &&
+        com.reianix.reianix_local.ui.diagnostics.LocalPosterDepthEnabled.current
     val motionEnabled = com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val interaction = if (!lightweight) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
     // The verified low-cost path does not subscribe to presses to tilt every
     // poster. Ripple, long press, preview and shared transitions stay intact.
     val tilt = if (!lightweight) {
-        val pressed = interaction.collectIsPressedAsState()
+        val pressed = requireNotNull(interaction).collectIsPressedAsState()
         androidx.compose.animation.core.animateFloatAsState(
             if (motionEnabled && pressed.value) 1f else 0f,
             animationSpec = if (motionEnabled) androidx.compose.animation.core.spring(stiffness = 600f, dampingRatio = .85f)
@@ -944,8 +946,7 @@ fun ReiAnixAnimeCard(
             }
         }
     }
-    Card(
-        modifier = modifier.then(if (tilt != null) Modifier.graphicsLayer {
+    val cardModifier = modifier.then(if (tilt != null) Modifier.graphicsLayer {
                 rotationY = tilt.value * 3f
                 rotationX = -tilt.value * 2f
             } else Modifier)
@@ -972,155 +973,164 @@ fun ReiAnixAnimeCard(
                         this.contentDescription = animeAccessibilityLabel
                     }
                 },
-            ),
-        border = if (lightweight) null else androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
-        // In the lightweight path only the poster owns the rounded outline.
-        // Clipping the entire card would round the text container, not the bottom of the image.
-        shape = if (lightweight) androidx.compose.ui.graphics.RectangleShape else ReiAnixTokens.Shapes.card,
-        colors = CardDefaults.cardColors(
-            containerColor = reiAnixScreenBackground(),
-            contentColor = if (LocalReiAnixWallpaperVisible.current) MaterialTheme.colorScheme.onSurface
-                else androidx.compose.material3.contentColorFor(MaterialTheme.colorScheme.background),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalReiAnixWallpaperVisible.current) 0.dp else ReiAnixTokens.Elevation.card),
-    ) {
-        Column {
-            Box {
-                ReiAnixPoster(
-                    localPath = artworkPath,
-                    contentDescription = title,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
-                        .onGloballyPositioned { coordinates[0] = it }
-                        .posterMotion(artworkIdentity.takeIf { occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
-                        .then(if (!lightweight || preview.value) Modifier.graphicsLayer { alpha = if (preview.value) 0f else 1f } else Modifier)
-                        .then(if (lightweight) Modifier else Modifier.drawWithCache {
-                            val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = .10f),
-                                .24f to Color.Transparent,
-                                1f to Color.Transparent,
-                            )
-                            onDrawWithContent {
-                                drawContent()
-                                drawRect(sheen)
-                            }
-                        }),
-                    clipArtwork = cardStyle != AnimeCardRenderStyle.FLAT,
-                    posterDecoration = cardStyle == AnimeCardRenderStyle.LIGHT,
-                    measuredLayoutSize = measuredPosterSize.takeUnless {
-                        occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity
-                    },
-                    identity = artworkIdentity,
-                    maxDimensionPx = maxDimensionPx,
-                    externalUrl = artworkExternalUrl,
-                    sourceRevisions = artworkSourceRevisions,
-                )
-                if (favorite || watching || watched || completed) {
-                    Text(
-                        text = when {
-                            completed -> stringResource(R.string.flow_finished)
-                            watching -> stringResource(R.string.ui_watching)
-                            watched -> stringResource(R.string.common_watched)
-                            else -> stringResource(R.string.ui_my_list)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(ReiAnixTokens.Spacing.sm)
-                            .background(
-                                color = ReiAnixTokens.Colors.overlay,
-                                shape = ReiAnixTokens.Shapes.chip,
-                            )
-                            .padding(
-                                horizontal = ReiAnixTokens.Spacing.sm,
-                                vertical = ReiAnixTokens.Spacing.xs,
-                            ),
-                    )
-                }
-                onFavoriteClick?.let { favoriteAction ->
-                    androidx.compose.material3.IconButton(
-                        onClick = favoriteAction,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(ReiAnixTokens.Dimensions.touchTarget)
-                            .semantics {
-                                this.contentDescription = favoriteActionLabel
-                            },
-                    ) {
-                        Icon(
-                            imageVector = if (favorite) {
-                                Icons.Filled.Favorite
-                            } else {
-                                Icons.Filled.FavoriteBorder
-                            },
-                            contentDescription = null,
-                            tint = if (favorite) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                }
-                if (!bottomBadgeText.isNullOrBlank()) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = ReiAnixTokens.Spacing.md),
-                        shape = ReiAnixTokens.Shapes.chip,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = ReiAnixTokens.Colors.surfaceOverlayAlpha),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        Text(
-                            text = localizedUiLabel(bottomBadgeText),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                horizontal = ReiAnixTokens.Spacing.md,
-                                vertical = ReiAnixTokens.Spacing.xs,
-                            ),
-                        )
-                    }
-                }
-                // Most library posters have no playback progress. Skip composing
-                // Material's progress indicator entirely for those cards; in a dense
-                // grid this removes one layout/draw/semantics node per visible poster.
-                progress?.takeIf { it > 0f }?.let { posterProgress ->
-                    ReiAnixProgressIndicator(
-                        progress = posterProgress,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = ReiAnixTokens.Spacing.sm),
-                    )
-                }
-            }
-            Column(
+            )
+    val containerColor = reiAnixScreenBackground()
+    val contentColor = if (LocalReiAnixWallpaperVisible.current) MaterialTheme.colorScheme.onSurface
+        else androidx.compose.material3.contentColorFor(MaterialTheme.colorScheme.background)
+    val cardContent: @Composable ColumnScope.() -> Unit = {
+        Box {
+            ReiAnixPoster(
+                localPath = artworkPath,
+                contentDescription = title,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = ReiAnixTokens.Spacing.sm,
-                        vertical = ReiAnixTokens.Spacing.md,
-                    )
-                    .then(if (onClick != null) Modifier.clearAndSetSemantics {} else Modifier),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-                    ReiAnixTokens.Spacing.xs,
-                ),
-            ) {
+                    .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                    .onGloballyPositioned { coordinates[0] = it }
+                    .posterMotion(artworkIdentity.takeIf { occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
+                    .then(if (!lightweight || preview.value) Modifier.graphicsLayer { alpha = if (preview.value) 0f else 1f } else Modifier)
+                    .then(if (lightweight) Modifier else Modifier.drawWithCache {
+                        val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = .10f),
+                            .24f to Color.Transparent,
+                            1f to Color.Transparent,
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(sheen)
+                        }
+                    }),
+                clipArtwork = cardStyle != AnimeCardRenderStyle.FLAT,
+                posterDecoration = posterDepth,
+                measuredLayoutSize = measuredPosterSize.takeUnless {
+                    occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity
+                },
+                identity = artworkIdentity,
+                maxDimensionPx = maxDimensionPx,
+                externalUrl = artworkExternalUrl,
+                sourceRevisions = artworkSourceRevisions,
+            )
+            if (favorite || watching || watched || completed) {
                 Text(
-                    text = title,
-                    style = ReiAnixTokens.TypographyTokens.cardTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    text = when {
+                        completed -> stringResource(R.string.flow_finished)
+                        watching -> stringResource(R.string.ui_watching)
+                        watched -> stringResource(R.string.common_watched)
+                        else -> stringResource(R.string.ui_my_list)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(ReiAnixTokens.Spacing.sm)
+                        .background(
+                            color = ReiAnixTokens.Colors.overlay,
+                            shape = ReiAnixTokens.Shapes.chip,
+                        )
+                        .padding(
+                            horizontal = ReiAnixTokens.Spacing.sm,
+                            vertical = ReiAnixTokens.Spacing.xs,
+                        ),
                 )
-                if (metadata.isNotEmpty()) {
-                    ReiAnixMetadata(text = metadataText)
+            }
+            onFavoriteClick?.let { favoriteAction ->
+                androidx.compose.material3.IconButton(
+                    onClick = favoriteAction,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(ReiAnixTokens.Dimensions.touchTarget)
+                        .semantics {
+                            this.contentDescription = favoriteActionLabel
+                        },
+                ) {
+                    Icon(
+                        imageVector = if (favorite) {
+                            Icons.Filled.Favorite
+                        } else {
+                            Icons.Filled.FavoriteBorder
+                        },
+                        contentDescription = null,
+                        tint = if (favorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
                 }
             }
+            if (!bottomBadgeText.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = ReiAnixTokens.Spacing.md),
+                    shape = ReiAnixTokens.Shapes.chip,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = ReiAnixTokens.Colors.surfaceOverlayAlpha),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Text(
+                        text = localizedUiLabel(bottomBadgeText),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(
+                            horizontal = ReiAnixTokens.Spacing.md,
+                            vertical = ReiAnixTokens.Spacing.xs,
+                        ),
+                    )
+                }
+            }
+            // Most library posters have no playback progress. Skip composing
+            // Material's progress indicator entirely for those cards; in a dense
+            // grid this removes one layout/draw/semantics node per visible poster.
+            progress?.takeIf { it > 0f }?.let { posterProgress ->
+                ReiAnixProgressIndicator(
+                    progress = posterProgress,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = ReiAnixTokens.Spacing.sm),
+                )
+            }
         }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = ReiAnixTokens.Spacing.sm,
+                    vertical = ReiAnixTokens.Spacing.md,
+                )
+                .then(if (onClick != null) Modifier.clearAndSetSemantics {} else Modifier),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+                ReiAnixTokens.Spacing.xs,
+            ),
+        ) {
+            Text(
+                text = title,
+                style = ReiAnixTokens.TypographyTokens.cardTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (metadata.isNotEmpty()) {
+                ReiAnixMetadata(text = metadataText)
+            }
+        }
+    }
+    if (lightweight) {
+        // Keep a single rounded poster clip, the same click area and text colors.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides contentColor,
+        ) {
+            Column(modifier = cardModifier.background(containerColor), content = cardContent)
+        }
+    } else {
+        // Preserve the development-only reference rendering mode.
+        Card(
+            modifier = cardModifier,
+            border = androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
+            shape = ReiAnixTokens.Shapes.card,
+            colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = if (LocalReiAnixWallpaperVisible.current) 0.dp else ReiAnixTokens.Elevation.card),
+            content = cardContent,
+        )
     }
 }
 
