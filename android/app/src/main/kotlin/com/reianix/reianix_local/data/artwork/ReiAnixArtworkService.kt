@@ -282,6 +282,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             while (true) {
                 cacheTrimRequests.receive()
                 delay(CACHE_TRIM_COALESCE_MILLIS)
+                // A burst of completed images should not repeatedly enumerate the
+                // entire cache and its references while downloads are still active.
+                // This affects maintenance only; the artwork requests never await it.
+                if (jobs.isNotEmpty() || backfillRunning.get()) delay(1_750L)
                 // This scan also covers requests received during the coalescing window.
                 cacheTrimRequests.tryReceive()
                 if (!cacheClearInProgress.get()) {
@@ -702,6 +706,13 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         return true
     }
 
+    private data class ReadyBackfillRow(
+        val id: Long,
+        val posterPath: String?,
+        val backdropPath: String?,
+        val noPendingWork: Boolean,
+    )
+
     /** Repair existing persisted image URLs in bounded asynchronous batches. */
     fun requestPendingArtwork(): Boolean {
         if (cacheClearInProgress.get() || !backfillRunning.compareAndSet(false, true)) return false
@@ -712,7 +723,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 while (currentCoroutineContext().isActive && !cacheClearInProgress.get()) {
                     val ids = database.read { db ->
                         db.rawQuery(
-                            "SELECT id FROM anime a WHERE id>? AND (" +
+                            "SELECT a.id, " +
+                                "(SELECT p.local_path FROM artwork p WHERE p.entity_id=CAST(a.id AS TEXT) " +
+                                "AND p.entity_type=CASE WHEN LOWER(COALESCE(a.media_kind,''))='movie' THEN 'movie' ELSE 'anime' END " +
+                                "AND p.artwork_type='poster' AND p.status='ready' AND TRIM(COALESCE(p.local_path,''))!='' " +
+                                "ORDER BY p.manual DESC,p.priority DESC,p.updated_at DESC,p.id DESC LIMIT 1), " +
+                                "CASE WHEN TRIM(COALESCE(a.banner_url,''))='' THEN '' ELSE " +
+                                "(SELECT b.local_path FROM artwork b WHERE b.entity_id=CAST(a.id AS TEXT) " +
+                                "AND b.entity_type=CASE WHEN LOWER(COALESCE(a.media_kind,''))='movie' THEN 'movie' ELSE 'anime' END " +
+                                "AND b.artwork_type='backdrop' AND b.status='ready' AND b.external_url=a.banner_url " +
+                                "AND TRIM(COALESCE(b.local_path,''))!='' ORDER BY b.priority DESC,b.updated_at DESC,b.id DESC LIMIT 1) END, " +
+                                "CASE WHEN TRIM(COALESCE(a.cover_url,''))!='' AND NOT EXISTS " +
+                                "(SELECT 1 FROM artwork pending WHERE pending.entity_id=CAST(a.id AS TEXT) " +
+                                "AND pending.entity_type IN ('anime','movie') AND pending.artwork_type IN ('poster','backdrop') " +
+                                "AND pending.status IN ('failed','retry_wait','downloading','queued','pending','not_requested','source_candidate')) " +
+                                "THEN 1 ELSE 0 END FROM anime a WHERE a.id>? AND (" +
                                 "TRIM(COALESCE(cover_url,''))!='' OR TRIM(COALESCE(banner_url,''))!='' OR " +
                                 "EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 " +
                                 "AND TRIM(COALESCE(e.path,''))!='') OR " +
@@ -720,20 +745,28 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                                 "AND art.entity_type IN ('anime','movie') AND art.artwork_type IN ('poster','backdrop') " +
                                 "AND ((art.status IN ('failed','retry_wait') AND art.next_retry_at IS NOT NULL) OR " +
                                 "art.status IN ('downloading','queued','pending','not_requested','source_candidate')) " +
-                                "AND TRIM(COALESCE(art.external_url,''))!='')) ORDER BY id LIMIT 16",
+                                "AND TRIM(COALESCE(art.external_url,''))!='')) ORDER BY a.id LIMIT 16",
                             arrayOf(afterId.toString()),
-                        ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+                        ).use { c -> buildList {
+                            while (c.moveToNext()) add(ReadyBackfillRow(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) == 1))
+                        } }
                     }
                     if (ids.isEmpty()) break
                     val batch = ArrayList<Job>()
-                    ids.forEach { id ->
+                    ids.forEach { row ->
+                        val id = row.id
                         if (!cacheClearInProgress.get()) {
-                            requestAnimeArtwork(id)
+                            val alreadyReady = row.noPendingWork && row.posterPath?.let {
+                                validatedImages.isVerified(File(it))
+                            } == true && row.backdropPath?.let {
+                                it.isEmpty() || validatedImages.isVerified(File(it))
+                            } == true
+                            if (!alreadyReady) requestAnimeArtwork(id)
                             jobs[id]?.let(batch::add)
                         }
                     }
                     batch.distinct().joinAll()
-                    afterId = ids.last()
+                    afterId = ids.last().id
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -853,7 +886,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             // Recheck inside the download permit: a queued metadata candidate may
             // have become unnecessary while the first poster was being saved.
             if (!force && type == POSTER &&
-                (hasUsablePersistedPoster(id, entity) || validImage(loadAnime(id)?.coverCache))
+                hasUsablePersistedPosterOrCache(id, entity)
             ) return@withPermit true
             if (reuseLocal(id, entity, type, url, aniId, requestId, requireCurrentUrl)) return@withPermit true
             // Keep local/persisted artwork available when downloads are disabled.
@@ -2055,6 +2088,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
+    private fun hasUsablePersistedPosterOrCache(animeId: Long, entityType: String): Boolean {
+        val paths = database.read { db ->
+            val ready = db.rawQuery(
+                "SELECT local_path FROM artwork WHERE entity_type=? AND entity_id=? " +
+                    "AND artwork_type='poster' AND status='ready' AND local_path IS NOT NULL " +
+                    "AND TRIM(local_path)!='' ORDER BY manual DESC,priority DESC,updated_at DESC,id DESC",
+                arrayOf(entityType, animeId.toString()),
+            ).use { cursor -> buildList { while (cursor.moveToNext()) cursor.getString(0)?.let(::add) } }
+            val legacy = db.rawQuery("SELECT cover_cache FROM anime WHERE id=? LIMIT 1",
+                arrayOf(animeId.toString())).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ready to legacy
+        }
+        return paths.first.any(::validImage) || validImage(paths.second)
+    }
+
     private fun hasUsablePersistedPoster(animeId: Long, entityType: String): Boolean {
         val paths = database.read { db ->
             db.rawQuery(
@@ -2141,7 +2189,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 val matched = db.rawQuery("SELECT 1 FROM episodes e LEFT JOIN episode_observations o ON o.episode_id=e.id " +
                     "WHERE e.id=? AND (e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?)) LIMIT 1",
                     arrayOf(episodeId.toString(), uri, sourcePath, uri, sourcePath, identity, identity)).use { it.moveToFirst() }
-                if (!matched) return@transaction false
+                if (!matched) return@transaction 0
                 val alreadyRegistered = db.rawQuery(
                     "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
                         "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
@@ -2153,7 +2201,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         "SELECT 1 FROM episodes WHERE id=? AND COALESCE(duration,0)<=0 LIMIT 1",
                         arrayOf(episodeId.toString()),
                     ).use { it.moveToFirst() }
-                    if (!missingDuration) return@transaction false
+                    if (!missingDuration) return@transaction 1
                 }
                 db.delete("artwork", "entity_type='episode' AND entity_id=? AND artwork_type='episode_thumbnail' " +
                     "AND source='generated' AND NOT (source_ref=? AND local_path=?)",
@@ -2178,25 +2226,15 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     db.execSQL("UPDATE episodes SET duration=CASE WHEN COALESCE(duration,0)<=0 AND ?>0 THEN ? ELSE duration END WHERE id=?",
                         arrayOf(seconds, seconds, episodeId))
                 }
-                ok
+                if (ok) 2 else 0
             }
-            if (saved) {
-                registered++
+            if (saved > 0) registered++
+            if (saved == 2) {
                 publish("artwork_published", "episode", episodeId.toString(), "episode_thumbnail",
                     file.absolutePath, null, key, sourceRef, mime(file.absolutePath), UUID.randomUUID().toString())
             }
         }
-        // A repeat of a committed registration is also a successful cache hit.
-        return registered > 0 || database.read { db ->
-            ids.all { episodeId ->
-                db.rawQuery(
-                    "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
-                        "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
-                        "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
-                    arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
-                ).use { it.moveToFirst() }
-            }
-        }
+        return registered > 0
     }
 
     /**
