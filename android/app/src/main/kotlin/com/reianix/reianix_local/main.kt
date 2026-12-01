@@ -8906,7 +8906,7 @@ internal class NativeMainRuntimePort(
                     // main.py logs malformed metadata notifications and continues.
                     return true
                 }
-                dependencies.candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)
+                libraryViewModel.acceptLegacyMetadataPublication(animeId)
 
                 true
             }
