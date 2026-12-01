@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Putar: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Penyimpanan: MediaStore, SAF, dan pemindai media asli.</string>
     <string name="pref_poster_depth">Efek kedalaman poster</string>
-    <string name="pref_poster_depth_desc">Menambahkan bingkai gradasi dan kilau atas. Nonaktifkan untuk kelancaran maksimal.</string>
+    <string name="pref_poster_depth_desc">Menambahkan bingkai statis dan kilau atas pada poster kosong atau yang sedang dimuat. Efek hilang saat gambar ditampilkan.</string>
 </resources>

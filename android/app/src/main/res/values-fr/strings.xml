@@ -1292,5 +1292,5 @@
   <string name="about_playback_engine">Reprise: Media3 / NativePlayer.</string>
   <string name="about_storage_engine">Stockage: MediaStore, SAF et scanners de médias natifs.</string>
     <string name="pref_poster_depth">Effets de profondeur des affiches</string>
-    <string name="pref_poster_depth_desc">Ajoute une bordure dégradée et un reflet supérieur. Désactivez pour une fluidité maximale.</string>
+    <string name="pref_poster_depth_desc">Ajoute une bordure statique et un reflet supérieur aux affiches vides ou en cours de chargement. L’effet disparaît lorsque l’image apparaît.</string>
 </resources>

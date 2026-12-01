@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">再生：Media3 / NativePlayer。</string>
     <string name="about_storage_engine">ストレージ：MediaStore、SAF、ネイティブのメディアスキャン。</string>
     <string name="pref_poster_depth">ポスターの立体効果</string>
-    <string name="pref_poster_depth_desc">グラデーションの枠と上部の光沢を追加します。最も滑らかな動作にはオフにしてください。</string>
+    <string name="pref_poster_depth_desc">空白または読み込み中のポスターに静的な枠と上部の光沢を追加します。画像が表示されると効果が消えます。</string>
 </resources>

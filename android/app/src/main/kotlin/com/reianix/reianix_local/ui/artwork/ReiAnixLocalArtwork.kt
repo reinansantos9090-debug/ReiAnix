@@ -362,7 +362,6 @@ fun ReiAnixLocalArtwork(
     BoxWithConstraints(
         modifier = modifier
             .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
-            .then(if (posterDecoration) Modifier.posterTopDecoration(shape) else Modifier)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -384,15 +383,15 @@ fun ReiAnixLocalArtwork(
         }
 
         if (source == null) {
-
             ReiAnixArtworkMissingState(label = placeholder)
+            if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
         } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+            if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
@@ -456,7 +455,14 @@ fun ReiAnixLocalArtwork(
             }
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
-            // Static loading placeholder: no frame callback or animated overlay.
+            // A state belongs to this exact request (including source revision
+            // and dimensions), not to the recycled card or the anime ID alone.
+            val imageVisible = if (posterDecoration) remember(request) { mutableStateOf(false) } else null
+            if (posterDecoration && !isMissing && imageVisible?.value != true) {
+                // Draw behind the image so an immediately available cached image
+                // is never covered by a loading effect.
+                PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
+            }
             AsyncImage(
                 model = request,
                 imageLoader = imageLoader,
@@ -464,7 +470,12 @@ fun ReiAnixLocalArtwork(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
+                onLoading = { state ->
+                    // A real cached image can already be the request placeholder.
+                    imageVisible?.value = state.painter != null
+                },
                 onSuccess = {
+                    imageVisible?.value = true
                     backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
@@ -480,6 +491,7 @@ fun ReiAnixLocalArtwork(
                     )
                 },
                 onError = { state ->
+                    imageVisible?.value = false
                     val error = state.result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
                     if (generateSequence(error) { it.cause }.any { it is java.net.SocketTimeoutException }) {
@@ -509,6 +521,7 @@ fun ReiAnixLocalArtwork(
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
+                if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
             }
         }
     }
@@ -633,6 +646,12 @@ private fun coilData(source: String): Any =
         else ->
             File(source)
     }
+
+// Static placeholder decoration: no animation clock or frame callbacks.
+@Composable
+private fun PosterPlaceholderEffect(modifier: Modifier, shape: Shape) {
+    Box(modifier = modifier.posterTopDecoration(shape))
+}
 
 // Static decoration inside the existing poster clip. Cache brushes and draw
 // only the non-transparent upper portion; no animation or extra graphicsLayer.
