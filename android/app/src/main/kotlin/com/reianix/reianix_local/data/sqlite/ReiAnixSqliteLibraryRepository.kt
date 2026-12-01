@@ -1480,7 +1480,10 @@ class ReiAnixSqliteLibraryRepository(
 
     /** Art-only invalidation keeps already projected episodes/genres. Return null if
      * identity/editorial fields or visible membership changed; caller uses normal full read. */
-    internal suspend fun refreshAnimeArtworkRows(previous: List<ReiAnixLibraryCatalogRow>): List<ReiAnixLibraryCatalogRow>? =
+    internal suspend fun refreshAnimeArtworkRows(
+        previous: List<ReiAnixLibraryCatalogRow>,
+        episodeIds: Set<Long> = emptySet(),
+    ): List<ReiAnixLibraryCatalogRow>? =
         withContext(Dispatchers.IO) {
             if (previous.isEmpty()) return@withContext emptyList()
             val ids = previous.map { it.anime.id }.toSet()
@@ -1512,8 +1515,53 @@ class ReiAnixSqliteLibraryRepository(
                         }
                     }
                 }
+                val changedEpisodes = mutableMapOf<Long, ReiAnixEpisodeRecord>()
+                val thumbnailRows = mutableMapOf<Long, ReiAnixArtworkRecord>()
+                if (episodeIds.isNotEmpty()) {
+                    val previousEpisodes = previous.asSequence().flatMap { it.episodes.asSequence() }
+                        .filter { it.id in episodeIds }.associateBy { it.id }
+                    if (previousEpisodes.size != episodeIds.size) return@readConsistentSnapshot null
+                    episodeIds.map(Long::toString).chunked(CATALOG_ARTWORK_ID_BATCH_SIZE).forEach { batch ->
+                        val placeholders = batch.joinToString(",") { "?" }
+                        connection.rawQuery(
+                            "SELECT e.* FROM episodes e WHERE e.id IN ($placeholders) AND ${visibleLibraryEpisode("e")}",
+                            batch.toTypedArray(),
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) cursor.toEpisodeRecord().let { changedEpisodes[it.id] = it }
+                        }
+                        connection.rawQuery(
+                            "SELECT * FROM artwork INDEXED BY idx_artwork_entity WHERE entity_type='episode' " +
+                                "AND artwork_type='episode_thumbnail' AND entity_id IN ($placeholders) " +
+                                "ORDER BY priority DESC, updated_at DESC, id DESC",
+                            batch.toTypedArray(),
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                val art = cursor.toArtworkRecord()
+                                val id = art.entityId.toLongOrNull() ?: continue
+                                if (!art.localPath.isNullOrBlank() || !art.externalUrl.isNullOrBlank()) {
+                                    if (shouldIncludeArtworkRecord(art.status, art.localPath)) thumbnailRows.putIfAbsent(id, art)
+                                }
+                            }
+                        }
+                    }
+                    if (changedEpisodes.size != episodeIds.size || changedEpisodes.any { (id, episode) ->
+                            previousEpisodes[id]?.copy(duration = episode.duration) != episode
+                        }) return@readConsistentSnapshot null
+                }
                 current.map { anime ->
-                    byId.getValue(anime.id).copy(anime = anime, animeArtwork = artworkById.getValue(anime.id))
+                    val old = byId.getValue(anime.id)
+                    val changedIds = old.episodes.asSequence().map { it.id }.filter { it in episodeIds }.toList()
+                    val episodes = if (changedIds.isEmpty()) old.episodes
+                        else old.episodes.map { changedEpisodes[it.id] ?: it }
+                    val episodeArtwork = if (changedIds.isEmpty()) old.episodeArtwork else
+                        old.episodeArtwork.toMutableMap().apply {
+                            changedIds.forEach { id ->
+                                val thumbnail = thumbnailRows[id]
+                                if (thumbnail == null) remove(id) else put(id, thumbnail)
+                            }
+                        }
+                    old.copy(anime = anime, animeArtwork = artworkById.getValue(anime.id),
+                        episodes = episodes, episodeArtwork = episodeArtwork)
                 }
             }
         }
