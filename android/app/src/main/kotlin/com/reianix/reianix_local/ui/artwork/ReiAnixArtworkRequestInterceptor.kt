@@ -74,7 +74,9 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
         ) {
             // Never wait for the writer. If exact URL bytes have just been
             // committed, let Coil decode them with its original size and keys.
-            val shared = if (remote && source.startsWith("https://", true)) {
+            val shared = if (remote && source.startsWith("https://", true) &&
+                ReiAnixRecentArtworkTransfers.hasCandidate(source)
+            ) {
                 withContext(Dispatchers.IO) { ReiAnixRecentArtworkTransfers.availableFile(source) }
             } else null
             if (shared != null) {
