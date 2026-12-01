@@ -339,6 +339,7 @@ fun ReiAnixLocalArtwork(
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
     measuredLayoutSize: IntSize? = null,
+    showMissingPosterLabel: Boolean = true,
 ) {
     val remoteAllowed = LocalReiAnixRemoteArtworkAllowed.current
 
@@ -364,6 +365,7 @@ fun ReiAnixLocalArtwork(
             modifier = modifier.then(if (clipArtwork) Modifier.clip(shape) else Modifier),
             contentScale = contentScale,
             measuredSize = measuredLayoutSize,
+            showMissingLabel = showMissingPosterLabel,
         )
         return
     }
@@ -573,6 +575,7 @@ private fun ReiAnixPosterImage(
     modifier: Modifier,
     contentScale: ContentScale,
     measuredSize: IntSize?,
+    showMissingLabel: Boolean,
 ) {
     val context = LocalContext.current
     val request = remember(context, candidates, sourceRevisions, measuredSize) {
@@ -610,7 +613,7 @@ private fun ReiAnixPosterImage(
                 onError = { failed = true },
             )
         }
-        if (request == null || failed) {
+        if (showMissingLabel && (request == null || failed)) {
             Text(
                 text = contentDescription?.takeIf { it.isNotBlank() } ?: placeholder,
                 modifier = Modifier.padding(horizontal = ReiAnixTokens.Spacing.sm),
@@ -786,6 +789,7 @@ fun ReiAnixPoster(
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
     measuredLayoutSize: IntSize? = null,
+    showMissingLabel: Boolean = true,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -800,6 +804,7 @@ fun ReiAnixPoster(
         clipArtwork = clipArtwork,
         posterDecoration = posterDecoration,
         measuredLayoutSize = measuredLayoutSize,
+        showMissingPosterLabel = showMissingLabel,
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,
