@@ -1469,7 +1469,8 @@ private fun HomeMediaSection(
                     anime = anime,
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null),
                     cardWidth = cardWidth,
-                    onClick = { onOpenDetails(anime.id) },
+                    fixedRailWidth = true,
+                    onClick = remember(anime.id, onOpenDetails) { { onOpenDetails(anime.id) } },
                 )
             }
         }
@@ -1509,6 +1510,7 @@ private fun HomeMediaCard(
     anime: ReiAnixHomeAnimeUiModel,
     cardWidth: androidx.compose.ui.unit.Dp = ReiAnixTokens.Dimensions.homeCardWidth,
     modifier: Modifier = Modifier,
+    fixedRailWidth: Boolean = false,
     onClick: () -> Unit,
 ) {
     // Match Coil's poster decode bound to the displayed poster size.
@@ -1522,6 +1524,12 @@ private fun HomeMediaCard(
         modifier = modifier.width(cardWidth),
         onClick = onClick,
         maxDimensionPx = requestedPosterDimensionPx,
+        measuredPosterSize = if (fixedRailWidth) with(LocalDensity.current) {
+            val widthPx = cardWidth.roundToPx()
+            androidx.compose.ui.unit.IntSize(widthPx,
+                (widthPx / ReiAnixTokens.Dimensions.posterAspectRatio).roundToInt())
+                .takeIf { it.width > 0 && it.height > 0 }
+        } else null,
         bottomBadgeText = presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }

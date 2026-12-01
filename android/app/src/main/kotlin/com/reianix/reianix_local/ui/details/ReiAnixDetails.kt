@@ -1713,10 +1713,12 @@ private fun DetailsSeasonCard(
     }
     val selectionLabel = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
     val episodeCountText = episodeCountLabel(season.episodes.size)
-    val subtitle = buildString {
-        season.number?.let { append(it) }
-        if (season.number != null && season.episodes.isNotEmpty()) append(" • ")
-        append(episodeCountText)
+    val subtitle = remember(season.number, season.episodes.isNotEmpty(), episodeCountText) {
+        buildString {
+            season.number?.let { append(it) }
+            if (season.number != null && season.episodes.isNotEmpty()) append(" • ")
+            append(episodeCountText)
+        }
     }
 
     Surface(

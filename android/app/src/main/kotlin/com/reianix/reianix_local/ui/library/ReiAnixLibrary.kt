@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +66,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -107,6 +109,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -868,6 +872,9 @@ private fun ColumnScope.LibraryReadyContent(
     }
     val posterGridPadding = responsive.posterRailPadding(posterSize)
     val posterGridSpacing = responsive.posterGridSpacing(posterSize) + 1.dp
+    val openDetailsState = rememberUpdatedState(onOpenDetails)
+    val favoriteState = rememberUpdatedState(onToggleFavorite)
+    val placementMotion = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec()
     val gridState = rememberSaveable(
         saver = LazyGridState.Saver,
     ) {
@@ -914,19 +921,13 @@ private fun ColumnScope.LibraryReadyContent(
             )
         },
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = posterGridMinimum),
+        LibraryGridWithMeasuredPosters(
+            minimum = posterGridMinimum,
             state = gridState,
-            modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
-            contentPadding = PaddingValues(
-                start = posterGridPadding,
-                end = posterGridPadding,
-                top = ReiAnixTokens.Spacing.xs,
-                bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(posterGridSpacing),
-            horizontalArrangement = Arrangement.spacedBy(posterGridSpacing),
-        ) {
+            horizontalPadding = posterGridPadding,
+            bottomPadding = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
+            spacing = posterGridSpacing,
+        ) { posterSizes ->
             // The title and search belong to the same scroll surface.
             item(
                 key = "library-header",
@@ -1133,19 +1134,21 @@ private fun ColumnScope.LibraryReadyContent(
                 }
             } else {
                 items(
-                    items = cards,
-                    key = { it.stableKey },
+                    count = cards.size,
+                    key = { cards[it].stableKey },
                     contentType = { "library-anime-card" },
-                ) { card ->
+                ) { index ->
+                    val card = cards[index]
                     val animeId = card.id
                     Box(
-                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null).fillMaxWidth(),
+                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = placementMotion, fadeOutSpec = null).fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         LibraryAnimeCard(
                             card = card,
-                            onClick = remember(onOpenDetails, animeId) { { onOpenDetails(animeId) } },
-                            onToggleFavorite = remember(onToggleFavorite, animeId) { { onToggleFavorite(animeId) } },
+                            onClick = remember(animeId) { { openDetailsState.value(animeId) } },
+                            onToggleFavorite = remember(animeId) { { favoriteState.value(animeId) } },
+                            measuredPosterSize = if (posterSizes.isEmpty()) null else posterSizes[index % posterSizes.size],
                             maxDimensionPx = posterRequestDimensionPx,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1174,6 +1177,52 @@ private fun ColumnScope.LibraryReadyContent(
                 }
             }
         }
+    }
+}
+
+/**
+ * The lazy grid already has a bounded cross axis and unbounded item height.
+ * Compute its exact column widths once with the same GridCells implementation.
+ * All items before the cards span the full line, so index % column count
+ * selects the same slot even when a header is inserted or removed.
+ */
+@Composable
+private fun LibraryGridWithMeasuredPosters(
+    minimum: Dp,
+    state: LazyGridState,
+    horizontalPadding: Dp,
+    bottomPadding: Dp,
+    spacing: Dp,
+    content: LazyGridScope.(List<IntSize>) -> Unit,
+) {
+    val density = LocalDensity.current
+    val columns = remember(minimum) { GridCells.Adaptive(minimum) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val widthPx = constraints.maxWidth
+        val sizes = remember(widthPx, density, columns, horizontalPadding, spacing) {
+            val available = with(density) { widthPx - horizontalPadding.roundToPx() * 2 }
+            if (!constraints.hasBoundedWidth || available <= 0) emptyList()
+            else with(columns) {
+                with(density) {
+                    calculateCrossAxisCellSizes(available, spacing.roundToPx()).map { width ->
+                        IntSize(width, (width / ReiAnixTokens.Dimensions.posterAspectRatio).roundToInt())
+                    }
+                }
+            }.takeIf { it.all { size -> size.width > 0 && size.height > 0 } }.orEmpty()
+        }
+        LazyVerticalGrid(
+            columns = columns,
+            state = state,
+            modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = ReiAnixTokens.Spacing.xs,
+                bottom = bottomPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+        ) { content(sizes) }
     }
 }
 
@@ -1349,6 +1398,7 @@ private fun LibraryAnimeCard(
     onToggleFavorite: () -> Unit,
     maxDimensionPx: Int,
     modifier: Modifier = Modifier,
+    measuredPosterSize: IntSize? = null,
 ) {
     val count = card.availableContentCount
     val countLabel = if (count <= 0) null else if (card.isVideo) {
@@ -1373,6 +1423,7 @@ private fun LibraryAnimeCard(
         bottomBadgeText = if (card.isVideo) stringResource(R.string.local_video_badge) else card.badge?.let { stringResource(it) },
         onFavoriteClick = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
+        measuredPosterSize = measuredPosterSize,
     )
 }
 
