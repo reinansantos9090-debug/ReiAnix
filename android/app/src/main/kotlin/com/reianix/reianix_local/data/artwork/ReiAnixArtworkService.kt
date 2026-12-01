@@ -107,6 +107,7 @@ internal data class ReiAnixArtworkConflictSlot(
     val url: String?,
     val checksum: String?,
     val obsolete: Boolean,
+    val related: Boolean = false,
 )
 
 internal fun conflictingArtworkSlots(slots: List<ReiAnixArtworkConflictSlot>): List<ReiAnixArtworkConflictSlot> {
@@ -412,11 +413,19 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     val canonical = if (poster) album.coverUrl else album.bannerUrl
                     add(ReiAnixArtworkConflictSlot(album.id, album.aniId, album.entity, type,
                         canonical, album.cover, selected?.id, path, selected?.url, selected?.checksum,
-                        selected?.obsolete == true && !canonical.isNullOrBlank() && selected.url != canonical))
+                        selected != null && selected.obsolete && !canonical.isNullOrBlank() &&
+                            selected.url != canonical &&
+                            !com.reianix.reianix_local.data.anilist.isKitsuArtworkUrl(selected.url)))
                 }
             }
         }
-        return conflictingArtworkSlots(slots)
+        val conflicts = conflictingArtworkSlots(slots).toSet()
+        val implicated = conflicts.mapTo(hashSetOf()) { it.animeId }
+        // A poster conflict gives us a free exact-ID response to check the
+        // banner too. Only replace a related, non-conflicting image when
+        // the current canonical provider URL proves the selected row is stale.
+        return slots.filter { it.animeId in implicated }
+            .map { if (it in conflicts) it else it.copy(related = true) }
     }
 
     /**
@@ -479,7 +488,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     if (!unchanged) return@transaction false
                     // Do not replace a newer published backdrop while the
                     // verification was in flight.
-                    if (!poster) {
+                    if (!poster || slot.coverCache == null) {
                         val selectedId = db.rawQuery(
                             "SELECT id FROM artwork WHERE $where AND status='ready' ORDER BY manual DESC,priority DESC,updated_at DESC,id DESC LIMIT 1",
                             args,
@@ -1333,7 +1342,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         database.transaction { db ->
             val row = artworkById(db, rowId) ?: return@transaction SaveResult(false, false)
             if (row.manual || row.source.equals("manual", true) || row.source.equals("local", true) ||
-                row.url != url || row.key != key || !row.status.equals("downloading", true)
+                row.url != url
             ) return@transaction SaveResult(false, false)
             val current = urlCurrent(db, id, type, url)
             val now = nowSeconds()

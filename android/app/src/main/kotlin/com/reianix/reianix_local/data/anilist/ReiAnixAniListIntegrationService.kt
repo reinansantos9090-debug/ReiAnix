@@ -1409,7 +1409,8 @@ class ReiAnixAniListIntegrationService(
             }.take(6)
             for ((id, slots) in eligible) {
                 currentCoroutineContext().ensureActive()
-                if (!ordinaryWorkIdle() || !isAniListEnabled() || !settingEnabled("artwork.enabled", true)) break
+                while (!ordinaryWorkIdle()) delay(500L)
+                if (!isAniListEnabled() || !settingEnabled("artwork.enabled", true)) break
                 val remoteId = slots.first().aniListId.takeIf { it in 1L..Int.MAX_VALUE.toLong() } ?: continue
                 writePersistedArtworkDiscoveryAttemptAt(library.database, id, System.currentTimeMillis() / 1000.0, prefix)
                 val remote = when (val result = client.getAnime(remoteId.toInt())) {
@@ -1418,13 +1419,16 @@ class ReiAnixAniListIntegrationService(
                 }
                 if (remote.id.toLong() != remoteId) continue
                 for (slot in slots) {
-                    if (!ordinaryWorkIdle()) break
+                    while (!ordinaryWorkIdle()) delay(500L)
                     val urls = if (slot.type == "poster") remote.coverCandidates.mapNotNull { validReiAnixArtworkHttpUrl(it.url) }
                         else listOfNotNull(validReiAnixArtworkHttpUrl(remote.bannerUrl))
-                    // A provider may intentionally share an image between IDs.
-                    // Only the exact record supplies the replacement URL; a
-                    // duplicate alone cannot decide which anime owns the bytes.
-                    artwork.replaceConflictingArtwork(slot, urls, ordinaryWorkIdle)
+                    if (slot.related && (slot.canonicalUrl !in urls || slot.url in urls)) continue
+                    // If the selected variant is official, verify its bytes rather
+                    // than switching to a different size. Preserve the normal
+                    // provider order when the selected URL is not official.
+                    val selected = urls.firstOrNull { it == slot.url }
+                    val ordered = if (selected == null) urls else listOf(selected) + urls.filter { it != selected }
+                    artwork.replaceConflictingArtwork(slot, ordered, ordinaryWorkIdle)
                 }
             }
         } finally {
