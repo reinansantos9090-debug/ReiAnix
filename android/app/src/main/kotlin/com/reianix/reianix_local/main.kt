@@ -4288,9 +4288,9 @@ internal class NativeMainRuntimePort(
     private fun hasClaimedNativeMailboxEvent(eventId: String): Boolean =
         synchronized(nativeMailboxEventLedgerLock) { eventId in nativeMailboxEventIds }
 
-    private suspend fun persistNativeMailboxEventId(eventId: String) {
+    private suspend fun persistNativeMailboxEventId(eventId: String) = withContext(Dispatchers.IO) {
         val normalized = eventId.trim()
-        if (normalized.isEmpty()) return
+        if (normalized.isEmpty()) return@withContext
         val updated = synchronized(nativeMailboxEventLedgerLock) {
             LinkedHashSet(nativeMailboxEventIds).apply {
                 add(normalized)
@@ -8889,8 +8889,7 @@ internal class NativeMainRuntimePort(
                     // main.py logs malformed metadata notifications and continues.
                     return true
                 }
-                refreshCurrentDetails(animeId)
-                libraryViewModel.refreshCatalogProjection()
+                dependencies.candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)
 
                 true
             }
