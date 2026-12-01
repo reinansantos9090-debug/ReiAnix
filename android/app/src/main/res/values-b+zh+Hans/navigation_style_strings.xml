@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">导航栏样式</string>
+    <string name="choice_navigation_floating">悬浮</string>
+    <string name="choice_navigation_classic">经典</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Navigációs sáv stílusa</string>
+    <string name="choice_navigation_floating">Lebegő</string>
+    <string name="choice_navigation_classic">Klasszikus</string>
+</resources>

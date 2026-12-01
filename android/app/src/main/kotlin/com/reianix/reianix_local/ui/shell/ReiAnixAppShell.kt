@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -154,13 +155,16 @@ fun ReiAnixAppShell(
     navigationContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     showBottomNavigation: Boolean = true,
+    navigationStyle: String = "floating",
     lightweightBar: Boolean = false,
     lightweightCards: Boolean = false,
     flatCards: Boolean = false,
     hideBarForComparison: Boolean = false,
 ) {
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
-    val showBar = visible && !hideBarForComparison
+    val floating = visible && navigationStyle != "classic"
+    val classic = visible && !floating
+    val showBar = floating && !hideBarForComparison
     val cardStyle = when {
         flatCards -> AnimeCardRenderStyle.FLAT
         lightweightCards -> AnimeCardRenderStyle.LIGHT
@@ -179,12 +183,20 @@ fun ReiAnixAppShell(
                 .then(if (showBar) Modifier.nestedScroll(scroll) else Modifier),
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
+            bottomBar = {
+                if (classic && !hideBarForComparison) {
+                    ClassicBottomNavigation(selectedRoute, bottomDestinations, onBottomDestinationClick)
+                } else if (classic) {
+                    // Keep the same viewport height during the no-bar comparison.
+                    Box(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp))
+                }
+            },
             contentWindowInsets = WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
             ),
         ) { innerPadding ->
             CompositionLocalProvider(
-                LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp,
+                LocalFloatingNavClearance provides if (floating) 78.dp else 0.dp,
                 LocalAnimeCardRenderStyle provides cardStyle,
             ) {
                 navigationContent(innerPadding)
@@ -203,6 +215,78 @@ fun ReiAnixAppShell(
         }
         androidx.activity.compose.BackHandler(enabled = visible && hideBarForComparison) {
             ReiAnixRenderPerformance.select(RenderPerformanceMode.LIGHT)
+        }
+    }
+}
+
+@Composable
+private fun ClassicBottomNavigation(
+    selectedRoute: String?,
+    destinations: List<ReiAnixBottomNavDestination>,
+    onDestinationClick: (String) -> Unit,
+) {
+    val active = MaterialTheme.colorScheme.primary
+    val inactive = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .height(64.dp)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        destinations.forEach { destination ->
+            val selected = destination.route == selectedRoute
+            val label = when (destination.route) {
+                "home" -> stringResource(R.string.nav_home)
+                "library" -> stringResource(R.string.nav_library)
+                "search" -> stringResource(R.string.nav_search)
+                "settings" -> stringResource(R.string.nav_settings)
+                else -> destination.label
+            }
+            val description = if (destination.contentDescription == destination.label) label else destination.contentDescription
+            val state = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
+            val tint = if (selected) active else inactive
+            val interaction = remember(destination.route) { MutableInteractionSource() }
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight()
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = { onDestinationClick(destination.route) },
+                    )
+                    .semantics {
+                        contentDescription = description
+                        stateDescription = state
+                    }
+                    .then(
+                        if (BuildConfig.BUILD_TYPE == "benchmark" &&
+                            (destination.route == "home" || destination.route == "library")
+                        ) Modifier.testTag("reianix-benchmark-${destination.route}-tab") else Modifier,
+                    )
+                    .padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp),
+                )
+                Text(
+                    text = label,
+                    color = tint,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {},
+                )
+            }
         }
     }
 }

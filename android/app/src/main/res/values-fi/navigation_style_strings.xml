@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Navigointipalkin tyyli</string>
+    <string name="choice_navigation_floating">Kelluva</string>
+    <string name="choice_navigation_classic">Klassinen</string>
+</resources>

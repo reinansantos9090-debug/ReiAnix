@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">नेविगेशन बार की शैली</string>
+    <string name="choice_navigation_floating">फ़्लोटिंग</string>
+    <string name="choice_navigation_classic">क्लासिक</string>
+</resources>
