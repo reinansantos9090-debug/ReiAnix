@@ -149,6 +149,7 @@ object VideoThumbnailExtractor {
     private var thumbnailCacheBytes = 0L
     private var thumbnailCacheLastReconciled = 0L
     private val thumbnailCacheSizes = mutableMapOf<String, Long>()
+    private val activeThumbnailTargets = mutableSetOf<String>()
     private const val MAX_FRAME_DIMENSION = 320
     internal fun cacheKey(mediaIdentity: String, size: Long, modifiedAt: Long): String =
         // Version the file identity so old black-frame files and Coil's old disk entry
@@ -513,9 +514,11 @@ object VideoThumbnailExtractor {
             }
             if (failedThumbnailCooldown.isCoolingDown(key)) return null
             var permitAcquired = false
+            var producedThumbnail = false
             try {
                 extractionPermits.acquire()
                 permitAcquired = true
+                synchronized(thumbnailCacheAccountingLock) { activeThumbnailTargets.add(target.absolutePath) }
                 if (target.exists() && !target.delete()) {
                     val error = IOException("THUMBNAIL_INVALID_CACHE_ENTRY_COULD_NOT_BE_REMOVED")
 
@@ -533,9 +536,17 @@ object VideoThumbnailExtractor {
                     return null
                 }
                 failedThumbnailCooldown.recordSuccess(key)
+                producedThumbnail = true
                 return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, result)
             } finally {
-                if (permitAcquired) extractionPermits.release()
+                if (permitAcquired) {
+                    extractionPermits.release()
+                    try {
+                        if (producedThumbnail) trimCache(cacheDir, target)
+                    } finally {
+                        synchronized(thumbnailCacheAccountingLock) { activeThumbnailTargets.remove(target.absolutePath) }
+                    }
+                }
             }
         }
     }
@@ -742,7 +753,6 @@ object VideoThumbnailExtractor {
                 return null
             }
 
-            trimCache(target.parentFile ?: return null, target)
             val result = Result(
                 path = target.absolutePath,
                 durationMs = durationMs,
@@ -922,7 +932,7 @@ object VideoThumbnailExtractor {
                 thumbnailCacheBytes = thumbnailCacheSizes.values.sum()
                 if (thumbnailCacheBytes <= MAX_CACHE_BYTES) return
                 for (file in files.sortedBy { it.lastModified() }) {
-                    if (file == protected) continue
+                    if (file == protected || file.absolutePath in activeThumbnailTargets) continue
                     if (thumbnailCacheBytes <= MAX_CACHE_BYTES) break
                     if (file.delete()) {
                         thumbnailCacheBytes -= thumbnailCacheSizes.remove(file.absolutePath) ?: 0L
