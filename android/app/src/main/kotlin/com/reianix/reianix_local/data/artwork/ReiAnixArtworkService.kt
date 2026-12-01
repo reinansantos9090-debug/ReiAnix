@@ -2692,9 +2692,11 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
     private fun decodeImageDimensions(file: File, knownExtension: String? = null): Pair<Int, Int>? {
         val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return null
-        if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) return 0 to 0
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) {
+            return if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else 0 to 0
+        }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
         val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
