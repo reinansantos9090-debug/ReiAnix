@@ -997,6 +997,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val digest = checksum(file) ?: return false
         val key = legacyCoverKey(aniId, url, oldPath)
         val now = nowSeconds()
+        val previousCover = inspectPreviousCoverPointer(id)
         val inserted = database.transaction { db ->
             if (!urlCurrent(db, id, type, url)) return@transaction false
             val old = findByIdentity(db, entity, id.toString(), type, key, url)
@@ -1011,7 +1012,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
             val ok = if (old == null) db.insertOrThrow("artwork", null, values) > 0L
                 else db.update("artwork", values, "id=?", arrayOf(old.id.toString())) > 0
-            // oldPath is the pointer read above; this association does not replace it.
+            if (ok) updateCoverPointer(db, id, url, oldPath, previousCover)
             ok
         }
         if (inserted) publish("artwork_published", entity, id.toString(), type, oldPath, url, key, url, mime(oldPath), requestId)
@@ -1367,7 +1368,8 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val oldPath = row[1]?.trim().orEmpty()
         if (oldPath == newPath) return false
         if (oldPath.isNotEmpty()) {
-            if (previousCover?.path != oldPath || imageFileRevision(File(oldPath)) != previousCover.revision) return false
+            if (previousCover == null || previousCover.path != oldPath ||
+                imageFileRevision(File(oldPath)) != previousCover.revision) return false
         }
         if (oldPath.isNotEmpty() && previousCover?.usable == true) {
             val entity = if (row[3].equals("movie", true)) "movie" else "anime"
