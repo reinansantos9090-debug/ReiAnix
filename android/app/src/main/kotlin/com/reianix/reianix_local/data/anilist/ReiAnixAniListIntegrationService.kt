@@ -1123,6 +1123,13 @@ class ReiAnixAniListIntegrationService(
     suspend fun autoMatch(
         animeId: Long,
         force: Boolean = false,
+    ): AniListResult<AniListAutoMatchResult> = withContext(Dispatchers.IO) {
+        autoMatchInternal(animeId, force)
+    }
+
+    private suspend fun autoMatchInternal(
+        animeId: Long,
+        force: Boolean,
     ): AniListResult<AniListAutoMatchResult> {
         if (!isAniListEnabled()) {
             return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
@@ -1190,9 +1197,7 @@ class ReiAnixAniListIntegrationService(
 
         val candidatesById = linkedMapOf<Int, AniListAnime>()
         var ranked: List<ReiAnixAniListMatcher.RankedCandidate> = emptyList()
-        var searchedTerms: List<String> = emptyList()
         for ((termIndex, searchTerm) in searchTerms.withIndex()) {
-            searchedTerms = searchTerms.take(termIndex + 1)
             val searchResult = try {
                 client.searchAnime(searchTerm, 10)
             } catch (cancelled: CancellationException) {
@@ -1227,7 +1232,9 @@ class ReiAnixAniListIntegrationService(
                     candidatesById.putIfAbsent(candidate.id, candidate)
                 }
             }
-            ranked = rankCandidates(candidatesById.values, searchTerms.take(termIndex + 1))
+            ranked = withContext(Dispatchers.Default) {
+                rankCandidates(candidatesById.values, searchTerms.take(termIndex + 1))
+            }
 
             // Preserve the fast path for an already-unambiguous primary-title result.
             // Alternative titles are queried only when the primary result is absent,
@@ -1246,7 +1253,7 @@ class ReiAnixAniListIntegrationService(
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
         }
-        ranked = rankCandidates(candidatesById.values, searchedTerms)
+        // The final iteration already ranked exactly the same candidates and terms.
         if (ranked.isEmpty()) {
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
@@ -1810,8 +1817,8 @@ class ReiAnixAniListIntegrationService(
         animeId: Long,
         mediaKind: String?,
         remote: AniListAnime,
-    ) {
-        if (animeId <= 0L) return
+    ) = withContext(Dispatchers.IO) {
+        if (animeId <= 0L) return@withContext
         val candidates = remote.coverCandidates.drop(1)
         val currentUrls = remote.coverCandidates.mapNotNull { validReiAnixArtworkHttpUrl(it.url) }.distinct()
         val entityType = if (mediaKind.equals("movie", ignoreCase = true)) "movie" else "anime"
