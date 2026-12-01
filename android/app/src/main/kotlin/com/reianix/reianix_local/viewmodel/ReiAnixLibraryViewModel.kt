@@ -54,6 +54,8 @@ import com.reianix.reianix_local.data.tracemoe.TraceMoeEpisodeSample
 import com.reianix.reianix_local.data.tracemoe.TraceMoeIdentificationProgress
 import com.reianix.reianix_local.data.tracemoe.TraceMoeIdentificationProgressPhase
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.emptyFlow
 import com.reianix.reianix_local.storage.VideoThumbnailExtractor
 import com.reianix.reianix_local.bridge.NativeMailbox
 import com.reianix.reianix_local.scanner.NativeScanController
@@ -415,6 +417,11 @@ class ReiAnixLibraryViewModel(
     private val episodeThumbnailBatchCompletions = ConcurrentHashMap<Long, CompletableDeferred<Unit>>()
     // Buffer artwork publications while the canonical catalog is being restored.
     private val traceMoePublicationQueue = Channel<ReiAnixArtworkPublication>(Channel.UNLIMITED)
+    private val legacyArtworkPublications = Channel<ReiAnixArtworkPublication>(Channel.UNLIMITED)
+
+    internal fun acceptLegacyArtworkPublication(publication: ReiAnixArtworkPublication) {
+        legacyArtworkPublications.trySend(publication)
+    }
     private data class EpisodeThumbnailWorkItem(
         val episode: com.reianix.reianix_local.ui.model.ReiAnixEpisodeUiModel,
         val rawSource: String,
@@ -2340,11 +2347,27 @@ class ReiAnixLibraryViewModel(
 
         // Receive IDs while the worker applies the previous batch. Schedule the
         // first batch immediately, including artwork for an open Details screen.
-        appDependencies?.artworkService?.publishedArtworks?.let { publications ->
+        run {
+            val publications = merge(
+                appDependencies?.artworkService?.publishedArtworks ?: emptyFlow(),
+                legacyArtworkPublications.receiveAsFlow(),
+            )
             viewModelScope.launch {
                 val affected = linkedSetOf<Long>()
                 val affectedEpisodes = linkedSetOf<Long>()
+                val seenPublications = linkedSetOf<String>()
                 publications.onEach { publication ->
+                    val key = publication.publicationId
+                    if (key != null && key in seenPublications) return@onEach
+                    if (publication.sourceKind == "legacy" && !withContext(Dispatchers.IO) {
+                            publication.localPath?.takeIf(String::isNotBlank)?.let { path ->
+                                runCatching { File(path).canonicalFile.isFile }.getOrDefault(false)
+                            } == true
+                        }) return@onEach
+                    if (key != null) {
+                        seenPublications.add(key)
+                        if (seenPublications.size > 2048) seenPublications.remove(seenPublications.first())
+                    }
                     enqueuePublishedEpisodeThumbnail(publication)
                     val id = publication.entityId.toLongOrNull()?.takeIf { it > 0L } ?: return@onEach
                     val animeId = when (publication.entityType) {
@@ -2354,7 +2377,11 @@ class ReiAnixLibraryViewModel(
                             owner
                         }
                         "anime", "movie" -> id
-                        else -> return@onEach
+                        // Preserve the legacy fallback for other entity types.
+                        else -> {
+                            refreshCatalogProjection()
+                            return@onEach
+                        }
                     }
                     affected.add(animeId)
                 }.conflate().collect {
@@ -2503,6 +2530,9 @@ class ReiAnixLibraryViewModel(
                         .let { projected ->
                             previousEntry?.anime?.takeIf { it == projected } ?: projected
                         }
+                    if (previousEntry != null && previousEntry.row == row && previousEntry.anime === anime) {
+                        return previousEntry
+                    }
                     if (previousEntry == null || previousEntry.anime !== anime) changedIds += row.anime.id
                     if (!onlyArtwork) affectsQueries = true
                     return ReiAnixCatalogProjection.Entry(row, anime, previousEntry, onlyArtwork).also {
