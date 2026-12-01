@@ -486,12 +486,13 @@ fun ReiAnixNavigationHost(
         RenderPerformanceMode.NO_BAR_LIBRARY -> currentRoute == ReiAnixRoutes.LIBRARY
         else -> false
     }
+    val onBottomDestinationClick = androidx.compose.runtime.remember(navController) { navController::navigateToTopLevel }
     ReiAnixWallpaperScope(enabled = currentRoute != ReiAnixRoutes.PLAYER && currentRoute != ReiAnixRoutes.RECOVERY) {
     ReiAnixAppShell(
         modifier = modifier,
         selectedRoute = selectedBottomRoute,
         bottomDestinations = topLevelDestinations,
-        onBottomDestinationClick = navController::navigateToTopLevel,
+        onBottomDestinationClick = onBottomDestinationClick,
         showBottomNavigation = shouldShowBottomNavigation,
         navigationStyle = navigationStyle,
         lightweightBar = performanceMode != RenderPerformanceMode.ORIGINAL,
