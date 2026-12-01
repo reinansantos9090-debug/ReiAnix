@@ -12,6 +12,9 @@
     <item name="android:windowLightNavigationBar">false</item>
   </style>
 
+  <!-- Pre-Android 12 retains the original theme; the v31 override is launch-only. -->
+  <style name="ReiAnixLaunchTheme" parent="@style/ReiAnixTheme" />
+
   <!-- Cast's AndroidX MediaRouter creates AppCompatDialog fragments using the
        owning FragmentActivity theme (not the MediaRouteButton view wrapper).
        Keep the player fullscreen/black while providing the required AppCompat
