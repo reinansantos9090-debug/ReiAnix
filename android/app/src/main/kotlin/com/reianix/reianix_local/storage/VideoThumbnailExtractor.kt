@@ -470,6 +470,7 @@ object VideoThumbnailExtractor {
         size: Long = 0L,
         modifiedAt: Long = 0L,
         mediaIdentity: String? = null,
+        episodeIdHint: Long? = null,
     ): Result? {
         val cacheDir = File(context.cacheDir, "reianix/thumbnails")
         if (!cacheDir.exists() && !cacheDir.mkdirs()) {
@@ -496,7 +497,7 @@ object VideoThumbnailExtractor {
             val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
             if (cached != null) {
                 failedThumbnailCooldown.recordSuccess(key)
-                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result)
+                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
             }
         }
 
@@ -510,7 +511,7 @@ object VideoThumbnailExtractor {
                 val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
                 if (cached != null) {
                     failedThumbnailCooldown.recordSuccess(key)
-                    return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result)
+                    return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
                 }
             }
             if (failedThumbnailCooldown.isCoolingDown(key)) return null
@@ -529,7 +530,7 @@ object VideoThumbnailExtractor {
                 
                 if (target.isFile && target.length() > 0L && isValidCachedThumbnail(target)) {
                     val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
-                    if (cached != null) return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result)
+                    if (cached != null) return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
                 }
                 val result = extractLocked(context, uri, target, key, size, modifiedAt)
                 if (result == null) {
@@ -538,7 +539,7 @@ object VideoThumbnailExtractor {
                 }
                 failedThumbnailCooldown.recordSuccess(key)
                 producedThumbnail = true
-                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, result)
+                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, result, episodeIdHint)
             } finally {
                 if (permitAcquired) {
                     extractionPermits.release()
@@ -559,6 +560,7 @@ object VideoThumbnailExtractor {
         size: Long,
         modifiedAt: Long,
         result: Result,
+        episodeIdHint: Long?,
     ): Result {
         // A delayed extraction for an older source revision must not overwrite
         // the artwork row produced for the latest URI version.
@@ -575,6 +577,7 @@ object VideoThumbnailExtractor {
                     modifiedAt = modifiedAt,
                     mediaIdentity = identity,
                     durationMs = result.durationMs,
+                    episodeIdHint = episodeIdHint,
                 ) == true
         }.getOrElse { error ->
             com.reianix.reianix_local.security.ReiAnixPrivateLog.w("VideoThumbnailExtractor", "Canonical thumbnail registration failed", error)
