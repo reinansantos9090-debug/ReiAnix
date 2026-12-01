@@ -2537,7 +2537,30 @@ class ReiAnixLibraryViewModel(
                 ) {
                     withContext(Dispatchers.Main.immediate) {
                         val filters = libraryFilters.value
-                        loadNativeLibraryPage(
+                        // First load: the validated catalog already has the exact
+                        // membership and default SQL ordering. Avoid immediately
+                        // querying/counting the same rows a second time.
+                        if (previous.status == ReiAnixLibraryLoadStatus.LOADING &&
+                            filters == ReiAnixLibraryFilters() &&
+                            nativePagedLibraryState.value.loadedPage < 0
+                        ) {
+                            val total = result.animes.size
+                            val size = configuredLibraryPageSize
+                            val count = if (size == REIANIX_LIBRARY_ALL_ITEMS) total else size.coerceIn(12, 72).coerceAtMost(total)
+                            val generation = nativePageGeneration.incrementAndGet()
+                            nativePageJob?.cancel()
+                            lastPersonalFilterKey = filters.watchState to filters.labelFilter
+                            nativePagedLibraryState.value = ReiAnixLibraryPagedUiState(
+                                status = if (total == 0) ReiAnixLibraryLoadStatus.EMPTY else ReiAnixLibraryLoadStatus.READY,
+                                animes = result.animes.subList(0, count),
+                                totalCount = total,
+                                hasMore = count < total,
+                                loadedPage = 0,
+                                pageSize = size,
+                                generation = generation,
+                                sort = filters.sort,
+                            )
+                        } else loadNativeLibraryPage(
                             page = 0,
                             pageSize = configuredLibraryPageSize,
                             query = filters.query,
