@@ -6,6 +6,9 @@ import coil.request.SuccessResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withPermit
+import com.reianix.reianix_local.data.artwork.ArtworkDiagnosticMode
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkDiagnostic
 import com.reianix.reianix_local.data.artwork.ReiAnixRecentArtworkTransfers
 
 /**
@@ -79,10 +82,14 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
             ) {
                 withContext(Dispatchers.IO) { ReiAnixRecentArtworkTransfers.availableFile(source) }
             } else null
+            suspend fun proceedRemote(): ImageResult =
+                if (ReiAnixArtworkDiagnostic.mode.value == ArtworkDiagnosticMode.SERIAL_TRANSFER && remote) {
+                    ReiAnixArtworkDiagnostic.transferPermit.withPermit { chain.proceed(chain.request) }
+                } else chain.proceed(chain.request)
             if (shared != null) {
                 val local = chain.proceed(chain.request.newBuilder().data(shared).build())
-                if (local is SuccessResult) local else chain.proceed(chain.request)
-            } else chain.proceed(chain.request)
+                if (local is SuccessResult) local else proceedRemote()
+            } else proceedRemote()
         }
     }
 }

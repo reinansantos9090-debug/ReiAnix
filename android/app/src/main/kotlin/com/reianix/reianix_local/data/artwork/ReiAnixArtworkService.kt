@@ -932,7 +932,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
         var trimNeeded = false
         val materialized = artworkPipelinePermits.withPermit {
-            permits.acquire()
+            val transferPermit = if (ReiAnixArtworkDiagnostic.mode.value == ArtworkDiagnosticMode.SERIAL_TRANSFER) {
+                ReiAnixArtworkDiagnostic.transferPermit
+            } else permits
+            transferPermit.acquire()
             var transferHeld = true
             var completionHeld = false
             try {
@@ -957,7 +960,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     // Bound validation and persistence before allowing another GET.
                     artworkCompletionPermits.acquire()
                     completionHeld = true
-                    permits.release()
+                    transferPermit.release()
                     transferHeld = false
                 }
                 image = completedImage
@@ -995,7 +998,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 if (!associationSaved) image?.let { removeIfUnreferenced(it.file) }
             }
             } finally {
-                if (transferHeld) permits.release()
+                if (transferHeld) transferPermit.release()
                 if (completionHeld) artworkCompletionPermits.release()
             }
         }
@@ -1188,7 +1191,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             onTransferCompleted?.invoke()
             currentCoroutineContext().ensureActive()
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
-            val bounds = decodeImageDimensions(tmp, ext) ?: throw InvalidImage("Image decoding validation failed.")
+            val bounds = (if (ReiAnixArtworkDiagnostic.mode.value == ArtworkDiagnosticMode.SERIAL_DECODE) {
+                withContext(ReiAnixArtworkDiagnostic.decodeDispatcher) { decodeImageDimensions(tmp, ext) }
+            } else decodeImageDimensions(tmp, ext)) ?: throw InvalidImage("Image decoding validation failed.")
             val checksum = digest.digest().toHex()
             // Content-addressed names avoid replacing the previous valid image while an
             // update is materialized. Same-directory rename is atomic on filesystems that

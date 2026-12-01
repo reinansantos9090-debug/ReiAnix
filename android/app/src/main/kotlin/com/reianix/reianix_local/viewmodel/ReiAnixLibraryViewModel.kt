@@ -12,6 +12,8 @@ import com.reianix.reianix_local.bridge.NativeInternalIntentGuard
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.resolveNativePlaybackStartPosition
 import com.reianix.reianix_local.data.artwork.ReiAnixArtworkPublication
+import com.reianix.reianix_local.data.artwork.ArtworkDiagnosticMode
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkDiagnostic
 import com.reianix.reianix_local.ReiAnixBootstrapState
 import androidx.annotation.Keep
 import androidx.lifecycle.viewModelScope
@@ -2482,6 +2484,11 @@ class ReiAnixLibraryViewModel(
                     }
                     affected.add(animeId)
                 }.conflate().collect {
+                    // The upstream continues collecting IDs during this bounded window.
+                    // Never drop durable events or delay the thumbnail queue itself.
+                    if (ReiAnixArtworkDiagnostic.mode.value == ArtworkDiagnosticMode.BATCH_PUBLICATION && affectedEpisodes.isEmpty()) {
+                        delay(150L)
+                    }
                     val ids = affected.toSet()
                     val episodeIds = affectedEpisodes.toSet()
                     affected.clear()

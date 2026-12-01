@@ -3,6 +3,10 @@ package com.reianix.reianix_local.ui.artwork
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.collectAsState
+import com.reianix.reianix_local.data.artwork.ArtworkDiagnosticMode
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkDiagnostic
 import android.content.Context
 import android.net.Uri
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
@@ -329,6 +333,9 @@ fun ReiAnixLocalArtwork(
     val context = LocalContext.current
     val density = LocalDensity.current
     val remoteAllowed = LocalReiAnixRemoteArtworkAllowed.current
+    val diagnosticMode by ReiAnixArtworkDiagnostic.mode.collectAsState()
+    val hidePoster = artworkType == "poster" && diagnosticMode == ArtworkDiagnosticMode.HIDE_POSTERS
+    val serialDecode = artworkType == "poster" && diagnosticMode == ArtworkDiagnosticMode.SERIAL_DECODE
 
     // Source selection, identity and the Coil loader are independent of layout.
     // Hoist them out of BoxWithConstraints so each lazy item subcomposes only
@@ -439,6 +446,7 @@ fun ReiAnixLocalArtwork(
                 placeholderKey,
                 effectiveWidthPx,
                 effectiveHeightPx,
+                serialDecode,
             ) {
                 ImageRequest.Builder(context)
                     .data(coilData(source))
@@ -454,6 +462,12 @@ fun ReiAnixLocalArtwork(
                     .memoryCacheKey(memoryCacheKey)
                     .diskCacheKey(diskCacheKey)
                     .placeholderMemoryCacheKey(placeholderKey)
+                    .apply {
+                        if (serialDecode) {
+                            decoderDispatcher(ReiAnixArtworkDiagnostic.decodeDispatcher)
+                            transformationDispatcher(ReiAnixArtworkDiagnostic.decodeDispatcher)
+                        }
+                    }
                     .build()
             }
 
@@ -470,7 +484,11 @@ fun ReiAnixLocalArtwork(
                 model = request,
                 imageLoader = imageLoader,
                 contentDescription = contentDescription,
-                modifier = Modifier.fillMaxSize(),
+                // Keep requests, callbacks and layout alive; suppress only the draw in B.
+                modifier = Modifier.fillMaxSize().then(
+                    if (hidePoster) Modifier.drawWithContent { /* intentionally no drawContent() */ }
+                    else Modifier,
+                ),
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
                 onLoading = { state ->
