@@ -1084,7 +1084,13 @@ class ReiAnixLibraryViewModel(
         pagedLibraryState,
         libraryFilters,
     ) { catalog, page, filters ->
-        val canReuseWindow = previousGridPage === page && previousGridFilters == filters &&
+        val previousPage = previousGridPage
+        // Episode details can replace a page without changing grid membership.
+        val sameWindow = previousPage === page || (previousPage != null &&
+            previousPage.status == page.status && previousPage.pageSize == page.pageSize &&
+            previousPage.animes.size == page.animes.size &&
+            page.animes.indices.all { previousPage.animes[it].id == page.animes[it].id })
+        val canReuseWindow = sameWindow && previousGridFilters == filters &&
             previousGridSearchRevision == catalog.searchRevision
         val patch = catalog.patchedAnimeIds.takeIf {
             canReuseWindow && catalog.revision == previousGridRevision + 1L
@@ -1114,7 +1120,8 @@ class ReiAnixLibraryViewModel(
             }
             else -> emptyList()
         }
-        if (!canReuseWindow || (patch == null && catalog.revision != previousGridRevision)) {
+        if (!canReuseWindow || (patch == null && cards !== previousGridCards &&
+                catalog.revision != previousGridRevision)) {
             previousGridPositions = cards.mapIndexed { index, card -> card.id to index }.toMap()
         }
         previousGridPage = page
@@ -2187,7 +2194,9 @@ class ReiAnixLibraryViewModel(
         if (traceMoeSampleSessions.containsKey(animeId)) {
             for (item in thumbnailWorkItems) {
                 if (!item.requiresGeneration && item.existingIsUsable) {
-                    item.existingPath?.let { enqueueTraceMoeSample(animeId, item.episode.id, File(it)) }
+                    withContext(Dispatchers.IO) {
+                        item.existingPath?.let { enqueueTraceMoeSample(animeId, item.episode.id, File(it)) }
+                    }
                 }
             }
         }
@@ -2236,13 +2245,10 @@ class ReiAnixLibraryViewModel(
             }
 
             try {
-                val sourceUri = VideoThumbnailExtractor.normalizeLocalMediaUri(item.rawSource)
-                if (sourceUri == null) {
-
-                    continue
-                }
-
                 withContext(Dispatchers.IO) {
+                    // Raw paths may require a canonical-file filesystem lookup.
+                    val sourceUri = VideoThumbnailExtractor.normalizeLocalMediaUri(item.rawSource)
+                        ?: return@withContext
                     val result = VideoThumbnailExtractor.extract(
                         appContext,
                         sourceUri,
@@ -2432,13 +2438,14 @@ class ReiAnixLibraryViewModel(
                 appDependencies?.candidateMetadataService?.updates ?: emptyFlow(),
                 legacyMetadataPublications.receiveAsFlow(),
             )
-            viewModelScope.launch {
+            projectionScope.launch {
                 val affected = linkedSetOf<Long>()
-                updates.onEach { affected += it }
+                updates.onEach { id -> synchronized(affected) { affected.add(id) } }
                     .conflate()
                     .collect {
-                        val ids = affected.toSet()
-                        affected.clear()
+                        val ids = synchronized(affected) {
+                            affected.toSet().also { affected.clear() }
+                        }
                         refreshNativeCatalog(ids)
                     }
             }
@@ -2451,9 +2458,11 @@ class ReiAnixLibraryViewModel(
                 appDependencies?.artworkService?.projectionPublications() ?: emptyFlow(),
                 legacyArtworkPublications.receiveAsFlow(),
             )
-            viewModelScope.launch {
+            projectionScope.launch {
+                val batchLock = Any()
                 val affected = linkedSetOf<Long>()
                 val affectedEpisodes = linkedSetOf<Long>()
+                val affectedAnimeArtwork = linkedSetOf<Long>()
                 val seenPublications = linkedSetOf<String>()
                 publications.onEach { publication ->
                     val key = publication.publicationId
@@ -2472,7 +2481,6 @@ class ReiAnixLibraryViewModel(
                     val animeId = when (publication.entityType) {
                         "episode" -> {
                             val owner = catalogAnimeForEpisode(id) ?: return@onEach
-                            affectedEpisodes.add(id)
                             owner
                         }
                         "anime", "movie" -> id
@@ -2482,14 +2490,22 @@ class ReiAnixLibraryViewModel(
                             return@onEach
                         }
                     }
-                    affected.add(animeId)
+                    // Atomically drain pending IDs off Main; no debounce delay.
+                    synchronized(batchLock) {
+                        affected.add(animeId)
+                        if (publication.entityType == "episode") affectedEpisodes.add(id)
+                        else affectedAnimeArtwork.add(animeId)
+                    }
                 }.conflate().collect {
-                    val ids = affected.toSet()
-                    val episodeIds = affectedEpisodes.toSet()
-                    affected.clear()
-                    affectedEpisodes.clear()
+                    val (ids, episodeIds, animeArtworkIds) = synchronized(batchLock) {
+                        Triple(affected.toSet(), affectedEpisodes.toSet(), affectedAnimeArtwork.toSet()).also {
+                            affected.clear()
+                            affectedEpisodes.clear()
+                            affectedAnimeArtwork.clear()
+                        }
+                    }
                     refreshNativeCatalog(ids, revalidateArtwork = true, revalidateEpisodeIds = episodeIds,
-                        artworkOnly = true)
+                        artworkOnly = true, revalidateAnimeArtworkIds = animeArtworkIds)
                 }
             }
         }
@@ -2595,6 +2611,7 @@ class ReiAnixLibraryViewModel(
         revalidateAllEpisodes: Boolean = false,
         revalidateEpisodeIds: Set<Long> = emptySet(),
         artworkOnly: Boolean = false,
+        revalidateAnimeArtworkIds: Set<Long>? = null,
     ) = withContext(Dispatchers.Default) {
         if (affectedAnimeIds?.isEmpty() == true) return@withContext
         nativeCatalogReloadMutex.withLock {
@@ -2638,6 +2655,8 @@ class ReiAnixLibraryViewModel(
                     val anime = Capture.measure("catalog.project_anime") {
                         ReiAnixNativeLibraryCatalogProjector.projectAnime(
                             row, previousEntry?.takeIf { onlyArtwork }, revalidateAllEpisodes, revalidateEpisodeIds,
+                            thumbnailOnly = artworkOnly && !revalidateAllEpisodes &&
+                                revalidateAnimeArtworkIds != null && row.anime.id !in revalidateAnimeArtworkIds,
                         )
                     }
                         .let { projected ->
@@ -2688,8 +2707,7 @@ class ReiAnixLibraryViewModel(
                         result.entries.asSequence().flatMap { it.continueWatching },
                     )
                 } else previous.continueWatching
-                Capture.count(if (canPatch) "catalog.publish_incremental" else "catalog.publish_full")
-                nativeCatalogState.value = NativeCatalogState(
+                val nextState = NativeCatalogState(
                     status = if (result.entries.isEmpty()) ReiAnixLibraryLoadStatus.EMPTY else ReiAnixLibraryLoadStatus.READY,
                     catalog = result,
                     continueWatching = continueWatching,
@@ -2697,6 +2715,12 @@ class ReiAnixLibraryViewModel(
                     revision = previous.revision + if (result !== catalog) 1L else 0L,
                     patchedAnimeIds = if (result === catalog) previous.patchedAnimeIds else changedIds.takeIf { canPatch },
                 )
+                if (nextState != previous) {
+                    Capture.count(if (canPatch) "catalog.publish_incremental" else "catalog.publish_full")
+                    nativeCatalogState.value = nextState
+                } else {
+                    Capture.count("catalog.noop")
+                }
                 if (initialReadStarted != null) {
                     Log.d(TAG, "INITIAL_CATALOG_READY count=${result.entries.size} durationMs=${android.os.SystemClock.elapsedRealtime() - initialReadStarted}")
                 }

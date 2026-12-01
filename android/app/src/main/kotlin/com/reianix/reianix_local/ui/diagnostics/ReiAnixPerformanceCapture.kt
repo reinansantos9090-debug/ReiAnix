@@ -43,18 +43,46 @@ internal object ReiAnixPerformanceCapture {
         var maxNs = 0L
         var mainCount = 0L
         var mainTotalNs = 0L
+        var asyncCount = 0L
+        var asyncStartedOnMain = 0L
         var jank = 0L
-        fun add(ns: Long, main: Boolean = false, slow: Boolean = false) {
+        var over60 = 0L
+        var over90 = 0L
+        var over120 = 0L
+        var over100Ms = 0L
+        fun add(ns: Long, main: Boolean = false, slow: Boolean = false,
+            async: Boolean = false, startedOnMain: Boolean = false) {
             count++
             totalNs += ns
             maxNs = maxOf(maxNs, ns)
             if (main) { mainCount++; mainTotalNs += ns }
+            if (async) {
+                asyncCount++
+                if (startedOnMain) asyncStartedOnMain++
+            }
             if (slow) jank++
         }
-        fun json() = JSONObject().put("count", count)
+        fun addFrame(ns: Long, jankStatsJank: Boolean) {
+            add(ns, slow = jankStatsJank)
+            if (ns > 16_666_667L) over60++
+            if (ns > 11_111_111L) over90++
+            if (ns > 8_333_333L) over120++
+            if (ns >= 100_000_000L) over100Ms++
+        }
+        fun json(frameStats: Boolean = false) = JSONObject().put("count", count)
             .put("total_ms", totalNs / 1e6).put("max_ms", maxNs / 1e6)
             .put("main_count", mainCount).put("main_total_ms", mainTotalNs / 1e6)
             .put("jank_count", jank)
+            .put("async_count", asyncCount)
+            .put("async_started_on_main_count", asyncStartedOnMain)
+            .apply {
+                if (frameStats) {
+                    put("ui_over_60fps_budget_count", over60)
+                    put("ui_over_90fps_budget_count", over90)
+                    put("ui_over_120fps_budget_count", over120)
+                    put("ui_at_least_100ms_count", over100Ms)
+                }
+            }
     }
 
     private class Bucket {
@@ -62,7 +90,7 @@ internal object ReiAnixPerformanceCapture {
         val frames = linkedMapOf<String, Stats>()
     }
 
-    private data class SlowFrame(val offsetMs: Long, val durationNs: Long, val route: String)
+    private data class SlowFrame(val offsetMs: Long, val durationNs: Long, val route: String, val jankStatsJank: Boolean)
     private class Session(val startNs: Long, val startedAt: Long, val device: JSONObject) {
         var endNs = startNs
         var reason = "user"
@@ -81,7 +109,7 @@ internal object ReiAnixPerformanceCapture {
     }
 
     internal class Span internal constructor(internal val sessionIdentity: Any, internal val startNs: Long,
-        internal val name: String, internal val main: Boolean)
+        internal val name: String, internal val startedOnMain: Boolean, internal val async: Boolean)
 
     fun setRoute(value: String?) {
         val label = value?.substringBefore('/')?.substringBefore('?')
@@ -143,10 +171,10 @@ internal object ReiAnixPerformanceCapture {
         synchronized(lock) { if (active === session) session.trackingError = true }
     }
 
-    fun begin(name: String): Span? {
+    fun begin(name: String, async: Boolean = false): Span? {
         val session = active ?: return null
         return Span(session, SystemClock.elapsedRealtimeNanos(), name,
-            Looper.myLooper() == Looper.getMainLooper())
+            Looper.myLooper() == Looper.getMainLooper(), async)
     }
 
     fun end(span: Span?) {
@@ -157,13 +185,21 @@ internal object ReiAnixPerformanceCapture {
         val ns = (now - span.startNs).coerceAtLeast(0L)
         synchronized(lock) {
             if (active !== session) return
-            session.operations.getOrPut(span.name) { Stats() }.add(ns, span.main)
-            session.bucket(now).operations.getOrPut(span.name) { Stats() }.add(ns, span.main)
+            val synchronousMain = span.startedOnMain && !span.async
+            session.operations.getOrPut(span.name) { Stats() }
+                .add(ns, main = synchronousMain, async = span.async, startedOnMain = span.startedOnMain)
+            session.bucket(now).operations.getOrPut(span.name) { Stats() }
+                .add(ns, main = synchronousMain, async = span.async, startedOnMain = span.startedOnMain)
         }
     }
 
     inline fun <T> measure(name: String, block: () -> T): T {
         val span = begin(name)
+        try { return block() } finally { end(span) }
+    }
+
+    suspend inline fun <T> measureAsync(name: String, block: () -> T): T {
+        val span = begin(name, async = true)
         try { return block() } finally { end(span) }
     }
 
@@ -185,11 +221,14 @@ internal object ReiAnixPerformanceCapture {
         val duration = frame.frameDurationUiNanos.coerceAtLeast(0L)
         synchronized(lock) {
             if (active !== session) return
-            session.frames.getOrPut(label) { Stats() }.add(duration, slow = frame.isJank)
-            session.bucket(now).frames.getOrPut(label) { Stats() }.add(duration, slow = frame.isJank)
-            if (frame.isJank) {
+            val jankStatsJank = frame.isJank
+            session.frames.getOrPut(label) { Stats() }.addFrame(duration, jankStatsJank)
+            session.bucket(now).frames.getOrPut(label) { Stats() }.addFrame(duration, jankStatsJank)
+            // Keep the raw JankStats decision, but count UI deadline overruns
+            // independently, including stalls the platform heuristic missed.
+            if (jankStatsJank || duration > 16_666_667L) {
                 if (session.slowFrames.size < MAX_SLOW_FRAMES) {
-                    session.slowFrames.add(SlowFrame((now - session.startNs) / 1_000_000L, duration, label))
+                    session.slowFrames.add(SlowFrame((now - session.startNs) / 1_000_000L, duration, label, jankStatsJank))
                 } else session.omittedSlowFrames++
             }
         }
@@ -214,11 +253,11 @@ internal object ReiAnixPerformanceCapture {
     // Only completed captures are exported. The frozen session is never mutated.
     fun report(): String? {
         val session = synchronized(lock) { finished } ?: return null
-        fun stats(map: Map<String, Stats>) = JSONObject().apply {
-            map.forEach { (key, value) -> put(key, value.json()) }
+        fun stats(map: Map<String, Stats>, frameStats: Boolean = false) = JSONObject().apply {
+            map.forEach { (key, value) -> put(key, value.json(frameStats)) }
         }
         return JSONObject()
-            .put("format", "reianix-performance-v1")
+            .put("format", "reianix-performance-v2")
             .put("device", session.device)
             .put("started_at_epoch_ms", session.startedAt)
             .put("duration_ms", (session.endNs - session.startNs) / 1_000_000L)
@@ -227,20 +266,21 @@ internal object ReiAnixPerformanceCapture {
             .put("frame_tracking_error", session.trackingError)
             .put("downloaded_artwork_bytes", session.publishedBytes)
             .put("operations", stats(session.operations))
-            .put("frames_by_route", stats(session.frames))
+            .put("frames_by_route", stats(session.frames, frameStats = true))
             .put("timeline_1s", JSONArray().apply {
                 session.buckets.forEach { (second, bucket) ->
                     put(JSONObject().put("second", second).put("operations", stats(bucket.operations))
-                        .put("frames_by_route", stats(bucket.frames)))
+                        .put("frames_by_route", stats(bucket.frames, frameStats = true)))
                 }
             })
             .put("slow_frames", JSONArray().apply {
                 session.slowFrames.forEach { put(JSONObject().put("offset_ms", it.offsetMs)
-                    .put("ui_duration_ms", it.durationNs / 1e6).put("route", it.route)) }
+                    .put("ui_duration_ms", it.durationNs / 1e6).put("route", it.route)
+                    .put("jankstats_jank", it.jankStatsJank)) }
             })
             .put("slow_frames_omitted", session.omittedSlowFrames)
             .put("process_samples", JSONArray().apply { session.samples.forEach { put(it) } })
-            .put("limitations", "JankStats UI frame duration, process CPU and heap/ART counters; not a system Perfetto trace, no direct GPU utilization or scheduler trace.")
+            .put("limitations", "UI frame budgets are fixed reference thresholds, not measured refresh rate or GPU time. jank_count is raw JankStats. Async operation times include suspension; main_count excludes those spans. Not a system Perfetto or scheduler trace.")
             .toString(2)
     }
 }

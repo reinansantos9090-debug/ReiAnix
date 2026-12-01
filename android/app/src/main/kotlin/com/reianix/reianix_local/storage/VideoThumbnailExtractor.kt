@@ -628,6 +628,7 @@ object VideoThumbnailExtractor {
     ): Result? {
         val temp = File(target.parentFile, ".$key.tmp")
         val retriever = MediaMetadataRetriever()
+        var retrieverReleased = false
         var bitmap: Bitmap? = null
         var diagnosticStage = "source_read"
         return try {
@@ -698,6 +699,8 @@ object VideoThumbnailExtractor {
                 return null
             }
 
+            // The frame and metadata no longer need native decoder resources.
+            retrieverReleased = runCatching { retriever.release() }.isSuccess
             diagnosticStage = "image_transform"
             var outputBitmap = bitmap ?: return null
 
@@ -732,6 +735,8 @@ object VideoThumbnailExtractor {
                 if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 84, output)) {
                     throw IOException("THUMBNAIL_JPEG_COMPRESSION_FAILED")
                 }
+                outputBitmap.recycle()
+                bitmap = null
                 output.fd.sync()
             }
 
@@ -785,7 +790,7 @@ object VideoThumbnailExtractor {
             null
         } finally {
             bitmap?.recycle()
-            runCatching { retriever.release() }
+            if (!retrieverReleased) runCatching { retriever.release() }
         }
     }
 

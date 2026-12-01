@@ -1488,8 +1488,11 @@ class ReiAnixSqliteLibraryRepository(
             if (previous.isEmpty()) return@withContext emptyList()
             val ids = previous.map { it.anime.id }.toSet()
             require(ids.all { it > 0L })
-            database.readConsistentSnapshot { connection ->
-                val byId = previous.associateBy { it.anime.id }
+            val byId = previous.associateBy { it.anime.id }
+            val previousEpisodes = previous.asSequence().flatMap { it.episodes.asSequence() }
+                .filter { it.id in episodeIds }.associateBy { it.id }
+            if (previousEpisodes.size != episodeIds.size) return@withContext null
+            val snapshot = database.readConsistentSnapshot { connection ->
                 val current = connection.rawQuery(
                     "SELECT a.* FROM anime a WHERE a.id IN (${ids.joinToString(",")}) " +
                         "AND EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")})",
@@ -1509,18 +1512,13 @@ class ReiAnixSqliteLibraryRepository(
                     ).use { cursor ->
                         while (cursor.moveToNext()) {
                             val art = cursor.toArtworkRecord()
-                            if (shouldIncludeArtworkRecord(art.status, art.localPath)) {
-                                artworkById[art.entityId.toLongOrNull()]?.add(art)
-                            }
+                            artworkById[art.entityId.toLongOrNull()]?.add(art)
                         }
                     }
                 }
                 val changedEpisodes = mutableMapOf<Long, ReiAnixEpisodeRecord>()
-                val thumbnailRows = mutableMapOf<Long, ReiAnixArtworkRecord>()
+                val thumbnailCandidates = mutableMapOf<Long, MutableList<ReiAnixArtworkRecord>>()
                 if (episodeIds.isNotEmpty()) {
-                    val previousEpisodes = previous.asSequence().flatMap { it.episodes.asSequence() }
-                        .filter { it.id in episodeIds }.associateBy { it.id }
-                    if (previousEpisodes.size != episodeIds.size) return@readConsistentSnapshot null
                     episodeIds.map(Long::toString).chunked(CATALOG_ARTWORK_ID_BATCH_SIZE).forEach { batch ->
                         val placeholders = batch.joinToString(",") { "?" }
                         connection.rawQuery(
@@ -1539,7 +1537,7 @@ class ReiAnixSqliteLibraryRepository(
                                 val art = cursor.toArtworkRecord()
                                 val id = art.entityId.toLongOrNull() ?: continue
                                 if (!art.localPath.isNullOrBlank() || !art.externalUrl.isNullOrBlank()) {
-                                    if (shouldIncludeArtworkRecord(art.status, art.localPath)) thumbnailRows.putIfAbsent(id, art)
+                                    thumbnailCandidates.getOrPut(id) { mutableListOf() }.add(art)
                                 }
                             }
                         }
@@ -1548,7 +1546,16 @@ class ReiAnixSqliteLibraryRepository(
                             previousEpisodes[id]?.copy(duration = episode.duration) != episode
                         }) return@readConsistentSnapshot null
                 }
-                current.map { anime ->
+                Triple(current, artworkById, changedEpisodes to thumbnailCandidates)
+            } ?: return@withContext null
+            // Failed rows may require filesystem stats. Keep them and immutable
+            // row assembly outside the consistent SQLite read lock.
+            val (current, artworkById, episodeData) = snapshot
+            val (changedEpisodes, thumbnailCandidates) = episodeData
+            val thumbnailRows = thumbnailCandidates.mapValues { (_, candidates) ->
+                candidates.firstOrNull { shouldIncludeArtworkRecord(it.status, it.localPath) }
+            }
+            current.map { anime ->
                     val old = byId.getValue(anime.id)
                     val changedIds = old.episodes.asSequence().map { it.id }.filter { it in episodeIds }.toList()
                     val episodes = if (changedIds.isEmpty()) old.episodes
@@ -1560,9 +1567,9 @@ class ReiAnixSqliteLibraryRepository(
                                 if (thumbnail == null) remove(id) else put(id, thumbnail)
                             }
                         }
-                    old.copy(anime = anime, animeArtwork = artworkById.getValue(anime.id),
+                    old.copy(anime = anime, animeArtwork = artworkById.getValue(anime.id)
+                        .filter { shouldIncludeArtworkRecord(it.status, it.localPath) },
                         episodes = episodes, episodeArtwork = episodeArtwork)
-                }
             }
         }
 

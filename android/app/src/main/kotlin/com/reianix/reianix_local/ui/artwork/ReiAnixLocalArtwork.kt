@@ -140,7 +140,10 @@ private class BackdropPresentation(cacheKey: String) {
     private var sourceBitmapReference by mutableStateOf<java.lang.ref.WeakReference<android.graphics.Bitmap>?>(null)
     var sourceBitmap: android.graphics.Bitmap?
         get() = sourceBitmapReference?.get()
-        set(value) { sourceBitmapReference = value?.let { java.lang.ref.WeakReference(it) } }
+        set(value) {
+            if (sourceBitmapReference?.get() === value) return
+            sourceBitmapReference = value?.let { java.lang.ref.WeakReference(it) }
+        }
     var look by mutableStateOf(backdropLooks.get(cacheKey))
     var cinema by mutableStateOf<CinematicArtwork?>(null)
 }
@@ -230,7 +233,10 @@ internal class ArtworkLastSuccessfulMemoryKeys(private val maxEntries: Int = 128
         revision: String,
         key: String,
     ) {
-        entries[slot(identity, type)] = SuccessKeyEntry(source, revision, key)
+        val slot = slot(identity, type)
+        val previous = entries[slot]
+        if (previous != null && previous.source == source && previous.revision == revision && previous.memoryKey == key) return
+        entries[slot] = SuccessKeyEntry(source, revision, key)
     }
 }
 
@@ -360,7 +366,7 @@ fun ReiAnixLocalArtwork(
     var isMissing by remember(stableIdentity, candidates) {
         mutableStateOf(false)
     }
-    val imageLoader = ReiAnixArtworkImageLoader.get(context)
+    val imageLoader = remember(context) { ReiAnixArtworkImageLoader.get(context) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -480,7 +486,7 @@ fun ReiAnixLocalArtwork(
                 onSuccess = {
                     imageVisible?.value = true
                     backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    recentRemoteArtworkFailures.recordSuccess(source)
+                    if (artworkSourceKind(source) == "remote_http") recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
                     // "Sem poster" overlay above a successfully decoded image.

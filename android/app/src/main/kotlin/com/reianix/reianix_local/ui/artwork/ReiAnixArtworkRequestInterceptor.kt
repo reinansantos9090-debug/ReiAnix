@@ -34,6 +34,7 @@ internal class ArtworkInFlightRequests {
             }
 
             if (!leader) {
+                Capture.count("coil.in_flight_join")
                 // If the leader failed, elect a new leader instead of making all
                 // the waiters retry the same remote URL at once.
                 if (completion.await()) return work()
@@ -69,7 +70,7 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
             !remote && memoryKey?.startsWith("reianix-artwork|") == true -> memoryKey
             else -> return chain.proceed(chain.request)
         }
-        return Capture.measure(if (remote) "coil.remote_request" else "coil.local_request") {
+        val result = Capture.measureAsync(if (remote) "coil.remote_request" else "coil.local_request") {
             inFlight.run(
             key = cacheKey + "|" + chain.size,
             // Local misses should let every waiting item fall back without serial retries.
@@ -88,5 +89,16 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
             } else chain.proceed(chain.request)
             }
         }
+        // Coil may suspend and decode on workers even when started on Main.
+        if (result is SuccessResult) {
+            when (result.dataSource.name) {
+                "MEMORY_CACHE" -> Capture.count("coil.result_memory_cache")
+                "MEMORY" -> Capture.count("coil.result_memory")
+                "DISK" -> Capture.count("coil.result_disk")
+                "NETWORK" -> Capture.count("coil.result_network")
+                else -> Capture.count("coil.result_other")
+            }
+        } else Capture.count("coil.result_error")
+        return result
     }
 }

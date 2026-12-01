@@ -112,6 +112,7 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         artworkOnlyUpdate: ReiAnixCatalogProjection.Entry? = null,
         revalidateAllEpisodes: Boolean = false,
         revalidateEpisodeIds: Set<Long> = emptySet(),
+        thumbnailOnly: Boolean = false,
     ): ReiAnixAnimeUiModel {
         val anime = row.anime
         val orderedEpisodes = if (artworkOnlyUpdate == null || artworkOnlyUpdate.anime.mediaKind == ReiAnixMediaKind.VIDEO) {
@@ -154,6 +155,13 @@ internal object ReiAnixNativeLibraryCatalogProjector {
                 previous.anime, previous.row.episodeArtwork, row.episodeArtwork, revalidateAllEpisodes, revalidateEpisodeIds,
             )
         }
+        // Pure episode-artwork updates do not need to restat poster/banner
+        // files or rebuild the full mapper payload. Keep the normal path
+        // for metadata, duration, personal-video and anime artwork changes.
+        if (thumbnailOnly && !personalVideo && !revalidateAllEpisodes && episodeProjection != null &&
+            artworkOnlyUpdate?.row?.anime == row.anime &&
+            artworkOnlyUpdate?.row?.animeArtwork == row.animeArtwork
+        ) return episodeProjection
         val animeArtwork = when {
             adultArtwork -> emptyList()
             !personalVideo -> row.animeArtwork

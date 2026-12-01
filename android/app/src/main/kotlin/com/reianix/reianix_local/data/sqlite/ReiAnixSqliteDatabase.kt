@@ -145,19 +145,19 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
                     Capture.end(waiting)
                     // Closing idle readers prevents a retained read pool from delaying a
                     // writer's exclusive SQLite operations. Leases are never active here.
-                    closeIdleReaders(resetIdentity = false)
-                    val database = openExisting(readOnly = false)
+                    Capture.measure("sqlite.close_idle_readers") { closeIdleReaders(resetIdentity = false) }
+                    val database = Capture.measure("sqlite.writer_open") { openExisting(readOnly = false) }
                     try {
-                        database.beginTransactionNonExclusive()
+                        Capture.measure("sqlite.writer_begin") { database.beginTransactionNonExclusive() }
                         var successRequested = false
                         try {
-                            val result = block(database)
+                            val result = Capture.measure("sqlite.writer_body") { block(database) }
                             database.setTransactionSuccessful()
                             successRequested = true
                             result
                         } finally {
                             try {
-                                database.endTransaction()
+                                Capture.measure("sqlite.writer_commit") { database.endTransaction() }
                                 outcome = if (successRequested) ReiAnixSqliteTransactionOutcome.COMMITTED
                                     else ReiAnixSqliteTransactionOutcome.ROLLED_BACK
                             } catch (endError: Throwable) {
