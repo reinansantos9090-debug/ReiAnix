@@ -1,10 +1,7 @@
 package com.reianix.reianix_local.ui.search
 
 import com.reianix.reianix_local.ui.hybrid.HybridRecyclerGrid
-import com.reianix.reianix_local.ui.hybrid.HybridRecyclerColumn
-import com.reianix.reianix_local.ui.hybrid.HybridRecyclerRow
 import com.reianix.reianix_local.ui.hybrid.HybridScrollState
-import com.reianix.reianix_local.ui.hybrid.HybridScope
 import com.reianix.reianix_local.ui.hybrid.rememberHybridScrollState
 
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
@@ -109,8 +106,6 @@ import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot

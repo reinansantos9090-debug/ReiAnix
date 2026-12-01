@@ -9,8 +9,6 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateLeftPadding
-import androidx.compose.foundation.layout.calculateRightPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -150,7 +148,7 @@ internal data class HybridCell(
     val content: @Composable HybridItemScope.() -> Unit,
 ) {
     val nativeArtwork get() = type in nativeTypes
-    val keepState get() = !nativeArtwork
+    val keepState get() = !nativeArtwork || type in setOf("details-episode", "details-movie", "details-special")
     companion object {
         private val nativeTypes = setOf("library-anime-card", "home-media-anime", "home-continue-episode",
             "search-result-anime-card", "anilist-search-result", "details-episode", "details-movie", "details-special")
@@ -232,7 +230,7 @@ private class HybridHolder(val compose: ComposeView) : RecyclerView.ViewHolder(c
 }
 private class HybridAdapter(private val horizontal: Boolean, private var env: CellEnvironment) :
     RecyclerView.Adapter<HybridHolder>() {
-    private val ids = HashMap<Any, Long>()
+    private val ids = HashMap<Pair<Any, Any>, Long>()
     private var nextId = 0L
     private val differ = AsyncListDiffer(this, object : DiffUtil.ItemCallback<HybridCell>() {
         override fun areItemsTheSame(a: HybridCell, b: HybridCell) = a.key == b.key && a.type == b.type
@@ -245,11 +243,15 @@ private class HybridAdapter(private val horizontal: Boolean, private var env: Ce
         stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
     }
     override fun getItemCount() = differ.currentList.size
-    override fun getItemId(position: Int): Long = ids.getOrPut(differ.currentList[position].key) { ++nextId }
+    override fun getItemId(position: Int): Long {
+        val item = differ.currentList[position]
+        return ids.getOrPut(item.type to item.key) { ++nextId }
+    }
     override fun getItemViewType(position: Int): Int = if (differ.currentList[position].nativeArtwork) 1 else 2
     fun fullSpan(position: Int): Boolean = differ.currentList.getOrNull(position)?.fullSpan == true
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HybridHolder =
         HybridHolder(ComposeView(parent.context).apply {
+            id = View.generateViewId()
             layoutParams = RecyclerView.LayoutParams(
                 if (horizontal) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -264,7 +266,7 @@ private class HybridAdapter(private val horizontal: Boolean, private var env: Ce
         if (submitted == cells && !environmentChanged) { committed(); return }
         submitted = cells
         differ.submitList(cells) {
-            ids.keys.retainAll(cells.mapTo(HashSet(cells.size)) { it.key })
+            ids.keys.retainAll(cells.mapTo(HashSet(cells.size)) { it.type to it.key })
             if (environmentChanged && itemCount > 0) notifyItemRangeChanged(0, itemCount, "environment")
             committed()
         }
@@ -286,6 +288,7 @@ private class CellSpacing(private val horizontal: Boolean) : RecyclerView.ItemDe
     override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
         val position = parent.getChildAdapterPosition(view)
         if (position == RecyclerView.NO_POSITION) return
+        outRect.set(0, 0, 0, 0)
         val rtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val manager = parent.layoutManager
         if (horizontal) {
@@ -299,7 +302,10 @@ private class CellSpacing(private val horizontal: Boolean) : RecyclerView.ItemDe
             val right = x - end * x / count
             if (rtl) { outRect.left = right; outRect.right = left }
             else { outRect.left = left; outRect.right = right }
-            if (position < state.itemCount - 1) outRect.bottom = y
+            if (position < state.itemCount - 1) {
+                val lastGroup = manager.spanSizeLookup.getSpanGroupIndex(state.itemCount - 1, count)
+                if (manager.spanSizeLookup.getSpanGroupIndex(position, count) < lastGroup) outRect.bottom = y
+            }
         } else if (position < state.itemCount - 1) outRect.bottom = y
     }
 }
@@ -341,7 +347,7 @@ private fun RecyclerSurface(modifier: Modifier, state: HybridScrollState, horizo
                 layoutManager = if (grid) GridLayoutManager(context, columns.coerceAtLeast(1)).apply {
                     spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                         override fun getSpanSize(position: Int) = if (adapter.fullSpan(position)) spanCount else 1
-                    }
+                    }.apply { isSpanIndexCacheEnabled = true; isSpanGroupIndexCacheEnabled = true }
                     isItemPrefetchEnabled = true
                     initialPrefetchItemCount = 2
                 } else LinearLayoutManager(context, if (horizontal) RecyclerView.HORIZONTAL else RecyclerView.VERTICAL, false).apply {
@@ -359,6 +365,7 @@ private fun RecyclerSurface(modifier: Modifier, state: HybridScrollState, horizo
             }
         },
         modifier = modifier,
+        onReset = null,
         onRelease = { view -> state.detach(view); view.stopScroll(); view.adapter = null },
         update = { view ->
             state.attach(view)
@@ -405,6 +412,15 @@ internal fun HybridRecyclerGrid(columns: GridCells, modifier: Modifier = Modifie
             horizontalArrangement.spacing, verticalArrangement.spacing, userScrollEnabled, content)
     }
 }
+@Composable
+internal fun HybridRecyclerGrid(spanCount: Int, modifier: Modifier = Modifier,
+    state: HybridScrollState, userScrollEnabled: Boolean = LocalReiAnixDestinationActive.current,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top, content: HybridScope.() -> Unit) =
+    RecyclerSurface(modifier.fillMaxSize(), state, false, spanCount.coerceAtLeast(1), true, contentPadding,
+        horizontalArrangement.spacing, verticalArrangement.spacing, userScrollEnabled, content)
+
 @Composable
 internal fun HybridRecyclerColumn(modifier: Modifier = Modifier, state: HybridScrollState,
     userScrollEnabled: Boolean = LocalReiAnixDestinationActive.current,

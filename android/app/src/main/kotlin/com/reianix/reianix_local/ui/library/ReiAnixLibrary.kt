@@ -1,8 +1,6 @@
 package com.reianix.reianix_local.ui.library
 
 import com.reianix.reianix_local.ui.hybrid.HybridRecyclerGrid
-import com.reianix.reianix_local.ui.hybrid.HybridRecyclerColumn
-import com.reianix.reianix_local.ui.hybrid.HybridRecyclerRow
 import com.reianix.reianix_local.ui.hybrid.HybridScrollState
 import com.reianix.reianix_local.ui.hybrid.HybridScope
 import com.reianix.reianix_local.ui.hybrid.rememberHybridScrollState
@@ -73,9 +71,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.snapshotFlow
@@ -1213,7 +1209,7 @@ private fun LibraryGridWithMeasuredPosters(
             }.takeIf { it.all { size -> size.width > 0 && size.height > 0 } }.orEmpty()
         }
         HybridRecyclerGrid(
-            columns = columns,
+            spanCount = sizes.size.coerceAtLeast(1),
             state = state,
             userScrollEnabled = LocalReiAnixDestinationActive.current,
             modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),

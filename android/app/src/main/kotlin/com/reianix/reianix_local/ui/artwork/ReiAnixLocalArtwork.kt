@@ -369,6 +369,7 @@ fun ReiAnixLocalArtwork(
             contentScale = contentScale,
             measuredSize = measuredLayoutSize,
             showMissingLabel = showMissingPosterLabel,
+            nativeShape = shape.takeIf { clipArtwork },
         )
         return
     }
@@ -517,6 +518,7 @@ fun ReiAnixLocalArtwork(
             }
             if (LocalHybridArtwork.current && artworkType == "episode_thumbnail") {
                 NativeArtworkImage(request, contentDescription, Modifier.fillMaxSize(), contentScale,
+                    shape = shape.takeIf { clipArtwork },
                     onSuccess = handleSuccess, onError = handleError)
             } else {
                 AsyncImage(
@@ -582,6 +584,7 @@ private fun ReiAnixPosterImage(
     contentScale: ContentScale,
     measuredSize: IntSize?,
     showMissingLabel: Boolean,
+    nativeShape: Shape?,
 ) {
     val context = LocalContext.current
     val request = remember(context, candidates, sourceRevisions, measuredSize) {
@@ -612,7 +615,7 @@ private fun ReiAnixPosterImage(
         if (request != null) {
             if (LocalHybridArtwork.current) {
                 NativeArtworkImage(request, contentDescription, Modifier.fillMaxSize(), contentScale,
-                    onSuccess = { failed = false }, onError = { failed = true })
+                    shape = nativeShape, onSuccess = { failed = false }, onError = { failed = true })
             } else {
                 AsyncImage(
                     model = request,
