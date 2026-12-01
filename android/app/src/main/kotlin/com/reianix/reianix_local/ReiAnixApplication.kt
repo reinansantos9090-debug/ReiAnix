@@ -12,6 +12,8 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.cachecontrol.CacheControlCacheStrategy
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import kotlin.time.ExperimentalTime
+import okio.Path.Companion.toOkioPath
 import com.reianix.reianix_local.ui.artwork.ReiAnixArtworkRequestInterceptor
 import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
 
@@ -24,7 +26,7 @@ class ReiAnixApplication : Application(), SingletonImageLoader.Factory {
     lateinit var dependencies: ReiAnixAppDependencies
         private set
 
-    @OptIn(ExperimentalCoilApi::class)
+    @OptIn(ExperimentalCoilApi::class, ExperimentalTime::class)
     override fun newImageLoader(context: Context): ImageLoader {
         // A single Coil instance serves library, home and detail artwork, so that
         // their memory caches never duplicate the same decoded poster.
@@ -38,7 +40,7 @@ class ReiAnixApplication : Application(), SingletonImageLoader.Factory {
             .diskCache {
                 // Keep the existing persistent cache path and size bounds.
                 DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
+                    .directory(cacheDir.resolve("image_cache").toOkioPath())
                     .maxSizePercent(0.02)
                     .maximumMaxSizeBytes(512L * 1024 * 1024)
                     .build()

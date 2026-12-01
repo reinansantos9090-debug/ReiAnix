@@ -62,14 +62,14 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
         val cacheKey = when {
             remote && diskKey?.startsWith("reianix-artwork-disk|") == true -> diskKey
             !remote && memoryKey?.startsWith("reianix-artwork|") == true -> memoryKey
-            else -> return chain.proceed(chain.request)
+            else -> return chain.proceed()
         }
         return inFlight.run(
             key = cacheKey + "|" + chain.size,
             // Local misses should let every waiting item fall back without serial retries.
             successful = { !remote || it is SuccessResult },
         ) {
-            chain.proceed(chain.request)
+            chain.proceed()
         }
     }
 }
