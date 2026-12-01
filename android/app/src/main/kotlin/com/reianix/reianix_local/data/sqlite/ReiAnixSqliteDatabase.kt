@@ -40,9 +40,9 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
         android.system.Os.stat(databaseFile.absolutePath).let { it.st_dev to it.st_ino }
     }.getOrNull()
 
-    private fun closeIdleReaders() = synchronized(idleReaderLock) {
+    private fun closeIdleReaders(resetIdentity: Boolean = true) = synchronized(idleReaderLock) {
         while (idleReaders.isNotEmpty()) runCatching { idleReaders.removeFirst().close() }
-        readerFileIdentity = null
+        if (resetIdentity) readerFileIdentity = null
     }
 
     private fun borrowReader(): SQLiteDatabase {
@@ -51,9 +51,10 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
         if (identity == null) return openExisting(readOnly = true)
         synchronized(idleReaderLock) {
             if (readerFileIdentity != identity) {
+                val previouslyKnown = readerFileIdentity != null
                 closeIdleReaders()
                 readerFileIdentity = identity
-                contractValidated = false
+                if (previouslyKnown) contractValidated = false
             }
             if (idleReaders.isNotEmpty()) return idleReaders.removeFirst()
         }
@@ -131,7 +132,7 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
                 return connectionLock.writeLock().withLock {
                     // Closing idle readers prevents a retained read pool from delaying a
                     // writer's exclusive SQLite operations. Leases are never active here.
-                    closeIdleReaders()
+                    closeIdleReaders(resetIdentity = false)
                     val database = openExisting(readOnly = false)
                     try {
                         database.beginTransactionNonExclusive()
