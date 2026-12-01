@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("com.google.android.gms.oss-licenses-plugin")
@@ -23,7 +25,7 @@ if (mpvAar != null) {
     }
     val expected = providers.gradleProperty("reianixExperimentalMpvSha256").orNull
     require(expected?.matches(Regex("[0-9a-fA-F]{64}")) == true) { "Specify the audited AAR SHA-256." }
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val digest = MessageDigest.getInstance("SHA-256")
     mpvAar.inputStream().use { input ->
         val buffer = ByteArray(64 * 1024)
         while (true) {

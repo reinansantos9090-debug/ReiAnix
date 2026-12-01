@@ -27,7 +27,7 @@ validation. The experimental native dependency must not be distributed until
 its actual binaries, transitive licenses, source obligations and 16 KB compatibility
 are audited. The included upstream MIT notice is not the full native license inventory.
 
-## Remaining required work (not implemented)
+## Original first-stage checklist (partially superseded by the second-stage section below)
 
 - Supply an independently reproducible arm64 Android LGPL libmpv + FFmpeg build,
   explicitly disable GPL and nonfree components; audit all dependencies and supply
@@ -84,3 +84,11 @@ engines. The normal build remains Media3-only. No production release can be
 enabled with either flag. An Android NDK build and license review, complete
 corresponding-source distribution including patched build scripts, verification
 of actual ELF dependencies and 16 KB pages, and device testing remain required.
+
+### Current blocking conditions
+
+- This development environment has no Android SDK/NDK or external network access from its shell. The native AAR build recipe has not been run. No corresponding binary is present in this branch. A regular PR preview build will not activate these features.
+- The local LGPL configuration, native transitive dependency licenses, corresponding sources, and replacement/relink procedure need verification before distribution, including the libass native AAR. A hash check cannot establish license compliance.
+- The prototype has not been compiled or tested. In particular, the combined native AARs may require a compatible C++ runtime and packaging changes; do not blindly select one of two conflicting shared libraries.
+- Auto currently switches at most once per Activity lifetime; it keeps MPV for the rest of a reused episode session. Restoring Media3 per episode and preserving semantic track choices on a switch require further work. The MPV adapter's playback-restart event is not proof of actual first-frame delivery. Advanced Media3-specific preferences (including volume boost and wake mode), exact subtitle appearance, audio-only playback and favorite-scene clipping parity are not verified.
+- Do not merge as a completed production feature.

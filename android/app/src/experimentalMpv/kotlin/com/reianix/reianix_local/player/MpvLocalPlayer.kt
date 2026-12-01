@@ -344,7 +344,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                     .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
                 .setOnAudioFocusChangeListener({ change ->
-                    if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    if (change < 0) {
                         wantsPlay = false
                         native?.setPropertyBoolean("pause", true)
                         abandonFocus()

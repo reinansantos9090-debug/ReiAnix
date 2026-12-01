@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manual native build recipe. Not a CI workflow; no emulator or tests are run.
-# Requires Linux/macOS, Java/Gradle, network, Android SDK/NDK and upstream tools.
+# Requires Linux, Java/Gradle, network, Android SDK/NDK and upstream tools.
 # It builds in a fresh directory so a previous GPL build cannot be reused.
 set -euo pipefail
 if [[ $# != 1 ]]; then
