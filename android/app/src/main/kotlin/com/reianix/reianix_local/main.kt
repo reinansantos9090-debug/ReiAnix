@@ -4293,12 +4293,15 @@ internal class NativeMainRuntimePort(
     private fun hasClaimedNativeMailboxEvent(eventId: String): Boolean =
         synchronized(nativeMailboxEventLedgerLock) { eventId in nativeMailboxEventIds }
 
-    private suspend fun persistNativeMailboxEventId(eventId: String) = withContext(Dispatchers.IO) {
-        val normalized = eventId.trim()
+    private suspend fun persistNativeMailboxEventId(eventId: String) =
+        persistNativeMailboxEventIds(listOf(eventId))
+
+    private suspend fun persistNativeMailboxEventIds(eventIds: List<String>) = withContext(Dispatchers.IO) {
+        val normalized = eventIds.map(String::trim).filter(String::isNotEmpty)
         if (normalized.isEmpty()) return@withContext
         val updated = synchronized(nativeMailboxEventLedgerLock) {
             LinkedHashSet(nativeMailboxEventIds).apply {
-                add(normalized)
+                addAll(normalized)
                 while (size > 1_000) {
                     val iterator = iterator()
                     if (iterator.hasNext()) {
@@ -4543,8 +4546,30 @@ internal class NativeMainRuntimePort(
             try {
                 val claimedEvents = withContext(Dispatchers.IO) { claimNativeMailboxBatch() }
                 val events = coalesceNativeMailboxProgressEvents(claimedEvents)
+                val visualBatch = mutableListOf<NativeMailboxQueueItem>()
+                val visualIds = linkedSetOf<String>()
+                suspend fun flushVisualBatch() {
+                    if (visualBatch.isEmpty()) return
+                    try {
+                        persistNativeMailboxEventIds(visualIds.toList())
+                        visualBatch.forEach { acknowledgeNativeMailboxEvent(it) }
+                    } catch (failure: Throwable) {
+                        withContext(kotlinx.coroutines.NonCancellable) {
+                            synchronized(lock) { visualIds.forEach(seenProjectionEventIds::remove) }
+                            visualBatch.forEach { requeueNativeMailboxEvent(it) }
+                        }
+                        throw failure
+                    } finally {
+                        visualBatch.clear()
+                        visualIds.clear()
+                    }
+                }
+                try {
                 for (item in events) {
                     val eventId = item.envelope.optString("eventId", "").trim()
+                    val visual = item.envelope.optString("type", "").lowercase(Locale.ROOT) in
+                        setOf("artwork_published", "anilist_metadata_committed")
+                    if (!visual || visualBatch.size >= 16) flushVisualBatch()
                     if (eventId.isBlank()) {
                         // The legacy poller rejected malformed envelopes before dispatch.
                         // Do not execute an uncorrelated event that cannot be deduplicated safely.
@@ -4553,12 +4578,18 @@ internal class NativeMainRuntimePort(
                         continue
                     }
                     try {
-                        if (!hasClaimedNativeMailboxEvent(eventId)) {
+                        if (!hasClaimedNativeMailboxEvent(eventId) && eventId !in visualIds) {
                             item.envelope.put("receivedAtMs", System.currentTimeMillis())
                             dispatchNativeMailboxEnvelope(item.envelope)
+                            if (visual) {
+                                visualIds.add(eventId)
+                                visualBatch.add(item)
+                                continue
+                            }
                             persistNativeMailboxEventId(eventId)
                         }
-                        acknowledgeNativeMailboxEvent(item)
+                        if (eventId in visualIds) visualBatch.add(item)
+                        else acknowledgeNativeMailboxEvent(item)
                     } catch (cancelled: CancellationException) {
                         withContext(kotlinx.coroutines.NonCancellable) {
                             requeueNativeMailboxEvent(item)
@@ -4573,6 +4604,9 @@ internal class NativeMainRuntimePort(
                             failure,
                         )
                     }
+                }
+                } finally {
+                    withContext(kotlinx.coroutines.NonCancellable) { flushVisualBatch() }
                 }
                 val retainedEventFiles = events.map { it.file.absolutePath }.toSet()
                 claimedEvents.filter { it.file.absolutePath !in retainedEventFiles }.forEach {
