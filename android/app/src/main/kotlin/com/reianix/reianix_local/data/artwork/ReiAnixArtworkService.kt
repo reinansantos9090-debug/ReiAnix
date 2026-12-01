@@ -1144,8 +1144,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
             if (total == 0L) throw InvalidImage("Empty image response.")
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
-            if (!validImage(tmp, ext)) throw InvalidImage("Image decoding validation failed.")
-            val bounds = imageDimensions(tmp.absolutePath, ext) ?: throw InvalidImage("Invalid image dimensions.")
+            val bounds = decodeImageDimensions(tmp, ext) ?: throw InvalidImage("Image decoding validation failed.")
             val checksum = digest.digest().toHex()
             // Content-addressed names avoid replacing the previous valid image while an
             // update is materialized. Same-directory rename is atomic on filesystems that
@@ -1165,7 +1164,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 if (!target.delete()) throw IOException("Could not replace an invalid artwork cache file.")
                 recordManagedCacheSize(target, 0L)
             }
-            if (!tmp.renameTo(target)) {
+            val validatedRevision = imageFileRevision(tmp)
+            val renamed = tmp.renameTo(target)
+            if (!renamed) {
                 try {
                     tmp.copyTo(target, overwrite = false)
                     if (!validImage(target, ext)) throw IOException("Promoted artwork copy failed validation.")
@@ -1174,6 +1175,11 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     throw IOException("Could not safely promote the downloaded artwork.", error)
                 }
                 tmp.delete()
+            }
+            val promotedRevision = imageFileRevision(target)
+            if (promotedRevision != null && (renamed && promotedRevision == validatedRevision ||
+                    !renamed && target.isFile && target.length() == total)) {
+                validatedImages.recordVerified(target, promotedRevision)
             }
             recordManagedCacheSize(target, total)
             return Downloaded(
@@ -1438,9 +1444,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         for (episodePath in episodePaths) {
             for (type in artworkTypes) {
                 if (examined >= MAX_LOCAL_SIDECAR_CANDIDATES) break
-                val candidates = resolveLocalSidecarCandidates(episodePath, type)
-                val directoryIdentity = candidates.firstOrNull()?.parentIdentity ?: continue
-                if (!visitedDirectories.add("$type:$directoryIdentity")) continue
+                val candidates = resolveLocalSidecarCandidates(episodePath, type, visitedDirectories)
                 for (candidate in candidates.take(MAX_LOCAL_SIDECARS_PER_DIRECTORY)) {
                     if (examined >= MAX_LOCAL_SIDECAR_CANDIDATES) break
                     examined++
@@ -1457,20 +1461,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveLocalSidecarCandidates(
         episodeReference: String,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         val raw = episodeReference.trim()
         if (raw.isEmpty()) return emptyList()
         if (raw.startsWith("/") && !raw.startsWith("//")) {
-            return resolveFileSidecars(File(raw), artworkType)
+            return resolveFileSidecars(File(raw), artworkType, visitedDirectories)
         }
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return emptyList()
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
-            "file" -> uri.path?.takeIf(String::isNotBlank)?.let { resolveFileSidecars(File(it), artworkType) }
+            "file" -> uri.path?.takeIf(String::isNotBlank)?.let { resolveFileSidecars(File(it), artworkType, visitedDirectories) }
                 ?: emptyList()
             "content" -> when {
-                uri.authority == MediaStore.AUTHORITY -> resolveMediaStoreSidecars(uri, artworkType)
+                uri.authority == MediaStore.AUTHORITY -> resolveMediaStoreSidecars(uri, artworkType, visitedDirectories)
                 uri.authority == "com.android.externalstorage.documents" ->
-                    resolveSafSidecars(uri, artworkType)
+                    resolveSafSidecars(uri, artworkType, visitedDirectories)
                 else -> emptyList()
             }
             else -> emptyList()
@@ -1480,11 +1485,13 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveFileSidecars(
         videoFile: File,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         val video = runCatching { videoFile.canonicalFile }.getOrNull()
             ?.takeIf { it.isFile && it.canRead() } ?: return emptyList()
         val parent = video.parentFile ?: return emptyList()
         val parentIdentity = runCatching { parent.canonicalPath }.getOrNull() ?: return emptyList()
+        if (!visitedDirectories.add("$artworkType:file:$parentIdentity")) return emptyList()
         return runCatching { parent.listFiles()?.asSequence().orEmpty() }
             .getOrNull()
             ?.filter { file ->
@@ -1509,6 +1516,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveMediaStoreSidecars(
         videoUri: Uri,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         if (android.os.Build.VERSION.SDK_INT < 29 || !MediaStoreScanner.hasReadPermission(appContext)) {
             return emptyList()
@@ -1537,6 +1545,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
         }.getOrNull() ?: return emptyList()
         val (_, relativePath, volumeName) = metadata
+        if (!visitedDirectories.add("$artworkType:mediastore:$volumeName:$relativePath")) return emptyList()
         val collection = runCatching { MediaStore.Files.getContentUri(volumeName) }.getOrNull()
             ?: return emptyList()
         return runCatching {
@@ -1590,6 +1599,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveSafSidecars(
         videoUri: Uri,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         if (!DocumentsContract.isDocumentUri(appContext, videoUri)) return emptyList()
         val documentId = runCatching { DocumentsContract.getDocumentId(videoUri) }.getOrNull()
@@ -1605,6 +1615,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     SafScanner.isAuthorizedDocumentForTree(appContext, permission.uri, videoUri)
                 }.getOrDefault(false)
         }?.uri ?: return emptyList()
+        if (!visitedDirectories.add("$artworkType:saf:$tree:$parentId")) return emptyList()
         val childrenUri = runCatching {
             DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
         }.getOrNull() ?: return emptyList()
@@ -1679,6 +1690,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (!ensureArtworkCacheDirectory(cacheDirectory)) return false
         val temporary = File(cacheDirectory, ".sidecar-${UUID.randomUUID()}.tmp")
         var copiedBytes = 0L
+        val sidecarDigest = MessageDigest.getInstance("SHA-256")
         try {
             val stream = openSidecarInputStream(candidate.uri)
                 ?: throw IOException("Local artwork sidecar is no longer readable.")
@@ -1691,6 +1703,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         if (read == 0) continue
                         copiedBytes += read
                         if (copiedBytes > MAX_DOWNLOAD_BYTES) throw IOException("Local artwork sidecar exceeds 32 MiB.")
+                        sidecarDigest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                     }
                     output.flush()
@@ -1711,10 +1724,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             runCatching { temporary.delete() }
             return false
         }
-        val digest = checksum(temporary) ?: run {
-            runCatching { temporary.delete() }
-            return false
-        }
+        val digest = sidecarDigest.digest().toHex()
         val dimensions = dimensions(temporary.absolutePath, imageExt)?.takeIf {
             it.first > 0 && it.second > 0
         } ?: run {
@@ -2431,7 +2441,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     ) {
         val sourceKind = when {
             type == "episode_thumbnail" -> "generated"
-            url != null -> "anilist"
+            url != null -> reiAnixRemoteArtworkProvider(url) ?: "remote"
             else -> "local"
         }
         val sourceFileExists = runCatching { File(path).isFile }.getOrDefault(false)
@@ -2633,16 +2643,19 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         return valid
     }
 
-    private fun decodeImage(file: File, knownExtension: String? = null): Boolean {
-        val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return false
-        if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) return true
+    private fun decodeImage(file: File, knownExtension: String? = null): Boolean =
+        decodeImageDimensions(file, knownExtension) != null
+
+    private fun decodeImageDimensions(file: File, knownExtension: String? = null): Pair<Int, Int>? {
+        val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return null
+        if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) return 0 to 0
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return false
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
         bitmap.recycle()
-        return true
+        return bounds.outWidth to bounds.outHeight
     }
     private fun imageDimensions(path: String, knownExtension: String? = null): Pair<Int, Int>? {
         val ext = knownExtension ?: header(File(path))?.let(::imageExtension) ?: return null
@@ -2719,5 +2732,16 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
         val cacheFilesLock = Any()
         val pinnedCachePaths = mutableMapOf<String, Int>()
+    }
+}
+
+/** Provider provenance is editorial only; never use it to validate identity or choose a poster. */
+internal fun reiAnixRemoteArtworkProvider(url: String?): String? {
+    val host = url?.let { runCatching { java.net.URI(it).host?.lowercase(java.util.Locale.ROOT) }.getOrNull() } ?: return null
+    fun domain(name: String) = host == name || host.endsWith(".$name")
+    return when {
+        domain("anilist.co") || domain("anilistcdn.com") -> "anilist"
+        domain("kitsu.io") || domain("kitsu.app") -> "kitsu"
+        else -> null
     }
 }
