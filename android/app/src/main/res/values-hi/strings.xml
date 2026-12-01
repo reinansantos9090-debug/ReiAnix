@@ -1291,4 +1291,6 @@
     <string name="about_version">संस्करण %1$s</string>
     <string name="about_playback_engine">प्लेबैक: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">भंडारणः MediaStore, SAF, और मूल मीडिया स्कैनर।</string>
+    <string name="pref_poster_depth">पोस्टर की गहराई के प्रभाव</string>
+    <string name="pref_poster_depth_desc">ग्रेडिएंट बॉर्डर और ऊपर चमक जोड़ता है। सबसे सहज स्क्रॉलिंग के लिए बंद रखें।</string>
 </resources>
