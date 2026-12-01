@@ -144,6 +144,11 @@ object VideoThumbnailExtractor {
     private val failedThumbnailCooldown = FailedThumbnailCooldown()
     private val extractionPermits = Semaphore(2)
     private const val MAX_CACHE_BYTES = 128L * 1024L * 1024L
+    private val thumbnailCacheAccountingLock = Any()
+    private var thumbnailCacheDirectory: String? = null
+    private var thumbnailCacheBytes = 0L
+    private var thumbnailCacheLastReconciled = 0L
+    private val thumbnailCacheSizes = mutableMapOf<String, Long>()
     private const val MAX_FRAME_DIMENSION = 320
     internal fun cacheKey(mediaIdentity: String, size: Long, modifiedAt: Long): String =
         // Version the file identity so old black-frame files and Coil's old disk entry
@@ -441,6 +446,12 @@ object VideoThumbnailExtractor {
             var deleted = 0
             directory.listFiles()?.forEach { file ->
                 if (file.isFile && file.delete()) deleted++
+            }
+            synchronized(thumbnailCacheAccountingLock) {
+                thumbnailCacheDirectory = null
+                thumbnailCacheBytes = 0L
+                thumbnailCacheLastReconciled = 0L
+                thumbnailCacheSizes.clear()
             }
             latestKeyByUri.clear()
             validatedThumbnailFiles.clear()
@@ -887,28 +898,51 @@ object VideoThumbnailExtractor {
 
     private fun trimCache(directory: File, protected: File) {
         runCatching {
-            val files = directory.listFiles()
-                ?.filter { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
-                ?: return
-            var total = files.sumOf { it.length() }
-            if (total <= MAX_CACHE_BYTES) return
-            for (file in files.sortedBy { it.lastModified() }) {
-                if (file == protected) continue
-                if (total <= MAX_CACHE_BYTES) break
-                val length = file.length()
-                if (file.delete()) {
-                    total -= length
-                    cacheMetadataFile(file).delete()
+            synchronized(thumbnailCacheAccountingLock) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val directoryPath = directory.absolutePath
+                val path = protected.absolutePath
+                val size = protected.length()
+                if (thumbnailCacheDirectory == directoryPath &&
+                    now - thumbnailCacheLastReconciled < 30_000L
+                ) {
+                    thumbnailCacheBytes += size - (thumbnailCacheSizes.put(path, size) ?: 0L)
+                    if (thumbnailCacheBytes <= MAX_CACHE_BYTES) return
                 }
-            }
-            directory.listFiles()
-                ?.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
-                ?.forEach { metadata ->
-                    val jpg = File(directory, metadata.nameWithoutExtension + ".jpg")
-                    if (!jpg.isFile) metadata.delete()
-                }
-        }.onFailure { error ->
 
+                // Reconcile the real directory before deleting anything. A stale
+                // estimate can only cause a scan, never a premature eviction.
+                val files = directory.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
+                    ?: return
+                thumbnailCacheDirectory = directoryPath
+                thumbnailCacheLastReconciled = now
+                thumbnailCacheSizes.clear()
+                files.forEach { thumbnailCacheSizes[it.absolutePath] = it.length() }
+                thumbnailCacheBytes = thumbnailCacheSizes.values.sum()
+                if (thumbnailCacheBytes <= MAX_CACHE_BYTES) return
+                for (file in files.sortedBy { it.lastModified() }) {
+                    if (file == protected) continue
+                    if (thumbnailCacheBytes <= MAX_CACHE_BYTES) break
+                    if (file.delete()) {
+                        thumbnailCacheBytes -= thumbnailCacheSizes.remove(file.absolutePath) ?: 0L
+                        cacheMetadataFile(file).delete()
+                    }
+                }
+                directory.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
+                    ?.forEach { metadata ->
+                        val jpg = File(directory, metadata.nameWithoutExtension + ".jpg")
+                        if (!jpg.isFile) metadata.delete()
+                    }
+            }
+        }.onFailure {
+            synchronized(thumbnailCacheAccountingLock) {
+                thumbnailCacheDirectory = null
+                thumbnailCacheSizes.clear()
+                thumbnailCacheBytes = 0L
+                thumbnailCacheLastReconciled = 0L
+            }
         }
     }
 
