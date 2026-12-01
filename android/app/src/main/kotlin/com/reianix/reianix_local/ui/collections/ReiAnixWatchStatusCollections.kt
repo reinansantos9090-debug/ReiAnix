@@ -32,7 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.personal.ReiAnixWatchStatus
 import com.reianix.reianix_local.ui.ReiAnixTopBar

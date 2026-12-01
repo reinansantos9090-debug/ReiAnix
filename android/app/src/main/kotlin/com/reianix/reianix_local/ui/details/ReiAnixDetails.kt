@@ -1,10 +1,13 @@
 package com.reianix.reianix_local.ui.details
 
+import androidx.compose.foundation.gestures.stopScroll
+
 import com.reianix.reianix_local.ui.motion.posterMotion
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -215,7 +218,7 @@ fun ReiAnixDetailsRoute(
     val aniListViewModel: ReiAnixAniListViewModel = composeViewModel(
         factory = ReiAnixAniListViewModelFactory(LocalContext.current),
     )
-    val aniListState by aniListViewModel.uiState.collectAsStateWithLifecycle()
+    val aniListState by aniListViewModel.uiState.collectAsStateWithLifecycle(minActiveState = minActiveState)
     val repairContext = LocalContext.current
     LaunchedEffect(canonicalId, aniListState.repairRevision) {
         aniListViewModel.takeRepairNotice(canonicalId, aniListState.repairRevision)?.let { message ->
@@ -631,11 +634,12 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
     }
 
-    val listState = rememberSaveable(
-        anime.id,
-        saver = LazyListState.Saver,
-    ) {
-        LazyListState()
+    val listState = androidx.compose.runtime.key(anime.id) {
+        com.reianix.reianix_local.ui.motion.rememberReiAnixRetainedListState()
+    }
+    val destinationActive = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current
+    LaunchedEffect(listState, destinationActive) {
+        if (!destinationActive) listState.stopScroll()
     }
     val coroutineScope = rememberCoroutineScope()
     val hasSeasons = anime.seasons.isNotEmpty()
@@ -699,16 +703,19 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 modifier = Modifier.fillMaxSize(),
                 alpha = if (wallpaperVisible) .10f else .16f,
             )
-            Box(Modifier.fillMaxSize().drawWithContent {
+            Box(Modifier.fillMaxSize().drawWithCache {
                 val upper = androidx.compose.ui.graphics.lerp(themeBackground, tone.value, .18f)
                 val middle = androidx.compose.ui.graphics.lerp(themeBackground, tone.value, .08f)
-                drawRect(Brush.verticalGradient(
+                val gradient = Brush.verticalGradient(
                     0f to upper.copy(alpha = if (wallpaperVisible) .18f else .86f),
                     .40f to upper.copy(alpha = if (wallpaperVisible) .14f else .90f),
                     .72f to middle.copy(alpha = if (wallpaperVisible) .06f else .96f),
                     1f to background,
-                ))
-                drawContent()
+                )
+                onDrawWithContent {
+                    drawRect(gradient)
+                    drawContent()
+                }
             })
         }
         androidx.compose.runtime.CompositionLocalProvider(
@@ -716,6 +723,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
         ) {
     LazyColumn(
         state = listState,
+        userScrollEnabled = destinationActive,
         modifier = Modifier
             .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
             .fillMaxWidth()
@@ -1184,18 +1192,18 @@ private fun DetailsHero(
             // theme-color rectangle. This also works with custom wallpapers.
             Box(Modifier.matchParentSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.White,
-                            .40f to Color.White,
-                            .63f to Color.White.copy(alpha = .68f),
-                            .84f to Color.White.copy(alpha = .18f),
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
+                .drawWithCache {
+                    val mask = Brush.verticalGradient(
+                        0f to Color.White,
+                        .40f to Color.White,
+                        .63f to Color.White.copy(alpha = .68f),
+                        .84f to Color.White.copy(alpha = .18f),
+                        1f to Color.Transparent,
                     )
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(mask, blendMode = BlendMode.DstIn)
+                    }
                 }) {
             ReiAnixBackdrop(
                 localPath = backdropPath,
@@ -1713,10 +1721,12 @@ private fun DetailsSeasonCard(
     }
     val selectionLabel = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
     val episodeCountText = episodeCountLabel(season.episodes.size)
-    val subtitle = buildString {
-        season.number?.let { append(it) }
-        if (season.number != null && season.episodes.isNotEmpty()) append(" • ")
-        append(episodeCountText)
+    val subtitle = remember(season.number, season.episodes.isNotEmpty(), episodeCountText) {
+        buildString {
+            season.number?.let { append(it) }
+            if (season.number != null && season.episodes.isNotEmpty()) append(" • ")
+            append(episodeCountText)
+        }
     }
 
     Surface(
@@ -1850,17 +1860,7 @@ private fun DetailsEpisodeItem(
     var deletePath by rememberSaveable(episode.stableKey) { mutableStateOf<String?>(null) }
     val localPath = episode.media.reference ?: episode.media.uri ?: episode.media.path
     var showIdentificationEditor by rememberSaveable(episode.stableKey) { mutableStateOf(false) }
-    var seasonInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.seasonNumber?.toString().orEmpty()) }
-    var numberInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.number?.toString().orEmpty()) }
-    var titleInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.title.orEmpty()) }
-    var typeInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.episodeType?.takeIf(String::isNotBlank) ?: "regular") }
-    var typeMenuExpanded by rememberSaveable(episode.stableKey) { mutableStateOf(false) }
-    var identificationSaving by rememberSaveable(episode.stableKey) { mutableStateOf(false) }
-    var identificationError by rememberSaveable(episode.stableKey) { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
     val episodeActionsLabel = stringResource(if (episode.episodeType == "video") R.string.local_video_actions else R.string.final_details_ep_actions, episode.displayTitle)
-    val editScope = rememberCoroutineScope()
-
     ReiAnixEpisodeCard(episode = episode, showThumbnail = showThumbnail, isCurrent = isCurrent, isNext = isNext,
         modifier = Modifier.padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
         onPlay = { onWatch(episode.id) }, trailingContent = {
@@ -1874,11 +1874,6 @@ private fun DetailsEpisodeItem(
                             text = { Text(stringResource(R.string.ui_correct)) },
                             onClick = {
                                 menuExpanded = false
-                                seasonInput = episode.seasonNumber?.toString().orEmpty()
-                                numberInput = episode.number?.toString().orEmpty()
-                                titleInput = episode.title.orEmpty()
-                                typeInput = episode.episodeType?.takeIf(String::isNotBlank) ?: "regular"
-                                identificationError = null
                                 showIdentificationEditor = true
                             },
                         )
@@ -1912,6 +1907,17 @@ private fun DetailsEpisodeItem(
         )
     }
     if (showIdentificationEditor) {
+        // Do not create seven saved-state registrations and a scope for every
+        // visible episode when the editing UI is not present.
+        var seasonInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.seasonNumber?.toString().orEmpty()) }
+        var numberInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.number?.toString().orEmpty()) }
+        var titleInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.title.orEmpty()) }
+        var typeInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.episodeType?.takeIf(String::isNotBlank) ?: "regular") }
+        var typeMenuExpanded by rememberSaveable(episode.stableKey) { mutableStateOf(false) }
+        var identificationSaving by remember(episode.stableKey) { mutableStateOf(false) }
+        var identificationError by rememberSaveable(episode.stableKey) { mutableStateOf<String?>(null) }
+        val context = LocalContext.current
+        val editScope = rememberCoroutineScope()
         AlertDialog(
             onDismissRequest = { if (!identificationSaving) showIdentificationEditor = false },
             title = { Text(stringResource(R.string.ui_correct_identity)) },
@@ -1985,6 +1991,8 @@ private fun DetailsEpisodeItem(
                                                 titleInput.trim().ifBlank { null },
                                             )
                                             showIdentificationEditor = false
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
                                         } catch (failure: Exception) {
                                             identificationError = failure.message?.takeIf(String::isNotBlank)
                                                 ?: context.getString(R.string.final_details_id_save_error)

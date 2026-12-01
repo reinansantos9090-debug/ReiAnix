@@ -107,6 +107,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.runtime.derivedStateOf
 import com.reianix.reianix_local.ui.artwork.ReiAnixEpisodeThumbnail
 import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
 import com.reianix.reianix_local.ui.model.ReiAnixEpisodeUiModel
@@ -712,9 +714,8 @@ fun ReiAnixAnimeCard(
         artworkPath = anime.artwork?.localPath,
         artworkExternalUrl = anime.artwork?.externalUrl,
         artworkSourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-        metadata = buildList {
-            anime.year?.let { add(it.toString()) }
-            countLabel?.let(::add)
+        metadata = remember(anime.year, countLabel) {
+            listOfNotNull(anime.year?.toString(), countLabel)
         },
         // This summary is already cached per immutable anime. Rewalking every
         // episode while a lazy grid card enters composition adds work on the UI thread.
@@ -740,6 +741,7 @@ fun ReiAnixAnimeCard(
     maxDimensionPx: Int = 512,
     bottomBadgeText: String? = null,
     onFavoriteClick: (() -> Unit)? = null,
+    measuredPosterSize: IntSize? = null,
 ) {
     val countLabel = anime.availableContentCount.takeIf { it > 0 }?.let {
         if (anime.mediaKind == ReiAnixMediaKind.VIDEO) anime.localVideoDurationSeconds?.let(::formatDurationLabel)
@@ -751,11 +753,11 @@ fun ReiAnixAnimeCard(
         artworkPath = anime.artwork?.localPath,
         artworkExternalUrl = anime.artwork?.externalUrl,
         artworkSourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-        metadata = buildList {
-            anime.year?.let { add(it.toString()) }
-            countLabel?.let(::add)
+        metadata = remember(anime.year, countLabel) {
+            listOfNotNull(anime.year?.toString(), countLabel)
         },
         progress = null,
+        measuredPosterSize = measuredPosterSize,
         favorite = anime.favorite,
         watched = false,
         watching = anime.isWatching,
@@ -788,16 +790,18 @@ fun ReiAnixAnimeCard(
     artworkIdentity: String? = null,
     artworkSourceRevisions: Map<String, String> = emptyMap(),
     bottomBadgeText: String? = null,
+    measuredPosterSize: IntSize? = null,
+    showMissingPosterLabel: Boolean = true,
 ) {
     val metadataText = remember(metadata) { metadata.joinToString(" • ") }
     val accessibilityMetadata = remember(metadata) {
         metadata.filter { it.isNotBlank() }.joinToString(" • ")
     }
     val statusLabel = when {
-        completed -> localizedUiLabel("Concluído")
-        watching -> localizedUiLabel("Assistindo")
-        watched -> localizedUiLabel("Assistido")
-        favorite -> localizedUiLabel("Na Minha Lista")
+        completed -> stringResource(R.string.flow_finished)
+        watching -> stringResource(R.string.ui_watching)
+        watched -> stringResource(R.string.common_watched)
+        favorite -> stringResource(R.string.common_in_list)
         else -> null
     }
     val progressLabel = progress?.takeIf { it.isFinite() && it > 0f }?.let {
@@ -812,12 +816,23 @@ fun ReiAnixAnimeCard(
         }.joinToString(", ")
     }
 
-    val openLabel = stringResource(R.string.common_open, animeAccessibilityLabel)
-    val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
+    val openLabel = if (onClick != null) stringResource(R.string.common_open, animeAccessibilityLabel)
+        else animeAccessibilityLabel
+    val favoriteActionLabel = if (onFavoriteClick != null)
+        stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist) else ""
     var occurrence by androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) {
         mutableStateOf<String?>(null)
     }
     val selection = com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection.current
+    // Only the selected poster observes a changed shared-element identity.
+    // Other previously opened cards retain their saved token without invalidating.
+    val selectedPosterKey by remember(selection, artworkIdentity) {
+        derivedStateOf {
+            artworkIdentity.takeIf {
+                occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity
+            }
+        }
+    }
     val cardStyle = LocalAnimeCardRenderStyle.current
     val lightweight = cardStyle != AnimeCardRenderStyle.ORIGINAL
     val motionEnabled = com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
@@ -978,8 +993,8 @@ fun ReiAnixAnimeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
-                    .onGloballyPositioned { coordinates[0] = it }
-                    .posterMotion(artworkIdentity.takeIf { occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
+                    .then(if (onClick != null) Modifier.onGloballyPositioned { coordinates[0] = it } else Modifier)
+                    .posterMotion(selectedPosterKey)
                     .then(if (!lightweight || preview.value) Modifier.graphicsLayer { alpha = if (preview.value) 0f else 1f } else Modifier)
                     .then(if (lightweight) Modifier else Modifier.drawWithCache {
                         val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -995,18 +1010,18 @@ fun ReiAnixAnimeCard(
                 clipArtwork = cardStyle != AnimeCardRenderStyle.FLAT,
                 posterDecoration = false,
                 identity = artworkIdentity,
+                // Shared elements may be measured with transition-specific
+                // constraints; keep their original dynamic sizing.
+                measuredLayoutSize = measuredPosterSize.takeIf { selectedPosterKey == null },
+                showMissingLabel = showMissingPosterLabel,
                 maxDimensionPx = maxDimensionPx,
                 externalUrl = artworkExternalUrl,
                 sourceRevisions = artworkSourceRevisions,
             )
             if (favorite || watching || watched || completed) {
                 Text(
-                    text = when {
-                        completed -> stringResource(R.string.flow_finished)
-                        watching -> stringResource(R.string.ui_watching)
-                        watched -> stringResource(R.string.common_watched)
-                        else -> stringResource(R.string.ui_my_list)
-                    },
+                    text = if (completed || watching || watched) statusLabel.orEmpty()
+                        else stringResource(R.string.ui_my_list),
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
                     modifier = Modifier
@@ -1148,34 +1163,38 @@ fun ReiAnixEpisodeCard(
 ) {
     val episodeColors = reiAnixBaseColorScheme()
     val playable = episode.isPlayable && onPlay != null
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val thumbnailSize = with(LocalDensity.current) {
+        // The row already measures the thumbnail at these fixed dimensions.
+        // Keep the adaptive fallback in extremely narrow or constrained hosts.
+        if (responsive.maxWidth >= 240.dp && responsive.maxHeight >= 100.dp)
+            IntSize(ReiAnixTokens.Dimensions.episodeThumbnailWidth.roundToPx(),
+                ReiAnixTokens.Dimensions.episodeThumbnailHeight.roundToPx())
+        else null
+    }
     val progressDescription = episode.progressPercent?.let { stringResource(R.string.common_watched_percent, it) }
     val currentDescription = if (isCurrent) stringResource(R.string.common_now) else if (isNext) stringResource(R.string.ui_next) else null
     val completionDescription = if (episode.isCompleted) stringResource(R.string.flow_finished) else if (episode.consumptionState == com.reianix.reianix_local.ui.model.ReiAnixConsumptionState.IN_PROGRESS) stringResource(R.string.common_in_progress) else null
     val unavailableDescription = if (!episode.isPlayable) stringResource(R.string.common_media_unavailable) else null
     val playbackDescription = localizedUiLabel(episode.playbackActionLabel)
-    val episodeAccessibilityLabel = buildList {
+    val numberLabel = remember(episode.number) {
         episode.number?.let { number ->
-            add(
-                if (number % 1.0 == 0.0) {
-                    "E" + number.toInt().toString().padStart(2, '0')
-                } else {
-                    "E" + number.toString()
-                },
-            )
+            if (number % 1.0 == 0.0) "E" + number.toInt().toString().padStart(2, '0')
+            else "E" + number.toString()
         }
-        add(episode.displayTitle)
-        add(
-            episode.durationSeconds
-                ?.takeIf { it.isFinite() && it > 0.0 }
-                ?.let(::formatDurationLabel)
-                ?: "—",
-        )
-        progressDescription?.let(::add)
-        currentDescription?.let(::add)
-        completionDescription?.let(::add)
-        unavailableDescription?.let(::add)
-        add(playbackDescription)
-    }.distinct().joinToString(", ")
+    }
+    val durationLabel = remember(episode.durationSeconds) {
+        episode.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }?.let(::formatDurationLabel) ?: "—"
+    }
+    val episodeAccessibilityLabel = remember(numberLabel, episode.displayTitle, durationLabel,
+        progressDescription, currentDescription, completionDescription, unavailableDescription, playbackDescription) {
+        listOfNotNull(numberLabel, episode.displayTitle, durationLabel, progressDescription,
+            currentDescription, completionDescription, unavailableDescription, playbackDescription)
+            .distinct().joinToString(", ")
+    }
+    val episodeMetadata = remember(numberLabel, durationLabel, episode.progressPercent) {
+        listOfNotNull(numberLabel, durationLabel, episode.progressPercent?.let { "$it%" }).joinToString(" • ")
+    }
 
     Card(
         modifier = modifier
@@ -1223,6 +1242,7 @@ fun ReiAnixEpisodeCard(
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         identity = episode.stableKey,
+                        measuredLayoutSize = thumbnailSize,
                         externalUrl = episode.artwork?.externalUrl,
                         sourceRevisions = episode.artwork?.sourceRevisions.orEmpty(),
                     )
@@ -1252,7 +1272,7 @@ fun ReiAnixEpisodeCard(
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         ) {
                             Text(
-                                text = formatDurationLabel(duration),
+                                text = durationLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 modifier = Modifier.padding(
@@ -1309,28 +1329,7 @@ fun ReiAnixEpisodeCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 ReiAnixMetadata(
-                    text = buildString {
-                        episode.number?.let {
-                            append(
-                                if (it % 1.0 == 0.0) {
-                                    "E" + it.toInt().toString().padStart(2, '0')
-                                } else {
-                                    "E" + it.toString()
-                                },
-                            )
-                        }
-                        if (isNotEmpty()) append(" • ")
-                        append(
-                            episode.durationSeconds
-                                ?.takeIf { it.isFinite() && it > 0.0 }
-                                ?.let(::formatDurationLabel)
-                                ?: "—",
-                        )
-                        episode.progressPercent?.let {
-                            if (isNotEmpty()) append(" • ")
-                            append("$it%")
-                        }
-                    }.ifBlank { stringResource(R.string.flow_episode) },
+                    text = episodeMetadata,
                 )
                 ReiAnixProgressIndicator(
                     progress = episode.progressFraction,
@@ -1379,10 +1378,13 @@ internal fun formatDurationLabel(seconds: Double): String {
     val hours = total / 3600L
     val minutes = (total % 3600L) / 60L
     val rest = total % 60L
+    // The previous ROOT formatter emitted ASCII decimal digits. Preserve
+    // that exact representation without creating a Formatter per lazy item.
+    val secondsPart = rest.toString().padStart(2, '0')
     return if (hours > 0L) {
-        "%d:%02d:%02d".format(java.util.Locale.ROOT, hours, minutes, rest)
+        "$hours:${minutes.toString().padStart(2, '0')}:$secondsPart"
     } else {
-        "%d:%02d".format(java.util.Locale.ROOT, minutes, rest)
+        "$minutes:$secondsPart"
     }
 }
 

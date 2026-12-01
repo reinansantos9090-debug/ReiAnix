@@ -10,7 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,15 +34,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import coil.ImageLoader
-import coil.Coil
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Dimension
-import coil.size.Scale
-import coil.size.Size
+import androidx.compose.ui.unit.IntSize
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.BitmapImage
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Dimension
+import coil3.size.Scale
+import coil3.size.Size
 import com.reianix.reianix_local.ui.ReiAnixArtworkMissingState
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import java.io.File
@@ -140,7 +147,10 @@ private class BackdropPresentation(cacheKey: String) {
     private var sourceBitmapReference by mutableStateOf<java.lang.ref.WeakReference<android.graphics.Bitmap>?>(null)
     var sourceBitmap: android.graphics.Bitmap?
         get() = sourceBitmapReference?.get()
-        set(value) { sourceBitmapReference = value?.let { java.lang.ref.WeakReference(it) } }
+        set(value) {
+            if (sourceBitmapReference?.get() === value) return
+            sourceBitmapReference = value?.let { java.lang.ref.WeakReference(it) }
+        }
     var look by mutableStateOf(backdropLooks.get(cacheKey))
     var cinema by mutableStateOf<CinematicArtwork?>(null)
 }
@@ -230,7 +240,10 @@ internal class ArtworkLastSuccessfulMemoryKeys(private val maxEntries: Int = 128
         revision: String,
         key: String,
     ) {
-        entries[slot(identity, type)] = SuccessKeyEntry(source, revision, key)
+        val slot = slot(identity, type)
+        val previous = entries[slot]
+        if (previous != null && previous.source == source && previous.revision == revision && previous.memoryKey == key) return
+        entries[slot] = SuccessKeyEntry(source, revision, key)
     }
 }
 
@@ -295,7 +308,7 @@ private val recentRemoteArtworkFailures = ArtworkRemoteFailureCooldown()
 private object ReiAnixArtworkImageLoader {
     // Reuse the Application's Coil image loader. A second loader used to create
     // an independent bitmap cache and could fetch an identical cover again.
-    fun get(context: Context): ImageLoader = Coil.imageLoader(context.applicationContext)
+    fun get(context: Context): ImageLoader = SingletonImageLoader.get(context.applicationContext)
 }
 
 /**
@@ -325,14 +338,14 @@ fun ReiAnixLocalArtwork(
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
+    measuredLayoutSize: IntSize? = null,
+    showMissingPosterLabel: Boolean = true,
 ) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
     val remoteAllowed = LocalReiAnixRemoteArtworkAllowed.current
 
-    // Source selection, identity and the Coil loader are independent of layout.
-    // Hoist them out of BoxWithConstraints so each lazy item subcomposes only
-    // the image request whose first-frame dimensions must remain exact.
+    // Source selection and the Coil loader are independent of measurement.
+    // Fixed-size callers can supply the exact pixel constraints and avoid
+    // a second subcomposition inside every lazy item.
     val candidates = remember(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, artworkType, remoteAllowed) {
         artworkCandidatesForType(
             artworkType = artworkType,
@@ -343,6 +356,22 @@ fun ReiAnixLocalArtwork(
             allowRemoteArtwork = remoteAllowed,
         )
     }
+    if (artworkType == "poster") {
+        ReiAnixPosterImage(
+            candidates = candidates,
+            sourceRevisions = sourceRevisions,
+            contentDescription = contentDescription,
+            placeholder = placeholder,
+            modifier = modifier.then(if (clipArtwork) Modifier.clip(shape) else Modifier),
+            contentScale = contentScale,
+            measuredSize = measuredLayoutSize,
+            showMissingLabel = showMissingPosterLabel,
+        )
+        return
+    }
+
+    val context = LocalContext.current
+    val density = LocalDensity.current
     val stableIdentity = remember(
         identity,
         localPath,
@@ -360,31 +389,10 @@ fun ReiAnixLocalArtwork(
     var isMissing by remember(stableIdentity, candidates) {
         mutableStateOf(false)
     }
-    val imageLoader = ReiAnixArtworkImageLoader.get(context)
-
-    BoxWithConstraints(
-        modifier = modifier
-            .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Reuse exact dimensions while the constraints, density and cap stay
-        // unchanged; don't alter decode targets or cache-key bucketing.
-        val (effectiveWidthPx, effectiveHeightPx) = remember(maxWidth, maxHeight, density, maxDimensionPx) {
-            val measuredWidthPx = if (maxWidth != Dp.Infinity) {
-                with(density) { maxWidth.toPx().roundToInt() }
-            } else 0
-            val measuredHeightPx = if (maxHeight != Dp.Infinity) {
-                with(density) { maxHeight.toPx().roundToInt() }
-            } else 0
-            val width = requestDimension(measuredWidthPx, maxDimensionPx)
-            val height = requestDimension(measuredHeightPx, maxDimensionPx)
-            val fallback = if (width <= 0 || height <= 0) {
-                resolveTargetDimensionPx(measuredWidthPx, measuredHeightPx, maxDimensionPx)
-            } else 0
-            (if (width > 0) width else fallback) to (if (height > 0) height else fallback)
-        }
-
+    val artworkModifier = modifier
+        .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+    val artworkContent: @Composable BoxScope.(Int, Int) -> Unit = { effectiveWidthPx, effectiveHeightPx ->
         if (source == null) {
             ReiAnixArtworkMissingState(label = placeholder)
             if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
@@ -398,6 +406,7 @@ fun ReiAnixLocalArtwork(
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
+            val imageLoader = remember(context) { ReiAnixArtworkImageLoader.get(context) }
             val banner = artworkType == "backdrop"
             val decodeScale = if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
             val sourceRevision = sourceRevisions[source].orEmpty()
@@ -434,6 +443,7 @@ fun ReiAnixLocalArtwork(
             }
             val request = remember(
                 context,
+                source,
                 memoryCacheKey,
                 diskCacheKey,
                 placeholderKey,
@@ -479,8 +489,8 @@ fun ReiAnixLocalArtwork(
                 },
                 onSuccess = {
                     imageVisible?.value = true
-                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    recentRemoteArtworkFailures.recordSuccess(source)
+                    backdrop?.sourceBitmap = (it.result.image as? BitmapImage)?.bitmap
+                    if (artworkSourceKind(source) == "remote_http") recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
                     // "Sem poster" overlay above a successfully decoded image.
@@ -526,6 +536,92 @@ fun ReiAnixLocalArtwork(
                 ReiAnixArtworkMissingState(label = placeholder)
                 if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
             }
+        }
+    }
+
+    // Missing artwork never needs a decode size. In the grid the parent
+    // already knows the actual poster pixel dimensions on the first measure.
+    // Keep the original constraints-aware path for unconstrained callers,
+    // shared-element transitions and other genuinely adaptive artwork.
+    if (source == null || measuredLayoutSize != null) {
+        val size = remember(measuredLayoutSize, maxDimensionPx) {
+            measuredLayoutSize?.let {
+                resolveArtworkRequestSize(it.width, it.height, maxDimensionPx)
+            } ?: IntSize.Zero
+        }
+        Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+            artworkContent(size.width, size.height)
+        }
+    } else {
+        BoxWithConstraints(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+            val size = remember(maxWidth, maxHeight, density, maxDimensionPx) {
+                val width = if (maxWidth != Dp.Infinity) with(density) { maxWidth.toPx().roundToInt() } else 0
+                val height = if (maxHeight != Dp.Infinity) with(density) { maxHeight.toPx().roundToInt() } else 0
+                resolveArtworkRequestSize(width, height, maxDimensionPx)
+            }
+            artworkContent(size.width, size.height)
+        }
+    }
+}
+
+/** The visible poster owns its Coil request and uses layout constraints when no size is known. */
+@Composable
+private fun ReiAnixPosterImage(
+    candidates: List<String>,
+    sourceRevisions: Map<String, String>,
+    contentDescription: String?,
+    placeholder: String,
+    modifier: Modifier,
+    contentScale: ContentScale,
+    measuredSize: IntSize?,
+    showMissingLabel: Boolean,
+) {
+    val context = LocalContext.current
+    val request = remember(context, candidates, sourceRevisions, measuredSize) {
+        val sources = candidates.map { PosterArtworkSource(it, sourceRevisions[it].orEmpty()) }
+        sources.firstOrNull()?.let { source ->
+            ImageRequest.Builder(context)
+                .crossfade(true)
+                .posterSource(source)
+                .apply {
+                    if (sources.size > 1) {
+                        val fallbacks = sources.drop(1)
+                        extras[POSTER_FALLBACKS] = fallbacks
+                        memoryCacheKeyExtra(POSTER_FALLBACK_CACHE_KEY, fallbacks.toString())
+                    }
+                    if (measuredSize != null && measuredSize.width > 0 && measuredSize.height > 0) {
+                        size(measuredSize.width, measuredSize.height)
+                    }
+                }
+                .build()
+        }
+    }
+    var failed by remember(request) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+                onSuccess = { failed = false },
+                onError = { failed = true },
+            )
+        }
+        if (showMissingLabel && (request == null || failed)) {
+            Text(
+                text = contentDescription?.takeIf { it.isNotBlank() } ?: placeholder,
+                modifier = Modifier.padding(horizontal = ReiAnixTokens.Spacing.sm),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -638,7 +734,7 @@ internal fun artworkCandidates(
     return (local + remote).distinct()
 }
 
-private fun coilData(source: String): Any =
+internal fun coilData(source: String): Any =
     when {
         source.startsWith("content://", ignoreCase = true) ||
             source.startsWith("file://", ignoreCase = true) ||
@@ -691,6 +787,8 @@ fun ReiAnixPoster(
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
+    measuredLayoutSize: IntSize? = null,
+    showMissingLabel: Boolean = true,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -704,6 +802,8 @@ fun ReiAnixPoster(
         artworkType = "poster",
         clipArtwork = clipArtwork,
         posterDecoration = posterDecoration,
+        measuredLayoutSize = measuredLayoutSize,
+        showMissingPosterLabel = showMissingLabel,
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,
@@ -750,6 +850,7 @@ fun ReiAnixEpisodeThumbnail(
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
+    measuredLayoutSize: IntSize? = null,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -757,6 +858,7 @@ fun ReiAnixEpisodeThumbnail(
         modifier = modifier,
         contentScale = ContentScale.Crop,
         placeholder = "Sem thumbnail",
+        measuredLayoutSize = measuredLayoutSize,
         maxDimensionPx = 320,
         shape = ReiAnixTokens.Shapes.small,
         identity = identity,
@@ -766,6 +868,16 @@ fun ReiAnixEpisodeThumbnail(
         fallbackExternalUrl = fallbackExternalUrl,
         sourceRevisions = sourceRevisions,
     )
+}
+
+/** Same per-axis cap and unbounded-dimension fallback as the original artwork box. */
+internal fun resolveArtworkRequestSize(widthPx: Int, heightPx: Int, maxDimensionPx: Int): IntSize {
+    val width = requestDimension(widthPx, maxDimensionPx)
+    val height = requestDimension(heightPx, maxDimensionPx)
+    val fallback = if (width <= 0 || height <= 0) {
+        resolveTargetDimensionPx(widthPx, heightPx, maxDimensionPx)
+    } else 0
+    return IntSize(if (width > 0) width else fallback, if (height > 0) height else fallback)
 }
 
 private fun requestDimension(measured: Int, maxDimensionPx: Int): Int {

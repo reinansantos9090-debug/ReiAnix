@@ -167,12 +167,12 @@ data class ReiAnixEpisodeUiModel(
      * only a presentation guard for obviously unavailable local media.
      */
     val isPlayable: Boolean
-        get() = !media.reference.isNullOrBlank() &&
-            media.availability !in setOf(
-                ReiAnixMediaAvailability.MISSING,
-                ReiAnixMediaAvailability.SCOPE_UNAVAILABLE,
-                ReiAnixMediaAvailability.VOLUME_UNAVAILABLE,
-            )
+        get() = !media.reference.isNullOrBlank() && when (media.availability) {
+            ReiAnixMediaAvailability.MISSING,
+            ReiAnixMediaAvailability.SCOPE_UNAVAILABLE,
+            ReiAnixMediaAvailability.VOLUME_UNAVAILABLE -> false
+            else -> true
+        }
 
     val displayTitle: String
         get() = title?.takeIf { it.isNotBlank() } ?: fileName
