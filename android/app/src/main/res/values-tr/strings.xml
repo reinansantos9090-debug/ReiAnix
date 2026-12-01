@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Çalma: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Depolama: MediaStore, SAF ve yerel medya tarayıcıları.</string>
     <string name="pref_poster_depth">Poster derinlik efektleri</string>
-    <string name="pref_poster_depth_desc">Degrade kenarlık ve üst parlaklık ekler. En akıcı deneyim için kapatın.</string>
+    <string name="pref_poster_depth_desc">Boş veya yüklenen posterleri hareketlendirir. Görsel gösterildiğinde efekt kaybolur.</string>
 </resources>

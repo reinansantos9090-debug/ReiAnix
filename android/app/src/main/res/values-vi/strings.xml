@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Chơi lại: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Chất lưu trữ: MediaStore, SAF và máy quét phương tiện truyền thông bản địa.</string>
     <string name="pref_poster_depth">Hiệu ứng chiều sâu của áp phích</string>
-    <string name="pref_poster_depth_desc">Thêm viền chuyển màu và ánh bóng phía trên. Tắt để đạt độ mượt tối đa.</string>
+    <string name="pref_poster_depth_desc">Tạo hiệu ứng động cho áp phích trống hoặc đang tải. Hiệu ứng biến mất khi hình ảnh hiển thị.</string>
 </resources>
