@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
@@ -151,9 +152,13 @@ class ReiAnixComposeLibraryHost(
                     )
                 }
             }
-            val libraryState by librarySignalFlow.collectAsStateWithLifecycle(
+            val librarySignal = librarySignalFlow.collectAsStateWithLifecycle(
                 initialValue = initialLibrarySignal,
             )
+            val libraryState by librarySignal
+            val libraryAnimeCount by remember(librarySignal) {
+                derivedStateOf { librarySignal.value.animeCount }
+            }
             val bootstrapState by libraryViewModel.bootstrapState.collectAsStateWithLifecycle()
 
             LaunchedEffect(
@@ -276,12 +281,12 @@ class ReiAnixComposeLibraryHost(
                 libraryViewModel,
                 bootstrapState.phase,
                 bootstrapState.persistenceStatus,
-                libraryState.animeCount,
+                libraryAnimeCount,
             ) {
                 if (
                     bootstrapState.phase != ReiAnixBootstrapPhase.READY ||
                     bootstrapState.persistenceStatus != ReiAnixBootstrapPersistenceStatus.HEALTHY ||
-                    libraryState.animeCount == 0
+                    libraryAnimeCount == 0
                 ) return@LaunchedEffect
 
                 ordinaryEnrichmentPasses.value += 1
@@ -408,15 +413,18 @@ class ReiAnixComposeLibraryHost(
                         }
                     }
 
-                    val currentRoute by navController.currentBackStackEntryAsState()
-                    LaunchedEffect(currentRoute?.destination?.route) {
-                        val route = currentRoute?.destination?.route
+                    val entryState = navController.currentBackStackEntryAsState()
+                    val currentRoute by remember(entryState) {
+                        derivedStateOf { entryState.value?.destination?.route }
+                    }
+                    LaunchedEffect(currentRoute) {
+                        val route = currentRoute
                         if (route != ReiAnixRoutes.HOME && route != ReiAnixRoutes.RECOVERY) {
                             lastHomeBackAtElapsedRealtimeMs = 0L
                         }
                     }
                     val onboardingAllowed =
-                        (currentRoute?.destination?.route ?: startDestination) in setOf(
+                        (currentRoute ?: startDestination) in setOf(
                             ReiAnixRoutes.HOME,
                             ReiAnixRoutes.LIBRARY,
                         )

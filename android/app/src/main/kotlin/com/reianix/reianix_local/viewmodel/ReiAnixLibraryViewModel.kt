@@ -392,9 +392,6 @@ class ReiAnixLibraryViewModel(
 
     // Sharing jobs use the same ViewModel lifecycle, including cleanup on destruction.
     private val projectionScope = CoroutineScope(viewModelScope.coroutineContext + Dispatchers.Default)
-    // Independent metadata/artwork producers may burst; serialize catalog
-    // transformations through their existing mutex, without consuming a worker
-    // per pending projection. The UI collection remains on Main as before.
     private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
     private val nativeCatalogReloadMutex = Mutex()
     // All catalog and Details requests share this one serial extraction lane.
@@ -2074,6 +2071,16 @@ class ReiAnixLibraryViewModel(
                                 .blocked(anime.genres.map { it.name })
                         ) {
                             previous.remove(anime.id)
+                            continue
+                        }
+                        // Anime-only metadata/cover updates preserve the episode
+                        // collections. Do not rebuild every episode's revision map.
+                        if (old != null &&
+                            old.anime.seasons === anime.seasons &&
+                            old.anime.specials === anime.specials &&
+                            old.anime.mediaFiles === anime.mediaFiles
+                        ) {
+                            previous[anime.id] = old.copy(anime = anime)
                             continue
                         }
                         val episodes = buildMap {

@@ -2304,7 +2304,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         // decode rather than opening the same image again for its bounds.
         val cachedValidation = validatedImages.isVerified(file, revision)
         val validatedDimensions = if (cachedValidation) null else {
-            val dimensions = decodeImageDimensions(file) ?: return false
+            val dimensions = com.reianix.reianix_local.storage.VideoThumbnailExtractor
+                .validatedGeneratedJpegDimensions(file, revision)
+                ?: decodeImageDimensions(file) ?: return false
             if (imageFileRevision(file) != revision) return false
             validatedImages.recordVerified(file, revision)
             dimensions
@@ -2348,32 +2350,48 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (ids.isEmpty()) return false
         var registered = 0
         val now = nowSeconds()
+        // Only a revision already seen in this process can take the read-only
+        // fast path. Recheck all predicates under the normal writer transaction
+        // if any persisted association, duration or cleanup work needs changing.
+        fun registrationState(db: SQLiteDatabase, episodeId: Long): Int {
+            val matched = db.rawQuery("SELECT 1 FROM episodes e LEFT JOIN episode_observations o ON o.episode_id=e.id " +
+                "WHERE e.id=? AND (e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?)) LIMIT 1",
+                arrayOf(episodeId.toString(), uri, sourcePath, uri, sourcePath, identity, identity)).use { it.moveToFirst() }
+            if (!matched) return 0
+            val alreadyRegistered = db.rawQuery(
+                "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
+                    "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
+                    "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
+                arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
+            ).use { it.moveToFirst() }
+            if (alreadyRegistered) {
+                val hasSupersededRows = db.rawQuery(
+                    "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
+                        "AND artwork_type='episode_thumbnail' AND source='generated' " +
+                        "AND NOT (source_ref=? AND local_path=?) LIMIT 1",
+                    arrayOf(episodeId.toString(), sourceRef, file.absolutePath),
+                ).use { it.moveToFirst() }
+                val missingDuration = durationMs > 0L && db.rawQuery(
+                    "SELECT 1 FROM episodes WHERE id=? AND COALESCE(duration,0)<=0 LIMIT 1",
+                    arrayOf(episodeId.toString()),
+                ).use { it.moveToFirst() }
+                if (!missingDuration && !hasSupersededRows) return 1
+            }
+            return 2
+        }
         for (episodeId in ids) {
             if (imageFileRevision(file) != revision) return registered > 0
+            if (cached != null && database.readConsistentSnapshot { db ->
+                    registrationState(db, episodeId)
+                } == 1
+            ) {
+                if (imageFileRevision(file) != revision) return registered > 0
+                registered++
+                continue
+            }
             val saved = database.transaction { db ->
-                val matched = db.rawQuery("SELECT 1 FROM episodes e LEFT JOIN episode_observations o ON o.episode_id=e.id " +
-                    "WHERE e.id=? AND (e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?)) LIMIT 1",
-                    arrayOf(episodeId.toString(), uri, sourcePath, uri, sourcePath, identity, identity)).use { it.moveToFirst() }
-                if (!matched) return@transaction 0
-                val alreadyRegistered = db.rawQuery(
-                    "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
-                        "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
-                        "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
-                    arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
-                ).use { it.moveToFirst() }
-                if (alreadyRegistered) {
-                    val hasSupersededRows = db.rawQuery(
-                        "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
-                            "AND artwork_type='episode_thumbnail' AND source='generated' " +
-                            "AND NOT (source_ref=? AND local_path=?) LIMIT 1",
-                        arrayOf(episodeId.toString(), sourceRef, file.absolutePath),
-                    ).use { it.moveToFirst() }
-                    val missingDuration = durationMs > 0L && db.rawQuery(
-                        "SELECT 1 FROM episodes WHERE id=? AND COALESCE(duration,0)<=0 LIMIT 1",
-                        arrayOf(episodeId.toString()),
-                    ).use { it.moveToFirst() }
-                    if (!missingDuration && !hasSupersededRows) return@transaction 1
-                }
+                val state = registrationState(db, episodeId)
+                if (state != 2) return@transaction state
                 db.delete("artwork", "entity_type='episode' AND entity_id=? AND artwork_type='episode_thumbnail' " +
                     "AND source='generated' AND NOT (source_ref=? AND local_path=?)",
                     arrayOf(episodeId.toString(), sourceRef, file.absolutePath))

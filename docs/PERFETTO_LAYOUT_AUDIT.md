@@ -24,3 +24,9 @@ The ftrace scheduling window is 32.884 s, not the entire capture. In process 262
 - No evidence for a specific GPU driver fault or thermal problem. Do not change rendering engine, device settings, hardware decoder or thread priorities without evidence.
 
 Static audit only. No build, CI, emulator, new device test or Macrobenchmark executed. No guarantee of zero lag.
+
+### Additional data-path corrections
+
+- Generated JPEG container validation now reuses the same full-resolution (at most 320 px) decode for visual-quality evidence and registration dimensions, keyed by the exact file revision. If that evidence is unavailable, the original validators run. No quality criterion, frame selection or write durability is removed.
+- An already-registered cached thumbnail can use a read-only consistent snapshot when all existing association/cleanup/duration predicates match. First writes and any updates retain the original transaction and recheck. This targets no-op exclusive writes, not the SQLite schema or journal mode.
+- Anime-only updates reuse the existing thumbnail revision map when all episode collections retain their identity. The navigation host separately observes the anime count and route string, avoiding shell invalidation from irrelevant scan events or same-route entry changes.
