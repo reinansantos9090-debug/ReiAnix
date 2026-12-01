@@ -160,7 +160,7 @@ fun ReiAnixAppShell(
     navigationContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     showBottomNavigation: Boolean = true,
-    navigationStyle: String = "floating",
+    navigationStyle: String = "classic",
     lightweightBar: Boolean = false,
     lightweightCards: Boolean = false,
     flatCards: Boolean = false,
