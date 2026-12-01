@@ -303,6 +303,7 @@ class ReiAnixAniListIntegrationService(
     private val traceMoeIdentificationInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val explicitRepairInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val kitsuUpgradeMutex = Mutex()
+    private val unmatchedReconciliationMutex = Mutex()
     private var kitsuUpgradeNotBeforeMs = 0L
 
     private data class TraceMoeProgressState(
@@ -1631,7 +1632,11 @@ class ReiAnixAniListIntegrationService(
      * outcomes so catalog refreshes cannot repeatedly query unresolved titles.
      * Persisted image URLs are handed to the application-scoped Kotlin artwork service.
      */
-    suspend fun reconcileUnmatchedLibraryMetadata(): Int {
+    suspend fun reconcileUnmatchedLibraryMetadata(): Int = withContext(Dispatchers.IO) {
+        unmatchedReconciliationMutex.withLock { reconcileUnmatchedLibraryMetadataInternal() }
+    }
+
+    private suspend fun reconcileUnmatchedLibraryMetadataInternal(): Int {
         if (!isAniListEnabled() || !settingEnabled("metadata.auto_match", defaultValue = true)) return 0
         val rows = library.loadVisibleCatalogAnimeRecords()
         var changedOutcomes = 0
