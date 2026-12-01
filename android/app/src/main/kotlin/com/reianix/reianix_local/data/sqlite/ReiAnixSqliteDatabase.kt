@@ -48,7 +48,10 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
     private fun borrowReader(): SQLiteDatabase {
         if (!reuseReadConnections) return openExisting(readOnly = true)
         val identity = currentFileIdentity()
-        if (identity == null) return openExisting(readOnly = true)
+        if (identity == null) {
+            closeIdleReaders()
+            return openExisting(readOnly = true)
+        }
         synchronized(idleReaderLock) {
             if (readerFileIdentity != identity) {
                 val previouslyKnown = readerFileIdentity != null
