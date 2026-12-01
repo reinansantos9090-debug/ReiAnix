@@ -192,26 +192,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var composeLibraryHost: ReiAnixComposeLibraryHost
-    // A one-shot hold on the Android starting window, never a Compose overlay.
-    private var holdInitialSystemSplash = false
+    // The platform's starting window hands off to one lightweight branded view.
+    // It is replaced by the existing Compose host, not layered over the Home.
+    private var initialBrandView: com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView? = null
 
-    private fun retainInitialSystemSplash() {
-        holdInitialSystemSplash = true
-        val decor = window.decorView
-        decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                if (holdInitialSystemSplash) return false
-                val observer = decor.viewTreeObserver
-                if (observer.isAlive) observer.removeOnPreDrawListener(this)
-                return true
-            }
-        })
+    private fun showInitialBrand() {
+        val brand = com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView(this)
+        initialBrandView = brand
+        setContentView(brand)
     }
 
-    private fun releaseInitialSystemSplash() {
-        if (!holdInitialSystemSplash) return
-        holdInitialSystemSplash = false
-        window.decorView.postInvalidateOnAnimation()
+    private fun releaseInitialBrand() {
+        val brand = initialBrandView ?: return
+        initialBrandView = null
+        brand.stopAnimation()
+        (brand.parent as? android.view.ViewGroup)?.removeView(brand)
     }
 
     private val playerActivityLauncher =
@@ -1346,15 +1341,15 @@ class MainActivity : ComponentActivity() {
             welcomeDismissed -> false
             else -> null
         }
-        // Android 12+ already displays the launcher icon on a cold start. Keep
-        // that existing starting window only for an ordinary, configured launch.
-        // Never hold it for initial setup, picker/player return or Activity recreation.
+        // Only a normal, configured cold launch gets the branded loading view.
+        // The platform icon can appear briefly before the Activity's first frame.
+        // Initial setup, picker/player return and Activity recreation bypass it.
         val retainSplash = Build.VERSION.SDK_INT >= 31 && savedInstanceState == null &&
             launchIntent.action == Intent.ACTION_MAIN &&
             (launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER) ||
                 launchIntent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) &&
             _welcomeNeedsSetup.value == false && !safPickerPending
-        if (retainSplash) retainInitialSystemSplash()
+        if (retainSplash) showInitialBrand()
 
         // Keep the application shell and Settings available even when canonical SQLite
         // validation fails. Database-dependent native operations remain gated by the
@@ -1412,7 +1407,7 @@ class MainActivity : ComponentActivity() {
                 composeLibraryHost = ReiAnixComposeLibraryHost(this@MainActivity, library, settingsViewModel)
                 composeLibraryHost.show(ReiAnixRoutes.HOME)
             } finally {
-                releaseInitialSystemSplash()
+                releaseInitialBrand()
             }
             if (recoveryRequired) {
                 Log.i(
@@ -2566,7 +2561,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        releaseInitialSystemSplash()
+        releaseInitialBrand()
         navigationJankStats?.isTrackingEnabled = false
         navigationJankStats = null
 
