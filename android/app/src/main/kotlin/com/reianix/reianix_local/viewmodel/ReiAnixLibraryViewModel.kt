@@ -2233,6 +2233,20 @@ class ReiAnixLibraryViewModel(
     private var canonicalConsumersStarted = false
     private val initialCatalogLoadFinished = CompletableDeferred<Unit>()
 
+    /** Wait only for the already persisted catalog, never for a scan or artwork.
+     * The caller owns a bounded timeout and bypasses first-run/recovery. */
+    internal suspend fun awaitInitialHomePresentation() {
+        initialCatalogLoadFinished.await()
+        val initial = nativeCatalogState.value
+        if (initial.status != ReiAnixLibraryLoadStatus.READY || initial.animes.isEmpty()) return
+        homeState.first { state ->
+            (state.animes.isNotEmpty() && state.sections != null &&
+                state.status != ReiAnixLibraryLoadStatus.EMPTY) ||
+                state.status == ReiAnixLibraryLoadStatus.ERROR ||
+                nativeCatalogState.value.status == ReiAnixLibraryLoadStatus.EMPTY
+        }
+    }
+
     init {
         val dependencies = appDependencies
         viewModelScope.launch {

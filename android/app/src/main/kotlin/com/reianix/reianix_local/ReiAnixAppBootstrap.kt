@@ -165,7 +165,7 @@ class ReiAnixAppBootstrap internal constructor(
     private suspend fun initializeProcessServices() {
 
         val check = try {
-            withContext(Dispatchers.IO) { inspectCanonicalDatabase() }
+            withContext(Dispatchers.IO) { inspectCanonicalDatabase(initialProcessStart = true) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -415,7 +415,7 @@ class ReiAnixAppBootstrap internal constructor(
         }
     }
 
-    private fun inspectCanonicalDatabase(): CanonicalDatabaseCheck {
+    private fun inspectCanonicalDatabase(initialProcessStart: Boolean = false): CanonicalDatabaseCheck {
         val canonicalFile = ReiAnixSqliteDatabase.canonicalFile(appContext)
         val dataDirectory = canonicalFile.parentFile ?: File(appContext.filesDir, "data")
         Log.i(
@@ -473,8 +473,9 @@ class ReiAnixAppBootstrap internal constructor(
             // No durable recovery evidence exists: initialize the one canonical file
             // natively. The schema manager is additive and never replaces existing data.
             val migrated = initializeCanonicalDatabase(allowCreate = true)
-            val schemaSnapshot = dependencies.sqliteDatabase.inspectSchema()
-            val integrityHealthy = ReiAnixBackupService(appContext).integrityReport().healthy
+            val schemaSnapshot = if (initialProcessStart) migrated else dependencies.sqliteDatabase.inspectSchema()
+            val backup = ReiAnixBackupService(appContext)
+            val integrityHealthy = (if (initialProcessStart) backup.startupIntegrityReport() else backup.integrityReport()).healthy
             logCanonicalSqliteValidation(
                 migrationSnapshot = migrated,
                 schemaSnapshot = schemaSnapshot,
@@ -538,8 +539,14 @@ class ReiAnixAppBootstrap internal constructor(
         }
 
         val migrationSnapshot = initializeCanonicalDatabase(allowCreate = false)
-        val schemaSnapshot = dependencies.sqliteDatabase.inspectSchema()
-        val integrity = ReiAnixBackupService(appContext).integrityReport()
+        // The migration transaction already validates every required column,
+        // index, trigger, quick_check and foreign key before committing. On the
+        // initial process start there are no native writers yet. Reuse that
+        // snapshot; retain the separate full post-commit integrity/FK check.
+        // Explicit recovery and revalidation still inspect the committed schema.
+        val schemaSnapshot = if (initialProcessStart) migrationSnapshot else dependencies.sqliteDatabase.inspectSchema()
+        val backup = ReiAnixBackupService(appContext)
+        val integrity = if (initialProcessStart) backup.startupIntegrityReport() else backup.integrityReport()
         logCanonicalSqliteValidation(
             migrationSnapshot = migrationSnapshot,
             schemaSnapshot = schemaSnapshot,

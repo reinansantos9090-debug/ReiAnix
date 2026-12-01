@@ -141,7 +141,9 @@ internal object ReiAnixSqliteSchemaManager {
                     "WHEN metadata_status = 'manual' AND anilist_id IS NOT NULL THEN 'manual' " +
                     "WHEN anilist_id IS NOT NULL THEN 'matched' " +
                     "ELSE COALESCE(NULLIF(anilist_match_status, ''), 'unmatched') END " +
-                    "WHERE anilist_id IS NOT NULL OR anilist_match_status IS NULL",
+                    // Avoid dirtying already normalized rows and associated indexes on every launch.
+                    "WHERE anilist_match_status IS NULL OR (anilist_id IS NOT NULL AND " +
+                    "anilist_match_status IS NOT (CASE WHEN metadata_status = 'manual' THEN 'manual' ELSE 'matched' END))",
             )
         }
         val timestampSeconds = System.currentTimeMillis() / 1000.0

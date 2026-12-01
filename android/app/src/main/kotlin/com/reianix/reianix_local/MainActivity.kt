@@ -64,6 +64,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
@@ -191,6 +192,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var composeLibraryHost: ReiAnixComposeLibraryHost
+    // A one-shot hold on the Android starting window, never a Compose overlay.
+    private var holdInitialSystemSplash = false
+
+    private fun retainInitialSystemSplash() {
+        holdInitialSystemSplash = true
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (holdInitialSystemSplash) return false
+                val observer = decor.viewTreeObserver
+                if (observer.isAlive) observer.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+    }
+
+    private fun releaseInitialSystemSplash() {
+        if (!holdInitialSystemSplash) return
+        holdInitialSystemSplash = false
+        window.decorView.postInvalidateOnAnimation()
+    }
 
     private val playerActivityLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result: ActivityResult ->
@@ -1324,6 +1346,16 @@ class MainActivity : ComponentActivity() {
             welcomeDismissed -> false
             else -> null
         }
+        // Android 12+ already displays the launcher icon on a cold start. Keep
+        // that existing starting window only for an ordinary, configured launch.
+        // Never hold it for initial setup, picker/player return or Activity recreation.
+        val retainSplash = Build.VERSION.SDK_INT >= 31 && savedInstanceState == null &&
+            launchIntent.action == Intent.ACTION_MAIN &&
+            (launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER) ||
+                launchIntent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) &&
+            _welcomeNeedsSetup.value == false && !safPickerPending
+        if (retainSplash) retainInitialSystemSplash()
+
         // Keep the application shell and Settings available even when canonical SQLite
         // validation fails. Database-dependent native operations remain gated by the
         // process bootstrap, but diagnostics and export are only opened by an explicit
@@ -1341,6 +1373,20 @@ class MainActivity : ComponentActivity() {
                 startup.recoveryRequired -> true
                 startup.stage == ReiAnixBootstrapStage.READY -> false
                 else -> bootstrap.validateCanonicalDatabase()
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            // Do not gate the shell on SAF traversal, metadata or image work.
+            // The timeout is a fail-open ceiling, never a minimum splash duration.
+            // Await the first complete presentation before mounting the Home route.
+            if (retainSplash && !recoveryRequired) {
+                val startedAt = SystemClock.elapsedRealtime()
+                val ready = withTimeoutOrNull(3_500L) {
+                    library.awaitInitialHomePresentation()
+                    true
+                } ?: false
+                Log.d(tag, "INITIAL_HOME_SPLASH releasedReady=$ready waitMs=" +
+                    (SystemClock.elapsedRealtime() - startedAt))
             }
             if (isFinishing || isDestroyed) return@launch
 
@@ -1362,8 +1408,12 @@ class MainActivity : ComponentActivity() {
                     }
             }
             if (recoveryRequired) _welcomeNeedsSetup.value = false
-            composeLibraryHost = ReiAnixComposeLibraryHost(this@MainActivity, library, settingsViewModel)
-            composeLibraryHost.show(ReiAnixRoutes.HOME)
+            try {
+                composeLibraryHost = ReiAnixComposeLibraryHost(this@MainActivity, library, settingsViewModel)
+                composeLibraryHost.show(ReiAnixRoutes.HOME)
+            } finally {
+                releaseInitialSystemSplash()
+            }
             if (recoveryRequired) {
                 Log.i(
                     tag,
@@ -2516,6 +2566,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        releaseInitialSystemSplash()
         navigationJankStats?.isTrackingEnabled = false
         navigationJankStats = null
 
