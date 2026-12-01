@@ -26,10 +26,13 @@ class ReiAnixCandidateMetadataService(
     private val mutableUpdates = MutableSharedFlow<Long>(extraBufferCapacity = 128)
     val updates = mutableUpdates.asSharedFlow()
 
-    fun notifyVerifiedMetadataCommitted(animeId: Long) {
-        if (animeId > 0L && !mutableUpdates.tryEmit(animeId)) {
+    fun notifyVerifiedMetadataCommitted(animeId: Long): Boolean {
+        if (animeId <= 0L) return false
+        val observed = mutableUpdates.subscriptionCount.value > 0
+        if (!mutableUpdates.tryEmit(animeId)) {
             scope.launch { mutableUpdates.emit(animeId) }
         }
+        return observed
     }
 
     fun offerKitsu(animeId: Long, remote: ReiAnixCatalogAnime) {
