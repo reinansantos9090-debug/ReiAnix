@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.storage
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import com.reianix.reianix_local.bridge.NativeMailbox
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import android.content.Context
@@ -532,7 +534,7 @@ object VideoThumbnailExtractor {
                     val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
                     if (cached != null) return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
                 }
-                val result = extractLocked(context, uri, target, key, size, modifiedAt)
+                val result = Capture.measure("thumbnail.extract_frame") { extractLocked(context, uri, target, key, size, modifiedAt) }
                 if (result == null) {
                     failedThumbnailCooldown.recordFailure(key)
                     return null
@@ -544,7 +546,7 @@ object VideoThumbnailExtractor {
                 if (permitAcquired) {
                     extractionPermits.release()
                     try {
-                        if (producedThumbnail) trimCache(cacheDir, target)
+                        if (producedThumbnail) Capture.measure("thumbnail.cache_trim") { trimCache(cacheDir, target) }
                     } finally {
                         synchronized(thumbnailCacheAccountingLock) { activeThumbnailTargets.remove(target.absolutePath) }
                     }
@@ -568,6 +570,7 @@ object VideoThumbnailExtractor {
             return result.copy(canonicalArtworkRegistered = false)
         }
         val registered = runCatching {
+            Capture.measure("thumbnail.register") {
             ReiAnixAppDependencies.existingOrNull(context.applicationContext)
                 ?.artworkService
                 ?.registerGeneratedThumbnail(
@@ -579,6 +582,7 @@ object VideoThumbnailExtractor {
                     durationMs = result.durationMs,
                     episodeIdHint = episodeIdHint,
                 ) == true
+            }
         }.getOrElse { error ->
             com.reianix.reianix_local.security.ReiAnixPrivateLog.w("VideoThumbnailExtractor", "Canonical thumbnail registration failed", error)
 
