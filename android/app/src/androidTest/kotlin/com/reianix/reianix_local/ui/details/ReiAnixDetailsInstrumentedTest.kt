@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
@@ -17,10 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollToNode
 import com.reianix.reianix_local.ui.ReiAnixComposeRoot
 import androidx.compose.runtime.mutableStateOf
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
@@ -40,16 +36,6 @@ import org.junit.Test
 class ReiAnixDetailsInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.scrollDetailsTo(matcher: SemanticsMatcher) {
-        repeat(16) {
-            if (composeRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onNode(matcher).isDisplayed()
-            ) return
-            performTouchInput { swipeUp() }
-        }
-        composeRule.onNode(matcher).assertIsDisplayed()
-    }
 
     @Test
     fun readyHeroShowsRealMetadataAndDispatchesExistingActions() {
@@ -124,7 +110,7 @@ class ReiAnixDetailsInstrumentedTest {
             }
         }
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-quick-actions"))
+            .performScrollToNode(hasTestTag("details-quick-actions"))
         val shortcutBounds = listOf(
             "details-quick-anilist", "details-quick-favorite", "details-quick-note",
             "details-quick-tags", "details-quick-list", "details-tracemoe-identify-button",
@@ -188,7 +174,7 @@ class ReiAnixDetailsInstrumentedTest {
         pin.performClick()
         composeRule.onNodeWithContentDescription("Fixar").assertExists()
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-quick-actions"))
+            .performScrollToNode(hasTestTag("details-quick-actions"))
         composeRule.onNodeWithTag("details-quick-anilist").performClick()
         composeRule.onNodeWithText("Associar ao AniList").assertDoesNotExist()
         composeRule.onNodeWithText("Atualizar detalhes").assertDoesNotExist()
@@ -214,7 +200,7 @@ class ReiAnixDetailsInstrumentedTest {
             }
         }
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-playback-actions"))
+            .performScrollToNode(hasTestTag("details-playback-actions"))
         val play = composeRule.onNodeWithTag("details-play-action")
         play.assertIsDisplayed()
         composeRule.onNodeWithTag("details-marathon-action").assertDoesNotExist()
@@ -247,7 +233,7 @@ class ReiAnixDetailsInstrumentedTest {
             useUnmergedTree = true,
         )
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-header-metadata"))
+            .performScrollToNode(hasTestTag("details-header-metadata"))
         synopsis.assertExists()
         composeRule.onNodeWithText("Sinopse").assertDoesNotExist()
         composeRule.onNode(
@@ -277,7 +263,7 @@ class ReiAnixDetailsInstrumentedTest {
         }
 
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-synopsis-text"))
+            .performScrollToNode(hasTestTag("details-synopsis-text"))
         composeRule.onNodeWithText("mais").assertDoesNotExist()
         composeRule.onNodeWithText("menos").assertDoesNotExist()
         composeRule.onNodeWithTag("details-synopsis-text")
@@ -326,16 +312,16 @@ class ReiAnixDetailsInstrumentedTest {
         composeRule.onNodeWithContentDescription("Abrir seção Episódios").assertDoesNotExist()
 
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-genres"))
+            .performScrollToNode(hasTestTag("details-genres"))
         composeRule.onNodeWithText("Romance").assertIsDisplayed()
         composeRule.onNodeWithText("Comedy").assertIsDisplayed()
 
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-recommendations"))
+            .performScrollToNode(hasTestTag("details-recommendations"))
         composeRule.onNodeWithText("Recomendações para você").assertIsDisplayed()
 
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasText("E01 • Episode 1"))
+            .performScrollToNode(hasText("E01 • Episode 1"))
         composeRule.onNodeWithText("E01 • Episode 1").assertIsDisplayed()
     }
 
@@ -357,7 +343,7 @@ class ReiAnixDetailsInstrumentedTest {
         }
 
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-quick-actions"))
+            .performScrollToNode(hasTestTag("details-quick-actions"))
         val identifyButton = composeRule.onNodeWithTag("details-tracemoe-identify-button")
         identifyButton.assertExists().performClick()
         identifyButton.assertExists()
@@ -425,7 +411,7 @@ class ReiAnixDetailsInstrumentedTest {
         }
 
         composeRule.onNodeWithTag("details-episode-list")
-            .scrollDetailsTo(hasTestTag("details-quick-actions"))
+            .performScrollToNode(hasTestTag("details-quick-actions"))
         composeRule.onNodeWithTag("details-tracemoe-identify-button").assertExists().performClick()
         assertEquals(700L, cancelledAnimeId)
     }
@@ -617,7 +603,7 @@ class ReiAnixDetailsInstrumentedTest {
 
         composeRule.onNodeWithText("E01 • Episode 1").assertIsDisplayed()
         composeRule.onNodeWithTag("details-episode-list")
-            .performScrollToIndex(299 + 4)
+            .performScrollToNode(hasText("E300 • Episode 300"))
         composeRule.onNodeWithText("E300 • Episode 300").assertIsDisplayed()
     }
 
