@@ -1445,12 +1445,11 @@ class ReiAnixAniListIntegrationService(
                     .take(maxRecords)
                     .mapNotNull { animeId -> library.getAnime(animeId) }
             } else {
-                val rows = library.loadLibraryCatalogRows()
+                val rows = library.loadVisibleCatalogAnimeRecords()
                 if (rows.isEmpty()) return 0
-                val rowsById = rows.associateBy { it.anime.id }
+                val rowsById = rows.associateBy { it.id }
                 rotateArtworkDiscoveryIds(rowsById.keys.toList(), discoveryCursor)
                     .mapNotNull(rowsById::get)
-                    .map { it.anime }
             }
             if (orderedAnimes.isEmpty()) return 0
             var lastVisitedCursor = discoveryCursor
@@ -1633,11 +1632,10 @@ class ReiAnixAniListIntegrationService(
      */
     suspend fun reconcileUnmatchedLibraryMetadata(): Int {
         if (!isAniListEnabled() || !settingEnabled("metadata.auto_match", defaultValue = true)) return 0
-        val rows = library.loadLibraryCatalogRows()
+        val rows = library.loadVisibleCatalogAnimeRecords()
         var changedOutcomes = 0
-        for (row in rows) {
+        for (local in rows) {
             currentCoroutineContext().ensureActive()
-            val local = row.anime
             if (local.id <= 0L ||
                 local.anilistId != null ||
                 local.anilistMatchManual == true ||
