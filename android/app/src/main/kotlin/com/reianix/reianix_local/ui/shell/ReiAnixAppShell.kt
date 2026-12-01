@@ -45,6 +45,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
@@ -109,6 +112,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
+@Immutable
 data class ReiAnixBottomNavDestination(
     val route: String,
     val label: String,
@@ -140,7 +144,8 @@ private class FloatingNavScroll : NestedScrollConnection {
         if ((y < 0f && travel > 0f) || (y > 0f && travel < 0f)) travel = 0f
         travel += y
         if (travel <= -60f || travel >= 60f) {
-            expanded = travel > 0f
+            val next = travel > 0f
+            if (expanded != next) expanded = next
             travel = 0f
         }
         return Offset.Zero
@@ -171,15 +176,16 @@ fun ReiAnixAppShell(
         else -> AnimeCardRenderStyle.ORIGINAL
     }
     val scroll = remember { FloatingNavScroll() }
-    val backdrop = remember { HazeState() }
-    // The lightweight bar never captures or reprocesses the scrolling viewport.
-    val canBlur = !lightweightBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    // Allocate and attach Haze only in the developer's original comparison.
+    // Normal rendering never captures or reprocesses the scrolling viewport.
+    val canBlur = showBar && !lightweightBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val backdrop = if (canBlur) remember { HazeState() } else null
     LaunchedEffect(selectedRoute, showBar) { scroll.clearScrollTravel() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize()
-                .then(if (showBar && canBlur) Modifier.hazeSource(backdrop) else Modifier)
+                .then(if (backdrop != null) Modifier.hazeSource(backdrop) else Modifier)
                 .then(if (showBar) Modifier.nestedScroll(scroll) else Modifier),
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -206,8 +212,8 @@ fun ReiAnixAppShell(
             FloatingBottomNavigation(
                 selectedRoute = selectedRoute,
                 destinations = bottomDestinations,
-                expanded = scroll.expanded,
-                backdrop = if (canBlur) backdrop else null,
+                scroll = scroll,
+                backdrop = backdrop,
                 lightweight = lightweightBar,
                 onDestinationClick = onBottomDestinationClick,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
@@ -308,6 +314,7 @@ private class NavElasticChannel(initial: Float, private val stiffness: Float, da
     }
 
     fun tick(target: Float, elapsed: Float) {
+        if (atRest(target) || elapsed <= 0f) return
         val steps = ceil(elapsed / 0.004f).toInt().coerceAtLeast(1)
         val dt = elapsed / steps
         repeat(steps) {
@@ -353,6 +360,10 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         private set
     var frame by mutableStateOf(FloatingIndicatorFrame(initialIndex.toFloat()))
         private set
+    // Production renders only the center. Reading this primitive during draw
+    // avoids allocating a full elastic frame for each animation tick.
+    var lightIndex by mutableFloatStateOf(initialIndex.toFloat())
+        private set
 
     fun begin(index: Int, touchX: Float, touchY: Float, animate: Boolean) {
         destination = index.toFloat()
@@ -361,7 +372,7 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         releaseAge = 0f
         x = touchX.coerceIn(0f, 1f)
         y = touchY.coerceIn(0f, 1f)
-        if (animate) running = true else immediate(index)
+        if (animate) running = !lightweight || !center.atRest(destination) else immediate(index)
     }
 
     fun move(index: Float, touchX: Float, touchY: Float, vertical: Float, animate: Boolean) {
@@ -369,7 +380,7 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         x = touchX.coerceIn(0f, 1f)
         y = touchY.coerceIn(0f, 1f)
         shiftTarget = (vertical * 0.12f).coerceIn(-0.12f, 0.12f)
-        if (animate) running = true else immediate(destination.roundToInt())
+        if (animate) running = !lightweight || !center.atRest(destination) else immediate(destination.roundToInt())
     }
 
     fun release(index: Int, animate: Boolean) {
@@ -378,7 +389,7 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         releasing = true
         releaseAge = 0f
         shiftTarget = 0f
-        if (animate) running = true else immediate(index)
+        if (animate) running = !lightweight || !center.atRest(destination) else immediate(index)
     }
 
     fun select(index: Int, animate: Boolean) {
@@ -402,7 +413,7 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         shift.settle(0f)
         light.settle(0f)
         momentum.settle(0f)
-        frame = FloatingIndicatorFrame(destination)
+        if (lightweight) lightIndex = destination else frame = FloatingIndicatorFrame(destination)
         running = false
     }
 
@@ -412,7 +423,7 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         if (lightweight) {
             // Only the pill position animates. No elastic shape, glow, scale or
             // frame loop while a stationary finger holds the bar.
-            frame = FloatingIndicatorFrame(center.value.coerceIn(0f, (count - 1).toFloat()))
+            lightIndex = center.value.coerceIn(0f, (count - 1).toFloat())
             running = !center.atRest(destination)
             return
         }
@@ -484,15 +495,34 @@ private fun DrawScope.floatingNavGlow(frame: FloatingIndicatorFrame, color: Colo
 }
 
 @Composable
+private fun FloatingNavFrameClock(motion: FloatingIndicatorMotion, animate: Boolean) {
+    // Observe running only in this tiny scope, not the layout or the tabs.
+    val running = motion.running
+    LaunchedEffect(motion, running, animate) {
+        if (!running || !animate) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (motion.running) {
+            withFrameNanos { now ->
+                motion.advance((now - last) / 1_000_000_000f)
+                last = now
+            }
+        }
+    }
+}
+
+@Composable
 private fun FloatingBottomNavigation(
     selectedRoute: String?,
     destinations: List<ReiAnixBottomNavDestination>,
-    expanded: Boolean,
+    scroll: FloatingNavScroll,
     backdrop: HazeState?,
     onDestinationClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     lightweight: Boolean = false,
 ) {
+    // Only this restart scope reads the scroll state. Scaffold/NavHost do not
+    // recompose when the library collapses or expands the floating bar.
+    val expanded = scroll.expanded
     val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
     val fraction = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
@@ -508,16 +538,7 @@ private fun FloatingBottomNavigation(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     LaunchedEffect(selectedIndex, animate) { motion.select(selectedIndex, animate) }
-    LaunchedEffect(motion, motion.running, animate) {
-        if (!motion.running || !animate) return@LaunchedEffect
-        var last = withFrameNanos { it }
-        while (motion.running) {
-            withFrameNanos { now ->
-                motion.advance((now - last) / 1_000_000_000f)
-                last = now
-            }
-        }
-    }
+    FloatingNavFrameClock(motion, animate)
 
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val surface = if (light) MaterialTheme.colorScheme.surface else Color(0xFF1C1C1E)
@@ -535,7 +556,11 @@ private fun FloatingBottomNavigation(
     }
 
     Box(
-        modifier = modifier.fillMaxWidth().layout { measurable, constraints ->
+        modifier = modifier.fillMaxWidth().then(if (lightweight) {
+            // The production bar has always snapped between its two sizes.
+            // Use ordinary fixed constraints instead of animated layout nodes.
+            Modifier.padding(horizontal = if (expanded) 28.dp else 58.dp)
+        } else Modifier.layout { measurable, constraints ->
             val inset = (58.dp - 30.dp * fraction.value).roundToPx()
             val horizontal = inset * 2
             val child = measurable.measure(Constraints(
@@ -548,15 +573,17 @@ private fun FloatingBottomNavigation(
             layout(constraints.constrainWidth(child.width + horizontal), child.height) {
                 child.placeRelative(inset, 0)
             }
-        },
+        }),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().layout { measurable, constraints ->
+            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().then(if (lightweight) {
+                Modifier.height(if (expanded) 64.dp else 48.dp)
+            } else Modifier.layout { measurable, constraints ->
                 val height = constraints.constrainHeight((48.dp + 16.dp * fraction.value).roundToPx())
                 val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
                 layout(child.width, child.height) { child.placeRelative(0, 0) }
-            }
+            })
                 .pointerInput(motion, count, rtl, animate) {
                     fun indexAt(x: Float): Float {
                         val inset = 4.dp.toPx()
@@ -605,25 +632,39 @@ private fun FloatingBottomNavigation(
                 .semantics { isTraversalGroup = true },
         ) {
             if (lightweight) {
-                // One visual row and one indicator. No masks, blur, shadow,
-                // duplicate icon/text layers, or per-tab graphics layers.
+                // One small background drawing node. Cache geometry and colors;
+                // the indicator is a native round-rect, not a rebuilt Path.
                 Box(
-                    Modifier.matchParentSize().clearAndSetSemantics {}
+                    Modifier.matchParentSize()
                         .background(surface.copy(alpha = 0.94f), CircleShape)
                         .border(0.75.dp, edge.copy(alpha = 0.14f), CircleShape)
                         .drawWithCache {
-                            val pill = Path()
+                            val inset = 4.dp.toPx()
+                            val tab = ((size.width - inset * 2f) / count).coerceAtLeast(0f)
+                            val innerHeight = (size.height - inset * 2f).coerceAtLeast(0f)
+                            val dimensions = Size(tab, innerHeight)
+                            val radius = CornerRadius(min(tab, innerHeight) / 2f)
+                            val fill = active.copy(alpha = 0.15f)
+                            val outline = active.copy(alpha = 0.24f)
                             val stroke = Stroke(0.75.dp.toPx())
                             onDrawBehind {
-                                if (selectedIndex >= 0) {
-                                    updateFloatingIndicatorPath(pill, motion.frame, count, rtl)
-                                    drawPath(pill, color = active.copy(alpha = 0.15f))
-                                    drawPath(pill, color = active.copy(alpha = 0.24f), style = stroke)
+                                if (selectedIndex >= 0 && tab > 0f && innerHeight > 0f) {
+                                    val index = motion.lightIndex
+                                    val physical = if (rtl) count - 1f - index else index
+                                    val position = Offset(inset + tab * physical, inset)
+                                    drawRoundRect(fill, position, dimensions, radius)
+                                    drawRoundRect(outline, position, dimensions, radius, style = stroke)
                                 }
                             }
                         },
                 ) {
-                    FloatingNavLightRow(destinations, labels, expanded, selectedIndex, active, inactive)
+                    // Reuse the visual tabs as the actual touch/accessibility
+                    // targets. A single retained display list isolates labels
+                    // and icons from the moving indicator's draw invalidations.
+                    FloatingNavLightRow(
+                        destinations, labels, expanded, selectedIndex, active, inactive,
+                        motion, rtl, animate, onDestinationClick,
+                    )
                 }
             } else Box(
                 Modifier.matchParentSize()
@@ -687,9 +728,9 @@ private fun FloatingBottomNavigation(
                     }
                 }
             }
-            // Real tab targets remain accessible, keyboard-focusable and in
-            // their original order; the drawing layers expose no duplicate nodes.
-            Row(Modifier.matchParentSize().padding(horizontal = 4.dp).selectableGroup()) {
+            // Only the original developer comparison needs separate targets.
+            // The production row already supplies its own accessible tabs.
+            if (!lightweight) Row(Modifier.matchParentSize().padding(horizontal = 4.dp).selectableGroup()) {
                 destinations.forEachIndexed { index, destination ->
                     val selected = index == selectedIndex
                     val description = if (destination.contentDescription == destination.label) labels[index] else destination.contentDescription
@@ -727,12 +768,43 @@ private fun FloatingNavLightRow(
     selectedIndex: Int,
     activeTint: Color,
     inactiveTint: Color,
+    motion: FloatingIndicatorMotion,
+    rtl: Boolean,
+    animate: Boolean,
+    onDestinationClick: (String) -> Unit,
 ) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxSize().graphicsLayer().padding(horizontal = 4.dp).selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         destinations.forEachIndexed { index, destination ->
             val selected = index == selectedIndex
             val tint = if (selected) activeTint else inactiveTint
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            val label = labels[index]
+            val description = if (destination.contentDescription == destination.label) label else destination.contentDescription
+            val state = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
+            val interaction = remember(destination.route) { MutableInteractionSource() }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().selectable(
+                    selected = selected,
+                    role = Role.Tab,
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = {
+                        motion.begin(index, (if (rtl) destinations.size - index - 0.5f else index + 0.5f) / destinations.size, 0.5f, animate)
+                        motion.release(index, animate)
+                        onDestinationClick(destination.route)
+                    },
+                ).semantics {
+                    contentDescription = description
+                    stateDescription = state
+                }.then(
+                    if (BuildConfig.BUILD_TYPE == "benchmark" &&
+                        (destination.route == "home" || destination.route == "library")
+                    ) Modifier.testTag("reianix-benchmark-${destination.route}-tab") else Modifier,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
@@ -742,7 +814,7 @@ private fun FloatingNavLightRow(
                     )
                     if (expanded) {
                         Text(
-                            text = labels[index],
+                            text = label,
                             color = tint,
                             fontSize = 13.sp,
                             lineHeight = 16.sp,
@@ -750,7 +822,7 @@ private fun FloatingNavLightRow(
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).clearAndSetSemantics {},
                         )
                     }
                 }
