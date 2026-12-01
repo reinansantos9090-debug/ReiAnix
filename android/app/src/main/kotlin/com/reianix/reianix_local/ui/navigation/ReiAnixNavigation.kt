@@ -321,7 +321,7 @@ fun ReiAnixNavigationHost(
     recovery: @Composable () -> Unit = {},
     details: @Composable (ReiAnixDetailsArgs) -> Unit = {},
     appearanceCardSize: String = "medium",
-    navigationStyle: String = "floating",
+    navigationStyle: String = "classic",
     appearanceShowThumbnails: Boolean = true,
     libraryPageSize: Int = 0,
     librarySortDefault: String = "added_desc",
@@ -426,7 +426,7 @@ fun ReiAnixNavigationHost(
     details: @Composable (ReiAnixDetailsArgs) -> Unit,
     player: @Composable (ReiAnixPlayerArgs) -> Unit,
     appearanceCardSize: String = "medium",
-    navigationStyle: String = "floating",
+    navigationStyle: String = "classic",
     appearanceShowThumbnails: Boolean = true,
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
     navController: NavHostController = rememberNavController(),
@@ -486,16 +486,17 @@ fun ReiAnixNavigationHost(
         RenderPerformanceMode.NO_BAR_LIBRARY -> currentRoute == ReiAnixRoutes.LIBRARY
         else -> false
     }
+    val onBottomDestinationClick = androidx.compose.runtime.remember(navController) { navController::navigateToTopLevel }
     ReiAnixWallpaperScope(enabled = currentRoute != ReiAnixRoutes.PLAYER && currentRoute != ReiAnixRoutes.RECOVERY) {
     ReiAnixAppShell(
         modifier = modifier,
         selectedRoute = selectedBottomRoute,
         bottomDestinations = topLevelDestinations,
-        onBottomDestinationClick = navController::navigateToTopLevel,
+        onBottomDestinationClick = onBottomDestinationClick,
         showBottomNavigation = shouldShowBottomNavigation,
         navigationStyle = navigationStyle,
         lightweightBar = performanceMode != RenderPerformanceMode.ORIGINAL,
-        lightweightCards = testSurface && performanceMode != RenderPerformanceMode.ORIGINAL,
+        lightweightCards = performanceMode != RenderPerformanceMode.ORIGINAL,
         flatCards = testSurface && (performanceMode == RenderPerformanceMode.FLAT_CARDS || hideBarForComparison),
         hideBarForComparison = hideBarForComparison,
         navigationContent = { innerPadding ->

@@ -1291,4 +1291,6 @@
   <string name="about_version">版本 %1$s</string>
   <string name="about_playback_engine">播放:Media3 /原生播放器.</string>
   <string name="about_storage_engine">存储:MediaStore,SAF和本土媒体扫描仪.</string>
+    <string name="pref_poster_depth">海报立体效果</string>
+    <string name="pref_poster_depth_desc">为空白或正在加载的海报添加静态边框和顶部高光。图片显示后效果消失。</string>
 </resources>

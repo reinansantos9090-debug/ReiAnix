@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.settings
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformance
 import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformanceSetting
 
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
@@ -419,8 +420,10 @@ fun ReiAnixSettingsScreen(
                         }
 
 
-                        item(key = "settings:render-performance") {
-                            ReiAnixRenderPerformanceSetting()
+                        if (ReiAnixRenderPerformance.COMPARISON_ENABLED) {
+                            item(key = "settings:render-performance") {
+                                ReiAnixRenderPerformanceSetting()
+                            }
                         }
                         item(key = "settings:footer") {
                             Column(
@@ -945,6 +948,15 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                         PosterSizeSettingRow(
                             selectedValue = state.settings["appearance.poster_size"],
                             onSelected = { onUpdateSetting("appearance.poster_size", it.toString()) },
+                        )
+                    }
+                    item(key = "setting:${ReiAnixSettingsContract.POSTER_DEPTH_KEY}") {
+                        BooleanSettingRow(
+                            keyName = ReiAnixSettingsContract.POSTER_DEPTH_KEY,
+                            title = stringResource(R.string.pref_poster_depth),
+                            description = stringResource(R.string.pref_poster_depth_desc),
+                            checked = state.settings[ReiAnixSettingsContract.POSTER_DEPTH_KEY] == "true",
+                            onCheckedChange = { onUpdateSetting(ReiAnixSettingsContract.POSTER_DEPTH_KEY, it.toString()) },
                         )
                     }
                     item(key = "setting:appearance.show_thumbnails") {

@@ -27,7 +27,6 @@ import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -136,27 +135,6 @@ private fun createCinematicBackdrop(sample: BackdropPixels, color: androidx.comp
     val blurred = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
     return CinematicArtwork(blurred.asImageBitmap(), color)
 }
-
-private object ArtworkPulse : android.view.Choreographer.FrameCallback {
-    private var users = 0
-    val phase = androidx.compose.runtime.mutableFloatStateOf(0f)
-    fun attach() {
-        if (++users == 1) android.view.Choreographer.getInstance().postFrameCallback(this)
-    }
-    fun detach() {
-        if (--users == 0) android.view.Choreographer.getInstance().removeFrameCallback(this)
-    }
-    override fun doFrame(frameTimeNanos: Long) {
-        phase.floatValue = (frameTimeNanos % 1400000000L) / 1400000000f
-        if (users > 0) android.view.Choreographer.getInstance().postFrameCallback(this)
-    }
-}
-
-private val artworkShimmerColors = listOf(
-    androidx.compose.ui.graphics.Color.Transparent,
-    androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
-    androidx.compose.ui.graphics.Color.Transparent,
-)
 
 private class BackdropPresentation(cacheKey: String) {
     var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
@@ -384,41 +362,36 @@ fun ReiAnixLocalArtwork(
     BoxWithConstraints(
         modifier = modifier
             .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
-            .then(if (posterDecoration) Modifier.posterTopDecoration(shape) else Modifier)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        val measuredWidthPx = if (maxWidth != Dp.Infinity) {
-            with(density) { maxWidth.toPx().roundToInt() }
-        } else {
-            0
+        // Reuse exact dimensions while the constraints, density and cap stay
+        // unchanged; don't alter decode targets or cache-key bucketing.
+        val (effectiveWidthPx, effectiveHeightPx) = remember(maxWidth, maxHeight, density, maxDimensionPx) {
+            val measuredWidthPx = if (maxWidth != Dp.Infinity) {
+                with(density) { maxWidth.toPx().roundToInt() }
+            } else 0
+            val measuredHeightPx = if (maxHeight != Dp.Infinity) {
+                with(density) { maxHeight.toPx().roundToInt() }
+            } else 0
+            val width = requestDimension(measuredWidthPx, maxDimensionPx)
+            val height = requestDimension(measuredHeightPx, maxDimensionPx)
+            val fallback = if (width <= 0 || height <= 0) {
+                resolveTargetDimensionPx(measuredWidthPx, measuredHeightPx, maxDimensionPx)
+            } else 0
+            (if (width > 0) width else fallback) to (if (height > 0) height else fallback)
         }
-        val measuredHeightPx = if (maxHeight != Dp.Infinity) {
-            with(density) { maxHeight.toPx().roundToInt() }
-        } else {
-            0
-        }
-
-        val requestWidthPx = requestDimension(measuredWidthPx, maxDimensionPx)
-        val requestHeightPx = requestDimension(measuredHeightPx, maxDimensionPx)
-        val fallbackDimensionPx = resolveTargetDimensionPx(
-            widthPx = measuredWidthPx,
-            heightPx = measuredHeightPx,
-            maxDimensionPx = maxDimensionPx,
-        )
-        val effectiveWidthPx = if (requestWidthPx > 0) requestWidthPx else fallbackDimensionPx
-        val effectiveHeightPx = if (requestHeightPx > 0) requestHeightPx else fallbackDimensionPx
 
         if (source == null) {
-
             ReiAnixArtworkMissingState(label = placeholder)
+            if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
         } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+            if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
@@ -482,24 +455,13 @@ fun ReiAnixLocalArtwork(
             }
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
-            var loading by remember(memoryCacheKey) { mutableStateOf(true) }
-            if (loading && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
-                com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    ArtworkPulse.attach()
-                    onDispose { ArtworkPulse.detach() }
-                }
-                Box(Modifier.fillMaxSize().drawWithCache {
-                    val halfWidth = size.width * .3f
-                    val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
-                    val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        artworkShimmerColors, endX = gradientSize.width,
-                    )
-                    onDrawBehind {
-                        val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
-                        translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
-                    }
-                })
+            // A state belongs to this exact request (including source revision
+            // and dimensions), not to the recycled card or the anime ID alone.
+            val imageVisible = if (posterDecoration) remember(request) { mutableStateOf(false) } else null
+            if (posterDecoration && !isMissing && imageVisible?.value != true) {
+                // Draw behind the image so an immediately available cached image
+                // is never covered by a loading effect.
+                PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
             }
             AsyncImage(
                 model = request,
@@ -508,8 +470,12 @@ fun ReiAnixLocalArtwork(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
+                onLoading = { state ->
+                    // A real cached image can already be the request placeholder.
+                    imageVisible?.value = state.painter != null
+                },
                 onSuccess = {
-                    loading = false
+                    imageVisible?.value = true
                     backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
@@ -525,7 +491,7 @@ fun ReiAnixLocalArtwork(
                     )
                 },
                 onError = { state ->
-                    loading = false
+                    imageVisible?.value = false
                     val error = state.result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
                     if (generateSequence(error) { it.cause }.any { it is java.net.SocketTimeoutException }) {
@@ -555,6 +521,7 @@ fun ReiAnixLocalArtwork(
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
+                if (posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
             }
         }
     }
@@ -679,6 +646,12 @@ private fun coilData(source: String): Any =
         else ->
             File(source)
     }
+
+// Static placeholder decoration: no animation clock or frame callbacks.
+@Composable
+private fun PosterPlaceholderEffect(modifier: Modifier, shape: Shape) {
+    Box(modifier = modifier.posterTopDecoration(shape))
+}
 
 // Static decoration inside the existing poster clip. Cache brushes and draw
 // only the non-transparent upper portion; no animation or extra graphicsLayer.

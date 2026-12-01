@@ -1291,4 +1291,6 @@
     <string name="about_version">Επισήμανση %1$s</string>
     <string name="about_playback_engine">Πληρωμή: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Αποθήκευση: MediaStore, SAF, και ιθαγενείς σαρωτές μέσων ενημέρωσης.</string>
+    <string name="pref_poster_depth">Εφέ βάθους αφισών</string>
+    <string name="pref_poster_depth_desc">Προσθέτει στατικό περίγραμμα και λάμψη στο επάνω μέρος των κενών αφισών ή όσων φορτώνουν. Το εφέ εξαφανίζεται όταν εμφανιστεί η εικόνα.</string>
 </resources>

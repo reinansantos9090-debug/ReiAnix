@@ -128,9 +128,9 @@ internal object ReiAnixSqliteSchemaManager {
             "Database schema migration version $existingSchemaVersion is newer than supported version $expectedVersion."
         }
 
-        // LibraryStore explicitly replaces this index during v29 reconciliation.
-        // The transaction restores the previous index if its replacement fails.
-        database.execSQL("DROP INDEX IF EXISTS \"idx_artwork_key\"")
+        // Reconcile the actual index definitions. Recreating a matching index
+        // on every cold launch needlessly rewrites the existing catalog index.
+        // Changed or absent definitions are still repaired transactionally.
         createExplicitIndexes(database, contract)
         createTriggers(database, contract)
 
@@ -141,7 +141,9 @@ internal object ReiAnixSqliteSchemaManager {
                     "WHEN metadata_status = 'manual' AND anilist_id IS NOT NULL THEN 'manual' " +
                     "WHEN anilist_id IS NOT NULL THEN 'matched' " +
                     "ELSE COALESCE(NULLIF(anilist_match_status, ''), 'unmatched') END " +
-                    "WHERE anilist_id IS NOT NULL OR anilist_match_status IS NULL",
+                    // Avoid dirtying already normalized rows and associated indexes on every launch.
+                    "WHERE anilist_match_status IS NULL OR (anilist_id IS NOT NULL AND " +
+                    "anilist_match_status IS NOT (CASE WHEN metadata_status = 'manual' THEN 'manual' ELSE 'matched' END))",
             )
         }
         val timestampSeconds = System.currentTimeMillis() / 1000.0
@@ -256,7 +258,8 @@ internal object ReiAnixSqliteSchemaManager {
                 "SELECT sql FROM sqlite_master WHERE type='index' AND name=?",
                 arrayOf(name),
             ).use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null }
-            if (existingSql != null && normalizeIndexDdl(existingSql) != normalizeIndexDdl(rawSql)) {
+            if (existingSql != null && normalizeIndexDdl(existingSql) == normalizeIndexDdl(rawSql)) continue
+            if (existingSql != null) {
                 // Rebuild only the named index, never the table or its data. This
                 // repairs indexes whose definition changed while schema version
                 // remained v29 in older LibraryStore releases.

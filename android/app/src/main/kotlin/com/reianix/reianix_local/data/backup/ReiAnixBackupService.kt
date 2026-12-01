@@ -769,10 +769,24 @@ class ReiAnixBackupService(context: Context) {
         }
     }
 
-    fun integrityReport(): IntegrityReport =
-        withCanonicalFileMaintenance { integrityReportLocked() }
+    fun integrityReport(): IntegrityReport = inspectIntegrity(includeTableCounts = true)
 
-    private fun integrityReportLocked(): IntegrityReport {
+    /** Bootstrap uses only the health decision; COUNT(*) diagnostics are not
+     * needed to open Home. Full integrity and foreign-key checks are unchanged. */
+    internal fun startupIntegrityReport(): IntegrityReport = inspectIntegrity(includeTableCounts = false)
+
+    private fun inspectIntegrity(includeTableCounts: Boolean): IntegrityReport {
+        // This report only opens SQLite read-only. Do not invalidate a contract
+        // already checked by bootstrap unless the inspection actually fails.
+        val sharedDatabase = ReiAnixAppDependencies.existingOrNull(appContext)?.sqliteDatabase
+        return if (sharedDatabase != null) {
+            sharedDatabase.withExclusiveFileInspection(isHealthy = { it.healthy }) { integrityReportLocked(includeTableCounts) }
+        } else {
+            synchronized(MAINTENANCE_LOCK) { integrityReportLocked(includeTableCounts) }
+        }
+    }
+
+    private fun integrityReportLocked(includeTableCounts: Boolean = true): IntegrityReport {
         return try {
             requireCanonicalDatabase()
             SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
@@ -780,7 +794,9 @@ class ReiAnixBackupService(context: Context) {
                 val schema = queryLongOrNull(db, "SELECT MAX(version) FROM schema_migrations")?.toInt()
                 val fkCount = resultRowCount(db, "PRAGMA foreign_key_check")
                 val counts = linkedMapOf<String, Long>()
-                REPORT_TABLES.forEach { table -> counts[table] = countRows(db, "SELECT COUNT(*) FROM \"" + table + "\"") }
+                if (includeTableCounts) REPORT_TABLES.forEach { table ->
+                    counts[table] = countRows(db, "SELECT COUNT(*) FROM \"" + table + "\"")
+                }
                 val ok = quick == listOf("ok") && fkCount == 0 && schema == SCHEMA_VERSION
                 IntegrityReport(
                     healthy = ok,

@@ -1291,4 +1291,6 @@
     <string name="about_version">%1$s verzió</string>
     <string name="about_playback_engine">Playback: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">MediaStore, SAF, és native média szkennerek.</string>
+    <string name="pref_poster_depth">Poszterek mélységi effektusai</string>
+    <string name="pref_poster_depth_desc">Statikus keretet és felső csillogást ad az üres vagy betöltés alatt álló poszterekhez. A hatás eltűnik a kép megjelenésekor.</string>
 </resources>

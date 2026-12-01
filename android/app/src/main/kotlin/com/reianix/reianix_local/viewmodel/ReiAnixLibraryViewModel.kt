@@ -803,6 +803,12 @@ class ReiAnixLibraryViewModel(
             ?: REIANIX_LIBRARY_ALL_ITEMS
         if (configuredLibraryPageSize == normalized) return
         configuredLibraryPageSize = normalized
+        // The first canonical read will build the requested page. Avoid an
+        // empty reset/query while it is still restoring the catalog.
+        if (nativeCatalogState.value.status == ReiAnixLibraryLoadStatus.LOADING) {
+            nativePagedLibraryState.update { it.copy(pageSize = normalized) }
+            return
+        }
         val filters = libraryFilters.value
         loadNativeLibraryPage(
             page = 0,
@@ -866,8 +872,8 @@ class ReiAnixLibraryViewModel(
         )
     }.distinctUntilChanged()
 
-    // Only retain the lightweight Home projection when its route is offscreen.
-    // Keep section membership independent from visual changes (covers and badges).
+    // Keep lightweight Home data prepared even before the route is mounted.
+    // Section membership remains independent of visual changes (covers and badges).
     private var previousHomeContent = ReiAnixHomeLibraryUiState()
     private val homeContent = nativeCatalogState.map { it.catalog }.distinctUntilChanged()
         .map { catalog ->
@@ -894,7 +900,7 @@ class ReiAnixLibraryViewModel(
 
     val homeState: StateFlow<ReiAnixHomeLibraryUiState> = combine(homeContent, homeAvailability) { content, availability ->
         availability.copy(animes = content.animes, sections = content.sections, animesById = content.animesById)
-    }.stateIn(projectionScope, SharingStarted.WhileSubscribed(), ReiAnixHomeLibraryUiState())
+    }.stateIn(projectionScope, SharingStarted.Eagerly, ReiAnixHomeLibraryUiState())
 
     private val _libraryFilters = MutableStateFlow(ReiAnixLibraryFilters())
 
@@ -908,7 +914,7 @@ class ReiAnixLibraryViewModel(
         .distinctUntilChanged()
         .stateIn(
             projectionScope,
-            SharingStarted.WhileSubscribed(DERIVED_FLOW_STOP_TIMEOUT_MS),
+            SharingStarted.Eagerly,
             emptyList(),
         )
 
@@ -1017,7 +1023,7 @@ class ReiAnixLibraryViewModel(
         .distinctUntilChanged()
         .stateIn(
             projectionScope,
-            SharingStarted.WhileSubscribed(DERIVED_FLOW_STOP_TIMEOUT_MS),
+            SharingStarted.Eagerly,
             ReiAnixLibraryPresentationUiState(),
         )
 
@@ -1048,7 +1054,7 @@ class ReiAnixLibraryViewModel(
     }.distinctUntilChanged { previous, next ->
         previous.hasMore == next.hasMore && previous.isLoadingMore == next.isLoadingMore &&
             previous.isLoadingFirstPage == next.isLoadingFirstPage && previous.cards == next.cards
-    }.stateIn(projectionScope, SharingStarted.WhileSubscribed(), ReiAnixLibraryGridContent())
+    }.stateIn(projectionScope, SharingStarted.Eagerly, ReiAnixLibraryGridContent())
 
     private val _myListFilter = MutableStateFlow(ReiAnixMyListFilter.ALL)
 
@@ -1162,7 +1168,7 @@ class ReiAnixLibraryViewModel(
         .distinctUntilChanged()
         .stateIn(
             projectionScope,
-            SharingStarted.WhileSubscribed(DERIVED_FLOW_STOP_TIMEOUT_MS),
+            SharingStarted.Eagerly,
             uiState.value.continueWatching,
         )
 
@@ -1172,7 +1178,7 @@ class ReiAnixLibraryViewModel(
         .distinctUntilChanged()
         .stateIn(
             projectionScope,
-            SharingStarted.WhileSubscribed(DERIVED_FLOW_STOP_TIMEOUT_MS),
+            SharingStarted.Eagerly,
             uiState.value.continueWatching.isNotEmpty(),
         )
 
@@ -2225,6 +2231,23 @@ class ReiAnixLibraryViewModel(
     }
 
     private var canonicalConsumersStarted = false
+    private val initialCatalogLoadFinished = CompletableDeferred<Unit>()
+
+    /** Wait only for the already persisted catalog, never for a scan or artwork.
+     * The caller owns a bounded timeout and bypasses first-run/recovery. */
+    internal suspend fun awaitInitialHomePresentation() {
+        initialCatalogLoadFinished.await()
+        val initial = nativeCatalogState.value
+        if (initial.status != ReiAnixLibraryLoadStatus.READY || initial.animes.isEmpty()) return
+        // Observe both flows, including empty/error transitions without a new Home emission.
+        combine(nativeCatalogState, homeState) { catalog, home ->
+            catalog.status == ReiAnixLibraryLoadStatus.EMPTY ||
+                catalog.status == ReiAnixLibraryLoadStatus.ERROR ||
+                home.status == ReiAnixLibraryLoadStatus.ERROR ||
+                (home.animes.isNotEmpty() && home.sections != null &&
+                    home.status != ReiAnixLibraryLoadStatus.EMPTY)
+        }.first { it }
+    }
 
     init {
         val dependencies = appDependencies
@@ -2242,6 +2265,10 @@ class ReiAnixLibraryViewModel(
                         )
                 }
             }
+            // The initial load has priority. Invalidation signals stay conflated
+            // until it finishes, rather than starting a competing catalog read.
+            startCanonicalConsumersAfterDatabaseValidation()
+            initialCatalogLoadFinished.await()
             for (ignored in projectionRefreshRequests) {
                 try {
                     if (dependencies == null) {
@@ -2286,7 +2313,11 @@ class ReiAnixLibraryViewModel(
         // New publication events are buffered while this runs, so older saved images
         // enter the per-anime stream before thumbnails published during startup.
         viewModelScope.launch {
-            refreshNativeCatalog()
+            try {
+                refreshNativeCatalog()
+            } finally {
+                initialCatalogLoadFinished.complete(Unit)
+            }
             for (publication in traceMoePublicationQueue) {
                 processPublishedEpisodeThumbnail(publication)
             }
@@ -2383,7 +2414,7 @@ class ReiAnixLibraryViewModel(
                 .map { it.revision }
                 .distinctUntilChanged()
                 .drop(1)
-                .collectLatest { refreshNativeCatalog() }
+                .collect { projectionRefreshRequests.trySend(Unit) }
         }
 
         libraryFilterJob?.cancel()
@@ -2441,6 +2472,7 @@ class ReiAnixLibraryViewModel(
         nativeCatalogReloadMutex.withLock {
             try {
                 val previous = nativeCatalogState.value
+                val initialReadStarted = if (previous.status == ReiAnixLibraryLoadStatus.LOADING) android.os.SystemClock.elapsedRealtime() else null
                 val catalog = previous.catalog
                 val incremental = affectedAnimeIds != null && catalog.entries.isNotEmpty()
                 val changedRows = nativeLibraryRepository.loadLibraryCatalogRows(
@@ -2521,6 +2553,9 @@ class ReiAnixLibraryViewModel(
                     revision = previous.revision + if (result !== catalog) 1L else 0L,
                     patchedAnimeIds = if (result === catalog) previous.patchedAnimeIds else changedIds.takeIf { canPatch },
                 )
+                if (initialReadStarted != null) {
+                    Log.d(TAG, "INITIAL_CATALOG_READY count=${result.entries.size} durationMs=${android.os.SystemClock.elapsedRealtime() - initialReadStarted}")
+                }
 
                 // A full catalog rebuild may remove the last local episode of
                 // an anime. Drop those cards immediately from the retained SQL
@@ -2537,7 +2572,30 @@ class ReiAnixLibraryViewModel(
                 ) {
                     withContext(Dispatchers.Main.immediate) {
                         val filters = libraryFilters.value
-                        loadNativeLibraryPage(
+                        // First load: the validated catalog already has the exact
+                        // membership and default SQL ordering. Avoid immediately
+                        // querying/counting the same rows a second time.
+                        if (previous.status == ReiAnixLibraryLoadStatus.LOADING &&
+                            filters == ReiAnixLibraryFilters() &&
+                            nativePagedLibraryState.value.loadedPage < 0
+                        ) {
+                            val total = result.animes.size
+                            val size = configuredLibraryPageSize
+                            val count = if (size == REIANIX_LIBRARY_ALL_ITEMS) total else size.coerceIn(12, 72).coerceAtMost(total)
+                            val generation = nativePageGeneration.incrementAndGet()
+                            nativePageJob?.cancel()
+                            lastPersonalFilterKey = filters.watchState to filters.labelFilter
+                            nativePagedLibraryState.value = ReiAnixLibraryPagedUiState(
+                                status = if (total == 0) ReiAnixLibraryLoadStatus.EMPTY else ReiAnixLibraryLoadStatus.READY,
+                                animes = result.animes.subList(0, count),
+                                totalCount = total,
+                                hasMore = count < total,
+                                loadedPage = 0,
+                                pageSize = size,
+                                generation = generation,
+                                sort = filters.sort,
+                            )
+                        } else loadNativeLibraryPage(
                             page = 0,
                             pageSize = configuredLibraryPageSize,
                             query = filters.query,

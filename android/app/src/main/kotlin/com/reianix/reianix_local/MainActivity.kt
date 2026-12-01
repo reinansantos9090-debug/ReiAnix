@@ -52,6 +52,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.whenStarted
 import androidx.metrics.performance.JankStats
@@ -64,6 +65,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
@@ -159,6 +161,8 @@ class MainActivity : ComponentActivity() {
     private val seenPlayerRequestIds = LinkedHashSet<String>()
     private val safChangeScanJobs = ConcurrentHashMap<String, Job>()
     private var safTreeObserverSyncJob: Job? = null
+    private var lifecycleStoragePublishJob: Job? = null
+    private var lifecycleStoragePublishPending = false
     private var nativeBootstrapDecisionComplete = false
     private val pendingNativeIntentsBeforeBootstrap = ArrayList<Intent>()
     private var lastObservedMediaAccess: String? = null
@@ -189,6 +193,112 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var composeLibraryHost: ReiAnixComposeLibraryHost
+    // One launch-only transition: the Android starting window fades into the
+    // existing wordmark, then the wordmark reveals the first drawn Home frame.
+    private var initialBrandView: com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView? = null
+    private var initialPlatformSplash: android.window.SplashScreenView? = null
+    private var initialHomeFrameReady = false
+
+    private fun initialSplashMotionEnabled(): Boolean =
+        com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+
+    private fun showInitialBrand() {
+        if (initialBrandView != null) return
+        val brand = com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView(this)
+        initialBrandView = brand
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                if (isFinishing || isDestroyed || !initialSplashMotionEnabled()) {
+                    splash.remove()
+                    if (initialHomeFrameReady) releaseInitialBrand()
+                } else {
+                    // If Home is already ready, skip the intermediate mark
+                    // rather than imposing an artificial minimum duration.
+                    if (initialHomeFrameReady) releaseInitialBrand()
+                    initialPlatformSplash = splash
+                    splash.animate()
+                        .alpha(0f)
+                        .setDuration(200L)
+                        .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                        .withEndAction {
+                            if (initialPlatformSplash === splash) {
+                                initialPlatformSplash = null
+                                splash.remove()
+                                if (initialHomeFrameReady) fadeInitialBrand()
+                            }
+                        }
+                        .start()
+                }
+            }
+        }
+        setContentView(brand)
+    }
+
+    /** Keep the same content root and its AndroidX tree owners. The brand is
+     * not recreated: Compose draws beneath it until the first frame is ready. */
+    internal fun attachInitialComposeShell(view: android.view.View) {
+        val brand = initialBrandView
+        val parent = brand?.parent as? android.widget.FrameLayout
+        if (brand != null && parent != null) {
+            brand.elevation = view.elevation + 1f
+            parent.addView(view, 0, android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ))
+        } else {
+            setContentView(view)
+        }
+    }
+
+    private fun revealInitialHome() {
+        if (initialBrandView == null) return
+        val shell = findViewById<android.view.View>(R.id.reianix_compose_app_shell)
+        if (shell == null) {
+            releaseInitialBrand()
+            return
+        }
+        shell.doOnPreDraw {
+            initialHomeFrameReady = true
+            // Finish the platform-to-brand crossfade before starting the next
+            // one. The catalog and shell never wait for either animation.
+            if (initialPlatformSplash == null) fadeInitialBrand()
+        }
+    }
+
+    private fun fadeInitialBrand() {
+        val brand = initialBrandView ?: return
+        if (!initialSplashMotionEnabled() || !brand.isShown || isFinishing || isDestroyed) {
+            releaseInitialBrand()
+            return
+        }
+        brand.stopAnimation()
+        brand.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        brand.animate()
+            .alpha(0f)
+            .setDuration(200L)
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+            .withEndAction {
+                if (initialBrandView === brand) releaseInitialBrand()
+            }
+            .start()
+    }
+
+    private fun releaseInitialBrand() {
+        val brand = initialBrandView ?: return
+        initialBrandView = null
+        brand.animate().cancel()
+        brand.stopAnimation()
+        (brand.parent as? android.view.ViewGroup)?.removeView(brand)
+    }
+
+    private fun releaseInitialPlatformSplash() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val splash = initialPlatformSplash ?: return
+            initialPlatformSplash = null
+            splash.animate().cancel()
+            splash.remove()
+        }
+    }
 
     private val playerActivityLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result: ActivityResult ->
@@ -1232,7 +1342,27 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The manifest launch theme controls only the OS starting window.
+        setTheme(R.style.ReiAnixTheme)
         super.onCreate(savedInstanceState)
+
+        val launchIntent = intent
+        val welcomePrefs = getSharedPreferences(NATIVE_STORAGE_ONBOARDING_PREFS, MODE_PRIVATE)
+        val welcomeDismissed = welcomePrefs.getBoolean(NATIVE_STORAGE_ONBOARDING_DISMISSED, false)
+        val initialWelcomeRequired = when {
+            welcomePrefs.getBoolean(WELCOME_INITIALIZED, false) ->
+                !welcomePrefs.getBoolean(WELCOME_COMPLETED, false)
+            welcomeDismissed -> false
+            else -> null
+        }
+        // Install the sole brand before state restoration and service setup.
+        val retainSplash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            savedInstanceState == null && launchIntent.action == Intent.ACTION_MAIN &&
+            (launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER) ||
+                launchIntent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) &&
+            initialWelcomeRequired == false
+        if (retainSplash) showInitialBrand()
+
         if (navigationJankEnabled) {
             // Initialize before the Compose tree is created so its per-route
             // PerformanceMetricsState tags can be attached from navigation.
@@ -1242,7 +1372,6 @@ class MainActivity : ComponentActivity() {
                 }
             }.also { it.isTrackingEnabled = false }
         }
-        val launchIntent = intent
         MainEntryPoint.onActivityCreated(this)
         installSystemBackHandler()
         nativeRequestState.bind(this)
@@ -1309,19 +1438,13 @@ class MainActivity : ComponentActivity() {
                 if (activityResumed) dispatchPendingSafTreeChanges()
             }
         }
-        val welcomePrefs = getSharedPreferences(NATIVE_STORAGE_ONBOARDING_PREFS, MODE_PRIVATE)
-        val welcomeDismissed = welcomePrefs.getBoolean(NATIVE_STORAGE_ONBOARDING_DISMISSED, false)
         _nativeStorageOnboardingState.value = _nativeStorageOnboardingState.value.copy(
             dismissed = welcomeDismissed,
         )
         // A fresh install and an upgrade can both lack a welcome preference.
         // Let the canonical folder check distinguish them before exposing Home.
-        _welcomeNeedsSetup.value = when {
-            welcomePrefs.getBoolean(WELCOME_INITIALIZED, false) ->
-                !welcomePrefs.getBoolean(WELCOME_COMPLETED, false)
-            welcomeDismissed -> false
-            else -> null
-        }
+        _welcomeNeedsSetup.value = initialWelcomeRequired
+
         // Keep the application shell and Settings available even when canonical SQLite
         // validation fails. Database-dependent native operations remain gated by the
         // process bootstrap, but diagnostics and export are only opened by an explicit
@@ -1339,6 +1462,20 @@ class MainActivity : ComponentActivity() {
                 startup.recoveryRequired -> true
                 startup.stage == ReiAnixBootstrapStage.READY -> false
                 else -> bootstrap.validateCanonicalDatabase()
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            // Do not gate the shell on SAF traversal, metadata or image work.
+            // The timeout is a fail-open ceiling, never a minimum splash duration.
+            // Await the first complete presentation before mounting the Home route.
+            if (retainSplash && !recoveryRequired) {
+                val startedAt = SystemClock.elapsedRealtime()
+                val ready = withTimeoutOrNull(3_500L) {
+                    library.awaitInitialHomePresentation()
+                    true
+                } ?: false
+                Log.d(tag, "INITIAL_HOME_SPLASH releasedReady=$ready waitMs=" +
+                    (SystemClock.elapsedRealtime() - startedAt))
             }
             if (isFinishing || isDestroyed) return@launch
 
@@ -1360,8 +1497,15 @@ class MainActivity : ComponentActivity() {
                     }
             }
             if (recoveryRequired) _welcomeNeedsSetup.value = false
-            composeLibraryHost = ReiAnixComposeLibraryHost(this@MainActivity, library, settingsViewModel)
-            composeLibraryHost.show(ReiAnixRoutes.HOME)
+            try {
+                composeLibraryHost = ReiAnixComposeLibraryHost(this@MainActivity, library, settingsViewModel)
+                composeLibraryHost.show(ReiAnixRoutes.HOME)
+                revealInitialHome()
+            } catch (error: Throwable) {
+                releaseInitialPlatformSplash()
+                releaseInitialBrand()
+                throw error
+            }
             if (recoveryRequired) {
                 Log.i(
                     tag,
@@ -2224,9 +2368,7 @@ class MainActivity : ComponentActivity() {
         // fsync-backed mailbox events. On returning from the player, running it
         // on the Activity thread can block the first library frame. Preserve the
         // complete status/inventory contract but publish it on the IO dispatcher.
-        lifecycleScope.launch(Dispatchers.IO) {
-            publishStorageStatus()
-        }
+        scheduleLifecycleStoragePublication()
 
         // A permission transition is an explicit capability change. Ordinary
         // foreground/background transitions never initiate a library scan.
@@ -2262,11 +2404,29 @@ class MainActivity : ComponentActivity() {
         lastObservedBroadAccess = BroadStorageScanner.hasAccess(this)
         // Durable mailbox writes and volume inspection should not block the
         // first frame when Android recreates the Activity.
-        lifecycleScope.launch(Dispatchers.IO) {
-            publishStorageStatus()
-        }
+        scheduleLifecycleStoragePublication()
         synchronizeSafTreeChangeObservers()
         dispatchPendingSafTreeChanges()
+    }
+
+    /** One IO publication at a time, with a trailing refresh if another
+     * resume arrived while it ran. Explicit permission/storage commands still
+     * publish their own correlated result immediately. */
+    private fun scheduleLifecycleStoragePublication() {
+        lifecycleStoragePublishPending = true
+        if (lifecycleStoragePublishJob?.isActive == true) return
+        lifecycleStoragePublishJob = lifecycleScope.launch {
+            while (lifecycleStoragePublishPending) {
+                lifecycleStoragePublishPending = false
+                try {
+                    withContext(Dispatchers.IO) { publishStorageStatus() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(tag, "Lifecycle storage publication failed", error)
+                }
+            }
+        }
     }
 
     private fun synchronizeSafTreeChangeObservers(forceInventoryCheck: Boolean = false) {
@@ -2487,6 +2647,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // Never keep an exiting system surface or run a launch fade offscreen.
+        releaseInitialPlatformSplash()
+        if (::composeLibraryHost.isInitialized) releaseInitialBrand()
         navigationJankStats?.isTrackingEnabled = false
         // SAF tree observers are process-scoped and intentionally remain registered
         // while the Activity is backgrounded. MediaStore/UI observers keep their
@@ -2498,6 +2661,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        releaseInitialPlatformSplash()
+        releaseInitialBrand()
         navigationJankStats?.isTrackingEnabled = false
         navigationJankStats = null
 
@@ -3901,7 +4066,7 @@ class MainActivity : ComponentActivity() {
         val appContext = applicationContext
         val lifecycleSnapshot = if (activityResumed) "RESUMED" else "PAUSED"
         val inventoryStartedAtMs = System.currentTimeMillis()
-        lifecycleScope.launch(Dispatchers.IO) {
+        val inventoryJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val trees = JSONArray()
                 val permissions = appContext.contentResolver.persistedUriPermissions
@@ -3924,16 +4089,19 @@ class MainActivity : ComponentActivity() {
                         .put("inventoryStartedAtMs", inventoryStartedAtMs)
                         .put("inventoryCompletedAtMs", System.currentTimeMillis())
                         .put("lifecycle", lifecycleSnapshot)))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 Log.e(LOG_TAG, "SAF inventory failed", exception)
                 NativeMailbox.write(appContext, JSONObject().put("type", "saf_error")
                     .put("message", "Não foi possível validar as pastas SAF persistidas.")
                     .put("payload", JSONObject().put("source", "saf").put("status", SafScanner.STATUS_UNAVAILABLE)
                         .put("stage", "inventory")))
-            } finally {
-                safInventoryInFlight.set(false)
             }
         }
+        // Also release the process-wide gate if the Activity is destroyed
+        // before the dispatched coroutine gets a chance to enter its body.
+        inventoryJob.invokeOnCompletion { safInventoryInFlight.set(false) }
     }
     private fun handleBroadSettingsReturn(requestId: String?, origin: String) {
         if (!broadStoragePermissionPending) {
