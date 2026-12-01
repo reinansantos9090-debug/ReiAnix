@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.home
 
+import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
+
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -734,6 +736,9 @@ private fun ColumnScope.HomeReadyContent(
     val active = LocalReiAnixDestinationActive.current
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     StopHomeScrollWhenInactive(listState, active)
+    ObserveCoverViewport(listState, active,
+        scrolling = { listState.isScrollInProgress },
+        keys = { listState.layoutInfo.visibleItemsInfo.map { it.key } })
     LaunchedEffect(listState, scrollHeaderState, active) {
         if (!active) return@LaunchedEffect
         val headerState = scrollHeaderState ?: return@LaunchedEffect
@@ -767,6 +772,9 @@ private fun ColumnScope.HomeReadyContent(
         } else {
             val gridState = rememberLazyGridState()
             StopHomeScrollWhenInactive(gridState, active)
+            ObserveCoverViewport(gridState, active,
+                scrolling = { gridState.isScrollInProgress },
+                keys = { gridState.layoutInfo.visibleItemsInfo.map { it.key } })
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(posterCardWidth),
                 modifier = gridModifier,
@@ -1245,6 +1253,9 @@ private fun HomeExpandedContinueWatching(
     val active = LocalReiAnixDestinationActive.current
     val state = rememberLazyGridState()
     StopHomeScrollWhenInactive(state, active)
+    ObserveCoverViewport(state, active,
+        scrolling = { state.isScrollInProgress },
+        keys = { state.layoutInfo.visibleItemsInfo.map { it.key } })
     LazyVerticalGrid(
         columns = GridCells.Adaptive(responsive.homeContinueCardWidth),
         modifier = modifier,
@@ -1287,6 +1298,9 @@ private fun HomeContinueSection(
     val active = LocalReiAnixDestinationActive.current
     val state = rememberLazyListState()
     StopHomeScrollWhenInactive(state, active)
+    ObserveCoverViewport(state, active,
+        scrolling = { state.isScrollInProgress },
+        keys = { state.layoutInfo.visibleItemsInfo.map { it.key } })
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1442,6 +1456,9 @@ private fun HomeMediaSection(
     val active = LocalReiAnixDestinationActive.current
     val state = rememberLazyListState()
     StopHomeScrollWhenInactive(state, active)
+    ObserveCoverViewport(state, active,
+        scrolling = { state.isScrollInProgress },
+        keys = { state.layoutInfo.visibleItemsInfo.map { it.key } })
     Column(
         modifier = Modifier
             .fillMaxWidth()

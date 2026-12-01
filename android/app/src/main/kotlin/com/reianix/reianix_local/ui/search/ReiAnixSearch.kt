@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.search
 
+import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
+
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -262,6 +264,9 @@ fun ReiAnixSearchScreen(
 
     val destinationActive = LocalReiAnixDestinationActive.current
     val destinationSettled = LocalReiAnixDestinationSettled.current
+    ObserveCoverViewport(listState, destinationActive,
+        scrolling = { listState.isScrollInProgress },
+        keys = { if (source == "local") listState.layoutInfo.visibleItemsInfo.map { it.key } else emptyList() })
     var initialFocusRequested by remember { mutableStateOf(false) }
     var searchFieldFocused by remember { mutableStateOf(false) }
 
