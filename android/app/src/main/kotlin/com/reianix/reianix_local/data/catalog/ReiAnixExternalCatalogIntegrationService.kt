@@ -254,20 +254,28 @@ class ReiAnixExternalCatalogIntegrationService(
         if (anime.id <= 0L) return false
         val manuallyOwned = hasManualCatalogOwnership(anime)
         val metadataMissing = !manuallyOwned && hasMetadataGap(anime)
-        val posterMissing = !hasValidArtwork(anime.id, "poster")
-        val backdropMissing = !hasValidArtwork(anime.id, "backdrop")
+        val validTypes = validArtworkTypes(anime.id)
+        val posterMissing = "poster" !in validTypes
+        val backdropMissing = "backdrop" !in validTypes
         return metadataMissing || posterMissing || backdropMissing
     }
 
     /** A ready, materialized row is treated as canonical so a lower-priority source cannot replace it. */
-    private suspend fun hasValidArtwork(animeId: Long, requestedType: String): Boolean {
-        val type = if (requestedType == "banner") "backdrop" else requestedType
-        return library.artworkForAnime(animeId).any { row ->
-            row.artworkType.equals(type, ignoreCase = true) &&
-                row.status.equals("ready", ignoreCase = true) &&
-                row.localPath?.let { path -> File(path).isFile && File(path).length() > 0L } == true
+    private suspend fun validArtworkTypes(animeId: Long): Set<String> =
+        withContext(Dispatchers.IO) {
+            buildSet {
+                for (row in library.artworkForAnime(animeId)) {
+                    val type = row.artworkType.lowercase(Locale.ROOT)
+                    if (type !in setOf("poster", "backdrop") || type in this) continue
+                    if (row.status.equals("ready", ignoreCase = true) &&
+                        row.localPath?.let { path -> File(path).isFile && File(path).length() > 0L } == true
+                    ) add(type)
+                }
+            }
         }
-    }
+
+    private suspend fun hasValidArtwork(animeId: Long, requestedType: String): Boolean =
+        (if (requestedType == "banner") "backdrop" else requestedType) in validArtworkTypes(animeId)
 
     private fun hasMetadataGap(anime: ReiAnixAnimeRecord): Boolean =
         anime.description.isNullOrBlank() ||
@@ -287,8 +295,9 @@ class ReiAnixExternalCatalogIntegrationService(
         val lookupMode = library.localCatalogLookup(anime)
         if (lookupMode == LocalCatalogLookup.PERSONAL) return false
         val identity = anime.toExternalCatalogIdentity()
-        val posterReadyBeforeAniListArtwork = hasValidArtwork(anime.id, "poster")
-        val backdropReadyBeforeAniListArtwork = hasValidArtwork(anime.id, "backdrop")
+        val validTypesBeforeAniList = validArtworkTypes(anime.id)
+        val posterReadyBeforeAniListArtwork = "poster" in validTypesBeforeAniList
+        val backdropReadyBeforeAniListArtwork = "backdrop" in validTypesBeforeAniList
         val hasMissingAniListArtworkCandidate =
             (!posterReadyBeforeAniListArtwork && !anime.coverUrl.isNullOrBlank()) ||
                 (!backdropReadyBeforeAniListArtwork && !anime.bannerUrl.isNullOrBlank())
@@ -355,8 +364,9 @@ class ReiAnixExternalCatalogIntegrationService(
         for (source in SUPPLEMENTAL_SOURCES) {
             currentCoroutineContext().ensureActive()
             val needsMetadata = !artworkOnly && !hasManualCatalogOwnership(anime) && hasMetadataGap(anime)
-            val needsPoster = !hasValidArtwork(anime.id, "poster")
-            val needsBackdrop = !artworkOnly && !hasValidArtwork(anime.id, "backdrop")
+            val validTypes = validArtworkTypes(anime.id)
+            val needsPoster = "poster" !in validTypes
+            val needsBackdrop = !artworkOnly && "backdrop" !in validTypes
             if (!needsMetadata && !needsPoster && !needsBackdrop) break
 
             val previousAttempt = library.externalCatalogAttemptAt(anime.id, source.key)
@@ -418,6 +428,7 @@ class ReiAnixExternalCatalogIntegrationService(
             // The zero AniList ID is intentional: supplemental providers must not create or
             // rewrite the canonical AniList association. The pipeline still protects manual
             // and local artwork and publishes the existing Compose refresh signal.
+            val currentValidTypes = validArtworkTypes(anime.id)
             val pendingArtwork = remoteArtworkCandidates
                 .flatMap { it.artworkCandidates() }
                 .filter { !artworkOnly || it.type == ReiAnixCatalogArtworkType.POSTER }
@@ -428,7 +439,7 @@ class ReiAnixExternalCatalogIntegrationService(
                         ReiAnixCatalogArtworkType.BACKDROP,
                         ReiAnixCatalogArtworkType.BANNER -> "backdrop"
                     }
-                    if (hasValidArtwork(anime.id, artworkType)) {
+                    if (artworkType in currentValidTypes) {
                         record(source, "${artworkType.uppercase(Locale.ROOT)}_SKIPPED_VALID_LOCAL", anime.id)
                         null
                     } else {
