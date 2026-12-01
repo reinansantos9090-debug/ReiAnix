@@ -216,8 +216,18 @@ class ReiAnixAppDependencies(context: Context) {
             },
             metadataCommitPublisher = { animeId, requestArtwork ->
                 if (requestArtwork) artworkService.requestAnimeArtwork(animeId, force = false)
-                candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)
-                true
+                if (candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)) {
+                    true
+                } else {
+                    // Preserve delivery during startup or without an attached projection.
+                    NativeMailbox.write(
+                        appContext,
+                        JSONObject()
+                            .put("type", "anilist_metadata_committed")
+                            .put("requestId", UUID.randomUUID().toString())
+                            .put("payload", JSONObject().put("animeId", animeId).put("requestArtwork", false)),
+                    )
+                }
             },
         )
     }
