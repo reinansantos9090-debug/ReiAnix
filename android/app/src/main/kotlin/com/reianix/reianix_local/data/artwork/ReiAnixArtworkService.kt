@@ -76,6 +76,7 @@ internal data class ReiAnixArtworkPublication(
     val artworkType: String,
     val sourceKind: String,
     val localPath: String? = null,
+    val publicationId: String? = null,
 )
 
 /** Candidate artwork URLs remain separate from the local identity association. */
@@ -2269,8 +2270,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             else -> "local"
         }
         val sourceFileExists = runCatching { File(path).isFile }.getOrDefault(false)
+        val publicationId = UUID.randomUUID().toString()
         val publication = ReiAnixArtworkPublication(
             requestId = requestId,
+            publicationId = publicationId,
             entityType = entity,
             entityId = id,
             artworkType = type,
@@ -2288,6 +2291,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
 
         val body = JSONObject().put("event", "ARTWORK_PUBLISHED").put("entity_type", entity)
+            .put("publication_id", publicationId)
             .put("entity_id", id).put("artwork_type", type).put("cache_key", key).put("local_path", path)
             .put("source_ref", ref ?: JSONObject.NULL).put("external_url", url ?: JSONObject.NULL)
             .put("content_type", contentType ?: JSONObject.NULL).put("published_at", System.currentTimeMillis())
