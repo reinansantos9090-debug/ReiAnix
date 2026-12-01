@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Відтворення: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Зберігання: MediaStore, SAF, і місцеві медийні сканери.</string>
     <string name="pref_poster_depth">Ефекти глибини постерів</string>
-    <string name="pref_poster_depth_desc">Анімує порожні постери або ті, що завантажуються. Ефект зникає, коли зображення відображається.</string>
+    <string name="pref_poster_depth_desc">Додає статичну рамку та верхній відблиск до порожніх постерів або тих, що завантажуються. Ефект зникає, коли зображення відображається.</string>
 </resources>

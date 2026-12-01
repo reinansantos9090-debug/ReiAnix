@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Плейбакт: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Съхранение: MediaStore, SAF и местни медийни сканери.</string>
     <string name="pref_poster_depth">Ефекти за дълбочина на постерите</string>
-    <string name="pref_poster_depth_desc">Анимира празните или зареждащите се постери. Ефектът изчезва при показване на изображението.</string>
+    <string name="pref_poster_depth_desc">Добавя статична рамка и горен отблясък към празните или зареждащите се постери. Ефектът изчезва при показване на изображението.</string>
 </resources>

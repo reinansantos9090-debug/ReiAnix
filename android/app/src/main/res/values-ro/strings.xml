@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Reproduce: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Stocare: MediaStore, SAF, și scanner media native.</string>
     <string name="pref_poster_depth">Efecte de profunzime ale posterelor</string>
-    <string name="pref_poster_depth_desc">Animează posterele goale sau în curs de încărcare. Efectul dispare când imaginea este afișată.</string>
+    <string name="pref_poster_depth_desc">Adaugă o margine statică și luciu în partea de sus a posterelor goale sau în curs de încărcare. Efectul dispare când imaginea este afișată.</string>
 </resources>

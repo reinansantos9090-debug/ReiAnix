@@ -1292,5 +1292,5 @@
   <string name="about_playback_engine">Riproduzione: Media3 / NativePlayer.</string>
   <string name="about_storage_engine">Storage: MediaStore, SAF e scanner di media nativi.</string>
     <string name="pref_poster_depth">Effetti di profondità delle locandine</string>
-    <string name="pref_poster_depth_desc">Anima le locandine vuote o in caricamento. L’effetto scompare quando appare l’immagine.</string>
+    <string name="pref_poster_depth_desc">Aggiunge un bordo statico e un riflesso superiore alle locandine vuote o in caricamento. L’effetto scompare quando appare l’immagine.</string>
 </resources>
