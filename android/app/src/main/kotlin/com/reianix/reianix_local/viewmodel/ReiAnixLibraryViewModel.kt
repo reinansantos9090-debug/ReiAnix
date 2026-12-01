@@ -2011,6 +2011,30 @@ class ReiAnixLibraryViewModel(
         )
     }
 
+    internal fun ownsPendingAutomaticThumbnail(
+        episodeId: Long,
+        reference: String,
+        size: Long,
+        modifiedAt: Long,
+        mediaIdentity: String?,
+    ): Boolean {
+        if (!episodeThumbnailForeground.value) return false
+        val catalog = nativeCatalogState.value.catalog
+        val animeId = catalog.episodeOwners[episodeId] ?: return false
+        if (episodeThumbnailBatchCompletions[animeId]?.isActive != true) return false
+        val entry = catalog[animeId] ?: return false
+        if (com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy.blocked(entry.anime.genres.map { it.name })) return false
+        val episode = entry.episodesById[episodeId] ?: return false
+        if (thumbnailMediaRevision(episode) == null || !episode.artwork?.localPath.isNullOrBlank()) return false
+        val canonicalSource = episodeThumbnailSource(episode) ?: return false
+        val oldUri = VideoThumbnailExtractor.normalizeLocalMediaUri(reference) ?: return false
+        val newUri = VideoThumbnailExtractor.normalizeLocalMediaUri(canonicalSource) ?: return false
+        return oldUri == newUri &&
+            (episode.fileSizeBytes ?: 0L) == size &&
+            (episode.modifiedAt?.toLong() ?: 0L) == modifiedAt &&
+            episode.media.mediaIdentity?.trim().orEmpty() == mediaIdentity?.trim().orEmpty()
+    }
+
     private suspend fun catalogAnimeForEpisode(episodeId: Long): Long? =
         nativeCatalogState.value.catalog.episodeOwners[episodeId]
             ?: nativeLibraryRepository.getEpisode(episodeId)?.animeId
