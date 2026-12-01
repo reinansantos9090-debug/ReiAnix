@@ -1420,6 +1420,7 @@ private fun LibraryAnimeCard(
         onFavoriteClick = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
         measuredPosterSize = measuredPosterSize,
+        showMissingPosterLabel = false,
     )
 }
 

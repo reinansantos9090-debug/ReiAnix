@@ -791,6 +791,7 @@ fun ReiAnixAnimeCard(
     artworkSourceRevisions: Map<String, String> = emptyMap(),
     bottomBadgeText: String? = null,
     measuredPosterSize: IntSize? = null,
+    showMissingPosterLabel: Boolean = true,
 ) {
     val metadataText = remember(metadata) { metadata.joinToString(" • ") }
     val accessibilityMetadata = remember(metadata) {
@@ -1012,6 +1013,7 @@ fun ReiAnixAnimeCard(
                 // Shared elements may be measured with transition-specific
                 // constraints; keep their original dynamic sizing.
                 measuredLayoutSize = measuredPosterSize.takeIf { selectedPosterKey == null },
+                showMissingLabel = showMissingPosterLabel,
                 maxDimensionPx = maxDimensionPx,
                 externalUrl = artworkExternalUrl,
                 sourceRevisions = artworkSourceRevisions,
