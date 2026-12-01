@@ -714,9 +714,8 @@ fun ReiAnixAnimeCard(
         artworkPath = anime.artwork?.localPath,
         artworkExternalUrl = anime.artwork?.externalUrl,
         artworkSourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-        metadata = buildList {
-            anime.year?.let { add(it.toString()) }
-            countLabel?.let(::add)
+        metadata = remember(anime.year, countLabel) {
+            listOfNotNull(anime.year?.toString(), countLabel)
         },
         // This summary is already cached per immutable anime. Rewalking every
         // episode while a lazy grid card enters composition adds work on the UI thread.
@@ -754,9 +753,8 @@ fun ReiAnixAnimeCard(
         artworkPath = anime.artwork?.localPath,
         artworkExternalUrl = anime.artwork?.externalUrl,
         artworkSourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-        metadata = buildList {
-            anime.year?.let { add(it.toString()) }
-            countLabel?.let(::add)
+        metadata = remember(anime.year, countLabel) {
+            listOfNotNull(anime.year?.toString(), countLabel)
         },
         progress = null,
         measuredPosterSize = measuredPosterSize,
@@ -1165,6 +1163,15 @@ fun ReiAnixEpisodeCard(
 ) {
     val episodeColors = reiAnixBaseColorScheme()
     val playable = episode.isPlayable && onPlay != null
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val thumbnailSize = with(LocalDensity.current) {
+        // The row already measures the thumbnail at these fixed dimensions.
+        // Keep the adaptive fallback in extremely narrow or constrained hosts.
+        if (responsive.maxWidth >= 240.dp && responsive.maxHeight >= 100.dp)
+            IntSize(ReiAnixTokens.Dimensions.episodeThumbnailWidth.roundToPx(),
+                ReiAnixTokens.Dimensions.episodeThumbnailHeight.roundToPx())
+        else null
+    }
     val progressDescription = episode.progressPercent?.let { stringResource(R.string.common_watched_percent, it) }
     val currentDescription = if (isCurrent) stringResource(R.string.common_now) else if (isNext) stringResource(R.string.ui_next) else null
     val completionDescription = if (episode.isCompleted) stringResource(R.string.flow_finished) else if (episode.consumptionState == com.reianix.reianix_local.ui.model.ReiAnixConsumptionState.IN_PROGRESS) stringResource(R.string.common_in_progress) else null
@@ -1235,6 +1242,7 @@ fun ReiAnixEpisodeCard(
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         identity = episode.stableKey,
+                        measuredLayoutSize = thumbnailSize,
                         externalUrl = episode.artwork?.externalUrl,
                         sourceRevisions = episode.artwork?.sourceRevisions.orEmpty(),
                     )

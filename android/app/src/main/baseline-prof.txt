@@ -1,0 +1,15 @@
+# Manually authored seed profile, targeted to the observed cold scrolling/layout path.
+# Not a collected Macrobenchmark profile. Replace with measured rules when available.
+SLcom/reianix/reianix_local/ReiAnixApplication;->onCreate()V
+SLcom/reianix/reianix_local/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HPLcom/reianix/reianix_local/ui/ReiAnixComponentsKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/library/ReiAnixLibraryKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/home/ReiAnixHomeKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/artwork/ReiAnixLocalArtworkKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/details/ReiAnixDetailsKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/navigation/ReiAnixNavigationKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/motion/ReiAnixMotionPolicyKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/theme/ReiAnixResponsiveKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/shell/ReiAnixAppShellKt*;->**(**)**
+HPLcom/reianix/reianix_local/ui/model/ReiAnixEpisodeUiModel;->**(**)**
+HPLcom/reianix/reianix_local/ui/model/ReiAnixLibraryCardUiModel;->**(**)**

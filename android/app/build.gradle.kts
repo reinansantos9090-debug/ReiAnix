@@ -151,9 +151,9 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.8")
     // Opt-in route-tagged frame diagnostics; disabled in normal app usage.
     implementation("androidx.metrics:metrics-performance:1.0.0")
-    // Only installed on the isolated benchmark variant for Macrobenchmark's
-    // compilation-profile setup; not added to the official release APK.
-    add("benchmarkImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
+    // Install the app-specific baseline profile for sideloaded APKs as well as
+    // Play releases, using the same version already used by Macrobenchmark.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     debugImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

@@ -99,6 +99,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -765,7 +766,7 @@ private fun ColumnScope.HomeReadyContent(
                 onWatch = onWatch,
             )
         } else {
-            val gridState = rememberLazyGridState()
+            val gridState = com.reianix.reianix_local.ui.motion.rememberReiAnixRetainedGridState()
             StopHomeScrollWhenInactive(gridState, active)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(posterCardWidth),
@@ -1068,12 +1069,12 @@ private fun HomeHero(
     Box(Modifier.fillMaxWidth().testTag("home-featured-banner")) {
         val fade = if (wallpaperVisible) {
             Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(0f to Color.White, .86f to Color.White, 1f to Color.Transparent),
-                        blendMode = BlendMode.DstIn,
-                    )
+                .drawWithCache {
+                    val mask = Brush.verticalGradient(0f to Color.White, .86f to Color.White, 1f to Color.Transparent)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(mask, blendMode = BlendMode.DstIn)
+                    }
                 }
         } else Modifier
         Box(Modifier.matchParentSize().then(fade)) {

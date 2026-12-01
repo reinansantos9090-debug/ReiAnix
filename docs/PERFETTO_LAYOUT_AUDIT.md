@@ -1,0 +1,26 @@
+# Perfetto follow-up — 2026-12-01
+
+## Observations from supplied trace
+The ftrace scheduling window is 32.884 s, not the entire capture. In process 26200:
+- 675 complete Choreographer frame slices; median 19.71 ms, p95 93.00 ms, maximum 728.4 ms.
+- Worst frame: 659.8 ms in measure/layout; 695.1 ms of main-thread scheduled CPU time. RenderThread used 12.4 ms of scheduled CPU time within that interval. This is evidence for a main-thread bottleneck, not proof that GPU is irrelevant.
+- 3,314 recomposition events, 2,728 deactivations, 3,407 onForgotten events, 1,460 rememberAsyncImagePainter events, 4,482 TextStringSimpleNode measurement events.
+- Process CPU total 70.29 CPU-seconds; Main 23.65, RenderThread 9.76, JIT 4.08. CPU-seconds are additive across cores; overlapping trace slices must not be summed as exclusive times.
+- RenderThread detailed slices were not retained in this extraction. No GPU busy percentage, thermal throttling cause or actual present-deadline classification can be inferred from these numbers.
+
+## Changes
+- Bounded lazy retention for the library grid, expanded Home grid and Details list; preserve platform defaults on low-RAM devices. Keep default nested rails to avoid multiplying the offscreen workload. No eager catalog composition.
+- Preserve fixed thumbnail sizing and fallback in constrained layouts; allocate episode editor state only on demand.
+- Outgoing Details collections and scrolling use their active lifecycle; Library scrolling cannot continue on an inactive route.
+- Reuse gradient draw caches and placement spring without removing visual effects or changing timing.
+- Move host signal mapping off Main; remove repeated per-episode set and per-card metadata allocations.
+- Include a small hand-authored profile for UI hot paths and the existing ProfileInstaller in regular builds. R8 is already enabled for official releases; preview workflow disables it deliberately and is not changed. Profile packaging/installation and performance remain unverified.
+
+## Audited but not changed
+- Normal bottom-bar rendering already disables Haze; original comparison uses it. No removal of the approved visual modes.
+- Coil already shares one loader and bounds bitmap decoding; no change to transfer concurrency, cache budgets, image quality or candidate ordering.
+- Artwork service already uses bounded background queues; no artificial pause/delay to first posters or thumbnails.
+- SQLite locking and thumbnail lifetime addressed in #560. Do not weaken integrity or file validation.
+- No evidence for a specific GPU driver fault or thermal problem. Do not change rendering engine, device settings, hardware decoder or thread priorities without evidence.
+
+Static audit only. No build, CI, emulator, new device test or Macrobenchmark executed. No guarantee of zero lag.

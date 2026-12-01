@@ -52,6 +52,7 @@ import com.reianix.reianix_local.viewmodel.ReiAnixSettingsViewModel
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -138,6 +139,7 @@ class ReiAnixComposeLibraryHost(
                         )
                     }
                     .distinctUntilChanged()
+                    .flowOn(Dispatchers.Default)
             }
             val initialLibrarySignal = remember(libraryViewModel) {
                 libraryViewModel.uiState.value.let { state ->

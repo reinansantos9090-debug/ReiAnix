@@ -392,6 +392,9 @@ class ReiAnixLibraryViewModel(
 
     // Sharing jobs use the same ViewModel lifecycle, including cleanup on destruction.
     private val projectionScope = CoroutineScope(viewModelScope.coroutineContext + Dispatchers.Default)
+    // Independent metadata/artwork producers may burst; serialize catalog
+    // transformations through their existing mutex, without consuming a worker
+    // per pending projection. The UI collection remains on Main as before.
     private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
     private val nativeCatalogReloadMutex = Mutex()
     // All catalog and Details requests share this one serial extraction lane.

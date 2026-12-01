@@ -875,11 +875,7 @@ private fun ColumnScope.LibraryReadyContent(
     val openDetailsState = rememberUpdatedState(onOpenDetails)
     val favoriteState = rememberUpdatedState(onToggleFavorite)
     val placementMotion = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec()
-    val gridState = rememberSaveable(
-        saver = LazyGridState.Saver,
-    ) {
-        LazyGridState()
-    }
+    val gridState = com.reianix.reianix_local.ui.motion.rememberReiAnixRetainedGridState()
 
     // Scroll observation should not restart its coroutine whenever the page
     // count or background scan state changes. Read the latest callback/flags
@@ -1213,6 +1209,7 @@ private fun LibraryGridWithMeasuredPosters(
         LazyVerticalGrid(
             columns = columns,
             state = state,
+            userScrollEnabled = LocalReiAnixDestinationActive.current,
             modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
             contentPadding = PaddingValues(
                 start = horizontalPadding,

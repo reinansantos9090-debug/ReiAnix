@@ -767,6 +767,7 @@ fun ReiAnixEpisodeThumbnail(
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
+    measuredLayoutSize: IntSize? = null,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -774,6 +775,7 @@ fun ReiAnixEpisodeThumbnail(
         modifier = modifier,
         contentScale = ContentScale.Crop,
         placeholder = "Sem thumbnail",
+        measuredLayoutSize = measuredLayoutSize,
         maxDimensionPx = 320,
         shape = ReiAnixTokens.Shapes.small,
         identity = identity,
