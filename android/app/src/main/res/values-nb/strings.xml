@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Spille: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Lagring: MediaStore, SAF og native medieskannere.</string>
     <string name="pref_poster_depth">Dybdeeffekter på plakater</string>
-    <string name="pref_poster_depth_desc">Legger til en gradientkant og glans øverst. Slå av for maksimal jevnhet.</string>
+    <string name="pref_poster_depth_desc">Animerer tomme plakater og plakater som lastes inn. Effekten forsvinner når bildet vises.</string>
 </resources>
