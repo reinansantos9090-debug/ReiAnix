@@ -6,14 +6,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionContext
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,8 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.SaveableStateHolder
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -80,12 +76,7 @@ class ReiAnixRecycledListState(
         val first = layout.findFirstVisibleItemPosition()
         val child = layout.findViewByPosition(first) ?: return
         firstVisibleItemIndex = first
-        firstVisibleItemScrollOffset = when {
-            layout.orientation == RecyclerView.VERTICAL -> list.paddingTop - layout.getDecoratedTop(child)
-            list.layoutDirection == View.LAYOUT_DIRECTION_RTL ->
-                layout.getDecoratedRight(child) - (list.width - list.paddingRight)
-            else -> list.paddingLeft - layout.getDecoratedLeft(child)
-        }.coerceAtLeast(0)
+        firstVisibleItemScrollOffset = (list.paddingTop - layout.getDecoratedTop(child)).coerceAtLeast(0)
     }
 
     companion object {
@@ -133,19 +124,6 @@ internal class ReiAnixRecycledRow(
     val content: @Composable () -> Unit,
 )
 
-class ReiAnixRecycledRailPool internal constructor() {
-    internal val views = RecyclerView.RecycledViewPool()
-}
-
-@Composable
-fun rememberReiAnixRecycledRailPool(): ReiAnixRecycledRailPool {
-    val pool = remember { ReiAnixRecycledRailPool() }
-    DisposableEffect(pool) {
-        onDispose { pool.views.clear() }
-    }
-    return pool
-}
-
 @Composable
 fun ReiAnixRecycledList(
     modifier: Modifier = Modifier,
@@ -156,8 +134,6 @@ fun ReiAnixRecycledList(
     verticalSpacing: Dp = 0.dp,
     userScrollEnabled: Boolean = true,
     accessibilityId: Int = View.NO_ID,
-    railPool: ReiAnixRecycledRailPool? = null,
-    retainRowState: Boolean = false,
     content: ReiAnixRecycledRows.() -> Unit,
 ) {
     val parent = rememberCompositionContext()
@@ -167,15 +143,13 @@ fun ReiAnixRecycledList(
     val minimum = with(density) { minColumnWidth?.roundToPx()?.coerceAtLeast(1) }
     val gutter = with(density) { horizontalSpacing.roundToPx() }
     val gap = with(density) { verticalSpacing.roundToPx() }
-    val horizontal = railPool != null
-    val savedRows = if (retainRowState) rememberSaveableStateHolder() else null
-    val listAdapter = remember(parent, density, direction, state, horizontal, savedRows) {
-        RowAdapter(parent, density, direction, horizontal, savedRows)
+    val listAdapter = remember(parent, density, direction, state) {
+        RowAdapter(parent, density, direction)
     }
 
-    key(state, listAdapter, railPool) {
+    key(state, listAdapter) {
         AndroidView(
-            modifier = modifier.then(if (horizontal) Modifier.fillMaxWidth() else Modifier).semantics {
+            modifier = modifier.semantics {
                 scrollToIndex { index ->
                     if (index in 0 until listAdapter.itemCount) {
                         state.scrollToItem(index)
@@ -186,12 +160,9 @@ fun ReiAnixRecycledList(
             factory = { context ->
                 RecycledListView(context).apply {
                     id = accessibilityId
-                    if (railPool != null) setRecycledViewPool(railPool.views)
                     clipToPadding = false
                     adapter = listAdapter
-                    layoutManager = if (horizontal) {
-                        LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
-                    } else GridLayoutManager(context, 1).apply {
+                    layoutManager = GridLayoutManager(context, 1).apply {
                         spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                             override fun getSpanSize(position: Int): Int =
                                 if (listAdapter.isFullWidth(position)) spanCount else 1
@@ -216,7 +187,7 @@ fun ReiAnixRecycledList(
                 if (state.view === list) state.view = null
                 list.stopScroll()
                 list.adapter = null
-                if (railPool == null) list.recycledViewPool.clear()
+                list.recycledViewPool.clear()
             },
             update = { list ->
                 list.touchScrolling = userScrollEnabled
@@ -233,7 +204,7 @@ fun ReiAnixRecycledList(
                 list.setSpacing(minimum, gutter, gap)
                 val isRestoring = listAdapter.itemCount == 0
                 listAdapter.submit(rows) {
-                    if (isRestoring && listAdapter.itemCount > 0) {
+                    if (state.view === list && isRestoring && listAdapter.itemCount > 0) {
                         val manager = list.layoutManager as LinearLayoutManager
                         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
                             manager.scrollToPositionWithOffset(
@@ -289,14 +260,8 @@ private class SpacingDecoration : RecyclerView.ItemDecoration() {
         val list = parent as RecycledListView
         val position = list.getChildAdapterPosition(view)
         if (position !in 0 until (list.adapter?.itemCount ?: 0)) return
-        val manager = list.layoutManager as? GridLayoutManager
-        if (manager == null) {
-            val start = if (position == 0) 0 else list.columnGap
-            if (list.layoutDirection == View.LAYOUT_DIRECTION_RTL) outRect.right = start
-            else outRect.left = start
-            return
-        }
-        val params = view.layoutParams as GridLayoutManager.LayoutParams
+        val manager = list.layoutManager as? GridLayoutManager ?: return
+        val params = view.layoutParams as? GridLayoutManager.LayoutParams ?: return
         if (params.spanIndex < 0) return
         val spans = manager.spanCount
         val index = params.spanIndex
@@ -310,17 +275,12 @@ private class SpacingDecoration : RecyclerView.ItemDecoration() {
 
 private class RowHolder(view: ComposeView) : RecyclerView.ViewHolder(view) {
     var row by mutableStateOf<ReiAnixRecycledRow?>(null)
-    var density by mutableStateOf<Density?>(null)
-    var direction by mutableStateOf(LayoutDirection.Ltr)
-    var savedRows by mutableStateOf<SaveableStateHolder?>(null)
 }
 
 private class RowAdapter(
     private val parent: CompositionContext,
     private val density: Density,
     private val direction: LayoutDirection,
-    private val horizontal: Boolean,
-    private val savedRows: SaveableStateHolder?,
 ) : RecyclerView.Adapter<RowHolder>() {
     private val ids = HashMap<Any, Long>()
     private val types = HashMap<Any, Int>()
@@ -344,23 +304,22 @@ private class RowAdapter(
         return ids.getOrPut(row.type to row.key) { ids.size.toLong() }
     }
     override fun getItemViewType(position: Int): Int =
-        if (horizontal) 0 else types.getOrPut(differ.currentList[position].type) { types.size }
+        types.getOrPut(differ.currentList[position].type) { types.size }
 
     override fun onCreateViewHolder(container: ViewGroup, viewType: Int): RowHolder {
         val view = ComposeView(container.context).apply {
-            val width = if (horizontal) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
-            layoutParams = RecyclerView.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = GridLayoutManager.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            setParentCompositionContext(parent)
         }
         val holder = RowHolder(view)
         view.setContent {
             val row = holder.row
-            val rowDensity = holder.density
-            if (row != null && rowDensity != null) {
-                CompositionLocalProvider(LocalDensity provides rowDensity, LocalLayoutDirection provides holder.direction) {
-                    val state = holder.savedRows
-                    if (state != null) {
-                        state.SaveableStateProvider(row.key) { RecycledRowContent(row) }
-                    } else key(row.key) { RecycledRowContent(row) }
+            if (row != null) {
+                CompositionLocalProvider(LocalDensity provides density, LocalLayoutDirection provides direction) {
+                    key(row.key) { RecycledRowContent(row) }
                 }
             }
         }
@@ -368,17 +327,11 @@ private class RowAdapter(
     }
 
     override fun onBindViewHolder(holder: RowHolder, position: Int) {
-        (holder.itemView as ComposeView).setParentCompositionContext(parent)
-        holder.density = density
-        holder.direction = direction
-        holder.savedRows = savedRows
         holder.row = differ.currentList[position]
     }
 
     override fun onViewRecycled(holder: RowHolder) {
         holder.row = null
-        if (holder.savedRows != null) (holder.itemView as ComposeView).disposeComposition()
-        holder.savedRows = null
     }
 }
 

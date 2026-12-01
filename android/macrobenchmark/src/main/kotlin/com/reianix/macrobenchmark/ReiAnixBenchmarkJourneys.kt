@@ -88,7 +88,7 @@ internal fun MacrobenchmarkScope.switchTabsFromHome(roundTrips: Int) {
 
 // Compose exposes the raw testTag as a resource ID, without a ':id/' prefix.
 private fun selector(tag: String) = when (tag) {
-    ReiAnixBenchmarkTab.HOME.contentTag, ReiAnixBenchmarkTab.LIBRARY.contentTag, DETAILS_LIST ->
+    ReiAnixBenchmarkTab.LIBRARY.contentTag, DETAILS_LIST ->
         By.res(REIANIX_PACKAGE, tag.replace('-', '_'))
     else -> By.res(tag).pkg(REIANIX_PACKAGE)
 }
