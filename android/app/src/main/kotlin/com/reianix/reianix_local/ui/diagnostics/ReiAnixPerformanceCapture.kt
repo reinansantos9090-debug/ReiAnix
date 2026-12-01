@@ -89,7 +89,7 @@ internal object ReiAnixPerformanceCapture {
             "home", "library", "search", "my_list", "collections", "settings",
             "settings_general", "profile", "storage", "organize", "recovery",
             "collector", "timeline", "details", "anilist_details", "player" ->
-                label
+                label.orEmpty()
             else -> "other"
         }
     }
@@ -101,6 +101,8 @@ internal object ReiAnixPerformanceCapture {
                 .put("android_api", Build.VERSION.SDK_INT)
                 .put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
                 .put("available_processors", Runtime.getRuntime().availableProcessors())
+            val manager = context.getSystemService(android.app.ActivityManager::class.java)
+            if (manager != null) device.put("low_ram_device", manager.isLowRamDevice)
             val session = Session(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis(), device)
             finished = null
             active = session
@@ -223,7 +225,7 @@ internal object ReiAnixPerformanceCapture {
             .put("stop_reason", session.reason)
             .put("foreground_transitions", session.foregroundTransitions)
             .put("frame_tracking_error", session.trackingError)
-            .put("committed_artwork_bytes", session.publishedBytes)
+            .put("downloaded_artwork_bytes", session.publishedBytes)
             .put("operations", stats(session.operations))
             .put("frames_by_route", stats(session.frames))
             .put("timeline_1s", JSONArray().apply {
