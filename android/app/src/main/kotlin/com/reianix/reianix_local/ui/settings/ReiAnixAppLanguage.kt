@@ -191,6 +191,7 @@ internal fun ReiAnixAppLanguageRow() {
 internal fun localizedSettingChoice(value: String): String = when (value) {
     "Flutuante" -> stringResource(R.string.choice_navigation_floating)
     "Clássica" -> stringResource(R.string.choice_navigation_classic)
+    "Cápsulas independentes" -> stringResource(R.string.choice_navigation_capsules)
     "Sistema" -> stringResource(R.string.choice_system)
     "Claro" -> stringResource(R.string.choice_light)
     "Escuro" -> stringResource(R.string.choice_dark)

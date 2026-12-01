@@ -66,7 +66,10 @@ object ReiAnixSettingsContract {
     const val NAVIGATION_STYLE_KEY = "appearance.navigation_style"
     const val POSTER_DEPTH_KEY = "appearance.poster_depth"
 
-    fun navigationStyle(value: String?): String = if (value == "floating") "floating" else "classic"
+    fun navigationStyle(value: String?): String = when (value) {
+        "classic", "capsules" -> value
+        else -> "floating"
+    }
     const val APP_IMMERSIVE_KEY = "app.immersive"
     const val DEFAULT_PLAYER_KEY = "player.default_player"
 
@@ -90,7 +93,7 @@ object ReiAnixSettingsContract {
         bool("app.confirm_destructive", true),
         bool(APP_IMMERSIVE_KEY, true),
         enum("appearance.theme", "dark", "system", "light", "dark"),
-        enum(NAVIGATION_STYLE_KEY, "classic", "floating", "classic"),
+        enum(NAVIGATION_STYLE_KEY, "floating", "floating", "classic", "capsules"),
         enum(
             APPEARANCE_PALETTE_KEY,
             ReiAnixPalette.DEFAULT.key,
