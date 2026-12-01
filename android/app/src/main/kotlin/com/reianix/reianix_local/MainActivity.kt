@@ -119,6 +119,22 @@ class MainActivity : ComponentActivity() {
     // before starting the app. Normal releases do not collect frames.
     private val navigationJankEnabled = Log.isLoggable("ReiAnixJank", Log.DEBUG)
     private var navigationJankStats: JankStats? = null
+    private var performanceWindowStarted = false
+
+    private fun updatePerformanceFrameTracking() {
+        val capture = com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture
+        val recording = capture.status.value == com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture.Status.RECORDING
+        val track = performanceWindowStarted && (navigationJankEnabled || recording)
+        if (track && navigationJankStats == null) {
+            try {
+                navigationJankStats = JankStats.createAndTrack(window) { frame ->
+                    capture.frame(frame)
+                    if (navigationJankEnabled && frame.isJank) Log.d("ReiAnixJank", frame.toString())
+                }
+            } catch (_: Exception) { capture.trackingFailed() }
+        }
+        navigationJankStats?.isTrackingEnabled = track
+    }
     private val MAX_SETTINGS_FILE_BYTES = 1024 * 1024
     private val SETTINGS_FILE_REQUEST_ID_REGEX = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
     private lateinit var systemUiController: SystemUiController
@@ -1363,14 +1379,10 @@ class MainActivity : ComponentActivity() {
             initialWelcomeRequired == false
         if (retainSplash) showInitialBrand()
 
-        if (navigationJankEnabled) {
-            // Initialize before the Compose tree is created so its per-route
-            // PerformanceMetricsState tags can be attached from navigation.
-            navigationJankStats = JankStats.createAndTrack(window) { frame ->
-                if (frame.isJank) {
-                    Log.d("ReiAnixJank", frame.toString())
-                }
-            }.also { it.isTrackingEnabled = false }
+        lifecycleScope.launch {
+            com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture.status.collect {
+                updatePerformanceFrameTracking()
+            }
         }
         MainEntryPoint.onActivityCreated(this)
         installSystemBackHandler()
@@ -2297,7 +2309,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        navigationJankStats?.isTrackingEnabled = true
+        performanceWindowStarted = true
+        com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture.foregroundChanged()
+        updatePerformanceFrameTracking()
         registerStorageReceiver()
         MediaStoreScanner.startChangeObserver(this) { scheduleMediaStoreIncrementalRescan() }
 
@@ -2650,7 +2664,9 @@ class MainActivity : ComponentActivity() {
         // Never keep an exiting system surface or run a launch fade offscreen.
         releaseInitialPlatformSplash()
         if (::composeLibraryHost.isInitialized) releaseInitialBrand()
-        navigationJankStats?.isTrackingEnabled = false
+        performanceWindowStarted = false
+        com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture.foregroundChanged()
+        updatePerformanceFrameTracking()
         // SAF tree observers are process-scoped and intentionally remain registered
         // while the Activity is backgrounded. MediaStore/UI observers keep their
         // existing lifecycle because they are separate capabilities.
