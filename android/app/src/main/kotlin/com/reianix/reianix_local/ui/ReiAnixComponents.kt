@@ -820,8 +820,6 @@ fun ReiAnixAnimeCard(
     val selection = com.reianix.reianix_local.ui.motion.LocalPosterMotionSelection.current
     val cardStyle = LocalAnimeCardRenderStyle.current
     val lightweight = cardStyle != AnimeCardRenderStyle.ORIGINAL
-    val posterDepth = cardStyle == AnimeCardRenderStyle.LIGHT &&
-        com.reianix.reianix_local.ui.diagnostics.LocalPosterDepthEnabled.current
     val motionEnabled = com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
     val interaction = if (!lightweight) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
     // The verified low-cost path does not subscribe to presses to tilt every
@@ -995,7 +993,7 @@ fun ReiAnixAnimeCard(
                         }
                     }),
                 clipArtwork = cardStyle != AnimeCardRenderStyle.FLAT,
-                posterDecoration = posterDepth,
+                posterDecoration = false,
                 identity = artworkIdentity,
                 maxDimensionPx = maxDimensionPx,
                 externalUrl = artworkExternalUrl,
