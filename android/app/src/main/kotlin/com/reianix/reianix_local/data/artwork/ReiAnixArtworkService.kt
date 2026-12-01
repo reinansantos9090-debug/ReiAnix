@@ -126,6 +126,18 @@ internal class ReiAnixArtworkPublicationSignal(private val deliveryScope: Corout
     )
 
     val events: SharedFlow<ReiAnixArtworkPublication> = mutableEvents.asSharedFlow()
+    private val overflowLock = Any()
+    private val overflow = Channel<ReiAnixArtworkPublication>(Channel.UNLIMITED)
+    private var overflowCount = 0
+
+    init {
+        deliveryScope?.launch {
+            for (publication in overflow) {
+                mutableEvents.emit(publication)
+                synchronized(overflowLock) { overflowCount-- }
+            }
+        }
+    }
 
     fun publishIfCommitted(
         publication: ReiAnixArtworkPublication,
@@ -133,10 +145,16 @@ internal class ReiAnixArtworkPublicationSignal(private val deliveryScope: Corout
         sourceFileExists: Boolean,
     ): Boolean {
         if (!associationCommitted || !sourceFileExists) return false
-        if (mutableEvents.tryEmit(publication)) return true
-        val scope = deliveryScope ?: return false
-        scope.launch { mutableEvents.emit(publication) }
-        return true
+        return synchronized(overflowLock) {
+            if (overflowCount == 0 && mutableEvents.tryEmit(publication)) return@synchronized true
+            if (deliveryScope == null) return@synchronized false
+            overflowCount++
+            if (overflow.trySend(publication).isSuccess) true
+            else {
+                overflowCount--
+                false
+            }
+        }
     }
 }
 
@@ -936,6 +954,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 if (!saved.saved) return@withPermit false
                 associationSaved = true
                 trimNeeded = true
+                ReiAnixRecentArtworkTransfers.record(url, completedImage.file)
                 if (saved.current || !requireCurrentUrl) publish(
                     "artwork_published", entity, id.toString(), type,
                     completedImage.file.absolutePath, url, key, url, completedImage.mime, requestId,
@@ -2743,5 +2762,33 @@ internal fun reiAnixRemoteArtworkProvider(url: String?): String? {
         domain("anilist.co") || domain("anilistcdn.com") -> "anilist"
         domain("kitsu.io") || domain("kitsu.app") -> "kitsu"
         else -> null
+    }
+}
+
+/** A short, bounded handoff of exact-URL bytes already committed by the artwork writer. */
+internal object ReiAnixRecentArtworkTransfers {
+    private data class Entry(val file: File, val revision: ImageFileRevision, val completedAt: Long)
+    private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
+    private const val TTL_MS = 30_000L
+
+    fun record(url: String, file: File) {
+        val revision = imageFileRevision(file) ?: return
+        synchronized(entries) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            entries.entries.removeAll { now - it.value.completedAt >= TTL_MS }
+            entries[url] = Entry(file, revision, now)
+            while (entries.size > 128) entries.remove(entries.keys.first())
+        }
+    }
+
+    fun availableFile(url: String): File? {
+        val entry = synchronized(entries) { entries[url] } ?: return null
+        if (android.os.SystemClock.elapsedRealtime() - entry.completedAt >= TTL_MS ||
+            imageFileRevision(entry.file) != entry.revision
+        ) {
+            synchronized(entries) { if (entries[url] === entry) entries.remove(url) }
+            return null
+        }
+        return entry.file
     }
 }
