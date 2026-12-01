@@ -1089,6 +1089,10 @@ internal class NativeMainRuntimePort(
                     // loadThumbnailCandidateRows already validated this exact path on IO.
                     val thumbnailReady = row.thumbnailPath != null
                     if (thumbnailReady && row.durationSeconds > 0.0) continue
+                    if (!thumbnailReady && libraryViewModel.ownsPendingAutomaticThumbnail(
+                            row.id, row.reference, row.size, row.modifiedAt, row.mediaIdentity,
+                        )
+                    ) continue
 
                     // Keep the extractor's original fallback: a blank media identity
                     // is normalized to the URI, not an invented per-episode token.
