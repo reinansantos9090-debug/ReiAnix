@@ -153,6 +153,7 @@ class NativePlayerActivity : FragmentActivity() {
     private val traceId = UUID.randomUUID().toString()
     private val activityInstanceId = UUID.randomUUID().toString()
     private lateinit var player: ExoPlayer
+    private val assSupport = com.reianix.reianix_local.player.PlayerAssSupport()
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
     private var enhancedSession = 0
     private val appearancePrefs by lazy { getSharedPreferences("playback_effects", MODE_PRIVATE) }
@@ -879,7 +880,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         try {
             logPlayer("EXOPLAYER_CREATE requestId=" + requestId.ifEmpty { "-" })
             logPlayer("MEDIA3_PLAYER_CREATE_START requestId=" + requestId.ifEmpty { "-" })
-            player = ExoPlayer.Builder(this).build()
+            player = assSupport.build(this, playerView.subtitleView)
 
             player.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -6154,7 +6155,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 logPlayer("PLAYER_VIEW_DETACHED requestId=" + requestId.ifEmpty { "-" })
             }
             updateAudioGain(0)
-            player.release()
+            assSupport.detachOverlay()
+            try {
+                player.release()
+            } finally {
+                assSupport.release()
+            }
             logPlayer("player.release requestId=" + requestId.ifEmpty { "-" })
         } else if (shouldReportExit) {
             logPlayer("PLAYER_EXIT_REPORTED_WITHOUT_PLAYER requestId=" + requestId.ifEmpty { "-" })

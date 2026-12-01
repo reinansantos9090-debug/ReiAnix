@@ -1,0 +1,55 @@
+# Player: advanced ASS and alternative MPV engine
+
+## Implemented in this experimental change
+
+Media3 1.11.1 is retained. The local debug opt-in `-PreianixExperimentalAss=true` wires
+the MIT-licensed peerless2012 ASS Media adapter 0.5.1 (the upstream basis of Nuvio's
+libass integration) into the existing ExoPlayer using an OpenGL subtitle overlay,
+the MKV attachment extractor and the external ASS parser. The native handler and
+overlay are owned by the existing activity. The stable source set still builds the
+original ExoPlayer, and the opt-in disables non-debug variants. No second playback
+engine runs concurrently. No change to library, artwork, scanner, progress, or
+release signing.
+
+Local development only (not a release or distributable artifact):
+```sh
+cd android
+./gradlew :app:assembleDebug -PreianixExperimentalAss=true
+```
+
+Not a production-ready implementation. Neither build nor device validation has been
+performed. The upstream adapter was built against Media3 1.8.0 and accesses private
+MatroskaExtractor fields. Their presence in 1.11.1 is not sufficient to establish
+binary/behavioral compatibility. Initialization fallback does not guarantee recovery
+from extraction, rendering or JNI errors after playback has begun. ASS-specific
+styling overrides, PiP, fonts, seek, episode transitions and subtitle toggling need
+validation. The experimental native dependency must not be distributed until
+its actual binaries, transitive licenses, source obligations and 16 KB compatibility
+are audited. The included upstream MIT notice is not the full native license inventory.
+
+## Remaining required work (not implemented)
+
+- Supply an independently reproducible arm64 Android LGPL libmpv + FFmpeg build,
+  explicitly disable GPL and nonfree components; audit all dependencies and supply
+  corresponding source, build flags, notices and a practical replacement/relink
+  procedure. Do not use a random GPL AAR or copy Nuvio GPL application code.
+- Introduce a playback-engine contract covering the existing Activity's controls,
+  MediaSession/PiP, track selection, gestures, seek, progress, clip playback, autoplay,
+  error handling, surface ownership and episode transitions; migrate Media3 without
+  regressions, then connect the libmpv engine. Use SAF file descriptors with clear
+  ownership and close rules. Never keep both active.
+- Expose Auto (Media3 first, MPV on qualifying failures), Media3 and MPV preferences,
+  preserve position, selected tracks and play/pause on a switch, prevent retry loops.
+- Validate original MKV seek failure, MKV embedded and external ASS/SSA, embedded fonts,
+  karaoke, scene signs, multiple audio/subtitle tracks, SRT, MP4, broken media,
+  PiP, rotation, resume, seek, episode transitions and native memory/lifecycle.
+- Add complete verified native license texts and corresponding-source information
+  to the existing license screen before enabling for production. No GPL code
+  is intentionally imported here.
+
+References:
+- https://github.com/peerless2012/libass-android/tree/v0.5.1
+- https://github.com/NuvioMedia/nuvio-libass
+- https://github.com/androidx/media/tree/1.11.1
+- https://ffmpeg.org/legal.html
+- https://github.com/mpv-player/mpv

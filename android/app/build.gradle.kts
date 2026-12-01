@@ -9,7 +9,18 @@ val reianixEnableR8 = providers.gradleProperty("reianixEnableR8")
     .map { it.toBoolean() }
     .getOrElse(true)
 
+// Local debug experiment only. Production must not package unaudited native binaries.
+val experimentalAss = providers.gradleProperty("reianixExperimentalAss")
+    .map { it.toBooleanStrict() }
+    .getOrElse(false)
+
 android {
+    sourceSets.getByName("main").java.srcDir(
+        if (experimentalAss) "src/experimentalAss/kotlin" else "src/standardAss/kotlin"
+    )
+    if (experimentalAss) {
+        sourceSets.getByName("main").assets.srcDir("src/experimentalAss/assets")
+    }
     namespace = "com.reianix.reianix_local"
     compileSdk = 36
 
@@ -93,6 +104,13 @@ android {
     }
 }
 
+// Never generate a release/benchmark variant with the experimental AAR.
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        if (experimentalAss && variant.buildType != "debug") variant.enable = false
+    }
+}
+
 kotlin { jvmToolchain(17) }
 
 // Robolectric otherwise downloads android-all JARs itself during JUnit execution,
@@ -168,6 +186,12 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    if (experimentalAss) {
+        // MIT wrapper from the upstream project underlying Nuvio's libass integration.
+        // Runtime compatibility with our Media3 1.11.1 is not yet established.
+        implementation("io.github.peerless2012:ass-media:0.5.1")
+        implementation("androidx.media3:media3-effect:1.11.1")
+    }
     // Cast 22.3.x targets MediaRouter 1.8; Cast 23.x requires 1.9 / Android 37.
     // Keep the supported Android 36 / AGP 8.9.1 build without unsafe downgrades.
     implementation("com.google.android.gms:play-services-cast-framework:22.3.0")
