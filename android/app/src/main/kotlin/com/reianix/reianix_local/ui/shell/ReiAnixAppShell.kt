@@ -162,6 +162,7 @@ fun ReiAnixAppShell(
     showBottomNavigation: Boolean = true,
     navigationStyle: String = "floating",
     lightweightBar: Boolean = false,
+    refractedBar: Boolean = false,
     lightweightCards: Boolean = false,
     flatCards: Boolean = false,
     hideBarForComparison: Boolean = false,
@@ -176,8 +177,8 @@ fun ReiAnixAppShell(
         else -> AnimeCardRenderStyle.ORIGINAL
     }
     val scroll = remember { FloatingNavScroll() }
-    // Allocate and attach Haze only in the developer's original comparison.
-    // Normal rendering never captures or reprocesses the scrolling viewport.
+    // One source is retained only while a glass surface actually needs it.
+    // Classic, light and hidden chrome do not allocate a capture layer.
     val canBlur = showBar && !lightweightBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val backdrop = if (canBlur) remember { HazeState() } else null
     LaunchedEffect(selectedRoute, showBar) { scroll.clearScrollTravel() }
@@ -185,7 +186,6 @@ fun ReiAnixAppShell(
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize()
-                .then(if (backdrop != null) Modifier.hazeSource(backdrop) else Modifier)
                 .then(if (showBar) Modifier.nestedScroll(scroll) else Modifier),
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -205,7 +205,14 @@ fun ReiAnixAppShell(
                 LocalFloatingNavClearance provides if (floating) 78.dp else 0.dp,
                 LocalAnimeCardRenderStyle provides cardStyle,
             ) {
-                navigationContent(innerPadding)
+                if (backdrop != null) {
+                    // Capture only the viewport, not Scaffold and navigation chrome.
+                    Box(Modifier.fillMaxSize().hazeSource(backdrop)) {
+                        navigationContent(innerPadding)
+                    }
+                } else {
+                    navigationContent(innerPadding)
+                }
             }
         }
         if (showBar) {
@@ -215,6 +222,7 @@ fun ReiAnixAppShell(
                 scroll = scroll,
                 backdrop = backdrop,
                 lightweight = lightweightBar,
+                refracted = refractedBar,
                 onDestinationClick = onBottomDestinationClick,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
             )
@@ -334,6 +342,8 @@ private data class FloatingIndicatorFrame(
     val contentScale: Float = 1f,
     val barScale: Float = 1f,
     val barShift: Float = 0f,
+    val barWidthScale: Float = 1f,
+    val panelShift: Float = 0f,
     val glow: Float = 0f,
     val touchX: Float = 0.5f,
     val touchY: Float = 0.5f,
@@ -354,6 +364,11 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
     private var releasing = false
     private var releaseAge = 0f
     private var shiftTarget = 0f
+    private val horizontalDistortion = NavElasticChannel(1f, 267f, 0.61f)
+    private val panel = NavElasticChannel(0f, 300f, 1f)
+    private var dragOriginX = 0.5f
+    private var dragOriginIndex = initialIndex.toFloat()
+    private var panelTarget = 0f
     private var x = 0.5f
     private var y = 0.5f
     var running by mutableStateOf(false)
@@ -372,6 +387,10 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         releaseAge = 0f
         x = touchX.coerceIn(0f, 1f)
         y = touchY.coerceIn(0f, 1f)
+        dragOriginX = x
+        dragOriginIndex = destination
+        panelTarget = 0f
+        shiftTarget = 0f
         if (animate) running = !lightweight || !center.atRest(destination) else immediate(index)
     }
 
@@ -380,6 +399,10 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         x = touchX.coerceIn(0f, 1f)
         y = touchY.coerceIn(0f, 1f)
         shiftTarget = (vertical * 0.12f).coerceIn(-0.12f, 0.12f)
+        // Elastic side pull follows the pointer, with bounded overshoot.
+        panelTarget = if (lightweight) 0f else
+            ((x - dragOriginX) - (destination - dragOriginIndex) / count.coerceAtLeast(1))
+                .coerceIn(-0.06f, 0.06f)
         if (animate) running = !lightweight || !center.atRest(destination) else immediate(destination.roundToInt())
     }
 
@@ -389,6 +412,7 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         releasing = true
         releaseAge = 0f
         shiftTarget = 0f
+        panelTarget = 0f
         if (animate) running = !lightweight || !center.atRest(destination) else immediate(index)
     }
 
@@ -413,6 +437,8 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         shift.settle(0f)
         light.settle(0f)
         momentum.settle(0f)
+        horizontalDistortion.settle(1f)
+        panel.settle(0f)
         if (lightweight) lightIndex = destination else frame = FloatingIndicatorFrame(destination)
         running = false
     }
@@ -443,7 +469,11 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
         track.tick(bar, dt)
         shift.tick(shiftTarget, dt)
         light.tick(shine, dt)
-        momentum.tick(if (elastic) abs(center.speed) / count.coerceAtLeast(1) else 0f, dt)
+        val distortion = if (held) 1f - abs(shiftTarget) * 0.55f else 1f
+        horizontalDistortion.tick(distortion, dt)
+        panel.tick(panelTarget, dt)
+        val momentumTarget = if (elastic) abs(center.speed) / count.coerceAtLeast(1) else 0f
+        momentum.tick(momentumTarget, dt)
         val stretch = (momentum.value * 0.035f).coerceIn(0f, 0.18f)
         frame = FloatingIndicatorFrame(
             index = center.value.coerceIn(0f, (count - 1).toFloat()),
@@ -452,13 +482,18 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int,
             contentScale = content.value.coerceIn(0.95f, 1.25f),
             barScale = track.value.coerceIn(0.99f, 1.04f),
             barShift = shift.value,
+            barWidthScale = horizontalDistortion.value,
+            panelShift = panel.value,
             glow = light.value.coerceIn(0f, 1f),
             touchX = x,
             touchY = y,
         )
-        running = elastic || !center.atRest(destination) || !width.atRest(1f) ||
-            !height.atRest(1f) || !content.atRest(1f) || !track.atRest(1f) ||
-            !shift.atRest(0f) || !light.atRest(0f) || !momentum.atRest(0f)
+        // A motionless held finger keeps its stretched appearance without
+        // scheduling another frame. Pointer movement/release wakes the clock.
+        running = releasing || !center.atRest(destination) || !width.atRest(shape) ||
+            !height.atRest(shape) || !content.atRest(icon) || !track.atRest(bar) ||
+            !shift.atRest(shiftTarget) || !light.atRest(shine) || !momentum.atRest(momentumTarget) ||
+            !horizontalDistortion.atRest(distortion) || !panel.atRest(panelTarget)
     }
 }
 
@@ -519,6 +554,7 @@ private fun FloatingBottomNavigation(
     onDestinationClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     lightweight: Boolean = false,
+    refracted: Boolean = false,
 ) {
     // Only this restart scope reads the scroll state. Scaffold/NavHost do not
     // recompose when the library collapses or expands the floating bar.
@@ -670,29 +706,42 @@ private fun FloatingBottomNavigation(
                 Modifier.matchParentSize()
                     .graphicsLayer {
                         val frame = motion.frame
-                        scaleX = frame.barScale
+                        scaleX = frame.barScale * frame.barWidthScale
                         scaleY = frame.barScale
                         transformOrigin = TransformOrigin(frame.touchX, 0.5f)
                         translationY = frame.barShift * size.height
+                        translationX = frame.panelShift * size.width
                     }
-                    .shadow(4.dp, CircleShape, clip = false)
+                    .then(if (refracted) Modifier else Modifier.shadow(4.dp, CircleShape, clip = false))
                     .clip(CircleShape),
             ) {
                 Box(
-                    Modifier.matchParentSize()
-                        .then(if (backdrop != null) Modifier.hazeEffect(state = backdrop) {
-                            blurRadius = 24.dp
-                            backgroundColor = surface
-                            tints = listOf(HazeTint(Color.Transparent))
-                            noiseFactor = 0f
-                        } else Modifier)
-                        .background(surface.copy(alpha = if (backdrop != null) 0.55f else 0.82f))
-                        .border(0.75.dp, Brush.verticalGradient(listOf(edge.copy(alpha = 0.27f), edge.copy(alpha = 0.02f))), CircleShape)
-                        .drawWithContent {
-                            drawContent()
-                            floatingNavGlow(motion.frame, active, 0.15f)
-                        },
-                )
+                    Modifier.matchParentSize().drawWithContent {
+                        drawContent()
+                        floatingNavGlow(motion.frame, active, 0.15f)
+                    },
+                ) {
+                    if (refracted) {
+                        ReiAnixGlassNavigationSurface(
+                            backdrop = backdrop,
+                            surface = surface,
+                            edge = edge,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    } else {
+                        Box(
+                            Modifier.matchParentSize()
+                                .then(if (backdrop != null) Modifier.hazeEffect(state = backdrop) {
+                                    blurRadius = 24.dp
+                                    backgroundColor = surface
+                                    tints = listOf(HazeTint(Color.Transparent))
+                                    noiseFactor = 0f
+                                } else Modifier)
+                                .background(surface.copy(alpha = if (backdrop != null) 0.55f else 0.82f))
+                                .border(0.75.dp, Brush.verticalGradient(listOf(edge.copy(alpha = 0.27f), edge.copy(alpha = 0.02f))), CircleShape),
+                        )
+                    }
+                }
                 // Both rows are rendered with a single shared moving mask:
                 // selected color appears only inside the actual glass pill.
                 Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawWithCache {
@@ -842,19 +891,19 @@ private fun FloatingNavVisualRow(
 ) {
     val showLabels by remember(fraction) { derivedStateOf { fraction.value > 0f } }
     Row(
-        Modifier.fillMaxSize().padding(horizontal = 4.dp),
+        Modifier.fillMaxSize().graphicsLayer().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         destinations.forEachIndexed { index, destination ->
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.graphicsLayer {
+                    if (active) Modifier.graphicsLayer {
                         val frame = motion.frame
                         val coverage = (1f - abs(frame.index - index)).coerceIn(0f, 1f)
-                        val scale = if (active) 1f + (frame.contentScale - 1f) * coverage else 1f
+                        val scale = 1f + (frame.contentScale - 1f) * coverage
                         scaleX = scale
                         scaleY = scale
-                    },
+                    } else Modifier,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(

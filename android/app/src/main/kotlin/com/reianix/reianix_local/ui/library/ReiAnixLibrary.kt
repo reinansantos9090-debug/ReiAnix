@@ -917,6 +917,7 @@ private fun ColumnScope.LibraryReadyContent(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = posterGridMinimum),
             state = gridState,
+            userScrollEnabled = active,
             modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
             contentPadding = PaddingValues(
                 start = posterGridPadding,

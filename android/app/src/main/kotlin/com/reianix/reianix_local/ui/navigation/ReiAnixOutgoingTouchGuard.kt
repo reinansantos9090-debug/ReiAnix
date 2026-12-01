@@ -11,6 +11,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive
 import com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationSettled
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -59,8 +67,20 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
 ) {
     composable(route = route, arguments = arguments) { entry ->
         val posterDestination = this
-        val foreground by navController.currentBackStackEntryAsState()
-        val active = isActiveNavigationDestination(entry.id, foreground?.id)
+        val foreground = navController.currentBackStackEntryAsState()
+        // Observe only this entry's activation, not every back-stack object.
+        val active by remember(foreground, entry.id) {
+            derivedStateOf { isActiveNavigationDestination(entry.id, foreground.value?.id) }
+        }
+        val primaryTab = route == ReiAnixRoutes.HOME || route == ReiAnixRoutes.LIBRARY ||
+            route == ReiAnixRoutes.SEARCH || route == ReiAnixRoutes.SETTINGS
+        val parentOwner = LocalLifecycleOwner.current
+        // Keep NavHost's entry, state store and transition contracts; cap only
+        // tab UI collectors when the tab is outgoing. Never change player or
+        // details lifecycles, persistence, scanner or app-scoped work.
+        val tabOwner = if (primaryTab) rememberLifecycleOwner(
+            maxLifecycle = if (active) Lifecycle.State.RESUMED else Lifecycle.State.CREATED,
+        ) else parentOwner
         val settled = active && !transition.isRunning &&
             transition.currentState == EnterExitState.Visible &&
             transition.targetState == EnterExitState.Visible
@@ -72,7 +92,7 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
             }
         } else null
         val touchPlacement = if (route == ReiAnixRoutes.DETAILS) {
-            if (foreground?.destination?.route == ReiAnixRoutes.LIBRARY) {
+            if (foreground.value?.destination?.route == ReiAnixRoutes.LIBRARY) {
                 Modifier.drawOutgoingDetailsInPlace()
             } else {
                 Modifier
@@ -85,6 +105,8 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
             Modifier
                 .fillMaxSize()
                 .then(touchPlacement)
+                .then(if (primaryTab) Modifier.graphicsLayer().focusProperties { canFocus = active } else Modifier)
+                .then(if (primaryTab && !active) Modifier.clearAndSetSemantics {} else Modifier)
                 .then(if (benchmarkTag != null) Modifier.testTag(benchmarkTag) else Modifier)
                 .blockOutgoingDestinationTouches(navController, entry.id),
         ) {
@@ -92,6 +114,7 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
                 com.reianix.reianix_local.ui.motion.PosterDestination provides posterDestination,
                 LocalReiAnixDestinationActive provides active,
                 LocalReiAnixDestinationSettled provides settled,
+                LocalLifecycleOwner provides tabOwner,
             ) {
                 content(entry)
             }

@@ -31,7 +31,8 @@ internal enum class AnimeCardRenderStyle { ORIGINAL, LIGHT, FLAT }
 internal val LocalAnimeCardRenderStyle = staticCompositionLocalOf { AnimeCardRenderStyle.ORIGINAL }
 
 internal enum class RenderPerformanceMode(val label: String, val description: String) {
-    LIGHT("Otimizado (padrão)", "Cards leves com um recorte arredondado e barra leve."),
+    GLASS("Vidro (padrão)", "Cards leves e barra flutuante com refração, brilho e animações elásticas."),
+    LIGHT("Otimizado sem vidro", "Cards leves com um recorte arredondado e barra leve."),
     ORIGINAL("Original", "Referência da main: cards e barra anteriores."),
     FLAT_CARDS("Otimizado sem recortes", "Cards sem recortes decorativos, com barra leve."),
     NO_BAR_HOME("Cards sem efeitos + sem barra (Início)", "Comparação C + E na Home, com imagens reais."),
@@ -43,11 +44,11 @@ internal object ReiAnixRenderPerformance {
     // Enable temporarily in development builds to restore the comparison tool.
     const val COMPARISON_ENABLED = false
 
-    var mode by mutableStateOf(RenderPerformanceMode.LIGHT)
+    var mode by mutableStateOf(RenderPerformanceMode.GLASS)
         private set
 
     fun select(value: RenderPerformanceMode) {
-        mode = if (COMPARISON_ENABLED) value else RenderPerformanceMode.LIGHT
+        mode = if (COMPARISON_ENABLED) value else RenderPerformanceMode.GLASS
     }
 }
 

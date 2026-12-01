@@ -495,7 +495,9 @@ fun ReiAnixNavigationHost(
         onBottomDestinationClick = onBottomDestinationClick,
         showBottomNavigation = shouldShowBottomNavigation,
         navigationStyle = navigationStyle,
-        lightweightBar = performanceMode != RenderPerformanceMode.ORIGINAL,
+        lightweightBar = performanceMode != RenderPerformanceMode.ORIGINAL &&
+            performanceMode != RenderPerformanceMode.GLASS,
+        refractedBar = performanceMode == RenderPerformanceMode.GLASS,
         lightweightCards = testSurface && performanceMode != RenderPerformanceMode.ORIGINAL,
         flatCards = testSurface && (performanceMode == RenderPerformanceMode.FLAT_CARDS || hideBarForComparison),
         hideBarForComparison = hideBarForComparison,
