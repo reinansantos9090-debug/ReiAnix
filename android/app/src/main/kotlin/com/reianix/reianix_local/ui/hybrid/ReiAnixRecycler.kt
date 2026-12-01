@@ -148,8 +148,9 @@ internal data class HybridCell(
     val content: @Composable HybridItemScope.() -> Unit,
 ) {
     val nativeArtwork get() = type in nativeTypes
-    val keepState get() = !nativeArtwork || type in setOf("details-episode", "details-movie", "details-special")
+    val keepState get() = !nativeArtwork || type in statefulMediaTypes
     companion object {
+        private val statefulMediaTypes = setOf("details-episode", "details-movie", "details-special")
         private val nativeTypes = setOf("library-anime-card", "home-media-anime", "home-continue-episode",
             "search-result-anime-card", "anilist-search-result", "details-episode", "details-movie", "details-special")
     }
@@ -238,6 +239,7 @@ private class HybridAdapter(private val horizontal: Boolean, private var env: Ce
             a.fullSpan == b.fullSpan && if (a.compareVersion && b.compareVersion) a.version == b.version else a.content == b.content
     })
     private var submitted: List<HybridCell> = emptyList()
+    private var appliedEnvironment = env
     init {
         setHasStableIds(true)
         stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
@@ -267,7 +269,13 @@ private class HybridAdapter(private val horizontal: Boolean, private var env: Ce
         submitted = cells
         differ.submitList(cells) {
             ids.keys.retainAll(cells.mapTo(HashSet(cells.size)) { it.type to it.key })
-            if (environmentChanged && itemCount > 0) notifyItemRangeChanged(0, itemCount, "environment")
+            // A newer differ generation can supersede the previous commit
+            // callback; compare with the last applied environment, not merely
+            // the most recent submission.
+            if (appliedEnvironment != env) {
+                appliedEnvironment = env
+                if (itemCount > 0) notifyItemRangeChanged(0, itemCount, "environment")
+            }
             committed()
         }
     }
