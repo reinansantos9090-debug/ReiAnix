@@ -1011,7 +1011,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
             val ok = if (old == null) db.insertOrThrow("artwork", null, values) > 0L
                 else db.update("artwork", values, "id=?", arrayOf(old.id.toString())) > 0
-            if (ok) updateCoverPointer(db, id, url, oldPath)
+            // oldPath is the pointer read above; this association does not replace it.
             ok
         }
         if (inserted) publish("artwork_published", entity, id.toString(), type, oldPath, url, key, url, mime(oldPath), requestId)
@@ -1171,8 +1171,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    private fun persistDownloaded(rowId: Long, id: Long, type: String, url: String, key: String, image: Downloaded): SaveResult =
-        database.transaction { db ->
+    private fun persistDownloaded(rowId: Long, id: Long, type: String, url: String, key: String, image: Downloaded): SaveResult {
+        val previousCover = if (type == "poster") inspectPreviousCoverPointer(id) else null
+        return database.transaction { db ->
             val row = artworkById(db, rowId) ?: return@transaction SaveResult(false, false)
             if (row.manual || row.source.equals("manual", true) || row.source.equals("local", true)) return@transaction SaveResult(false, false)
             val current = urlCurrent(db, id, type, url)
@@ -1187,9 +1188,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 putNull("next_retry_at"); put("http_status", image.status)
             }
             if (db.update("artwork", values, "id=?", arrayOf(rowId.toString())) != 1) return@transaction SaveResult(false, false)
-            if (current && type == "poster") updateCoverPointer(db, id, url, image.file.absolutePath)
+            if (current && type == "poster") updateCoverPointer(db, id, url, image.file.absolutePath, previousCover)
             SaveResult(true, current)
         }
+    }
 
     private fun markReady(
         rowId: Long,
@@ -1198,7 +1200,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         url: String,
         path: String,
         requireCurrentUrl: Boolean,
-    ): Boolean = database.transaction { db ->
+    ): Boolean {
+        val previousCover = if (requireCurrentUrl && type == "poster") inspectPreviousCoverPointer(id) else null
+        return database.transaction { db ->
             if (requireCurrentUrl && !urlCurrent(db, id, type, url)) return@transaction false
             val row = artworkById(db, rowId) ?: return@transaction false
             if (row.manual || row.source.equals("manual", true) || row.source.equals("local", true)) return@transaction false
@@ -1209,9 +1213,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 if (row.status != "ready" || row.path != path) put("updated_at", now)
             }
             db.update("artwork", values, "id=?", arrayOf(rowId.toString()))
-            if (requireCurrentUrl && type == "poster") updateCoverPointer(db, id, url, path)
+            if (requireCurrentUrl && type == "poster") updateCoverPointer(db, id, url, path, previousCover)
             true
         }
+    }
 
     private fun setFailure(
         rowId: Long,
@@ -1333,7 +1338,27 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    private fun updateCoverPointer(db: SQLiteDatabase, id: Long, url: String, newPath: String): Boolean {
+    private data class PreviousCoverPointer(
+        val path: String,
+        val revision: ImageFileRevision?,
+        val usable: Boolean,
+    )
+
+    private fun inspectPreviousCoverPointer(id: Long): PreviousCoverPointer {
+        val path = database.read { db ->
+            db.rawQuery("SELECT cover_cache FROM anime WHERE id=? LIMIT 1", arrayOf(id.toString()))
+                .use { c -> if (c.moveToFirst()) c.getString(0)?.trim().orEmpty() else "" }
+        }
+        if (path.isEmpty()) return PreviousCoverPointer(path, null, false)
+        val file = File(path)
+        val revision = imageFileRevision(file)
+        val usable = revision != null && validImage(file)
+        return PreviousCoverPointer(path, revision, usable)
+    }
+
+    private fun updateCoverPointer(
+        db: SQLiteDatabase, id: Long, url: String, newPath: String, previousCover: PreviousCoverPointer?,
+    ): Boolean {
         val row = db.rawQuery(
             "SELECT cover_url,cover_cache,metadata_manual_fields,media_kind FROM anime WHERE id=? LIMIT 1",
             arrayOf(id.toString()),
@@ -1341,7 +1366,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (row[0]?.trim() != url || ownsManualField(row[2], "cover_cache")) return false
         val oldPath = row[1]?.trim().orEmpty()
         if (oldPath == newPath) return false
-        if (oldPath.isNotEmpty() && validImage(oldPath)) {
+        if (oldPath.isNotEmpty()) {
+            if (previousCover?.path != oldPath || imageFileRevision(File(oldPath)) != previousCover.revision) return false
+        }
+        if (oldPath.isNotEmpty() && previousCover?.usable == true) {
             val entity = if (row[3].equals("movie", true)) "movie" else "anime"
             val previous = queryRowsForPath(db, entity, id.toString(), "poster", oldPath)
             if (previous.isEmpty() || previous.any { it.manual || it.source.equals("manual", true) || it.source.equals("local", true) } ||
