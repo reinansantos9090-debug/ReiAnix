@@ -444,15 +444,16 @@ object VideoThumbnailExtractor {
         if (!directory.isDirectory) return 0
         extractionPermits.acquire(2)
         return try {
-            var deleted = 0
-            directory.listFiles()?.forEach { file ->
-                if (file.isFile && file.delete()) deleted++
-            }
-            synchronized(thumbnailCacheAccountingLock) {
+            val deleted = synchronized(thumbnailCacheAccountingLock) {
+                var count = 0
+                directory.listFiles()?.forEach { file ->
+                    if (file.isFile && file.delete()) count++
+                }
                 thumbnailCacheDirectory = null
                 thumbnailCacheBytes = 0L
                 thumbnailCacheLastReconciled = 0L
                 thumbnailCacheSizes.clear()
+                count
             }
             latestKeyByUri.clear()
             validatedThumbnailFiles.clear()
@@ -912,6 +913,7 @@ object VideoThumbnailExtractor {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val directoryPath = directory.absolutePath
                 val path = protected.absolutePath
+                if (!protected.isFile) return
                 val size = protected.length()
                 if (thumbnailCacheDirectory == directoryPath &&
                     now - thumbnailCacheLastReconciled < 30_000L
