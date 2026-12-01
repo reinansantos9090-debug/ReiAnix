@@ -2,6 +2,7 @@ package com.reianix.reianix_local.ui.settings
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryBooks
@@ -26,6 +27,7 @@ internal val SettingsRootCategories = listOf(
     ReiAnixSettingsCategoryUiModel("Dados e Backup", "Configurações locais, backup e cache", Icons.Filled.Backup),
     ReiAnixSettingsCategoryUiModel("Contas e Avançado", "AniList", Icons.Filled.Settings),
     ReiAnixSettingsCategoryUiModel("Pastas", "Pastas locais da biblioteca", Icons.Filled.LibraryBooks),
+    ReiAnixSettingsCategoryUiModel("Diagnóstico de desempenho", "Medição temporária de travamentos", Icons.Filled.BugReport),
     ReiAnixSettingsCategoryUiModel("Sobre", "Versão, informações e licenças", Icons.Filled.Info),
 )
 
@@ -77,6 +79,9 @@ internal val SettingsDestinations = listOf(
     )),
     SettingsDestination("Dados e Backup", "Dados e Backup", "", listOf(
         SettingsEntry("data-cache:artwork-cache", "Limpar cache de capas", "miniaturas imagens cache artwork"),
+    )),
+    SettingsDestination("Diagnóstico de desempenho", "Diagnóstico de desempenho", "", listOf(
+        SettingsEntry("performance:diagnostics", "Diagnóstico de desempenho", "lag travamento FPS JankStats performance relatório exportar"),
     )),
     SettingsDestination("Sobre", "Sobre", "", listOf(
         SettingsEntry("about:app", "Versão e informações do aplicativo", "ReiAnix versão"),
