@@ -1,5 +1,10 @@
 package com.reianix.reianix_local.ui.shell
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformance
+import com.reianix.reianix_local.ui.diagnostics.RenderPerformanceMode
+import com.reianix.reianix_local.ui.diagnostics.AnimeCardRenderStyle
+import com.reianix.reianix_local.ui.diagnostics.LocalAnimeCardRenderStyle
+
 import android.os.Build
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -149,37 +154,55 @@ fun ReiAnixAppShell(
     navigationContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     showBottomNavigation: Boolean = true,
+    lightweightBar: Boolean = false,
+    lightweightCards: Boolean = false,
+    flatCards: Boolean = false,
+    hideBarForComparison: Boolean = false,
 ) {
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
+    val showBar = visible && !hideBarForComparison
+    val cardStyle = when {
+        flatCards -> AnimeCardRenderStyle.FLAT
+        lightweightCards -> AnimeCardRenderStyle.LIGHT
+        else -> AnimeCardRenderStyle.ORIGINAL
+    }
     val scroll = remember { FloatingNavScroll() }
     val backdrop = remember { HazeState() }
-    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    LaunchedEffect(selectedRoute, visible) { scroll.clearScrollTravel() }
+    // The lightweight bar never captures or reprocesses the scrolling viewport.
+    val canBlur = !lightweightBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    LaunchedEffect(selectedRoute, showBar) { scroll.clearScrollTravel() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize()
-                .then(if (visible && canBlur) Modifier.hazeSource(backdrop) else Modifier)
-                .then(if (visible) Modifier.nestedScroll(scroll) else Modifier),
+                .then(if (showBar && canBlur) Modifier.hazeSource(backdrop) else Modifier)
+                .then(if (showBar) Modifier.nestedScroll(scroll) else Modifier),
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
             ),
         ) { innerPadding ->
-            CompositionLocalProvider(LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp) {
+            CompositionLocalProvider(
+                LocalFloatingNavClearance provides if (visible) 78.dp else 0.dp,
+                LocalAnimeCardRenderStyle provides cardStyle,
+            ) {
                 navigationContent(innerPadding)
             }
         }
-        if (visible) {
+        if (showBar) {
             FloatingBottomNavigation(
                 selectedRoute = selectedRoute,
                 destinations = bottomDestinations,
                 expanded = scroll.expanded,
                 backdrop = if (canBlur) backdrop else null,
+                lightweight = lightweightBar,
                 onDestinationClick = onBottomDestinationClick,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
             )
+        }
+        androidx.activity.compose.BackHandler(enabled = visible && hideBarForComparison) {
+            ReiAnixRenderPerformance.select(RenderPerformanceMode.LIGHT)
         }
     }
 }
@@ -226,7 +249,7 @@ private data class FloatingIndicatorFrame(
 )
 
 /** One frame drives every visual layer; only input/route changes start motion. */
-private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int) {
+private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int, private val lightweight: Boolean = false) {
     private val center = NavElasticChannel(initialIndex.toFloat(), 1000f, 1f)
     private val width = NavElasticChannel(1f, 250f, 0.6f)
     private val height = NavElasticChannel(1f, 250f, 0.7f)
@@ -302,6 +325,13 @@ private class FloatingIndicatorMotion(initialIndex: Int, private val count: Int)
     fun advance(elapsed: Float) {
         val dt = elapsed.coerceIn(0f, 0.064f)
         center.tick(destination, dt)
+        if (lightweight) {
+            // Only the pill position animates. No elastic shape, glow, scale or
+            // frame loop while a stationary finger holds the bar.
+            frame = FloatingIndicatorFrame(center.value.coerceIn(0f, (count - 1).toFloat()))
+            running = !center.atRest(destination)
+            return
+        }
         if (releasing) {
             releaseAge += dt
             // A quick tap must still produce the expansion before settling.
@@ -377,16 +407,17 @@ private fun FloatingBottomNavigation(
     backdrop: HazeState?,
     onDestinationClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    lightweight: Boolean = false,
 ) {
     val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
     val fraction = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = if (animate) tween(300, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)) else snap(),
+        animationSpec = if (animate && !lightweight) tween(300, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)) else snap(),
         label = "floating-nav-labels",
     )
     val selectedIndex = destinations.indexOfFirst { it.route == selectedRoute }
     val count = destinations.size
-    val motion = remember(count) { FloatingIndicatorMotion(selectedIndex.coerceAtLeast(0), count) }
+    val motion = remember(count, lightweight) { FloatingIndicatorMotion(selectedIndex.coerceAtLeast(0), count, lightweight) }
     val currentDestinations by rememberUpdatedState(destinations)
     val currentClick by rememberUpdatedState(onDestinationClick)
     val currentSelected by rememberUpdatedState(selectedIndex)
@@ -489,7 +520,28 @@ private fun FloatingBottomNavigation(
                 }
                 .semantics { isTraversalGroup = true },
         ) {
-            Box(
+            if (lightweight) {
+                // One visual row and one indicator. No masks, blur, shadow,
+                // duplicate icon/text layers, or per-tab graphics layers.
+                Box(
+                    Modifier.matchParentSize().clearAndSetSemantics {}
+                        .background(surface.copy(alpha = 0.94f), CircleShape)
+                        .border(0.75.dp, edge.copy(alpha = 0.14f), CircleShape)
+                        .drawWithCache {
+                            val pill = Path()
+                            val stroke = Stroke(0.75.dp.toPx())
+                            onDrawBehind {
+                                if (selectedIndex >= 0) {
+                                    updateFloatingIndicatorPath(pill, motion.frame, count, rtl)
+                                    drawPath(pill, color = active.copy(alpha = 0.15f))
+                                    drawPath(pill, color = active.copy(alpha = 0.24f), style = stroke)
+                                }
+                            }
+                        },
+                ) {
+                    FloatingNavLightRow(destinations, labels, expanded, selectedIndex, active, inactive)
+                }
+            } else Box(
                 Modifier.matchParentSize()
                     .graphicsLayer {
                         val frame = motion.frame
@@ -577,6 +629,46 @@ private fun FloatingBottomNavigation(
                             (destination.route == "home" || destination.route == "library")
                         ) Modifier.testTag("reianix-benchmark-${destination.route}-tab") else Modifier,
                     ))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingNavLightRow(
+    destinations: List<ReiAnixBottomNavDestination>,
+    labels: List<String>,
+    expanded: Boolean,
+    selectedIndex: Int,
+    activeTint: Color,
+    inactiveTint: Color,
+) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        destinations.forEachIndexed { index, destination ->
+            val selected = index == selectedIndex
+            val tint = if (selected) activeTint else inactiveTint
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    if (expanded) {
+                        Text(
+                            text = labels[index],
+                            color = tint,
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        )
+                    }
                 }
             }
         }
