@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.artwork
 
+import com.reianix.reianix_local.ReiAnixAppDependencies
+
 import com.reianix.reianix_local.data.media.LocalCatalogLookup
 import com.reianix.reianix_local.data.media.LocalCatalogLookupPolicy
 
@@ -2322,6 +2324,14 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
             return
         }
+
+        // The production graph's successful visual publications are recoverable
+        // directly from SQLite and the native signal. Avoid a second fsync and a
+        // second projection event for every downloaded image. Non-graph callers
+        // and other event types retain the durable compatibility route.
+        if (eventType == "artwork_published" && entity in setOf("anime", "movie", "episode") &&
+            ReiAnixAppDependencies.existingOrNull(appContext)?.artworkService === this
+        ) return
 
         val body = JSONObject().put("event", "ARTWORK_PUBLISHED").put("entity_type", entity)
             .put("publication_id", publicationId)
