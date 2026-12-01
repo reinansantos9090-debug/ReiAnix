@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.ImageLoader
 import coil.Coil
 import coil.compose.AsyncImage
@@ -159,6 +163,43 @@ private val artworkShimmerColors = listOf(
     androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
     androidx.compose.ui.graphics.Color.Transparent,
 )
+
+// Same 1.4-second empty-poster shimmer as the animated revision of PR #569.
+// Reuse the existing clock instead of running a second animation scheduler.
+@Composable
+private fun PosterPlaceholderShimmer(modifier: Modifier) {
+    val active = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+        com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+    if (!active) return
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var attached = false
+        fun sync() {
+            val shouldAttach = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (attached != shouldAttach) {
+                attached = shouldAttach
+                if (attached) ArtworkPulse.attach() else ArtworkPulse.detach()
+            }
+        }
+        val observer = LifecycleEventObserver { _, _ -> sync() }
+        lifecycle.addObserver(observer)
+        sync()
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (attached) ArtworkPulse.detach()
+        }
+    }
+    Box(modifier.drawWithCache {
+        val halfWidth = size.width * .3f
+        val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
+        val brush = Brush.horizontalGradient(artworkShimmerColors, endX = gradientSize.width)
+        onDrawBehind {
+            val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
+            translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
+        }
+    })
+}
 
 private class BackdropPresentation(cacheKey: String) {
     var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
@@ -414,6 +455,7 @@ fun ReiAnixLocalArtwork(
         if (source == null) {
 
             ReiAnixArtworkMissingState(label = placeholder)
+            if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
         } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
 
             Box(
@@ -421,6 +463,7 @@ fun ReiAnixLocalArtwork(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+            if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
@@ -491,7 +534,12 @@ fun ReiAnixLocalArtwork(
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
             var loading by remember(memoryCacheKey) { mutableStateOf(true) }
-            if (loading && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+            // A cached placeholder is already a visible image; never animate over it.
+            val posterImageVisible = if (artworkType == "poster") remember(request) { mutableStateOf(false) } else null
+            if (posterImageVisible != null && !posterImageVisible.value && !isMissing) {
+                PosterPlaceholderShimmer(Modifier.matchParentSize())
+            }
+            if (loading && artworkType != "poster" && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
                 com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     ArtworkPulse.attach()
@@ -516,7 +564,11 @@ fun ReiAnixLocalArtwork(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
+                onLoading = { state ->
+                    posterImageVisible?.value = state.painter != null
+                },
                 onSuccess = {
+                    posterImageVisible?.value = true
                     loading = false
                     backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
@@ -533,6 +585,7 @@ fun ReiAnixLocalArtwork(
                     )
                 },
                 onError = { state ->
+                    posterImageVisible?.value = false
                     loading = false
                     val error = state.result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
@@ -563,6 +616,7 @@ fun ReiAnixLocalArtwork(
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
+                if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
             }
         }
     }
