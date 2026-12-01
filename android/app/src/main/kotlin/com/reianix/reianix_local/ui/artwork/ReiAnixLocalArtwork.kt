@@ -38,13 +38,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
-import coil.ImageLoader
-import coil.Coil
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Dimension
-import coil.size.Scale
-import coil.size.Size
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.BitmapImage
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Dimension
+import coil3.size.Scale
+import coil3.size.Size
 import com.reianix.reianix_local.ui.ReiAnixArtworkMissingState
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import java.io.File
@@ -305,7 +308,7 @@ private val recentRemoteArtworkFailures = ArtworkRemoteFailureCooldown()
 private object ReiAnixArtworkImageLoader {
     // Reuse the Application's Coil image loader. A second loader used to create
     // an independent bitmap cache and could fetch an identical cover again.
-    fun get(context: Context): ImageLoader = Coil.imageLoader(context.applicationContext)
+    fun get(context: Context): ImageLoader = SingletonImageLoader.get(context.applicationContext)
 }
 
 /**
@@ -485,7 +488,7 @@ fun ReiAnixLocalArtwork(
                 },
                 onSuccess = {
                     imageVisible?.value = true
-                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    backdrop?.sourceBitmap = (it.result.image as? BitmapImage)?.bitmap
                     if (artworkSourceKind(source) == "remote_http") recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
@@ -579,7 +582,11 @@ private fun ReiAnixPosterImage(
                 .crossfade(true)
                 .posterSource(source)
                 .apply {
-                    if (sources.size > 1) setParameter(POSTER_FALLBACKS, sources.drop(1), memoryCacheKey = null)
+                    if (sources.size > 1) {
+                        val fallbacks = sources.drop(1)
+                        extras[POSTER_FALLBACKS] = fallbacks
+                        memoryCacheKeyExtra(POSTER_FALLBACK_CACHE_KEY, fallbacks.toString())
+                    }
                     if (measuredSize != null && measuredSize.width > 0 && measuredSize.height > 0) {
                         size(measuredSize.width, measuredSize.height)
                     }

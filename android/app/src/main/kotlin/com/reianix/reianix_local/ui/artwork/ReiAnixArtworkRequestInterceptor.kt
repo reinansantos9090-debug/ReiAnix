@@ -2,11 +2,13 @@ package com.reianix.reianix_local.ui.artwork
 
 import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
 
-import coil.intercept.Interceptor
-import coil.request.ErrorResult
-import coil.request.ImageRequest
-import coil.request.ImageResult
-import coil.request.SuccessResult
+import coil3.Extras
+import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
+import coil3.request.addLastModifiedToFileCacheKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,14 +60,17 @@ internal class ArtworkInFlightRequests {
     }
 }
 
-internal const val POSTER_FALLBACKS = "reianix.poster.fallbacks"
-private const val POSTER_SOURCE = "reianix.poster.source"
+internal val POSTER_FALLBACKS = Extras.Key<List<PosterArtworkSource>>(emptyList())
+internal const val POSTER_FALLBACK_CACHE_KEY = "reianix.poster.fallbacks"
+private val POSTER_SOURCE = Extras.Key<PosterArtworkSource?>(null)
 
 internal data class PosterArtworkSource(val location: String, val revision: String)
 
 internal fun ImageRequest.Builder.posterSource(source: PosterArtworkSource): ImageRequest.Builder =
     data(coilData(source.location))
-        .setParameter(POSTER_SOURCE, source, memoryCacheKey = source.revision.takeIf { it.isNotEmpty() })
+        .addLastModifiedToFileCacheKey(source.revision.isEmpty())
+        .memoryCacheKeyExtra("reianix.poster.revision", source.revision.takeIf { it.isNotEmpty() })
+        .apply { extras[POSTER_SOURCE] = source }
         .diskCacheKey(buildArtworkDiskCacheKey(source.location, source.revision))
 
 /** Coalesce remote reads through the disk cache and equivalent local decodes through memory. */
@@ -75,11 +80,12 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
         var result = loadCandidate(chain, request)
-        val fallbacks = request.parameters.value<List<PosterArtworkSource>>(POSTER_FALLBACKS).orEmpty()
+        val fallbacks = request.extras[POSTER_FALLBACKS].orEmpty()
         for (fallback in fallbacks) {
             if (result !is ErrorResult) break
             val alternative = request.newBuilder()
-                .removeParameter(POSTER_FALLBACKS)
+                .apply { extras[POSTER_FALLBACKS] = null }
+                .memoryCacheKeyExtra(POSTER_FALLBACK_CACHE_KEY, null)
                 .posterSource(fallback)
                 .build()
             result = loadCandidate(chain, alternative)
@@ -89,15 +95,15 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
 
     private suspend fun loadCandidate(chain: Interceptor.Chain, request: ImageRequest): ImageResult {
         val diskKey = request.diskCacheKey
-        val memoryKey = request.memoryCacheKey?.key
-        val poster = request.parameters.value<PosterArtworkSource>(POSTER_SOURCE)
+        val memoryKey = request.memoryCacheKey
+        val poster = request.extras[POSTER_SOURCE]
         val source = poster?.location ?: request.data.toString()
         val remote = source.startsWith("https://", ignoreCase = true) || source.startsWith("http://", ignoreCase = true)
         val cacheKey = when {
             remote && diskKey?.startsWith("reianix-artwork-disk|") == true -> diskKey
             !remote && memoryKey?.startsWith("reianix-artwork|") == true -> memoryKey
             poster != null -> buildArtworkDiskCacheKey(poster.location, poster.revision)
-            else -> return chain.proceed(request)
+            else -> return chain.withRequest(request).proceed()
         }
         val result = Capture.measureAsync(if (remote) "coil.remote_request" else "coil.local_request") {
             inFlight.run(
@@ -113,9 +119,9 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
                     withContext(Dispatchers.IO) { ReiAnixRecentArtworkTransfers.availableFile(source) }
                 } else null
                 if (shared != null) {
-                    val local = chain.proceed(request.newBuilder().data(shared).build())
-                    if (local is SuccessResult) local else chain.proceed(request)
-                } else chain.proceed(request)
+                    val local = chain.withRequest(request.newBuilder().data(shared).build()).proceed()
+                    if (local is SuccessResult) local else chain.withRequest(request).proceed()
+                } else chain.withRequest(request).proceed()
             }
         }
         // Coil may suspend and decode on workers even when started on Main.
