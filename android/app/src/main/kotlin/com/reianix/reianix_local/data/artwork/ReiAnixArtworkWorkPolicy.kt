@@ -230,6 +230,6 @@ internal object ReiAnixArtworkWorkPolicy {
         }
     }
 
-    const val COVER_PARAMETER = "reianix-cover-work"
+    val COVER_EXTRA = coil3.Extras.Key(false)
     fun publicationBatchLimit(): Int = if (underPressure()) 2 else 6
 }

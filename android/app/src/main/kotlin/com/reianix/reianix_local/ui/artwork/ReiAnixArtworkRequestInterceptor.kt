@@ -1,14 +1,14 @@
 package com.reianix.reianix_local.ui.artwork
 
-import coil.decode.DataSource
+import coil3.decode.DataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
 
-import coil.intercept.Interceptor
-import coil.request.ImageResult
-import coil.request.SuccessResult
+import coil3.intercept.Interceptor
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -61,7 +61,7 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
     private val inFlight = ArtworkInFlightRequests()
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-        val cover = chain.request.parameters.value<Boolean>(ReiAnixArtworkWorkPolicy.COVER_PARAMETER) == true
+        val cover = chain.request.extras[ReiAnixArtworkWorkPolicy.COVER_EXTRA] == true
         if (!cover) return execute(chain)
         ReiAnixArtworkWorkPolicy.coverRequestStarted()
         try {
@@ -77,20 +77,20 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
 
     private suspend fun execute(chain: Interceptor.Chain): ImageResult {
         val diskKey = chain.request.diskCacheKey
-        val memoryKey = chain.request.memoryCacheKey?.key
+        val memoryKey = chain.request.memoryCacheKey
         val source = chain.request.data.toString()
         val remote = source.startsWith("https://", ignoreCase = true) || source.startsWith("http://", ignoreCase = true)
         val cacheKey = when {
             remote && diskKey?.startsWith("reianix-artwork-disk|") == true -> diskKey
             !remote && memoryKey?.startsWith("reianix-artwork|") == true -> memoryKey
-            else -> return chain.proceed(chain.request)
+            else -> return chain.proceed()
         }
         return inFlight.run(
             key = cacheKey + "|" + chain.size,
             // Local misses should let every waiting item fall back without serial retries.
             successful = { !remote || it is SuccessResult },
         ) {
-            chain.proceed(chain.request)
+            chain.proceed()
         }
     }
 }

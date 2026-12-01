@@ -5,10 +5,14 @@ import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
 import android.util.Log
 import android.app.Application
 import android.app.ActivityManager
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.addLastModifiedToFileCacheKey
+import coil3.bitmapFactoryMaxParallelism
+import okio.Path.Companion.toOkioPath
 import com.reianix.reianix_local.ui.artwork.ReiAnixArtworkRequestInterceptor
 import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
 
@@ -17,16 +21,35 @@ import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
  * graph. The idempotent bootstrap keeps recovery and native service startup
  * asynchronous and independent of Activity recreation.
  */
-class ReiAnixApplication : Application(), ImageLoaderFactory {
+class ReiAnixApplication : Application(), SingletonImageLoader.Factory {
     lateinit var dependencies: ReiAnixAppDependencies
         private set
 
-    override fun newImageLoader(): ImageLoader {
+    override fun newImageLoader(context: android.content.Context): ImageLoader {
         // A single Coil instance serves library, home and detail artwork, so that
         // their memory caches never duplicate the same decoded poster.
         val isLowRam = getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
-        return ImageLoader.Builder(this)
-            .okHttpClient {
+        return ImageLoader.Builder(context)
+            .addLastModifiedToFileCacheKey(true)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, if (isLowRam) 0.15 else 0.20)
+                    .build()
+            }
+            .diskCache {
+                // Keep the existing persistent cache path and size bounds.
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache").toOkioPath())
+                    .maxSizePercent(0.02)
+                    .maximumMaxSizeBytes(512L * 1024 * 1024)
+                    .build()
+            }
+            // Thumbnail requests retain the original decoder capacity. Poster and
+            // backdrop requests explicitly select the shared serial cover CPU lane.
+            .bitmapFactoryMaxParallelism(4)
+            .components {
+                add(ReiAnixArtworkRequestInterceptor())
+                add(OkHttpNetworkFetcherFactory(callFactory = {
                 okhttp3.OkHttpClient.Builder()
                     // Bound waiting HTTP callbacks as well as active transfers.
                     .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 })
@@ -37,25 +60,7 @@ class ReiAnixApplication : Application(), ImageLoaderFactory {
                     }
                     .addInterceptor(ReiAnixArtworkWorkPolicy.coilNetworkInterceptor())
                     .build()
-            }
-            .memoryCache {
-                MemoryCache.Builder(this)
-                    .maxSizePercent(if (isLowRam) 0.15 else 0.20)
-                    .build()
-            }
-            .diskCache {
-                // Keep the existing persistent cache path and size bounds.
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
-                    .maxSizePercent(0.02)
-                    .maximumMaxSizeBytes(512L * 1024 * 1024)
-                    .build()
-            }
-            // Thumbnail requests retain the original decoder capacity. Poster and
-            // backdrop requests explicitly select the shared serial cover CPU lane.
-            .bitmapFactoryMaxParallelism(4)
-            .components {
-                add(ReiAnixArtworkRequestInterceptor())
+                }))
             }
             .build()
     }

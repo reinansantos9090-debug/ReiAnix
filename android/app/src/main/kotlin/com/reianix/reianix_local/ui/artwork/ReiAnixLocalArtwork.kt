@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,13 +38,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import coil.ImageLoader
-import coil.Coil
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Dimension
-import coil.size.Scale
-import coil.size.Size
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.BitmapImage
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Dimension
+import coil3.size.Scale
+import coil3.size.Size
 import com.reianix.reianix_local.ui.ReiAnixArtworkMissingState
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import java.io.File
@@ -159,6 +166,43 @@ private val artworkShimmerColors = listOf(
     androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
     androidx.compose.ui.graphics.Color.Transparent,
 )
+
+// Same 1.4-second empty-poster shimmer as the animated revision of PR #569.
+// Reuse the existing clock instead of running a second animation scheduler.
+@Composable
+private fun PosterPlaceholderShimmer(modifier: Modifier) {
+    val active = com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+        com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+    if (!active) return
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var attached = false
+        fun sync() {
+            val shouldAttach = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (attached != shouldAttach) {
+                attached = shouldAttach
+                if (attached) ArtworkPulse.attach() else ArtworkPulse.detach()
+            }
+        }
+        val observer = LifecycleEventObserver { _, _ -> sync() }
+        lifecycle.addObserver(observer)
+        sync()
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (attached) ArtworkPulse.detach()
+        }
+    }
+    Box(modifier.drawWithCache {
+        val halfWidth = size.width * .3f
+        val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
+        val brush = Brush.horizontalGradient(artworkShimmerColors, endX = gradientSize.width)
+        onDrawBehind {
+            val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
+            translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
+        }
+    })
+}
 
 private class BackdropPresentation(cacheKey: String) {
     var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
@@ -316,7 +360,7 @@ private val recentRemoteArtworkFailures = ArtworkRemoteFailureCooldown()
 private object ReiAnixArtworkImageLoader {
     // Reuse the Application's Coil image loader. A second loader used to create
     // an independent bitmap cache and could fetch an identical cover again.
-    fun get(context: Context): ImageLoader = Coil.imageLoader(context.applicationContext)
+    fun get(context: Context): ImageLoader = SingletonImageLoader.get(context.applicationContext)
 }
 
 /**
@@ -401,8 +445,13 @@ fun ReiAnixLocalArtwork(
             0
         }
 
-        val requestWidthPx = requestDimension(measuredWidthPx, maxDimensionPx)
-        val requestHeightPx = requestDimension(measuredHeightPx, maxDimensionPx)
+        // Match the actual poster slot as in #565, while retaining the existing
+        // maximum decode dimension and aspect ratio when a large card exceeds it.
+        val posterDimensions = if (artworkType == "poster") {
+            resolvePosterDecodeDimensions(measuredWidthPx, measuredHeightPx, maxDimensionPx)
+        } else null
+        val requestWidthPx = posterDimensions?.first ?: requestDimension(measuredWidthPx, maxDimensionPx)
+        val requestHeightPx = posterDimensions?.second ?: requestDimension(measuredHeightPx, maxDimensionPx)
         val fallbackDimensionPx = resolveTargetDimensionPx(
             widthPx = measuredWidthPx,
             heightPx = measuredHeightPx,
@@ -414,6 +463,7 @@ fun ReiAnixLocalArtwork(
         if (source == null) {
 
             ReiAnixArtworkMissingState(label = placeholder)
+            if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
         } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
 
             Box(
@@ -421,6 +471,7 @@ fun ReiAnixLocalArtwork(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+            if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
@@ -458,8 +509,12 @@ fun ReiAnixLocalArtwork(
                     currentKey = memoryCacheKey,
                 )
             }
+            val posterAnimationsEnabled = artworkType == "poster" &&
+                com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+                com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
             val request = remember(
                 context,
+                posterAnimationsEnabled,
                 memoryCacheKey,
                 diskCacheKey,
                 placeholderKey,
@@ -476,14 +531,14 @@ fun ReiAnixLocalArtwork(
                     )
                     .scale(decodeScale)
                     .allowHardware(!banner)
-                    .crossfade(false)
+                    .crossfade(artworkType == "poster" && posterAnimationsEnabled)
                     .memoryCacheKey(memoryCacheKey)
                     .diskCacheKey(diskCacheKey)
                     .placeholderMemoryCacheKey(placeholderKey)
                     .apply {
                         if (artworkType != "episode_thumbnail") {
-                            decoderDispatcher(ReiAnixArtworkWorkPolicy.decodeDispatcher)
-                            setParameter(ReiAnixArtworkWorkPolicy.COVER_PARAMETER, true, memoryCacheKey = null)
+                            decoderCoroutineContext(ReiAnixArtworkWorkPolicy.decodeDispatcher)
+                            extras[ReiAnixArtworkWorkPolicy.COVER_EXTRA] = true
                         }
                     }
                     .build()
@@ -491,7 +546,12 @@ fun ReiAnixLocalArtwork(
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
             var loading by remember(memoryCacheKey) { mutableStateOf(true) }
-            if (loading && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+            // A cached placeholder is already a visible image; never animate over it.
+            val posterImageVisible = if (artworkType == "poster") remember(request) { mutableStateOf(false) } else null
+            if (posterImageVisible != null && !posterImageVisible.value && !isMissing) {
+                PosterPlaceholderShimmer(Modifier.matchParentSize())
+            }
+            if (loading && artworkType != "poster" && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
                 com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     ArtworkPulse.attach()
@@ -516,9 +576,13 @@ fun ReiAnixLocalArtwork(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
+                onLoading = { state ->
+                    posterImageVisible?.value = state.painter != null
+                },
                 onSuccess = {
+                    posterImageVisible?.value = true
                     loading = false
-                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    backdrop?.sourceBitmap = (it.result.image as? BitmapImage)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
@@ -533,6 +597,7 @@ fun ReiAnixLocalArtwork(
                     )
                 },
                 onError = { state ->
+                    posterImageVisible?.value = false
                     loading = false
                     val error = state.result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
@@ -563,6 +628,7 @@ fun ReiAnixLocalArtwork(
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
+                if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
             }
         }
     }
@@ -798,6 +864,15 @@ fun ReiAnixEpisodeThumbnail(
         fallbackExternalUrl = fallbackExternalUrl,
         sourceRevisions = sourceRevisions,
     )
+}
+
+internal fun resolvePosterDecodeDimensions(width: Int, height: Int, limit: Int): Pair<Int, Int>? {
+    if (width <= 0 || height <= 0 || limit <= 0) return null
+    val largest = max(width, height)
+    if (largest <= limit) return width to height
+    val scale = limit.toDouble() / largest
+    return (width * scale).roundToInt().coerceAtLeast(1) to
+        (height * scale).roundToInt().coerceAtLeast(1)
 }
 
 private fun requestDimension(measured: Int, maxDimensionPx: Int): Int {

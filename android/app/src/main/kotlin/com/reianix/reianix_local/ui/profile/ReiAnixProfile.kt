@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.profile.DEFAULT_PROFILE_AVATAR_ID

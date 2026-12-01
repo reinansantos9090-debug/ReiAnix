@@ -197,7 +197,7 @@ class ReiAnixComposeLibraryHost(
                     .drop(1)
                     .filter { scanning -> !scanning }
                     .collectLatest {
-                        if (libraryViewModel.uiState.value.animes.isEmpty()) return@collectLatest
+                        // The completed scan is authoritative even before the UI projection catches up.
                         ordinaryEnrichmentPasses.value += 1
                         try {
                         val dependencies = ReiAnixAppDependencies.from(activity.applicationContext)

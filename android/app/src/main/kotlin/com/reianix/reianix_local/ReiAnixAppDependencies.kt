@@ -211,7 +211,7 @@ class ReiAnixAppDependencies(context: Context) {
             metadataCommitPublisher = { animeId, requestArtwork ->
                 val requestId = UUID.randomUUID().toString()
 
-                if (requestArtwork) artworkService.requestAnimeArtwork(animeId, force = false)
+                if (requestArtwork) artworkService.requestAnimeArtwork(animeId, force = false, replayIfBusy = true)
                 candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)
                 NativeMailbox.write(
                     appContext,
