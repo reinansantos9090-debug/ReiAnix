@@ -204,6 +204,9 @@ class ReiAnixAppDependencies(context: Context) {
                     animeId, remote.id.toLong(), remote.coverCandidates.map { it.url }, remote.bannerUrl,
                 )
             },
+            artworkCandidatePublisher = { animeId, candidates ->
+                artworkService.requestAnimeArtworkCandidates(animeId, candidates)
+            },
             explicitArtworkPublisher = { animeId ->
                 artworkService.requestAnimeArtwork(animeId, force = true)
                 Unit
