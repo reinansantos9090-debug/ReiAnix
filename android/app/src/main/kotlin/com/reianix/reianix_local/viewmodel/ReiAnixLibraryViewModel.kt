@@ -2471,6 +2471,13 @@ class ReiAnixLibraryViewModel(
                         .let { projected ->
                             previousEntry?.anime?.takeIf { it == projected } ?: projected
                         }
+                    // Artwork events must still revalidate files (a replaced file
+                    // can retain its path). Once both the canonical row and the
+                    // complete projected model are unchanged, preserve the entry
+                    // rather than rebuilding and publishing an identical catalog.
+                    if (previousEntry != null && previousEntry.row == row && previousEntry.anime === anime) {
+                        return previousEntry
+                    }
                     if (previousEntry == null || previousEntry.anime !== anime) changedIds += row.anime.id
                     if (!onlyArtwork) affectsQueries = true
                     return ReiAnixCatalogProjection.Entry(row, anime, previousEntry, onlyArtwork).also {

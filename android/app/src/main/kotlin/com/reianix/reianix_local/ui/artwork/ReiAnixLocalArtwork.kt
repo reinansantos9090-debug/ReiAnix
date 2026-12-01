@@ -27,7 +27,6 @@ import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -136,27 +135,6 @@ private fun createCinematicBackdrop(sample: BackdropPixels, color: androidx.comp
     val blurred = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
     return CinematicArtwork(blurred.asImageBitmap(), color)
 }
-
-private object ArtworkPulse : android.view.Choreographer.FrameCallback {
-    private var users = 0
-    val phase = androidx.compose.runtime.mutableFloatStateOf(0f)
-    fun attach() {
-        if (++users == 1) android.view.Choreographer.getInstance().postFrameCallback(this)
-    }
-    fun detach() {
-        if (--users == 0) android.view.Choreographer.getInstance().removeFrameCallback(this)
-    }
-    override fun doFrame(frameTimeNanos: Long) {
-        phase.floatValue = (frameTimeNanos % 1400000000L) / 1400000000f
-        if (users > 0) android.view.Choreographer.getInstance().postFrameCallback(this)
-    }
-}
-
-private val artworkShimmerColors = listOf(
-    androidx.compose.ui.graphics.Color.Transparent,
-    androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
-    androidx.compose.ui.graphics.Color.Transparent,
-)
 
 private class BackdropPresentation(cacheKey: String) {
     var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
@@ -482,25 +460,9 @@ fun ReiAnixLocalArtwork(
             }
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
-            var loading by remember(memoryCacheKey) { mutableStateOf(true) }
-            if (loading && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
-                com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    ArtworkPulse.attach()
-                    onDispose { ArtworkPulse.detach() }
-                }
-                Box(Modifier.fillMaxSize().drawWithCache {
-                    val halfWidth = size.width * .3f
-                    val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
-                    val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        artworkShimmerColors, endX = gradientSize.width,
-                    )
-                    onDrawBehind {
-                        val x = (ArtworkPulse.phase.floatValue * 2f - .5f) * size.width
-                        translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
-                    }
-                })
-            }
+            // The existing surface background is the static placeholder. Coil may
+            // still reuse a compatible cached bitmap while the request runs. No
+            // frame callback or extra Compose loading state is needed.
             AsyncImage(
                 model = request,
                 imageLoader = imageLoader,
@@ -509,7 +471,6 @@ fun ReiAnixLocalArtwork(
                 contentScale = contentScale,
                 alignment = backdrop?.look?.focus ?: Alignment.Center,
                 onSuccess = {
-                    loading = false
                     backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
@@ -525,7 +486,6 @@ fun ReiAnixLocalArtwork(
                     )
                 },
                 onError = { state ->
-                    loading = false
                     val error = state.result.throwable
                     recentRemoteArtworkFailures.recordFailure(source)
                     if (generateSequence(error) { it.cause }.any { it is java.net.SocketTimeoutException }) {
