@@ -2281,6 +2281,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     fun registerGeneratedThumbnail(
         mediaUri: String, thumbnailPath: String, size: Long = 0L, modifiedAt: Long = 0L,
         mediaIdentity: String? = null, durationMs: Long = 0L,
+        episodeIdHint: Long? = null,
     ): Boolean {
         val uri = mediaUri.trim()
         val file = File(thumbnailPath).absoluteFile
@@ -2313,7 +2314,8 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
         val digest = info.checksum
         val dims = info.dimensions
-        val ids = database.read { db ->
+        val knownEpisode = episodeIdHint?.takeIf { it > 0L }
+        val ids = knownEpisode?.let(::listOf) ?: database.read { db ->
             db.rawQuery("SELECT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id WHERE e.path IN (?,?) " +
                 "UNION SELECT e.id FROM episode_observations o JOIN episodes e ON e.id=o.episode_id " +
                 "JOIN anime a ON a.id=e.anime_id WHERE o.uri IN (?,?) " +
@@ -2379,6 +2381,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 publish("artwork_published", "episode", episodeId.toString(), "episode_thumbnail",
                     file.absolutePath, null, key, sourceRef, mime(file.absolutePath), UUID.randomUUID().toString())
             }
+        }
+        if (registered == 0 && knownEpisode != null) {
+            return registerGeneratedThumbnail(mediaUri, thumbnailPath, size, modifiedAt, mediaIdentity, durationMs)
         }
         return registered > 0
     }
@@ -2807,6 +2812,8 @@ internal object ReiAnixRecentArtworkTransfers {
             while (entries.size > 128) entries.remove(entries.keys.first())
         }
     }
+
+    fun hasCandidate(url: String): Boolean = synchronized(entries) { entries.containsKey(url) }
 
     fun availableFile(url: String): File? {
         val entry = synchronized(entries) { entries[url] } ?: return null
