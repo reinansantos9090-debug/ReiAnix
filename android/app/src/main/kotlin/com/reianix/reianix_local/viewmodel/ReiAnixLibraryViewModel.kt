@@ -1,5 +1,9 @@
 package com.reianix.reianix_local.viewmodel
 
+import kotlinx.coroutines.flow.filter
+
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
+
 import com.reianix.reianix_local.data.organize.ReiAnixGenreNames
 
 import android.content.Context
@@ -2338,31 +2342,57 @@ class ReiAnixLibraryViewModel(
             }
         }
 
-        // Receive IDs while the worker applies the previous batch. Schedule the
-        // first batch immediately, including artwork for an open Details screen.
+        // Cover presentation is independent of episode thumbnails and Trace.moe.
+        // Both coroutines mutate the pending sets only on viewModelScope/Main.
         appDependencies?.artworkService?.publishedArtworks?.let { publications ->
             viewModelScope.launch {
+                val pendingCovers = linkedSetOf<Long>()
+                val wake = Channel<Unit>(Channel.CONFLATED)
+                launch {
+                    initialCatalogLoadFinished.await()
+                    for (ignored in wake) {
+                        if (pendingCovers.isEmpty()) continue
+                        delay(150L) // Fixed window, not debounce: arrivals cannot starve publication.
+                        while (pendingCovers.isNotEmpty()) {
+                            val ids = ReiAnixArtworkWorkPolicy.prioritize(pendingCovers.toList())
+                                .take(ReiAnixArtworkWorkPolicy.publicationBatchLimit()).toSet()
+                            pendingCovers.removeAll(ids)
+                            ReiAnixArtworkWorkPolicy.awaitPresentationFrame()
+                            try {
+                                refreshNativeCatalog(ids, revalidateArtwork = true)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                Log.e(TAG, "Cover projection failed; requesting canonical refresh", error)
+                                projectionRefreshRequests.trySend(Unit)
+                            }
+                        }
+                    }
+                }
                 val affected = linkedSetOf<Long>()
                 val affectedEpisodes = linkedSetOf<Long>()
                 publications.onEach { publication ->
                     enqueuePublishedEpisodeThumbnail(publication)
                     val id = publication.entityId.toLongOrNull()?.takeIf { it > 0L } ?: return@onEach
-                    val animeId = when (publication.entityType) {
+                    when (publication.entityType) {
+                        "anime", "movie" -> {
+                            pendingCovers.add(id)
+                            wake.trySend(Unit)
+                        }
                         "episode" -> {
                             val owner = catalogAnimeForEpisode(id) ?: return@onEach
                             affectedEpisodes.add(id)
-                            owner
+                            affected.add(owner)
                         }
-                        "anime", "movie" -> id
-                        else -> return@onEach
                     }
-                    affected.add(animeId)
-                }.conflate().collect {
+                }.filter { it.entityType == "episode" }.conflate().collect {
                     val ids = affected.toSet()
                     val episodeIds = affectedEpisodes.toSet()
                     affected.clear()
                     affectedEpisodes.clear()
-                    refreshNativeCatalog(ids, revalidateArtwork = true, revalidateEpisodeIds = episodeIds)
+                    if (ids.isNotEmpty()) {
+                        refreshNativeCatalog(ids, revalidateArtwork = true, revalidateEpisodeIds = episodeIds)
+                    }
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.artwork
 
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
+
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.drawWithCache
@@ -478,6 +480,12 @@ fun ReiAnixLocalArtwork(
                     .memoryCacheKey(memoryCacheKey)
                     .diskCacheKey(diskCacheKey)
                     .placeholderMemoryCacheKey(placeholderKey)
+                    .apply {
+                        if (artworkType != "episode_thumbnail") {
+                            decoderDispatcher(ReiAnixArtworkWorkPolicy.decodeDispatcher)
+                            setParameter(ReiAnixArtworkWorkPolicy.COVER_PARAMETER, true, memoryCacheKey = null)
+                        }
+                    }
                     .build()
             }
 

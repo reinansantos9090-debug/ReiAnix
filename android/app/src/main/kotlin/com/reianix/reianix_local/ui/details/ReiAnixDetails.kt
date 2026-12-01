@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.details
 
+import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
+
 import com.reianix.reianix_local.ui.motion.posterMotion
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -637,6 +639,9 @@ private fun ColumnScope.ReiAnixDetailsReady(
     ) {
         LazyListState()
     }
+    ObserveCoverViewport(listState, com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current,
+        scrolling = { listState.isScrollInProgress },
+        keys = { listOf(anime.stableKey) })
     val coroutineScope = rememberCoroutineScope()
     val hasSeasons = anime.seasons.isNotEmpty()
     // Hero and recommendations precede the season/episode list.

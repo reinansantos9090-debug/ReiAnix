@@ -1,5 +1,11 @@
 package com.reianix.reianix_local.ui.host
 
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeoutOrNull
+
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkWorkPolicy
+
 import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
@@ -173,6 +179,13 @@ class ReiAnixComposeLibraryHost(
             val welcomeFolderPaths by activity.welcomeFolderPaths.collectAsStateWithLifecycle()
 
             val ordinaryEnrichmentPasses = remember { MutableStateFlow(0) }
+            val artworkStartupReleased = remember { MutableStateFlow(false) }
+            LaunchedEffect(activity) {
+                activity.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    val observer = ReiAnixArtworkWorkPolicy.observeWindow(activity.window)
+                    try { awaitCancellation() } finally { observer.close() }
+                }
+            }
 
             // A route mount must not cause remote reconciliation. Observe scan-state
             // transitions only; drop the first snapshot so a stored/idle state on process
@@ -244,9 +257,8 @@ class ReiAnixComposeLibraryHost(
                     }
             }
 
-            // Resume durable poster/backdrop work as soon as the canonical database is
-            // ready. Do this independently from remote metadata discovery and library
-            // size changes so a quick app close cannot strand queued image downloads.
+            // Give the first persisted catalog/layout a bounded head start before
+            // resuming durable artwork. No network work is added by route mounting.
             LaunchedEffect(
                 libraryViewModel,
                 bootstrapState.phase,
@@ -257,15 +269,20 @@ class ReiAnixComposeLibraryHost(
                     bootstrapState.persistenceStatus != ReiAnixBootstrapPersistenceStatus.HEALTHY
                 ) return@LaunchedEffect
 
+                artworkStartupReleased.value = false
                 val dependencies = ReiAnixAppDependencies.from(activity.applicationContext)
-                runCatching { dependencies.artworkService.requestPendingArtwork() }
-                    .onFailure { error ->
-                        android.util.Log.w(
-                            TAG,
-                            "Native artwork startup recovery failed. errorType=" +
-                                error::class.java.simpleName,
-                        )
-                    }
+                withTimeoutOrNull(900L) {
+                    libraryViewModel.awaitInitialHomePresentation()
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                }
+                withContext(Dispatchers.IO) {
+                    runCatching { dependencies.artworkService.requestPendingArtwork() }
+                        .onFailure { error ->
+                            android.util.Log.w(TAG, "Native artwork startup recovery failed", error)
+                        }
+                }
+                artworkStartupReleased.value = true
             }
 
             // Recover missing metadata after the durable local artwork queue has
@@ -282,9 +299,14 @@ class ReiAnixComposeLibraryHost(
                     libraryState.animeCount == 0
                 ) return@LaunchedEffect
 
+                artworkStartupReleased.first { it }
                 ordinaryEnrichmentPasses.value += 1
                 try {
                 val dependencies = ReiAnixAppDependencies.from(activity.applicationContext)
+                // Bound the wait so missing-cover discovery cannot starve.
+                withTimeoutOrNull(1_200L) {
+                    while (!withContext(Dispatchers.IO) { dependencies.artworkService.isOrdinaryArtworkIdle() }) delay(120L)
+                }
                 try {
                     withContext(Dispatchers.IO) {
                         dependencies.aniListIntegrationService.recoverMissingArtworkMetadata()

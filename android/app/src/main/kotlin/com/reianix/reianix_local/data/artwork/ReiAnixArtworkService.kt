@@ -272,6 +272,14 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private val cacheClearInProgress = AtomicBoolean(false)
     private val cacheTrimRequests = Channel<Unit>(Channel.CONFLATED)
     private val validatedImages = ValidatedFileRevisions()
+    // Only lightweight dimensions and file revisions, never decoded bitmaps.
+    // Access restricted to the serial cover CPU lane.
+    private data class CoverValidation(val revision: ImageFileRevision, val extension: String,
+        val dimensions: Pair<Int, Int>?)
+    private val coverValidations = object : LinkedHashMap<String, CoverValidation>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CoverValidation>?): Boolean =
+            size > 512
+    }
     @Volatile private var backfillJob: Job? = null
 
     init {
@@ -420,7 +428,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 )
             }
             return try {
-                val image = download(key, url, pins)
+                val image = download(key, url, pins, animeId, urgent = true)
                 ReiAnixPreparedRepairImage(type, url, image.file.absolutePath, key,
                     image.bytes, image.width, image.height, image.checksum, image.mime)
             } catch (cancelled: CancellationException) {
@@ -474,7 +482,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
     /**
      * Recovers missing posters through the canonical pipeline in small, awaited batches.
-     * The existing artwork pipeline allows two simultaneous downloads; enqueueing an
+     * The pipeline keeps two materialization slots but one HTTP transfer; enqueueing an
      * entire library at once would still create an unbounded number of waiting coroutines.
      */
     fun requestMissingPosterArtwork(animeIds: List<Long>, forceRetry: Boolean = false): Boolean {
@@ -489,12 +497,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
         scope.launch {
             try {
-                for (batch in boundedMissingPosterBatches(animeIds.asSequence())) {
+                for (batch in boundedMissingPosterBatches(ReiAnixArtworkWorkPolicy.prioritize(animeIds).asSequence())) {
                     currentCoroutineContext().ensureActive()
                     if (cacheClearInProgress.get()) break
 
                     val activeJobs = ArrayList<Job>(batch.size)
-                    for (animeId in batch) {
+                    for (animeId in ReiAnixArtworkWorkPolicy.prioritize(batch)) {
                         currentCoroutineContext().ensureActive()
                         if (cacheClearInProgress.get()) break
                         val anime = loadAnime(animeId) ?: continue
@@ -514,7 +522,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         }?.let(activeJobs::add)
                     }
 
-                    // At most one small batch can wait for the two existing download permits.
+                    // At most one small batch can wait for the existing materialization permits.
                     activeJobs.distinct().joinAll()
                 }
             } catch (cancelled: CancellationException) {
@@ -623,7 +631,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         // same-folder poster/cover/folder images next to persisted episodes.
                         // Run this only after all remote candidates fail and only when no valid
                         // poster is already available, so current AniList posters keep their
-                        // existing fast, two-permit download path.
+                        // existing validated materialization path.
                         if (!posterMaterialized && !hasUsablePersistedPoster(animeId, entityType)) {
                             if (!anime.coverCache.isNullOrBlank()) {
                                 restoreLegacyCoverCachePointer(
@@ -723,7 +731,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     }
                     if (ids.isEmpty()) break
                     val batch = ArrayList<Job>()
-                    ids.forEach { id ->
+                    ReiAnixArtworkWorkPolicy.prioritize(ids).forEach { id ->
                         if (!cacheClearInProgress.get()) {
                             requestAnimeArtwork(id)
                             jobs[id]?.let(batch::add)
@@ -863,7 +871,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             var associationSaved = false
             val pins = CacheFilePins()
             try {
-                val completedImage = download(key, url, pins)
+                val completedImage = download(key, url, pins, id, urgent = force)
                 image = completedImage
                 currentCoroutineContext().ensureActive()
                 val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
@@ -1032,12 +1040,25 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    private suspend fun download(key: String, rawUrl: String, pins: CacheFilePins): Downloaded {
+    private suspend fun download(
+        key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
+    ): Downloaded = withContext(ReiAnixArtworkWorkPolicy.transferDispatcher) {
+        downloadOnWorker(key, rawUrl, pins, animeId, urgent)
+    }
+
+    private suspend fun downloadOnWorker(
+        key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
+    ): Downloaded {
         check(ensureArtworkCacheDirectory(cacheDirectory)) { "Artwork cache directory unavailable." }
         val url = URL(rawUrl)
         if (!safeUrl(rawUrl)) throw InvalidImage("Remote artwork requires HTTPS.")
         val conn = url.openConnection() as? HttpURLConnection ?: throw InvalidImage("Not an HTTP connection.")
         val tmp = File(cacheDirectory, "." + key + "-" + UUID.randomUUID() + ".tmp")
+        val jobContext = currentCoroutineContext()
+        val lease = ReiAnixArtworkWorkPolicy.acquireTransfer(
+            visible = { urgent || ReiAnixArtworkWorkPolicy.isVisible(animeId) },
+            checkActive = { jobContext.ensureActive() },
+        )
         try {
             conn.requestMethod = "GET"; conn.connectTimeout = 15000; conn.readTimeout = 15000
             conn.instanceFollowRedirects = true
@@ -1075,6 +1096,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     output.flush(); output.fd.sync()
                 }
             }
+            // Release the HTTP lane before joining the shared validation lane.
+            conn.disconnect()
+            lease.close()
             if (total == 0L) throw InvalidImage("Empty image response.")
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
             if (!validImage(tmp, ext)) throw InvalidImage("Image decoding validation failed.")
@@ -1111,7 +1135,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
             )
         } finally {
-            tmp.delete(); conn.disconnect()
+            try { tmp.delete(); conn.disconnect() } finally { lease.close() }
         }
     }
 
@@ -2098,7 +2122,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     ): Boolean {
         val uri = mediaUri.trim()
         val file = File(thumbnailPath).absoluteFile
-        if (uri.isEmpty() || !file.isFile || !validImage(file)) return false
+        if (uri.isEmpty() || !file.isFile || !validImage(file, coverWork = false)) return false
         if (!com.reianix.reianix_local.storage.VideoThumbnailExtractor.isUsableThumbnailFile(file.absolutePath)) {
 
             return false
@@ -2113,7 +2137,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val sourceRef = "native:" + identity + "|" + size.coerceAtLeast(0L) + "|" + modifiedAt.coerceAtLeast(0L)
         val key = sha256("native|" + sourceRef + "|episode_thumbnail|small")
         val digest = checksum(file) ?: return false
-        val dims = imageDimensions(file.absolutePath) ?: return false
+        val dims = imageDimensions(file.absolutePath, coverWork = false) ?: return false
         val ids = database.read { db ->
             db.rawQuery("SELECT DISTINCT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id " +
                 "LEFT JOIN episode_observations o ON o.episode_id=e.id " +
@@ -2383,21 +2407,39 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     }
 
     private fun validImage(path: String?): Boolean = if (path.isNullOrBlank()) false else validImage(File(path))
-    private fun validImage(file: File, knownExtension: String? = null): Boolean {
-        if (knownExtension != null) return file.isFile && file.length() > 0L && decodeImage(file, knownExtension)
+    private fun validImage(file: File, knownExtension: String? = null, coverWork: Boolean = true): Boolean {
+        if (knownExtension != null) return file.isFile && file.length() > 0L &&
+            decodeImage(file, knownExtension, coverWork)
         val revision = imageFileRevision(file) ?: return false
-        return validatedImages.isVerified(file, revision) || validateImageRevision(file, revision) == true
+        return validatedImages.isVerified(file, revision) || validateImageRevision(file, revision, coverWork) == true
     }
 
-    private fun validateImageRevision(file: File, revision: ImageFileRevision): Boolean? {
+    private fun validateImageRevision(file: File, revision: ImageFileRevision, coverWork: Boolean = true): Boolean? {
         if (imageFileRevision(file) != revision) return null
-        val valid = decodeImage(file)
+        val valid = decodeImage(file, coverWork = coverWork)
         if (imageFileRevision(file) != revision) return null
         if (valid) validatedImages.recordVerified(file, revision)
         return valid
     }
 
-    private fun decodeImage(file: File, knownExtension: String? = null): Boolean {
+    private fun decodeImage(file: File, knownExtension: String? = null, coverWork: Boolean = true): Boolean =
+        if (coverWork) ReiAnixArtworkWorkPolicy.validate {
+            val revision = imageFileRevision(file) ?: return@validate false
+            val cached = coverValidations[file.absolutePath]
+            if (cached != null && cached.revision == revision && (knownExtension == null || knownExtension == cached.extension)) {
+                return@validate true
+            }
+            val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return@validate false
+            var dimensions: Pair<Int, Int>? = null
+            val valid = decodeImageNow(file, ext) { dimensions = it }
+            if (!valid || imageFileRevision(file) != revision) return@validate false
+            coverValidations[file.absolutePath] = CoverValidation(revision, ext, dimensions)
+            true
+        } else decodeImageNow(file, knownExtension)
+
+    private fun decodeImageNow(
+        file: File, knownExtension: String?, onDimensions: ((Pair<Int, Int>) -> Unit)? = null,
+    ): Boolean {
         val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return false
         if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) return true
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2406,9 +2448,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
         val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return false
         bitmap.recycle()
+        onDimensions?.invoke(bounds.outWidth to bounds.outHeight)
         return true
     }
-    private fun imageDimensions(path: String, knownExtension: String? = null): Pair<Int, Int>? {
+    private fun imageDimensions(path: String, knownExtension: String? = null, coverWork: Boolean = true): Pair<Int, Int>? =
+        if (coverWork) ReiAnixArtworkWorkPolicy.validate {
+            val file = File(path)
+            val revision = imageFileRevision(file)
+            val cached = coverValidations[file.absolutePath]
+            if (revision != null && cached != null && cached.revision == revision &&
+                (knownExtension == null || knownExtension == cached.extension) && cached.dimensions != null) {
+                cached.dimensions
+            } else imageDimensionsNow(path, knownExtension)
+        } else imageDimensionsNow(path, knownExtension)
+
+    private fun imageDimensionsNow(path: String, knownExtension: String?): Pair<Int, Int>? {
         val ext = knownExtension ?: header(File(path))?.let(::imageExtension) ?: return null
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, options)

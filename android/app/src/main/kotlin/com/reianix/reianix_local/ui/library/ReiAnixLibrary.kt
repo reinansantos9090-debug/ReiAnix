@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.library
 
+import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
+
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.formatDurationLabel
 
@@ -880,6 +882,9 @@ private fun ColumnScope.LibraryReadyContent(
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
     val currentCanLoadMore by rememberUpdatedState(hasMore && !isLoadingMore)
     val active = LocalReiAnixDestinationActive.current
+    ObserveCoverViewport(gridState, active,
+        scrolling = { gridState.isScrollInProgress },
+        keys = { gridState.layoutInfo.visibleItemsInfo.map { it.key } })
     LaunchedEffect(gridState, active) {
         if (!active) {
             gridState.stopScroll()
