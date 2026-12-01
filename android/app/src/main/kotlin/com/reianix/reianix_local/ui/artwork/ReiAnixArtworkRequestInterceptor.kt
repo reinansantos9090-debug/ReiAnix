@@ -4,6 +4,9 @@ import coil.intercept.Interceptor
 import coil.request.ImageResult
 import coil.request.SuccessResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.reianix.reianix_local.data.artwork.ReiAnixRecentArtworkTransfers
 
 /**
  * Coalesces simultaneous requests for the same artwork cache key and size.
@@ -69,7 +72,15 @@ class ReiAnixArtworkRequestInterceptor : Interceptor {
             // Local misses should let every waiting item fall back without serial retries.
             successful = { !remote || it is SuccessResult },
         ) {
-            chain.proceed(chain.request)
+            // Never wait for the writer. If exact URL bytes have just been
+            // committed, let Coil decode them with its original size and keys.
+            val shared = if (remote && source.startsWith("https://", true)) {
+                withContext(Dispatchers.IO) { ReiAnixRecentArtworkTransfers.availableFile(source) }
+            } else null
+            if (shared != null) {
+                val local = chain.proceed(chain.request.newBuilder().data(shared).build())
+                if (local is SuccessResult) local else chain.proceed(chain.request)
+            } else chain.proceed(chain.request)
         }
     }
 }
