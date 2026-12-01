@@ -1518,6 +1518,68 @@ class ReiAnixSqliteLibraryRepository(
             }
         }
 
+    internal suspend fun loadVisibleCatalogAnimeIds(): List<Long> = withContext(Dispatchers.IO) {
+        database.read { connection ->
+            connection.rawQuery(
+                "SELECT a.id FROM anime a WHERE EXISTS (SELECT 1 FROM episodes e " +
+                    "WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) ORDER BY a.id",
+                null,
+            ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
+        }
+    }
+
+    internal suspend fun loadAnimeRecordsInOrder(ids: List<Long>): List<ReiAnixAnimeRecord> =
+        withContext(Dispatchers.IO) {
+            if (ids.isEmpty()) return@withContext emptyList()
+            require(ids.size <= 128 && ids.all { it > 0L })
+            val placeholders = ids.joinToString(",") { "?" }
+            val records = database.read { connection ->
+                connection.rawQuery(
+                    "SELECT * FROM anime WHERE id IN ($placeholders)",
+                    ids.map { it.toString() }.toTypedArray(),
+                ).use { cursor ->
+                    buildMap { while (cursor.moveToNext()) cursor.toAnimeRecord().let { put(it.id, it) } }
+                }
+            }
+            ids.mapNotNull(records::get)
+        }
+
+    /** Apply only the translation for the exact editorial record that started it. */
+    internal suspend fun applyDeferredAniListDescription(
+        expected: ReiAnixAnimeRecord,
+        translation: String,
+    ): ReiAnixAnimeRecord? = withContext(Dispatchers.IO) {
+        database.transaction { connection ->
+            val current = connection.rawQuery(
+                "SELECT * FROM anime WHERE id=? LIMIT 1", arrayOf(expected.id.toString()),
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.toAnimeRecord() else null }
+                ?: return@transaction null
+            if (current.anilistId != expected.anilistId ||
+                current.description != expected.description ||
+                current.descriptionOriginal != expected.descriptionOriginal ||
+                current.metadataUpdatedAt != expected.metadataUpdatedAt ||
+                current.metadataSource != expected.metadataSource ||
+                current.metadataStatus != expected.metadataStatus ||
+                current.anilistMatchManual != expected.anilistMatchManual ||
+                current.anilistMatchManual == true ||
+                current.metadataSource.equals("manual", true) || current.metadataStatus.equals("manual", true)
+            ) return@transaction null
+            val fields = runCatching { JSONArray(current.metadataManualFieldsJson ?: "[]") }.getOrNull()
+                ?: return@transaction null
+            if ((0 until fields.length()).any { fields.opt(it) !is String || fields.optString(it) == "description" }) {
+                return@transaction null
+            }
+            if (translation.isBlank() || translation == current.description) return@transaction null
+            val now = System.currentTimeMillis() / 1000.0
+            val changed = connection.update("anime", ContentValues().apply {
+                put("description", translation)
+                put("metadata_updated_at", now)
+            }, "id=?", arrayOf(current.id.toString()))
+            if (changed != 1) return@transaction null
+            current.copy(description = translation, metadataUpdatedAt = now)
+        }
+    }
+
     internal suspend fun loadVisibleCatalogAnimeRecords(): List<ReiAnixAnimeRecord> =
         withContext(Dispatchers.IO) {
             database.read { connection ->
