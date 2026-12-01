@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Стил на навигационната лента</string>
+    <string name="choice_navigation_floating">Плаваща</string>
+    <string name="choice_navigation_classic">Класическа</string>
+</resources>

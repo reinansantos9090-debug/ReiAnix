@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Gaya bilah navigasi</string>
+    <string name="choice_navigation_floating">Mengambang</string>
+    <string name="choice_navigation_classic">Klasik</string>
+</resources>

@@ -45,6 +45,12 @@ class ReiAnixSettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L),
             ReiAnixPalette.fromKey(uiState.value.settings[ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY]))
 
+    val navigationStyle: StateFlow<String> = uiState
+        .map { ReiAnixSettingsContract.navigationStyle(it.settings[ReiAnixSettingsContract.NAVIGATION_STYLE_KEY]) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L),
+            ReiAnixSettingsContract.navigationStyle(uiState.value.settings[ReiAnixSettingsContract.NAVIGATION_STYLE_KEY]))
+
     val appearanceCardSize: StateFlow<String> = uiState
         .map { it.settings["appearance.card_size"] ?: "medium" }
         .distinctUntilChanged()

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Stil för navigeringsfältet</string>
+    <string name="choice_navigation_floating">Flytande</string>
+    <string name="choice_navigation_classic">Klassisk</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Estilo ng navigation bar</string>
+    <string name="choice_navigation_floating">Lumulutang</string>
+    <string name="choice_navigation_classic">Klasiko</string>
+</resources>

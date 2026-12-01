@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_navigation_style">Stilul barei de navigare</string>
+    <string name="choice_navigation_floating">Flotantă</string>
+    <string name="choice_navigation_classic">Clasică</string>
+</resources>

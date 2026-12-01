@@ -2522,6 +2522,15 @@ class ReiAnixLibraryViewModel(
                     patchedAnimeIds = if (result === catalog) previous.patchedAnimeIds else changedIds.takeIf { canPatch },
                 )
 
+                // A full catalog rebuild may remove the last local episode of
+                // an anime. Drop those cards immediately from the retained SQL
+                // page while the replacement query is pending. Existing page
+                // generation and reload mutex protect against stale results.
+                if (!canPatch && catalog.positions.keys.any { it !in result.positions }) {
+                    nativePagedLibraryState.update { page ->
+                        page.copy(animes = page.animes.mapNotNull { result[it.id]?.anime })
+                    }
+                }
                 val page = nativePagedLibraryState.value
                 if (!canPatch || (affectsQueries && libraryFilters.value != ReiAnixLibraryFilters()) ||
                     (page.loadedPage < 0 && !page.isLoading)
@@ -2802,7 +2811,12 @@ class ReiAnixLibraryViewModel(
     fun onSafRemovalTerminal(reference: String) {
         pendingSafRemovalReferences.remove(reference.trim())
         refreshNativeFolders()
-        repository.publishCatalog()
+        viewModelScope.launch {
+            // Refresh the committed native catalog directly; do not wait for
+            // the compatibility mailbox or a new disk/metadata scan.
+            refreshNativeCatalog()
+            repository.publishCatalog()
+        }
     }
 
     fun applyLibraryFilters(filters: ReiAnixLibraryFilters) {
