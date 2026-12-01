@@ -780,6 +780,10 @@ internal class NativeMainRuntimePort(
         val createdAtMillis: Long,
         val modifiedAtMillis: Long,
     )
+    private data class ParsedMailboxFile(val length: Long, val item: NativeMailboxQueueItem)
+    private val parsedMailboxFiles = object : LinkedHashMap<String, ParsedMailboxFile>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ParsedMailboxFile>?): Boolean = size > 1024
+    }
     private data class NativeContinueResumeContext(
         val episodeId: Long,
         val animeId: Long,
@@ -4379,10 +4383,19 @@ internal class NativeMainRuntimePort(
     private fun claimNativeMailboxBatch(): List<NativeMailboxQueueItem> {
         if (!nativeMailboxDirectory.isDirectory && !nativeMailboxDirectory.mkdirs()) return emptyList()
         val candidates = mutableListOf<NativeMailboxQueueItem>()
-        nativeMailboxDirectory.listFiles()
+        val pendingFiles = nativeMailboxDirectory.listFiles()
             ?.filter { it.isFile && it.name.startsWith("event-") && it.name.endsWith(".json") }
-            ?.forEach { file ->
+            ?: return emptyList()
+        parsedMailboxFiles.keys.retainAll(pendingFiles.mapTo(HashSet()) { it.name })
+        pendingFiles.forEach { file ->
                 try {
+                    val modifiedAt = file.lastModified()
+                    val length = file.length()
+                    val cached = parsedMailboxFiles[file.name]
+                    if (cached != null && cached.length == length && cached.item.modifiedAtMillis == modifiedAt) {
+                        candidates += cached.item
+                        return@forEach
+                    }
                     val raw = file.readText(Charsets.UTF_8)
                     val envelope = org.json.JSONObject(raw)
                     if (envelope.optString("type", "").isBlank()) {
@@ -4393,12 +4406,14 @@ internal class NativeMainRuntimePort(
                     ensureNativeMailboxEventId(envelope, file.name, 0, raw)
                     val createdAt = envelope.optLong("createdAt", envelope.optLong("timestamp", 0L))
                         .coerceAtLeast(0L)
-                    candidates += NativeMailboxQueueItem(
+                    val item = NativeMailboxQueueItem(
                         file = file,
                         envelope = envelope,
                         createdAtMillis = createdAt,
-                        modifiedAtMillis = file.lastModified(),
+                        modifiedAtMillis = modifiedAt,
                     )
+                    candidates += item
+                    parsedMailboxFiles[file.name] = ParsedMailboxFile(length, item)
                 } catch (failure: Throwable) {
                     Log.w("ReiAnixMainPort", "EVENT_REJECTED reason=invalid_json file=${file.name}", failure)
                     file.delete()
@@ -4417,6 +4432,7 @@ internal class NativeMainRuntimePort(
                 candidate.file.name.removeSuffix(".json") + ".consumed",
             )
             if (candidate.file.renameTo(target)) {
+                parsedMailboxFiles.remove(candidate.file.name)
                 claimed += candidate.copy(file = target)
             }
         }
