@@ -14,7 +14,32 @@ val experimentalAss = providers.gradleProperty("reianixExperimentalAss")
     .map { it.toBooleanStrict() }
     .getOrElse(false)
 
+// Optional local AAR: only a separately compiled, audited LGPL build is accepted.
+val mpvAar = providers.gradleProperty("reianixExperimentalMpvAar").orNull?.let(::file)
+val experimentalMpv = mpvAar != null
+if (mpvAar != null) {
+    require(mpvAar.isFile && mpvAar.name.endsWith(".aar")) {
+        "Provide a locally built LGPL MPV AAR; the published GPL artifact is not supported."
+    }
+    val expected = providers.gradleProperty("reianixExperimentalMpvSha256").orNull
+    require(expected?.matches(Regex("[0-9a-fA-F]{64}")) == true) { "Specify the audited AAR SHA-256." }
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    mpvAar.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    require(actual.equals(expected, ignoreCase = true)) { "MPV AAR checksum mismatch." }
+}
+
 android {
+    sourceSets.getByName("main").java.srcDir(
+        if (experimentalMpv) "src/experimentalMpv/kotlin" else "src/standardMpv/kotlin"
+    )
     sourceSets.getByName("main").java.srcDir(
         if (experimentalAss) "src/experimentalAss/kotlin" else "src/standardAss/kotlin"
     )
@@ -42,7 +67,11 @@ android {
 
     defaultConfig {
         applicationId = "com.reianix.app"
-        minSdk = 24
+        minSdk = if (experimentalMpv) 26 else 24
+        buildConfigField("boolean", "EXPERIMENTAL_MPV", experimentalMpv.toString())
+        if (experimentalMpv) {
+            ndk { abiFilters += "arm64-v8a" }
+        }
         targetSdk = 36
         versionCode = providers.gradleProperty("reianixBuildNumber").orNull?.toIntOrNull()?.takeIf { it >= 2 } ?: 2
         versionName = providers.gradleProperty("reianixBuildVersion").orNull?.takeIf { it.isNotBlank() } ?: "0.2.1"
@@ -107,7 +136,7 @@ android {
 // Never generate a release/benchmark variant with the experimental AAR.
 androidComponents {
     beforeVariants(selector().all()) { variant ->
-        if (experimentalAss && variant.buildType != "debug") variant.enable = false
+        if ((experimentalAss || experimentalMpv) && variant.buildType != "debug") variant.enable = false
     }
 }
 
@@ -186,6 +215,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    if (experimentalMpv) {
+        implementation(files(requireNotNull(mpvAar)))
+    }
     if (experimentalAss) {
         // MIT wrapper from the upstream project underlying Nuvio's libass integration.
         // Runtime compatibility with our Media3 1.11.1 is not yet established.

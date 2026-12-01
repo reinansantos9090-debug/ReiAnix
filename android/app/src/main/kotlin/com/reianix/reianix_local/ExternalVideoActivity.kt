@@ -140,6 +140,7 @@ class ExternalVideoActivity : ComponentActivity() {
         // Same keys forwarded by ReiAnixLibraryViewModel to NativePlayerRequest.
         val playerPreferenceKeys = mapOf(
             "setting_player_default_speed" to "player.default_speed",
+            "setting_player_engine" to "player.engine",
             "setting_player_aspect_ratio" to "player.aspect_ratio",
             "setting_player_zoom_enabled" to "player.zoom_enabled",
             "setting_player_immersive" to "player.immersive",

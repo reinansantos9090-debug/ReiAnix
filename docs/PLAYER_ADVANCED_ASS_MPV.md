@@ -53,3 +53,34 @@ References:
 - https://github.com/androidx/media/tree/1.11.1
 - https://ffmpeg.org/legal.html
 - https://github.com/mpv-player/mpv
+
+## Second implementation stage
+
+A local, opt-in MPV adapter now implements the Media3 Player interface, with a
+TextureView surface, one local item per native instance, SAF descriptor ownership,
+play/pause/seek/speed, track mapping, external subtitles and MediaSession reuse.
+The existing settings and handoff carry Auto/Media3/MPV. Auto attempts one fallback
+for parser, codec, decoder or renderer failure (and a detected unseekable MKV).
+The adapter is experimental, not validated; track preferences, clip playback,
+audio focus/noisy events, frame callbacks, session continuity and all UI features
+need actual device testing. MPV fallback is intentionally not attempted while
+audio-only or favorite clip modes are active.
+
+A local AAR with the dev.jdtech.mpv API at commit
+89ed62f414b390f6de1a962020746143a4f9b9db is required, built with LGPL flags
+from the source recipe in tools/build-mpv-lgpl.sh. The official Maven AAR is GPL
+and deliberately NOT used. The SHA-256 pin checks identity, not legal compliance.
+The native binary has not been built, audited or supplied by this PR.
+
+```sh
+cd android
+./gradlew :app:assembleDebug -PreianixExperimentalAss=true \
+  -PreianixExperimentalMpvAar=/absolute/path/libmpv-release.aar \
+  -PreianixExperimentalMpvSha256=YOUR_AUDITED_SHA256
+```
+
+Neither the standard release nor regular preview APK contains the experimental
+engines. The normal build remains Media3-only. No production release can be
+enabled with either flag. An Android NDK build and license review, complete
+corresponding-source distribution including patched build scripts, verification
+of actual ELF dependencies and 16 KB pages, and device testing remain required.
