@@ -1566,11 +1566,12 @@ class ReiAnixSqliteLibraryRepository(
             }
         }
 
-    internal suspend fun loadVisibleCatalogAnimeIds(): List<Long> = withContext(Dispatchers.IO) {
+    internal suspend fun loadVisibleCatalogAnimeIds(inLibraryOrder: Boolean = false): List<Long> = withContext(Dispatchers.IO) {
+        val order = if (inLibraryOrder) "a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC" else "a.id"
         database.read { connection ->
             connection.rawQuery(
                 "SELECT a.id FROM anime a WHERE EXISTS (SELECT 1 FROM episodes e " +
-                    "WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) ORDER BY a.id",
+                    "WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) ORDER BY $order",
                 null,
             ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
         }
