@@ -1291,4 +1291,6 @@
     <string name="about_version">Версия %1$s</string>
     <string name="about_playback_engine">Воспроизведение: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Хранилище: MediaStore, SAF и встроенное сканирование медиафайлов.</string>
+    <string name="pref_poster_depth">Эффекты объёма постеров</string>
+    <string name="pref_poster_depth_desc">Добавляет градиентную рамку и верхний блик. Отключите для максимальной плавности.</string>
 </resources>

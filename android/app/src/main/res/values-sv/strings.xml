@@ -1291,4 +1291,6 @@
     <string name="about_version">Version %1$s</string>
     <string name="about_playback_engine">Spelning: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Lagring: MediaStore, SAF och native media scanners.</string>
+    <string name="pref_poster_depth">Djupeffekter på affischer</string>
+    <string name="pref_poster_depth_desc">Lägger till en tonad kant och glans upptill. Stäng av för maximal mjukhet.</string>
 </resources>

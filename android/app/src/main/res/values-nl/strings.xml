@@ -1291,4 +1291,6 @@
     <string name="about_version">Versie %1$s</string>
     <string name="about_playback_engine">Afspelen: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Lagering: MediaStore, SAF, en native media scanners.</string>
+    <string name="pref_poster_depth">Diepte-effecten voor posters</string>
+    <string name="pref_poster_depth_desc">Voegt een verlooprand en glans bovenaan toe. Schakel uit voor maximale vloeiendheid.</string>
 </resources>

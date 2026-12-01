@@ -1291,4 +1291,6 @@
     <string name="about_version">Versiune %1$s</string>
     <string name="about_playback_engine">Reproduce: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Stocare: MediaStore, SAF, și scanner media native.</string>
+    <string name="pref_poster_depth">Efecte de profunzime ale posterelor</string>
+    <string name="pref_poster_depth_desc">Adaugă o margine în degrade și luciu în partea de sus. Dezactivați pentru fluiditate maximă.</string>
 </resources>
