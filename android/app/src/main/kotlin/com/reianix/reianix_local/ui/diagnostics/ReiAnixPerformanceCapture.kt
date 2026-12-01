@@ -84,11 +84,12 @@ internal object ReiAnixPerformanceCapture {
         internal val name: String, internal val main: Boolean)
 
     fun setRoute(value: String?) {
-        route = when (value?.substringBefore('/')?.substringBefore('?')) {
+        val label = value?.substringBefore('/')?.substringBefore('?')
+        route = when (label) {
             "home", "library", "search", "my_list", "collections", "settings",
             "settings_general", "profile", "storage", "organize", "recovery",
             "collector", "timeline", "details", "anilist_details", "player" ->
-                value.substringBefore('/').substringBefore('?')
+                label
             else -> "other"
         }
     }
@@ -108,7 +109,7 @@ internal object ReiAnixPerformanceCapture {
                 while (active === session) {
                     sample(session)
                     if (SystemClock.elapsedRealtimeNanos() - session.startNs >= MAX_SECONDS * 1_000_000_000L) {
-                        stop("time_limit")
+                        synchronized(lock) { if (active === session) stop("time_limit") }
                         break
                     }
                     delay(1_000L)
