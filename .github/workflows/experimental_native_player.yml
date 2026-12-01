@@ -43,7 +43,26 @@ jobs:
       - name: Install native compiler tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y autoconf automake pkgconf libtool ninja-build meson gperf nasm gettext autopoint jq unzip binutils
+          sudo apt-get install -y autoconf automake pkgconf libtool ninja-build gperf nasm gettext autopoint jq unzip binutils
+      - name: Install pinned Meson for native compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fontconfig 2.18.4 requires Meson >= 1.11.0; the runner's apt package is 1.10.1.
+          # Install the verified upstream build tool outside the checkout; no app runtime changes.
+          tools="$RUNNER_TEMP/reianix-native-tools"
+          mkdir -p "$tools/bin"
+          archive="$tools/meson-1.12.1.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 'ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743' "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$tools"
+          chmod +x "$tools/meson-1.12.1/meson.py"
+          ln -s "$tools/meson-1.12.1/meson.py" "$tools/bin/meson"
+          export PATH="$tools/bin:$PATH"
+          test "$(meson --version)" = "1.12.1"
+          echo "$tools/bin" >> "$GITHUB_PATH"
           meson --version
       - name: Build LGPL MPV and FFmpeg candidate from pinned source
         run: bash tools/build-mpv-lgpl.sh "$RUNNER_TEMP/reianix-mpv"
