@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.anilist
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -321,7 +323,7 @@ class ReiAnixAniListClient(
         variables: JSONObject,
         decode: (JSONObject) -> AniListResult<T>,
     ): AniListResult<T> = withContext(Dispatchers.Default) {
-        executeInternal(query, variables, decode)
+        Capture.measure("anilist.request_and_parse") { executeInternal(query, variables, decode) }
     }
 
     private suspend fun <T> executeInternal(
