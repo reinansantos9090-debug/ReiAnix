@@ -279,6 +279,9 @@ fun ReiAnixSettingsRoute(
                 }
             }
         }
+        destination == "Diagnóstico de desempenho" -> androidx.compose.runtime.key(destination) {
+            ReiAnixPerformanceDiagnosticsScreen(onBack = ::goBack)
+        }
         destination == "Backup protegido" -> androidx.compose.runtime.key(destination) {
             ReiAnixProtectedBackupScreen(onBack = ::goBack)
         }

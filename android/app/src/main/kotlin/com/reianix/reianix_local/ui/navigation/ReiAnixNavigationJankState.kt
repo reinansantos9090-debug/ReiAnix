@@ -12,6 +12,10 @@ import androidx.metrics.performance.PerformanceMetricsState
  */
 @Composable
 internal fun ReiAnixNavigationJankState(route: String?) {
+    // Route names are fixed navigation labels, never actual IDs or media paths.
+    androidx.compose.runtime.SideEffect {
+        com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture.setRoute(route)
+    }
     if (!Log.isLoggable("ReiAnixJank", Log.DEBUG)) return
     val view = LocalView.current
     DisposableEffect(view, route) {
