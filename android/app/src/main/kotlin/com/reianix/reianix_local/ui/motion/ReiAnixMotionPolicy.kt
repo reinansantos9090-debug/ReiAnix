@@ -55,8 +55,10 @@ internal fun reiAnixVisibleCollectionState(): androidx.lifecycle.Lifecycle.State
     if (LocalReiAnixDestinationActive.current) androidx.lifecycle.Lifecycle.State.STARTED
     else androidx.lifecycle.Lifecycle.State.RESUMED
 
+private val posterPlacementSpring = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+    dampingRatio = .9f, stiffness = 550f,
+)
+
 /** Animate placement only. Keep decoded artwork opaque when rows reorder. */
 internal fun reiAnixPlacementMotionSpec(): androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset>? =
-    if (ReiAnixMotionPolicy.systemAnimationsEnabled())
-        androidx.compose.animation.core.spring(dampingRatio = .9f, stiffness = 550f)
-    else null
+    if (ReiAnixMotionPolicy.systemAnimationsEnabled()) posterPlacementSpring else null
