@@ -115,29 +115,14 @@ internal object ReiAnixNativeLibraryCatalogProjector {
         thumbnailOnly: Boolean = false,
     ): ReiAnixAnimeUiModel {
         val anime = row.anime
-        val orderedEpisodes = if (artworkOnlyUpdate == null || artworkOnlyUpdate.anime.mediaKind == ReiAnixMediaKind.VIDEO) {
-            row.episodes.sortedWith(
-                compareBy<ReiAnixEpisodeRecord> { it.season }
-                    .thenBy { it.number ?: -1.0 }
-                    .thenBy { it.fileName.lowercase() }
-                    .thenBy { it.path.lowercase() },
-            )
-        } else emptyList()
-        // Reuse the episodes already loaded by this background projection. Existing
-        // automatic remote artwork on a personal capture is hidden, not deleted.
-        val personalVideo = LocalCatalogLookupPolicy.needsEvidence(anime.lookupTitle, anime.mediaKind) &&
-            anime.localCatalogLookup(row.episodes.sortedBy { it.id }.take(8).map { it.fileName }) == LocalCatalogLookup.PERSONAL
-        // Presentation-only category: retain persisted episode IDs, file paths and
-        // playback bookkeeping; do not migrate or re-index the library.
-        val displayKind = if (personalVideo) "video" else anime.mediaKind
-        val specialEpisodes = if (artworkOnlyUpdate != null || personalVideo) emptyList() else orderedEpisodes.filter { it.episodeType?.lowercase() in specialTypes }
-        val movieEpisodes = when {
-            artworkOnlyUpdate != null -> emptyList()
-            personalVideo -> orderedEpisodes
-            else -> orderedEpisodes.filter { it.episodeType?.lowercase() == "movie" }
-        }
-        val regularEpisodes = if (artworkOnlyUpdate != null || personalVideo) emptyList() else orderedEpisodes.filter {
-            it.episodeType?.lowercase() !in specialTypes && it.episodeType?.lowercase() != "movie"
+        // When only artwork changed, a previous non-video projection already
+        // rules out a personal capture: its classification depends on media
+        // metadata and filenames, which are identical in the reused entry.
+        val personalVideo = artworkOnlyUpdate?.anime?.mediaKind.let { previousKind ->
+            (previousKind == null || previousKind == ReiAnixMediaKind.VIDEO) &&
+                LocalCatalogLookupPolicy.needsEvidence(anime.lookupTitle, anime.mediaKind) &&
+                anime.localCatalogLookup(row.episodes.sortedBy { it.id }.take(8).map { it.fileName }) ==
+                LocalCatalogLookup.PERSONAL
         }
         val personalManualFields = if (personalVideo) parseStringArray(anime.metadataManualFieldsJson).toSet() else emptySet()
         fun visibleField(field: String): Boolean = !personalVideo || field in personalManualFields
@@ -162,6 +147,26 @@ internal object ReiAnixNativeLibraryCatalogProjector {
             artworkOnlyUpdate?.row?.anime == row.anime &&
             artworkOnlyUpdate?.row?.animeArtwork == row.animeArtwork
         ) return episodeProjection
+        val orderedEpisodes = if (artworkOnlyUpdate == null || artworkOnlyUpdate.anime.mediaKind == ReiAnixMediaKind.VIDEO) {
+            row.episodes.sortedWith(
+                compareBy<ReiAnixEpisodeRecord> { it.season }
+                    .thenBy { it.number ?: -1.0 }
+                    .thenBy { it.fileName.lowercase() }
+                    .thenBy { it.path.lowercase() },
+            )
+        } else emptyList()
+        // Presentation-only category: retain persisted episode IDs, file paths and
+        // playback bookkeeping; do not migrate or re-index the library.
+        val displayKind = if (personalVideo) "video" else anime.mediaKind
+        val specialEpisodes = if (artworkOnlyUpdate != null || personalVideo) emptyList() else orderedEpisodes.filter { it.episodeType?.lowercase() in specialTypes }
+        val movieEpisodes = when {
+            artworkOnlyUpdate != null -> emptyList()
+            personalVideo -> orderedEpisodes
+            else -> orderedEpisodes.filter { it.episodeType?.lowercase() == "movie" }
+        }
+        val regularEpisodes = if (artworkOnlyUpdate != null || personalVideo) emptyList() else orderedEpisodes.filter {
+            it.episodeType?.lowercase() !in specialTypes && it.episodeType?.lowercase() != "movie"
+        }
         val animeArtwork = when {
             adultArtwork -> emptyList()
             !personalVideo -> row.animeArtwork
