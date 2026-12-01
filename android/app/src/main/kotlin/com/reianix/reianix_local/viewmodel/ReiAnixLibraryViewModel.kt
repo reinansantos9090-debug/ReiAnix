@@ -2247,6 +2247,7 @@ class ReiAnixLibraryViewModel(
                         episode.fileSizeBytes ?: 0L,
                         episode.modifiedAt?.toLong() ?: 0L,
                         episode.media.mediaIdentity,
+                        episodeIdHint = episode.id,
                     )
                     // Send the first usable frame before the generation batch completes.
                     if (result != null && traceMoeSampleSessions.containsKey(animeId) &&
