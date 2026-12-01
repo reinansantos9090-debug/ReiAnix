@@ -43,6 +43,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -63,6 +67,7 @@ import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -265,6 +270,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val publicationSignal = ReiAnixArtworkPublicationSignal(scope)
     internal val publishedArtworks: SharedFlow<ReiAnixArtworkPublication> = publicationSignal.events
+    private val projectionSubscribers = AtomicInteger(0)
+
+    /** Skip redundant durable projection events only with a live UI consumer. */
+    internal fun projectionPublications(): Flow<ReiAnixArtworkPublication> = flow {
+        var registered = false
+        try {
+            publishedArtworks.onSubscription {
+                projectionSubscribers.incrementAndGet()
+                registered = true
+            }.collect { emit(it) }
+        } finally {
+            if (registered) projectionSubscribers.decrementAndGet()
+        }
+    }
+
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val retryJobs = ConcurrentHashMap<Long, Job>()
     private val forceFollowUpIds = ConcurrentHashMap.newKeySet<Long>()
@@ -2095,7 +2115,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     "AND artwork_type='poster' AND status='ready' AND local_path IS NOT NULL " +
                     "AND TRIM(local_path)!='' ORDER BY manual DESC,priority DESC,updated_at DESC,id DESC",
                 arrayOf(entityType, animeId.toString()),
-            ).use { cursor -> buildList { while (cursor.moveToNext()) cursor.getString(0)?.let(::add) } }
+            ).use { cursor -> buildList { while (cursor.moveToNext()) cursor.getString(0)?.trim()?.takeIf(String::isNotEmpty)?.let(::add) } }
             val legacy = db.rawQuery("SELECT cover_cache FROM anime WHERE id=? LIMIT 1",
                 arrayOf(animeId.toString())).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             ready to legacy
@@ -2396,6 +2416,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         // second projection event for every downloaded image. Non-graph callers
         // and other event types retain the durable compatibility route.
         if (eventType == "artwork_published" && entity in setOf("anime", "movie", "episode") &&
+            projectionSubscribers.get() > 0 &&
             ReiAnixAppDependencies.existingOrNull(appContext)?.artworkService === this
         ) return
 
