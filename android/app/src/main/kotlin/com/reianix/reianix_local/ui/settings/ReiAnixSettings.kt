@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.settings
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformance
 import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformanceSetting
 
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
@@ -419,8 +420,10 @@ fun ReiAnixSettingsScreen(
                         }
 
 
-                        item(key = "settings:render-performance") {
-                            ReiAnixRenderPerformanceSetting()
+                        if (ReiAnixRenderPerformance.COMPARISON_ENABLED) {
+                            item(key = "settings:render-performance") {
+                                ReiAnixRenderPerformanceSetting()
+                            }
                         }
                         item(key = "settings:footer") {
                             Column(

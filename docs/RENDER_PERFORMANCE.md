@@ -8,6 +8,10 @@ Os testes manuais da PR #537 apontaram melhora sem efeitos de card (C) e sem a b
 - A aparência da barra fica translúcida sem blur real; os cards mantêm o brilho superior e a borda fina no modo Otimizado, sem inclinação. Os modos sem recortes e C+E mantêm os efeitos decorativos desativados. O original permanece disponível como referência temporária.
 - Sem alteração de Coil, SQLite, tamanho de decode, política de capas, serviços de thumbnails, wallpaper, ou dependências.
 
+## Reativar a ferramenta de comparação
+
+A ferramenta fica desativada por padrão, com o modo Otimizado preservado. Para testar novamente, altere `ReiAnixRenderPerformance.COMPARISON_ENABLED` de `false` para `true` em `ui/diagnostics/ReiAnixRenderPerformance.kt` e gere um APK de desenvolvimento. Após os testes, retorne a flag para `false`. Nenhum modo de comparação pode ser selecionado enquanto a flag estiver desativada.
+
 ## Testar no aparelho
 Instalar o APK desta PR sem mesclar. Configurações > Comparar renderização. Padrão Otimizado. Comparar Original, Otimizado, Otimizado sem recortes e C+E sem barra na mesma tela e com imagens reais. Repetir a mesma rolagem de ida/volta no catálogo quieto, com mesmo tamanho de capas, tema, taxa de atualização e HWUI. Voltar do Android recupera a barra no modo C+E. Reiniciar o processo restaura o modo otimizado. O modo original mantém a geometria e renderização anteriores.
 

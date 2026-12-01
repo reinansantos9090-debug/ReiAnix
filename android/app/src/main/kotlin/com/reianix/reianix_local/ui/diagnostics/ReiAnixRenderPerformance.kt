@@ -40,16 +40,20 @@ internal enum class RenderPerformanceMode(val label: String, val description: St
 
 /** Temporary session comparison; never changes persistent user settings. */
 internal object ReiAnixRenderPerformance {
+    // Enable temporarily in development builds to restore the comparison tool.
+    const val COMPARISON_ENABLED = false
+
     var mode by mutableStateOf(RenderPerformanceMode.LIGHT)
         private set
 
     fun select(value: RenderPerformanceMode) {
-        mode = value
+        mode = if (COMPARISON_ENABLED) value else RenderPerformanceMode.LIGHT
     }
 }
 
 @Composable
 internal fun ReiAnixRenderPerformanceSetting() {
+    if (!ReiAnixRenderPerformance.COMPARISON_ENABLED) return
     val mode = ReiAnixRenderPerformance.mode
     var open by remember { mutableStateOf(false) }
     ReiAnixSettingsRow(
