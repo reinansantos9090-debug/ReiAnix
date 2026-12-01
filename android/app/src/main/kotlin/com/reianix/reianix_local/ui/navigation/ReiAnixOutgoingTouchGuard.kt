@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive
 import com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationSettled
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -59,11 +61,24 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
 ) {
     composable(route = route, arguments = arguments) { entry ->
         val posterDestination = this
-        val foreground by navController.currentBackStackEntryAsState()
-        val active = isActiveNavigationDestination(entry.id, foreground?.id)
-        val settled = active && !transition.isRunning &&
-            transition.currentState == EnterExitState.Visible &&
-            transition.targetState == EnterExitState.Visible
+        val foreground = navController.currentBackStackEntryAsState()
+        val active by remember(entry.id, foreground) {
+            derivedStateOf { isActiveNavigationDestination(entry.id, foreground.value?.id) }
+        }
+        val destinationTransition = transition
+        val settled by remember(entry.id, foreground, destinationTransition) {
+            derivedStateOf {
+                isActiveNavigationDestination(entry.id, foreground.value?.id) &&
+                    !destinationTransition.isRunning &&
+                    destinationTransition.currentState == EnterExitState.Visible &&
+                    destinationTransition.targetState == EnterExitState.Visible
+            }
+        }
+        val returningToLibrary by remember(route, foreground) {
+            derivedStateOf {
+                route == ReiAnixRoutes.DETAILS && foreground.value?.destination?.route == ReiAnixRoutes.LIBRARY
+            }
+        }
         val benchmarkTag = if (BuildConfig.BUILD_TYPE == "benchmark" && settled) {
             when (route) {
                 ReiAnixRoutes.DETAILS -> "reianix-benchmark-details-settled"
@@ -71,15 +86,7 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
                 else -> null
             }
         } else null
-        val touchPlacement = if (route == ReiAnixRoutes.DETAILS) {
-            if (foreground?.destination?.route == ReiAnixRoutes.LIBRARY) {
-                Modifier.drawOutgoingDetailsInPlace()
-            } else {
-                Modifier
-            }
-        } else {
-            Modifier
-        }
+        val touchPlacement = if (returningToLibrary) Modifier.drawOutgoingDetailsInPlace() else Modifier
 
         Box(
             Modifier

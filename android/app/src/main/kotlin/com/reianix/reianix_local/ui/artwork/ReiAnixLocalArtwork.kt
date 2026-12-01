@@ -369,8 +369,6 @@ fun ReiAnixLocalArtwork(
     var isMissing by remember(stableIdentity, candidates) {
         mutableStateOf(false)
     }
-    val imageLoader = remember(context) { ReiAnixArtworkImageLoader.get(context) }
-
     val artworkModifier = modifier
         .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
         .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -388,6 +386,7 @@ fun ReiAnixLocalArtwork(
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
+            val imageLoader = remember(context) { ReiAnixArtworkImageLoader.get(context) }
             val banner = artworkType == "backdrop"
             val decodeScale = if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
             val sourceRevision = sourceRevisions[source].orEmpty()

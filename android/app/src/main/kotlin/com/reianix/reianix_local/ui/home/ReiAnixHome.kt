@@ -87,6 +87,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1440,6 +1441,7 @@ private fun HomeMediaSection(
     val posterSize = LocalReiAnixPosterSize.current
     val railPadding = responsive.posterRailPadding(posterSize)
     val railSpacing = responsive.posterRailSpacing(posterSize)
+    val openDetails = rememberUpdatedState(onOpenDetails)
     val active = LocalReiAnixDestinationActive.current
     val state = rememberLazyListState()
     StopHomeScrollWhenInactive(state, active)
@@ -1471,7 +1473,7 @@ private fun HomeMediaSection(
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null),
                     cardWidth = cardWidth,
                     fixedRailWidth = true,
-                    onClick = remember(anime.id, onOpenDetails) { { onOpenDetails(anime.id) } },
+                    onClick = remember(anime.id) { { openDetails.value(animeId) } },
                 )
             }
         }

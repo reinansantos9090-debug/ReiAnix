@@ -797,10 +797,10 @@ fun ReiAnixAnimeCard(
         metadata.filter { it.isNotBlank() }.joinToString(" • ")
     }
     val statusLabel = when {
-        completed -> localizedUiLabel("Concluído")
-        watching -> localizedUiLabel("Assistindo")
-        watched -> localizedUiLabel("Assistido")
-        favorite -> localizedUiLabel("Na Minha Lista")
+        completed -> stringResource(R.string.flow_finished)
+        watching -> stringResource(R.string.ui_watching)
+        watched -> stringResource(R.string.common_watched)
+        favorite -> stringResource(R.string.common_in_list)
         else -> null
     }
     val progressLabel = progress?.takeIf { it.isFinite() && it > 0f }?.let {
@@ -815,8 +815,10 @@ fun ReiAnixAnimeCard(
         }.joinToString(", ")
     }
 
-    val openLabel = stringResource(R.string.common_open, animeAccessibilityLabel)
-    val favoriteActionLabel = stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist)
+    val openLabel = if (onClick != null) stringResource(R.string.common_open, animeAccessibilityLabel)
+        else animeAccessibilityLabel
+    val favoriteActionLabel = if (onFavoriteClick != null)
+        stringResource(if (favorite) R.string.common_remove_mylist else R.string.common_add_mylist) else ""
     var occurrence by androidx.compose.runtime.saveable.rememberSaveable(artworkIdentity) {
         mutableStateOf<String?>(null)
     }
@@ -1016,12 +1018,8 @@ fun ReiAnixAnimeCard(
             )
             if (favorite || watching || watched || completed) {
                 Text(
-                    text = when {
-                        completed -> stringResource(R.string.flow_finished)
-                        watching -> stringResource(R.string.ui_watching)
-                        watched -> stringResource(R.string.common_watched)
-                        else -> stringResource(R.string.ui_my_list)
-                    },
+                    text = if (completed || watching || watched) statusLabel.orEmpty()
+                        else stringResource(R.string.ui_my_list),
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
                     modifier = Modifier
@@ -1184,7 +1182,7 @@ fun ReiAnixEpisodeCard(
         }
     }
     val durationLabel = remember(episode.durationSeconds) {
-        episode.durationSeconds?.let(::formatDurationLabel) ?: "—"
+        episode.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }?.let(::formatDurationLabel) ?: "—"
     }
     val episodeAccessibilityLabel = remember(numberLabel, episode.displayTitle, durationLabel,
         progressDescription, currentDescription, completionDescription, unavailableDescription, playbackDescription) {

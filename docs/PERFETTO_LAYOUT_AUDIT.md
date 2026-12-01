@@ -30,3 +30,14 @@ Static audit only. No build, CI, emulator, new device test or Macrobenchmark exe
 - Generated JPEG container validation now reuses the same full-resolution (at most 320 px) decode for visual-quality evidence and registration dimensions, keyed by the exact file revision. If that evidence is unavailable, the original validators run. No quality criterion, frame selection or write durability is removed.
 - An already-registered cached thumbnail can use a read-only consistent snapshot when all existing association/cleanup/duration predicates match. First writes and any updates retain the original transaction and recheck. This targets no-op exclusive writes, not the SQLite schema or journal mode.
 - Anime-only updates reuse the existing thumbnail revision map when all episode collections retain their identity. The navigation host separately observes the anime count and route string, avoiding shell invalidation from irrelevant scan events or same-route entry changes.
+
+## Cold-start follow-up (second Perfetto, 15:35:54)
+
+Two processes were present. The process already running had a worst cycle of approximately 124 ms; after reopening the app the worst was 1,043.56 ms, including 876 ms in measurement/layout and 958 ms of scheduled CPU on Main. Worker CPU time accumulated across cores (about 4,482 ms), JIT about 198 ms and RenderThread about 6.4 ms in that interval. The new capture is not a matched benchmark; comparisons do not establish the magnitude of a PR improvement.
+
+- Gate buffered metadata/artwork projection refreshes on the first canonical read; do not start a competing full read while the catalog is empty. The artwork services still start and publish without waiting for the UI. Initial reads and projection consumers are not duplicated.
+- Initialize artwork/metadata service references from workers and defer only the recovery of missing metadata for already-present artwork until ordinary artwork is idle and the activity is resumed. No image transfer, thumbnail extraction, candidate discovery or visible UI waits for the maintenance gate.
+- Remove the redundant full-width per-item grid Box. Preserve grid slots, request sizes, animation and selection. Avoid obtaining Coil for an artwork with no source; reuse resource strings, callbacks and derived navigation booleans instead of redoing broad composition work.
+- Preserve invalid/zero duration fallback and all prior appearance/quality settings.
+
+Static review only: no new benchmark, device run, build, Kotlin/JVM run or CI monitoring. The first-frame CPU reduction is not measured yet; GPU-specific changes remain unsupported by the trace.

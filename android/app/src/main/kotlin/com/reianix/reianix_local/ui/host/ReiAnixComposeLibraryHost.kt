@@ -221,14 +221,13 @@ class ReiAnixComposeLibraryHost(
                                     error::class.java.simpleName,
                             )
                         }
-                        runCatching { dependencies.artworkService.requestPendingArtwork() }
-                            .onFailure { error ->
-                                android.util.Log.w(
-                                    TAG,
-                                    "Native artwork backfill after scan failed. errorType=" +
-                                        error::class.java.simpleName,
-                                )
-                            }
+                        try {
+                            withContext(Dispatchers.IO) { dependencies.artworkService.requestPendingArtwork() }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            android.util.Log.w(TAG, "Native artwork backfill after scan failed. errorType=" + error::class.java.simpleName)
+                        }
 
                         try {
                             withContext(Dispatchers.IO) {
@@ -265,14 +264,13 @@ class ReiAnixComposeLibraryHost(
                 ) return@LaunchedEffect
 
                 val dependencies = ReiAnixAppDependencies.from(activity.applicationContext)
-                runCatching { dependencies.artworkService.requestPendingArtwork() }
-                    .onFailure { error ->
-                        android.util.Log.w(
-                            TAG,
-                            "Native artwork startup recovery failed. errorType=" +
-                                error::class.java.simpleName,
-                        )
-                    }
+                try {
+                    withContext(Dispatchers.IO) { dependencies.artworkService.requestPendingArtwork() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Native artwork startup recovery failed. errorType=" + error::class.java.simpleName)
+                }
             }
 
             // Recover missing metadata after the durable local artwork queue has
@@ -319,10 +317,10 @@ class ReiAnixComposeLibraryHost(
                     )
                 }
 
-                // Optional metadata-only recovery need not compete with the
-                // initial layout or start while the Activity is backgrounded.
-                // Do not gate the ordinary missing-artwork discovery above.
-                activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                // Optional recovery of metadata for images already on disk
+                // must not contend with ordinary poster discovery/download.
+                // The missing-poster passes above remain immediate.
+                awaitSupplementaryMetadataWindow(dependencies)
                 androidx.compose.runtime.withFrameNanos { }
                 // Prefer AniList for existing AniList posters; this metadata-only
                 // lookup does not request artwork or change existing poster scheduling.
@@ -340,7 +338,7 @@ class ReiAnixComposeLibraryHost(
                     )
                 }
 
-                activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                awaitSupplementaryMetadataWindow(dependencies)
                 // Backfill synopsis/details for posters already on disk from older
                 // sessions. The recovery is metadata-only and yields whenever artwork
                 // is actively downloading; it never queues a poster or a media scan.
@@ -369,9 +367,10 @@ class ReiAnixComposeLibraryHost(
                     bootstrapState.persistenceStatus != ReiAnixBootstrapPersistenceStatus.HEALTHY
                 ) return@LaunchedEffect
                 val dependencies = ReiAnixAppDependencies.from(activity.applicationContext)
+                val publishedArtworks = withContext(Dispatchers.IO) { dependencies.artworkService.publishedArtworks }
                 merge(
                     ordinaryEnrichmentPasses.filter { it == 0 }.map { Unit },
-                    dependencies.artworkService.publishedArtworks
+                    publishedArtworks
                         // Cached remote publications use the generic AniList label;
                         // inspect the persisted provider URL in the upgrade pass instead.
                         .filter { it.entityType in setOf("anime", "movie") &&
@@ -380,7 +379,7 @@ class ReiAnixComposeLibraryHost(
                         .filter { !it }.map { Unit },
                     // Retry transient failures even if no new cover is published.
                     flow { while (true) { delay(15 * 60_000L); emit(Unit) } },
-                ).debounce(1_000L).conflate().collect {
+                ).debounce(1_000L).conflate().flowOn(Dispatchers.Default).collect {
                     try {
                         withContext(Dispatchers.IO) {
                             dependencies.aniListIntegrationService.upgradeKitsuLibraryToAniList {
@@ -606,6 +605,20 @@ class ReiAnixComposeLibraryHost(
         }
 
         view.visibility = View.VISIBLE
+    }
+
+    /** Wait only for metadata-only maintenance. No image request, thumbnail
+     * extraction, visible catalog projection or user action awaits this gate. */
+    private suspend fun awaitSupplementaryMetadataWindow(dependencies: ReiAnixAppDependencies) {
+        while (true) {
+            activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            val idle = withContext(Dispatchers.IO) {
+                !libraryViewModel.uiState.value.scanInProgress &&
+                    dependencies.artworkService.isOrdinaryArtworkIdle()
+            }
+            if (idle && activity.lifecycle.currentStateFlow.value.isAtLeast(Lifecycle.State.RESUMED)) return
+            delay(250)
+        }
     }
 
     @Composable

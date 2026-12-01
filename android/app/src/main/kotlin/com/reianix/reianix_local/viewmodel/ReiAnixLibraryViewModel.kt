@@ -2404,19 +2404,9 @@ class ReiAnixLibraryViewModel(
         if (dependencies == null) {
             // Isolated UI/test construction has no process bootstrap to await.
             startCanonicalConsumersAfterDatabaseValidation()
-        } else {
-            viewModelScope.launch {
-                dependencies.bootstrap.state.first { state ->
-                    !state.recoveryRequired &&
-                        state.stage == com.reianix.reianix_local.ReiAnixBootstrapStage.READY &&
-                        state.persistenceStatus in setOf(
-                            com.reianix.reianix_local.ReiAnixBootstrapPersistenceStatus.HEALTHY,
-                            com.reianix.reianix_local.ReiAnixBootstrapPersistenceStatus.NOT_CREATED,
-                        )
-                }
-                startCanonicalConsumersAfterDatabaseValidation()
-            }
         }
+        // The bootstrap-gated consumer above owns startup for production.
+        // No second waiter or competing initial catalog refresh is needed.
     }
 
     @Synchronized
@@ -2444,15 +2434,16 @@ class ReiAnixLibraryViewModel(
         // A catalog metadata-only commit must refresh Details even when no artwork was
         // downloaded. This independent stream cannot start, delay or retry poster work.
         run {
-            val updates = merge(
-                appDependencies?.candidateMetadataService?.updates ?: emptyFlow(),
-                legacyMetadataPublications.receiveAsFlow(),
-            )
             projectionScope.launch {
+                val nativeUpdates = withContext(Dispatchers.IO) {
+                    appDependencies?.candidateMetadataService?.updates
+                } ?: emptyFlow()
+                val updates = merge(nativeUpdates, legacyMetadataPublications.receiveAsFlow())
                 val affected = linkedSetOf<Long>()
                 updates.onEach { id -> synchronized(affected) { affected.add(id) } }
                     .conflate()
                     .collect {
+                        initialCatalogLoadFinished.await()
                         val ids = synchronized(affected) {
                             affected.toSet().also { affected.clear() }
                         }
@@ -2464,11 +2455,11 @@ class ReiAnixLibraryViewModel(
         // Receive IDs while the worker applies the previous batch. Schedule the
         // first batch immediately, including artwork for an open Details screen.
         run {
-            val publications = merge(
-                appDependencies?.artworkService?.projectionPublications() ?: emptyFlow(),
-                legacyArtworkPublications.receiveAsFlow(),
-            )
             projectionScope.launch {
+                val nativePublications = withContext(Dispatchers.IO) {
+                    appDependencies?.artworkService?.projectionPublications()
+                } ?: emptyFlow()
+                val publications = merge(nativePublications, legacyArtworkPublications.receiveAsFlow())
                 val batchLock = Any()
                 val affected = linkedSetOf<Long>()
                 val affectedEpisodes = linkedSetOf<Long>()
@@ -2507,6 +2498,10 @@ class ReiAnixLibraryViewModel(
                         else affectedAnimeArtwork.add(animeId)
                     }
                 }.conflate().collect {
+                    // A publication can arrive before the initial read has taken
+                    // the mutex. Keep IDs buffered until that first read finishes,
+                    // rather than accidentally starting another full catalog load.
+                    initialCatalogLoadFinished.await()
                     val (ids, episodeIds, animeArtworkIds) = synchronized(batchLock) {
                         Triple(affected.toSet(), affectedEpisodes.toSet(), affectedAnimeArtwork.toSet()).also {
                             affected.clear()
