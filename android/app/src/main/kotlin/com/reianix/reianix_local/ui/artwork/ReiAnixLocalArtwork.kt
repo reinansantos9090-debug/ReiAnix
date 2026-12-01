@@ -137,7 +137,10 @@ private fun createCinematicBackdrop(sample: BackdropPixels, color: androidx.comp
 }
 
 private class BackdropPresentation(cacheKey: String) {
-    var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
+    private var sourceBitmapReference by mutableStateOf<java.lang.ref.WeakReference<android.graphics.Bitmap>?>(null)
+    var sourceBitmap: android.graphics.Bitmap?
+        get() = sourceBitmapReference?.get()
+        set(value) { sourceBitmapReference = value?.let { java.lang.ref.WeakReference(it) } }
     var look by mutableStateOf(backdropLooks.get(cacheKey))
     var cinema by mutableStateOf<CinematicArtwork?>(null)
 }
@@ -170,7 +173,6 @@ private fun rememberBackdropPresentation(cacheKey: String, identity: String?): B
             cinematicBackdrops.put(cacheKey, cinema)
             presentation.cinema = cinema
         }
-        if (presentation.sourceBitmap === image) presentation.sourceBitmap = null
     }
     androidx.compose.runtime.LaunchedEffect(cinema, receiver) {
         if (cinema != null) receiver?.invoke(cinema)
@@ -456,8 +458,6 @@ fun ReiAnixLocalArtwork(
             }
 
             val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity) else null
-            val LocalCinematicArtworkReceiverAvailable = LocalCinematicArtworkReceiver.current != null &&
-                identity?.endsWith(":backdrop") == true
             // A state belongs to this exact request (including source revision
             // and dimensions), not to the recycled card or the anime ID alone.
             val imageVisible = if (posterDecoration) remember(request) { mutableStateOf(false) } else null
@@ -479,10 +479,7 @@ fun ReiAnixLocalArtwork(
                 },
                 onSuccess = {
                     imageVisible?.value = true
-                    if (backdrop != null && (backdrop.look == null ||
-                            (LocalCinematicArtworkReceiverAvailable && backdrop.cinema == null))) {
-                        backdrop.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    }
+                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
