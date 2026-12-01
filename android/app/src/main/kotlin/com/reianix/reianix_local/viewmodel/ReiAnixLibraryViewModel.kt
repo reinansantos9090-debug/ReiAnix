@@ -913,8 +913,10 @@ class ReiAnixLibraryViewModel(
 
     val libraryFilters: StateFlow<ReiAnixLibraryFilters> = _libraryFilters.asStateFlow()
 
-    val libraryGenres: StateFlow<List<ReiAnixGenreUiModel>> = canonicalCatalog
-        .map { animes ->
+    val libraryGenres: StateFlow<List<ReiAnixGenreUiModel>> = nativeCatalogState
+        .distinctUntilChanged { before, after -> before.searchRevision == after.searchRevision }
+        .map { state ->
+            val animes = state.catalog.animes
             ReiAnixGenreNames.options(animes.flatMap { it.genres })
         }
         .flowOn(Dispatchers.Default)
@@ -961,8 +963,10 @@ class ReiAnixLibraryViewModel(
         val favoriteCount: Int,
     )
 
-    private val catalogCounts: StateFlow<CatalogCounts> = canonicalCatalog
-        .map { animes ->
+    private val catalogCounts: StateFlow<CatalogCounts> = nativeCatalogState
+        .distinctUntilChanged { before, after -> before.searchRevision == after.searchRevision }
+        .map { state ->
+            val animes = state.catalog.animes
             CatalogCounts(
                 animeCount = animes.size,
                 availableEpisodeCount = animes.sumOf { it.availableContentCount },
