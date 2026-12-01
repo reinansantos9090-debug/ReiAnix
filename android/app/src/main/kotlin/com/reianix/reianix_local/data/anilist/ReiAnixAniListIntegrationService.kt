@@ -197,8 +197,10 @@ internal suspend fun readPersistedArtworkDiscoveryAttemptTimes(
 ): Map<Long, Double> = withContext(Dispatchers.IO) {
     database.read { connection ->
         connection.rawQuery(
-            "SELECT key, value FROM preferences WHERE substr(key, 1, ?) = ?",
+            "SELECT key, value FROM preferences WHERE key>=? AND key<? AND substr(key, 1, ?) = ?",
             arrayOf(
+                keyPrefix,
+                keyPrefix + "\uFFFF",
                 keyPrefix.length.toString(),
                 keyPrefix,
             ),
