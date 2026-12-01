@@ -68,6 +68,7 @@ internal fun settingsIcon(key: String): ImageVector = when (key) {
     "metadata.anilist_enabled" -> Icons.Filled.Public
     "metadata.auto_match" -> Icons.Filled.AutoFixHigh
     "privacy:trace_moe" -> Icons.Filled.ImageSearch
+    "performance:diagnostics" -> Icons.Filled.BugReport
     "Backup protegido" -> Icons.Filled.EnhancedEncryption
     "artwork.enabled" -> Icons.Filled.CloudDownload
     "artwork.cache_limit_mb" -> Icons.Filled.DataUsage

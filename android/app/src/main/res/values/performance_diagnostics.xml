@@ -1,0 +1,13 @@
+<resources>
+    <string name="performance_title">Diagnóstico de desempenho</string>
+    <string name="performance_instructions">Inicie o diagnóstico, volte à biblioteca e role a tela enquanto as capas estão baixando. Depois de aproximadamente 30 segundos, volte aqui, finalize e exporte o relatório.</string>
+    <string name="performance_idle">Diagnóstico desativado.</string>
+    <string name="performance_recording">Gravando. Você pode sair desta tela e navegar normalmente. Limite automático de 3 minutos.</string>
+    <string name="performance_ready">Diagnóstico finalizado. Exporte o relatório.</string>
+    <string name="performance_start">Iniciar diagnóstico</string>
+    <string name="performance_stop">Finalizar diagnóstico</string>
+    <string name="performance_export">Exportar relatório</string>
+    <string name="performance_saved">Relatório salvo. Você pode compartilhar o arquivo JSON.</string>
+    <string name="performance_save_failed">Não foi possível salvar e verificar o relatório. Tente novamente.</string>
+    <string name="performance_privacy">Coleta manual e temporária. Não inclui títulos, caminhos, URLs, credenciais ou imagens. Nada é enviado automaticamente. Um novo diagnóstico substitui o anterior; fechar o processo descarta a sessão.</string>
+</resources>

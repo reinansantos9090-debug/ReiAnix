@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.artwork
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import com.reianix.reianix_local.ReiAnixAppDependencies
 
 import com.reianix.reianix_local.data.media.LocalCatalogLookup
@@ -339,7 +341,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 // This scan also covers requests received during the coalescing window.
                 cacheTrimRequests.tryReceive()
                 if (!cacheClearInProgress.get()) {
-                    runCatching { trimCache(cacheTrimForce.getAndSet(false)) }
+                    runCatching { Capture.measure("artwork.cache_trim") { trimCache(cacheTrimForce.getAndSet(false)) } }
                         .onFailure { Log.w(TAG, "Could not enforce artwork cache preference", it) }
                 }
             }
@@ -932,7 +934,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
         var trimNeeded = false
         val materialized = artworkPipelinePermits.withPermit {
-            permits.acquire()
+            Capture.measure("artwork.transfer_slot_wait") { permits.acquire() }
             var transferHeld = true
             var completionHeld = false
             try {
@@ -948,7 +950,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             // every other candidate provider; no new remote query is required.
             if (!remoteArtworkEnabled()) return@withPermit false
             val key = remoteKey(aniId, url, type)
-            val rowId = prepareRow(id, entity, type, url, key, force, requireCurrentUrl, sourceKind) ?: return@withPermit false
+            val rowId = Capture.measure("artwork.prepare") {
+                prepareRow(id, entity, type, url, key, force, requireCurrentUrl, sourceKind)
+            } ?: return@withPermit false
             var image: Downloaded? = null
             var associationSaved = false
             val pins = CacheFilePins()
@@ -962,9 +966,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 }
                 image = completedImage
                 currentCoroutineContext().ensureActive()
-                val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
+                val saved = Capture.measure("artwork.persist") {
+                    persistDownloaded(rowId, id, type, url, key, completedImage)
+                }
                 if (!saved.saved) return@withPermit false
                 associationSaved = true
+                Capture.count(if (type == POSTER) "artwork.poster_committed" else "artwork.backdrop_committed")
                 trimNeeded = true
                 ReiAnixRecentArtworkTransfers.record(url, completedImage.file)
                 if (saved.current || !requireCurrentUrl) publish(
@@ -1143,6 +1150,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (!safeUrl(rawUrl)) throw InvalidImage("Remote artwork requires HTTPS.")
         val conn = url.openConnection() as? HttpURLConnection ?: throw InvalidImage("Not an HTTP connection.")
         val tmp = File(cacheDirectory, "." + key + "-" + UUID.randomUUID() + ".tmp")
+        var transferSpan = Capture.begin("artwork.http_and_file_write")
         try {
             conn.requestMethod = "GET"; conn.connectTimeout = 15000; conn.readTimeout = 15000
             conn.instanceFollowRedirects = true
@@ -1179,16 +1187,20 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         if (remaining > 0) header.write(buffer, 0, minOf(remaining, n))
                         digest.update(buffer, 0, n); output.write(buffer, 0, n)
                     }
-                    output.flush(); output.fd.sync()
+                    Capture.measure("artwork.file_sync") { output.flush(); output.fd.sync() }
                     }
                 }
             }
             if (total == 0L) throw InvalidImage("Empty image response.")
             conn.disconnect()
-            onTransferCompleted?.invoke()
+            Capture.end(transferSpan)
+            transferSpan = null
+            Capture.count("artwork.transfer_completed", total)
+            Capture.measure("artwork.completion_slot_wait") { onTransferCompleted?.invoke() }
             currentCoroutineContext().ensureActive()
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
-            val bounds = decodeImageDimensions(tmp, ext) ?: throw InvalidImage("Image decoding validation failed.")
+            val bounds = Capture.measure("artwork.image_validation") { decodeImageDimensions(tmp, ext) }
+                ?: throw InvalidImage("Image decoding validation failed.")
             val checksum = digest.digest().toHex()
             // Content-addressed names avoid replacing the previous valid image while an
             // update is materialized. Same-directory rename is atomic on filesystems that
@@ -1231,6 +1243,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
             )
         } finally {
+            Capture.end(transferSpan)
             tmp.delete(); conn.disconnect()
         }
     }
@@ -2285,11 +2298,22 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     ): Boolean {
         val uri = mediaUri.trim()
         val file = File(thumbnailPath).absoluteFile
-        if (uri.isEmpty() || !file.isFile || !validImage(file)) return false
-        if (!com.reianix.reianix_local.storage.VideoThumbnailExtractor.isUsableThumbnailFile(file.absolutePath)) {
-
-            return false
+        if (uri.isEmpty() || !file.isFile) return false
+        val revision = imageFileRevision(file) ?: return false
+        // Retain both validation policies, reusing dimensions from the general
+        // decode rather than opening the same image again for its bounds.
+        val cachedValidation = validatedImages.isVerified(file, revision)
+        val validatedDimensions = if (cachedValidation) null else {
+            val dimensions = com.reianix.reianix_local.storage.VideoThumbnailExtractor
+                .validatedGeneratedJpegDimensions(file, revision)
+                ?: decodeImageDimensions(file) ?: return false
+            if (imageFileRevision(file) != revision) return false
+            validatedImages.recordVerified(file, revision)
+            dimensions
         }
+        if (!com.reianix.reianix_local.storage.VideoThumbnailExtractor.isUsableThumbnailFile(file.absolutePath) ||
+            imageFileRevision(file) != revision
+        ) return false
         // The extractor consumes file:// URIs, while canonical episode.path and
         // historical observations commonly store the same source as /absolute/path.
         // Match both forms before falling back to the stable media identity.
@@ -2299,21 +2323,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val identity = mediaIdentity?.trim().takeUnless { it.isNullOrEmpty() } ?: uri
         val sourceRef = "native:" + identity + "|" + size.coerceAtLeast(0L) + "|" + modifiedAt.coerceAtLeast(0L)
         val key = sha256("native|" + sourceRef + "|episode_thumbnail|small")
-        val revision = imageFileRevision(file) ?: return false
         val cached = synchronized(registeredThumbnailInfo) {
             registeredThumbnailInfo[file.absolutePath]?.takeIf { it.revision == revision }
         }
         val info = cached ?: run {
             val digest = checksum(file) ?: return false
-            val dimensions = imageDimensions(file.absolutePath) ?: return false
+            val dimensions = validatedDimensions ?: imageDimensions(file.absolutePath) ?: return false
+            if (imageFileRevision(file) != revision) return false
             RegisteredThumbnailInfo(revision, digest, dimensions).also { value ->
-                if (imageFileRevision(file) == revision) {
-                    synchronized(registeredThumbnailInfo) { registeredThumbnailInfo[file.absolutePath] = value }
-                }
+                synchronized(registeredThumbnailInfo) { registeredThumbnailInfo[file.absolutePath] = value }
             }
         }
         val digest = info.checksum
         val dims = info.dimensions
+        val byteSize = revision.size
+        val contentType = mime(file.absolutePath)
         val knownEpisode = episodeIdHint?.takeIf { it > 0L }
         val ids = knownEpisode?.let(::listOf) ?: database.read { db ->
             db.rawQuery("SELECT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id WHERE e.path IN (?,?) " +
@@ -2326,31 +2350,48 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (ids.isEmpty()) return false
         var registered = 0
         val now = nowSeconds()
-        for (episodeId in ids) {
-            val saved = database.transaction { db ->
-                val matched = db.rawQuery("SELECT 1 FROM episodes e LEFT JOIN episode_observations o ON o.episode_id=e.id " +
-                    "WHERE e.id=? AND (e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?)) LIMIT 1",
-                    arrayOf(episodeId.toString(), uri, sourcePath, uri, sourcePath, identity, identity)).use { it.moveToFirst() }
-                if (!matched) return@transaction 0
-                val alreadyRegistered = db.rawQuery(
+        // Only a revision already seen in this process can take the read-only
+        // fast path. Recheck all predicates under the normal writer transaction
+        // if any persisted association, duration or cleanup work needs changing.
+        fun registrationState(db: SQLiteDatabase, episodeId: Long): Int {
+            val matched = db.rawQuery("SELECT 1 FROM episodes e LEFT JOIN episode_observations o ON o.episode_id=e.id " +
+                "WHERE e.id=? AND (e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?)) LIMIT 1",
+                arrayOf(episodeId.toString(), uri, sourcePath, uri, sourcePath, identity, identity)).use { it.moveToFirst() }
+            if (!matched) return 0
+            val alreadyRegistered = db.rawQuery(
+                "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
+                    "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
+                    "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
+                arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
+            ).use { it.moveToFirst() }
+            if (alreadyRegistered) {
+                val hasSupersededRows = db.rawQuery(
                     "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
-                        "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
-                        "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
-                    arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
+                        "AND artwork_type='episode_thumbnail' AND source='generated' " +
+                        "AND NOT (source_ref=? AND local_path=?) LIMIT 1",
+                    arrayOf(episodeId.toString(), sourceRef, file.absolutePath),
                 ).use { it.moveToFirst() }
-                if (alreadyRegistered) {
-                    val hasSupersededRows = db.rawQuery(
-                        "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
-                            "AND artwork_type='episode_thumbnail' AND source='generated' " +
-                            "AND NOT (source_ref=? AND local_path=?) LIMIT 1",
-                        arrayOf(episodeId.toString(), sourceRef, file.absolutePath),
-                    ).use { it.moveToFirst() }
-                    val missingDuration = durationMs > 0L && db.rawQuery(
-                        "SELECT 1 FROM episodes WHERE id=? AND COALESCE(duration,0)<=0 LIMIT 1",
-                        arrayOf(episodeId.toString()),
-                    ).use { it.moveToFirst() }
-                    if (!missingDuration && !hasSupersededRows) return@transaction 1
-                }
+                val missingDuration = durationMs > 0L && db.rawQuery(
+                    "SELECT 1 FROM episodes WHERE id=? AND COALESCE(duration,0)<=0 LIMIT 1",
+                    arrayOf(episodeId.toString()),
+                ).use { it.moveToFirst() }
+                if (!missingDuration && !hasSupersededRows) return 1
+            }
+            return 2
+        }
+        for (episodeId in ids) {
+            if (imageFileRevision(file) != revision) return registered > 0
+            if (cached != null && database.readConsistentSnapshot { db ->
+                    registrationState(db, episodeId)
+                } == 1
+            ) {
+                if (imageFileRevision(file) != revision) return registered > 0
+                registered++
+                continue
+            }
+            val saved = database.transaction { db ->
+                val state = registrationState(db, episodeId)
+                if (state != 2) return@transaction state
                 db.delete("artwork", "entity_type='episode' AND entity_id=? AND artwork_type='episode_thumbnail' " +
                     "AND source='generated' AND NOT (source_ref=? AND local_path=?)",
                     arrayOf(episodeId.toString(), sourceRef, file.absolutePath))
@@ -2362,9 +2403,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     put("artwork_type", "episode_thumbnail"); put("source", "generated"); put("source_ref", sourceRef)
                     put("local_path", file.absolutePath); putNull("external_url"); put("manual", 0); put("priority", 50)
                     put("status", "ready"); put("updated_at", now); put("last_attempt_at", now); put("failure_count", 0)
-                    put("artwork_key", key); put("variant", "small"); put("byte_size", file.length())
+                    put("artwork_key", key); put("variant", "small"); put("byte_size", byteSize)
                     put("width", dims.first.takeIf { it > 0 }); put("height", dims.second.takeIf { it > 0 })
-                    put("checksum", digest); put("content_type", mime(file.absolutePath)); put("last_access", now)
+                    put("checksum", digest); put("content_type", contentType); put("last_access", now)
                     putNull("next_retry_at"); putNull("http_status"); if (existing == null) put("discovered_at", now)
                 }
                 val ok = if (existing == null) db.insertOrThrow("artwork", null, values) > 0L
@@ -2379,7 +2420,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             if (saved > 0) registered++
             if (saved == 2) {
                 publish("artwork_published", "episode", episodeId.toString(), "episode_thumbnail",
-                    file.absolutePath, null, key, sourceRef, mime(file.absolutePath), UUID.randomUUID().toString())
+                    file.absolutePath, null, key, sourceRef, contentType, UUID.randomUUID().toString())
             }
         }
         if (registered == 0 && knownEpisode != null) {
@@ -2504,6 +2545,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             sourceKind = sourceKind,
             localPath = path.takeIf { entity == "episode" && type == "episode_thumbnail" },
         )
+        Capture.count(when (type) {
+            "episode_thumbnail" -> "artwork.publish_thumbnail"
+            "poster" -> "artwork.publish_poster"
+            "backdrop" -> "artwork.publish_backdrop"
+            else -> "artwork.publish_other"
+        })
         if (!publicationSignal.publishIfCommitted(
                 publication = publication,
                 associationCommitted = true,

@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.storage
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import com.reianix.reianix_local.bridge.NativeMailbox
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import android.content.Context
@@ -141,6 +143,17 @@ object VideoThumbnailExtractor {
     private val extractionLocks = Array(32) { Any() }
     private val latestKeyByUri = ConcurrentHashMap<String, String>()
     private val validatedThumbnailFiles = ValidatedThumbnailFiles()
+    // A successful decode of the generated JPEG can also satisfy the artwork
+    // registration's dimensions check. Store revisions only, never bitmaps.
+    private data class DecodedJpegProof(val revision: ImageFileRevision, val dimensions: Pair<Int, Int>)
+    private val decodedJpegProofs = object : LinkedHashMap<String, DecodedJpegProof>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DecodedJpegProof>?): Boolean = size > 512
+    }
+
+    internal fun validatedGeneratedJpegDimensions(file: File, revision: ImageFileRevision): Pair<Int, Int>? =
+        synchronized(decodedJpegProofs) {
+            decodedJpegProofs[file.absolutePath]?.takeIf { it.revision == revision }?.dimensions
+        }
     private val failedThumbnailCooldown = FailedThumbnailCooldown()
     private val extractionPermits = Semaphore(2)
     private const val MAX_CACHE_BYTES = 128L * 1024L * 1024L
@@ -193,8 +206,12 @@ object VideoThumbnailExtractor {
         // Generated files must be complete JPEGs. Some platform decoders are
         // permissive with truncated data, so validate both container markers first.
         if (!file.isFile || file.length() < 4L) return false
+        val revision = imageFileRevision(file) ?: return false
+        var hasJpegMarker = false
         val hasJpegStart = file.inputStream().use { input ->
-            input.read() == 0xFF && input.read() == 0xD8
+            val start = input.read() == 0xFF && input.read() == 0xD8
+            if (start) hasJpegMarker = input.read() == 0xFF
+            start
         }
         val hasJpegEnd = java.io.RandomAccessFile(file, "r").use { input ->
             input.seek(file.length() - 2L)
@@ -213,7 +230,22 @@ object VideoThumbnailExtractor {
         val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
         val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return false
         try {
-            decoded.width > 0 && decoded.height > 0
+            val decodable = decoded.width > 0 && decoded.height > 0
+            if (!decodable || imageFileRevision(file) != revision) return false
+            // At the generated thumbnail size both validators use an unsampled
+            // decode. Reuse this exact decode for visual quality as well, without
+            // making container validity depend on the visual-quality policy.
+            if (hasJpegMarker && sampleSize == 1) {
+                val usable = runCatching { frameQualityMetrics(decoded)?.let(::isUsableFrame) == true }
+                    .getOrDefault(false)
+                if (imageFileRevision(file) != revision) return false
+                synchronized(decodedJpegProofs) {
+                    decodedJpegProofs[file.absolutePath] =
+                        DecodedJpegProof(revision, bounds.outWidth to bounds.outHeight)
+                }
+                if (usable) validatedThumbnailFiles.recordVerified(file, revision)
+            }
+            true
         } finally {
             decoded.recycle()
         }
@@ -457,6 +489,7 @@ object VideoThumbnailExtractor {
             }
             latestKeyByUri.clear()
             validatedThumbnailFiles.clear()
+            synchronized(decodedJpegProofs) { decodedJpegProofs.clear() }
             failedThumbnailCooldown.clear()
             deleted
         } finally {
@@ -532,7 +565,7 @@ object VideoThumbnailExtractor {
                     val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
                     if (cached != null) return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
                 }
-                val result = extractLocked(context, uri, target, key, size, modifiedAt)
+                val result = Capture.measure("thumbnail.extract_frame") { extractLocked(context, uri, target, key, size, modifiedAt) }
                 if (result == null) {
                     failedThumbnailCooldown.recordFailure(key)
                     return null
@@ -544,7 +577,7 @@ object VideoThumbnailExtractor {
                 if (permitAcquired) {
                     extractionPermits.release()
                     try {
-                        if (producedThumbnail) trimCache(cacheDir, target)
+                        if (producedThumbnail) Capture.measure("thumbnail.cache_trim") { trimCache(cacheDir, target) }
                     } finally {
                         synchronized(thumbnailCacheAccountingLock) { activeThumbnailTargets.remove(target.absolutePath) }
                     }
@@ -568,6 +601,7 @@ object VideoThumbnailExtractor {
             return result.copy(canonicalArtworkRegistered = false)
         }
         val registered = runCatching {
+            Capture.measure("thumbnail.register") {
             ReiAnixAppDependencies.existingOrNull(context.applicationContext)
                 ?.artworkService
                 ?.registerGeneratedThumbnail(
@@ -579,6 +613,7 @@ object VideoThumbnailExtractor {
                     durationMs = result.durationMs,
                     episodeIdHint = episodeIdHint,
                 ) == true
+            }
         }.getOrElse { error ->
             com.reianix.reianix_local.security.ReiAnixPrivateLog.w("VideoThumbnailExtractor", "Canonical thumbnail registration failed", error)
 
@@ -624,6 +659,7 @@ object VideoThumbnailExtractor {
     ): Result? {
         val temp = File(target.parentFile, ".$key.tmp")
         val retriever = MediaMetadataRetriever()
+        var retrieverReleased = false
         var bitmap: Bitmap? = null
         var diagnosticStage = "source_read"
         return try {
@@ -694,6 +730,8 @@ object VideoThumbnailExtractor {
                 return null
             }
 
+            // The frame and metadata no longer need native decoder resources.
+            retrieverReleased = runCatching { retriever.release() }.isSuccess
             diagnosticStage = "image_transform"
             var outputBitmap = bitmap ?: return null
 
@@ -728,6 +766,8 @@ object VideoThumbnailExtractor {
                 if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 84, output)) {
                     throw IOException("THUMBNAIL_JPEG_COMPRESSION_FAILED")
                 }
+                outputBitmap.recycle()
+                bitmap = null
                 output.fd.sync()
             }
 
@@ -781,7 +821,7 @@ object VideoThumbnailExtractor {
             null
         } finally {
             bitmap?.recycle()
-            runCatching { retriever.release() }
+            if (!retrieverReleased) runCatching { retriever.release() }
         }
     }
 

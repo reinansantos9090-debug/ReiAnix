@@ -12,10 +12,21 @@ class ReiAnixSettingsNavigationTest {
         assertEquals(
             listOf(
                 "Geral", "Player", "Metadados e Capas", "Dados e Backup",
-                "Contas e Avançado", "Pastas", "Sobre",
+                "Contas e Avançado", "Pastas", "Diagnóstico de desempenho", "Sobre",
             ),
             SettingsRootCategories.map { it.label },
         )
+    }
+
+    @Test fun performanceDiagnosticsHasDedicatedSearchDestinationAndIcon() {
+        val key = "performance:diagnostics"
+        val destination = settingsDestination("Diagnóstico de desempenho")!!
+        assertEquals(key, destination.entries.single().key)
+        assertEquals(destination.id, settingsPageForDestination(destination.id))
+        assertEquals(destination.id, searchSettings("diagnóstico de desempenho")
+            .single { it.entry.key == key }.destination.id)
+        assertNotEquals(Icons.Filled.Settings, settingsIcon(key))
+        assertEquals(SettingsRootCategories.single { it.label == destination.id }.icon, settingsIcon(key))
     }
 
     @Test fun oldSavedDestinationsStillOpenTheCorrectCurrentCategory() {

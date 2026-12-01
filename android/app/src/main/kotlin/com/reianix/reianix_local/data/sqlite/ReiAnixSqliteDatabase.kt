@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.sqlite
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import android.content.Context
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.withLock
@@ -79,8 +81,10 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
         loadCanonicalContract()
     }
 
-    internal fun <T> read(block: (SQLiteDatabase) -> T): T =
+    internal fun <T> read(block: (SQLiteDatabase) -> T): T = Capture.measure("sqlite.read_total") {
+        val waiting = Capture.begin("sqlite.read_lock_wait")
         connectionLock.readLock().withLock {
+            Capture.end(waiting)
             val database = borrowReader()
             var reusable = false
             try {
@@ -89,14 +93,17 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
                 releaseReader(database, reusable)
             }
         }
+    }
 
     /**
      * Reads several related tables from one SQLite snapshot where the platform
      * supports read-only transactions. Older Android releases keep the existing
      * read-only behavior; Android 15+ pins all projection queries to one snapshot.
      */
-    internal fun <T> readConsistentSnapshot(block: (SQLiteDatabase) -> T): T =
+    internal fun <T> readConsistentSnapshot(block: (SQLiteDatabase) -> T): T = Capture.measure("sqlite.snapshot_total") {
+        val waiting = Capture.begin("sqlite.read_lock_wait")
         connectionLock.readLock().withLock {
+            Capture.end(waiting)
             val database = borrowReader()
             var reusable = false
             try {
@@ -118,6 +125,7 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
                 releaseReader(database, reusable)
             }
         }
+    }
 
     /**
      * Notifies the caller only after endTransaction() gives a definitive result.
@@ -132,22 +140,24 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
         fun execute(): T {
             var outcome: ReiAnixSqliteTransactionOutcome? = null
             try {
+                val waiting = Capture.begin("sqlite.write_lock_wait")
                 return connectionLock.writeLock().withLock {
+                    Capture.end(waiting)
                     // Closing idle readers prevents a retained read pool from delaying a
                     // writer's exclusive SQLite operations. Leases are never active here.
-                    closeIdleReaders(resetIdentity = false)
-                    val database = openExisting(readOnly = false)
+                    Capture.measure("sqlite.close_idle_readers") { closeIdleReaders(resetIdentity = false) }
+                    val database = Capture.measure("sqlite.writer_open") { openExisting(readOnly = false) }
                     try {
-                        database.beginTransactionNonExclusive()
+                        Capture.measure("sqlite.writer_begin") { database.beginTransactionNonExclusive() }
                         var successRequested = false
                         try {
-                            val result = block(database)
+                            val result = Capture.measure("sqlite.writer_body") { block(database) }
                             database.setTransactionSuccessful()
                             successRequested = true
                             result
                         } finally {
                             try {
-                                database.endTransaction()
+                                Capture.measure("sqlite.writer_commit") { database.endTransaction() }
                                 outcome = if (successRequested) ReiAnixSqliteTransactionOutcome.COMMITTED
                                     else ReiAnixSqliteTransactionOutcome.ROLLED_BACK
                             } catch (endError: Throwable) {
@@ -165,8 +175,10 @@ class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: 
                 outcome?.let { notifyTransactionOutcome(onOutcome, it) }
             }
         }
-        return if (onOutcome == null) execute()
-        else receiptMaintenanceLock.readLock().withLock { execute() }
+        return Capture.measure("sqlite.transaction_total") {
+            if (onOutcome == null) execute()
+            else receiptMaintenanceLock.readLock().withLock { execute() }
+        }
     }
 
     /**
