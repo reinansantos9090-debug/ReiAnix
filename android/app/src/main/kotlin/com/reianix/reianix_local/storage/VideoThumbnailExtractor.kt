@@ -889,11 +889,10 @@ object VideoThumbnailExtractor {
         runCatching {
             val files = directory.listFiles()
                 ?.filter { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
-                ?.sortedBy { it.lastModified() }
                 ?: return
             var total = files.sumOf { it.length() }
             if (total <= MAX_CACHE_BYTES) return
-            for (file in files) {
+            for (file in files.sortedBy { it.lastModified() }) {
                 if (file == protected) continue
                 if (total <= MAX_CACHE_BYTES) break
                 val length = file.length()
