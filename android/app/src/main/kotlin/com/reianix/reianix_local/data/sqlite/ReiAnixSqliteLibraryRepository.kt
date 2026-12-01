@@ -1386,9 +1386,9 @@ class ReiAnixSqliteLibraryRepository(
             require(animeId > 0L) { "Anime ID must be a positive persisted ID." }
             database.read { connection ->
                 connection.rawQuery(
-                    "SELECT * FROM artwork WHERE entity_type = ? AND entity_id = ? " +
+                    "SELECT * FROM artwork WHERE entity_type IN ('anime','movie') AND entity_id = ? " +
                         "ORDER BY priority DESC, updated_at DESC, id DESC",
-                    arrayOf("anime", animeId.toString()),
+                    arrayOf(animeId.toString()),
                 ).use { cursor ->
                     buildList {
                         while (cursor.moveToNext()) add(cursor.toArtworkRecord())
@@ -1464,6 +1464,59 @@ class ReiAnixSqliteLibraryRepository(
         val artwork: List<ReiAnixArtworkRecord>,
         val genres: List<Pair<Long, ReiAnixLibraryCatalogGenre>>,
     )
+
+    /** Same visible membership and ordering, without episode, genre or artwork materialization. */
+    suspend fun loadVisibleAnimeRecords(): List<ReiAnixAnimeRecord> = withContext(Dispatchers.IO) {
+        database.read { connection ->
+            connection.rawQuery(
+                "SELECT a.* FROM anime a WHERE EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) " +
+                    "ORDER BY a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC",
+                null,
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.toAnimeRecord()) }
+            }
+        }
+    }
+
+    /** Art-only invalidation keeps already projected episodes/genres. Return null if
+     * identity/editorial fields or visible membership changed; caller uses normal full read. */
+    internal suspend fun refreshAnimeArtworkRows(previous: List<ReiAnixLibraryCatalogRow>): List<ReiAnixLibraryCatalogRow>? =
+        withContext(Dispatchers.IO) {
+            if (previous.isEmpty()) return@withContext emptyList()
+            val ids = previous.map { it.anime.id }.toSet()
+            require(ids.all { it > 0L })
+            database.readConsistentSnapshot { connection ->
+                val byId = previous.associateBy { it.anime.id }
+                val current = connection.rawQuery(
+                    "SELECT a.* FROM anime a WHERE a.id IN (${ids.joinToString(",")}) " +
+                        "AND EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")})",
+                    null,
+                ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toAnimeRecord()) } }
+                if (current.size != ids.size || current.any { anime ->
+                        val old = byId[anime.id]?.anime ?: return@any true
+                        anime.copy(coverCache = old.coverCache, coverUrl = old.coverUrl, bannerUrl = old.bannerUrl) != old
+                    }) return@readConsistentSnapshot null
+                val artworkById = current.associate { it.id to mutableListOf<ReiAnixArtworkRecord>() }
+                ids.map(Long::toString).chunked(CATALOG_ARTWORK_ID_BATCH_SIZE).forEach { batch ->
+                    val placeholders = batch.joinToString(",") { "?" }
+                    connection.rawQuery(
+                        "SELECT * FROM artwork INDEXED BY idx_artwork_entity WHERE entity_type IN ('anime','movie') " +
+                            "AND entity_id IN ($placeholders) ORDER BY priority DESC, updated_at DESC, id DESC",
+                        batch.toTypedArray(),
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val art = cursor.toArtworkRecord()
+                            if (shouldIncludeArtworkRecord(art.status, art.localPath)) {
+                                artworkById[art.entityId.toLongOrNull()]?.add(art)
+                            }
+                        }
+                    }
+                }
+                current.map { anime ->
+                    byId.getValue(anime.id).copy(anime = anime, animeArtwork = artworkById.getValue(anime.id))
+                }
+            }
+        }
 
     suspend fun loadLibraryCatalogRows(
         animeIds: Set<Long>? = null,
