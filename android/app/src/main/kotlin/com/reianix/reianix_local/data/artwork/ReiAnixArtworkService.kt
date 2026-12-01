@@ -272,6 +272,14 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private val cacheClearInProgress = AtomicBoolean(false)
     private val cacheTrimRequests = Channel<Unit>(Channel.CONFLATED)
     private val validatedImages = ValidatedFileRevisions()
+    // Only lightweight dimensions and file revisions, never decoded bitmaps.
+    // Access restricted to the serial cover CPU lane.
+    private data class CoverValidation(val revision: ImageFileRevision, val extension: String,
+        val dimensions: Pair<Int, Int>?)
+    private val coverValidations = object : LinkedHashMap<String, CoverValidation>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CoverValidation>?): Boolean =
+            size > 512
+    }
     @Volatile private var backfillJob: Job? = null
 
     init {
@@ -2415,10 +2423,23 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     }
 
     private fun decodeImage(file: File, knownExtension: String? = null, coverWork: Boolean = true): Boolean =
-        if (coverWork) ReiAnixArtworkWorkPolicy.validate { decodeImageNow(file, knownExtension) }
-        else decodeImageNow(file, knownExtension)
+        if (coverWork) ReiAnixArtworkWorkPolicy.validate {
+            val revision = imageFileRevision(file) ?: return@validate false
+            val cached = coverValidations[file.absolutePath]
+            if (cached?.revision == revision && (knownExtension == null || knownExtension == cached.extension)) {
+                return@validate true
+            }
+            val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return@validate false
+            var dimensions: Pair<Int, Int>? = null
+            val valid = decodeImageNow(file, ext) { dimensions = it }
+            if (!valid || imageFileRevision(file) != revision) return@validate false
+            coverValidations[file.absolutePath] = CoverValidation(revision, ext, dimensions)
+            true
+        } else decodeImageNow(file, knownExtension)
 
-    private fun decodeImageNow(file: File, knownExtension: String?): Boolean {
+    private fun decodeImageNow(
+        file: File, knownExtension: String?, onDimensions: ((Pair<Int, Int>) -> Unit)? = null,
+    ): Boolean {
         val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return false
         if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) return true
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2427,11 +2448,19 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
         val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return false
         bitmap.recycle()
+        onDimensions?.invoke(bounds.outWidth to bounds.outHeight)
         return true
     }
     private fun imageDimensions(path: String, knownExtension: String? = null, coverWork: Boolean = true): Pair<Int, Int>? =
-        if (coverWork) ReiAnixArtworkWorkPolicy.validate { imageDimensionsNow(path, knownExtension) }
-        else imageDimensionsNow(path, knownExtension)
+        if (coverWork) ReiAnixArtworkWorkPolicy.validate {
+            val file = File(path)
+            val revision = imageFileRevision(file)
+            val cached = coverValidations[file.absolutePath]
+            if (revision != null && cached?.revision == revision &&
+                (knownExtension == null || knownExtension == cached.extension) && cached.dimensions != null) {
+                cached.dimensions
+            } else imageDimensionsNow(path, knownExtension)
+        } else imageDimensionsNow(path, knownExtension)
 
     private fun imageDimensionsNow(path: String, knownExtension: String?): Pair<Int, Int>? {
         val ext = knownExtension ?: header(File(path))?.let(::imageExtension) ?: return null

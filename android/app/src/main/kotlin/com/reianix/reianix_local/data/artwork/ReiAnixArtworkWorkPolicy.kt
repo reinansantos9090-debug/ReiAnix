@@ -20,7 +20,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import okhttp3.Interceptor
-import okhttp3.Response
 import okhttp3.ResponseBody
 import okio.BufferedSource
 import okio.ForwardingSource
@@ -58,7 +57,11 @@ internal object ReiAnixArtworkWorkPolicy {
     val decodeDispatcher = backgroundExecutor("ReiAnix-cover-decode", 1).asCoroutineDispatcher()
     val transferDispatcher = backgroundExecutor("ReiAnix-cover-transfer", 2).asCoroutineDispatcher()
 
-    fun <T> validate(block: () -> T): T = runBlocking(decodeDispatcher) { block() }
+    fun <T> validate(block: () -> T): T {
+        coverRequestStarted()
+        try { return runBlocking(decodeDispatcher) { block() } }
+        finally { coverRequestFinished() }
+    }
 
     fun coverRequestStarted() { activeCoverRequests.incrementAndGet() }
     fun coverRequestFinished() { activeCoverRequests.decrementAndGet() }
@@ -87,7 +90,12 @@ internal object ReiAnixArtworkWorkPolicy {
     }
 
     fun isVisible(id: Long): Boolean = id in visibleIds
-    fun prioritize(ids: List<Long>): List<Long> = ids.sortedByDescending { isVisible(it) }
+    fun prioritize(ids: List<Long>): List<Long> {
+        val visible = visibleIds
+        if (visible.isEmpty() || ids.size < 2) return ids
+        val (foreground, background) = ids.partition { it in visible }
+        return foreground + background
+    }
     fun underPressure(): Boolean = scrolling || SystemClock.elapsedRealtime() < pressureUntil
 
     // Require repeated slow frames, not a single transient frame. A quiet
@@ -112,6 +120,7 @@ internal object ReiAnixArtworkWorkPolicy {
             // Ignore historical metrics when no artwork transfer is pending.
             val busy = activeCoverRequests.get() > 0 || synchronized(lock) { transferActive || waiters.isNotEmpty() }
             if (busy) recordFrame(metrics.getMetric(FrameMetrics.TOTAL_DURATION), budgetNs)
+            else synchronized(lock) { slowFrames = 0 }
         }
         window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
         return AutoCloseable {
