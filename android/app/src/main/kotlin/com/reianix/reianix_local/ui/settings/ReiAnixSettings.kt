@@ -911,7 +911,11 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                             title = stringResource(R.string.pref_navigation_style),
                             description = "",
                             selectedValue = ReiAnixSettingsContract.navigationStyle(state.settings[ReiAnixSettingsContract.NAVIGATION_STYLE_KEY]),
-                            choices = listOf(SettingChoice("floating", "Flutuante"), SettingChoice("classic", "Clássica")),
+                            choices = listOf(
+                                SettingChoice("floating", "Flutuante"),
+                                SettingChoice("classic", "Clássica"),
+                                SettingChoice("capsules", "Cápsulas independentes"),
+                            ),
                             onSelected = { onUpdateSetting(ReiAnixSettingsContract.NAVIGATION_STYLE_KEY, it) },
                         )
                     }

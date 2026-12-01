@@ -6,6 +6,7 @@ import com.reianix.reianix_local.ui.diagnostics.AnimeCardRenderStyle
 import com.reianix.reianix_local.ui.diagnostics.LocalAnimeCardRenderStyle
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -31,9 +32,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -75,6 +78,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -162,8 +166,9 @@ fun ReiAnixAppShell(
     hideBarForComparison: Boolean = false,
 ) {
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
-    val floating = visible && navigationStyle != "classic"
-    val classic = visible && !floating
+    val capsules = visible && navigationStyle == "capsules"
+    val floating = visible && navigationStyle != "classic" && !capsules
+    val classic = visible && !floating && !capsules
     val showBar = floating && !hideBarForComparison
     val cardStyle = when {
         flatCards -> AnimeCardRenderStyle.FLAT
@@ -184,7 +189,12 @@ fun ReiAnixAppShell(
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
-                if (classic && !hideBarForComparison) {
+                if (capsules) {
+                    IndependentCapsuleNavigation(
+                        selectedRoute, bottomDestinations, onBottomDestinationClick,
+                        hidden = hideBarForComparison,
+                    )
+                } else if (classic && !hideBarForComparison) {
                     ClassicBottomNavigation(selectedRoute, bottomDestinations, onBottomDestinationClick)
                 } else if (classic) {
                     // Keep the same viewport height during the no-bar comparison.
@@ -215,6 +225,112 @@ fun ReiAnixAppShell(
         }
         androidx.activity.compose.BackHandler(enabled = visible && hideBarForComparison) {
             ReiAnixRenderPerformance.select(RenderPerformanceMode.LIGHT)
+        }
+    }
+}
+
+/**
+ * Separate tab surfaces, with no shared track or backdrop capture.
+ * Reserve the same viewport even when hidden for performance comparison.
+ */
+@Composable
+private fun IndependentCapsuleNavigation(
+    selectedRoute: String?,
+    destinations: List<ReiAnixBottomNavDestination>,
+    onDestinationClick: (String) -> Unit,
+    hidden: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    val animate = ReiAnixMotionPolicy.systemAnimationsEnabled()
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = Modifier.fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hidden) {
+            Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().height(64.dp))
+        } else {
+            Row(
+                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                    .height(64.dp).selectableGroup(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                destinations.forEach { destination ->
+                    val selected = destination.route == selectedRoute
+                    val label = when (destination.route) {
+                        "home" -> stringResource(R.string.nav_home)
+                        "library" -> stringResource(R.string.nav_library)
+                        "search" -> stringResource(R.string.nav_search)
+                        "settings" -> stringResource(R.string.nav_settings)
+                        else -> destination.label
+                    }
+                    val description = if (destination.contentDescription == destination.label) label else destination.contentDescription
+                    val state = stringResource(if (selected) R.string.nav_selected else R.string.nav_not_selected)
+                    val surface by animateColorAsState(
+                        targetValue = if (selected) lerp(colors.surfaceContainerHighest, colors.primary, 0.22f)
+                            else colors.surfaceContainerHighest,
+                        animationSpec = if (animate) tween(160) else snap(),
+                        label = "capsule-surface",
+                    )
+                    val border by animateColorAsState(
+                        targetValue = if (selected) colors.primary.copy(alpha = 0.85f) else colors.outlineVariant,
+                        animationSpec = if (animate) tween(160) else snap(),
+                        label = "capsule-border",
+                    )
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
+                        animationSpec = if (animate) tween(160) else snap(),
+                        label = "capsule-content",
+                    )
+                    val interaction = remember(destination.route) { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .clip(shape)
+                            .background(surface)
+                            .border(1.dp, border, shape)
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                interactionSource = interaction,
+                                indication = null,
+                                onClick = { onDestinationClick(destination.route) },
+                            )
+                            .semantics {
+                                contentDescription = description
+                                stateDescription = state
+                            }
+                            .then(
+                                if (BuildConfig.BUILD_TYPE == "benchmark" &&
+                                    (destination.route == "home" || destination.route == "library")
+                                ) Modifier.testTag("reianix-benchmark-${destination.route}-tab") else Modifier,
+                            )
+                            .padding(horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Text(
+                            text = label,
+                            color = tint,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {},
+                        )
+                    }
+                }
+            }
         }
     }
 }
