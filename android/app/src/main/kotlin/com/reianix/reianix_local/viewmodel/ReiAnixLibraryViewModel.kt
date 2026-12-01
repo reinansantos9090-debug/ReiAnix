@@ -418,6 +418,11 @@ class ReiAnixLibraryViewModel(
     // Buffer artwork publications while the canonical catalog is being restored.
     private val traceMoePublicationQueue = Channel<ReiAnixArtworkPublication>(Channel.UNLIMITED)
     private val legacyArtworkPublications = Channel<ReiAnixArtworkPublication>(Channel.UNLIMITED)
+    private val legacyMetadataPublications = Channel<Long>(Channel.UNLIMITED)
+
+    internal fun acceptLegacyMetadataPublication(animeId: Long) {
+        if (animeId > 0L) legacyMetadataPublications.trySend(animeId)
+    }
 
     internal fun acceptLegacyArtworkPublication(publication: ReiAnixArtworkPublication) {
         legacyArtworkPublications.trySend(publication)
@@ -2363,7 +2368,11 @@ class ReiAnixLibraryViewModel(
 
         // A catalog metadata-only commit must refresh Details even when no artwork was
         // downloaded. This independent stream cannot start, delay or retry poster work.
-        appDependencies?.candidateMetadataService?.updates?.let { updates ->
+        run {
+            val updates = merge(
+                appDependencies?.candidateMetadataService?.updates ?: emptyFlow(),
+                legacyMetadataPublications.receiveAsFlow(),
+            )
             viewModelScope.launch {
                 val affected = linkedSetOf<Long>()
                 updates.onEach { affected += it }
@@ -2380,7 +2389,7 @@ class ReiAnixLibraryViewModel(
         // first batch immediately, including artwork for an open Details screen.
         run {
             val publications = merge(
-                appDependencies?.artworkService?.publishedArtworks ?: emptyFlow(),
+                appDependencies?.artworkService?.projectionPublications() ?: emptyFlow(),
                 legacyArtworkPublications.receiveAsFlow(),
             )
             viewModelScope.launch {
