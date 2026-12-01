@@ -1528,9 +1528,9 @@ private fun HomeMediaCard(
 
 @Composable
 private fun ColumnScope.HomeLoading() {
-    // Keep the existing screen geometry while SQLite restores the saved catalog.
-    // A transient startup state should not replace the Home with a spinning loader.
-    Spacer(modifier = Modifier.weight(1f).fillMaxWidth())
+    ReiAnixCloudStreamHomeShimmer(
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+    )
 }
 
 @Composable
