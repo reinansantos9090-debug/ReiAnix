@@ -211,18 +211,13 @@ class ReiAnixAppDependencies(context: Context) {
                 artworkService.requestAnimeArtwork(animeId, force = true)
                 Unit
             },
+            canonicalArtworkPublisher = { animeId ->
+                artworkService.requestAnimeArtwork(animeId, force = false)
+            },
             metadataCommitPublisher = { animeId, requestArtwork ->
-                val requestId = UUID.randomUUID().toString()
-
                 if (requestArtwork) artworkService.requestAnimeArtwork(animeId, force = false)
                 candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)
-                NativeMailbox.write(
-                    appContext,
-                    JSONObject()
-                        .put("type", "anilist_metadata_committed")
-                        .put("requestId", requestId)
-                        .put("payload", JSONObject().put("animeId", animeId).put("requestArtwork", false)),
-                )
+                true
             },
         )
     }
