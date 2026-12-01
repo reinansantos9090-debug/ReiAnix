@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.artwork
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import com.reianix.reianix_local.ReiAnixAppDependencies
 
 import com.reianix.reianix_local.data.media.LocalCatalogLookup
@@ -339,7 +341,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 // This scan also covers requests received during the coalescing window.
                 cacheTrimRequests.tryReceive()
                 if (!cacheClearInProgress.get()) {
-                    runCatching { trimCache(cacheTrimForce.getAndSet(false)) }
+                    runCatching { Capture.measure("artwork.cache_trim") { trimCache(cacheTrimForce.getAndSet(false)) } }
                         .onFailure { Log.w(TAG, "Could not enforce artwork cache preference", it) }
                 }
             }
@@ -932,7 +934,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
         var trimNeeded = false
         val materialized = artworkPipelinePermits.withPermit {
-            permits.acquire()
+            Capture.measure("artwork.transfer_slot_wait") { permits.acquire() }
             var transferHeld = true
             var completionHeld = false
             try {
@@ -948,7 +950,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             // every other candidate provider; no new remote query is required.
             if (!remoteArtworkEnabled()) return@withPermit false
             val key = remoteKey(aniId, url, type)
-            val rowId = prepareRow(id, entity, type, url, key, force, requireCurrentUrl, sourceKind) ?: return@withPermit false
+            val rowId = Capture.measure("artwork.prepare") {
+                prepareRow(id, entity, type, url, key, force, requireCurrentUrl, sourceKind)
+            } ?: return@withPermit false
             var image: Downloaded? = null
             var associationSaved = false
             val pins = CacheFilePins()
@@ -962,9 +966,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 }
                 image = completedImage
                 currentCoroutineContext().ensureActive()
-                val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
+                val saved = Capture.measure("artwork.persist") {
+                    persistDownloaded(rowId, id, type, url, key, completedImage)
+                }
                 if (!saved.saved) return@withPermit false
                 associationSaved = true
+                Capture.count(if (type == POSTER) "artwork.poster_committed" else "artwork.backdrop_committed")
                 trimNeeded = true
                 ReiAnixRecentArtworkTransfers.record(url, completedImage.file)
                 if (saved.current || !requireCurrentUrl) publish(
@@ -1143,6 +1150,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (!safeUrl(rawUrl)) throw InvalidImage("Remote artwork requires HTTPS.")
         val conn = url.openConnection() as? HttpURLConnection ?: throw InvalidImage("Not an HTTP connection.")
         val tmp = File(cacheDirectory, "." + key + "-" + UUID.randomUUID() + ".tmp")
+        var transferSpan = Capture.begin("artwork.http_and_file_write")
         try {
             conn.requestMethod = "GET"; conn.connectTimeout = 15000; conn.readTimeout = 15000
             conn.instanceFollowRedirects = true
@@ -1179,16 +1187,20 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         if (remaining > 0) header.write(buffer, 0, minOf(remaining, n))
                         digest.update(buffer, 0, n); output.write(buffer, 0, n)
                     }
-                    output.flush(); output.fd.sync()
+                    Capture.measure("artwork.file_sync") { output.flush(); output.fd.sync() }
                     }
                 }
             }
             if (total == 0L) throw InvalidImage("Empty image response.")
             conn.disconnect()
-            onTransferCompleted?.invoke()
+            Capture.end(transferSpan)
+            transferSpan = null
+            Capture.count("artwork.transfer_completed", total)
+            Capture.measure("artwork.completion_slot_wait") { onTransferCompleted?.invoke() }
             currentCoroutineContext().ensureActive()
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
-            val bounds = decodeImageDimensions(tmp, ext) ?: throw InvalidImage("Image decoding validation failed.")
+            val bounds = Capture.measure("artwork.image_validation") { decodeImageDimensions(tmp, ext) }
+                ?: throw InvalidImage("Image decoding validation failed.")
             val checksum = digest.digest().toHex()
             // Content-addressed names avoid replacing the previous valid image while an
             // update is materialized. Same-directory rename is atomic on filesystems that
@@ -1231,6 +1243,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
             )
         } finally {
+            Capture.end(transferSpan)
             tmp.delete(); conn.disconnect()
         }
     }
@@ -2504,6 +2517,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             sourceKind = sourceKind,
             localPath = path.takeIf { entity == "episode" && type == "episode_thumbnail" },
         )
+        Capture.count(when (type) {
+            "episode_thumbnail" -> "artwork.publish_thumbnail"
+            "poster" -> "artwork.publish_poster"
+            "backdrop" -> "artwork.publish_backdrop"
+            else -> "artwork.publish_other"
+        })
         if (!publicationSignal.publishIfCommitted(
                 publication = publication,
                 associationCommitted = true,
