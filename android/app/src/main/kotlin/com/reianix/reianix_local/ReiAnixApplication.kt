@@ -28,6 +28,8 @@ class ReiAnixApplication : Application(), ImageLoaderFactory {
         return ImageLoader.Builder(this)
             .okHttpClient {
                 okhttp3.OkHttpClient.Builder()
+                    // Bound waiting HTTP callbacks as well as active transfers.
+                    .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 })
                     .followSslRedirects(false)
                     .addInterceptor { chain ->
                         if (!chain.request().url.isHttps) throw java.io.IOException("Remote artwork requires HTTPS")

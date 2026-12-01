@@ -2426,7 +2426,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (coverWork) ReiAnixArtworkWorkPolicy.validate {
             val revision = imageFileRevision(file) ?: return@validate false
             val cached = coverValidations[file.absolutePath]
-            if (cached?.revision == revision && (knownExtension == null || knownExtension == cached.extension)) {
+            if (cached != null && cached.revision == revision && (knownExtension == null || knownExtension == cached.extension)) {
                 return@validate true
             }
             val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return@validate false
@@ -2456,7 +2456,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             val file = File(path)
             val revision = imageFileRevision(file)
             val cached = coverValidations[file.absolutePath]
-            if (revision != null && cached?.revision == revision &&
+            if (revision != null && cached != null && cached.revision == revision &&
                 (knownExtension == null || knownExtension == cached.extension) && cached.dimensions != null) {
                 cached.dimensions
             } else imageDimensionsNow(path, knownExtension)
