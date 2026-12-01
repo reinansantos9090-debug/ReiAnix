@@ -333,7 +333,7 @@ class ReiAnixAniListIntegrationService(
         metadataCommitPublisher = { animeId, requestArtwork ->
             if (requestArtwork) {
                 ReiAnixAppDependencies.existingOrNull(context.applicationContext)
-                    ?.artworkService?.requestAnimeArtwork(animeId, force = false)
+                    ?.artworkService?.requestAnimeArtwork(animeId, force = false, replayIfBusy = true)
             }
             NativeMailbox.write(
                 context.applicationContext,

@@ -41,13 +41,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil.ImageLoader
-import coil.Coil
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Dimension
-import coil.size.Scale
-import coil.size.Size
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.BitmapImage
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Dimension
+import coil3.size.Scale
+import coil3.size.Size
 import com.reianix.reianix_local.ui.ReiAnixArtworkMissingState
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import java.io.File
@@ -357,7 +360,7 @@ private val recentRemoteArtworkFailures = ArtworkRemoteFailureCooldown()
 private object ReiAnixArtworkImageLoader {
     // Reuse the Application's Coil image loader. A second loader used to create
     // an independent bitmap cache and could fetch an identical cover again.
-    fun get(context: Context): ImageLoader = Coil.imageLoader(context.applicationContext)
+    fun get(context: Context): ImageLoader = SingletonImageLoader.get(context.applicationContext)
 }
 
 /**
@@ -442,8 +445,13 @@ fun ReiAnixLocalArtwork(
             0
         }
 
-        val requestWidthPx = requestDimension(measuredWidthPx, maxDimensionPx)
-        val requestHeightPx = requestDimension(measuredHeightPx, maxDimensionPx)
+        // Match the actual poster slot as in #565, while retaining the existing
+        // maximum decode dimension and aspect ratio when a large card exceeds it.
+        val posterDimensions = if (artworkType == "poster") {
+            resolvePosterDecodeDimensions(measuredWidthPx, measuredHeightPx, maxDimensionPx)
+        } else null
+        val requestWidthPx = posterDimensions?.first ?: requestDimension(measuredWidthPx, maxDimensionPx)
+        val requestHeightPx = posterDimensions?.second ?: requestDimension(measuredHeightPx, maxDimensionPx)
         val fallbackDimensionPx = resolveTargetDimensionPx(
             widthPx = measuredWidthPx,
             heightPx = measuredHeightPx,
@@ -501,8 +509,12 @@ fun ReiAnixLocalArtwork(
                     currentKey = memoryCacheKey,
                 )
             }
+            val posterAnimationsEnabled = artworkType == "poster" &&
+                com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+                com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
             val request = remember(
                 context,
+                posterAnimationsEnabled,
                 memoryCacheKey,
                 diskCacheKey,
                 placeholderKey,
@@ -519,14 +531,14 @@ fun ReiAnixLocalArtwork(
                     )
                     .scale(decodeScale)
                     .allowHardware(!banner)
-                    .crossfade(false)
+                    .crossfade(artworkType == "poster" && posterAnimationsEnabled)
                     .memoryCacheKey(memoryCacheKey)
                     .diskCacheKey(diskCacheKey)
                     .placeholderMemoryCacheKey(placeholderKey)
                     .apply {
                         if (artworkType != "episode_thumbnail") {
-                            decoderDispatcher(ReiAnixArtworkWorkPolicy.decodeDispatcher)
-                            setParameter(ReiAnixArtworkWorkPolicy.COVER_PARAMETER, true, memoryCacheKey = null)
+                            decoderCoroutineContext(ReiAnixArtworkWorkPolicy.decodeDispatcher)
+                            extras[ReiAnixArtworkWorkPolicy.COVER_EXTRA] = true
                         }
                     }
                     .build()
@@ -570,7 +582,7 @@ fun ReiAnixLocalArtwork(
                 onSuccess = {
                     posterImageVisible?.value = true
                     loading = false
-                    backdrop?.sourceBitmap = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    backdrop?.sourceBitmap = (it.result.image as? BitmapImage)?.bitmap
                     recentRemoteArtworkFailures.recordSuccess(source)
                     // The same source may become readable after its revision
                     // changes. A prior terminal failure must not keep the
@@ -852,6 +864,15 @@ fun ReiAnixEpisodeThumbnail(
         fallbackExternalUrl = fallbackExternalUrl,
         sourceRevisions = sourceRevisions,
     )
+}
+
+internal fun resolvePosterDecodeDimensions(width: Int, height: Int, limit: Int): Pair<Int, Int>? {
+    if (width <= 0 || height <= 0 || limit <= 0) return null
+    val largest = max(width, height)
+    if (largest <= limit) return width to height
+    val scale = limit.toDouble() / largest
+    return (width * scale).roundToInt().coerceAtLeast(1) to
+        (height * scale).roundToInt().coerceAtLeast(1)
 }
 
 private fun requestDimension(measured: Int, maxDimensionPx: Int): Int {
