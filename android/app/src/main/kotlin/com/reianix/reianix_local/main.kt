@@ -875,7 +875,8 @@ internal class NativeMainRuntimePort(
                         delay(100)
                         continue
                     }
-                    if (changed > 0) libraryViewModel.refreshCatalogProjection()
+                    // Each committed metadata record was already published to the
+                    // native incremental consumer; no full catalog reload is necessary.
 
                 } catch (cancelled: CancellationException) {
                     throw cancelled
