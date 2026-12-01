@@ -1221,21 +1221,28 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun schedulePersistedArtworkRetry(animeId: Long) {
         if (animeId <= 0L || cacheClearInProgress.get() || retryJobs[animeId]?.isActive == true) return
         val nextRetryAt = runCatching {
-            database.read { db ->
+            val anime = loadAnime(animeId) ?: return
+            val entity = if (anime.kind.equals("movie", true)) "movie" else "anime"
+            val dueByType = database.read { db ->
                 db.rawQuery(
-                    "SELECT MIN(next_retry_at) FROM artwork WHERE entity_id=? " +
+                    "SELECT artwork_type, MIN(next_retry_at) FROM artwork WHERE entity_id=? " +
                         "AND entity_type IN ('anime','movie') AND artwork_type IN ('poster','backdrop') " +
-                        "AND status IN ('failed','retry_wait') AND next_retry_at IS NOT NULL",
+                        "AND status IN ('failed','retry_wait') AND next_retry_at IS NOT NULL " +
+                        "AND COALESCE(manual,0)=0 AND LOWER(COALESCE(variant,''))!='obsolete' " +
+                        "GROUP BY artwork_type",
                     arrayOf(animeId.toString()),
                 ).use { cursor ->
-                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getDouble(0) else null
+                    buildMap { while (cursor.moveToNext()) if (!cursor.isNull(1)) put(cursor.getString(0), cursor.getDouble(1)) }
                 }
             }
+            val posterAlreadyUsable = "poster" in dueByType &&
+                (hasUsablePersistedPoster(animeId, entity) || validImage(anime.coverCache))
+            dueByType.filterKeys { it != "poster" || !posterAlreadyUsable }.values.minOrNull()
         }.onFailure { Log.w(TAG, "Could not restore persisted artwork retry for animeId=$animeId", it) }
             .getOrNull() ?: return
         if (!nextRetryAt.isFinite()) return
         val delaySeconds = ceil(nextRetryAt - nowSeconds()).toLong().coerceAtLeast(1L)
-        scheduleArtworkRetry(animeId, delaySeconds, loadPersistedRetryCandidates(animeId))
+        scheduleArtworkRetry(animeId, delaySeconds)
     }
 
     private fun scheduleArtworkRetry(
@@ -1249,7 +1256,8 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             currentCoroutineContext()[Job]?.let { retryJobs.remove(animeId, it) }
             if (!cacheClearInProgress.get()) {
                 requestAnimeArtwork(animeId)
-                if (!candidates.isNullOrEmpty()) requestAnimeArtworkCandidates(animeId, candidates)
+                val pendingCandidates = (candidates.orEmpty() + loadPersistedRetryCandidates(animeId)).distinct()
+                if (pendingCandidates.isNotEmpty()) requestAnimeArtworkCandidates(animeId, pendingCandidates)
             }
         }
         val previous = retryJobs.put(animeId, task)
@@ -2116,9 +2124,11 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val digest = checksum(file) ?: return false
         val dims = imageDimensions(file.absolutePath) ?: return false
         val ids = database.read { db ->
-            db.rawQuery("SELECT DISTINCT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id " +
-                "LEFT JOIN episode_observations o ON o.episode_id=e.id " +
-                "WHERE e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?) ORDER BY e.id",
+            db.rawQuery("SELECT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id WHERE e.path IN (?,?) " +
+                "UNION SELECT e.id FROM episode_observations o JOIN episodes e ON e.id=o.episode_id " +
+                "JOIN anime a ON a.id=e.anime_id WHERE o.uri IN (?,?) " +
+                "UNION SELECT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id " +
+                "WHERE (? != '' AND e.media_identity=?) ORDER BY 1",
                 arrayOf(uri, sourcePath, uri, sourcePath, identity, identity)).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
         }
         if (ids.isEmpty()) return false
@@ -2130,6 +2140,19 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     "WHERE e.id=? AND (e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?)) LIMIT 1",
                     arrayOf(episodeId.toString(), uri, sourcePath, uri, sourcePath, identity, identity)).use { it.moveToFirst() }
                 if (!matched) return@transaction false
+                val alreadyRegistered = db.rawQuery(
+                    "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
+                        "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
+                        "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
+                    arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
+                ).use { it.moveToFirst() }
+                if (alreadyRegistered) {
+                    val missingDuration = durationMs > 0L && db.rawQuery(
+                        "SELECT 1 FROM episodes WHERE id=? AND COALESCE(duration,0)<=0 LIMIT 1",
+                        arrayOf(episodeId.toString()),
+                    ).use { it.moveToFirst() }
+                    if (!missingDuration) return@transaction false
+                }
                 db.delete("artwork", "entity_type='episode' AND entity_id=? AND artwork_type='episode_thumbnail' " +
                     "AND source='generated' AND NOT (source_ref=? AND local_path=?)",
                     arrayOf(episodeId.toString(), sourceRef, file.absolutePath))
@@ -2161,7 +2184,17 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     file.absolutePath, null, key, sourceRef, mime(file.absolutePath), UUID.randomUUID().toString())
             }
         }
-        return registered > 0
+        // A repeat of a committed registration is also a successful cache hit.
+        return registered > 0 || database.read { db ->
+            ids.all { episodeId ->
+                db.rawQuery(
+                    "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
+                        "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
+                        "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
+                    arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
+                ).use { it.moveToFirst() }
+            }
+        }
     }
 
     /**
