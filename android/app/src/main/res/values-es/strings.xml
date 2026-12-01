@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Reproducción: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Almacenamiento: MediaStore, SAF y escáneres de medios nativos.</string>
     <string name="pref_poster_depth">Efectos de profundidad de las portadas</string>
-    <string name="pref_poster_depth_desc">Añade un borde degradado y brillo superior. Desactívalo para obtener la máxima fluidez.</string>
+    <string name="pref_poster_depth_desc">Anima las portadas vacías o en carga. El efecto desaparece al mostrar la imagen.</string>
 </resources>

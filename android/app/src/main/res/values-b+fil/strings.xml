@@ -1292,5 +1292,5 @@
     <string name="about_playback_engine">Playback: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Pag-iimbak: MediaStore, SAF, at native media scanners.</string>
     <string name="pref_poster_depth">Mga depth effect ng poster</string>
-    <string name="pref_poster_depth_desc">Nagdaragdag ng gradient na border at kislap sa itaas. I-off para sa pinakamakinis na pag-scroll.</string>
+    <string name="pref_poster_depth_desc">Ina-animate ang mga walang laman o naglo-load na poster. Nawawala ang effect kapag lumabas ang larawan.</string>
 </resources>
