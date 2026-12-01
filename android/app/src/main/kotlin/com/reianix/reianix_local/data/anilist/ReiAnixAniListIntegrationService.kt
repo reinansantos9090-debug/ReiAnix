@@ -1644,9 +1644,11 @@ class ReiAnixAniListIntegrationService(
 
     private suspend fun reconcileUnmatchedLibraryMetadataInternal(): Int {
         if (!isAniListEnabled() || !settingEnabled("metadata.auto_match", defaultValue = true)) return 0
-        val rows = library.loadVisibleCatalogAnimeRecords()
+        val ids = library.loadVisibleCatalogAnimeIds(inLibraryOrder = true)
         var changedOutcomes = 0
-        for (local in rows) {
+        for (page in ids.chunked(24)) {
+            val rows = library.loadAnimeRecordsInOrder(page)
+            for (local in rows) {
             currentCoroutineContext().ensureActive()
             if (local.id <= 0L ||
                 local.anilistId != null ||
@@ -1669,6 +1671,7 @@ class ReiAnixAniListIntegrationService(
                     changedOutcomes++
                 }
             }
+        }
         }
         return changedOutcomes
     }
