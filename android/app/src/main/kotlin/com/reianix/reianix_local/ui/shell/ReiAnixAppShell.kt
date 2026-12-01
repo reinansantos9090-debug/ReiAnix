@@ -542,8 +542,11 @@ private fun FloatingBottomNavigation(
 
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val surface = if (light) MaterialTheme.colorScheme.surface else Color(0xFF1C1C1E)
+    // Keep the diagnostic reference unchanged; refine only the production glass tint.
+    val lightweightSurface = if (light) surface else Color(0xFF131313)
     val active = MaterialTheme.colorScheme.primary
     val inactive = if (light) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF969CA3)
+    val lightweightInactive = if (light) inactive else Color(0xFFCCCCCC)
     val edge = if (light) Color.Black else Color.White
     val labels = destinations.map { destination ->
         when (destination.route) {
@@ -636,17 +639,17 @@ private fun FloatingBottomNavigation(
                 // the indicator is a native round-rect, not a rebuilt Path.
                 Box(
                     Modifier.matchParentSize()
-                        .background(surface.copy(alpha = 0.94f), CircleShape)
-                        .border(0.75.dp, edge.copy(alpha = 0.14f), CircleShape)
+                        .background(lightweightSurface.copy(alpha = 0.75f), CircleShape)
+                        .border(0.5.dp, edge.copy(alpha = 0.10f), CircleShape)
                         .drawWithCache {
                             val inset = 4.dp.toPx()
                             val tab = ((size.width - inset * 2f) / count).coerceAtLeast(0f)
                             val innerHeight = (size.height - inset * 2f).coerceAtLeast(0f)
                             val dimensions = Size(tab, innerHeight)
                             val radius = CornerRadius(min(tab, innerHeight) / 2f)
-                            val fill = active.copy(alpha = 0.15f)
-                            val outline = active.copy(alpha = 0.24f)
-                            val stroke = Stroke(0.75.dp.toPx())
+                            val fill = active.copy(alpha = 0.12f)
+                            val outline = active.copy(alpha = 0.08f)
+                            val stroke = Stroke(0.5.dp.toPx())
                             onDrawBehind {
                                 if (selectedIndex >= 0 && tab > 0f && innerHeight > 0f) {
                                     val index = motion.lightIndex
@@ -662,7 +665,7 @@ private fun FloatingBottomNavigation(
                     // targets. A single retained display list isolates labels
                     // and icons from the moving indicator's draw invalidations.
                     FloatingNavLightRow(
-                        destinations, labels, expanded, selectedIndex, active, inactive,
+                        destinations, labels, expanded, selectedIndex, active, lightweightInactive,
                         motion, rtl, animate, onDestinationClick,
                     )
                 }
