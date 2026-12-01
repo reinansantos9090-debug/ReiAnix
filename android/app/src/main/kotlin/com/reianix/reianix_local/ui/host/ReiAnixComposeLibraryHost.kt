@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -557,9 +557,7 @@ class ReiAnixComposeLibraryHost(
                             navController.navigateToCollector()
                         },
                     )
-                    if (onboardingAllowed && welcomeRequired == null) {
-                        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {}
-                    } else if (onboardingAllowed && welcomeRequired == true) {
+                    if (onboardingAllowed && welcomeRequired == true) {
                         ReiAnixLibraryFolderOnboarding(
                             state = nativeOnboarding.phase,
                             error = nativeOnboarding.error,
@@ -570,6 +568,7 @@ class ReiAnixComposeLibraryHost(
                             },
                         )
                     }
+                    ReiAnixInitialReveal(ready = welcomeRequired != null, enabled = onboardingAllowed)
                     }
                 }
                 }
@@ -802,4 +801,30 @@ class ReiAnixComposeLibraryHost(
         const val BACK_DEBOUNCE_WINDOW_MS = 300L
         const val HOME_DOUBLE_BACK_WINDOW_MS = 2_000L
     }
+}
+
+/** A draw-only launch cover: no artificial wait, no route-level fade and no
+ * change to onboarding or Settings. Reveal starts as soon as the gate resolves. */
+@Composable
+private fun ReiAnixInitialReveal(ready: Boolean, enabled: Boolean) {
+    val completed = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val opacity = remember { androidx.compose.animation.core.Animatable(if (completed.value) 0f else 1f) }
+    LaunchedEffect(ready, enabled) {
+        if (!enabled) {
+            opacity.snapTo(0f)
+            completed.value = true
+        } else if (ready && opacity.value > 0f) {
+            if (com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled())
+                opacity.animateTo(0f, androidx.compose.animation.core.tween(
+                    400,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(.2f, 0f, 0f, 1f)))
+            else opacity.snapTo(0f)
+            completed.value = true
+        }
+    }
+    val shown by remember(opacity) { androidx.compose.runtime.derivedStateOf { opacity.value > 0f } }
+    if (enabled && shown) Surface(
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value },
+        color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+    ) {}
 }
