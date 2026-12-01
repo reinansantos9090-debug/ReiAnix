@@ -278,7 +278,7 @@ private class RowHolder(view: ComposeView) : RecyclerView.ViewHolder(view) {
 }
 
 private class RowAdapter(
-    private val parent: CompositionContext,
+    private val parentComposition: CompositionContext,
     private val density: Density,
     private val direction: LayoutDirection,
 ) : RecyclerView.Adapter<RowHolder>() {
@@ -312,7 +312,7 @@ private class RowAdapter(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
-            setParentCompositionContext(parent)
+            setParentCompositionContext(parentComposition)
         }
         val holder = RowHolder(view)
         view.setContent {
