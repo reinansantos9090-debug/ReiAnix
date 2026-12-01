@@ -1070,12 +1070,36 @@ class ReiAnixLibraryViewModel(
             ReiAnixLibraryPresentationUiState(),
         )
 
+    private var previousGridPage: ReiAnixLibraryPagedUiState? = null
+    private var previousGridFilters: ReiAnixLibraryFilters? = null
+    private var previousGridRevision = -1L
+    private var previousGridSearchRevision = -1L
+    private var previousGridCards = emptyList<com.reianix.reianix_local.ui.model.ReiAnixLibraryCardUiModel>()
+    private var previousGridPositions = emptyMap<Long, Int>()
+
     internal val libraryGridContent: StateFlow<ReiAnixLibraryGridContent> = combine(
         nativeCatalogState,
         pagedLibraryState,
         libraryFilters,
     ) { catalog, page, filters ->
+        val canReuseWindow = previousGridPage === page && previousGridFilters == filters &&
+            previousGridSearchRevision == catalog.searchRevision
+        val patch = catalog.patchedAnimeIds.takeIf {
+            canReuseWindow && catalog.revision == previousGridRevision + 1L
+        }
         val cards = when {
+            canReuseWindow && catalog.revision == previousGridRevision -> previousGridCards
+            patch != null -> {
+                var replacement: MutableList<com.reianix.reianix_local.ui.model.ReiAnixLibraryCardUiModel>? = null
+                for (id in patch) {
+                    val index = previousGridPositions[id] ?: continue
+                    val card = catalog.catalog[id]?.card ?: continue
+                    if (previousGridCards[index] == card) continue
+                    val next = replacement ?: previousGridCards.toMutableList().also { replacement = it }
+                    next[index] = card
+                }
+                replacement ?: previousGridCards
+            }
             page.status == ReiAnixLibraryLoadStatus.EMPTY -> emptyList()
             page.animes.isNotEmpty() -> page.animes.mapNotNull { catalog.catalog[it.id]?.card }
             // The initial unfiltered catalog is already in the SQLite default order.
@@ -1088,6 +1112,14 @@ class ReiAnixLibraryViewModel(
             }
             else -> emptyList()
         }
+        if (!canReuseWindow || (patch == null && catalog.revision != previousGridRevision)) {
+            previousGridPositions = cards.mapIndexed { index, card -> card.id to index }.toMap()
+        }
+        previousGridPage = page
+        previousGridFilters = filters
+        previousGridRevision = catalog.revision
+        previousGridSearchRevision = catalog.searchRevision
+        previousGridCards = cards
         ReiAnixLibraryGridContent(
             cards = cards,
             hasMore = page.hasMore && !page.isRefreshingPage,
@@ -2430,7 +2462,7 @@ class ReiAnixLibraryViewModel(
                     affected.clear()
                     affectedEpisodes.clear()
                     refreshNativeCatalog(ids, revalidateArtwork = true, revalidateEpisodeIds = episodeIds,
-                        artworkOnly = episodeIds.isEmpty())
+                        artworkOnly = true)
                 }
             }
         }
@@ -2548,7 +2580,7 @@ class ReiAnixLibraryViewModel(
                     .mapNotNull { catalog[it]?.row } else emptyList()
                 val artworkRows = if (artworkOnly && previousRows.isNotEmpty() &&
                     previousRows.size == affectedAnimeIds?.size
-                ) nativeLibraryRepository.refreshAnimeArtworkRows(previousRows) else null
+                ) nativeLibraryRepository.refreshAnimeArtworkRows(previousRows, revalidateEpisodeIds) else null
                 val changedRows = artworkRows ?: nativeLibraryRepository.loadLibraryCatalogRows(
                     if (incremental) affectedAnimeIds else null,
                 )
