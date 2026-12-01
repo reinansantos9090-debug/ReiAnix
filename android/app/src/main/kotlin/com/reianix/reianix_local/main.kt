@@ -46,6 +46,9 @@ import com.reianix.reianix_local.scanner.ScanProgressSnapshot
 import com.reianix.reianix_local.scanner.ScanLifecycleState
 import com.reianix.reianix_local.scanner.BroadStorageScanner
 import com.reianix.reianix_local.storage.VideoThumbnailExtractor
+import com.reianix.reianix_local.storage.ValidatedFileRevisions
+import com.reianix.reianix_local.storage.imageFileRevision
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkPublication
 import com.reianix.reianix_local.storage.SafAccessLevel
 import com.reianix.reianix_local.storage.StorageAuthorization
 import com.reianix.reianix_local.storage.NativeStorageOnboardingState
@@ -1026,11 +1029,14 @@ internal class NativeMainRuntimePort(
         episodes.map { row -> row.copy(thumbnailPath = validArtworkPathByEpisodeId[row.id]) }
     }
 
+    private val validatedLegacyThumbnails = ValidatedFileRevisions()
+
     private fun hasValidLocalThumbnail(path: String?): Boolean {
         val normalized = path?.trim().orEmpty()
         if (normalized.isEmpty()) return false
         val file = File(normalized)
-        if (!file.isFile || file.length() <= 0L) return false
+        val revision = imageFileRevision(file) ?: return false
+        if (validatedLegacyThumbnails.isVerified(file, revision)) return true
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -1045,6 +1051,8 @@ internal class NativeMainRuntimePort(
                 BitmapFactory.Options().apply { inSampleSize = sampleSize },
             ) ?: return@runCatching false
             bitmap.recycle()
+            if (imageFileRevision(file) != revision) return@runCatching false
+            validatedLegacyThumbnails.recordVerified(file, revision)
             true
         }.getOrDefault(false)
     }
@@ -1073,7 +1081,8 @@ internal class NativeMainRuntimePort(
                     cursor = maxOf(cursor, row.id)
                     scanned += 1
                     if (!lifecycleIsAlive || activity.isFinishing || activity.isDestroyed) return
-                    val thumbnailReady = hasValidLocalThumbnail(row.thumbnailPath)
+                    // loadThumbnailCandidateRows already validated this exact path on IO.
+                    val thumbnailReady = row.thumbnailPath != null
                     if (thumbnailReady && row.durationSeconds > 0.0) continue
 
                     // Keep the extractor's original fallback: a blank media identity
@@ -7778,7 +7787,7 @@ internal class NativeMainRuntimePort(
             // file to still exist on disk; a stale SQLite path must be regenerated.
             val exactThumbnailReady = cached?.thumbnailPath
                 ?.takeIf { it.isNotBlank() }
-                ?.let { File(it).isFile } == true
+                ?.let { withContext(Dispatchers.IO) { File(it).isFile } } == true
             if (exactThumbnailReady) {
                 cancelThumbnailRequest(reference, size, modifiedAt, mediaIdentity)
 
@@ -8912,46 +8921,24 @@ internal class NativeMainRuntimePort(
                     "ARTWORK_DOWNLOAD_FAILED",
                     "ARTWORK_RETRY",
                 )
-                if (event in publicationEvents) {
-                    val localFile = localPath.takeIf { it.isNotBlank() }
-                        ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
-                    if (
-                        entity !in setOf("anime", "movie", "episode", "season", "special") ||
-                        entityId <= 0L ||
-                        artworkType.isBlank() ||
-                        localFile?.isFile != true
-                    ) {
+                if (event in publicationEvents || event in stateOnlyEvents) {
+                    if (entityId <= 0L || entity !in setOf("anime", "movie", "episode", "season", "special") ||
+                        artworkType.isBlank()
+                    ) return true
 
-                        // main.py warns and continues after rejecting a bad publication;
-                        // the legacy mailbox event is consumed, not left pending.
-                        return true
-                    }
-                    if (entity in setOf("anime", "movie")) {
-                        libraryViewModel.refreshDetails(entityId)
-                        launchTracked("artwork_projection_refresh", lane = "library") {
-                            libraryViewModel.queryNativeArtwork(entityId)
-                            libraryViewModel.refreshCatalogProjection()
-                        }
-                    } else {
-                        libraryViewModel.refreshCatalogProjection()
-                    }
-
-                    return true
-                }
-                if (event in stateOnlyEvents) {
-                    // Cache invalidation, retry and failure events have no successful
-                    // local path to validate. Refresh the native artwork projection so
-                    // the UI can observe the persisted status instead of dropping them.
-                    if (entityId > 0L && entity in setOf("anime", "movie")) {
-                        libraryViewModel.refreshDetails(entityId)
-                        launchTracked("artwork_state_projection_refresh", lane = "library") {
-                            libraryViewModel.queryNativeArtwork(entityId)
-                            libraryViewModel.refreshCatalogProjection()
-                        }
-                    } else {
-                        libraryViewModel.refreshCatalogProjection()
-                    }
-
+                    // Both producers feed the same catalog invalidation worker. The worker
+                    // checks legacy paths on IO; a native publication already validated them.
+                    libraryViewModel.acceptLegacyArtworkPublication(
+                        ReiAnixArtworkPublication(
+                            requestId = eventRequestId.orEmpty(),
+                            entityType = entity,
+                            entityId = entityId.toString(),
+                            artworkType = artworkType,
+                            sourceKind = if (event in publicationEvents) "legacy" else "legacy_state",
+                            localPath = localPath.takeIf { event in publicationEvents },
+                            publicationId = stringValue("publication_id"),
+                        ),
+                    )
                     return true
                 }
 
