@@ -969,7 +969,9 @@ fun ReiAnixAnimeCard(
                 },
             ),
         border = if (lightweight) null else androidx.compose.foundation.BorderStroke(0.7.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f)))),
-        shape = if (cardStyle == AnimeCardRenderStyle.FLAT) androidx.compose.ui.graphics.RectangleShape else ReiAnixTokens.Shapes.card,
+        // In the lightweight path only the poster owns the rounded outline.
+        // Clipping the entire card would round the text container, not the bottom of the image.
+        shape = if (lightweight) androidx.compose.ui.graphics.RectangleShape else ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = reiAnixScreenBackground(),
             contentColor = if (LocalReiAnixWallpaperVisible.current) MaterialTheme.colorScheme.onSurface
@@ -999,7 +1001,7 @@ fun ReiAnixAnimeCard(
                                 drawRect(sheen)
                             }
                         }),
-                    clipArtwork = !lightweight,
+                    clipArtwork = cardStyle != AnimeCardRenderStyle.FLAT,
                     identity = artworkIdentity,
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,
