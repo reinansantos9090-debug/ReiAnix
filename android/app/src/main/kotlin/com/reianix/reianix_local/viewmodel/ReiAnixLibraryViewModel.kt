@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.viewmodel
 
+import com.reianix.reianix_local.ui.diagnostics.ReiAnixPerformanceCapture as Capture
+
 import com.reianix.reianix_local.data.organize.ReiAnixGenreNames
 
 import android.content.Context
@@ -2605,18 +2607,23 @@ class ReiAnixLibraryViewModel(
                     .mapNotNull { catalog[it]?.row } else emptyList()
                 val artworkRows = if (artworkOnly && previousRows.isNotEmpty() &&
                     previousRows.size == affectedAnimeIds?.size
-                ) nativeLibraryRepository.refreshAnimeArtworkRows(previousRows, revalidateEpisodeIds) else null
-                val changedRows = artworkRows ?: nativeLibraryRepository.loadLibraryCatalogRows(
-                    if (incremental) affectedAnimeIds else null,
-                )
+                ) Capture.measure("catalog.read_artwork_only") {
+                    nativeLibraryRepository.refreshAnimeArtworkRows(previousRows, revalidateEpisodeIds)
+                } else null
+                val changedRows = artworkRows ?: Capture.measure(
+                    if (incremental) "catalog.read_incremental" else "catalog.read_full"
+                ) {
+                    nativeLibraryRepository.loadLibraryCatalogRows(if (incremental) affectedAnimeIds else null)
+                }
                 // Add/remove/reorder only after reading the canonical SQL order.
                 val canPatch = incremental && changedRows.size == affectedAnimeIds?.size &&
                     changedRows.all { row ->
                         val old = catalog[row.anime.id]?.row
                         old != null && old.anime.title == row.anime.title && old.anime.addedAt == row.anime.addedAt
                     }
-                val rows = if (incremental && !canPatch) nativeLibraryRepository.loadLibraryCatalogRows()
-                    else changedRows
+                val rows = if (incremental && !canPatch) Capture.measure("catalog.read_full_fallback") {
+                    nativeLibraryRepository.loadLibraryCatalogRows()
+                } else changedRows
                 val changedIds = linkedSetOf<Long>()
                 var episodeOwners: MutableMap<Long, Long>? = null
                 var affectsQueries = !canPatch
@@ -2628,9 +2635,11 @@ class ReiAnixLibraryViewModel(
                         return previousEntry
                     }
                     val onlyArtwork = previousEntry != null && row.differsOnlyInArtworkFrom(previousEntry.row)
-                    val anime = ReiAnixNativeLibraryCatalogProjector.projectAnime(
-                        row, previousEntry?.takeIf { onlyArtwork }, revalidateAllEpisodes, revalidateEpisodeIds,
-                    )
+                    val anime = Capture.measure("catalog.project_anime") {
+                        ReiAnixNativeLibraryCatalogProjector.projectAnime(
+                            row, previousEntry?.takeIf { onlyArtwork }, revalidateAllEpisodes, revalidateEpisodeIds,
+                        )
+                    }
                         .let { projected ->
                             previousEntry?.anime?.takeIf { it == projected } ?: projected
                         }
@@ -2679,6 +2688,7 @@ class ReiAnixLibraryViewModel(
                         result.entries.asSequence().flatMap { it.continueWatching },
                     )
                 } else previous.continueWatching
+                Capture.count(if (canPatch) "catalog.publish_incremental" else "catalog.publish_full")
                 nativeCatalogState.value = NativeCatalogState(
                     status = if (result.entries.isEmpty()) ReiAnixLibraryLoadStatus.EMPTY else ReiAnixLibraryLoadStatus.READY,
                     catalog = result,
