@@ -1518,6 +1518,18 @@ class ReiAnixSqliteLibraryRepository(
             }
         }
 
+    internal suspend fun loadVisibleCatalogAnimeRecords(): List<ReiAnixAnimeRecord> =
+        withContext(Dispatchers.IO) {
+            database.read { connection ->
+                connection.rawQuery(
+                    "SELECT a.* FROM anime a WHERE EXISTS (SELECT 1 FROM episodes e " +
+                        "WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) " +
+                        "ORDER BY a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC",
+                    null,
+                ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toAnimeRecord()) } }
+            }
+        }
+
     suspend fun loadLibraryCatalogRows(
         animeIds: Set<Long>? = null,
     ): List<ReiAnixLibraryCatalogRow> = withContext(Dispatchers.IO) {
@@ -1660,6 +1672,10 @@ class ReiAnixSqliteLibraryRepository(
     ): NativeLibraryIndexReport = withContext(Dispatchers.IO) {
             require(snapshot.operationId.isNotBlank()) { "A scan operation ID is required." }
             require(snapshot.scopeRoot.isNotBlank()) { "An explicit scope root is required." }
+            val indexedItems = recognizeUnnumberedSeriesSiblings(
+                normalizeDuplicateReleaseEpisodeTitleSuffixes(snapshot.items)
+            )
+            val normalizedTitles = indexedItems.associateWith { it.normalizedAnimeTitle() }
             var transactionReport: NativeLibraryIndexReport? = null
             val report = database.transaction(
                 onOutcome = { outcome ->
@@ -1698,9 +1714,7 @@ class ReiAnixSqliteLibraryRepository(
                 val inputIdentities = hashSetOf<String>()
                 val oldUnnumberedMovieAlbums = linkedSetOf<Long>()
 
-                val indexedItems = recognizeUnnumberedSeriesSiblings(
-                    normalizeDuplicateReleaseEpisodeTitleSuffixes(snapshot.items)
-                )
+                val normalizedExistingTitles = HashMap<String?, String>()
                 for (item in indexedItems) {
                     db.execSQL("SAVEPOINT native_index_item")
                     try {
@@ -1755,7 +1769,7 @@ class ReiAnixSqliteLibraryRepository(
                                 patch.put("season",item.season ?: 1)
                                 val target= db.rawQuery(
                                     "SELECT id FROM anime WHERE lookup_title=? AND LOWER(COALESCE(media_kind,'series'))='series'",
-                                    arrayOf(item.normalizedAnimeTitle()),
+                                    arrayOf(normalizedTitles.getValue(item)),
                                 ).use {c ->buildList { while(c.moveToNext())add(c.getLong(0)) }}
                                 if(target.size==1 && target.single()!=current.animeId) {
                                     patch.put("anime_id",target.single())
@@ -1777,7 +1791,7 @@ class ReiAnixSqliteLibraryRepository(
                         continue
                     }
 
-                    val title = item.normalizedAnimeTitle()
+                    val title = normalizedTitles.getValue(item)
                     if (!item.hasConfidentEpisodeIdentity || title.isBlank()) {
                         ambiguous++
                         continue
@@ -1788,8 +1802,10 @@ class ReiAnixSqliteLibraryRepository(
                     val animeIds = db.rawQuery("SELECT id, title, lookup_title, media_kind FROM anime", null).use { cursor ->
                         buildList {
                             while (cursor.moveToNext()) {
-                                val candidateTitle = MediaTitleNormalizer.normalizeTitle(cursor.getString(1))
-                                val lookup = MediaTitleNormalizer.normalizeTitle(cursor.getString(2))
+                                val rawTitle = cursor.getString(1)
+                                val rawLookup = cursor.getString(2)
+                                val candidateTitle = normalizedExistingTitles.getOrPut(rawTitle) { MediaTitleNormalizer.normalizeTitle(rawTitle) }
+                                val lookup = normalizedExistingTitles.getOrPut(rawLookup) { MediaTitleNormalizer.normalizeTitle(rawLookup) }
                                 if (title == candidateTitle || title == lookup) {
                                     val existingKind = cursor.getString(3)?.trim()?.lowercase().orEmpty()
                                     val existingIsMovie = existingKind in setOf("movie", "film")
