@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.Uri
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -340,6 +343,7 @@ fun ReiAnixLocalArtwork(
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
+    posterDecoration: Boolean = false,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -380,6 +384,7 @@ fun ReiAnixLocalArtwork(
     BoxWithConstraints(
         modifier = modifier
             .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
+            .then(if (posterDecoration) Modifier.posterTopDecoration(shape) else Modifier)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -675,6 +680,28 @@ private fun coilData(source: String): Any =
             File(source)
     }
 
+// Static decoration inside the existing poster clip. Cache brushes and draw
+// only the non-transparent upper portion; no animation or extra graphicsLayer.
+private fun Modifier.posterTopDecoration(shape: Shape): Modifier = this
+    .border(
+        width = 0.7.dp,
+        brush = Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .16f))),
+        shape = shape,
+    )
+    .drawWithCache {
+        val sheenHeight = size.height * .24f
+        val sheen = Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = .10f), Color.Transparent),
+            endY = sheenHeight.coerceAtLeast(1f),
+        )
+        onDrawWithContent {
+            drawContent()
+            if (sheenHeight > 0f && size.width > 0f) {
+                drawRect(brush = sheen, size = DrawSize(size.width, sheenHeight))
+            }
+        }
+    }
+
 @Composable
 fun ReiAnixPoster(
     localPath: String?,
@@ -687,6 +714,7 @@ fun ReiAnixPoster(
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
+    posterDecoration: Boolean = false,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -699,6 +727,7 @@ fun ReiAnixPoster(
         identity = identity,
         artworkType = "poster",
         clipArtwork = clipArtwork,
+        posterDecoration = posterDecoration,
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,

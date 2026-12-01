@@ -3,9 +3,9 @@
 Os testes manuais da PR #537 apontaram melhora sem efeitos de card (C) e sem a barra inteira (E), mas não ao retirar somente as imagens (B), blur (D) ou fundo (F). Não há medições numéricas de frame timing. Esta PR trabalha sobre a main da #535 e não inclui a #536 ou a #537.
 
 ## Alterações
-- Home/Biblioteca: remove brilho, borda decorativa, inclinação e camada de opacidade em repouso dos cards compartilhados. No modo Otimizado, mantém um único recorte arredondado nos quatro cantos do pôster, sem recorte arredondado no Card externo. O modo sem recortes reproduz o controle C. Mantém medidas, pedidos Coil, cache, badges, progresso, toque, prévia por toque longo e transições.
+- Home/Biblioteca: remove inclinação e camada de opacidade em repouso dos cards compartilhados. O modo Otimizado restaura a borda fina e o brilho superior estático, dentro do recorte existente, com desenho em cache limitado aos 24% superiores para o brilho. No modo Otimizado, mantém um único recorte arredondado nos quatro cantos do pôster, sem recorte arredondado no Card externo. O modo sem recortes reproduz o controle C. Mantém medidas, pedidos Coil, cache, badges, progresso, toque, prévia por toque longo e transições.
 - Barra flutuante: uma única fileira de ícones e textos, indicador simples desenhado atrás, sem máscaras duplicadas, captura Haze, sombra ou camadas gráficas extras no caminho leve. Mantém navegação por toque/arraste, ícones, rótulos, cores de seleção, acessibilidade, RTL e espaço reservado. O indicador conserva animação de posição, mas sem elasticidade/reflexo. A expansão/recolhimento de rótulos passa a ser discreta no limiar de scroll, não uma interpolação de tamanho por frame.
-- A aparência da barra fica translúcida sem blur real; os cards perdem o brilho/borda decorativa e inclinação. O original permanece disponível como referência temporária.
+- A aparência da barra fica translúcida sem blur real; os cards mantêm o brilho superior e a borda fina no modo Otimizado, sem inclinação. Os modos sem recortes e C+E mantêm os efeitos decorativos desativados. O original permanece disponível como referência temporária.
 - Sem alteração de Coil, SQLite, tamanho de decode, política de capas, serviços de thumbnails, wallpaper, ou dependências.
 
 ## Testar no aparelho

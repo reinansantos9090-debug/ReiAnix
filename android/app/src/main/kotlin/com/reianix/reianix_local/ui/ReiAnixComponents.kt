@@ -1002,6 +1002,7 @@ fun ReiAnixAnimeCard(
                             }
                         }),
                     clipArtwork = cardStyle != AnimeCardRenderStyle.FLAT,
+                    posterDecoration = cardStyle == AnimeCardRenderStyle.LIGHT,
                     identity = artworkIdentity,
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,
