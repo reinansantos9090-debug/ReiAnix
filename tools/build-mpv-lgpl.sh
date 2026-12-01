@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Manual native build recipe. Not a CI workflow; no emulator or tests are run.
-# Requires Linux, Java/Gradle, network, Android SDK/NDK and upstream tools.
-# It builds in a fresh directory so a previous GPL build cannot be reused.
+# Compile native sources only; no tests, emulator, publication, or release signing.
+# Linux runner, Java, native build tools and SDK required.
 set -euo pipefail
 if [[ $# != 1 ]]; then
   echo "Usage: bash tools/build-mpv-lgpl.sh /new/working/directory" >&2
@@ -9,34 +8,55 @@ if [[ $# != 1 ]]; then
 fi
 work="$(realpath -m "$1")"
 [[ ! -e "$work" ]] || { echo "Use a new directory" >&2; exit 2; }
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+test -d "$sdk"
 git clone https://github.com/jarnedemeulemeester/libmpv-android.git "$work"
 cd "$work"
 git checkout --detach 89ed62f414b390f6de1a962020746143a4f9b9db
 git submodule update --init --recursive
-# Explicitly disable GPL and nonfree options. LGPLv3 covers the Apache-2.0 TLS
-# dependency. Do not treat the upstream GPL Maven package as interchangeable.
-sed -i.bak 's/--enable-{gpl,version3}/--disable-gpl --disable-nonfree --enable-version3/' buildscripts/scripts/ffmpeg.sh
-sed -i.bak '/libpostproc\.so/d' buildscripts/scripts/ffmpeg.sh
-sed -i.bak 's/-Dlibmpv=true -Dcplayer=false/-Dlibmpv=true -Dcplayer=false -Dgpl=false/' buildscripts/scripts/mpv.sh
+# Never reuse the GPL upstream package. Keep FFmpeg filters for MPV.
+sed -i 's/--enable-{gpl,version3}/--disable-gpl --disable-nonfree --enable-version3/; s/disable-{muxers,encoders,devices,filters}/disable-{muxers,encoders,devices}/; /libpostproc\.so/d' buildscripts/scripts/ffmpeg.sh
+sed -i 's/-Dlibmpv=true -Dcplayer=false/-Dlibmpv=true -Dcplayer=false -Dgpl=false/' buildscripts/scripts/mpv.sh
 grep -q -- '--disable-gpl --disable-nonfree --enable-version3' buildscripts/scripts/ffmpeg.sh
 grep -q -- '-Dgpl=false' buildscripts/scripts/mpv.sh
-# Build only the ABI used by ReiAnix's current release. Retain the pinned sources.
-# This modifies the separate upstream checkout, never the ReiAnix repository.
-sed -i.bak '/minSdk = 26/a\        ndk { abiFilters += "arm64-v8a" }' libmpv/build.gradle.kts
-rm -f buildscripts/scripts/{ffmpeg,mpv}.sh.bak libmpv/build.gradle.kts.bak
+sed -i '/minSdk = 26/a\        ndk { abiFilters += "arm64-v8a" }' libmpv/build.gradle.kts
+# Use the runner SDK rather than downloading a second SDK into a checkout.
 cd buildscripts
-./download.sh
+. ./include/depinfo.sh
+sdkmanager --sdk_root="$sdk" "platforms;$v_platform" "build-tools;$v_sdk_build_tools" "ndk;$v_ndk" "cmake;$v_cmake"
+mkdir -p sdk/bin
+ln -s "$sdk" sdk/android-sdk-linux
+./include/download-deps.sh
 ./patch.sh
+# Save evidence of exact source revisions before compiling.
+mkdir -p "$work/audit"
+for dep in deps/*; do
+  if [[ -d "$dep/.git" ]]; then
+    printf '%s %s\n' "$(basename "$dep")" "$(git -C "$dep" rev-parse HEAD)"
+    git -C "$dep" submodule status --recursive
+  fi
+done > "$work/audit/dependency-revisions.txt"
 ./build.sh --arch arm64 mpv
 ffconfig="deps/ffmpeg/_build-arm64/config.h"
-[[ -f "$ffconfig" ]]
+test -s "$ffconfig"
 grep -q '^#define CONFIG_GPL 0$' "$ffconfig"
 grep -q '^#define CONFIG_NONFREE 0$' "$ffconfig"
 grep -q '^#define CONFIG_VERSION3 1$' "$ffconfig"
+jq -e 'any(.[]; .name == "gpl" and .value == false)' deps/mpv/_build-arm64/meson-info/intro-buildoptions.json
+cp "$ffconfig" "$work/audit/ffmpeg-config.h"
+cp deps/mpv/_build-arm64/meson-info/intro-buildoptions.json "$work/audit/mpv-build-options.json"
+# Do not leave invalid symlinks to disabled FFmpeg components in the AAR.
+find ../libmpv/src/main/jniLibs/arm64-v8a -xtype l -print -delete
 ./build.sh -n --arch arm64
 cd ..
-git diff > reianix-lgpl-build.patch
-# Keep source and notices, and record the exact artifact digest. Final distribution
-# requires separate review of the actual dependencies and replacement procedure.
-find libmpv/build/outputs/aar -name '*.aar' -exec sha256sum {} \;
-echo "Experimental AAR only; do not distribute until compliance review is complete."
+git diff > audit/reianix-lgpl-build.patch
+find libmpv/build/outputs/aar -name '*.aar' -exec sha256sum {} \; > audit/aar-sha256.txt
+test -s libmpv/build/outputs/aar/libmpv-release.aar
+# Collect source license documents (not a complete legal audit).
+while IFS= read -r -d '' license; do
+  relative="${license#buildscripts/deps/}"
+  mkdir -p "audit/licenses/$(dirname "$relative")"
+  cp "$license" "audit/licenses/$relative"
+done < <(find buildscripts/deps -type f \( -iname 'copying*' -o -iname 'license*' -o -iname 'copyright*' -o -iname 'notice*' \) -not -path '*/.git/*' -print0)
+cp LICENSE audit/upstream-wrapper-LICENSE.txt
+echo "Native build complete; distribution remains gated on compliance review."

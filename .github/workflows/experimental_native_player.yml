@@ -1,0 +1,98 @@
+name: Compile experimental native player (LGPL candidate)
+
+# Only the authorized feature branch. No publishing, official signing, emulator,
+# Kotlin/JVM test execution, or change to the normal APK/AAB workflow.
+on:
+  push:
+    branches: [feat/advanced-ass-playback]
+    paths:
+      - '.github/workflows/experimental_native_player.yml'
+      - 'tools/build-mpv-lgpl.sh'
+      - 'tools/build-ass-native.sh'
+      - 'android/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: experimental-native-player-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/feat/advanced-ass-playback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          accept-android-sdk-licenses: true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Install native compiler tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake pkgconf libtool ninja-build meson gperf nasm gettext autopoint jq unzip binutils
+          meson --version
+      - name: Build LGPL MPV and FFmpeg candidate from pinned source
+        run: bash tools/build-mpv-lgpl.sh "$RUNNER_TEMP/reianix-mpv"
+      - name: Build libass Android adapter from pinned source
+        run: bash tools/build-ass-native.sh "$RUNNER_TEMP/reianix-ass"
+      - name: Compile combined experimental debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          aar="$RUNNER_TEMP/reianix-mpv/libmpv/build/outputs/aar/libmpv-release.aar"
+          hash="$(sha256sum "$aar" | cut -d' ' -f1)"
+          gradle -p android --no-daemon --console=plain --stacktrace \
+            -PreianixExperimentalAss=true \
+            -PreianixExperimentalAssAarDir="$RUNNER_TEMP/reianix-ass/aars" \
+            -PreianixExperimentalMpvAar="$aar" \
+            -PreianixExperimentalMpvSha256="$hash" \
+            :app:assembleDebug
+      - name: Check native payload and 16 KB alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/native-player-report"
+          mkdir -p "$report"
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -Z1 "$apk" > "$report/apk-entries.txt"
+          for lib in mpv player avcodec avformat avutil ass asskt; do
+            grep -Fxq "lib/arm64-v8a/lib${lib}.so" "$report/apk-entries.txt"
+          done
+          bash scripts/verify_android_16kb.sh "$apk" | tee "$report/16kb.txt"
+          sha256sum "$apk" > "$report/apk-sha256.txt"
+          while IFS= read -r entry; do
+            unzip -p "$apk" "$entry" > "$RUNNER_TEMP/native-check.so"
+            printf '\n=== %s ===\n' "$entry"
+            readelf -h -d "$RUNNER_TEMP/native-check.so"
+          done < <(grep -E '^lib/arm64-v8a/[^/]+\.so$' "$report/apk-entries.txt") > "$report/elf-dependencies.txt"
+          rm -f "$RUNNER_TEMP/native-check.so"
+          echo "Compilation and static checks only; runtime and license review pending." >> "$GITHUB_STEP_SUMMARY"
+      # Public repository: do not upload executable binaries before the actual
+      # native dependency license inventory and corresponding-source obligations
+      # are reviewed. Publish only diagnostic and licensing evidence.
+      - name: Save native build and license evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-player-audit-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/reianix-mpv/audit/
+            ${{ runner.temp }}/reianix-ass/audit/
+            ${{ runner.temp }}/native-player-report/
+          if-no-files-found: warn
+          retention-days: 7

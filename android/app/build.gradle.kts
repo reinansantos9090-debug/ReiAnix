@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -16,7 +17,15 @@ val experimentalAss = providers.gradleProperty("reianixExperimentalAss")
     .map { it.toBooleanStrict() }
     .getOrElse(false)
 
-// Optional local AAR: only a separately compiled, audited LGPL build is accepted.
+// Build both experimental native engines from pinned sources; do not resolve a GPL MPV AAR.
+val assAarDir = providers.gradleProperty("reianixExperimentalAssAarDir").orNull?.let(::file)
+val assAars = if (experimentalAss) {
+    requireNotNull(assAarDir) { "Build the pinned libass adapter AARs first." }
+    listOf("lib_ass-release.aar", "lib_ass_kt-release.aar", "lib_ass_media-release.aar")
+        .map { name -> assAarDir.resolve(name).also { require(it.isFile) { "Missing ASS AAR: $name" } } }
+} else emptyList()
+
+// Optional local AAR: only a separately compiled LGPL candidate is accepted.
 val mpvAar = providers.gradleProperty("reianixExperimentalMpvAar").orNull?.let(::file)
 val experimentalMpv = mpvAar != null
 if (mpvAar != null) {
@@ -38,7 +47,38 @@ if (mpvAar != null) {
     require(actual.equals(expected, ignoreCase = true)) { "MPV AAR checksum mismatch." }
 }
 
+// Both upstream libraries may package libc++_shared.so. Deduplicate only byte-identical
+// copies; never silently choose between incompatible versions.
+val identicalNativeEntries = mutableSetOf<String>()
+val nativeEntryHashes = mutableMapOf<String, String>()
+for (aar in assAars + listOfNotNull(mpvAar)) {
+    ZipFile(aar).use { archive ->
+        archive.entries().asSequence()
+            .filter { !it.isDirectory && it.name.startsWith("jni/arm64-v8a/") && it.name.endsWith(".so") }
+            .forEach { entry ->
+                val hash = archive.getInputStream(entry).use { input ->
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                    digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                }
+                val prior = nativeEntryHashes.putIfAbsent(entry.name, hash)
+                require(prior == null || prior == hash) { "Conflicting native library: ${entry.name}" }
+                if (prior != null) identicalNativeEntries += entry.name.replaceFirst("jni/", "lib/")
+            }
+    }
+}
+
 android {
+    packaging {
+        jniLibs {
+            pickFirsts += identicalNativeEntries
+        }
+    }
     sourceSets.getByName("main").java.srcDir(
         if (experimentalMpv) "src/experimentalMpv/kotlin" else "src/standardMpv/kotlin"
     )
@@ -71,7 +111,7 @@ android {
         applicationId = "com.reianix.app"
         minSdk = if (experimentalMpv) 26 else 24
         buildConfigField("boolean", "EXPERIMENTAL_MPV", experimentalMpv.toString())
-        if (experimentalMpv) {
+        if (experimentalMpv || experimentalAss) {
             ndk { abiFilters += "arm64-v8a" }
         }
         targetSdk = 36
@@ -221,10 +261,13 @@ dependencies {
         implementation(files(requireNotNull(mpvAar)))
     }
     if (experimentalAss) {
-        // MIT wrapper from the upstream project underlying Nuvio's libass integration.
-        // Runtime compatibility with our Media3 1.11.1 is not yet established.
-        implementation("io.github.peerless2012:ass-media:0.5.1")
+        // Locally built MIT wrappers and native libass, compiled against our Media3.
+        // Local AARs have no Maven dependency metadata.
+        implementation(files(assAars))
         implementation("androidx.media3:media3-effect:1.11.1")
+        implementation("androidx.annotation:annotation:1.9.1")
+        implementation("androidx.annotation:annotation-experimental:1.5.1")
+        implementation("com.google.guava:guava:33.4.8-android")
     }
     // Cast 22.3.x targets MediaRouter 1.8; Cast 23.x requires 1.9 / Android 37.
     // Keep the supported Android 36 / AGP 8.9.1 build without unsafe downgrades.

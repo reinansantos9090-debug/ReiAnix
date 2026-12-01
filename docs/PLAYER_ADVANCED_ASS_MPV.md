@@ -92,3 +92,36 @@ of actual ELF dependencies and 16 KB pages, and device testing remain required.
 - The prototype has not been compiled or tested. In particular, the combined native AARs may require a compatible C++ runtime and packaging changes; do not blindly select one of two conflicting shared libraries.
 - Auto currently switches at most once per Activity lifetime; it keeps MPV for the rest of a reused episode session. Restoring Media3 per episode and preserving semantic track choices on a switch require further work. The MPV adapter's playback-restart event is not proof of actual first-frame delivery. Advanced Media3-specific preferences (including volume boost and wake mode), exact subtitle appearance, audio-only playback and favorite-scene clipping parity are not verified.
 - Do not merge as a completed production feature.
+
+## Third stage: GitHub Actions compilation
+
+The dedicated **Compile experimental native player (LGPL candidate)** workflow
+runs only on the feature branch, without release signing or publication.
+It builds libmpv and FFmpeg from the pinned upstream source with explicit
+GPL/nonfree disable flags, verifies the actual FFmpeg configure macros and
+MPV Meson GPL option, and compiles the libass adapter against Media3 1.11.1
+from pinned source. Both native builds use NDK 30.0.16248370. The combined
+debug build resolves only these local AARs; duplicate ARM64 native entries
+are accepted only if their contents match byte-for-byte. The existing
+16 KB APK/ELF verifier and native payload inventory are reused.
+
+The workflow uploads diagnostic and licensing evidence, not an executable
+APK or AAR. This is a public repository; a successful compilation does
+not by itself establish LGPL compliance. Before distributing any binary,
+review all native dependencies, license texts and notices, exact corresponding
+source and replacement/relink provisions, then validate playback on a device.
+Normal APK/AAB and the existing workflows stay unchanged.
+
+Manual build syntax (from repository root, after native source builds):
+
+```sh
+gradle -p android :app:assembleDebug \
+  -PreianixExperimentalAss=true \
+  -PreianixExperimentalAssAarDir=/absolute/path/to/ass/aars \
+  -PreianixExperimentalMpvAar=/absolute/path/to/libmpv-release.aar \
+  -PreianixExperimentalMpvSha256=ACTUAL_SHA256
+```
+
+This supersedes the earlier Maven-based libass command and the earlier
+environment-only compilation blocker. Actual GitHub Actions completion,
+runtime parity, complete license review and release enablement remain pending.
