@@ -1465,96 +1465,96 @@ class ReiAnixAniListIntegrationService(
                 if (examined >= maxRecords) break
                 val orderedAnimes = library.loadAnimeRecordsInOrder(page)
                 for (local in orderedAnimes) {
-                if (examined >= maxRecords) break
-                currentCoroutineContext().ensureActive()
-                if (local.id <= 0L) continue
-                lastVisitedCursor = local.id
-                if (library.localCatalogLookup(local) == LocalCatalogLookup.PERSONAL) continue
-                val cachedPath = local.coverCache?.trim().orEmpty()
-                val usableLocalCover = cachedPath.isNotEmpty() && runCatching {
-                    val file = File(cachedPath)
-                    if (!file.isFile || file.length() <= 0L) {
-                        false
-                    } else {
-                        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
-                        options.outWidth > 0 && options.outHeight > 0
-                    }
-                }.getOrDefault(false)
-                if (!shouldDiscoverMissingArtwork(
-                        coverUrl = local.coverUrl,
-                        hasUsableLocalCover = usableLocalCover,
-                        hasAniListId = local.anilistId != null,
-                        hasExhaustedArtworkFailure = local.id.toString() in exhaustedPosterIds,
-                        manualMetadata = local.anilistMatchManual == true ||
-                            local.metadataSource == "manual" || local.metadataStatus == "manual",
-                        matchStatus = local.anilistMatchStatus,
-                        metadataFetchedAtSeconds = local.metadataFetchedAt,
-                        nowSeconds = nowSeconds,
-                        forceRetry = forceRetry,
-                    )
-                ) continue
-                if (shouldDeferArtworkDiscoveryAttempt(
-                        persistedAttemptTimes[local.id], nowSeconds, forceRetry = forceRetry,
-                    )
-                ) {
-                    continue
-                }
-                if (examined >= maxRecords) break
-                val attemptAt = nowSeconds.toLong()
-                val previousAttempt = missingArtworkLookupAttempts.putIfAbsent(local.id, attemptAt)
-                if (previousAttempt != null) {
-                    if ((!forceRetry && nowSeconds - previousAttempt < MISSING_ARTWORK_LOOKUP_COOLDOWN_SECONDS) ||
-                        !missingArtworkLookupAttempts.replace(local.id, previousAttempt, attemptAt)
-                    ) continue
-                }
-                examined++
-                // Persist before the request starts so a process restart after a network
-                // failure/crash cannot immediately repeat the same lookup.
-                val attemptAtSeconds = attemptAt.toDouble()
-                writeArtworkDiscoveryAttemptAt(local.id, attemptAtSeconds)
-                persistedAttemptTimes[local.id] = attemptAtSeconds
-                val remoteId = local.anilistId?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
-                if (remoteId != null) {
-                    val remote = when (val result = client.getAnime(remoteId.toInt())) {
-                        is AniListResult.Success -> result.value
-                        is AniListResult.Failure -> {
-                            Log.w(TAG, "Missing-artwork AniList lookup failed for animeId=" + local.id + ": " + result.error)
-                            null
+                    if (examined >= maxRecords) break
+                    currentCoroutineContext().ensureActive()
+                    if (local.id <= 0L) continue
+                    lastVisitedCursor = local.id
+                    if (library.localCatalogLookup(local) == LocalCatalogLookup.PERSONAL) continue
+                    val cachedPath = local.coverCache?.trim().orEmpty()
+                    val usableLocalCover = cachedPath.isNotEmpty() && runCatching {
+                        val file = File(cachedPath)
+                        if (!file.isFile || file.length() <= 0L) {
+                            false
+                        } else {
+                            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
+                            options.outWidth > 0 && options.outHeight > 0
                         }
-                    }
-                    if (remote == null) {
-                        if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
+                    }.getOrDefault(false)
+                    if (!shouldDiscoverMissingArtwork(
+                            coverUrl = local.coverUrl,
+                            hasUsableLocalCover = usableLocalCover,
+                            hasAniListId = local.anilistId != null,
+                            hasExhaustedArtworkFailure = local.id.toString() in exhaustedPosterIds,
+                            manualMetadata = local.anilistMatchManual == true ||
+                                local.metadataSource == "manual" || local.metadataStatus == "manual",
+                            matchStatus = local.anilistMatchStatus,
+                            metadataFetchedAtSeconds = local.metadataFetchedAt,
+                            nowSeconds = nowSeconds,
+                            forceRetry = forceRetry,
+                        )
+                    ) continue
+                    if (shouldDeferArtworkDiscoveryAttempt(
+                            persistedAttemptTimes[local.id], nowSeconds, forceRetry = forceRetry,
+                        )
+                    ) {
                         continue
                     }
-                    val remotePosterUrl = remote.coverExtraLargeUrl ?: remote.coverLargeUrl
-                    when (val applied = applyRemote(
-                        local = local,
-                        remote = remote,
-                        manual = local.anilistMatchManual == true ||
-                            local.metadataSource == "manual" || local.metadataStatus == "manual",
-                        score = local.anilistMatchScore,
-                        margin = local.anilistMatchMargin,
-                    )) {
-                        is AniListResult.Success -> {
-                            if (!remotePosterUrl.isNullOrBlank() && applied.value.coverUrl == remotePosterUrl) {
-                                recovered++
-                            } else if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) {
-                                recovered++
+                    if (examined >= maxRecords) break
+                    val attemptAt = nowSeconds.toLong()
+                    val previousAttempt = missingArtworkLookupAttempts.putIfAbsent(local.id, attemptAt)
+                    if (previousAttempt != null) {
+                        if ((!forceRetry && nowSeconds - previousAttempt < MISSING_ARTWORK_LOOKUP_COOLDOWN_SECONDS) ||
+                            !missingArtworkLookupAttempts.replace(local.id, previousAttempt, attemptAt)
+                        ) continue
+                    }
+                    examined++
+                    // Persist before the request starts so a process restart after a network
+                    // failure/crash cannot immediately repeat the same lookup.
+                    val attemptAtSeconds = attemptAt.toDouble()
+                    writeArtworkDiscoveryAttemptAt(local.id, attemptAtSeconds)
+                    persistedAttemptTimes[local.id] = attemptAtSeconds
+                    val remoteId = local.anilistId?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
+                    if (remoteId != null) {
+                        val remote = when (val result = client.getAnime(remoteId.toInt())) {
+                            is AniListResult.Success -> result.value
+                            is AniListResult.Failure -> {
+                                Log.w(TAG, "Missing-artwork AniList lookup failed for animeId=" + local.id + ": " + result.error)
+                                null
                             }
                         }
-                        is AniListResult.Failure -> {
-                            Log.w(TAG, "Missing-artwork metadata update failed for animeId=" + local.id + ": " + applied.error)
+                        if (remote == null) {
                             if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
+                            continue
                         }
+                        val remotePosterUrl = remote.coverExtraLargeUrl ?: remote.coverLargeUrl
+                        when (val applied = applyRemote(
+                            local = local,
+                            remote = remote,
+                            manual = local.anilistMatchManual == true ||
+                                local.metadataSource == "manual" || local.metadataStatus == "manual",
+                            score = local.anilistMatchScore,
+                            margin = local.anilistMatchMargin,
+                        )) {
+                            is AniListResult.Success -> {
+                                if (!remotePosterUrl.isNullOrBlank() && applied.value.coverUrl == remotePosterUrl) {
+                                    recovered++
+                                } else if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) {
+                                    recovered++
+                                }
+                            }
+                            is AniListResult.Failure -> {
+                                Log.w(TAG, "Missing-artwork metadata update failed for animeId=" + local.id + ": " + applied.error)
+                                if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
+                            }
+                        }
+                    } else {
+                        // Artwork recovery is read-only with respect to identity:
+                        // PROBABLE/AMBIGUOUS/REJECTED/UNRESOLVED titles can provide ranked image
+                        // candidates without assigning their AniList ID to the local anime.
+                        if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
                     }
-                } else {
-                    // Artwork recovery is read-only with respect to identity:
-                    // PROBABLE/AMBIGUOUS/REJECTED/UNRESOLVED titles can provide ranked image
-                    // candidates without assigning their AniList ID to the local anime.
-                    if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
                 }
-            }
             }
             if (targetAnimeIds == null && lastVisitedCursor > 0L && lastVisitedCursor != discoveryCursor) {
                 writeArtworkDiscoveryCursor(lastVisitedCursor)
