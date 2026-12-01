@@ -1434,6 +1434,12 @@ class ReiAnixAniListIntegrationService(
         maxRecords: Int = 12,
         forceRetry: Boolean = false,
         targetAnimeIds: List<Long>? = null,
+    ): Int = withContext(Dispatchers.IO) {
+        recoverMissingArtworkMetadataInternal(maxRecords, forceRetry, targetAnimeIds)
+    }
+
+    private suspend fun recoverMissingArtworkMetadataInternal(
+        maxRecords: Int, forceRetry: Boolean, targetAnimeIds: List<Long>?,
     ): Int {
         if (!missingArtworkRecoveryRunning.compareAndSet(false, true)) return 0
         try {
