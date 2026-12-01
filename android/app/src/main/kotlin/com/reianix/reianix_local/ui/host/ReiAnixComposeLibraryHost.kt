@@ -804,7 +804,7 @@ class ReiAnixComposeLibraryHost(
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
             )
         }
-        activity.setContentView(view)
+        activity.attachInitialComposeShell(view)
         composeView = view
         return view
     }

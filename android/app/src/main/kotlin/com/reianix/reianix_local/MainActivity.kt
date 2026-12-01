@@ -52,6 +52,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.whenStarted
 import androidx.metrics.performance.JankStats
@@ -192,26 +193,111 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var composeLibraryHost: ReiAnixComposeLibraryHost
-    // The launch theme has no platform icon. This is the only visible
-    // brand on a configured launch, replaced by the existing Compose host.
+    // One launch-only transition: the Android starting window fades into the
+    // existing wordmark, then the wordmark reveals the first drawn Home frame.
     private var initialBrandView: com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView? = null
+    private var initialPlatformSplash: android.window.SplashScreenView? = null
+    private var initialHomeFrameReady = false
+
+    private fun initialSplashMotionEnabled(): Boolean =
+        com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
 
     private fun showInitialBrand() {
         if (initialBrandView != null) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Remove the unbranded system window once the first frame is ready.
-            splashScreen.setOnExitAnimationListener { it.remove() }
-        }
         val brand = com.reianix.reianix_local.ui.home.ReiAnixStartupBrandView(this)
         initialBrandView = brand
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                if (isFinishing || isDestroyed || !initialSplashMotionEnabled()) {
+                    splash.remove()
+                    if (initialHomeFrameReady) releaseInitialBrand()
+                } else {
+                    // If Home is already ready, skip the intermediate mark
+                    // rather than imposing an artificial minimum duration.
+                    if (initialHomeFrameReady) releaseInitialBrand()
+                    initialPlatformSplash = splash
+                    splash.animate()
+                        .alpha(0f)
+                        .setDuration(200L)
+                        .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                        .withEndAction {
+                            if (initialPlatformSplash === splash) {
+                                initialPlatformSplash = null
+                                splash.remove()
+                                if (initialHomeFrameReady) fadeInitialBrand()
+                            }
+                        }
+                        .start()
+                }
+            }
+        }
         setContentView(brand)
+    }
+
+    /** Keep the same content root and its AndroidX tree owners. The brand is
+     * not recreated: Compose draws beneath it until the first frame is ready. */
+    internal fun attachInitialComposeShell(view: android.view.View) {
+        val brand = initialBrandView
+        val parent = brand?.parent as? android.widget.FrameLayout
+        if (brand != null && parent != null) {
+            brand.elevation = view.elevation + 1f
+            parent.addView(view, 0, android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ))
+        } else {
+            setContentView(view)
+        }
+    }
+
+    private fun revealInitialHome() {
+        if (initialBrandView == null) return
+        val shell = findViewById<android.view.View>(R.id.reianix_compose_app_shell)
+        if (shell == null) {
+            releaseInitialBrand()
+            return
+        }
+        shell.doOnPreDraw {
+            initialHomeFrameReady = true
+            // Finish the platform-to-brand crossfade before starting the next
+            // one. The catalog and shell never wait for either animation.
+            if (initialPlatformSplash == null) fadeInitialBrand()
+        }
+    }
+
+    private fun fadeInitialBrand() {
+        val brand = initialBrandView ?: return
+        if (!initialSplashMotionEnabled() || !brand.isShown || isFinishing || isDestroyed) {
+            releaseInitialBrand()
+            return
+        }
+        brand.stopAnimation()
+        brand.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        brand.animate()
+            .alpha(0f)
+            .setDuration(200L)
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+            .withEndAction {
+                if (initialBrandView === brand) releaseInitialBrand()
+            }
+            .start()
     }
 
     private fun releaseInitialBrand() {
         val brand = initialBrandView ?: return
         initialBrandView = null
+        brand.animate().cancel()
         brand.stopAnimation()
         (brand.parent as? android.view.ViewGroup)?.removeView(brand)
+    }
+
+    private fun releaseInitialPlatformSplash() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val splash = initialPlatformSplash ?: return
+            initialPlatformSplash = null
+            splash.animate().cancel()
+            splash.remove()
+        }
     }
 
     private val playerActivityLauncher =
@@ -1414,8 +1500,11 @@ class MainActivity : ComponentActivity() {
             try {
                 composeLibraryHost = ReiAnixComposeLibraryHost(this@MainActivity, library, settingsViewModel)
                 composeLibraryHost.show(ReiAnixRoutes.HOME)
-            } finally {
+                revealInitialHome()
+            } catch (error: Throwable) {
+                releaseInitialPlatformSplash()
                 releaseInitialBrand()
+                throw error
             }
             if (recoveryRequired) {
                 Log.i(
@@ -2558,6 +2647,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // Never keep an exiting system surface or run a launch fade offscreen.
+        releaseInitialPlatformSplash()
+        if (::composeLibraryHost.isInitialized) releaseInitialBrand()
         navigationJankStats?.isTrackingEnabled = false
         // SAF tree observers are process-scoped and intentionally remain registered
         // while the Activity is backgrounded. MediaStore/UI observers keep their
@@ -2569,6 +2661,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        releaseInitialPlatformSplash()
         releaseInitialBrand()
         navigationJankStats?.isTrackingEnabled = false
         navigationJankStats = null
