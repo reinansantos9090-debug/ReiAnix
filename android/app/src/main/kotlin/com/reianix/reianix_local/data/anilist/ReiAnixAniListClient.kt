@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.data.anilist
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +41,41 @@ class ReiAnixAniListClient(
 
     private val requestMutex = Mutex()
     private var lastRequestAtMs = 0L
+    private val inFlightQueries = mutableMapOf<String, CompletableDeferred<AniListHttpResponse?>>()
+
+    private suspend fun postSharedQuery(query: String, variables: JSONObject): AniListHttpResponse {
+        val body = JSONObject().put("query", query).put("variables", variables)
+        val key = body.toString()
+        while (true) {
+            var leader = false
+            val pending = synchronized(inFlightQueries) {
+                inFlightQueries.getOrPut(key) {
+                    leader = true
+                    CompletableDeferred()
+                }
+            }
+            if (!leader) {
+                pending.await()?.let { return it }
+                continue
+            }
+            var response: AniListHttpResponse? = null
+            try {
+                response = requestMutex.withLock {
+                    val now = System.currentTimeMillis()
+                    val wait = (lastRequestAtMs + minimumRequestIntervalMs - now).coerceAtLeast(0L)
+                    if (wait > 0L) delay(wait)
+                    lastRequestAtMs = System.currentTimeMillis()
+                    withContext(Dispatchers.IO) { transport.post(ENDPOINT, body) }
+                }
+                return requireNotNull(response)
+            } finally {
+                synchronized(inFlightQueries) {
+                    if (inFlightQueries[key] === pending) inFlightQueries.remove(key)
+                }
+                pending.complete(response)
+            }
+        }
+    }
 
     suspend fun searchAnime(term: String, limit: Int = 10): AniListResult<List<AniListAnime>> {
         val query = term.trim()
@@ -284,21 +320,17 @@ class ReiAnixAniListClient(
         query: String,
         variables: JSONObject,
         decode: (JSONObject) -> AniListResult<T>,
+    ): AniListResult<T> = withContext(Dispatchers.Default) {
+        executeInternal(query, variables, decode)
+    }
+
+    private suspend fun <T> executeInternal(
+        query: String,
+        variables: JSONObject,
+        decode: (JSONObject) -> AniListResult<T>,
     ): AniListResult<T> {
         val response = try {
-            requestMutex.withLock {
-                val now = System.currentTimeMillis()
-                val wait = (lastRequestAtMs + minimumRequestIntervalMs - now).coerceAtLeast(0L)
-                if (wait > 0L) delay(wait)
-                lastRequestAtMs = System.currentTimeMillis()
-                // Keep the lock through the HTTP call so concurrent callers cannot
-                // start together after sharing the same rate-limit delay.
-                withContext(Dispatchers.IO) {
-                    transport.post(ENDPOINT, JSONObject()
-                        .put("query", query)
-                        .put("variables", variables))
-                }
-            }
+            postSharedQuery(query, variables)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IOException) {

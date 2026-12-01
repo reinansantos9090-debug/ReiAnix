@@ -25,23 +25,68 @@ enum class ReiAnixSqliteTransactionOutcome {
     UNKNOWN,
 }
 
-class ReiAnixSqliteDatabase(context: Context) {
+class ReiAnixSqliteDatabase(context: Context, private val reuseReadConnections: Boolean = false) {
     private val appContext = context.applicationContext
     private val databaseFile = ReiAnixSqliteDatabase.canonicalFile(appContext)
     // Concurrent independent readers share the file safely; writes/migrations remain exclusive.
     private val connectionLock = ReentrantReadWriteLock(true)
+    private val receiptMaintenanceLock = ReentrantReadWriteLock(true)
     @Volatile private var contractValidated = false
+    private val idleReaderLock = Any()
+    private val idleReaders = ArrayDeque<SQLiteDatabase>()
+    private var readerFileIdentity: Pair<Long, Long>? = null
+
+    private fun currentFileIdentity(): Pair<Long, Long>? = runCatching {
+        android.system.Os.stat(databaseFile.absolutePath).let { it.st_dev to it.st_ino }
+    }.getOrNull()
+
+    private fun closeIdleReaders(resetIdentity: Boolean = true) = synchronized(idleReaderLock) {
+        while (idleReaders.isNotEmpty()) runCatching { idleReaders.removeFirst().close() }
+        if (resetIdentity) readerFileIdentity = null
+    }
+
+    private fun borrowReader(): SQLiteDatabase {
+        if (!reuseReadConnections) return openExisting(readOnly = true)
+        val identity = currentFileIdentity()
+        if (identity == null) {
+            closeIdleReaders()
+            return openExisting(readOnly = true)
+        }
+        synchronized(idleReaderLock) {
+            if (readerFileIdentity != identity) {
+                val previouslyKnown = readerFileIdentity != null
+                closeIdleReaders()
+                readerFileIdentity = identity
+                if (previouslyKnown) contractValidated = false
+            }
+            if (idleReaders.isNotEmpty()) return idleReaders.removeFirst()
+        }
+        return openExisting(readOnly = true)
+    }
+
+    private fun releaseReader(database: SQLiteDatabase, reusable: Boolean) {
+        if (reuseReadConnections && reusable && database.isOpen && !database.inTransaction()) {
+            synchronized(idleReaderLock) {
+                if (readerFileIdentity != null && idleReaders.size < 2) {
+                    idleReaders.addLast(database)
+                    return
+                }
+            }
+        }
+        database.close()
+    }
     private val canonicalContract: JSONObject by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         loadCanonicalContract()
     }
 
     internal fun <T> read(block: (SQLiteDatabase) -> T): T =
         connectionLock.readLock().withLock {
-            val database = openExisting(readOnly = true)
+            val database = borrowReader()
+            var reusable = false
             try {
-                block(database)
+                block(database).also { reusable = true }
             } finally {
-                database.close()
+                releaseReader(database, reusable)
             }
         }
 
@@ -52,22 +97,25 @@ class ReiAnixSqliteDatabase(context: Context) {
      */
     internal fun <T> readConsistentSnapshot(block: (SQLiteDatabase) -> T): T =
         connectionLock.readLock().withLock {
-            val database = openExisting(readOnly = true)
+            val database = borrowReader()
+            var reusable = false
             try {
-                if (android.os.Build.VERSION.SDK_INT < 35) {
+                val result = if (android.os.Build.VERSION.SDK_INT < 35) {
                     block(database)
                 } else {
                     database.beginTransactionReadOnly()
                     try {
-                        val result = block(database)
+                        val value = block(database)
                         database.setTransactionSuccessful()
-                        result
+                        value
                     } finally {
                         database.endTransaction()
                     }
                 }
+                reusable = true
+                result
             } finally {
-                database.close()
+                releaseReader(database, reusable)
             }
         }
 
@@ -80,35 +128,45 @@ class ReiAnixSqliteDatabase(context: Context) {
     internal fun <T> transaction(
         onOutcome: ((ReiAnixSqliteTransactionOutcome) -> Unit)? = null,
         block: (SQLiteDatabase) -> T,
-    ): T = connectionLock.writeLock().withLock {
-        val database = openExisting(readOnly = false)
-        try {
-            database.beginTransactionNonExclusive()
-            var successRequested = false
+    ): T {
+        fun execute(): T {
+            var outcome: ReiAnixSqliteTransactionOutcome? = null
             try {
-                val result = block(database)
-                database.setTransactionSuccessful()
-                successRequested = true
-                result
-            } finally {
-                try {
-                    database.endTransaction()
-                    notifyTransactionOutcome(
-                        onOutcome,
-                        if (successRequested) {
-                            ReiAnixSqliteTransactionOutcome.COMMITTED
-                        } else {
-                            ReiAnixSqliteTransactionOutcome.ROLLED_BACK
-                        },
-                    )
-                } catch (endError: Throwable) {
-                    notifyTransactionOutcome(onOutcome, ReiAnixSqliteTransactionOutcome.UNKNOWN)
-                    throw endError
+                return connectionLock.writeLock().withLock {
+                    // Closing idle readers prevents a retained read pool from delaying a
+                    // writer's exclusive SQLite operations. Leases are never active here.
+                    closeIdleReaders(resetIdentity = false)
+                    val database = openExisting(readOnly = false)
+                    try {
+                        database.beginTransactionNonExclusive()
+                        var successRequested = false
+                        try {
+                            val result = block(database)
+                            database.setTransactionSuccessful()
+                            successRequested = true
+                            result
+                        } finally {
+                            try {
+                                database.endTransaction()
+                                outcome = if (successRequested) ReiAnixSqliteTransactionOutcome.COMMITTED
+                                    else ReiAnixSqliteTransactionOutcome.ROLLED_BACK
+                            } catch (endError: Throwable) {
+                                outcome = ReiAnixSqliteTransactionOutcome.UNKNOWN
+                                throw endError
+                            }
+                        }
+                    } finally {
+                        database.close()
+                    }
                 }
+            } finally {
+                // No suspension or return to the scanner before the definitive receipt.
+                // Other ordinary SQLite reads/writes need not wait for its fsync.
+                outcome?.let { notifyTransactionOutcome(onOutcome, it) }
             }
-        } finally {
-            database.close()
         }
+        return if (onOutcome == null) execute()
+        else receiptMaintenanceLock.readLock().withLock { execute() }
     }
 
     /**
@@ -118,23 +176,29 @@ class ReiAnixSqliteDatabase(context: Context) {
      * database cannot be opened. Revalidate the runtime schema contract after maintenance.
      */
     internal fun <T> withExclusiveFileMaintenance(block: (File) -> T): T =
-        connectionLock.writeLock().withLock {
-            try {
-                block(databaseFile)
-            } finally {
-                contractValidated = false
+        receiptMaintenanceLock.writeLock().withLock {
+            connectionLock.writeLock().withLock {
+                closeIdleReaders()
+                try {
+                    block(databaseFile)
+                } finally {
+                    contractValidated = false
+                }
             }
         }
 
     /** A read-only inspection retains an already validated contract only on success.
      * Keep the exclusive file lock and invalidate on failure, just as maintenance does. */
     internal fun <T> withExclusiveFileInspection(isHealthy: (T) -> Boolean, block: () -> T): T =
-        connectionLock.writeLock().withLock {
-            var healthy = false
-            try {
-                block().also { healthy = isHealthy(it) }
-            } finally {
-                if (!healthy) contractValidated = false
+        receiptMaintenanceLock.writeLock().withLock {
+            connectionLock.writeLock().withLock {
+                closeIdleReaders()
+                var healthy = false
+                try {
+                    block().also { healthy = isHealthy(it) }
+                } finally {
+                    if (!healthy) contractValidated = false
+                }
             }
         }
 
@@ -156,13 +220,16 @@ class ReiAnixSqliteDatabase(context: Context) {
      * class as the connection/validation boundary used by the application's repositories.
      */
     internal fun initializeOrMigrate(allowCreate: Boolean = false): ReiAnixSqliteSchemaSnapshot =
-        connectionLock.writeLock().withLock {
-            ReiAnixSqliteSchemaManager.initialize(
-                databaseFile = databaseFile,
-                allowCreate = allowCreate,
-                contract = canonicalContract,
-                inspectSchema = { connection -> inspectSchema(connection) },
-            ).also { contractValidated = true }
+        receiptMaintenanceLock.writeLock().withLock {
+            connectionLock.writeLock().withLock {
+                closeIdleReaders()
+                ReiAnixSqliteSchemaManager.initialize(
+                    databaseFile = databaseFile,
+                    allowCreate = allowCreate,
+                    contract = canonicalContract,
+                    inspectSchema = { connection -> inspectSchema(connection) },
+                ).also { contractValidated = true }
+            }
         }
 
     internal fun inspectSchema(): ReiAnixSqliteSchemaSnapshot =

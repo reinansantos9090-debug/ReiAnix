@@ -29,7 +29,7 @@ import com.reianix.reianix_local.ui.settings.ReiAnixSettingsRow
 
 internal enum class AnimeCardRenderStyle { ORIGINAL, LIGHT, FLAT }
 internal val LocalAnimeCardRenderStyle = staticCompositionLocalOf { AnimeCardRenderStyle.LIGHT }
-internal val LocalPosterDepthEnabled = androidx.compose.runtime.compositionLocalOf { true }
+internal val LocalPosterDepthEnabled = androidx.compose.runtime.compositionLocalOf { false }
 
 internal enum class RenderPerformanceMode(val label: String, val description: String) {
     LIGHT("Otimizado (padrão)", "Cards leves com um recorte arredondado e barra leve."),

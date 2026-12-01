@@ -144,6 +144,12 @@ object VideoThumbnailExtractor {
     private val failedThumbnailCooldown = FailedThumbnailCooldown()
     private val extractionPermits = Semaphore(2)
     private const val MAX_CACHE_BYTES = 128L * 1024L * 1024L
+    private val thumbnailCacheAccountingLock = Any()
+    private var thumbnailCacheDirectory: String? = null
+    private var thumbnailCacheBytes = 0L
+    private var thumbnailCacheLastReconciled = 0L
+    private val thumbnailCacheSizes = mutableMapOf<String, Long>()
+    private val activeThumbnailTargets = mutableSetOf<String>()
     private const val MAX_FRAME_DIMENSION = 320
     internal fun cacheKey(mediaIdentity: String, size: Long, modifiedAt: Long): String =
         // Version the file identity so old black-frame files and Coil's old disk entry
@@ -438,9 +444,16 @@ object VideoThumbnailExtractor {
         if (!directory.isDirectory) return 0
         extractionPermits.acquire(2)
         return try {
-            var deleted = 0
-            directory.listFiles()?.forEach { file ->
-                if (file.isFile && file.delete()) deleted++
+            val deleted = synchronized(thumbnailCacheAccountingLock) {
+                var count = 0
+                directory.listFiles()?.forEach { file ->
+                    if (file.isFile && file.delete()) count++
+                }
+                thumbnailCacheDirectory = null
+                thumbnailCacheBytes = 0L
+                thumbnailCacheLastReconciled = 0L
+                thumbnailCacheSizes.clear()
+                count
             }
             latestKeyByUri.clear()
             validatedThumbnailFiles.clear()
@@ -457,6 +470,7 @@ object VideoThumbnailExtractor {
         size: Long = 0L,
         modifiedAt: Long = 0L,
         mediaIdentity: String? = null,
+        episodeIdHint: Long? = null,
     ): Result? {
         val cacheDir = File(context.cacheDir, "reianix/thumbnails")
         if (!cacheDir.exists() && !cacheDir.mkdirs()) {
@@ -483,7 +497,7 @@ object VideoThumbnailExtractor {
             val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
             if (cached != null) {
                 failedThumbnailCooldown.recordSuccess(key)
-                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result)
+                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
             }
         }
 
@@ -497,14 +511,16 @@ object VideoThumbnailExtractor {
                 val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
                 if (cached != null) {
                     failedThumbnailCooldown.recordSuccess(key)
-                    return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result)
+                    return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
                 }
             }
             if (failedThumbnailCooldown.isCoolingDown(key)) return null
             var permitAcquired = false
+            var producedThumbnail = false
             try {
                 extractionPermits.acquire()
                 permitAcquired = true
+                synchronized(thumbnailCacheAccountingLock) { activeThumbnailTargets.add(target.absolutePath) }
                 if (target.exists() && !target.delete()) {
                     val error = IOException("THUMBNAIL_INVALID_CACHE_ENTRY_COULD_NOT_BE_REMOVED")
 
@@ -514,7 +530,7 @@ object VideoThumbnailExtractor {
                 
                 if (target.isFile && target.length() > 0L && isValidCachedThumbnail(target)) {
                     val cached = readCachedResult(context, uri, target, key, size, modifiedAt)
-                    if (cached != null) return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result)
+                    if (cached != null) return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, cached.result, episodeIdHint)
                 }
                 val result = extractLocked(context, uri, target, key, size, modifiedAt)
                 if (result == null) {
@@ -522,9 +538,17 @@ object VideoThumbnailExtractor {
                     return null
                 }
                 failedThumbnailCooldown.recordSuccess(key)
-                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, result)
+                producedThumbnail = true
+                return registerGeneratedArtwork(context, uri, identity, size, modifiedAt, result, episodeIdHint)
             } finally {
-                if (permitAcquired) extractionPermits.release()
+                if (permitAcquired) {
+                    extractionPermits.release()
+                    try {
+                        if (producedThumbnail) trimCache(cacheDir, target)
+                    } finally {
+                        synchronized(thumbnailCacheAccountingLock) { activeThumbnailTargets.remove(target.absolutePath) }
+                    }
+                }
             }
         }
     }
@@ -536,6 +560,7 @@ object VideoThumbnailExtractor {
         size: Long,
         modifiedAt: Long,
         result: Result,
+        episodeIdHint: Long?,
     ): Result {
         // A delayed extraction for an older source revision must not overwrite
         // the artwork row produced for the latest URI version.
@@ -552,6 +577,7 @@ object VideoThumbnailExtractor {
                     modifiedAt = modifiedAt,
                     mediaIdentity = identity,
                     durationMs = result.durationMs,
+                    episodeIdHint = episodeIdHint,
                 ) == true
         }.getOrElse { error ->
             com.reianix.reianix_local.security.ReiAnixPrivateLog.w("VideoThumbnailExtractor", "Canonical thumbnail registration failed", error)
@@ -731,7 +757,6 @@ object VideoThumbnailExtractor {
                 return null
             }
 
-            trimCache(target.parentFile ?: return null, target)
             val result = Result(
                 path = target.absolutePath,
                 durationMs = durationMs,
@@ -887,29 +912,52 @@ object VideoThumbnailExtractor {
 
     private fun trimCache(directory: File, protected: File) {
         runCatching {
-            val files = directory.listFiles()
-                ?.filter { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
-                ?.sortedBy { it.lastModified() }
-                ?: return
-            var total = files.sumOf { it.length() }
-            if (total <= MAX_CACHE_BYTES) return
-            for (file in files) {
-                if (file == protected) continue
-                if (total <= MAX_CACHE_BYTES) break
-                val length = file.length()
-                if (file.delete()) {
-                    total -= length
-                    cacheMetadataFile(file).delete()
+            synchronized(thumbnailCacheAccountingLock) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val directoryPath = directory.absolutePath
+                val path = protected.absolutePath
+                if (!protected.isFile) return
+                val size = protected.length()
+                if (thumbnailCacheDirectory == directoryPath &&
+                    now - thumbnailCacheLastReconciled < 30_000L
+                ) {
+                    thumbnailCacheBytes += size - (thumbnailCacheSizes.put(path, size) ?: 0L)
+                    if (thumbnailCacheBytes <= MAX_CACHE_BYTES) return
                 }
-            }
-            directory.listFiles()
-                ?.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
-                ?.forEach { metadata ->
-                    val jpg = File(directory, metadata.nameWithoutExtension + ".jpg")
-                    if (!jpg.isFile) metadata.delete()
-                }
-        }.onFailure { error ->
 
+                // Reconcile the real directory before deleting anything. A stale
+                // estimate can only cause a scan, never a premature eviction.
+                val files = directory.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("jpg", ignoreCase = true) }
+                    ?: return
+                thumbnailCacheDirectory = directoryPath
+                thumbnailCacheLastReconciled = now
+                thumbnailCacheSizes.clear()
+                files.forEach { thumbnailCacheSizes[it.absolutePath] = it.length() }
+                thumbnailCacheBytes = thumbnailCacheSizes.values.sum()
+                if (thumbnailCacheBytes <= MAX_CACHE_BYTES) return
+                for (file in files.sortedBy { it.lastModified() }) {
+                    if (file == protected || file.absolutePath in activeThumbnailTargets) continue
+                    if (thumbnailCacheBytes <= MAX_CACHE_BYTES) break
+                    if (file.delete()) {
+                        thumbnailCacheBytes -= thumbnailCacheSizes.remove(file.absolutePath) ?: 0L
+                        cacheMetadataFile(file).delete()
+                    }
+                }
+                directory.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
+                    ?.forEach { metadata ->
+                        val jpg = File(directory, metadata.nameWithoutExtension + ".jpg")
+                        if (!jpg.isFile) metadata.delete()
+                    }
+            }
+        }.onFailure {
+            synchronized(thumbnailCacheAccountingLock) {
+                thumbnailCacheDirectory = null
+                thumbnailCacheSizes.clear()
+                thumbnailCacheBytes = 0L
+                thumbnailCacheLastReconciled = 0L
+            }
         }
     }
 

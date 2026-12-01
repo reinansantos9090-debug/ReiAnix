@@ -26,7 +26,13 @@ internal data class ReiAnixLibraryCardUiModel(
 internal fun ReiAnixAnimeUiModel.toLibraryCard() = ReiAnixLibraryCardUiModel(
     id = id,
     title = title,
-    artwork = artwork,
+    artwork = artwork?.let { image ->
+        ReiAnixArtworkUiModel(
+            localPath = image.localPath,
+            externalUrl = image.externalUrl,
+            sourceRevisions = image.sourceRevisions.filterKeys { it == image.localPath || it == image.externalUrl },
+        )
+    },
     yearLabel = year?.toString(),
     availableContentCount = availableContentCount,
     progress = resumeProgressFraction,

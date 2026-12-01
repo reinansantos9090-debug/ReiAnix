@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.artwork
 
+import com.reianix.reianix_local.ReiAnixAppDependencies
+
 import com.reianix.reianix_local.data.media.LocalCatalogLookup
 import com.reianix.reianix_local.data.media.LocalCatalogLookupPolicy
 
@@ -41,6 +43,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -61,6 +67,7 @@ import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -76,6 +83,7 @@ internal data class ReiAnixArtworkPublication(
     val artworkType: String,
     val sourceKind: String,
     val localPath: String? = null,
+    val publicationId: String? = null,
 )
 
 /** Candidate artwork URLs remain separate from the local identity association. */
@@ -118,6 +126,18 @@ internal class ReiAnixArtworkPublicationSignal(private val deliveryScope: Corout
     )
 
     val events: SharedFlow<ReiAnixArtworkPublication> = mutableEvents.asSharedFlow()
+    private val overflowLock = Any()
+    private val overflow = Channel<ReiAnixArtworkPublication>(Channel.UNLIMITED)
+    private var overflowCount = 0
+
+    init {
+        deliveryScope?.launch {
+            for (publication in overflow) {
+                mutableEvents.emit(publication)
+                synchronized(overflowLock) { overflowCount-- }
+            }
+        }
+    }
 
     fun publishIfCommitted(
         publication: ReiAnixArtworkPublication,
@@ -125,10 +145,16 @@ internal class ReiAnixArtworkPublicationSignal(private val deliveryScope: Corout
         sourceFileExists: Boolean,
     ): Boolean {
         if (!associationCommitted || !sourceFileExists) return false
-        if (mutableEvents.tryEmit(publication)) return true
-        val scope = deliveryScope ?: return false
-        scope.launch { mutableEvents.emit(publication) }
-        return true
+        return synchronized(overflowLock) {
+            if (overflowCount == 0 && mutableEvents.tryEmit(publication)) return@synchronized true
+            if (deliveryScope == null) return@synchronized false
+            overflowCount++
+            if (overflow.trySend(publication).isSuccess) true
+            else {
+                overflowCount--
+                false
+            }
+        }
     }
 }
 
@@ -262,15 +288,42 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val publicationSignal = ReiAnixArtworkPublicationSignal(scope)
     internal val publishedArtworks: SharedFlow<ReiAnixArtworkPublication> = publicationSignal.events
+    private val projectionSubscribers = AtomicInteger(0)
+
+    /** Skip redundant durable projection events only with a live UI consumer. */
+    internal fun projectionPublications(): Flow<ReiAnixArtworkPublication> = flow {
+        var registered = false
+        try {
+            publishedArtworks.onSubscription {
+                projectionSubscribers.incrementAndGet()
+                registered = true
+            }.collect { emit(it) }
+        } finally {
+            if (registered) projectionSubscribers.decrementAndGet()
+        }
+    }
+
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val retryJobs = ConcurrentHashMap<Long, Job>()
     private val forceFollowUpIds = ConcurrentHashMap.newKeySet<Long>()
     private val candidateFollowUpRequests = ConcurrentHashMap<Long, List<ReiAnixArtworkCandidate>>()
     private val permits = Semaphore(2)
+    private val artworkPipelinePermits = Semaphore(4)
+    private val artworkCompletionPermits = Semaphore(2)
     private val backfillRunning = AtomicBoolean(false)
     private val missingPosterBackfillRunning = AtomicBoolean(false)
     private val cacheClearInProgress = AtomicBoolean(false)
     private val cacheTrimRequests = Channel<Unit>(Channel.CONFLATED)
+    private val cacheTrimForce = AtomicBoolean(true)
+    private val cacheTrimDeferred = AtomicBoolean(false)
+    private val cacheInventoryLock = Any()
+    private val cacheInventorySizes = mutableMapOf<String, Long>()
+    private var cacheInventoryBytes = 0L
+    private var cacheInventoryEpoch = 0L
+    private var cacheInventoryValid = false
+    private var cacheInventoryCheckedAt = 0L
+    private var cacheInventoryLimit = 0L
+    private var cacheHadNoDisposable = false
     private val validatedImages = ValidatedFileRevisions()
     @Volatile private var backfillJob: Job? = null
 
@@ -279,10 +332,14 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             while (true) {
                 cacheTrimRequests.receive()
                 delay(CACHE_TRIM_COALESCE_MILLIS)
+                // A burst of completed images should not repeatedly enumerate the
+                // entire cache and its references while downloads are still active.
+                // This affects maintenance only; the artwork requests never await it.
+                if (jobs.isNotEmpty() || backfillRunning.get()) delay(1_750L)
                 // This scan also covers requests received during the coalescing window.
                 cacheTrimRequests.tryReceive()
                 if (!cacheClearInProgress.get()) {
-                    runCatching { trimCache() }
+                    runCatching { trimCache(cacheTrimForce.getAndSet(false)) }
                         .onFailure { Log.w(TAG, "Could not enforce artwork cache preference", it) }
                 }
             }
@@ -699,6 +756,13 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         return true
     }
 
+    private data class ReadyBackfillRow(
+        val id: Long,
+        val posterPath: String?,
+        val backdropPath: String?,
+        val noPendingWork: Boolean,
+    )
+
     /** Repair existing persisted image URLs in bounded asynchronous batches. */
     fun requestPendingArtwork(): Boolean {
         if (cacheClearInProgress.get() || !backfillRunning.compareAndSet(false, true)) return false
@@ -709,7 +773,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 while (currentCoroutineContext().isActive && !cacheClearInProgress.get()) {
                     val ids = database.read { db ->
                         db.rawQuery(
-                            "SELECT id FROM anime a WHERE id>? AND (" +
+                            "SELECT a.id, " +
+                                "(SELECT p.local_path FROM artwork p WHERE p.entity_id=CAST(a.id AS TEXT) " +
+                                "AND p.entity_type=CASE WHEN LOWER(COALESCE(a.media_kind,''))='movie' THEN 'movie' ELSE 'anime' END " +
+                                "AND p.artwork_type='poster' AND p.status='ready' AND TRIM(COALESCE(p.local_path,''))!='' " +
+                                "ORDER BY p.manual DESC,p.priority DESC,p.updated_at DESC,p.id DESC LIMIT 1), " +
+                                "CASE WHEN TRIM(COALESCE(a.banner_url,''))='' THEN '' ELSE " +
+                                "(SELECT b.local_path FROM artwork b WHERE b.entity_id=CAST(a.id AS TEXT) " +
+                                "AND b.entity_type=CASE WHEN LOWER(COALESCE(a.media_kind,''))='movie' THEN 'movie' ELSE 'anime' END " +
+                                "AND b.artwork_type='backdrop' AND b.status='ready' AND b.external_url=a.banner_url " +
+                                "AND TRIM(COALESCE(b.local_path,''))!='' ORDER BY b.priority DESC,b.updated_at DESC,b.id DESC LIMIT 1) END, " +
+                                "CASE WHEN TRIM(COALESCE(a.cover_url,''))!='' AND NOT EXISTS " +
+                                "(SELECT 1 FROM artwork pending WHERE pending.entity_id=CAST(a.id AS TEXT) " +
+                                "AND pending.entity_type IN ('anime','movie') AND pending.artwork_type IN ('poster','backdrop') " +
+                                "AND pending.status IN ('failed','retry_wait','downloading','queued','pending','not_requested','source_candidate')) " +
+                                "THEN 1 ELSE 0 END FROM anime a WHERE a.id>? AND (" +
                                 "TRIM(COALESCE(cover_url,''))!='' OR TRIM(COALESCE(banner_url,''))!='' OR " +
                                 "EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND COALESCE(e.missing,0)=0 " +
                                 "AND TRIM(COALESCE(e.path,''))!='') OR " +
@@ -717,20 +795,28 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                                 "AND art.entity_type IN ('anime','movie') AND art.artwork_type IN ('poster','backdrop') " +
                                 "AND ((art.status IN ('failed','retry_wait') AND art.next_retry_at IS NOT NULL) OR " +
                                 "art.status IN ('downloading','queued','pending','not_requested','source_candidate')) " +
-                                "AND TRIM(COALESCE(art.external_url,''))!='')) ORDER BY id LIMIT 16",
+                                "AND TRIM(COALESCE(art.external_url,''))!='')) ORDER BY a.id LIMIT 16",
                             arrayOf(afterId.toString()),
-                        ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+                        ).use { c -> buildList {
+                            while (c.moveToNext()) add(ReadyBackfillRow(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) == 1))
+                        } }
                     }
                     if (ids.isEmpty()) break
                     val batch = ArrayList<Job>()
-                    ids.forEach { id ->
+                    ids.forEach { row ->
+                        val id = row.id
                         if (!cacheClearInProgress.get()) {
-                            requestAnimeArtwork(id)
+                            val alreadyReady = row.noPendingWork && row.posterPath?.let {
+                                validatedImages.isVerified(File(it))
+                            } == true && row.backdropPath?.let {
+                                it.isEmpty() || validatedImages.isVerified(File(it))
+                            } == true
+                            if (!alreadyReady) requestAnimeArtwork(id)
                             jobs[id]?.let(batch::add)
                         }
                     }
                     batch.distinct().joinAll()
-                    afterId = ids.last()
+                    afterId = ids.last().id
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -845,12 +931,16 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             return false
         }
         var trimNeeded = false
-        val materialized = permits.withPermit {
+        val materialized = artworkPipelinePermits.withPermit {
+            permits.acquire()
+            var transferHeld = true
+            var completionHeld = false
+            try {
             currentCoroutineContext().ensureActive()
             // Recheck inside the download permit: a queued metadata candidate may
             // have become unnecessary while the first poster was being saved.
             if (!force && type == POSTER &&
-                (hasUsablePersistedPoster(id, entity) || validImage(loadAnime(id)?.coverCache))
+                hasUsablePersistedPosterOrCache(id, entity)
             ) return@withPermit true
             if (reuseLocal(id, entity, type, url, aniId, requestId, requireCurrentUrl)) return@withPermit true
             // Keep local/persisted artwork available when downloads are disabled.
@@ -863,13 +953,20 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             var associationSaved = false
             val pins = CacheFilePins()
             try {
-                val completedImage = download(key, url, pins)
+                val completedImage = download(key, url, pins) {
+                    // Bound validation and persistence before allowing another GET.
+                    artworkCompletionPermits.acquire()
+                    completionHeld = true
+                    permits.release()
+                    transferHeld = false
+                }
                 image = completedImage
                 currentCoroutineContext().ensureActive()
                 val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
                 if (!saved.saved) return@withPermit false
                 associationSaved = true
                 trimNeeded = true
+                ReiAnixRecentArtworkTransfers.record(url, completedImage.file)
                 if (saved.current || !requireCurrentUrl) publish(
                     "artwork_published", entity, id.toString(), type,
                     completedImage.file.absolutePath, url, key, url, completedImage.mime, requestId,
@@ -897,8 +994,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 pins.close()
                 if (!associationSaved) image?.let { removeIfUnreferenced(it.file) }
             }
+            } finally {
+                if (transferHeld) permits.release()
+                if (completionHeld) artworkCompletionPermits.release()
+            }
         }
-        if (trimNeeded) requestCacheTrim()
+        if (trimNeeded) cacheTrimRequests.trySend(Unit)
         return materialized
     }
 
@@ -941,6 +1042,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val digest = checksum(file) ?: return false
         val key = legacyCoverKey(aniId, url, oldPath)
         val now = nowSeconds()
+        val previousCover = inspectPreviousCoverPointer(id)
         val inserted = database.transaction { db ->
             if (!urlCurrent(db, id, type, url)) return@transaction false
             val old = findByIdentity(db, entity, id.toString(), type, key, url)
@@ -955,7 +1057,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
             val ok = if (old == null) db.insertOrThrow("artwork", null, values) > 0L
                 else db.update("artwork", values, "id=?", arrayOf(old.id.toString())) > 0
-            if (ok) updateCoverPointer(db, id, url, oldPath)
+            if (ok) updateCoverPointer(db, id, url, oldPath, previousCover)
             ok
         }
         if (inserted) publish("artwork_published", entity, id.toString(), type, oldPath, url, key, url, mime(oldPath), requestId)
@@ -1032,7 +1134,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    private suspend fun download(key: String, rawUrl: String, pins: CacheFilePins): Downloaded {
+    private suspend fun download(
+        key: String, rawUrl: String, pins: CacheFilePins,
+        onTransferCompleted: (suspend () -> Unit)? = null,
+    ): Downloaded {
         check(ensureArtworkCacheDirectory(cacheDirectory)) { "Artwork cache directory unavailable." }
         val url = URL(rawUrl)
         if (!safeUrl(rawUrl)) throw InvalidImage("Remote artwork requires HTTPS.")
@@ -1061,8 +1166,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             BufferedInputStream(conn.inputStream).use { input ->
                 FileOutputStream(tmp).use { output ->
                     val buffer = ByteArray(64 * 1024)
+                    val downloadContext = currentCoroutineContext()
+                    kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
                     while (true) {
-                        currentCoroutineContext().ensureActive()
+                        downloadContext.ensureActive()
                         val n = input.read(buffer)
                         if (n < 0) break
                         if (n == 0) continue
@@ -1073,12 +1180,15 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         digest.update(buffer, 0, n); output.write(buffer, 0, n)
                     }
                     output.flush(); output.fd.sync()
+                    }
                 }
             }
             if (total == 0L) throw InvalidImage("Empty image response.")
+            conn.disconnect()
+            onTransferCompleted?.invoke()
+            currentCoroutineContext().ensureActive()
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
-            if (!validImage(tmp, ext)) throw InvalidImage("Image decoding validation failed.")
-            val bounds = imageDimensions(tmp.absolutePath, ext) ?: throw InvalidImage("Invalid image dimensions.")
+            val bounds = decodeImageDimensions(tmp, ext) ?: throw InvalidImage("Image decoding validation failed.")
             val checksum = digest.digest().toHex()
             // Content-addressed names avoid replacing the previous valid image while an
             // update is materialized. Same-directory rename is atomic on filesystems that
@@ -1089,23 +1199,33 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             if (target.exists()) {
                 if (validImage(target, ext)) {
                     tmp.delete()
+                    recordManagedCacheSize(target, total)
                     return Downloaded(
                         target, total, bounds.first, bounds.second, checksum,
                         declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
                     )
                 }
                 if (!target.delete()) throw IOException("Could not replace an invalid artwork cache file.")
+                recordManagedCacheSize(target, 0L)
             }
-            if (!tmp.renameTo(target)) {
+            val validatedRevision = imageFileRevision(tmp)
+            val renamed = tmp.renameTo(target)
+            if (!renamed) {
                 try {
                     tmp.copyTo(target, overwrite = false)
                     if (!validImage(target, ext)) throw IOException("Promoted artwork copy failed validation.")
                 } catch (error: Exception) {
-                    target.delete()
+                    if (target.delete()) recordManagedCacheSize(target, 0L)
                     throw IOException("Could not safely promote the downloaded artwork.", error)
                 }
                 tmp.delete()
             }
+            val promotedRevision = imageFileRevision(target)
+            if (promotedRevision != null && (renamed && promotedRevision == validatedRevision ||
+                    !renamed && target.isFile && target.length() == total)) {
+                validatedImages.recordVerified(target, promotedRevision)
+            }
+            recordManagedCacheSize(target, total)
             return Downloaded(
                 target, total, bounds.first, bounds.second, checksum,
                 declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
@@ -1115,8 +1235,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    private fun persistDownloaded(rowId: Long, id: Long, type: String, url: String, key: String, image: Downloaded): SaveResult =
-        database.transaction { db ->
+    private fun persistDownloaded(rowId: Long, id: Long, type: String, url: String, key: String, image: Downloaded): SaveResult {
+        val previousCover = if (type == "poster") inspectPreviousCoverPointer(id) else null
+        return database.transaction { db ->
             val row = artworkById(db, rowId) ?: return@transaction SaveResult(false, false)
             if (row.manual || row.source.equals("manual", true) || row.source.equals("local", true)) return@transaction SaveResult(false, false)
             val current = urlCurrent(db, id, type, url)
@@ -1131,9 +1252,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 putNull("next_retry_at"); put("http_status", image.status)
             }
             if (db.update("artwork", values, "id=?", arrayOf(rowId.toString())) != 1) return@transaction SaveResult(false, false)
-            if (current && type == "poster") updateCoverPointer(db, id, url, image.file.absolutePath)
+            if (current && type == "poster") updateCoverPointer(db, id, url, image.file.absolutePath, previousCover)
             SaveResult(true, current)
         }
+    }
 
     private fun markReady(
         rowId: Long,
@@ -1142,7 +1264,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         url: String,
         path: String,
         requireCurrentUrl: Boolean,
-    ): Boolean = database.transaction { db ->
+    ): Boolean {
+        val previousCover = if (requireCurrentUrl && type == "poster") inspectPreviousCoverPointer(id) else null
+        return database.transaction { db ->
             if (requireCurrentUrl && !urlCurrent(db, id, type, url)) return@transaction false
             val row = artworkById(db, rowId) ?: return@transaction false
             if (row.manual || row.source.equals("manual", true) || row.source.equals("local", true)) return@transaction false
@@ -1153,9 +1277,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 if (row.status != "ready" || row.path != path) put("updated_at", now)
             }
             db.update("artwork", values, "id=?", arrayOf(rowId.toString()))
-            if (requireCurrentUrl && type == "poster") updateCoverPointer(db, id, url, path)
+            if (requireCurrentUrl && type == "poster") updateCoverPointer(db, id, url, path, previousCover)
             true
         }
+    }
 
     private fun setFailure(
         rowId: Long,
@@ -1220,21 +1345,28 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun schedulePersistedArtworkRetry(animeId: Long) {
         if (animeId <= 0L || cacheClearInProgress.get() || retryJobs[animeId]?.isActive == true) return
         val nextRetryAt = runCatching {
-            database.read { db ->
+            val anime = loadAnime(animeId) ?: return
+            val entity = if (anime.kind.equals("movie", true)) "movie" else "anime"
+            val dueByType = database.read { db ->
                 db.rawQuery(
-                    "SELECT MIN(next_retry_at) FROM artwork WHERE entity_id=? " +
+                    "SELECT artwork_type, MIN(next_retry_at) FROM artwork WHERE entity_id=? " +
                         "AND entity_type IN ('anime','movie') AND artwork_type IN ('poster','backdrop') " +
-                        "AND status IN ('failed','retry_wait') AND next_retry_at IS NOT NULL",
+                        "AND status IN ('failed','retry_wait') AND next_retry_at IS NOT NULL " +
+                        "AND COALESCE(manual,0)=0 AND LOWER(COALESCE(variant,''))!='obsolete' " +
+                        "GROUP BY artwork_type",
                     arrayOf(animeId.toString()),
                 ).use { cursor ->
-                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getDouble(0) else null
+                    buildMap { while (cursor.moveToNext()) if (!cursor.isNull(1)) put(cursor.getString(0), cursor.getDouble(1)) }
                 }
             }
+            val posterAlreadyUsable = "poster" in dueByType &&
+                (hasUsablePersistedPoster(animeId, entity) || validImage(anime.coverCache))
+            dueByType.filterKeys { it != "poster" || !posterAlreadyUsable }.values.minOrNull()
         }.onFailure { Log.w(TAG, "Could not restore persisted artwork retry for animeId=$animeId", it) }
             .getOrNull() ?: return
         if (!nextRetryAt.isFinite()) return
         val delaySeconds = ceil(nextRetryAt - nowSeconds()).toLong().coerceAtLeast(1L)
-        scheduleArtworkRetry(animeId, delaySeconds, loadPersistedRetryCandidates(animeId))
+        scheduleArtworkRetry(animeId, delaySeconds)
     }
 
     private fun scheduleArtworkRetry(
@@ -1248,7 +1380,8 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             currentCoroutineContext()[Job]?.let { retryJobs.remove(animeId, it) }
             if (!cacheClearInProgress.get()) {
                 requestAnimeArtwork(animeId)
-                if (!candidates.isNullOrEmpty()) requestAnimeArtworkCandidates(animeId, candidates)
+                val pendingCandidates = (candidates.orEmpty() + loadPersistedRetryCandidates(animeId)).distinct()
+                if (pendingCandidates.isNotEmpty()) requestAnimeArtworkCandidates(animeId, pendingCandidates)
             }
         }
         val previous = retryJobs.put(animeId, task)
@@ -1269,7 +1402,27 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    private fun updateCoverPointer(db: SQLiteDatabase, id: Long, url: String, newPath: String): Boolean {
+    private data class PreviousCoverPointer(
+        val path: String,
+        val revision: ImageFileRevision?,
+        val usable: Boolean,
+    )
+
+    private fun inspectPreviousCoverPointer(id: Long): PreviousCoverPointer {
+        val path = database.read { db ->
+            db.rawQuery("SELECT cover_cache FROM anime WHERE id=? LIMIT 1", arrayOf(id.toString()))
+                .use { c -> if (c.moveToFirst()) c.getString(0)?.trim().orEmpty() else "" }
+        }
+        if (path.isEmpty()) return PreviousCoverPointer(path, null, false)
+        val file = File(path)
+        val revision = imageFileRevision(file)
+        val usable = revision != null && validImage(file)
+        return PreviousCoverPointer(path, revision, usable)
+    }
+
+    private fun updateCoverPointer(
+        db: SQLiteDatabase, id: Long, url: String, newPath: String, previousCover: PreviousCoverPointer?,
+    ): Boolean {
         val row = db.rawQuery(
             "SELECT cover_url,cover_cache,metadata_manual_fields,media_kind FROM anime WHERE id=? LIMIT 1",
             arrayOf(id.toString()),
@@ -1277,7 +1430,11 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (row[0]?.trim() != url || ownsManualField(row[2], "cover_cache")) return false
         val oldPath = row[1]?.trim().orEmpty()
         if (oldPath == newPath) return false
-        if (oldPath.isNotEmpty() && validImage(oldPath)) {
+        if (oldPath.isNotEmpty()) {
+            if (previousCover == null || previousCover.path != oldPath ||
+                imageFileRevision(File(oldPath)) != previousCover.revision) return false
+        }
+        if (oldPath.isNotEmpty() && previousCover?.usable == true) {
             val entity = if (row[3].equals("movie", true)) "movie" else "anime"
             val previous = queryRowsForPath(db, entity, id.toString(), "poster", oldPath)
             if (previous.isEmpty() || previous.any { it.manual || it.source.equals("manual", true) || it.source.equals("local", true) } ||
@@ -1331,9 +1488,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         for (episodePath in episodePaths) {
             for (type in artworkTypes) {
                 if (examined >= MAX_LOCAL_SIDECAR_CANDIDATES) break
-                val candidates = resolveLocalSidecarCandidates(episodePath, type)
-                val directoryIdentity = candidates.firstOrNull()?.parentIdentity ?: continue
-                if (!visitedDirectories.add("$type:$directoryIdentity")) continue
+                val candidates = resolveLocalSidecarCandidates(episodePath, type, visitedDirectories)
                 for (candidate in candidates.take(MAX_LOCAL_SIDECARS_PER_DIRECTORY)) {
                     if (examined >= MAX_LOCAL_SIDECAR_CANDIDATES) break
                     examined++
@@ -1350,20 +1505,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveLocalSidecarCandidates(
         episodeReference: String,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         val raw = episodeReference.trim()
         if (raw.isEmpty()) return emptyList()
         if (raw.startsWith("/") && !raw.startsWith("//")) {
-            return resolveFileSidecars(File(raw), artworkType)
+            return resolveFileSidecars(File(raw), artworkType, visitedDirectories)
         }
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return emptyList()
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
-            "file" -> uri.path?.takeIf(String::isNotBlank)?.let { resolveFileSidecars(File(it), artworkType) }
+            "file" -> uri.path?.takeIf(String::isNotBlank)?.let { resolveFileSidecars(File(it), artworkType, visitedDirectories) }
                 ?: emptyList()
             "content" -> when {
-                uri.authority == MediaStore.AUTHORITY -> resolveMediaStoreSidecars(uri, artworkType)
+                uri.authority == MediaStore.AUTHORITY -> resolveMediaStoreSidecars(uri, artworkType, visitedDirectories)
                 uri.authority == "com.android.externalstorage.documents" ->
-                    resolveSafSidecars(uri, artworkType)
+                    resolveSafSidecars(uri, artworkType, visitedDirectories)
                 else -> emptyList()
             }
             else -> emptyList()
@@ -1373,11 +1529,13 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveFileSidecars(
         videoFile: File,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         val video = runCatching { videoFile.canonicalFile }.getOrNull()
             ?.takeIf { it.isFile && it.canRead() } ?: return emptyList()
         val parent = video.parentFile ?: return emptyList()
         val parentIdentity = runCatching { parent.canonicalPath }.getOrNull() ?: return emptyList()
+        if (!visitedDirectories.add("$artworkType:file:$parentIdentity")) return emptyList()
         return runCatching { parent.listFiles()?.asSequence().orEmpty() }
             .getOrNull()
             ?.filter { file ->
@@ -1402,6 +1560,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveMediaStoreSidecars(
         videoUri: Uri,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         if (android.os.Build.VERSION.SDK_INT < 29 || !MediaStoreScanner.hasReadPermission(appContext)) {
             return emptyList()
@@ -1430,6 +1589,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
         }.getOrNull() ?: return emptyList()
         val (_, relativePath, volumeName) = metadata
+        if (!visitedDirectories.add("$artworkType:mediastore:$volumeName:$relativePath")) return emptyList()
         val collection = runCatching { MediaStore.Files.getContentUri(volumeName) }.getOrNull()
             ?: return emptyList()
         return runCatching {
@@ -1483,6 +1643,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private fun resolveSafSidecars(
         videoUri: Uri,
         artworkType: String,
+        visitedDirectories: MutableSet<String>,
     ): List<LocalSidecarCandidate> {
         if (!DocumentsContract.isDocumentUri(appContext, videoUri)) return emptyList()
         val documentId = runCatching { DocumentsContract.getDocumentId(videoUri) }.getOrNull()
@@ -1498,6 +1659,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     SafScanner.isAuthorizedDocumentForTree(appContext, permission.uri, videoUri)
                 }.getOrDefault(false)
         }?.uri ?: return emptyList()
+        if (!visitedDirectories.add("$artworkType:saf:$tree:$parentId")) return emptyList()
         val childrenUri = runCatching {
             DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
         }.getOrNull() ?: return emptyList()
@@ -1572,6 +1734,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         if (!ensureArtworkCacheDirectory(cacheDirectory)) return false
         val temporary = File(cacheDirectory, ".sidecar-${UUID.randomUUID()}.tmp")
         var copiedBytes = 0L
+        val sidecarDigest = MessageDigest.getInstance("SHA-256")
         try {
             val stream = openSidecarInputStream(candidate.uri)
                 ?: throw IOException("Local artwork sidecar is no longer readable.")
@@ -1584,6 +1747,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                         if (read == 0) continue
                         copiedBytes += read
                         if (copiedBytes > MAX_DOWNLOAD_BYTES) throw IOException("Local artwork sidecar exceeds 32 MiB.")
+                        sidecarDigest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                     }
                     output.flush()
@@ -1604,10 +1768,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             runCatching { temporary.delete() }
             return false
         }
-        val digest = checksum(temporary) ?: run {
-            runCatching { temporary.delete() }
-            return false
-        }
+        val digest = sidecarDigest.digest().toHex()
         val dimensions = dimensions(temporary.absolutePath, imageExt)?.takeIf {
             it.first > 0 && it.second > 0
         } ?: run {
@@ -1634,6 +1795,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 return false
             }
 
+            recordManagedCacheSize(target, target.length())
             val result = runCatching {
                 database.transaction { db ->
                     val existing = findLocalSidecar(db, entity, animeId, artworkType, sourceRef, key)
@@ -2044,6 +2206,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
+    private fun hasUsablePersistedPosterOrCache(animeId: Long, entityType: String): Boolean {
+        val paths = database.read { db ->
+            val ready = db.rawQuery(
+                "SELECT local_path FROM artwork WHERE entity_type=? AND entity_id=? " +
+                    "AND artwork_type='poster' AND status='ready' AND local_path IS NOT NULL " +
+                    "AND TRIM(local_path)!='' ORDER BY manual DESC,priority DESC,updated_at DESC,id DESC",
+                arrayOf(entityType, animeId.toString()),
+            ).use { cursor -> buildList { while (cursor.moveToNext()) cursor.getString(0)?.trim()?.takeIf(String::isNotEmpty)?.let(::add) } }
+            val legacy = db.rawQuery("SELECT cover_cache FROM anime WHERE id=? LIMIT 1",
+                arrayOf(animeId.toString())).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ready to legacy
+        }
+        return paths.first.any(::validImage) || validImage(paths.second)
+    }
+
     private fun hasUsablePersistedPoster(animeId: Long, entityType: String): Boolean {
         val paths = database.read { db ->
             db.rawQuery(
@@ -2091,10 +2268,20 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         getInt(getColumnIndexOrThrow("failure_count")),
     )
 
+    private data class RegisteredThumbnailInfo(
+        val revision: ImageFileRevision,
+        val checksum: String,
+        val dimensions: Pair<Int, Int>,
+    )
+    private val registeredThumbnailInfo = object : LinkedHashMap<String, RegisteredThumbnailInfo>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RegisteredThumbnailInfo>?): Boolean = size > 512
+    }
+
     /** Register thumbnails generated by VideoThumbnailExtractor in the canonical table. */
     fun registerGeneratedThumbnail(
         mediaUri: String, thumbnailPath: String, size: Long = 0L, modifiedAt: Long = 0L,
         mediaIdentity: String? = null, durationMs: Long = 0L,
+        episodeIdHint: Long? = null,
     ): Boolean {
         val uri = mediaUri.trim()
         val file = File(thumbnailPath).absoluteFile
@@ -2112,12 +2299,28 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val identity = mediaIdentity?.trim().takeUnless { it.isNullOrEmpty() } ?: uri
         val sourceRef = "native:" + identity + "|" + size.coerceAtLeast(0L) + "|" + modifiedAt.coerceAtLeast(0L)
         val key = sha256("native|" + sourceRef + "|episode_thumbnail|small")
-        val digest = checksum(file) ?: return false
-        val dims = imageDimensions(file.absolutePath) ?: return false
-        val ids = database.read { db ->
-            db.rawQuery("SELECT DISTINCT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id " +
-                "LEFT JOIN episode_observations o ON o.episode_id=e.id " +
-                "WHERE e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?) ORDER BY e.id",
+        val revision = imageFileRevision(file) ?: return false
+        val cached = synchronized(registeredThumbnailInfo) {
+            registeredThumbnailInfo[file.absolutePath]?.takeIf { it.revision == revision }
+        }
+        val info = cached ?: run {
+            val digest = checksum(file) ?: return false
+            val dimensions = imageDimensions(file.absolutePath) ?: return false
+            RegisteredThumbnailInfo(revision, digest, dimensions).also { value ->
+                if (imageFileRevision(file) == revision) {
+                    synchronized(registeredThumbnailInfo) { registeredThumbnailInfo[file.absolutePath] = value }
+                }
+            }
+        }
+        val digest = info.checksum
+        val dims = info.dimensions
+        val knownEpisode = episodeIdHint?.takeIf { it > 0L }
+        val ids = knownEpisode?.let(::listOf) ?: database.read { db ->
+            db.rawQuery("SELECT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id WHERE e.path IN (?,?) " +
+                "UNION SELECT e.id FROM episode_observations o JOIN episodes e ON e.id=o.episode_id " +
+                "JOIN anime a ON a.id=e.anime_id WHERE o.uri IN (?,?) " +
+                "UNION SELECT e.id FROM episodes e JOIN anime a ON a.id=e.anime_id " +
+                "WHERE (? != '' AND e.media_identity=?) ORDER BY 1",
                 arrayOf(uri, sourcePath, uri, sourcePath, identity, identity)).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
         }
         if (ids.isEmpty()) return false
@@ -2128,7 +2331,26 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 val matched = db.rawQuery("SELECT 1 FROM episodes e LEFT JOIN episode_observations o ON o.episode_id=e.id " +
                     "WHERE e.id=? AND (e.path IN (?,?) OR o.uri IN (?,?) OR (? != '' AND e.media_identity=?)) LIMIT 1",
                     arrayOf(episodeId.toString(), uri, sourcePath, uri, sourcePath, identity, identity)).use { it.moveToFirst() }
-                if (!matched) return@transaction false
+                if (!matched) return@transaction 0
+                val alreadyRegistered = db.rawQuery(
+                    "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
+                        "AND artwork_type='episode_thumbnail' AND source='generated' AND source_ref=? " +
+                        "AND artwork_key=? AND local_path=? AND status='ready' AND checksum=? LIMIT 1",
+                    arrayOf(episodeId.toString(), sourceRef, key, file.absolutePath, digest),
+                ).use { it.moveToFirst() }
+                if (alreadyRegistered) {
+                    val hasSupersededRows = db.rawQuery(
+                        "SELECT 1 FROM artwork WHERE entity_type='episode' AND entity_id=? " +
+                            "AND artwork_type='episode_thumbnail' AND source='generated' " +
+                            "AND NOT (source_ref=? AND local_path=?) LIMIT 1",
+                        arrayOf(episodeId.toString(), sourceRef, file.absolutePath),
+                    ).use { it.moveToFirst() }
+                    val missingDuration = durationMs > 0L && db.rawQuery(
+                        "SELECT 1 FROM episodes WHERE id=? AND COALESCE(duration,0)<=0 LIMIT 1",
+                        arrayOf(episodeId.toString()),
+                    ).use { it.moveToFirst() }
+                    if (!missingDuration && !hasSupersededRows) return@transaction 1
+                }
                 db.delete("artwork", "entity_type='episode' AND entity_id=? AND artwork_type='episode_thumbnail' " +
                     "AND source='generated' AND NOT (source_ref=? AND local_path=?)",
                     arrayOf(episodeId.toString(), sourceRef, file.absolutePath))
@@ -2152,13 +2374,16 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                     db.execSQL("UPDATE episodes SET duration=CASE WHEN COALESCE(duration,0)<=0 AND ?>0 THEN ? ELSE duration END WHERE id=?",
                         arrayOf(seconds, seconds, episodeId))
                 }
-                ok
+                if (ok) 2 else 0
             }
-            if (saved) {
-                registered++
+            if (saved > 0) registered++
+            if (saved == 2) {
                 publish("artwork_published", "episode", episodeId.toString(), "episode_thumbnail",
                     file.absolutePath, null, key, sourceRef, mime(file.absolutePath), UUID.randomUUID().toString())
             }
+        }
+        if (registered == 0 && knownEpisode != null) {
+            return registerGeneratedThumbnail(mediaUri, thumbnailPath, size, modifiedAt, mediaIdentity, durationMs)
         }
         return registered > 0
     }
@@ -2265,12 +2490,14 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     ) {
         val sourceKind = when {
             type == "episode_thumbnail" -> "generated"
-            url != null -> "anilist"
+            url != null -> reiAnixRemoteArtworkProvider(url) ?: "remote"
             else -> "local"
         }
         val sourceFileExists = runCatching { File(path).isFile }.getOrDefault(false)
+        val publicationId = UUID.randomUUID().toString()
         val publication = ReiAnixArtworkPublication(
             requestId = requestId,
+            publicationId = publicationId,
             entityType = entity,
             entityId = id,
             artworkType = type,
@@ -2287,7 +2514,17 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             return
         }
 
+        // The production graph's successful visual publications are recoverable
+        // directly from SQLite and the native signal. Avoid a second fsync and a
+        // second projection event for every downloaded image. Non-graph callers
+        // and other event types retain the durable compatibility route.
+        if (eventType == "artwork_published" && entity in setOf("anime", "movie", "episode") &&
+            projectionSubscribers.get() > 0 &&
+            ReiAnixAppDependencies.existingOrNull(appContext)?.artworkService === this
+        ) return
+
         val body = JSONObject().put("event", "ARTWORK_PUBLISHED").put("entity_type", entity)
+            .put("publication_id", publicationId)
             .put("entity_id", id).put("artwork_type", type).put("cache_key", key).put("local_path", path)
             .put("source_ref", ref ?: JSONObject.NULL).put("external_url", url ?: JSONObject.NULL)
             .put("content_type", contentType ?: JSONObject.NULL).put("published_at", System.currentTimeMillis())
@@ -2303,7 +2540,34 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
     /** Coalesce successful writes and preference changes on the same IO worker. */
     fun requestCacheTrim() {
+        cacheTrimForce.set(true)
         cacheTrimRequests.trySend(Unit)
+    }
+
+    private fun recordManagedCacheSize(file: File, size: Long) {
+        if (file.parentFile?.absolutePath != cacheDirectory.absolutePath ||
+            file.extension.lowercase(Locale.ROOT) !in EXTENSIONS) return
+        synchronized(cacheInventoryLock) {
+            cacheInventoryEpoch++
+            val oldSize = cacheInventorySizes.remove(file.absolutePath) ?: 0L
+            if (cacheInventoryValid) {
+                if (size > 0L) cacheInventorySizes[file.absolutePath] = size
+                cacheInventoryBytes += size - oldSize
+            }
+        }
+    }
+
+    private fun deferCacheReconciliation() {
+        if (!cacheTrimDeferred.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                delay(10_000L)
+                cacheTrimForce.set(true)
+                cacheTrimRequests.trySend(Unit)
+            } finally {
+                cacheTrimDeferred.set(false)
+            }
+        }
     }
 
     /** All online artwork paths converge here before an HTTP download. */
@@ -2320,8 +2584,20 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         true
     }
 
-    private fun trimCache() {
+    private fun trimCache(force: Boolean) {
         if (!cacheDirectory.isDirectory) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val canDefer = !force && (jobs.isNotEmpty() || backfillRunning.get()) &&
+            synchronized(cacheInventoryLock) {
+                cacheInventoryValid && now - cacheInventoryCheckedAt < 10_000L &&
+                    (cacheInventoryBytes <= cacheInventoryLimit || cacheHadNoDisposable)
+            }
+        if (canDefer) {
+            // The estimate only avoids redundant work; deletion always uses a fresh
+            // directory snapshot and the existing transactional reference/pin checks.
+            deferCacheReconciliation()
+            return
+        }
         val limitBytes = database.read { db ->
             val rawLimit = db.rawQuery("SELECT value FROM preferences WHERE key=? LIMIT 1",
                 arrayOf("artwork.cache_limit_mb")).use { c ->
@@ -2329,14 +2605,28 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
             artworkCacheLimitBytes(rawLimit)
         }
+        val epoch = synchronized(cacheInventoryLock) { cacheInventoryEpoch }
         val images = cacheDirectory.listFiles()?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in EXTENSIONS }
             ?: return
-        var bytes = images.sumOf { it.length() }
+        val sizes = images.associate { it.absolutePath to it.length() }
+        var bytes = sizes.values.sum()
+        synchronized(cacheInventoryLock) {
+            cacheInventoryValid = cacheInventoryEpoch == epoch
+            cacheInventorySizes.clear()
+            if (cacheInventoryValid) cacheInventorySizes.putAll(sizes)
+            cacheInventoryBytes = bytes
+            cacheInventoryCheckedAt = now
+            cacheInventoryLimit = limitBytes
+            cacheHadNoDisposable = false
+        }
         if (bytes <= limitBytes || cacheClearInProgress.get()) return
         val referencesByPath = database.read(::artworkReferencePaths).associateWith { cachePath(File(it)) }
         val referencedPaths = referencesByPath.values.toHashSet()
         val disposable = images.map { it to cachePath(it) }.filterNot { (_, path) -> path in referencedPaths }
-        if (disposable.isEmpty()) return
+        if (disposable.isEmpty()) {
+            synchronized(cacheInventoryLock) { cacheHadNoDisposable = true }
+            return
+        }
         val oldestFirst = disposable.sortedBy { it.first.lastModified() }
         // Serialize reference rechecks and deletion with SQLite writers. Use a
         // transaction here because legacy callers can open their own connection.
@@ -2351,7 +2641,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 val removed = synchronized(cacheFilesLock) {
                     path !in pinnedCachePaths && runCatching { file.delete() }.getOrDefault(false)
                 }
-                if (removed) bytes -= size
+                if (removed) {
+                    bytes -= size
+                    recordManagedCacheSize(file, 0L)
+                }
             }
         }
     }
@@ -2378,7 +2671,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             val filePaths = arrayOf(path, file.absolutePath, path, file.absolutePath)
             val used = db.rawQuery("SELECT 1 FROM artwork WHERE local_path IN (?,?) UNION " +
                 "SELECT 1 FROM anime WHERE cover_cache IN (?,?) LIMIT 1", filePaths).use { it.moveToFirst() }
-            !used && synchronized(cacheFilesLock) { path !in pinnedCachePaths && file.delete() }
+            val removed = !used && synchronized(cacheFilesLock) { path !in pinnedCachePaths && file.delete() }
+            if (removed) recordManagedCacheSize(file, 0L)
+            removed
         }
     }
 
@@ -2397,16 +2692,21 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         return valid
     }
 
-    private fun decodeImage(file: File, knownExtension: String? = null): Boolean {
-        val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return false
-        if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) return true
+    private fun decodeImage(file: File, knownExtension: String? = null): Boolean =
+        decodeImageDimensions(file, knownExtension) != null
+
+    private fun decodeImageDimensions(file: File, knownExtension: String? = null): Pair<Int, Int>? {
+        val ext = knownExtension ?: header(file)?.let(::imageExtension) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        if (ext == ".avif" && android.os.Build.VERSION.SDK_INT < 31) {
+            return if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else 0 to 0
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return false
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
         bitmap.recycle()
-        return true
+        return bounds.outWidth to bounds.outHeight
     }
     private fun imageDimensions(path: String, knownExtension: String? = null): Pair<Int, Int>? {
         val ext = knownExtension ?: header(File(path))?.let(::imageExtension) ?: return null
@@ -2483,5 +2783,46 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
         val cacheFilesLock = Any()
         val pinnedCachePaths = mutableMapOf<String, Int>()
+    }
+}
+
+/** Provider provenance is editorial only; never use it to validate identity or choose a poster. */
+internal fun reiAnixRemoteArtworkProvider(url: String?): String? {
+    val host = url?.let { runCatching { java.net.URI(it).host?.lowercase(java.util.Locale.ROOT) }.getOrNull() } ?: return null
+    fun domain(name: String) = host == name || host.endsWith(".$name")
+    return when {
+        domain("anilist.co") || domain("anilistcdn.com") -> "anilist"
+        domain("kitsu.io") || domain("kitsu.app") -> "kitsu"
+        else -> null
+    }
+}
+
+/** A short, bounded handoff of exact-URL bytes already committed by the artwork writer. */
+internal object ReiAnixRecentArtworkTransfers {
+    private data class Entry(val file: File, val revision: ImageFileRevision, val completedAt: Long)
+    private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
+    private const val TTL_MS = 30_000L
+
+    fun record(url: String, file: File) {
+        val revision = imageFileRevision(file) ?: return
+        synchronized(entries) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            entries.entries.removeAll { now - it.value.completedAt >= TTL_MS }
+            entries[url] = Entry(file, revision, now)
+            while (entries.size > 128) entries.remove(entries.keys.first())
+        }
+    }
+
+    fun hasCandidate(url: String): Boolean = synchronized(entries) { entries.containsKey(url) }
+
+    fun availableFile(url: String): File? {
+        val entry = synchronized(entries) { entries[url] } ?: return null
+        if (android.os.SystemClock.elapsedRealtime() - entry.completedAt >= TTL_MS ||
+            imageFileRevision(entry.file) != entry.revision
+        ) {
+            synchronized(entries) { if (entries[url] === entry) entries.remove(url) }
+            return null
+        }
+        return entry.file
     }
 }

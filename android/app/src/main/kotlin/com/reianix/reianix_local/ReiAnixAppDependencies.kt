@@ -52,7 +52,7 @@ class ReiAnixAppDependencies(context: Context) {
     }
 
     val sqliteDatabase: ReiAnixSqliteDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        ReiAnixSqliteDatabase(appContext)
+        ReiAnixSqliteDatabase(appContext, reuseReadConnections = true)
     }
 
     val sqliteLibraryRepository: ReiAnixSqliteLibraryRepository by lazy(
@@ -204,22 +204,30 @@ class ReiAnixAppDependencies(context: Context) {
                     animeId, remote.id.toLong(), remote.coverCandidates.map { it.url }, remote.bannerUrl,
                 )
             },
+            artworkCandidatePublisher = { animeId, candidates ->
+                artworkService.requestAnimeArtworkCandidates(animeId, candidates)
+            },
             explicitArtworkPublisher = { animeId ->
                 artworkService.requestAnimeArtwork(animeId, force = true)
                 Unit
             },
+            canonicalArtworkPublisher = { animeId ->
+                artworkService.requestAnimeArtwork(animeId, force = false)
+            },
             metadataCommitPublisher = { animeId, requestArtwork ->
-                val requestId = UUID.randomUUID().toString()
-
                 if (requestArtwork) artworkService.requestAnimeArtwork(animeId, force = false)
-                candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)
-                NativeMailbox.write(
-                    appContext,
-                    JSONObject()
-                        .put("type", "anilist_metadata_committed")
-                        .put("requestId", requestId)
-                        .put("payload", JSONObject().put("animeId", animeId).put("requestArtwork", false)),
-                )
+                if (candidateMetadataService.notifyVerifiedMetadataCommitted(animeId)) {
+                    true
+                } else {
+                    // Preserve delivery during startup or without an attached projection.
+                    NativeMailbox.write(
+                        appContext,
+                        JSONObject()
+                            .put("type", "anilist_metadata_committed")
+                            .put("requestId", UUID.randomUUID().toString())
+                            .put("payload", JSONObject().put("animeId", animeId).put("requestArtwork", false)),
+                    )
+                }
             },
         )
     }

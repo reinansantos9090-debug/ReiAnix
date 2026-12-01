@@ -46,6 +46,9 @@ import com.reianix.reianix_local.scanner.ScanProgressSnapshot
 import com.reianix.reianix_local.scanner.ScanLifecycleState
 import com.reianix.reianix_local.scanner.BroadStorageScanner
 import com.reianix.reianix_local.storage.VideoThumbnailExtractor
+import com.reianix.reianix_local.storage.ValidatedFileRevisions
+import com.reianix.reianix_local.storage.imageFileRevision
+import com.reianix.reianix_local.data.artwork.ReiAnixArtworkPublication
 import com.reianix.reianix_local.storage.SafAccessLevel
 import com.reianix.reianix_local.storage.StorageAuthorization
 import com.reianix.reianix_local.storage.NativeStorageOnboardingState
@@ -777,6 +780,10 @@ internal class NativeMainRuntimePort(
         val createdAtMillis: Long,
         val modifiedAtMillis: Long,
     )
+    private data class ParsedMailboxFile(val length: Long, val item: NativeMailboxQueueItem)
+    private val parsedMailboxFiles = object : LinkedHashMap<String, ParsedMailboxFile>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ParsedMailboxFile>?): Boolean = size > 1024
+    }
     private data class NativeContinueResumeContext(
         val episodeId: Long,
         val animeId: Long,
@@ -872,7 +879,8 @@ internal class NativeMainRuntimePort(
                         delay(100)
                         continue
                     }
-                    if (changed > 0) libraryViewModel.refreshCatalogProjection()
+                    // Each committed metadata record was already published to the
+                    // native incremental consumer; no full catalog reload is necessary.
 
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -1026,11 +1034,14 @@ internal class NativeMainRuntimePort(
         episodes.map { row -> row.copy(thumbnailPath = validArtworkPathByEpisodeId[row.id]) }
     }
 
+    private val validatedLegacyThumbnails = ValidatedFileRevisions()
+
     private fun hasValidLocalThumbnail(path: String?): Boolean {
         val normalized = path?.trim().orEmpty()
         if (normalized.isEmpty()) return false
         val file = File(normalized)
-        if (!file.isFile || file.length() <= 0L) return false
+        val revision = imageFileRevision(file) ?: return false
+        if (validatedLegacyThumbnails.isVerified(file, revision)) return true
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -1045,6 +1056,8 @@ internal class NativeMainRuntimePort(
                 BitmapFactory.Options().apply { inSampleSize = sampleSize },
             ) ?: return@runCatching false
             bitmap.recycle()
+            if (imageFileRevision(file) != revision) return@runCatching false
+            validatedLegacyThumbnails.recordVerified(file, revision)
             true
         }.getOrDefault(false)
     }
@@ -1073,8 +1086,13 @@ internal class NativeMainRuntimePort(
                     cursor = maxOf(cursor, row.id)
                     scanned += 1
                     if (!lifecycleIsAlive || activity.isFinishing || activity.isDestroyed) return
-                    val thumbnailReady = hasValidLocalThumbnail(row.thumbnailPath)
+                    // loadThumbnailCandidateRows already validated this exact path on IO.
+                    val thumbnailReady = row.thumbnailPath != null
                     if (thumbnailReady && row.durationSeconds > 0.0) continue
+                    if (!thumbnailReady && libraryViewModel.ownsPendingAutomaticThumbnail(
+                            row.id, row.reference, row.size, row.modifiedAt, row.mediaIdentity,
+                        )
+                    ) continue
 
                     // Keep the extractor's original fallback: a blank media identity
                     // is normalized to the URI, not an invented per-episode token.
@@ -4279,12 +4297,15 @@ internal class NativeMainRuntimePort(
     private fun hasClaimedNativeMailboxEvent(eventId: String): Boolean =
         synchronized(nativeMailboxEventLedgerLock) { eventId in nativeMailboxEventIds }
 
-    private suspend fun persistNativeMailboxEventId(eventId: String) {
-        val normalized = eventId.trim()
-        if (normalized.isEmpty()) return
+    private suspend fun persistNativeMailboxEventId(eventId: String) =
+        persistNativeMailboxEventIds(listOf(eventId))
+
+    private suspend fun persistNativeMailboxEventIds(eventIds: List<String>) = withContext(Dispatchers.IO) {
+        val normalized = eventIds.map(String::trim).filter(String::isNotEmpty)
+        if (normalized.isEmpty()) return@withContext
         val updated = synchronized(nativeMailboxEventLedgerLock) {
             LinkedHashSet(nativeMailboxEventIds).apply {
-                add(normalized)
+                addAll(normalized)
                 while (size > 1_000) {
                     val iterator = iterator()
                     if (iterator.hasNext()) {
@@ -4369,10 +4390,19 @@ internal class NativeMainRuntimePort(
     private fun claimNativeMailboxBatch(): List<NativeMailboxQueueItem> {
         if (!nativeMailboxDirectory.isDirectory && !nativeMailboxDirectory.mkdirs()) return emptyList()
         val candidates = mutableListOf<NativeMailboxQueueItem>()
-        nativeMailboxDirectory.listFiles()
+        val pendingFiles = nativeMailboxDirectory.listFiles()
             ?.filter { it.isFile && it.name.startsWith("event-") && it.name.endsWith(".json") }
-            ?.forEach { file ->
+            ?: return emptyList()
+        parsedMailboxFiles.keys.retainAll(pendingFiles.mapTo(HashSet()) { it.name })
+        pendingFiles.forEach { file ->
                 try {
+                    val modifiedAt = file.lastModified()
+                    val length = file.length()
+                    val cached = parsedMailboxFiles[file.name]
+                    if (cached != null && cached.length == length && cached.item.modifiedAtMillis == modifiedAt) {
+                        candidates += cached.item
+                        return@forEach
+                    }
                     val raw = file.readText(Charsets.UTF_8)
                     val envelope = org.json.JSONObject(raw)
                     if (envelope.optString("type", "").isBlank()) {
@@ -4383,12 +4413,14 @@ internal class NativeMainRuntimePort(
                     ensureNativeMailboxEventId(envelope, file.name, 0, raw)
                     val createdAt = envelope.optLong("createdAt", envelope.optLong("timestamp", 0L))
                         .coerceAtLeast(0L)
-                    candidates += NativeMailboxQueueItem(
+                    val item = NativeMailboxQueueItem(
                         file = file,
                         envelope = envelope,
                         createdAtMillis = createdAt,
-                        modifiedAtMillis = file.lastModified(),
+                        modifiedAtMillis = modifiedAt,
                     )
+                    candidates += item
+                    parsedMailboxFiles[file.name] = ParsedMailboxFile(length, item)
                 } catch (failure: Throwable) {
                     Log.w("ReiAnixMainPort", "EVENT_REJECTED reason=invalid_json file=${file.name}", failure)
                     file.delete()
@@ -4407,6 +4439,7 @@ internal class NativeMainRuntimePort(
                 candidate.file.name.removeSuffix(".json") + ".consumed",
             )
             if (candidate.file.renameTo(target)) {
+                parsedMailboxFiles.remove(candidate.file.name)
                 claimed += candidate.copy(file = target)
             }
         }
@@ -4517,8 +4550,30 @@ internal class NativeMainRuntimePort(
             try {
                 val claimedEvents = withContext(Dispatchers.IO) { claimNativeMailboxBatch() }
                 val events = coalesceNativeMailboxProgressEvents(claimedEvents)
+                val visualBatch = mutableListOf<NativeMailboxQueueItem>()
+                val visualIds = linkedSetOf<String>()
+                suspend fun flushVisualBatch() {
+                    if (visualBatch.isEmpty()) return
+                    try {
+                        persistNativeMailboxEventIds(visualIds.toList())
+                        visualBatch.forEach { acknowledgeNativeMailboxEvent(it) }
+                    } catch (failure: Throwable) {
+                        withContext(kotlinx.coroutines.NonCancellable) {
+                            synchronized(lock) { visualIds.forEach(seenProjectionEventIds::remove) }
+                            visualBatch.forEach { requeueNativeMailboxEvent(it) }
+                        }
+                        throw failure
+                    } finally {
+                        visualBatch.clear()
+                        visualIds.clear()
+                    }
+                }
+                try {
                 for (item in events) {
                     val eventId = item.envelope.optString("eventId", "").trim()
+                    val visual = item.envelope.optString("type", "").lowercase(Locale.ROOT) in
+                        setOf("artwork_published", "anilist_metadata_committed")
+                    if (!visual || visualBatch.size >= 16) flushVisualBatch()
                     if (eventId.isBlank()) {
                         // The legacy poller rejected malformed envelopes before dispatch.
                         // Do not execute an uncorrelated event that cannot be deduplicated safely.
@@ -4527,12 +4582,18 @@ internal class NativeMainRuntimePort(
                         continue
                     }
                     try {
-                        if (!hasClaimedNativeMailboxEvent(eventId)) {
+                        if (!hasClaimedNativeMailboxEvent(eventId) && eventId !in visualIds) {
                             item.envelope.put("receivedAtMs", System.currentTimeMillis())
                             dispatchNativeMailboxEnvelope(item.envelope)
+                            if (visual) {
+                                visualIds.add(eventId)
+                                visualBatch.add(item)
+                                continue
+                            }
                             persistNativeMailboxEventId(eventId)
                         }
-                        acknowledgeNativeMailboxEvent(item)
+                        if (eventId in visualIds) visualBatch.add(item)
+                        else acknowledgeNativeMailboxEvent(item)
                     } catch (cancelled: CancellationException) {
                         withContext(kotlinx.coroutines.NonCancellable) {
                             requeueNativeMailboxEvent(item)
@@ -4547,6 +4608,9 @@ internal class NativeMainRuntimePort(
                             failure,
                         )
                     }
+                }
+                } finally {
+                    withContext(kotlinx.coroutines.NonCancellable) { flushVisualBatch() }
                 }
                 val retainedEventFiles = events.map { it.file.absolutePath }.toSet()
                 claimedEvents.filter { it.file.absolutePath !in retainedEventFiles }.forEach {
@@ -7778,7 +7842,7 @@ internal class NativeMainRuntimePort(
             // file to still exist on disk; a stale SQLite path must be regenerated.
             val exactThumbnailReady = cached?.thumbnailPath
                 ?.takeIf { it.isNotBlank() }
-                ?.let { File(it).isFile } == true
+                ?.let { withContext(Dispatchers.IO) { File(it).isFile } } == true
             if (exactThumbnailReady) {
                 cancelThumbnailRequest(reference, size, modifiedAt, mediaIdentity)
 
@@ -8880,8 +8944,7 @@ internal class NativeMainRuntimePort(
                     // main.py logs malformed metadata notifications and continues.
                     return true
                 }
-                refreshCurrentDetails(animeId)
-                libraryViewModel.refreshCatalogProjection()
+                libraryViewModel.acceptLegacyMetadataPublication(animeId)
 
                 true
             }
@@ -8912,46 +8975,24 @@ internal class NativeMainRuntimePort(
                     "ARTWORK_DOWNLOAD_FAILED",
                     "ARTWORK_RETRY",
                 )
-                if (event in publicationEvents) {
-                    val localFile = localPath.takeIf { it.isNotBlank() }
-                        ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
-                    if (
-                        entity !in setOf("anime", "movie", "episode", "season", "special") ||
-                        entityId <= 0L ||
-                        artworkType.isBlank() ||
-                        localFile?.isFile != true
-                    ) {
+                if (event in publicationEvents || event in stateOnlyEvents) {
+                    if (entityId <= 0L || entity !in setOf("anime", "movie", "episode", "season", "special") ||
+                        artworkType.isBlank()
+                    ) return true
 
-                        // main.py warns and continues after rejecting a bad publication;
-                        // the legacy mailbox event is consumed, not left pending.
-                        return true
-                    }
-                    if (entity in setOf("anime", "movie")) {
-                        libraryViewModel.refreshDetails(entityId)
-                        launchTracked("artwork_projection_refresh", lane = "library") {
-                            libraryViewModel.queryNativeArtwork(entityId)
-                            libraryViewModel.refreshCatalogProjection()
-                        }
-                    } else {
-                        libraryViewModel.refreshCatalogProjection()
-                    }
-
-                    return true
-                }
-                if (event in stateOnlyEvents) {
-                    // Cache invalidation, retry and failure events have no successful
-                    // local path to validate. Refresh the native artwork projection so
-                    // the UI can observe the persisted status instead of dropping them.
-                    if (entityId > 0L && entity in setOf("anime", "movie")) {
-                        libraryViewModel.refreshDetails(entityId)
-                        launchTracked("artwork_state_projection_refresh", lane = "library") {
-                            libraryViewModel.queryNativeArtwork(entityId)
-                            libraryViewModel.refreshCatalogProjection()
-                        }
-                    } else {
-                        libraryViewModel.refreshCatalogProjection()
-                    }
-
+                    // Both producers feed the same catalog invalidation worker. The worker
+                    // checks legacy paths on IO; a native publication already validated them.
+                    libraryViewModel.acceptLegacyArtworkPublication(
+                        ReiAnixArtworkPublication(
+                            requestId = eventRequestId.orEmpty(),
+                            entityType = entity,
+                            entityId = entityId.toString(),
+                            artworkType = artworkType,
+                            sourceKind = if (event in publicationEvents) "legacy" else "legacy_state",
+                            localPath = localPath.takeIf { event in publicationEvents },
+                            publicationId = stringValue("publication_id"),
+                        ),
+                    )
                     return true
                 }
 

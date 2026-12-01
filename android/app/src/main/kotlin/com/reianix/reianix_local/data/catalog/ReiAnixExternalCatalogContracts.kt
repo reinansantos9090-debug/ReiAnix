@@ -333,20 +333,26 @@ class ReiAnixCatalogProviderRegistry(
             val expiresAtMillis: Long,
         )
 
-        private val cache = java.util.concurrent.ConcurrentHashMap<String, CachedSuccess>()
+        private val cache = LinkedHashMap<String, CachedSuccess>(16, 0.75f, true)
+
+        @Suppress("UNCHECKED_CAST")
+        private fun <T> cachedResult(key: String): ReiAnixCatalogResult<T>? = synchronized(cache) {
+            val cached = cache[key] ?: return@synchronized null
+            if (cached.expiresAtMillis <= System.currentTimeMillis()) {
+                cache.remove(key)
+                null
+            } else cached.result as ReiAnixCatalogResult<T>
+        }
 
         private suspend fun <T> executeCached(
             key: String,
             fallbackTtlMillis: Long,
             operation: suspend () -> ReiAnixCatalogResult<T>,
-        ): ReiAnixCatalogResult<T> = coordinator.execute(delegate.source, key) {
-            val now = System.currentTimeMillis()
-            val cached = cache[key]
-            if (cached != null && cached.expiresAtMillis > now) {
-                @Suppress("UNCHECKED_CAST")
-                cached.result as ReiAnixCatalogResult<T>
-            } else {
-                if (cached != null) cache.remove(key, cached)
+        ): ReiAnixCatalogResult<T> {
+            cachedResult<T>(key)?.let { return it }
+            return coordinator.execute(delegate.source, key) {
+                cachedResult<T>(key)?.let { return@execute it }
+                val now = System.currentTimeMillis()
                 val result = operation()
                 when (result) {
                     is ReiAnixCatalogResult.Success -> {
@@ -354,7 +360,11 @@ class ReiAnixCatalogProviderRegistry(
                             result.fetchedAtMillis,
                             fallbackTtlMillis,
                         )
-                        if (expiry > now) cache[key] = CachedSuccess(result, expiry)
+                        if (expiry > now) synchronized(cache) {
+                            cache.entries.removeAll { it.value.expiresAtMillis <= now }
+                            cache[key] = CachedSuccess(result, expiry)
+                            while (cache.size > 512) cache.remove(cache.keys.first())
+                        }
                     }
                     is ReiAnixCatalogResult.Failure -> Unit
                 }

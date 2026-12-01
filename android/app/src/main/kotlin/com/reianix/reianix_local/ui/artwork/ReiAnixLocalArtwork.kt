@@ -137,7 +137,10 @@ private fun createCinematicBackdrop(sample: BackdropPixels, color: androidx.comp
 }
 
 private class BackdropPresentation(cacheKey: String) {
-    var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
+    private var sourceBitmapReference by mutableStateOf<java.lang.ref.WeakReference<android.graphics.Bitmap>?>(null)
+    var sourceBitmap: android.graphics.Bitmap?
+        get() = sourceBitmapReference?.get()
+        set(value) { sourceBitmapReference = value?.let { java.lang.ref.WeakReference(it) } }
     var look by mutableStateOf(backdropLooks.get(cacheKey))
     var cinema by mutableStateOf<CinematicArtwork?>(null)
 }

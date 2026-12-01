@@ -1386,9 +1386,9 @@ class ReiAnixSqliteLibraryRepository(
             require(animeId > 0L) { "Anime ID must be a positive persisted ID." }
             database.read { connection ->
                 connection.rawQuery(
-                    "SELECT * FROM artwork WHERE entity_type = ? AND entity_id = ? " +
+                    "SELECT * FROM artwork WHERE entity_type IN ('anime','movie') AND entity_id = ? " +
                         "ORDER BY priority DESC, updated_at DESC, id DESC",
-                    arrayOf("anime", animeId.toString()),
+                    arrayOf(animeId.toString()),
                 ).use { cursor ->
                     buildList {
                         while (cursor.moveToNext()) add(cursor.toArtworkRecord())
@@ -1464,6 +1464,182 @@ class ReiAnixSqliteLibraryRepository(
         val artwork: List<ReiAnixArtworkRecord>,
         val genres: List<Pair<Long, ReiAnixLibraryCatalogGenre>>,
     )
+
+    /** Same visible membership and ordering, without episode, genre or artwork materialization. */
+    suspend fun loadVisibleAnimeRecords(): List<ReiAnixAnimeRecord> = withContext(Dispatchers.IO) {
+        database.read { connection ->
+            connection.rawQuery(
+                "SELECT a.* FROM anime a WHERE EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) " +
+                    "ORDER BY a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC",
+                null,
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.toAnimeRecord()) }
+            }
+        }
+    }
+
+    /** Art-only invalidation keeps already projected episodes/genres. Return null if
+     * identity/editorial fields or visible membership changed; caller uses normal full read. */
+    internal suspend fun refreshAnimeArtworkRows(
+        previous: List<ReiAnixLibraryCatalogRow>,
+        episodeIds: Set<Long> = emptySet(),
+    ): List<ReiAnixLibraryCatalogRow>? =
+        withContext(Dispatchers.IO) {
+            if (previous.isEmpty()) return@withContext emptyList()
+            val ids = previous.map { it.anime.id }.toSet()
+            require(ids.all { it > 0L })
+            database.readConsistentSnapshot { connection ->
+                val byId = previous.associateBy { it.anime.id }
+                val current = connection.rawQuery(
+                    "SELECT a.* FROM anime a WHERE a.id IN (${ids.joinToString(",")}) " +
+                        "AND EXISTS (SELECT 1 FROM episodes e WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")})",
+                    null,
+                ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toAnimeRecord()) } }
+                if (current.size != ids.size || current.any { anime ->
+                        val old = byId[anime.id]?.anime ?: return@any true
+                        anime.copy(coverCache = old.coverCache, coverUrl = old.coverUrl, bannerUrl = old.bannerUrl) != old
+                    }) return@readConsistentSnapshot null
+                val artworkById = current.associate { it.id to mutableListOf<ReiAnixArtworkRecord>() }
+                ids.map(Long::toString).chunked(CATALOG_ARTWORK_ID_BATCH_SIZE).forEach { batch ->
+                    val placeholders = batch.joinToString(",") { "?" }
+                    connection.rawQuery(
+                        "SELECT * FROM artwork INDEXED BY idx_artwork_entity WHERE entity_type IN ('anime','movie') " +
+                            "AND entity_id IN ($placeholders) ORDER BY priority DESC, updated_at DESC, id DESC",
+                        batch.toTypedArray(),
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val art = cursor.toArtworkRecord()
+                            if (shouldIncludeArtworkRecord(art.status, art.localPath)) {
+                                artworkById[art.entityId.toLongOrNull()]?.add(art)
+                            }
+                        }
+                    }
+                }
+                val changedEpisodes = mutableMapOf<Long, ReiAnixEpisodeRecord>()
+                val thumbnailRows = mutableMapOf<Long, ReiAnixArtworkRecord>()
+                if (episodeIds.isNotEmpty()) {
+                    val previousEpisodes = previous.asSequence().flatMap { it.episodes.asSequence() }
+                        .filter { it.id in episodeIds }.associateBy { it.id }
+                    if (previousEpisodes.size != episodeIds.size) return@readConsistentSnapshot null
+                    episodeIds.map(Long::toString).chunked(CATALOG_ARTWORK_ID_BATCH_SIZE).forEach { batch ->
+                        val placeholders = batch.joinToString(",") { "?" }
+                        connection.rawQuery(
+                            "SELECT e.* FROM episodes e WHERE e.id IN ($placeholders) AND ${visibleLibraryEpisode("e")}",
+                            batch.toTypedArray(),
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) cursor.toEpisodeRecord().let { changedEpisodes[it.id] = it }
+                        }
+                        connection.rawQuery(
+                            "SELECT * FROM artwork INDEXED BY idx_artwork_entity WHERE entity_type='episode' " +
+                                "AND artwork_type='episode_thumbnail' AND entity_id IN ($placeholders) " +
+                                "ORDER BY priority DESC, updated_at DESC, id DESC",
+                            batch.toTypedArray(),
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                val art = cursor.toArtworkRecord()
+                                val id = art.entityId.toLongOrNull() ?: continue
+                                if (!art.localPath.isNullOrBlank() || !art.externalUrl.isNullOrBlank()) {
+                                    if (shouldIncludeArtworkRecord(art.status, art.localPath)) thumbnailRows.putIfAbsent(id, art)
+                                }
+                            }
+                        }
+                    }
+                    if (changedEpisodes.size != episodeIds.size || changedEpisodes.any { (id, episode) ->
+                            previousEpisodes[id]?.copy(duration = episode.duration) != episode
+                        }) return@readConsistentSnapshot null
+                }
+                current.map { anime ->
+                    val old = byId.getValue(anime.id)
+                    val changedIds = old.episodes.asSequence().map { it.id }.filter { it in episodeIds }.toList()
+                    val episodes = if (changedIds.isEmpty()) old.episodes
+                        else old.episodes.map { changedEpisodes[it.id] ?: it }
+                    val episodeArtwork = if (changedIds.isEmpty()) old.episodeArtwork else
+                        old.episodeArtwork.toMutableMap().apply {
+                            changedIds.forEach { id ->
+                                val thumbnail = thumbnailRows[id]
+                                if (thumbnail == null) remove(id) else put(id, thumbnail)
+                            }
+                        }
+                    old.copy(anime = anime, animeArtwork = artworkById.getValue(anime.id),
+                        episodes = episodes, episodeArtwork = episodeArtwork)
+                }
+            }
+        }
+
+    internal suspend fun loadVisibleCatalogAnimeIds(inLibraryOrder: Boolean = false): List<Long> = withContext(Dispatchers.IO) {
+        val order = if (inLibraryOrder) "a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC" else "a.id"
+        database.read { connection ->
+            connection.rawQuery(
+                "SELECT a.id FROM anime a WHERE EXISTS (SELECT 1 FROM episodes e " +
+                    "WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) ORDER BY $order",
+                null,
+            ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) } }
+        }
+    }
+
+    internal suspend fun loadAnimeRecordsInOrder(ids: List<Long>): List<ReiAnixAnimeRecord> =
+        withContext(Dispatchers.IO) {
+            if (ids.isEmpty()) return@withContext emptyList()
+            require(ids.size <= 128 && ids.all { it > 0L })
+            val placeholders = ids.joinToString(",") { "?" }
+            val records = database.read { connection ->
+                connection.rawQuery(
+                    "SELECT * FROM anime WHERE id IN ($placeholders)",
+                    ids.map { it.toString() }.toTypedArray(),
+                ).use { cursor ->
+                    buildMap { while (cursor.moveToNext()) cursor.toAnimeRecord().let { put(it.id, it) } }
+                }
+            }
+            ids.mapNotNull(records::get)
+        }
+
+    /** Apply only the translation for the exact editorial record that started it. */
+    internal suspend fun applyDeferredAniListDescription(
+        expected: ReiAnixAnimeRecord,
+        translation: String,
+    ): ReiAnixAnimeRecord? = withContext(Dispatchers.IO) {
+        database.transaction { connection ->
+            val current = connection.rawQuery(
+                "SELECT * FROM anime WHERE id=? LIMIT 1", arrayOf(expected.id.toString()),
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.toAnimeRecord() else null }
+                ?: return@transaction null
+            if (current.anilistId != expected.anilistId ||
+                current.description != expected.description ||
+                current.descriptionOriginal != expected.descriptionOriginal ||
+                current.metadataUpdatedAt != expected.metadataUpdatedAt ||
+                current.metadataSource != expected.metadataSource ||
+                current.metadataStatus != expected.metadataStatus ||
+                current.anilistMatchManual != expected.anilistMatchManual ||
+                current.anilistMatchManual == true ||
+                current.metadataSource.equals("manual", true) || current.metadataStatus.equals("manual", true)
+            ) return@transaction null
+            val fields = runCatching { JSONArray(current.metadataManualFieldsJson ?: "[]") }.getOrNull()
+                ?: return@transaction null
+            if ((0 until fields.length()).any { fields.opt(it) !is String || fields.optString(it) == "description" }) {
+                return@transaction null
+            }
+            if (translation.isBlank() || translation == current.description) return@transaction null
+            val now = System.currentTimeMillis() / 1000.0
+            val changed = connection.update("anime", ContentValues().apply {
+                put("description", translation)
+                put("metadata_updated_at", now)
+            }, "id=?", arrayOf(current.id.toString()))
+            if (changed != 1) return@transaction null
+            current.copy(description = translation, metadataUpdatedAt = now)
+        }
+    }
+
+    internal suspend fun loadVisibleCatalogAnimeRecords(): List<ReiAnixAnimeRecord> =
+        withContext(Dispatchers.IO) {
+            database.read { connection ->
+                connection.rawQuery(
+                    "SELECT a.* FROM anime a WHERE EXISTS (SELECT 1 FROM episodes e " +
+                        "WHERE e.anime_id=a.id AND ${visibleLibraryEpisode("e")}) " +
+                        "ORDER BY a.added_at DESC, a.title COLLATE NOCASE ASC, a.id DESC",
+                    null,
+                ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toAnimeRecord()) } }
+            }
+        }
 
     suspend fun loadLibraryCatalogRows(
         animeIds: Set<Long>? = null,
@@ -1607,6 +1783,10 @@ class ReiAnixSqliteLibraryRepository(
     ): NativeLibraryIndexReport = withContext(Dispatchers.IO) {
             require(snapshot.operationId.isNotBlank()) { "A scan operation ID is required." }
             require(snapshot.scopeRoot.isNotBlank()) { "An explicit scope root is required." }
+            val indexedItems = recognizeUnnumberedSeriesSiblings(
+                normalizeDuplicateReleaseEpisodeTitleSuffixes(snapshot.items)
+            )
+            val normalizedTitles = indexedItems.associateWith { it.normalizedAnimeTitle() }
             var transactionReport: NativeLibraryIndexReport? = null
             val report = database.transaction(
                 onOutcome = { outcome ->
@@ -1645,9 +1825,23 @@ class ReiAnixSqliteLibraryRepository(
                 val inputIdentities = hashSetOf<String>()
                 val oldUnnumberedMovieAlbums = linkedSetOf<Long>()
 
-                val indexedItems = recognizeUnnumberedSeriesSiblings(
-                    normalizeDuplicateReleaseEpisodeTitleSuffixes(snapshot.items)
-                )
+                val normalizedExistingTitles = HashMap<String?, String>()
+                var animeTitleIndex: Map<String, List<Pair<Long, String>>>? = null
+                fun titleIndex(): Map<String, List<Pair<Long, String>>> {
+                    animeTitleIndex?.let { return it }
+                    val result = mutableMapOf<String, MutableList<Pair<Long, String>>>()
+                    db.rawQuery("SELECT id, title, lookup_title, media_kind FROM anime", null).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val rawTitle = cursor.getString(1)
+                            val rawLookup = cursor.getString(2)
+                            val candidateTitle = normalizedExistingTitles.getOrPut(rawTitle) { MediaTitleNormalizer.normalizeTitle(rawTitle) }
+                            val lookup = normalizedExistingTitles.getOrPut(rawLookup) { MediaTitleNormalizer.normalizeTitle(rawLookup) }
+                            val candidate = cursor.getLong(0) to cursor.getString(3)?.trim()?.lowercase().orEmpty()
+                            for (key in setOf(candidateTitle, lookup)) result.getOrPut(key) { mutableListOf() }.add(candidate)
+                        }
+                    }
+                    return result.also { animeTitleIndex = it }
+                }
                 for (item in indexedItems) {
                     db.execSQL("SAVEPOINT native_index_item")
                     try {
@@ -1702,7 +1896,7 @@ class ReiAnixSqliteLibraryRepository(
                                 patch.put("season",item.season ?: 1)
                                 val target= db.rawQuery(
                                     "SELECT id FROM anime WHERE lookup_title=? AND LOWER(COALESCE(media_kind,'series'))='series'",
-                                    arrayOf(item.normalizedAnimeTitle()),
+                                    arrayOf(normalizedTitles.getValue(item)),
                                 ).use {c ->buildList { while(c.moveToNext())add(c.getLong(0)) }}
                                 if(target.size==1 && target.single()!=current.animeId) {
                                     patch.put("anime_id",target.single())
@@ -1724,7 +1918,7 @@ class ReiAnixSqliteLibraryRepository(
                         continue
                     }
 
-                    val title = item.normalizedAnimeTitle()
+                    val title = normalizedTitles.getValue(item)
                     if (!item.hasConfidentEpisodeIdentity || title.isBlank()) {
                         ambiguous++
                         continue
@@ -1732,18 +1926,11 @@ class ReiAnixSqliteLibraryRepository(
                     val isMovie = item.episodeType?.trim()?.equals("movie", ignoreCase = true) == true
                     val expectedMediaKind = if (isMovie) "movie" else "series"
                     var incompatibleAnimeKindMatches = 0
-                    val animeIds = db.rawQuery("SELECT id, title, lookup_title, media_kind FROM anime", null).use { cursor ->
-                        buildList {
-                            while (cursor.moveToNext()) {
-                                val candidateTitle = MediaTitleNormalizer.normalizeTitle(cursor.getString(1))
-                                val lookup = MediaTitleNormalizer.normalizeTitle(cursor.getString(2))
-                                if (title == candidateTitle || title == lookup) {
-                                    val existingKind = cursor.getString(3)?.trim()?.lowercase().orEmpty()
-                                    val existingIsMovie = existingKind in setOf("movie", "film")
-                                    val kindCompatible = existingKind.isBlank() || existingIsMovie == isMovie
-                                    if (kindCompatible) add(cursor.getLong(0)) else incompatibleAnimeKindMatches++
-                                }
-                            }
+                    val animeIds = buildList {
+                        for ((id, existingKind) in titleIndex()[title].orEmpty()) {
+                            val existingIsMovie = existingKind in setOf("movie", "film")
+                            val kindCompatible = existingKind.isBlank() || existingIsMovie == isMovie
+                            if (kindCompatible) add(id) else incompatibleAnimeKindMatches++
                         }
                     }
                     if (animeIds.size > 1 || incompatibleAnimeKindMatches > 0) {
@@ -1753,12 +1940,12 @@ class ReiAnixSqliteLibraryRepository(
                     val animeId = if (animeIds.size == 1) {
                         val existingId = animeIds.single()
                         if (isMovie) {
-                            db.update(
+                            if (db.update(
                                 "anime",
                                 ContentValues().apply { put("media_kind", "movie") },
                                 "id = ? AND (media_kind IS NULL OR trim(media_kind) = '')",
                                 arrayOf(existingId.toString()),
-                            )
+                            ) > 0) animeTitleIndex = null
                         }
                         existingId
                     } else {
@@ -1779,7 +1966,7 @@ class ReiAnixSqliteLibraryRepository(
                             put("metadata_source", "local_index")
                             put("media_kind", expectedMediaKind)
                         }
-                        db.insertOrThrow("anime", null, localAnime)
+                        db.insertOrThrow("anime", null, localAnime).also { animeTitleIndex = null }
                     }
                     val season = item.season ?: 0
                     // Every distinct physical file belongs in the library. Different
@@ -1823,6 +2010,7 @@ class ReiAnixSqliteLibraryRepository(
                         // Roll back only the bad item. Other verified observations in this
                         // scan can still be committed, but ambiguity blocks reconciliation.
                         db.execSQL("ROLLBACK TO native_index_item")
+                        animeTitleIndex = null
                         ambiguous++
                     } finally {
                         db.execSQL("RELEASE native_index_item")

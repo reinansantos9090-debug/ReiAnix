@@ -197,8 +197,10 @@ internal suspend fun readPersistedArtworkDiscoveryAttemptTimes(
 ): Map<Long, Double> = withContext(Dispatchers.IO) {
     database.read { connection ->
         connection.rawQuery(
-            "SELECT key, value FROM preferences WHERE substr(key, 1, ?) = ?",
+            "SELECT key, value FROM preferences WHERE key>=? AND key<? AND substr(key, 1, ?) = ?",
             arrayOf(
+                keyPrefix,
+                keyPrefix + "\uFFFF",
                 keyPrefix.length.toString(),
                 keyPrefix,
             ),
@@ -294,6 +296,7 @@ class ReiAnixAniListIntegrationService(
     private val prepareRepairArtwork: (suspend (Long, AniListAnime) -> ReiAnixPreparedRepairArtwork?)? = null,
     private val traceMoeConsent: () -> Boolean = { false },
     private val automaticRepairClient: ReiAnixAniListClient = client,
+    private val canonicalArtworkPublisher: ((Long) -> Boolean)? = null,
 ) {
     private val effectiveGenreRegistry: ReiAnixGenreRegistry by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         genreRegistry ?: ReiAnixGenreRegistry(library.database)
@@ -302,6 +305,7 @@ class ReiAnixAniListIntegrationService(
     private val traceMoeIdentificationInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val explicitRepairInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val kitsuUpgradeMutex = Mutex()
+    private val unmatchedReconciliationMutex = Mutex()
     private var kitsuUpgradeNotBeforeMs = 0L
 
     private data class TraceMoeProgressState(
@@ -1123,6 +1127,13 @@ class ReiAnixAniListIntegrationService(
     suspend fun autoMatch(
         animeId: Long,
         force: Boolean = false,
+    ): AniListResult<AniListAutoMatchResult> = withContext(Dispatchers.IO) {
+        autoMatchInternal(animeId, force)
+    }
+
+    private suspend fun autoMatchInternal(
+        animeId: Long,
+        force: Boolean,
     ): AniListResult<AniListAutoMatchResult> {
         if (!isAniListEnabled()) {
             return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
@@ -1190,9 +1201,7 @@ class ReiAnixAniListIntegrationService(
 
         val candidatesById = linkedMapOf<Int, AniListAnime>()
         var ranked: List<ReiAnixAniListMatcher.RankedCandidate> = emptyList()
-        var searchedTerms: List<String> = emptyList()
         for ((termIndex, searchTerm) in searchTerms.withIndex()) {
-            searchedTerms = searchTerms.take(termIndex + 1)
             val searchResult = try {
                 client.searchAnime(searchTerm, 10)
             } catch (cancelled: CancellationException) {
@@ -1227,7 +1236,9 @@ class ReiAnixAniListIntegrationService(
                     candidatesById.putIfAbsent(candidate.id, candidate)
                 }
             }
-            ranked = rankCandidates(candidatesById.values, searchTerms.take(termIndex + 1))
+            ranked = withContext(Dispatchers.Default) {
+                rankCandidates(candidatesById.values, searchTerms.take(termIndex + 1))
+            }
 
             // Preserve the fast path for an already-unambiguous primary-title result.
             // Alternative titles are queried only when the primary result is absent,
@@ -1246,7 +1257,7 @@ class ReiAnixAniListIntegrationService(
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
         }
-        ranked = rankCandidates(candidatesById.values, searchedTerms)
+        // The final iteration already ranked exactly the same candidates and terms.
         if (ranked.isEmpty()) {
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
@@ -1423,6 +1434,12 @@ class ReiAnixAniListIntegrationService(
         maxRecords: Int = 12,
         forceRetry: Boolean = false,
         targetAnimeIds: List<Long>? = null,
+    ): Int = withContext(Dispatchers.IO) {
+        recoverMissingArtworkMetadataInternal(maxRecords, forceRetry, targetAnimeIds)
+    }
+
+    private suspend fun recoverMissingArtworkMetadataInternal(
+        maxRecords: Int, forceRetry: Boolean, targetAnimeIds: List<Long>?,
     ): Int {
         if (!missingArtworkRecoveryRunning.compareAndSet(false, true)) return 0
         try {
@@ -1433,19 +1450,12 @@ class ReiAnixAniListIntegrationService(
             // Manual recovery already knows exactly which IDs are missing posters. Fetch only
             // a small bounded set of anime records; never materialize the entire episode,
             // thumbnail and genre catalog snapshot for a button press.
-            val orderedAnimes = if (targetAnimeIds != null) {
-                rotateArtworkDiscoveryIds(targetAnimeIds, discoveryCursor)
-                    .take(maxRecords)
-                    .mapNotNull { animeId -> library.getAnime(animeId) }
+            val orderedIds = if (targetAnimeIds != null) {
+                rotateArtworkDiscoveryIds(targetAnimeIds, discoveryCursor).take(maxRecords)
             } else {
-                val rows = library.loadLibraryCatalogRows()
-                if (rows.isEmpty()) return 0
-                val rowsById = rows.associateBy { it.anime.id }
-                rotateArtworkDiscoveryIds(rowsById.keys.toList(), discoveryCursor)
-                    .mapNotNull(rowsById::get)
-                    .map { it.anime }
+                rotateArtworkDiscoveryIds(library.loadVisibleCatalogAnimeIds(), discoveryCursor)
             }
-            if (orderedAnimes.isEmpty()) return 0
+            if (orderedIds.isEmpty()) return 0
             var lastVisitedCursor = discoveryCursor
             val exhaustedPosterIds = library.database.read { connection ->
                 connection.rawQuery(
@@ -1457,95 +1467,99 @@ class ReiAnixAniListIntegrationService(
             var examined = 0
             var recovered = 0
             val nowSeconds = System.currentTimeMillis() / 1000.0
-            for (local in orderedAnimes) {
+            for (page in orderedIds.chunked(24)) {
                 if (examined >= maxRecords) break
-                currentCoroutineContext().ensureActive()
-                if (local.id <= 0L) continue
-                lastVisitedCursor = local.id
-                if (library.localCatalogLookup(local) == LocalCatalogLookup.PERSONAL) continue
-                val cachedPath = local.coverCache?.trim().orEmpty()
-                val usableLocalCover = cachedPath.isNotEmpty() && runCatching {
-                    val file = File(cachedPath)
-                    if (!file.isFile || file.length() <= 0L) {
-                        false
-                    } else {
-                        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
-                        options.outWidth > 0 && options.outHeight > 0
-                    }
-                }.getOrDefault(false)
-                if (!shouldDiscoverMissingArtwork(
-                        coverUrl = local.coverUrl,
-                        hasUsableLocalCover = usableLocalCover,
-                        hasAniListId = local.anilistId != null,
-                        hasExhaustedArtworkFailure = local.id.toString() in exhaustedPosterIds,
-                        manualMetadata = local.anilistMatchManual == true ||
-                            local.metadataSource == "manual" || local.metadataStatus == "manual",
-                        matchStatus = local.anilistMatchStatus,
-                        metadataFetchedAtSeconds = local.metadataFetchedAt,
-                        nowSeconds = nowSeconds,
-                        forceRetry = forceRetry,
-                    )
-                ) continue
-                if (shouldDeferArtworkDiscoveryAttempt(
-                        persistedAttemptTimes[local.id], nowSeconds, forceRetry = forceRetry,
-                    )
-                ) {
-                    continue
-                }
-                if (examined >= maxRecords) break
-                val attemptAt = nowSeconds.toLong()
-                val previousAttempt = missingArtworkLookupAttempts.putIfAbsent(local.id, attemptAt)
-                if (previousAttempt != null) {
-                    if ((!forceRetry && nowSeconds - previousAttempt < MISSING_ARTWORK_LOOKUP_COOLDOWN_SECONDS) ||
-                        !missingArtworkLookupAttempts.replace(local.id, previousAttempt, attemptAt)
-                    ) continue
-                }
-                examined++
-                // Persist before the request starts so a process restart after a network
-                // failure/crash cannot immediately repeat the same lookup.
-                val attemptAtSeconds = attemptAt.toDouble()
-                writeArtworkDiscoveryAttemptAt(local.id, attemptAtSeconds)
-                persistedAttemptTimes[local.id] = attemptAtSeconds
-                val remoteId = local.anilistId?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
-                if (remoteId != null) {
-                    val remote = when (val result = client.getAnime(remoteId.toInt())) {
-                        is AniListResult.Success -> result.value
-                        is AniListResult.Failure -> {
-                            Log.w(TAG, "Missing-artwork AniList lookup failed for animeId=" + local.id + ": " + result.error)
-                            null
+                val orderedAnimes = library.loadAnimeRecordsInOrder(page)
+                for (local in orderedAnimes) {
+                    if (examined >= maxRecords) break
+                    currentCoroutineContext().ensureActive()
+                    if (local.id <= 0L) continue
+                    lastVisitedCursor = local.id
+                    if (library.localCatalogLookup(local) == LocalCatalogLookup.PERSONAL) continue
+                    val cachedPath = local.coverCache?.trim().orEmpty()
+                    val usableLocalCover = cachedPath.isNotEmpty() && runCatching {
+                        val file = File(cachedPath)
+                        if (!file.isFile || file.length() <= 0L) {
+                            false
+                        } else {
+                            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
+                            options.outWidth > 0 && options.outHeight > 0
                         }
-                    }
-                    if (remote == null) {
-                        if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
+                    }.getOrDefault(false)
+                    if (!shouldDiscoverMissingArtwork(
+                            coverUrl = local.coverUrl,
+                            hasUsableLocalCover = usableLocalCover,
+                            hasAniListId = local.anilistId != null,
+                            hasExhaustedArtworkFailure = local.id.toString() in exhaustedPosterIds,
+                            manualMetadata = local.anilistMatchManual == true ||
+                                local.metadataSource == "manual" || local.metadataStatus == "manual",
+                            matchStatus = local.anilistMatchStatus,
+                            metadataFetchedAtSeconds = local.metadataFetchedAt,
+                            nowSeconds = nowSeconds,
+                            forceRetry = forceRetry,
+                        )
+                    ) continue
+                    if (shouldDeferArtworkDiscoveryAttempt(
+                            persistedAttemptTimes[local.id], nowSeconds, forceRetry = forceRetry,
+                        )
+                    ) {
                         continue
                     }
-                    val remotePosterUrl = remote.coverExtraLargeUrl ?: remote.coverLargeUrl
-                    when (val applied = applyRemote(
-                        local = local,
-                        remote = remote,
-                        manual = local.anilistMatchManual == true ||
-                            local.metadataSource == "manual" || local.metadataStatus == "manual",
-                        score = local.anilistMatchScore,
-                        margin = local.anilistMatchMargin,
-                    )) {
-                        is AniListResult.Success -> {
-                            if (!remotePosterUrl.isNullOrBlank() && applied.value.coverUrl == remotePosterUrl) {
-                                recovered++
-                            } else if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) {
-                                recovered++
+                    if (examined >= maxRecords) break
+                    val attemptAt = nowSeconds.toLong()
+                    val previousAttempt = missingArtworkLookupAttempts.putIfAbsent(local.id, attemptAt)
+                    if (previousAttempt != null) {
+                        if ((!forceRetry && nowSeconds - previousAttempt < MISSING_ARTWORK_LOOKUP_COOLDOWN_SECONDS) ||
+                            !missingArtworkLookupAttempts.replace(local.id, previousAttempt, attemptAt)
+                        ) continue
+                    }
+                    examined++
+                    // Persist before the request starts so a process restart after a network
+                    // failure/crash cannot immediately repeat the same lookup.
+                    val attemptAtSeconds = attemptAt.toDouble()
+                    writeArtworkDiscoveryAttemptAt(local.id, attemptAtSeconds)
+                    persistedAttemptTimes[local.id] = attemptAtSeconds
+                    val remoteId = local.anilistId?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
+                    if (remoteId != null) {
+                        val remote = when (val result = client.getAnime(remoteId.toInt())) {
+                            is AniListResult.Success -> result.value
+                            is AniListResult.Failure -> {
+                                Log.w(TAG, "Missing-artwork AniList lookup failed for animeId=" + local.id + ": " + result.error)
+                                null
                             }
                         }
-                        is AniListResult.Failure -> {
-                            Log.w(TAG, "Missing-artwork metadata update failed for animeId=" + local.id + ": " + applied.error)
+                        if (remote == null) {
                             if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
+                            continue
                         }
+                        val remotePosterUrl = remote.coverExtraLargeUrl ?: remote.coverLargeUrl
+                        when (val applied = applyRemote(
+                            local = local,
+                            remote = remote,
+                            manual = local.anilistMatchManual == true ||
+                                local.metadataSource == "manual" || local.metadataStatus == "manual",
+                            score = local.anilistMatchScore,
+                            margin = local.anilistMatchMargin,
+                        )) {
+                            is AniListResult.Success -> {
+                                if (!remotePosterUrl.isNullOrBlank() && applied.value.coverUrl == remotePosterUrl) {
+                                    recovered++
+                                } else if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) {
+                                    recovered++
+                                }
+                            }
+                            is AniListResult.Failure -> {
+                                Log.w(TAG, "Missing-artwork metadata update failed for animeId=" + local.id + ": " + applied.error)
+                                if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
+                            }
+                        }
+                    } else {
+                        // Artwork recovery is read-only with respect to identity:
+                        // PROBABLE/AMBIGUOUS/REJECTED/UNRESOLVED titles can provide ranked image
+                        // candidates without assigning their AniList ID to the local anime.
+                        if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
                     }
-                } else {
-                    // Artwork recovery is read-only with respect to identity:
-                    // PROBABLE/AMBIGUOUS/REJECTED/UNRESOLVED titles can provide ranked image
-                    // candidates without assigning their AniList ID to the local anime.
-                    if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
                 }
             }
             if (targetAnimeIds == null && lastVisitedCursor > 0L && lastVisitedCursor != discoveryCursor) {
@@ -1624,13 +1638,18 @@ class ReiAnixAniListIntegrationService(
      * outcomes so catalog refreshes cannot repeatedly query unresolved titles.
      * Persisted image URLs are handed to the application-scoped Kotlin artwork service.
      */
-    suspend fun reconcileUnmatchedLibraryMetadata(): Int {
+    suspend fun reconcileUnmatchedLibraryMetadata(): Int = withContext(Dispatchers.IO) {
+        unmatchedReconciliationMutex.withLock { reconcileUnmatchedLibraryMetadataInternal() }
+    }
+
+    private suspend fun reconcileUnmatchedLibraryMetadataInternal(): Int {
         if (!isAniListEnabled() || !settingEnabled("metadata.auto_match", defaultValue = true)) return 0
-        val rows = library.loadLibraryCatalogRows()
+        val ids = library.loadVisibleCatalogAnimeIds(inLibraryOrder = true)
         var changedOutcomes = 0
-        for (row in rows) {
+        for (page in ids.chunked(24)) {
+            val rows = library.loadAnimeRecordsInOrder(page)
+            for (local in rows) {
             currentCoroutineContext().ensureActive()
-            val local = row.anime
             if (local.id <= 0L ||
                 local.anilistId != null ||
                 local.anilistMatchManual == true ||
@@ -1653,6 +1672,7 @@ class ReiAnixAniListIntegrationService(
                 }
             }
         }
+        }
         return changedOutcomes
     }
 
@@ -1673,6 +1693,7 @@ class ReiAnixAniListIntegrationService(
             // Artwork preference controls whether the remote URL becomes eligible
             // for the existing artwork pipeline. This service never downloads images.
             val artworkEnabled = settingEnabled("artwork.enabled", defaultValue = true)
+            var deferredTranslation: String? = null
             val (remoteOriginalDescription, displayDescription) = withContext(Dispatchers.IO) {
                 val remoteOriginal = remote.description
                     ?.let { descriptionLocalizer?.normalizeDescription(it) ?: it.trim() }
@@ -1697,7 +1718,14 @@ class ReiAnixAniListIntegrationService(
                         localizer == null -> remoteOriginal
                         else -> {
                             val cached = localizer.getCachedDescriptionPtBr(remoteOriginal)
-                            cached ?: if (explicitRepair || manualSelection) remoteOriginal else localizer.localizeToPtBr(remoteOriginal) ?: remoteOriginal
+                            cached ?: when {
+                                explicitRepair || manualSelection -> remoteOriginal
+                                artworkEnabled && !manual && !traceMoeConfirmed && canonicalArtworkPublisher != null -> {
+                                    deferredTranslation = remoteOriginal
+                                    remoteOriginal
+                                }
+                                else -> localizer.localizeToPtBr(remoteOriginal) ?: remoteOriginal
+                            }
                         }
                     }
                 }
@@ -1775,6 +1803,11 @@ class ReiAnixAniListIntegrationService(
                     Log.w(TAG, "Could not persist AniList fallback cover candidates for animeId=" + updated.id, error)
                 }
             }
+            // The normal artwork request need not wait for editorial genre synchronization.
+            // The fallback variants above are still persisted before the request.
+            val artworkRequestedEarly = artworkEnabled && prepared == null &&
+                !manual && !traceMoeConfirmed && !explicitRepair &&
+                canonicalArtworkPublisher?.invoke(updated.id) == true
             // Keep genre identity associations aligned when AniList supplied real labels;
             // empty remote arrays intentionally do not erase previously persisted genres.
             if (remote.genres.isNotEmpty() && !manualFieldOwnsGenres(updated.metadataManualFieldsJson)) {
@@ -1797,8 +1830,23 @@ class ReiAnixAniListIntegrationService(
             if (artworkEnabled && prepared == null && (manual || traceMoeConfirmed || explicitRepair)) {
                 explicitArtworkPublisher?.invoke(updated.id)
             }
-            enqueueMetadataCommit(updated.id, requestArtwork = artworkEnabled && prepared == null)
-            AniListResult.Success(updated)
+            enqueueMetadataCommit(updated.id, requestArtwork = artworkEnabled && prepared == null && !artworkRequestedEarly)
+            val pendingDescription = deferredTranslation
+            val translatedRecord = if (pendingDescription != null && updated.description == pendingDescription &&
+                updated.descriptionOriginal == pendingDescription
+            ) {
+                try {
+                    val translated = descriptionLocalizer?.localizeToPtBr(pendingDescription)
+                    if (translated == null) null else library.applyDeferredAniListDescription(updated, translated)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Deferred AniList synopsis could not be applied", error)
+                    null
+                }
+            } else null
+            if (translatedRecord != null) enqueueMetadataCommit(updated.id, requestArtwork = false)
+            AniListResult.Success(translatedRecord ?: updated)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -1810,8 +1858,8 @@ class ReiAnixAniListIntegrationService(
         animeId: Long,
         mediaKind: String?,
         remote: AniListAnime,
-    ) {
-        if (animeId <= 0L) return
+    ) = withContext(Dispatchers.IO) {
+        if (animeId <= 0L) return@withContext
         val candidates = remote.coverCandidates.drop(1)
         val currentUrls = remote.coverCandidates.mapNotNull { validReiAnixArtworkHttpUrl(it.url) }.distinct()
         val entityType = if (mediaKind.equals("movie", ignoreCase = true)) "movie" else "anime"

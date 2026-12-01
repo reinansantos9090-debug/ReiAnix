@@ -168,7 +168,13 @@ suspend fun ReiAnixSqliteLibraryRepository.findCachedPostersWithMetadataGaps(
                         animeId = cursor.getLong(0),
                         title = cursor.getString(1),
                         posterUrl = if (cursor.isNull(2)) null else cursor.getString(2),
-                        posterSource = if (cursor.isNull(3)) null else cursor.getString(3),
+                        posterSource = (if (cursor.isNull(3)) null else cursor.getString(3)).let { source ->
+                            if (source.equals("cache", true)) {
+                                com.reianix.reianix_local.data.artwork.reiAnixRemoteArtworkProvider(
+                                    if (cursor.isNull(2)) null else cursor.getString(2),
+                                ) ?: source
+                            } else source
+                        },
                     ))
                 }
             }
