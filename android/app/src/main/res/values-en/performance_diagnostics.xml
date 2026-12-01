@@ -1,0 +1,13 @@
+<resources>
+    <string name="performance_title">Performance diagnostics</string>
+    <string name="performance_instructions">Start diagnostics, return to the library and scroll while posters download. After about 30 seconds, return here, stop and export the report.</string>
+    <string name="performance_idle">Diagnostics disabled.</string>
+    <string name="performance_recording">Recording. You can leave this screen and navigate normally. Automatically stops after 3 minutes.</string>
+    <string name="performance_ready">Diagnostics finished. Export the report.</string>
+    <string name="performance_start">Start diagnostics</string>
+    <string name="performance_stop">Stop diagnostics</string>
+    <string name="performance_export">Export report</string>
+    <string name="performance_saved">Report saved. You can share the JSON file.</string>
+    <string name="performance_save_failed">Could not save and verify the report. Try again.</string>
+    <string name="performance_privacy">Manual, temporary collection. No titles, paths, URLs, credentials or images. Nothing is sent automatically. Starting again replaces the previous recording; closing the process discards it.</string>
+</resources>
