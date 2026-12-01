@@ -769,8 +769,16 @@ class ReiAnixBackupService(context: Context) {
         }
     }
 
-    fun integrityReport(): IntegrityReport =
-        withCanonicalFileMaintenance { integrityReportLocked() }
+    fun integrityReport(): IntegrityReport {
+        // This report only opens SQLite read-only. Do not invalidate a contract
+        // already checked by bootstrap unless the inspection actually fails.
+        val sharedDatabase = ReiAnixAppDependencies.existingOrNull(appContext)?.sqliteDatabase
+        return if (sharedDatabase != null) {
+            sharedDatabase.withExclusiveFileInspection(isHealthy = { it.healthy }) { integrityReportLocked() }
+        } else {
+            synchronized(MAINTENANCE_LOCK) { integrityReportLocked() }
+        }
+    }
 
     private fun integrityReportLocked(): IntegrityReport {
         return try {

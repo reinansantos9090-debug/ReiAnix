@@ -126,6 +126,18 @@ class ReiAnixSqliteDatabase(context: Context) {
             }
         }
 
+    /** A read-only inspection retains an already validated contract only on success.
+     * Keep the exclusive file lock and invalidate on failure, just as maintenance does. */
+    internal fun <T> withExclusiveFileInspection(isHealthy: (T) -> Boolean, block: () -> T): T =
+        connectionLock.writeLock().withLock {
+            var healthy = false
+            try {
+                block().also { healthy = isHealthy(it) }
+            } finally {
+                if (!healthy) contractValidated = false
+            }
+        }
+
     private fun notifyTransactionOutcome(
         onOutcome: ((ReiAnixSqliteTransactionOutcome) -> Unit)?,
         outcome: ReiAnixSqliteTransactionOutcome,

@@ -119,6 +119,12 @@ class ReiAnixComposeLibraryHost(
             val librarySortDefault by settingsViewModel.librarySortDefault.collectAsStateWithLifecycle()
             val continueWatchingEnabled by settingsViewModel.continueWatchingEnabled.collectAsStateWithLifecycle()
             val continueWatchingLimit by settingsViewModel.continueWatchingLimit.collectAsStateWithLifecycle()
+            // Apply persisted library preferences before the first Library visit.
+            // This is independent of its navigation-entry lifecycle.
+            LaunchedEffect(libraryViewModel, libraryPageSize, librarySortDefault) {
+                libraryViewModel.applyLibrarySortDefault(librarySortDefault)
+                libraryViewModel.applyLibraryPageSize(libraryPageSize)
+            }
             // The shell needs only scan status and anime count. Observing the full
             // catalog here invalidated the navigation root on progress/cover changes.
             val librarySignalFlow = remember(libraryViewModel) {
