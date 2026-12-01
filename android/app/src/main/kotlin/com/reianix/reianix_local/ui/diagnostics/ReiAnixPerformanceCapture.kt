@@ -1,0 +1,243 @@
+package com.reianix.reianix_local.ui.diagnostics
+
+import android.content.Context
+import android.os.Build
+import android.os.Debug
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import androidx.metrics.performance.FrameData
+import com.reianix.reianix_local.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Process-local, explicitly started capture. No periodic work, file writes,
+ * network requests or frame tracking when disabled. Only fixed operation labels
+ * and aggregate timings are accepted; no media paths, URLs or account data.
+ */
+internal object ReiAnixPerformanceCapture {
+    enum class Status { IDLE, RECORDING, READY }
+    private val mutableStatus = MutableStateFlow(Status.IDLE)
+    val status = mutableStatus.asStateFlow()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val lock = Any()
+    private const val MAX_SECONDS = 180
+    private const val MAX_SLOW_FRAMES = 600
+    @Volatile private var active: Session? = null
+    @Volatile private var route = "unknown"
+    private var finished: Session? = null
+    private var sampler: Job? = null
+
+    private class Stats {
+        var count = 0L
+        var totalNs = 0L
+        var maxNs = 0L
+        var mainCount = 0L
+        var mainTotalNs = 0L
+        var jank = 0L
+        fun add(ns: Long, main: Boolean = false, slow: Boolean = false) {
+            count++
+            totalNs += ns
+            maxNs = maxOf(maxNs, ns)
+            if (main) { mainCount++; mainTotalNs += ns }
+            if (slow) jank++
+        }
+        fun json() = JSONObject().put("count", count)
+            .put("total_ms", totalNs / 1e6).put("max_ms", maxNs / 1e6)
+            .put("main_count", mainCount).put("main_total_ms", mainTotalNs / 1e6)
+            .put("jank_count", jank)
+    }
+
+    private class Bucket {
+        val operations = linkedMapOf<String, Stats>()
+        val frames = linkedMapOf<String, Stats>()
+    }
+
+    private data class SlowFrame(val offsetMs: Long, val durationNs: Long, val route: String)
+    private class Session(val startNs: Long, val startedAt: Long, val device: JSONObject) {
+        var endNs = startNs
+        var reason = "user"
+        val buckets = sortedMapOf<Int, Bucket>()
+        val operations = linkedMapOf<String, Stats>()
+        val frames = linkedMapOf<String, Stats>()
+        val slowFrames = ArrayList<SlowFrame>()
+        var omittedSlowFrames = 0L
+        val samples = ArrayList<JSONObject>()
+        var foregroundTransitions = 0
+        var trackingError = false
+        var publishedBytes = 0L
+        fun bucket(now: Long): Bucket = buckets.getOrPut(
+            ((now - startNs).coerceAtLeast(0L) / 1_000_000_000L).toInt().coerceIn(0, MAX_SECONDS)
+        ) { Bucket() }
+    }
+
+    internal class Span internal constructor(internal val sessionIdentity: Any, internal val startNs: Long,
+        internal val name: String, internal val main: Boolean)
+
+    fun setRoute(value: String?) {
+        route = when (value?.substringBefore('/')?.substringBefore('?')) {
+            "home", "library", "search", "my_list", "collections", "settings",
+            "settings_general", "profile", "storage", "organize", "recovery",
+            "collector", "timeline", "details", "anilist_details", "player" ->
+                value.substringBefore('/').substringBefore('?')
+            else -> "other"
+        }
+    }
+
+    fun start(context: Context) {
+        synchronized(lock) {
+            if (active != null) return
+            val device = JSONObject().put("app_version", BuildConfig.VERSION_NAME)
+                .put("android_api", Build.VERSION.SDK_INT)
+                .put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
+                .put("available_processors", Runtime.getRuntime().availableProcessors())
+            val session = Session(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis(), device)
+            finished = null
+            active = session
+            mutableStatus.value = Status.RECORDING
+            sampler = scope.launch {
+                while (active === session) {
+                    sample(session)
+                    if (SystemClock.elapsedRealtimeNanos() - session.startNs >= MAX_SECONDS * 1_000_000_000L) {
+                        stop("time_limit")
+                        break
+                    }
+                    delay(1_000L)
+                }
+            }
+        }
+    }
+
+    fun stop(reason: String = "user") {
+        synchronized(lock) {
+            val session = active ?: return
+            session.endNs = SystemClock.elapsedRealtimeNanos()
+            session.reason = reason
+            active = null
+            finished = session
+            mutableStatus.value = Status.READY
+            sampler?.cancel()
+            sampler = null
+        }
+    }
+
+    fun foregroundChanged() {
+        val session = active ?: return
+        synchronized(lock) { if (active === session) session.foregroundTransitions++ }
+    }
+
+    fun trackingFailed() {
+        val session = active ?: return
+        synchronized(lock) { if (active === session) session.trackingError = true }
+    }
+
+    fun begin(name: String): Span? {
+        val session = active ?: return null
+        return Span(session, SystemClock.elapsedRealtimeNanos(), name,
+            Looper.myLooper() == Looper.getMainLooper())
+    }
+
+    fun end(span: Span?) {
+        if (span == null) return
+        val session = active ?: return
+        if (session !== span.sessionIdentity) return
+        val now = SystemClock.elapsedRealtimeNanos()
+        val ns = (now - span.startNs).coerceAtLeast(0L)
+        synchronized(lock) {
+            if (active !== session) return
+            session.operations.getOrPut(span.name) { Stats() }.add(ns, span.main)
+            session.bucket(now).operations.getOrPut(span.name) { Stats() }.add(ns, span.main)
+        }
+    }
+
+    inline fun <T> measure(name: String, block: () -> T): T {
+        val span = begin(name)
+        try { return block() } finally { end(span) }
+    }
+
+    fun count(name: String, bytes: Long = 0L) {
+        val session = active ?: return
+        val now = SystemClock.elapsedRealtimeNanos()
+        synchronized(lock) {
+            if (active !== session) return
+            session.operations.getOrPut(name) { Stats() }.add(0L)
+            session.bucket(now).operations.getOrPut(name) { Stats() }.add(0L)
+            session.publishedBytes += bytes.coerceAtLeast(0L)
+        }
+    }
+
+    fun frame(frame: FrameData) {
+        val session = active ?: return
+        val now = SystemClock.elapsedRealtimeNanos()
+        val label = route
+        val duration = frame.frameDurationUiNanos.coerceAtLeast(0L)
+        synchronized(lock) {
+            if (active !== session) return
+            session.frames.getOrPut(label) { Stats() }.add(duration, slow = frame.isJank)
+            session.bucket(now).frames.getOrPut(label) { Stats() }.add(duration, slow = frame.isJank)
+            if (frame.isJank) {
+                if (session.slowFrames.size < MAX_SLOW_FRAMES) {
+                    session.slowFrames.add(SlowFrame((now - session.startNs) / 1_000_000L, duration, label))
+                } else session.omittedSlowFrames++
+            }
+        }
+    }
+
+    private fun sample(session: Session) {
+        val runtime = Runtime.getRuntime()
+        val now = SystemClock.elapsedRealtimeNanos()
+        val values = JSONObject().put("offset_ms", (now - session.startNs) / 1_000_000L)
+            .put("process_cpu_ms_cumulative", Process.getElapsedCpuTime())
+            .put("java_heap_used_bytes", runtime.totalMemory() - runtime.freeMemory())
+            .put("java_heap_max_bytes", runtime.maxMemory())
+            .put("native_heap_allocated_bytes", Debug.getNativeHeapAllocatedSize())
+        for (key in listOf("art.gc.gc-count", "art.gc.gc-time", "art.gc.blocking-gc-count", "art.gc.blocking-gc-time")) {
+            runCatching { Debug.getRuntimeStat(key)?.toLongOrNull() }.getOrNull()?.let { values.put(key, it) }
+        }
+        synchronized(lock) {
+            if (active === session && session.samples.size <= MAX_SECONDS) session.samples.add(values)
+        }
+    }
+
+    // Only completed captures are exported. The frozen session is never mutated.
+    fun report(): String? {
+        val session = synchronized(lock) { finished } ?: return null
+        fun stats(map: Map<String, Stats>) = JSONObject().apply {
+            map.forEach { (key, value) -> put(key, value.json()) }
+        }
+        return JSONObject()
+            .put("format", "reianix-performance-v1")
+            .put("device", session.device)
+            .put("started_at_epoch_ms", session.startedAt)
+            .put("duration_ms", (session.endNs - session.startNs) / 1_000_000L)
+            .put("stop_reason", session.reason)
+            .put("foreground_transitions", session.foregroundTransitions)
+            .put("frame_tracking_error", session.trackingError)
+            .put("committed_artwork_bytes", session.publishedBytes)
+            .put("operations", stats(session.operations))
+            .put("frames_by_route", stats(session.frames))
+            .put("timeline_1s", JSONArray().apply {
+                session.buckets.forEach { (second, bucket) ->
+                    put(JSONObject().put("second", second).put("operations", stats(bucket.operations))
+                        .put("frames_by_route", stats(bucket.frames)))
+                }
+            })
+            .put("slow_frames", JSONArray().apply {
+                session.slowFrames.forEach { put(JSONObject().put("offset_ms", it.offsetMs)
+                    .put("ui_duration_ms", it.durationNs / 1e6).put("route", it.route)) }
+            })
+            .put("slow_frames_omitted", session.omittedSlowFrames)
+            .put("process_samples", JSONArray().apply { session.samples.forEach { put(it) } })
+            .put("limitations", "JankStats UI frame duration, process CPU and heap/ART counters; not a system Perfetto trace, no direct GPU utilization or scheduler trace.")
+            .toString(2)
+    }
+}
