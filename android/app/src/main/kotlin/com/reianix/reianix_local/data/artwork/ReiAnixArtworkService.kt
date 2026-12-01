@@ -294,6 +294,16 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private val missingPosterBackfillRunning = AtomicBoolean(false)
     private val cacheClearInProgress = AtomicBoolean(false)
     private val cacheTrimRequests = Channel<Unit>(Channel.CONFLATED)
+    private val cacheTrimForce = AtomicBoolean(true)
+    private val cacheTrimDeferred = AtomicBoolean(false)
+    private val cacheInventoryLock = Any()
+    private val cacheInventorySizes = mutableMapOf<String, Long>()
+    private var cacheInventoryBytes = 0L
+    private var cacheInventoryEpoch = 0L
+    private var cacheInventoryValid = false
+    private var cacheInventoryCheckedAt = 0L
+    private var cacheInventoryLimit = 0L
+    private var cacheHadNoDisposable = false
     private val validatedImages = ValidatedFileRevisions()
     @Volatile private var backfillJob: Job? = null
 
@@ -309,7 +319,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 // This scan also covers requests received during the coalescing window.
                 cacheTrimRequests.tryReceive()
                 if (!cacheClearInProgress.get()) {
-                    runCatching { trimCache() }
+                    runCatching { trimCache(cacheTrimForce.getAndSet(false)) }
                         .onFailure { Log.w(TAG, "Could not enforce artwork cache preference", it) }
                 }
             }
@@ -954,7 +964,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 if (!associationSaved) image?.let { removeIfUnreferenced(it.file) }
             }
         }
-        if (trimNeeded) requestCacheTrim()
+        if (trimNeeded) cacheTrimRequests.trySend(Unit)
         return materialized
     }
 
@@ -1146,23 +1156,26 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             if (target.exists()) {
                 if (validImage(target, ext)) {
                     tmp.delete()
+                    recordManagedCacheSize(target, total)
                     return Downloaded(
                         target, total, bounds.first, bounds.second, checksum,
                         declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
                     )
                 }
                 if (!target.delete()) throw IOException("Could not replace an invalid artwork cache file.")
+                recordManagedCacheSize(target, 0L)
             }
             if (!tmp.renameTo(target)) {
                 try {
                     tmp.copyTo(target, overwrite = false)
                     if (!validImage(target, ext)) throw IOException("Promoted artwork copy failed validation.")
                 } catch (error: Exception) {
-                    target.delete()
+                    if (target.delete()) recordManagedCacheSize(target, 0L)
                     throw IOException("Could not safely promote the downloaded artwork.", error)
                 }
                 tmp.delete()
             }
+            recordManagedCacheSize(target, total)
             return Downloaded(
                 target, total, bounds.first, bounds.second, checksum,
                 declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
@@ -1728,6 +1741,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 return false
             }
 
+            recordManagedCacheSize(target, target.length())
             val result = runCatching {
                 database.transaction { db ->
                     val existing = findLocalSidecar(db, entity, animeId, artworkType, sourceRef, key)
@@ -2467,7 +2481,34 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
     /** Coalesce successful writes and preference changes on the same IO worker. */
     fun requestCacheTrim() {
+        cacheTrimForce.set(true)
         cacheTrimRequests.trySend(Unit)
+    }
+
+    private fun recordManagedCacheSize(file: File, size: Long) {
+        if (file.parentFile?.absolutePath != cacheDirectory.absolutePath ||
+            file.extension.lowercase(Locale.ROOT) !in EXTENSIONS) return
+        synchronized(cacheInventoryLock) {
+            cacheInventoryEpoch++
+            val oldSize = cacheInventorySizes.remove(file.absolutePath) ?: 0L
+            if (cacheInventoryValid) {
+                if (size > 0L) cacheInventorySizes[file.absolutePath] = size
+                cacheInventoryBytes += size - oldSize
+            }
+        }
+    }
+
+    private fun deferCacheReconciliation() {
+        if (!cacheTrimDeferred.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                delay(10_000L)
+                cacheTrimForce.set(true)
+                cacheTrimRequests.trySend(Unit)
+            } finally {
+                cacheTrimDeferred.set(false)
+            }
+        }
     }
 
     /** All online artwork paths converge here before an HTTP download. */
@@ -2484,8 +2525,20 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         true
     }
 
-    private fun trimCache() {
+    private fun trimCache(force: Boolean) {
         if (!cacheDirectory.isDirectory) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val canDefer = !force && (jobs.isNotEmpty() || backfillRunning.get()) &&
+            synchronized(cacheInventoryLock) {
+                cacheInventoryValid && now - cacheInventoryCheckedAt < 10_000L &&
+                    (cacheInventoryBytes <= cacheInventoryLimit || cacheHadNoDisposable)
+            }
+        if (canDefer) {
+            // The estimate only avoids redundant work; deletion always uses a fresh
+            // directory snapshot and the existing transactional reference/pin checks.
+            deferCacheReconciliation()
+            return
+        }
         val limitBytes = database.read { db ->
             val rawLimit = db.rawQuery("SELECT value FROM preferences WHERE key=? LIMIT 1",
                 arrayOf("artwork.cache_limit_mb")).use { c ->
@@ -2493,14 +2546,28 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
             artworkCacheLimitBytes(rawLimit)
         }
+        val epoch = synchronized(cacheInventoryLock) { cacheInventoryEpoch }
         val images = cacheDirectory.listFiles()?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in EXTENSIONS }
             ?: return
-        var bytes = images.sumOf { it.length() }
+        val sizes = images.associate { it.absolutePath to it.length() }
+        var bytes = sizes.values.sum()
+        synchronized(cacheInventoryLock) {
+            cacheInventoryValid = cacheInventoryEpoch == epoch
+            cacheInventorySizes.clear()
+            if (cacheInventoryValid) cacheInventorySizes.putAll(sizes)
+            cacheInventoryBytes = bytes
+            cacheInventoryCheckedAt = now
+            cacheInventoryLimit = limitBytes
+            cacheHadNoDisposable = false
+        }
         if (bytes <= limitBytes || cacheClearInProgress.get()) return
         val referencesByPath = database.read(::artworkReferencePaths).associateWith { cachePath(File(it)) }
         val referencedPaths = referencesByPath.values.toHashSet()
         val disposable = images.map { it to cachePath(it) }.filterNot { (_, path) -> path in referencedPaths }
-        if (disposable.isEmpty()) return
+        if (disposable.isEmpty()) {
+            synchronized(cacheInventoryLock) { cacheHadNoDisposable = true }
+            return
+        }
         val oldestFirst = disposable.sortedBy { it.first.lastModified() }
         // Serialize reference rechecks and deletion with SQLite writers. Use a
         // transaction here because legacy callers can open their own connection.
@@ -2515,7 +2582,10 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 val removed = synchronized(cacheFilesLock) {
                     path !in pinnedCachePaths && runCatching { file.delete() }.getOrDefault(false)
                 }
-                if (removed) bytes -= size
+                if (removed) {
+                    bytes -= size
+                    recordManagedCacheSize(file, 0L)
+                }
             }
         }
     }
@@ -2542,7 +2612,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             val filePaths = arrayOf(path, file.absolutePath, path, file.absolutePath)
             val used = db.rawQuery("SELECT 1 FROM artwork WHERE local_path IN (?,?) UNION " +
                 "SELECT 1 FROM anime WHERE cover_cache IN (?,?) LIMIT 1", filePaths).use { it.moveToFirst() }
-            !used && synchronized(cacheFilesLock) { path !in pinnedCachePaths && file.delete() }
+            val removed = !used && synchronized(cacheFilesLock) { path !in pinnedCachePaths && file.delete() }
+            if (removed) recordManagedCacheSize(file, 0L)
+            removed
         }
     }
 
