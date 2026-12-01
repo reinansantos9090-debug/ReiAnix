@@ -923,11 +923,12 @@ private fun ColumnScope.LibraryReadyContent(
     ) {
         LibraryGridWithMeasuredPosters(
             minimum = posterGridMinimum,
+            posterDecodeLimitPx = posterRequestDimensionPx,
             state = gridState,
             horizontalPadding = posterGridPadding,
             bottomPadding = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
             spacing = posterGridSpacing,
-        ) { posterSizes ->
+        ) { posterDecodeSizes ->
             // The title and search belong to the same scroll surface.
             item(
                 key = "library-header",
@@ -1148,7 +1149,8 @@ private fun ColumnScope.LibraryReadyContent(
                             card = card,
                             onClick = remember(animeId) { { openDetailsState.value(animeId) } },
                             onToggleFavorite = remember(animeId) { { favoriteState.value(animeId) } },
-                            measuredPosterSize = if (posterSizes.isEmpty()) null else posterSizes[index % posterSizes.size],
+                            measuredPosterSize = if (posterDecodeSizes.isEmpty()) null
+                                else posterDecodeSizes[index % posterDecodeSizes.size],
                             maxDimensionPx = posterRequestDimensionPx,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1189,6 +1191,7 @@ private fun ColumnScope.LibraryReadyContent(
 @Composable
 private fun LibraryGridWithMeasuredPosters(
     minimum: Dp,
+    posterDecodeLimitPx: Int,
     state: LazyGridState,
     horizontalPadding: Dp,
     bottomPadding: Dp,
@@ -1199,13 +1202,19 @@ private fun LibraryGridWithMeasuredPosters(
     val columns = remember(minimum) { GridCells.Adaptive(minimum) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth
-        val sizes = remember(widthPx, density, columns, horizontalPadding, spacing) {
+        val sizes = remember(widthPx, density, columns, horizontalPadding, spacing, posterDecodeLimitPx) {
             val available = with(density) { widthPx - horizontalPadding.roundToPx() * 2 }
             if (!constraints.hasBoundedWidth || available <= 0) emptyList()
             else with(columns) {
                 with(density) {
                     calculateCrossAxisCellSizes(available, spacing.roundToPx()).map { width ->
-                        IntSize(width, (width / ReiAnixTokens.Dimensions.posterAspectRatio).roundToInt())
+                        val height = (width / ReiAnixTokens.Dimensions.posterAspectRatio).roundToInt()
+                        // Fit within the decode limit without requesting an oversized crop.
+                        if (height <= posterDecodeLimitPx) IntSize(width, height)
+                        else IntSize(
+                            (width.toDouble() * posterDecodeLimitPx / height).roundToInt().coerceAtLeast(1),
+                            posterDecodeLimitPx,
+                        )
                     }
                 }
             }.takeIf { it.all { size -> size.width > 0 && size.height > 0 } }.orEmpty()
