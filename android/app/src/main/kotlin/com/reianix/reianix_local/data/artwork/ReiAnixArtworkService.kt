@@ -265,6 +265,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val retryJobs = ConcurrentHashMap<Long, Job>()
     private val forceFollowUpIds = ConcurrentHashMap.newKeySet<Long>()
+    private val canonicalFollowUpIds = ConcurrentHashMap.newKeySet<Long>()
     private val candidateFollowUpRequests = ConcurrentHashMap<Long, List<ReiAnixArtworkCandidate>>()
     private val permits = Semaphore(2)
     private val backfillRunning = AtomicBoolean(false)
@@ -311,7 +312,8 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
     /** Read-only gate for supplementary work; never delays ordinary artwork requests. */
     fun isOrdinaryArtworkIdle(): Boolean = !backfillRunning.get() && !missingPosterBackfillRunning.get() &&
-        !cacheClearInProgress.get() && jobs.isEmpty() && candidateFollowUpRequests.isEmpty() && forceFollowUpIds.isEmpty()
+        !cacheClearInProgress.get() && jobs.isEmpty() && candidateFollowUpRequests.isEmpty() &&
+        forceFollowUpIds.isEmpty() && canonicalFollowUpIds.isEmpty()
 
     private data class Anime(
         val anilistId: Long?,
@@ -447,8 +449,8 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
-    fun requestAnimeArtwork(animeId: Long, force: Boolean = false): Boolean =
-        requestAnimeArtworkInternal(animeId, force, candidateCandidates = null)
+    fun requestAnimeArtwork(animeId: Long, force: Boolean = false, replayIfBusy: Boolean = false): Boolean =
+        requestAnimeArtworkInternal(animeId, force, candidateCandidates = null, replayIfBusy = replayIfBusy)
 
     /**
      * Runs provider candidate URLs through the existing cache, SQLite and publication
@@ -532,6 +534,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         animeId: Long,
         force: Boolean,
         candidateCandidates: List<ReiAnixArtworkCandidate>?,
+        replayIfBusy: Boolean = false,
     ): Boolean {
         val requestId = UUID.randomUUID().toString()
         if (animeId <= 0L || cacheClearInProgress.get()) {
@@ -550,6 +553,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 }
                 if (force) {
                     forceFollowUpIds.add(animeId)
+                    return true
+                }
+                if (replayIfBusy) {
+                    // Metadata may commit while a speculative provider job is active.
+                    // Coalesce into the normal canonical request, without forcing a retry.
+                    canonicalFollowUpIds.add(animeId)
                     return true
                 }
                 return false
@@ -677,20 +686,22 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
                     Log.e(TAG, "Native artwork request failed for " + animeId, error)
                 } finally {
-                    currentCoroutineContext()[Job]?.let { jobs.remove(animeId, it) }
-                    val candidateFollowUp = candidateFollowUpRequests.remove(animeId)
-                    val forceFollowUp = forceFollowUpIds.remove(animeId)
-                    if (!cacheClearInProgress.get() && !personalVideo) {
-                        when {
-                            candidateFollowUp != null -> {
-                                // Preserve a forced canonical refresh alongside candidate-only lookup.
-                                if (forceFollowUp) requestAnimeArtwork(animeId, force = true)
-                                requestAnimeArtworkCandidates(animeId, candidateFollowUp, forceFollowUp)
+                    val finished = currentCoroutineContext()[Job]
+                    var restoreRetry = false
+                    synchronized(jobs) {
+                        if (finished != null && jobs.remove(animeId, finished)) {
+                            val candidateFollowUp = candidateFollowUpRequests.remove(animeId)
+                            val forceFollowUp = forceFollowUpIds.remove(animeId)
+                            val canonicalFollowUp = canonicalFollowUpIds.remove(animeId)
+                            if (!cacheClearInProgress.get() && !personalVideo) {
+                                // Read the latest persisted URLs before considering older candidates.
+                                if (forceFollowUp || canonicalFollowUp) requestAnimeArtwork(animeId, force = forceFollowUp)
+                                if (candidateFollowUp != null) requestAnimeArtworkCandidates(animeId, candidateFollowUp, forceFollowUp)
+                                restoreRetry = !forceFollowUp && !canonicalFollowUp && candidateFollowUp == null
                             }
-                            forceFollowUp -> requestAnimeArtwork(animeId, force = true)
-                            else -> schedulePersistedArtworkRetry(animeId)
                         }
                     }
+                    if (restoreRetry) schedulePersistedArtworkRetry(animeId)
                 }
             }
             jobs[animeId] = task
@@ -760,6 +771,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             retryJobs.clear()
             scheduledRetries.forEach { it.cancel() }
             forceFollowUpIds.clear()
+            canonicalFollowUpIds.clear()
             val inFlight = synchronized(jobs) {
                 jobs.values.toList().also { active -> active.forEach { it.cancel() } }
             }
@@ -847,9 +859,11 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         var trimNeeded = false
         val materialized = permits.withPermit {
             currentCoroutineContext().ensureActive()
-            // Recheck inside the download permit: a queued metadata candidate may
-            // have become unnecessary while the first poster was being saved.
-            if (!force && type == POSTER &&
+            // The first available poster still wins for speculative candidates.
+            // A persisted AniList association uses the normal canonical URL/cache
+            // path instead of treating any previous candidate as the final result.
+            // The previous image remains visible until the ordinary commit succeeds.
+            if (!force && type == POSTER && (!requireCurrentUrl || aniId == null || aniId <= 0L) &&
                 (hasUsablePersistedPoster(id, entity) || validImage(loadAnime(id)?.coverCache))
             ) return@withPermit true
             if (reuseLocal(id, entity, type, url, aniId, requestId, requireCurrentUrl)) return@withPermit true
@@ -919,7 +933,18 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             val path = existing.path ?: return false
             // A cache hit is not a new image publication. Avoid refreshing the
             // library again for every already-ready backdrop/poster on startup.
-            if (existing.status.equals("ready", true)) return true
+            if (existing.status.equals("ready", true)) {
+                // Reuse the already-downloaded canonical poster if its pointer was
+                // left behind by a provisional candidate; no new image download.
+                if (requireCurrentUrl && type == POSTER && aniId != null && aniId > 0L &&
+                    loadAnime(id)?.coverCache != path &&
+                    database.transaction { db -> updateCoverPointer(db, id, url, path) }
+                ) {
+                    publish("artwork_published", entity, id.toString(), type, path,
+                        existing.key ?: remoteKey(aniId, url, type), url, existing.mime ?: mime(path), requestId)
+                }
+                return true
+            }
             if (markReady(existing.id, id, type, url, path, requireCurrentUrl)) {
                 publish("artwork_published", entity, id.toString(), type, path, url,
                     existing.key ?: remoteKey(aniId, url, type), url, existing.mime ?: mime(path), requestId)
