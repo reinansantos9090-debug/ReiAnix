@@ -1444,18 +1444,12 @@ class ReiAnixAniListIntegrationService(
             // Manual recovery already knows exactly which IDs are missing posters. Fetch only
             // a small bounded set of anime records; never materialize the entire episode,
             // thumbnail and genre catalog snapshot for a button press.
-            val orderedAnimes = if (targetAnimeIds != null) {
-                rotateArtworkDiscoveryIds(targetAnimeIds, discoveryCursor)
-                    .take(maxRecords)
-                    .mapNotNull { animeId -> library.getAnime(animeId) }
+            val orderedIds = if (targetAnimeIds != null) {
+                rotateArtworkDiscoveryIds(targetAnimeIds, discoveryCursor).take(maxRecords)
             } else {
-                val rows = library.loadVisibleCatalogAnimeRecords()
-                if (rows.isEmpty()) return 0
-                val rowsById = rows.associateBy { it.id }
-                rotateArtworkDiscoveryIds(rowsById.keys.toList(), discoveryCursor)
-                    .mapNotNull(rowsById::get)
+                rotateArtworkDiscoveryIds(library.loadVisibleCatalogAnimeIds(), discoveryCursor)
             }
-            if (orderedAnimes.isEmpty()) return 0
+            if (orderedIds.isEmpty()) return 0
             var lastVisitedCursor = discoveryCursor
             val exhaustedPosterIds = library.database.read { connection ->
                 connection.rawQuery(
@@ -1467,7 +1461,10 @@ class ReiAnixAniListIntegrationService(
             var examined = 0
             var recovered = 0
             val nowSeconds = System.currentTimeMillis() / 1000.0
-            for (local in orderedAnimes) {
+            for (page in orderedIds.chunked(24)) {
+                if (examined >= maxRecords) break
+                val orderedAnimes = library.loadAnimeRecordsInOrder(page)
+                for (local in orderedAnimes) {
                 if (examined >= maxRecords) break
                 currentCoroutineContext().ensureActive()
                 if (local.id <= 0L) continue
@@ -1557,6 +1554,7 @@ class ReiAnixAniListIntegrationService(
                     // candidates without assigning their AniList ID to the local anime.
                     if (publishArtworkCandidates(local.id, discoverArtworkCandidates(local))) recovered++
                 }
+            }
             }
             if (targetAnimeIds == null && lastVisitedCursor > 0L && lastVisitedCursor != discoveryCursor) {
                 writeArtworkDiscoveryCursor(lastVisitedCursor)
@@ -1686,6 +1684,7 @@ class ReiAnixAniListIntegrationService(
             // Artwork preference controls whether the remote URL becomes eligible
             // for the existing artwork pipeline. This service never downloads images.
             val artworkEnabled = settingEnabled("artwork.enabled", defaultValue = true)
+            var deferredTranslation: String? = null
             val (remoteOriginalDescription, displayDescription) = withContext(Dispatchers.IO) {
                 val remoteOriginal = remote.description
                     ?.let { descriptionLocalizer?.normalizeDescription(it) ?: it.trim() }
@@ -1710,7 +1709,14 @@ class ReiAnixAniListIntegrationService(
                         localizer == null -> remoteOriginal
                         else -> {
                             val cached = localizer.getCachedDescriptionPtBr(remoteOriginal)
-                            cached ?: if (explicitRepair || manualSelection) remoteOriginal else localizer.localizeToPtBr(remoteOriginal) ?: remoteOriginal
+                            cached ?: when {
+                                explicitRepair || manualSelection -> remoteOriginal
+                                artworkEnabled && !manual && !traceMoeConfirmed && canonicalArtworkPublisher != null -> {
+                                    deferredTranslation = remoteOriginal
+                                    remoteOriginal
+                                }
+                                else -> localizer.localizeToPtBr(remoteOriginal) ?: remoteOriginal
+                            }
                         }
                     }
                 }
@@ -1816,7 +1822,22 @@ class ReiAnixAniListIntegrationService(
                 explicitArtworkPublisher?.invoke(updated.id)
             }
             enqueueMetadataCommit(updated.id, requestArtwork = artworkEnabled && prepared == null && !artworkRequestedEarly)
-            AniListResult.Success(updated)
+            val pendingDescription = deferredTranslation
+            val translatedRecord = if (pendingDescription != null && updated.description == pendingDescription &&
+                updated.descriptionOriginal == pendingDescription
+            ) {
+                try {
+                    val translated = descriptionLocalizer?.localizeToPtBr(pendingDescription)
+                    if (translated == null) null else library.applyDeferredAniListDescription(updated, translated)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Deferred AniList synopsis could not be applied", error)
+                    null
+                }
+            } else null
+            if (translatedRecord != null) enqueueMetadataCommit(updated.id, requestArtwork = false)
+            AniListResult.Success(translatedRecord ?: updated)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
