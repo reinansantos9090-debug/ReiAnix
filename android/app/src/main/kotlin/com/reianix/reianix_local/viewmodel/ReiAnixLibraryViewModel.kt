@@ -3284,6 +3284,7 @@ class ReiAnixLibraryViewModel(
 
                 val playerSettings = listOf(
                     "player.default_speed" to "setting_player_default_speed",
+                    "player.engine" to "setting_player_engine",
                     "player.aspect_ratio" to "setting_player_aspect_ratio",
                     "player.zoom_enabled" to "setting_player_zoom_enabled",
                     "player.immersive" to "setting_player_immersive",

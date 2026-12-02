@@ -1040,6 +1040,22 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                             onSelected = { onUpdateSetting("player.default_speed", it) },
                         )
                     }
+                    if (com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV) {
+                        item(key = "setting:player.engine") {
+                            ChoiceSettingRow(
+                                keyName = "player.engine",
+                                title = stringResource(R.string.pref_playback_engine),
+                                description = stringResource(R.string.pref_playback_engine_desc),
+                                selectedValue = state.settings["player.engine"] ?: "auto",
+                                choices = listOf(
+                                    SettingChoice("auto", "Auto"),
+                                    SettingChoice("media3", "Media3"),
+                                    SettingChoice("mpv", "MPV"),
+                                ),
+                                onSelected = { onUpdateSetting("player.engine", it) },
+                            )
+                        }
+                    }
                     item(key = "setting:player.default_player") {
                         ChoiceSettingRow(
                             keyName = "player.default_player",

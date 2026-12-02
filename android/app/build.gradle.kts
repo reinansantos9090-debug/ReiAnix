@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     id("com.google.android.gms.oss-licenses-plugin")
@@ -9,9 +12,100 @@ val reianixEnableR8 = providers.gradleProperty("reianixEnableR8")
     .map { it.toBoolean() }
     .getOrElse(true)
 
+// The normal APK/AAB workflow supplies pinned native AARs and license notices.
+// Source-only validation can still compile the Media3 fallback without native artifacts.
+val experimentalAss = providers.gradleProperty("reianixExperimentalAss")
+    .map { it.toBooleanStrict() }
+    .getOrElse(false)
+
+// Build both experimental native engines from pinned sources; do not resolve a GPL MPV AAR.
+val nativeLicenseAssets = providers.gradleProperty("reianixNativeLicenseAssets").orNull?.let(::file)
+val assAarDir = providers.gradleProperty("reianixExperimentalAssAarDir").orNull?.let(::file)
+val assAars = if (experimentalAss) {
+    requireNotNull(assAarDir) { "Build the pinned libass adapter AARs first." }
+    listOf("lib_ass-release.aar", "lib_ass_kt-release.aar", "lib_ass_media-release.aar")
+        .map { name -> assAarDir.resolve(name).also { require(it.isFile) { "Missing ASS AAR: $name" } } }
+} else emptyList()
+
+// Optional local AAR: only a separately compiled LGPL candidate is accepted.
+val mpvAar = providers.gradleProperty("reianixExperimentalMpvAar").orNull?.let(::file)
+val experimentalMpv = mpvAar != null
+if (mpvAar != null) {
+    require(mpvAar.isFile && mpvAar.name.endsWith(".aar")) {
+        "Provide a locally built LGPL MPV AAR; the published GPL artifact is not supported."
+    }
+    val expected = providers.gradleProperty("reianixExperimentalMpvSha256").orNull
+    require(expected?.matches(Regex("[0-9a-fA-F]{64}")) == true) { "Specify the audited AAR SHA-256." }
+    val digest = MessageDigest.getInstance("SHA-256")
+    mpvAar.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    require(actual.equals(expected, ignoreCase = true)) { "MPV AAR checksum mismatch." }
+}
+
+// Both upstream libraries may package libc++_shared.so. Deduplicate only byte-identical
+// copies; never silently choose between incompatible versions.
+val identicalNativeEntries = mutableSetOf<String>()
+val nativeEntryHashes = mutableMapOf<String, String>()
+for (aar in assAars + listOfNotNull(mpvAar)) {
+    ZipFile(aar).use { archive ->
+        archive.entries().asSequence()
+            .filter { !it.isDirectory && it.name.startsWith("jni/arm64-v8a/") && it.name.endsWith(".so") }
+            .forEach { entry ->
+                val hash = archive.getInputStream(entry).use { input ->
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                    digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                }
+                val prior = nativeEntryHashes.putIfAbsent(entry.name, hash)
+                require(prior == null || prior == hash) { "Conflicting native library: ${entry.name}" }
+                if (prior != null) identicalNativeEntries += entry.name.replaceFirst("jni/", "lib/")
+            }
+    }
+}
+
 android {
+    packaging {
+        jniLibs {
+            pickFirsts += identicalNativeEntries
+        }
+    }
+    sourceSets.getByName("main").java.srcDir(
+        if (experimentalMpv) "src/experimentalMpv/kotlin" else "src/standardMpv/kotlin"
+    )
+    sourceSets.getByName("main").java.srcDir(
+        if (experimentalAss) "src/experimentalAss/kotlin" else "src/standardAss/kotlin"
+    )
+    if (experimentalAss) {
+        sourceSets.getByName("main").assets.srcDir("src/experimentalAss/assets")
+    }
+    if (experimentalAss || experimentalMpv) {
+        require(nativeLicenseAssets != null) { "Native playback requires its corresponding license notices." }
+    }
+    if (nativeLicenseAssets != null) {
+        require(nativeLicenseAssets.resolve("licenses/native_player_notices.txt").isFile) {
+            "Missing generated native license notices"
+        }
+        sourceSets.getByName("main").assets.srcDir(nativeLicenseAssets)
+    }
     namespace = "com.reianix.reianix_local"
     compileSdk = 36
+    // Reuse the NDK already installed by the native source build, so AGP can
+    // strip debug symbols from the APK without removing codecs or changing ABI.
+    if (experimentalMpv || experimentalAss) {
+        ndkVersion = "30.0.16248370"
+    }
 
     // Keep app languages available offline in Play-delivered app bundles.
     bundle {
@@ -31,7 +125,12 @@ android {
 
     defaultConfig {
         applicationId = "com.reianix.app"
-        minSdk = 24
+        minSdk = if (experimentalMpv) 26 else 24
+        buildConfigField("boolean", "EXPERIMENTAL_MPV", experimentalMpv.toString())
+        buildConfigField("boolean", "EXPERIMENTAL_NATIVE_NOTICES", (nativeLicenseAssets != null).toString())
+        if (experimentalMpv || experimentalAss) {
+            ndk { abiFilters += "arm64-v8a" }
+        }
         targetSdk = 36
         versionCode = providers.gradleProperty("reianixBuildNumber").orNull?.toIntOrNull()?.takeIf { it >= 2 } ?: 2
         versionName = providers.gradleProperty("reianixBuildVersion").orNull?.takeIf { it.isNotBlank() } ?: "0.2.1"
@@ -65,7 +164,7 @@ android {
             // CI disables R8 for PR preview builds and keeps it enabled on main releases.
             isMinifyEnabled = reianixEnableR8
             isShrinkResources = reianixEnableR8
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-native-player.pro")
             // Release APKs must never silently inherit a changing debug key.
             // Only PR preview artifacts opt in to debug signing explicitly.
             signingConfig = when {
@@ -92,6 +191,7 @@ android {
         }
     }
 }
+
 
 kotlin { jvmToolchain(17) }
 
@@ -169,6 +269,18 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    if (experimentalMpv) {
+        implementation(files(requireNotNull(mpvAar)))
+    }
+    if (experimentalAss) {
+        // Locally built MIT wrappers and native libass, compiled against our Media3.
+        // Local AARs have no Maven dependency metadata.
+        implementation(files(assAars))
+        implementation("androidx.media3:media3-effect:1.11.1")
+        implementation("androidx.annotation:annotation:1.9.1")
+        implementation("androidx.annotation:annotation-experimental:1.5.1")
+        implementation("com.google.guava:guava:33.4.8-android")
+    }
     // Cast 22.3.x targets MediaRouter 1.8; Cast 23.x requires 1.9 / Android 37.
     // Keep the supported Android 36 / AGP 8.9.1 build without unsafe downgrades.
     implementation("com.google.android.gms:play-services-cast-framework:22.3.0")

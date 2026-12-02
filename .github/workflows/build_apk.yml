@@ -10,6 +10,10 @@ on:
         description: 'Gerar AAB para Google Play (sem publicar release APK)'
         type: boolean
         default: false
+      native_source_only:
+        description: 'Preparar somente as fontes das bibliotecas nativas (sem APK/AAB)'
+        type: boolean
+        default: false
 
 concurrency:
   # v2 isolates new PR runs from historical runs stuck in GitHub Actions finalization.
@@ -22,10 +26,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -61,7 +67,202 @@ jobs:
             echo "Valid JSON: $file"
           done < <(find . -path './.git' -prune -o -path './build' -prune -o -type f -name '*.json' -print0)
 
+
+      - name: Validate native source-only request
+        if: github.event_name == 'workflow_dispatch' && inputs.native_source_only
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "${{ inputs.play_bundle }}" != true
+
+      - name: Calculate native dependency cache key
+        id: native-cache-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Hash native configuration only, not application Kotlin, build number
+          # or source URL. Include toolchain setup and Media3 API compatibility.
+          config="$(
+            {
+              printf '%s\n' "${ImageOS:-unknown}"
+              sed -n '/^      - name: Set up Java$/,/^      - name: Validate canonical SQLite/p' .github/workflows/build_apk.yml
+              sed -n '/^      - name: Install native compiler tools$/,/^      - name: Prepare native license notices$/p' .github/workflows/build_apk.yml
+              grep -E '^[[:space:]]*(compileSdk|ndkVersion)[[:space:]]*=|androidx\.media3:' android/app/build.gradle.kts
+              sha256sum tools/build-mpv-lgpl.sh tools/build-ass-native.sh tools/native-player-cache.sh tools/ass-runtime-lifecycle.patch
+            } | sha256sum | cut -d' ' -f1
+          )"
+          echo "key=reianix-native-v1-${RUNNER_OS}-${RUNNER_ARCH}-$config" >> "$GITHUB_OUTPUT"
+
+      - name: Restore compiled native libraries and matching sources
+        id: native-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          key: ${{ steps.native-cache-key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/reianix-mpv/libmpv/build/outputs/aar/libmpv-release.aar
+            ${{ runner.temp }}/reianix-mpv/audit
+            ${{ runner.temp }}/reianix-ass/aars
+            ${{ runner.temp }}/reianix-ass/audit
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/libunibreak/LICENCE
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/lua/doc/readme.html
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE
+            ${{ runner.temp }}/reianix-native-cache.sha256
+
+      - name: Validate restored native cache
+        id: native-cache-check
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.native-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$CACHE_HIT" == true ]] && bash tools/native-player-cache.sh verify "$RUNNER_TEMP"; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+            echo "Native cache hit — reusing compiled libraries and corresponding sources." >> "$GITHUB_STEP_SUMMARY"
+          else
+            # The source build scripts require fresh directories. Remove only
+            # these two runner-local native workspaces and the cache manifest.
+            rm -rf -- "$RUNNER_TEMP/reianix-mpv" "$RUNNER_TEMP/reianix-ass"
+            rm -f -- "$RUNNER_TEMP/reianix-native-cache.sha256"
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+            echo "Native cache miss or invalid cache — rebuilding from pinned sources." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install NDK for cached native libraries
+        if: steps.native-cache-check.outputs.usable == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" "ndk;30.0.16248370"
+          test -s "$ANDROID_HOME/ndk/30.0.16248370/NOTICE"
+
+      - name: Install native compiler tools
+        if: steps.native-cache-check.outputs.usable != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake pkgconf libtool libtool-bin ninja-build gperf nasm gettext autopoint jq unzip binutils
+          # Fontconfig's autogen.sh needs the libtool executable, not just libtoolize.
+          command -v libtool
+          libtool --version
+      - name: Install pinned Meson for native compilation
+        if: steps.native-cache-check.outputs.usable != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fontconfig 2.18.4 requires Meson >= 1.11.0; the runner's apt package is 1.10.1.
+          # Install the verified upstream build tool outside the checkout; no app runtime changes.
+          tools="$RUNNER_TEMP/reianix-native-tools"
+          mkdir -p "$tools/bin"
+          archive="$tools/meson-1.12.1.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 'ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743' "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$tools"
+          chmod +x "$tools/meson-1.12.1/meson.py"
+          ln -s "$tools/meson-1.12.1/meson.py" "$tools/bin/meson"
+          export PATH="$tools/bin:$PATH"
+          test "$(meson --version)" = "1.12.1"
+          echo "$tools/bin" >> "$GITHUB_PATH"
+          meson --version
+      - name: Build LGPL MPV and FFmpeg candidate from pinned source
+        if: steps.native-cache-check.outputs.usable != 'true'
+        run: bash tools/build-mpv-lgpl.sh "$RUNNER_TEMP/reianix-mpv"
+      - name: Build libass Android adapter from pinned source
+        if: steps.native-cache-check.outputs.usable != 'true'
+        run: bash tools/build-ass-native.sh "$RUNNER_TEMP/reianix-ass"
+      - name: Verify newly compiled native cache contents
+        if: steps.native-cache-check.outputs.usable != 'true'
+        run: bash tools/native-player-cache.sh seal "$RUNNER_TEMP"
+
+      - name: Save native dependency cache
+        if: steps.native-cache-check.outputs.usable != 'true' && steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: ${{ steps.native-cache-key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/reianix-mpv/libmpv/build/outputs/aar/libmpv-release.aar
+            ${{ runner.temp }}/reianix-mpv/audit
+            ${{ runner.temp }}/reianix-ass/aars
+            ${{ runner.temp }}/reianix-ass/audit
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/libunibreak/LICENCE
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/lua/doc/readme.html
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE
+            ${{ runner.temp }}/reianix-native-cache.sha256
+
+      - name: Identify exact native source version
+        shell: bash
+        run: |
+          set -euo pipefail
+          id="$(bash tools/package-native-player-source.sh id "$RUNNER_TEMP")"
+          [[ "$id" =~ ^[a-f0-9]{64}$ ]]
+          echo "REIANIX_NATIVE_SOURCE_ID=$id" >> "$GITHUB_ENV"
+          echo "Native source version: $id" >> "$GITHUB_STEP_SUMMARY"
+
+      # Explicit maintenance operation, not a normal PR/push build.
+      - name: Prepare native sources on request
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.native_source_only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          bash tools/package-native-player-source.sh pack "$RUNNER_TEMP" "$GITHUB_WORKSPACE/build/ReiAnix-native-source-$REIANIX_NATIVE_SOURCE_ID.zip"
+
+      - name: Upload requested native-only source archive
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.native_source_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-native-source-${{ env.REIANIX_NATIVE_SOURCE_ID }}
+          path: build/ReiAnix-native-source-${{ env.REIANIX_NATIVE_SOURCE_ID }}.zip
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Prepare native license notices
+        if: github.event_name != 'workflow_dispatch' || !inputs.native_source_only
+        shell: bash
+        env:
+          SOURCE_BASE_URL: ${{ vars.REIANIX_NATIVE_SOURCE_BASE_URL }}
+        run: |
+          set -euo pipefail
+          source_url=""
+          # Official APK releases and Play AABs require an anonymously accessible
+          # matching source archive hosted independently of the private app repo.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]; then
+            if [[ ! "$SOURCE_BASE_URL" =~ ^https://[^[:space:]]+$ ]]; then
+              echo "::error::Set REIANIX_NATIVE_SOURCE_BASE_URL to the public source-only download directory. Run native_source_only first to obtain the archive."
+              exit 1
+            fi
+            source_url="${SOURCE_BASE_URL%/}/ReiAnix-native-source-$REIANIX_NATIVE_SOURCE_ID.zip"
+            download="$RUNNER_TEMP/reianix-public-native-source.zip"
+            curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' "$source_url" --output "$download"
+            bash tools/package-native-player-source.sh verify "$RUNNER_TEMP" "$download"
+            rm -f "$download"
+          fi
+          REIANIX_NATIVE_SOURCE_URL="$source_url" bash tools/prepare-native-player-notices.sh "$RUNNER_TEMP/reianix-mpv" "$RUNNER_TEMP/reianix-ass" "$RUNNER_TEMP/native-assets"
+          echo "REIANIX_NATIVE_SOURCE_URL=$source_url" >> "$GITHUB_ENV"
+
+      - name: Enable native playback in normal APK and AAB
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          aar="$RUNNER_TEMP/reianix-mpv/libmpv/build/outputs/aar/libmpv-release.aar"
+          test -s "$aar"
+          {
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalAss=true"
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalAssAarDir=$RUNNER_TEMP/reianix-ass/aars"
+            echo "ORG_GRADLE_PROJECT_reianixNativeLicenseAssets=$RUNNER_TEMP/native-assets"
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalMpvAar=$aar"
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalMpvSha256=$(sha256sum "$aar" | cut -d' ' -f1)"
+          } >> "$GITHUB_ENV"
+
       - name: Configure optional public Google client ID
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         env:
           REIANIX_GOOGLE_WEB_CLIENT_ID: ${{ vars.REIANIX_GOOGLE_WEB_CLIENT_ID || secrets.REIANIX_GOOGLE_WEB_CLIENT_ID || vars[format('{0}{1}', 'REI', 'FLIX_GOOGLE_WEB_CLIENT_ID')] || secrets[format('{0}{1}', 'REI', 'FLIX_GOOGLE_WEB_CLIENT_ID')] }}
@@ -82,6 +283,7 @@ jobs:
           fi
 
       - name: Validate native Kotlin entry point and repository integrity
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
@@ -114,14 +316,14 @@ jobs:
 
       # Never make the official private signing key available to PR code.
       - name: Reject releases dispatched from non-main branches
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
         shell: bash
         run: |
           echo "::error::Official APK releases must be dispatched from the main branch."
           exit 1
 
       - name: Configure stable Android release signing
-        if: github.event_name != 'pull_request'
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name != 'pull_request')
         shell: bash
         env:
           REIANIX_ANDROID_KEYSTORE_B64: ${{ secrets.REIANIX_ANDROID_KEYSTORE_B64 || secrets[format('{0}{1}', 'REI', 'FLIX_ANDROID_KEYSTORE_B64')] }}
@@ -164,7 +366,7 @@ jobs:
           echo "Stable release certificate verified against pinned SHA-256."
 
       - name: Configure isolated PR preview signing
-        if: github.event_name == 'pull_request'
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
         shell: bash
         run: |
           set -euo pipefail
@@ -175,6 +377,7 @@ jobs:
           echo "::notice::This PR APK is debug-signed for testing only and cannot update a stable-signed official installation."
 
       - name: Write native build identity
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         env:
           REIANIX_BUILD_SHA: ${{ github.sha }}
@@ -206,6 +409,7 @@ jobs:
           test -s build/reianix-build-identity.json
 
       - name: Build native Android release APK
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         env:
           GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
@@ -218,6 +422,7 @@ jobs:
             :app:assembleRelease
 
       - name: Explicitly verify release Kotlin compilation
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         env:
           GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
@@ -230,7 +435,7 @@ jobs:
             :app:compileReleaseKotlin
 
       - name: Test native Android external-player chooser
-        if: github.event_name == 'pull_request'
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
         shell: bash
         env:
           GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
@@ -244,6 +449,7 @@ jobs:
             --tests com.reianix.reianix_local.ReiAnixSettingsContractTest
 
       - name: Locate APK
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         id: apk
         shell: bash
         run: |
@@ -256,6 +462,7 @@ jobs:
           echo "path=build/ReiAnix.apk" >> "$GITHUB_OUTPUT"
 
       - name: Verify native APK payload and Android package metadata
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
@@ -276,6 +483,11 @@ jobs:
           "$aapt2" dump permissions "$apk" | grep -Fq "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
 
           archive_list="$(unzip -Z1 "$apk")"
+          for lib in mpv player avcodec avformat avutil ass asskt; do
+            grep -Fxq "lib/arm64-v8a/lib${lib}.so" <<< "$archive_list"
+          done
+          grep -Fxq 'assets/licenses/native_player_notices.txt' <<< "$archive_list"
+          grep -Fxq 'assets/licenses/native_player_source_url.txt' <<< "$archive_list"
           contract_asset='assets/native-sqlite-contract-v29.json'
           if ! grep -Fxq "$contract_asset" <<< "$archive_list"; then
             echo "ERROR: packaged APK is missing $contract_asset"
@@ -317,6 +529,7 @@ jobs:
           done
 
       - name: Print and publish APK SHA-256
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
@@ -331,6 +544,7 @@ jobs:
           test -s build/reianix-release-metadata.txt
 
       - name: Verify APK signing certificate and identity
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         env:
           REIANIX_ANDROID_EXPECTED_CERT_SHA256: ${{ vars.REIANIX_ANDROID_EXPECTED_CERT_SHA256 || vars[format('{0}{1}', 'REI', 'FLIX_ANDROID_EXPECTED_CERT_SHA256')] }}
@@ -364,13 +578,14 @@ jobs:
           echo "APK_SIGNING_IDENTITY=verified mode=$REIANIX_SIGNING_MODE"
 
       - name: Validate APK 16 KB packaging and native ELF alignment
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
           bash scripts/verify_android_16kb.sh build/ReiAnix.apk | tee build/reianix-16kb-apk.txt
 
       - name: Build signed Google Play AAB
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
         shell: bash
         env:
           GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
@@ -386,7 +601,7 @@ jobs:
           test -s build/ReiAnix.aab
 
       - name: Verify signed AAB and Google Play requirements
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
         shell: bash
         env:
           REIANIX_ANDROID_EXPECTED_CERT_SHA256: ${{ vars.REIANIX_ANDROID_EXPECTED_CERT_SHA256 || vars[format('{0}{1}', 'REI', 'FLIX_ANDROID_EXPECTED_CERT_SHA256')] }}
@@ -414,6 +629,12 @@ jobs:
           if grep -Fq 'android:debuggable="true"' "$manifest"; then
             echo "Debuggable AAB is not suitable for release" >&2; exit 1
           fi
+          unzip -Z1 build/ReiAnix.aab > "$RUNNER_TEMP/reianix-aab-entries.txt"
+          for lib in mpv player avcodec avformat avutil ass asskt; do
+            grep -Fxq "base/lib/arm64-v8a/lib${lib}.so" "$RUNNER_TEMP/reianix-aab-entries.txt"
+          done
+          grep -Fxq 'base/assets/licenses/native_player_notices.txt' "$RUNNER_TEMP/reianix-aab-entries.txt"
+          grep -Fxq 'base/assets/licenses/native_player_source_url.txt' "$RUNNER_TEMP/reianix-aab-entries.txt"
           bash scripts/verify_android_16kb.sh build/ReiAnix.apk build/ReiAnix.aab "$bundletool" | tee -a build/reianix-aab-validation.txt
           (cd build && sha256sum ReiAnix.aab) | tee build/ReiAnix.aab.sha256
           printf 'AAB_PACKAGE=com.reianix.app\nAAB_TARGET_SDK=36\nAAB_VERSION_CODE=%s\nAAB_VERSION_NAME=0.2.1\n' "$GITHUB_RUN_NUMBER" | tee -a build/reianix-aab-validation.txt
@@ -422,7 +643,7 @@ jobs:
           fi
 
       - name: Upload signed Google Play bundle privately to Actions
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-Google-Play-AAB-${{ github.run_number }}
@@ -435,7 +656,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload R8 mapping for this Play build
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-R8-mapping-${{ github.run_number }}
@@ -444,7 +665,7 @@ jobs:
           if-no-files-found: error
 
       - name: Final Git integrity check
-        if: always()
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (always())
         shell: bash
         run: |
           set -euo pipefail
@@ -465,6 +686,7 @@ jobs:
           test -s build/reianix-build-identity.json
 
       - name: Write Portuguese install instructions
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
@@ -475,10 +697,15 @@ jobs:
           2. Se o Android bloquear, permita “Instalar apps desconhecidos” para o gerenciador de arquivos e tente novamente.
           3. ReiAnix.apk.sha256 é somente um checksum de verificação; não instale esse arquivo.
           4. Se o Android mostrar “App não instalado” ou “Pacote inválido”, envie a mensagem exata.
+          5. As licenças ficam em Ajustes > Sobre > Licenças. APKs de teste interno não devem ser redistribuídos sem oferecer as fontes correspondentes.
           EOF
+          if [[ -n "${REIANIX_NATIVE_SOURCE_URL:-}" ]]; then
+            printf '\nFontes das bibliotecas nativas: %s\n' "$REIANIX_NATIVE_SOURCE_URL" >> build/LEIA-ANTES-DE-INSTALAR.txt
+          fi
           test -s build/LEIA-ANTES-DE-INSTALAR.txt
 
       - name: Create downloadable APK ZIP
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
@@ -494,7 +721,7 @@ jobs:
           test "$zip_bytes" -le "$((apk_bytes + 1048576))"
 
       - name: Publish APK and ZIP to rolling GitHub Release
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.play_bundle
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.play_bundle)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: reianix-ci-latest
@@ -504,7 +731,7 @@ jobs:
           release_args=(
             --repo "$GITHUB_REPOSITORY"
             --title "ReiAnix CI — latest"
-            --notes "Native Kotlin/Compose APK from commit $GITHUB_SHA."
+            --notes "Native Kotlin/Compose APK from commit $GITHUB_SHA. Corresponding native library sources: $REIANIX_NATIVE_SOURCE_URL."
             --latest=false
           )
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -521,7 +748,7 @@ jobs:
           fi
 
       - name: Upload APK to Actions run
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-apk-instalacao-direta-${{ github.run_number }}
@@ -537,7 +764,7 @@ jobs:
 
 
       - name: Upload APK ZIP to Actions run
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-ZIP-extraia-primeiro-${{ github.run_number }}

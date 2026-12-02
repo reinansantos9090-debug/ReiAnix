@@ -59,6 +59,7 @@ data class NativePlayerRequest(
     val audioSubtitleBottomPadding: Int,
     val audioSubtitleEmbeddedStyle: Boolean,
     val episodeNumber: String? = null,
+    val engineMode: String = "auto",
 ) {
     fun toIntent(context: Context, normalizedUri: Uri): Intent =
         Intent(context, NativePlayerActivity::class.java)
@@ -83,6 +84,7 @@ data class NativePlayerRequest(
             .putExtra("canPrevious", canPrevious)
             .putExtra("autoplay", autoplay)
             .putExtra("setting_player_default_speed", defaultSpeed)
+            .putExtra("setting_player_engine", engineMode)
             .putExtra("setting_player_aspect_ratio", aspectRatio)
             .putExtra("setting_player_zoom_enabled", zoomEnabled)
             .putExtra("setting_player_immersive", immersive)
@@ -145,6 +147,7 @@ data class NativePlayerRequest(
                 canPrevious = get("can_previous")?.toBooleanStrictOrNull() ?: false,
                 autoplay = get("autoplay")?.toBooleanStrictOrNull() ?: true,
                 defaultSpeed = get("setting_player_default_speed")?.toFloatOrNull()?.takeIf { it > 0f } ?: 1f,
+                engineMode = get("setting_player_engine")?.takeIf { it in setOf("auto", "media3", "mpv") } ?: "auto",
                 aspectRatio = get("setting_player_aspect_ratio") ?: "fit",
                 zoomEnabled = get("setting_player_zoom_enabled")?.toBooleanStrictOrNull() ?: true,
                 immersive = get("setting_player_immersive") ?: "always",

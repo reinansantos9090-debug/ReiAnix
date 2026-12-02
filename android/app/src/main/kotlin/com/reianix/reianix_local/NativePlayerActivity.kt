@@ -152,7 +152,15 @@ class NativePlayerActivity : FragmentActivity() {
 
     private val traceId = UUID.randomUUID().toString()
     private val activityInstanceId = UUID.randomUUID().toString()
-    private lateinit var player: ExoPlayer
+    private lateinit var player: Player
+    private var engineMode = "auto"
+    private var mpvFallbackAttempted = false
+    private var engineSwitchPending = false
+    private var playerResourcesReleased = false
+    private var playerBackgroundSuspended = false
+    private val isMpv: Boolean
+        get() = ::player.isInitialized && com.reianix.reianix_local.player.PlayerMpvSupport.isMpv(player)
+    private val assSupport = com.reianix.reianix_local.player.PlayerAssSupport()
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
     private var enhancedSession = 0
     private val appearancePrefs by lazy { getSharedPreferences("playback_effects", MODE_PRIVATE) }
@@ -640,6 +648,7 @@ class NativePlayerActivity : FragmentActivity() {
 
     private val progressReporter = object : Runnable {
         override fun run() {
+            if (sessionState != SessionState.ACTIVE || playerBackgroundSuspended || playerResourcesReleased) return
             val now = System.currentTimeMillis()
             if (now - lastProgressPersistAt >= PROGRESS_PERSIST_INTERVAL_MS) {
                 // One UI projection invalidation per existing durable checkpoint,
@@ -879,7 +888,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
         try {
             logPlayer("EXOPLAYER_CREATE requestId=" + requestId.ifEmpty { "-" })
             logPlayer("MEDIA3_PLAYER_CREATE_START requestId=" + requestId.ifEmpty { "-" })
-            player = ExoPlayer.Builder(this).build()
+            engineMode = intent.getStringExtra("setting_player_engine")
+                ?.takeIf { it in setOf("auto", "media3", "mpv") } ?: "auto"
+            player = if (engineMode == "mpv") {
+                com.reianix.reianix_local.player.PlayerMpvSupport.create(this)
+                    ?: assSupport.build(this, playerView.subtitleView)
+            } else assSupport.build(this, playerView.subtitleView)
 
             player.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -1006,7 +1020,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
         if (favoriteClipSession != null) {
             activePlayerListener?.let { player.removeListener(it) }
-            activeAnalyticsListener?.let { player.removeAnalyticsListener(it) }
+            activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
             activePlayerListener = null
             activeAnalyticsListener = null
             handler.removeCallbacks(progressReporter)
@@ -1861,6 +1875,14 @@ override fun onCreate(savedInstanceState: Bundle?) {
             when (state) {
                 Player.STATE_READY -> {
                     val readyAtMs = System.currentTimeMillis()
+                    // Some otherwise valid MKV streams cannot seek in Media3.
+                    // Only attempt the alternative once, for an identified local MKV.
+                    if (!player.isCurrentMediaItemSeekable &&
+                        player.duration > 0L &&
+                        (contentMimeType == "video/x-matroska" ||
+                            mediaDisplayName?.endsWith(".mkv", ignoreCase = true) == true ||
+                            uri.lastPathSegment?.endsWith(".mkv", ignoreCase = true) == true) &&
+                        requestMpvFallback(generation)) return
                     val firstReadyForGeneration = playerReadyAtMs == 0L
                     if (firstReadyForGeneration) {
                         playerReadyAtMs = readyAtMs
@@ -2107,6 +2129,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 ?.takeIf { it.isNotBlank() }
                 ?: lastMediaPeriodId
             val causeChain = throwableChain(error)
+            // JNI now loads on the native worker. Preserve the previous Media3
+            // fallback if the MPV shared libraries cannot be linked.
+            if (isMpv && causeChain.any { it is LinkageError } &&
+                requestMpvFallback(generation, restoreMedia3 = true)) return
             val causeNames = causeChain.map { it::class.java.simpleName }
             val causeMessages = causeChain.mapNotNull { it.message?.trim()?.takeIf(String::isNotBlank) }
             val codeName = error.errorCodeName.orEmpty()
@@ -2116,6 +2142,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 messages = causeMessages,
                 rendererIndex = rendererIndex,
             )
+            if (classification.kind in setOf(
+                    PlayerMediaPolicy.PlaybackFailureKind.PARSER,
+                    PlayerMediaPolicy.PlaybackFailureKind.DECODER,
+                    PlayerMediaPolicy.PlaybackFailureKind.CODEC,
+                    PlayerMediaPolicy.PlaybackFailureKind.RENDERER,
+                ) && requestMpvFallback(generation)) return
             currentErrorCategory = classification.legacyCategory
             currentFailureKind = classification.kind
             currentFailureRetryable = classification.retryable
@@ -2320,11 +2352,78 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
     }
 
+    /**
+     * Keep the existing Activity, request, session identity and SQLite progress.
+     * Dispose the old engine before creating MPV, and never retry the switch in a loop.
+     */
+    private fun requestMpvFallback(generation: Long, restoreMedia3: Boolean = false): Boolean {
+        if (!com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV || engineSwitchPending ||
+            playerResourcesReleased || inFavoriteClip || favoriteClipSession != null ||
+            sessionState != SessionState.ACTIVE) return false
+        if (restoreMedia3) {
+            if (!isMpv) return false
+        } else if (engineMode != "auto" || isMpv || mpvFallbackAttempted || audioOnly) {
+            return false
+        }
+        mpvFallbackAttempted = true
+        engineSwitchPending = true
+        val resumeAt = maxOf(player.currentPosition.coerceAtLeast(0L),
+            if (firstFrameRenderedForTesting) 0L else initialPositionMsForGeneration)
+        val shouldPlay = requestedPlayWhenReadyForGeneration
+        val speed = player.playbackParameters
+        val parameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
+        handler.post {
+            engineSwitchPending = false
+            if (generation != playerGeneration || isFinishing || isDestroyed ||
+                sessionState != SessionState.ACTIVE) return@post
+            try {
+                activePlayerListener?.let { player.removeListener(it) }
+                activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
+                activePlayerListener = null
+                activeAnalyticsListener = null
+                mediaControls?.release()
+                mediaControls = null
+                playerView.player = null
+                updateAudioGain(0)
+                assSupport.detachOverlay()
+                try { player.release() } finally { assSupport.release() }
+                // create() returns null if the native AAR cannot initialize. Restore
+                // Media3 in that case, then let its existing error UI handle a retry.
+                player = if (restoreMedia3) assSupport.build(this, playerView.subtitleView)
+                    else com.reianix.reianix_local.player.PlayerMpvSupport.create(this)
+                        ?: assSupport.build(this, playerView.subtitleView)
+                com.reianix.reianix_local.player.PlayerMpvSupport.setPlaybackActive(player, !playerBackgroundSuspended)
+                assSupport.setPlaybackActive(!playerBackgroundSuspended)
+                player.setAudioAttributes(
+                    AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .setUsage(C.USAGE_MEDIA).build(), true,
+                )
+                player.trackSelectionParameters = parameters
+                player.playbackParameters = speed
+                mediaControls = PlayerMediaControls(
+                    context = this,
+                    player = player,
+                    sessionId = activityInstanceId,
+                    titleProvider = { titleValue },
+                    episodeProvider = { currentEpisodeLabel() },
+                )
+                playerView.player = player
+                restoredPositionMs = resumeAt
+                logPlayer("PLAYER_ENGINE_FALLBACK mpv=" + isMpv + " positionMs=" + resumeAt)
+                prepareCurrentMedia("engine_fallback", shouldPlay)
+            } catch (error: Exception) {
+                logPlayer("PLAYER_ENGINE_FALLBACK_FAILED", error)
+                showPlayerError(getString(R.string.native_failure_decoder), "engine_fallback")
+            }
+        }
+        return true
+    }
+
     private fun beginPlayerGeneration(reason: String) {
         if (!::player.isInitialized || sessionState == SessionState.DESTROYED) return
 
         activePlayerListener?.let { player.removeListener(it) }
-        activeAnalyticsListener?.let { player.removeAnalyticsListener(it) }
+        activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
         activePlayerListener = null
         activeAnalyticsListener = null
         pendingPreparation?.cancel(true)
@@ -2348,7 +2447,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         activeAnalyticsListener = createAnalyticsListener(generation)
         player.addListener(activePlayerListener!!)
         updateAudioGain(player.audioSessionId)
-        player.addAnalyticsListener(activeAnalyticsListener!!)
+        (player as? ExoPlayer)?.addAnalyticsListener(activeAnalyticsListener!!)
         logPlayer("PLAYER_GENERATION_START generation=$generation reason=$reason requestId=" + requestId.ifEmpty { "-" })
     }
 
@@ -3724,7 +3823,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private fun startProgressReporting() {
         handler.removeCallbacks(progressReporter)
-        handler.post(progressReporter)
+        if (sessionState == SessionState.ACTIVE && !playerBackgroundSuspended && !playerResourcesReleased) {
+            handler.post(progressReporter)
+        }
     }
 
     private fun selectedPlayerTrackLabel(trackType: Int): String {
@@ -4074,7 +4175,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         return chain
     }
 
-    private fun ExoPlayer.playbackStateLabel(): String = when (playbackState) {
+    private fun Player.playbackStateLabel(): String = when (playbackState) {
         Player.STATE_IDLE -> "STATE_IDLE"
         Player.STATE_BUFFERING -> "STATE_BUFFERING"
         Player.STATE_READY -> "STATE_READY"
@@ -5205,6 +5306,15 @@ override fun onCreate(savedInstanceState: Bundle?) {
         restoreSystemUiBeforeExit()
 
         reportPlayerExit(reason)
+        // Capture the final checkpoint before quiescing. Do not keep decoder,
+        // subtitle or UI polling work alive during the return transition.
+        handler.removeCallbacks(progressReporter)
+        handler.removeCallbacks(sleepTimerTick)
+        if (::player.isInitialized && !playerResourcesReleased) {
+            player.pause()
+            com.reianix.reianix_local.player.PlayerMpvSupport.setPlaybackActive(player, false)
+            assSupport.setPlaybackActive(false)
+        }
         setResult(
             RESULT_OK,
             Intent()
@@ -5940,7 +6050,16 @@ override fun onCreate(savedInstanceState: Bundle?) {
         logPlayer("onResume requestId=" + requestId.ifEmpty { "-" })
         if (!inPictureInPicture) applyImmersiveAfterLayout()
         findViewByTag<GestureLayer>("reianix_gesture_layer")?.refreshZoomForLayout()
-        if (::player.isInitialized && !errorVisible && !playbackErrorForGeneration) {
+        if (::player.isInitialized && !playerResourcesReleased && sessionState == SessionState.ACTIVE) {
+            val wasSuspended = playerBackgroundSuspended
+            playerBackgroundSuspended = false
+            com.reianix.reianix_local.player.PlayerMpvSupport.setPlaybackActive(player, true)
+            assSupport.setPlaybackActive(true)
+            if (wasSuspended && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE) {
+                startProgressReporting()
+            }
+        }
+        if (::player.isInitialized && !playerResourcesReleased && !errorVisible && !playbackErrorForGeneration) {
             if (!sleepTimerPaused && !isPictureInPictureActive() && playbackWasRequestedBeforeStop &&
                 player.playbackState != Player.STATE_ENDED
             ) {
@@ -5991,7 +6110,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         if (isFinishing && !isChangingConfigurations) {
             invalidateTransition("onStop_finishing")
         }
-        if (::player.isInitialized && !isPictureInPictureActive() && sessionState == SessionState.ACTIVE &&
+        if (::player.isInitialized && !playerResourcesReleased && !isPictureInPictureActive() && sessionState == SessionState.ACTIVE &&
             !(audioOnly && !isFinishing)
         ) {
             playbackWasRequestedBeforeStop =
@@ -6004,11 +6123,20 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     "PLAYER_BACKGROUND_PAUSE requestId=" + requestId.ifEmpty { "-" }
                 )
             }
+            playerBackgroundSuspended = true
+            handler.removeCallbacks(progressReporter)
+            com.reianix.reianix_local.player.PlayerMpvSupport.setPlaybackActive(player, false)
+            assSupport.setPlaybackActive(false)
         }
         if (sessionState != SessionState.EXITING || !exitProgressPublished) {
             // Playback can continue between onPause and onStop (especially PiP).
             // Capture that final position even when it is below the periodic threshold.
             saveProgress("player_progress", force = true)
+        }
+        // The close transition is over; release promptly instead of waiting
+        // for Android to destroy an Activity that may be retained temporarily.
+        if (sessionState == SessionState.EXITING && exitProgressPublished && !isChangingConfigurations) {
+            releasePlayerResources()
         }
         logPlayer("onStop finishing=" + isFinishing + " changingConfig=" + isChangingConfigurations)
         super.onStop()
@@ -6107,6 +6235,38 @@ override fun onCreate(savedInstanceState: Bundle?) {
         super.onSaveInstanceState(outState)
     }
 
+    /** Idempotent terminal cleanup; no player or subtitle resources are kept
+     * alive by a stopped Activity. MPV releases its native handle on its serial
+     * worker; Media3 retains its required application-looper ownership. */
+    private fun releasePlayerResources() {
+        if (playerResourcesReleased) return
+        playerResourcesReleased = true
+        handler.removeCallbacks(progressReporter)
+        mediaControls?.release()
+        mediaControls = null
+        if (::player.isInitialized) {
+            activePlayerListener?.let { player.removeListener(it) }
+            activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
+            activePlayerListener = null
+            activeAnalyticsListener = null
+            if (::playerView.isInitialized && playerView.player === player) {
+                playerView.player = null
+                logPlayer("PLAYER_VIEW_DETACHED requestId=" + requestId.ifEmpty { "-" })
+            }
+            updateAudioGain(0)
+            assSupport.detachOverlay()
+            try {
+                player.release()
+            } finally {
+                assSupport.release()
+            }
+            logPlayer("player.release requestId=" + requestId.ifEmpty { "-" })
+        } else {
+            assSupport.detachOverlay()
+            assSupport.release()
+        }
+    }
+
     override fun onDestroy() {
         closeMarathonDialog()
         val motion = playerControlsMotion
@@ -6142,21 +6302,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
         playbackWorker.shutdown()
         progressWorker.shutdown()
         mediaMetadataWorker.shutdownNow()
-        mediaControls?.release()
-        mediaControls = null
-        if (::player.isInitialized) {
-            activePlayerListener?.let { player.removeListener(it) }
-            activeAnalyticsListener?.let { player.removeAnalyticsListener(it) }
-            activePlayerListener = null
-            activeAnalyticsListener = null
-            if (::playerView.isInitialized && playerView.player === player) {
-                playerView.player = null
-                logPlayer("PLAYER_VIEW_DETACHED requestId=" + requestId.ifEmpty { "-" })
-            }
-            updateAudioGain(0)
-            player.release()
-            logPlayer("player.release requestId=" + requestId.ifEmpty { "-" })
-        } else if (shouldReportExit) {
+        releasePlayerResources()
+        if (!::player.isInitialized && shouldReportExit) {
             logPlayer("PLAYER_EXIT_REPORTED_WITHOUT_PLAYER requestId=" + requestId.ifEmpty { "-" })
         }
         logPlayer(
@@ -6843,7 +6990,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
         audioOnly = enabled
         if (activeAnimePreferences != null) persistAnimePreferences()
-        player.setWakeMode(if (enabled) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
+        (player as? ExoPlayer)?.setWakeMode(if (enabled) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled).build()
         playerView.keepScreenOn = !enabled
