@@ -17,6 +17,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -369,6 +378,14 @@ fun ReiAnixLocalArtwork(
         mutableIntStateOf(recentRemoteArtworkFailures.nextCandidateIndex(candidates, 0) ?: 0)
     }
     val source = candidates.getOrNull(candidateIndex)
+    val downloadActivity = remember(source, artworkType) {
+        if (artworkType == "poster" && source != null) {
+            ReiAnixSharedArtworkCache.observeDownloading(source)
+        } else {
+            kotlinx.coroutines.flow.flowOf(false)
+        }
+    }
+    val isDownloading by downloadActivity.collectAsState(initial = false)
     var isMissing by remember(stableIdentity, candidates) {
         mutableStateOf(false)
     }
@@ -473,7 +490,11 @@ fun ReiAnixLocalArtwork(
             // behind the image and remove it as soon as Coil has visible pixels.
             val posterImageVisible = if (artworkType == "poster" && posterDecoration) remember(request) { mutableStateOf(false) } else null
             if (posterImageVisible != null && !posterImageVisible.value && !isMissing) {
-                PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
+                PosterPlaceholderEffect(
+                    Modifier.matchParentSize(),
+                    shape,
+                    animated = isDownloading && posterAnimationsEnabled,
+                )
             }
             AsyncImage(
                 model = request,
@@ -532,7 +553,13 @@ fun ReiAnixLocalArtwork(
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
-                if (artworkType == "poster" && posterDecoration) PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
+                if (artworkType == "poster" && posterDecoration) {
+                    PosterPlaceholderEffect(
+                        Modifier.matchParentSize(),
+                        shape,
+                        animated = isDownloading && posterAnimationsEnabled,
+                    )
+                }
             }
         }
     }
@@ -686,8 +713,47 @@ private fun coilData(source: String): Any =
 
 // Static empty-poster decoration, with no animation clock or frame callbacks.
 @Composable
-private fun PosterPlaceholderEffect(modifier: Modifier, shape: Shape) {
-    Box(modifier = modifier.posterTopDecoration(shape))
+private fun PosterPlaceholderEffect(
+    modifier: Modifier,
+    shape: Shape,
+    animated: Boolean = false,
+) {
+    val transition = rememberInfiniteTransition(label = "poster-download-shimmer")
+    val shimmerProgress by transition.animateFloat(
+        initialValue = -0.65f,
+        targetValue = 1.25f,
+        animationSpec = if (animated) {
+            infiniteRepeatable(
+                animation = tween(durationMillis = 1_150, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            )
+        } else {
+            snap()
+        },
+        label = "poster-download-shimmer-progress",
+    )
+    val effect = modifier.posterTopDecoration(shape).then(
+        if (animated) {
+            Modifier.drawWithCache {
+                val shimmer = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.20f),
+                        Color.Transparent,
+                    ),
+                    start = Offset(size.width * shimmerProgress, 0f),
+                    end = Offset(size.width * (shimmerProgress + 0.55f), size.height),
+                )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(shimmer)
+                }
+            }
+        } else {
+            Modifier
+        },
+    )
+    Box(modifier = effect)
 }
 
 // Static decoration inside the existing poster clip. Cache brushes and draw
