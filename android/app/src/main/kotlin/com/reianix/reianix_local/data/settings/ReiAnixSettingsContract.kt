@@ -66,7 +66,10 @@ object ReiAnixSettingsContract {
     const val NAVIGATION_STYLE_KEY = "appearance.navigation_style"
     const val INTERFACE_SCALE_KEY = "appearance.interface_scale"
 
-    fun interfaceScale(value: String?): String = if (value == "system") "system" else "reianix"
+    fun interfaceScale(value: String?): String = when (value) {
+        "reianix", "system", "hybrid" -> value
+        else -> "hybrid"
+    }
 
     fun navigationStyle(value: String?): String = when (value) {
         "floating", "classic", "capsules" -> value
@@ -96,14 +99,14 @@ object ReiAnixSettingsContract {
         bool(APP_IMMERSIVE_KEY, true),
         enum("appearance.theme", "dark", "system", "light", "dark"),
         enum(NAVIGATION_STYLE_KEY, "classic", "floating", "classic", "capsules"),
-        enum(INTERFACE_SCALE_KEY, "reianix", "reianix", "system"),
+        enum(INTERFACE_SCALE_KEY, "hybrid", "hybrid", "reianix", "system"),
         enum(
             APPEARANCE_PALETTE_KEY,
             ReiAnixPalette.DEFAULT.key,
             *ReiAnixPalette.entries.map { it.key }.toTypedArray(),
         ),
         enum("appearance.card_size", "medium", "small", "medium", "large"),
-        int("appearance.poster_size", 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
+        int("appearance.poster_size", 5, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
         bool("appearance.show_thumbnails", true),
         enum("library.sort_default", "added_desc", "added_desc", "title_asc", "title_desc", "recently_watched"),
         int("library.page_size", 0, 0, 24, 36, 48, 72),

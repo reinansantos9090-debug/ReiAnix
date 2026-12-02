@@ -930,6 +930,7 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                             description = stringResource(R.string.pref_interface_scale_description),
                             selectedValue = ReiAnixSettingsContract.interfaceScale(state.settings[key]),
                             choices = listOf(
+                                SettingChoice("hybrid", stringResource(R.string.pref_interface_scale_hybrid)),
                                 SettingChoice("reianix", stringResource(R.string.pref_interface_scale_reianix)),
                                 SettingChoice("system", stringResource(R.string.pref_interface_scale_system)),
                             ),
@@ -1930,7 +1931,7 @@ private fun PosterSizeSettingRow(
     selectedValue: String?,
     onSelected: (Int) -> Unit,
 ) {
-    val persistedValue = selectedValue?.toIntOrNull()?.coerceIn(0, 16) ?: 8
+    val persistedValue = selectedValue?.toIntOrNull()?.coerceIn(0, 16) ?: 5
     var sliderValue by androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableFloatStateOf(persistedValue.toFloat())
     }

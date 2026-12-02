@@ -1,4 +1,6 @@
 package com.reianix.reianix_local.ui.library
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -548,6 +550,7 @@ private fun LibraryHeader(
     onRetryMissingArtwork: () -> Unit,
     onFilters: () -> Unit,
 ) {
+    ReiAnixHybridSystemContent {
     ReiAnixTopBar(
         title = stringResource(R.string.nav_library),
         actions = {
@@ -605,6 +608,7 @@ private fun LibraryHeader(
         },
     )
     Spacer(modifier = Modifier.height(ReiAnixTokens.Spacing.sm))
+    }
 }
 
 @Composable
@@ -632,6 +636,7 @@ private fun LibraryFiltersDialog(
     onRefresh: () -> Unit,
     isRefreshing: Boolean,
 ) {
+    ReiAnixHybridOriginalContent {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val tabs = listOf("Ordenar", "Gêneros", "Estado", "Etiqueta")
@@ -829,6 +834,7 @@ private fun LibraryFiltersDialog(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -961,6 +967,7 @@ private fun ColumnScope.LibraryReadyContent(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "library-search",
             ) {
+                ReiAnixHybridSystemContent {
                 ReiAnixSearchField(
                     value = filters.query,
                     onValueChange = onQueryChange,
@@ -990,6 +997,7 @@ private fun ColumnScope.LibraryReadyContent(
                         }
                     },
                 )
+                }
             }
 
             item(
@@ -997,6 +1005,7 @@ private fun ColumnScope.LibraryReadyContent(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "library-filters",
             ) {
+                ReiAnixHybridSystemContent {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1031,6 +1040,7 @@ private fun ColumnScope.LibraryReadyContent(
 
 
                 }
+                }
             }
 
             if (!missingArtworkRetryState.message.isNullOrBlank()) {
@@ -1039,6 +1049,7 @@ private fun ColumnScope.LibraryReadyContent(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "library-missing-artwork-retry-status",
                 ) {
+                    ReiAnixHybridSystemContent {
                     Text(
                         text = missingArtworkRetryState.message,
                         style = MaterialTheme.typography.bodySmall,
@@ -1051,6 +1062,7 @@ private fun ColumnScope.LibraryReadyContent(
                             .fillMaxWidth()
                             .padding(horizontal = ReiAnixTokens.Spacing.xs),
                     )
+                    }
                 }
             }
 
@@ -1060,6 +1072,7 @@ private fun ColumnScope.LibraryReadyContent(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "library-filter-summary",
                 ) {
+                    ReiAnixHybridSystemContent {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1079,6 +1092,7 @@ private fun ColumnScope.LibraryReadyContent(
                                 contentDescription = clearFilters
                             },
                         )
+                    }
                     }
                 }
             }

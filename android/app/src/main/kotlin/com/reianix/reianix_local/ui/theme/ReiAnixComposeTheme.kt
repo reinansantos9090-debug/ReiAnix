@@ -122,6 +122,74 @@ internal fun reiAnixVisualScale(widthDp: Int, heightDp: Int, fontScale: Float): 
 internal val LocalReiAnixVisualScale = staticCompositionLocalOf { 1f }
 private val LocalReiAnixDensityApplied = staticCompositionLocalOf { false }
 internal val LocalReiAnixSystemSizing = staticCompositionLocalOf { false }
+internal val LocalReiAnixHybridSizing = staticCompositionLocalOf { false }
+private val LocalReiAnixNativeDensity = staticCompositionLocalOf<Density?> { null }
+private val LocalReiAnixOriginalDensity = staticCompositionLocalOf<Density?> { null }
+private val LocalReiAnixOriginalScale = staticCompositionLocalOf { 1f }
+private val LocalReiAnixHybridPosterScreen = staticCompositionLocalOf { false }
+
+/** Use Android sizing only inside the selected hybrid destinations or controls. */
+@Composable
+internal fun ReiAnixHybridSystemContent(content: @Composable () -> Unit) {
+    val native = LocalReiAnixNativeDensity.current
+    if (!LocalReiAnixHybridSizing.current || native == null) {
+        content()
+    } else {
+        CompositionLocalProvider(
+            LocalDensity provides native,
+            LocalReiAnixVisualScale provides 1f,
+            content = content,
+        )
+    }
+}
+
+/** The poster layout follows the device's stable dp density, not the user's
+ * display/font magnification. The 0..16 poster preference remains independent. */
+@Composable
+internal fun ReiAnixHybridPosterContent(content: @Composable () -> Unit) {
+    val native = LocalReiAnixNativeDensity.current
+    if (!LocalReiAnixHybridSizing.current || native == null) {
+        content()
+    } else {
+        val stable = if (android.os.Build.VERSION.SDK_INT >= 24) {
+            android.util.DisplayMetrics.DENSITY_DEVICE_STABLE / 160f
+        } else native.density
+        val density = remember(native, stable) {
+            Density(stable.takeIf { it > 0f } ?: native.density, native.fontScale)
+        }
+        CompositionLocalProvider(
+            LocalDensity provides density,
+            LocalReiAnixVisualScale provides (density.density / native.density),
+            LocalReiAnixHybridPosterScreen provides true,
+            content = content,
+        )
+    }
+}
+
+/** Keep the original compact sizing for protected dialogs and card details. */
+@Composable
+internal fun ReiAnixHybridOriginalContent(content: @Composable () -> Unit) {
+    val original = LocalReiAnixOriginalDensity.current
+    val originalScale = LocalReiAnixOriginalScale.current
+    if (!LocalReiAnixHybridSizing.current || original == null) {
+        content()
+    } else {
+        CompositionLocalProvider(
+            LocalDensity provides original,
+            LocalReiAnixVisualScale provides originalScale,
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun ReiAnixHybridPosterDetails(content: @Composable () -> Unit) {
+    if (LocalReiAnixHybridPosterScreen.current) {
+        ReiAnixHybridOriginalContent(content)
+    } else {
+        content()
+    }
+}
 
 @Composable
 private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
@@ -132,8 +200,11 @@ private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
     }
     val configuration = LocalConfiguration.current
     val parent = LocalDensity.current
-    val scale = if (LocalReiAnixSystemSizing.current) 1f else
-        reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, parent.fontScale)
+    val originalScale = reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, parent.fontScale)
+    val scale = if (LocalReiAnixSystemSizing.current) 1f else originalScale
+    val originalDensity = remember(parent, originalScale) {
+        if (originalScale == 1f) parent else Density(parent.density * originalScale, parent.fontScale)
+    }
     val visualDensity = remember(parent, scale) {
         if (scale == 1f) parent else Density(parent.density * scale, parent.fontScale)
     }
@@ -141,6 +212,9 @@ private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
         LocalDensity provides visualDensity,
         LocalReiAnixVisualScale provides scale,
         LocalReiAnixDensityApplied provides true,
+        LocalReiAnixNativeDensity provides parent,
+        LocalReiAnixOriginalDensity provides originalDensity,
+        LocalReiAnixOriginalScale provides originalScale,
         content = content,
     )
 }

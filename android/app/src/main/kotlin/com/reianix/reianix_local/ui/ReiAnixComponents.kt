@@ -1,4 +1,6 @@
 package com.reianix.reianix_local.ui
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridPosterDetails
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
 
 import com.reianix.reianix_local.ui.diagnostics.AnimeCardRenderStyle
 import com.reianix.reianix_local.ui.diagnostics.LocalAnimeCardRenderStyle
@@ -847,6 +849,7 @@ fun ReiAnixAnimeCard(
         onClick?.invoke()
     }
     if (preview.value) {
+        ReiAnixHybridOriginalContent {
         val source = remember { anchor.value }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { dismissRequest += 1 },
@@ -937,6 +940,7 @@ fun ReiAnixAnimeCard(
                     }
                 }
             }
+        }
         }
     }
     Card(
@@ -1031,6 +1035,7 @@ fun ReiAnixAnimeCard(
                             ),
                     )
                 }
+                ReiAnixHybridPosterDetails {
                 onFavoriteClick?.let { favoriteAction ->
                     androidx.compose.material3.IconButton(
                         onClick = favoriteAction,
@@ -1055,6 +1060,7 @@ fun ReiAnixAnimeCard(
                             },
                         )
                     }
+                }
                 }
                 if (!bottomBadgeText.isNullOrBlank()) {
                     Surface(
@@ -1089,6 +1095,7 @@ fun ReiAnixAnimeCard(
                     )
                 }
             }
+            ReiAnixHybridPosterDetails {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1111,6 +1118,7 @@ fun ReiAnixAnimeCard(
                 if (metadata.isNotEmpty()) {
                     ReiAnixMetadata(text = metadataText)
                 }
+            }
             }
         }
     }
