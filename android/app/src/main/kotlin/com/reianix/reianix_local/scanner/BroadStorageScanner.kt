@@ -69,7 +69,7 @@ object BroadStorageScanner {
     private val videoExtensions = setOf(
         "3g2","3gp","3gp2","3gpp","asf","avi","divx","flv","f4v","qt","m4v",
         "mtv","mkv","mp4","mpeg","mpe","mpg","mov","ogm","ogv","ogx","vob","wtv",
-        "webm","ts","m2ts","wmv"
+        "webm","ts","m2ts","wmv","rmvb"
     )
 
     /** A physical shared-storage root, not merely a path supplied by one scanner. */
@@ -624,7 +624,7 @@ object BroadStorageScanner {
     }
 private fun mimeFor(ext:String):String = when(ext.lowercase()) {
         "mkv" -> "video/x-matroska"; "webm" -> "video/webm"; "avi" -> "video/x-msvideo"; "mov" -> "video/quicktime"
-        "m4v" -> "video/x-m4v"; "ts","m2ts" -> "video/mp2t"; "flv" -> "video/x-flv"; "wmv" -> "video/x-ms-wmv"; else -> "video/mp4"
+        "m4v" -> "video/x-m4v"; "ts","m2ts" -> "video/mp2t"; "flv" -> "video/x-flv"; "wmv" -> "video/x-ms-wmv"; "rmvb" -> "video/vnd.rn-realvideo"; else -> "video/mp4"
     }
 
     private fun isReadableState(state: String?): Boolean =

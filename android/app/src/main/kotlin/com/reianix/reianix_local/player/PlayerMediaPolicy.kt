@@ -36,6 +36,27 @@ internal object PlayerMediaPolicy {
         val retryable: Boolean,
     )
 
+    private val mpvFirstExtensions = setOf("mkv", "wmv", "flv", "rmvb", "avi")
+    private val mpvFirstMimeTypes = setOf(
+        "video/x-matroska", "video/matroska",
+        "video/x-ms-wmv", "video/wmv",
+        "video/x-flv", "video/flv",
+        "video/vnd.rn-realvideo", "video/x-pn-realvideo", "video/x-realvideo",
+        "application/vnd.rn-realmedia", "application/vnd.rn-realmedia-vbr",
+        "video/x-msvideo", "video/avi", "video/msvideo", "video/vnd.avi",
+    )
+
+    fun prefersMpv(
+        engineMode: String,
+        displayName: String?,
+        providerMime: String? = null,
+    ): Boolean = when (engineMode) {
+        "mpv" -> true
+        "auto" -> displayName?.substringAfterLast('.', "")?.trim()?.lowercase(Locale.ROOT) in mpvFirstExtensions ||
+            providerMime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT) in mpvFirstMimeTypes
+        else -> false
+    }
+
     fun resolveVideoMimeType(providerMime: String?, displayName: String?): String? {
         val provider = providerMime?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (provider.startsWith("video/")) {
@@ -62,6 +83,8 @@ internal object PlayerMediaPolicy {
             "ts", "m2ts", "mts" -> "video/mp2t"
             "3gp", "3gpp" -> "video/3gpp"
             "flv" -> "video/x-flv"
+            "wmv" -> "video/x-ms-wmv"
+            "rmvb" -> "video/vnd.rn-realvideo"
             else -> null
         }
     }

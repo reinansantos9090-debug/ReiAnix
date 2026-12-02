@@ -29,7 +29,7 @@ object MediaStoreScanner {
     private val videoExtensions = setOf(
         "3g2","3gp","3gp2","3gpp","asf","avi","divx","flv","f4v","qt","m4v",
         "mtv","mkv","mp4","mpeg","mpe","mpg","mov","ogm","ogv","ogx","vob","wtv",
-        "webm","ts","m2ts","wmv"
+        "webm","ts","m2ts","wmv","rmvb"
     )
     private val mediaStoreChanged = AtomicBoolean(false)
     @Volatile private var changeObserver: ContentObserver? = null

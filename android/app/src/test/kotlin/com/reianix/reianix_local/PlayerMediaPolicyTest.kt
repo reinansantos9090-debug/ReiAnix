@@ -8,6 +8,22 @@ import org.junit.Test
 
 class PlayerMediaPolicyTest {
     @Test
+    fun automaticEngineSelectsMpvForProblematicFormats() {
+        listOf("mkv", "WMV", "flv", "RMVB", "avi").forEach {
+            assertTrue(PlayerMediaPolicy.prefersMpv("auto", "episode.$it"))
+        }
+        listOf("mp4", "webm", "mov", "ts", "unknown").forEach {
+            assertFalse(PlayerMediaPolicy.prefersMpv("auto", "episode.$it"))
+        }
+        assertTrue(PlayerMediaPolicy.prefersMpv("auto", "42", "video/x-matroska"))
+        assertTrue(PlayerMediaPolicy.prefersMpv("auto", null, "application/vnd.rn-realmedia-vbr"))
+        assertFalse(PlayerMediaPolicy.prefersMpv("auto", null, "video/mp4"))
+        assertFalse(PlayerMediaPolicy.prefersMpv("media3", "episode.mkv", "video/x-matroska"))
+        assertTrue(PlayerMediaPolicy.prefersMpv("mpv", "episode.mp4"))
+        assertEquals("video/vnd.rn-realvideo", PlayerMediaPolicy.resolveVideoMimeType(null, "episode.RMVB"))
+    }
+
+    @Test
     fun resolvesFallbackMimeWhenProviderIsGeneric() {
         assertEquals(
             "video/x-matroska",
