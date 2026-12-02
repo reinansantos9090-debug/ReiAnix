@@ -238,6 +238,7 @@ class NativePlayerActivity : FragmentActivity() {
     private lateinit var relativeSeekOverlay: RelativeSeekOverlay
     private lateinit var errorPanel: LinearLayout
     private lateinit var preparingIndicator: ProgressBar
+    private lateinit var mpvFirstFrameCover: View
     private var bufferingStartedAt = -1L
     private var loadingFinished = false
     private val showRebufferingIndicator = Runnable { syncBufferingIndicatorVisibility() }
@@ -1838,7 +1839,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
         override fun onPlaybackStateChanged(state: Int) {
             if (!isCurrent()) return
-            if (state == Player.STATE_READY || state == Player.STATE_ENDED) {
+            if (state == Player.STATE_ENDED ||
+                (state == Player.STATE_READY && !awaitingMpvVideoFrame())) {
                 finishLoadingIndicator()
             } else if (state == Player.STATE_BUFFERING) {
                 syncBufferingIndicatorVisibility()
@@ -2104,6 +2106,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
             }
             captureTrackFormatSummaries()
             updateTrackButtons()
+            if (isMpv && player.playbackState == Player.STATE_READY &&
+                !awaitingMpvVideoFrame()) finishLoadingIndicator()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -2647,6 +2651,19 @@ override fun onCreate(savedInstanceState: Bundle?) {
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
         root.addView(playerView)
+
+        // Cover only the MPV startup surface, not controls or the spinner.
+        // Keep TextureView visible underneath so its first real frame can arrive.
+        mpvFirstFrameCover = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(mpvFirstFrameCover, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
 
         // CloudStream's phone player uses shadow_overlay = #66000000.
         // Draw behind every control and feedback layer, never intercept gestures.
@@ -3495,11 +3512,18 @@ override fun onCreate(savedInstanceState: Bundle?) {
         motion.start()
     }
 
+    private fun awaitingMpvVideoFrame(): Boolean =
+        isMpv && !audioOnly && !firstFrameRenderedForTesting &&
+            player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
+
     // One persistent native spinner; control visibility never swaps its animation.
     private fun startLoadingIndicator() {
         handler.removeCallbacks(showRebufferingIndicator)
         bufferingStartedAt = -1L
         loadingFinished = false
+        if (::mpvFirstFrameCover.isInitialized) {
+            mpvFirstFrameCover.visibility = if (isMpv && !audioOnly) View.VISIBLE else View.GONE
+        }
         if (::preparingIndicator.isInitialized && preparingIndicator.visibility != View.VISIBLE) {
             preparingIndicator.visibility = View.VISIBLE
         }
@@ -3509,6 +3533,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         handler.removeCallbacks(showRebufferingIndicator)
         bufferingStartedAt = -1L
         loadingFinished = true
+        if (::mpvFirstFrameCover.isInitialized) mpvFirstFrameCover.visibility = View.GONE
         if (::preparingIndicator.isInitialized && preparingIndicator.visibility != View.GONE) {
             preparingIndicator.visibility = View.GONE
             preparingIndicator.clearAnimation()
@@ -6997,6 +7022,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         if (enabled) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         playerView.videoSurfaceView?.visibility = if (enabled) View.INVISIBLE else View.VISIBLE
+        if (enabled && isMpv && player.playbackState == Player.STATE_READY) finishLoadingIndicator()
         updatePictureInPictureParams()
         syncComposePlayerUiState()
         touchControls()

@@ -10,6 +10,8 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.view.Surface
 import android.view.TextureView
+import android.view.View
+import android.view.ViewTreeObserver
 import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.LinkedBlockingQueue
@@ -50,6 +52,19 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private var workerSurface: Surface? = null
     private var workerOwnsSurface = false
     private var workerSurfaceSize = Size.ZERO
+    private var workerSurfaceRevision = 0L
+    @Volatile private var appliedSurfaceRevision = -1L
+    @Volatile private var workerMediaGeneration = -1L
+    private var surfaceRevision = 0L
+    private var renderedSurfaceRevision = -1L
+    private var renderedGeneration = -1L
+    private var playbackRestarted = false
+    private var firstFrameReported = false
+    private var firstFrameObserver: ViewTreeObserver? = null
+    private val firstFramePreDraw = ViewTreeObserver.OnPreDrawListener {
+        maybeReportFirstFrame()
+        true
+    }
     private var workerPositionRevision = 0L
     @Volatile private var positionRevision = 0L
     private var pollGeneration: Long? = null
@@ -231,8 +246,9 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                                     refreshPosition(active, token)
                                     publish(token) {
                                         status = Player.STATE_READY
-                                        firstFrame = video.width > 0 && video.height > 0 && surface != null
+                                        playbackRestarted = true
                                         changed()
+                                        requestFirstFrameCheck()
                                     }
                                 }
                                 MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG,
@@ -289,6 +305,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                     if (workerSurfaceSize.width > 0 && workerSurfaceSize.height > 0) {
                         player.setPropertyString("android-surface-size", "${workerSurfaceSize.width}x${workerSurfaceSize.height}")
                     }
+                    appliedSurfaceRevision = workerSurfaceRevision
                     // Observe stable metadata, not every decoded frame.
                     for (property in listOf("track-list", "aid", "vid", "sid", "duration", "seekable")) {
                         player.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_NONE)
@@ -296,6 +313,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                     player.setPropertyDouble("speed", initialSpeed)
                     player.setPropertyDouble("volume", initialVolume)
                     if (isCurrent(token)) {
+                        workerMediaGeneration = token
                         player.command(arrayOf("loadfile", localPath(requireNotNull(current.localConfiguration).uri), "replace"))
                     }
                 } catch (failure: Exception) {
@@ -321,6 +339,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     private fun fail(message: String, cause: Throwable? = null) {
+        stopFirstFrameObserver()
         status = Player.STATE_IDLE
         error = PlaybackException(message, cause, PlaybackException.ERROR_CODE_UNSPECIFIED)
         abandonFocus()
@@ -425,6 +444,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             if (newVideo != null) video = newVideo
             tracks = newTracks
             if (differs) changed()
+            if (!firstFrameReported && newVideo != null) requestFirstFrameCheck()
         }
     }
 
@@ -531,6 +551,57 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         return done()
     }
 
+    // A playback-restart event is not proof that Android has displayed the
+    // decoded frame. Wait for the actual TextureView update, final layout and
+    // the corresponding surface size sent to MPV. No timer or frame polling.
+    private fun stopFirstFrameObserver() {
+        firstFrameObserver?.let { if (it.isAlive) it.removeOnPreDrawListener(firstFramePreDraw) }
+        firstFrameObserver = null
+    }
+
+    private fun requestFirstFrameCheck() {
+        if (closed || firstFrameReported || !playbackRestarted) return
+        val view = texture
+        if (view == null) {
+            maybeReportFirstFrame()
+            return
+        }
+        val observer = view.viewTreeObserver
+        if (observer.isAlive && firstFrameObserver !== observer) {
+            stopFirstFrameObserver()
+            observer.addOnPreDrawListener(firstFramePreDraw)
+            firstFrameObserver = observer
+        }
+        // Also handles a paused first frame already delivered before metadata.
+        view.postInvalidateOnAnimation()
+    }
+
+    private fun maybeReportFirstFrame() {
+        if (closed || firstFrameReported || !playbackRestarted ||
+            status != Player.STATE_READY || video.width <= 0 || video.height <= 0 ||
+            surface?.isValid != true) return
+        val view = texture
+        if (view != null) {
+            if (!view.isAvailable || !view.isShown ||
+                outputSize.width <= 0 || outputSize.height <= 0 ||
+                view.width != outputSize.width || view.height != outputSize.height ||
+                renderedGeneration != generation ||
+                renderedSurfaceRevision != surfaceRevision ||
+                appliedSurfaceRevision != surfaceRevision) return
+            // PlayerView requests a new aspect-ratio layout on VIDEO_SIZE_CHANGED.
+            // Do not reveal a frame while the old geometry is still in use.
+            var ancestor: View? = view
+            while (ancestor != null) {
+                if (ancestor.isLayoutRequested) return
+                ancestor = ancestor.parent as? View
+            }
+        }
+        firstFrameReported = true
+        stopFirstFrameObserver()
+        firstFrame = true
+        changed()
+    }
+
     // ReiAnix's PlayerView uses TextureView. Preserve the view itself, own only its Surface wrapper.
     private val textureListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
@@ -540,10 +611,18 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
             previousListener?.onSurfaceTextureSizeChanged(st, w, h)
             outputSize = Size(w, h)
+            val revision = ++surfaceRevision
             nativeWorker.execute {
                 workerSurfaceSize = Size(w, h)
-                runCatching { native?.setPropertyString("android-surface-size", "${w}x${h}") }
-                    .onFailure { Log.w("ReiAnixMpv", "Surface resize failed", it) }
+                workerSurfaceRevision = revision
+                runCatching {
+                    native?.let {
+                        if (w > 0 && h > 0) {
+                            it.setPropertyString("android-surface-size", "${w}x${h}")
+                            appliedSurfaceRevision = revision
+                        }
+                    }
+                }.onFailure { Log.w("ReiAnixMpv", "Surface resize failed", it) }
             }
             changed()
         }
@@ -555,6 +634,15 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         }
         override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
             previousListener?.onSurfaceTextureUpdated(st)
+            if (!firstFrameReported && texture?.surfaceTexture === st &&
+                workerMediaGeneration == generation &&
+                appliedSurfaceRevision == surfaceRevision) {
+                renderedGeneration = generation
+                renderedSurfaceRevision = surfaceRevision
+                // Do not dispatch player events reentrantly from TextureView.draw.
+                val token = generation
+                main.post { if (isCurrent(token)) maybeReportFirstFrame() }
+            }
         }
     }
 
@@ -562,6 +650,11 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         next: Surface?, owned: Boolean, width: Int, height: Int, releaseTexture: SurfaceTexture? = null,
     ) {
         surface = next
+        val revision = ++surfaceRevision
+        renderedSurfaceRevision = -1L
+        renderedGeneration = -1L
+        firstFrameReported = false
+        stopFirstFrameObserver()
         outputSize = Size(width.coerceAtLeast(0), height.coerceAtLeast(0))
         // Surface teardown is never skipped, including after a generation change.
         nativeWorker.execute {
@@ -579,10 +672,17 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             workerSurface = next
             workerOwnsSurface = owned
             workerSurfaceSize = Size(width.coerceAtLeast(0), height.coerceAtLeast(0))
+            workerSurfaceRevision = revision
+            appliedSurfaceRevision = -1L
             try {
                 if (next?.isValid == true) {
                     native?.attachSurface(next)
-                    if (width > 0 && height > 0) native?.setPropertyString("android-surface-size", "${width}x${height}")
+                    native?.let {
+                        if (width > 0 && height > 0) {
+                            it.setPropertyString("android-surface-size", "${width}x${height}")
+                            appliedSurfaceRevision = revision
+                        }
+                    }
                 }
             } catch (failure: Exception) {
                 Log.w("ReiAnixMpv", "Surface attach failed", failure)
@@ -590,6 +690,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                 Log.w("ReiAnixMpv", "Surface attach failed", failure)
             }
         }
+        if (next != null) requestFirstFrameCheck()
     }
 
     override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> {
@@ -616,6 +717,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     private fun clearOutput() {
+        stopFirstFrameObserver()
         texture?.let { if (it.surfaceTextureListener === textureListener) it.surfaceTextureListener = previousListener }
         texture = null
         previousListener = null
@@ -640,6 +742,12 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
 
     private fun destroyNative() {
         generation++
+        firstFrame = false
+        firstFrameReported = false
+        playbackRestarted = false
+        renderedGeneration = -1L
+        renderedSurfaceRevision = -1L
+        stopFirstFrameObserver()
         main.removeCallbacks(poll)
         pollGeneration = null
         abandonFocus()
@@ -647,6 +755,8 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     private fun destroyOnWorker() {
+        workerMediaGeneration = -1L
+        appliedSurfaceRevision = -1L
         val old = native
         native = null
         val oldObserver = observer

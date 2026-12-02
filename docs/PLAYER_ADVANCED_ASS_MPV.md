@@ -83,3 +83,78 @@ These changes are based on source inspection, not measured device traces.
 Verify normal playback, seek, subtitle switching, episode changes, automatic
 fallback, PiP and background audio on a device before claiming a measured
 improvement in library jank.
+
+## Optimized release packaging and ART profiles
+
+All normal PR and official release APK/AAB builds use R8 full optimization
+and Android resource shrinking. The explicit reianixEnableR8=false local
+property remains available for the existing manual profile collection flow;
+no release signing or ABI changes. JNI/reflection keep rules remain intact.
+The source-defined baseline and startup profiles in app/src/main/baselineProfiles
+are small initial rules based on the existing startup, Home and Library code.
+They are not device-collected traces. Startup rules intentionally omit player
+and non-startup screens. The release includes ProfileInstaller for sideloads.
+AGP merges the app and dependency profiles; its R8 DEX layout optimization
+consumes the startup profile. The existing benchmark module is unchanged and
+can later supply measured refinements when explicitly authorized.
+
+Native builds use Clang ThinLTO and section GC on MPV, FFmpeg, the Media3
+libass source build and the native JNI bridges. MPV Meson release build
+keeps its existing optimized settings and safe ICF; the NDK LLVM strip
+removes unneeded symbols in the MPV/FFmpeg shared libraries, and AGP strips
+the final packaged libraries with NDK 30. Keep dynamic exports, unwind
+information, hardware decoding, subtitle features, all existing codecs,
+licenses and 16 KB page alignment. No ABI or image/video quality reduction.
+Native options are reflected in the existing source snapshots/cache key;
+new native binaries require their matching source export before official
+external distribution. The first build after native flags change is a cache
+miss. Size and runtime performance gains are not measured yet. Existing
+APK verification reports native sizes, checks profile assets and R8 mapping,
+and retains the original identity/16 KB/signature checks.
+
+## Single shared ASS stack and local-only native footprint
+
+MPV and Media3's ASS adapter now link a single unversioned libass.so built
+from MPV's pinned sources (including its font/text dependencies). The JNI
+adapter uses the matching installed headers, not its previous static font
+stack. Only the JNI and Media3 adapter AARs remain. ELF DT_NEEDED and SHA-256
+checks guard the shared dependency and reject duplicate packaged libraries.
+FFmpeg networking and unused MPV curl support are disabled; decoder,
+demuxer, bitstream-filter and audio/video filter selections are preserved.
+Local file, fd, pipe, crypto, data, concat, concatf, subfile, cache and async
+protocols are kept. Native XML metadata, Fontconfig, Lua and the small JNI
+bridges use size-oriented -Oz; decoder/DSP/rendering hot loops keep their
+performance-oriented flags. The Java/Kotlin artwork and AniList networking
+are unaffected. Native network-only streams are intentionally unsupported,
+consistent with ReiAnix's local playback design. No APK or runtime measurements
+have been made. The changed native cache identity requires a fresh source bundle.
+
+## Compact standalone APK packaging
+
+Standalone APKs use Gradle jniLibs.useLegacyPackaging=true to compress the
+same native ELF files inside the signed APK. Android extracts them during
+installation; installed storage can increase. No codecs, native symbols,
+ABI or source-cache configuration changes. The official Play AAB command
+sets reianixCompactNativeApk=false to retain aligned uncompressed native
+libraries and Play's own delivery compression. The existing APK/AAB 16 KB
+ELF checks and signing checks remain intact. The normal APK verification
+reports compressed and uncompressed native sizes and rejects an unexpected
+uncompressed shared library. Actual APK size remains to be measured.
+
+## Smaller local-playback FFmpeg profile
+
+The compact APK retains the shared ASS stack and all prior optimizations.
+The native FFmpeg build now enables a playback-oriented filter set instead
+of every available editing/analysis/generator filter. MPV's automatic
+rotation, flip, deinterlacing, tempo, scaling and format conversion are kept.
+General-purpose codecs, hardware MediaCodec, dav1d, bitstream filters and
+normal container/subtitle support remain enabled. Only identified game
+cutscene-specific decoders/demuxers are explicitly disabled. No arbitrary
+FFmpeg editing/filter controls are exposed by the app. A local video using
+one of those unusual game codecs is no longer supported by MPV. FFmpeg
+metadata/control translation units use -Oz while codec/DSP/renderer hot paths
+retain their existing optimization levels. Build evidence records actual
+configure flags and component configuration; native source cache and source
+bundle reflect the new configuration. Existing image/font assets and app
+features are retained because no byte-identical large assets were found.
+The new APK size and real-device compatibility have not been measured.

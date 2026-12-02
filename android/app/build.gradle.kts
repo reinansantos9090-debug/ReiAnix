@@ -23,13 +23,15 @@ val nativeLicenseAssets = providers.gradleProperty("reianixNativeLicenseAssets")
 val assAarDir = providers.gradleProperty("reianixExperimentalAssAarDir").orNull?.let(::file)
 val assAars = if (experimentalAss) {
     requireNotNull(assAarDir) { "Build the pinned libass adapter AARs first." }
-    listOf("lib_ass-release.aar", "lib_ass_kt-release.aar", "lib_ass_media-release.aar")
+    listOf("lib_ass_kt-release.aar", "lib_ass_media-release.aar")
         .map { name -> assAarDir.resolve(name).also { require(it.isFile) { "Missing ASS AAR: $name" } } }
 } else emptyList()
 
 // Optional local AAR: only a separately compiled LGPL candidate is accepted.
 val mpvAar = providers.gradleProperty("reianixExperimentalMpvAar").orNull?.let(::file)
 val experimentalMpv = mpvAar != null
+// Both engines share the MPV AAR's libass.so; the adapter no longer embeds it.
+require(!experimentalAss || experimentalMpv) { "The ASS adapter requires the matching shared-libass MPV AAR." }
 if (mpvAar != null) {
     require(mpvAar.isFile && mpvAar.name.endsWith(".aar")) {
         "Provide a locally built LGPL MPV AAR; the published GPL artifact is not supported."
@@ -75,9 +77,16 @@ for (aar in assAars + listOfNotNull(mpvAar)) {
     }
 }
 
+// Compress standalone APK libraries (as Nova does). Play delivery keeps its
+// optimized uncompressed/aligned native payload when explicitly building the AAB.
+val compactNativeApk = providers.gradleProperty("reianixCompactNativeApk")
+    .map { it.toBooleanStrict() }
+    .getOrElse(true)
+
 android {
     packaging {
         jniLibs {
+            useLegacyPackaging = compactNativeApk
             pickFirsts += identicalNativeEntries
         }
     }
@@ -161,7 +170,7 @@ android {
 
     buildTypes {
         getByName("release") {
-            // CI disables R8 for PR preview builds and keeps it enabled on main releases.
+            // Optimize the same release variant in PR previews and official APK/AAB builds.
             isMinifyEnabled = reianixEnableR8
             isShrinkResources = reianixEnableR8
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-native-player.pro")
@@ -252,9 +261,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.8")
     // Opt-in route-tagged frame diagnostics; disabled in normal app usage.
     implementation("androidx.metrics:metrics-performance:1.0.0")
-    // Only installed on the isolated benchmark variant for Macrobenchmark's
-    // compilation-profile setup; not added to the official release APK.
-    add("benchmarkImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
+    // Install the packaged ART profile on sideloaded APKs as well as Play installs.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     debugImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
