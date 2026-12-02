@@ -868,6 +868,7 @@ fun ReiAnixAnimeCard(
         )
     }
     if (preview.value && previewAnimeId == null) {
+        ReiAnixHybridOriginalContent {
         val source = remember { anchor.value }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { dismissRequest += 1 },
