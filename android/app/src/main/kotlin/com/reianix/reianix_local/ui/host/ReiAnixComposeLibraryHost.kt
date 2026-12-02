@@ -418,6 +418,7 @@ class ReiAnixComposeLibraryHost(
             val navController = rememberNavController()
             val currentRoute by navController.currentBackStackEntryAsState()
             CompositionLocalProvider(
+                com.reianix.reianix_local.ui.theme.LocalReiAnixHybridSizing provides (interfaceScale == "hybrid"),
                 com.reianix.reianix_local.ui.theme.LocalReiAnixSystemSizing provides
                     com.reianix.reianix_local.ui.navigation.reiAnixUsesSystemSizing(
                         interfaceScale, currentRoute?.destination?.route ?: startDestination,

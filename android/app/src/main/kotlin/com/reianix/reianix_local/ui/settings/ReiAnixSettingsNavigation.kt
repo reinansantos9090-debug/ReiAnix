@@ -91,6 +91,7 @@ internal val SettingsDestinations = listOf(
     )),
     SettingsDestination("appearance_theme", "Tema", "Aparência", listOf(
         SettingsEntry("setting:${ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY}", "Cor de destaque", "tema cor principal cores paleta azul violeta appearance colors accent color"),
+        SettingsEntry("setting:${ReiAnixSettingsContract.INTERFACE_SCALE_KEY}", "Dimensionamento da interface", "híbrido padrão adaptável acessibilidade escala interface sizing"),
         SettingsEntry("setting:appearance.theme", "Modo de exibição", "claro escuro sistema"),
         SettingsEntry("setting:${ReiAnixSettingsContract.NAVIGATION_STYLE_KEY}", "Estilo da barra de navegação", "flutuante clássica cápsulas independentes navigation bar floating classic capsules"),
     )),

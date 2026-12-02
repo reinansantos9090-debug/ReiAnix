@@ -1,4 +1,5 @@
 package com.reianix.reianix_local.ui.home
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -646,6 +647,7 @@ internal fun HomeHeader(
     onOpenTimeline: (() -> Unit)? = null,
     onOpenProfile: () -> Unit = {},
 ) {
+    ReiAnixHybridSystemContent {
     Row(
         modifier = Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
@@ -671,6 +673,7 @@ internal fun HomeHeader(
     // Move the controls upward within the existing hero footprint, without
     // moving the featured title or playback buttons down.
     Spacer(modifier = Modifier.height(16.dp))
+    }
 }
 
 @Composable
@@ -1502,6 +1505,7 @@ private fun HomeSectionHeader(
     title: String,
     onSeeAll: (() -> Unit)? = null,
 ) {
+    ReiAnixHybridSystemContent {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1522,6 +1526,7 @@ private fun HomeSectionHeader(
                 },
             )
         }
+    }
     }
 }
 

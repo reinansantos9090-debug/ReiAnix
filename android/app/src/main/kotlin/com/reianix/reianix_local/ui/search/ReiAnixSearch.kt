@@ -1,4 +1,5 @@
 package com.reianix.reianix_local.ui.search
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -933,6 +934,7 @@ private fun ReiAnixSearchFilterSheet(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    ReiAnixHybridOriginalContent {
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
     )
@@ -1083,5 +1085,6 @@ private fun ReiAnixSearchFilterSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
     }
 }
