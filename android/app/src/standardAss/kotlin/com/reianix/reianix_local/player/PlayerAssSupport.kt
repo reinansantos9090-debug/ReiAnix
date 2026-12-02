@@ -10,6 +10,9 @@ internal class PlayerAssSupport {
     fun build(context: Context, subtitleView: SubtitleView?): ExoPlayer =
         ExoPlayer.Builder(context).build()
 
+    @Suppress("UNUSED_PARAMETER")
+    fun setPlaybackActive(active: Boolean) = Unit
+
     fun detachOverlay() = Unit
     fun release() = Unit
 }

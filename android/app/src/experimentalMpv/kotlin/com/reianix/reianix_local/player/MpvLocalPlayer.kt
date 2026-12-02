@@ -10,6 +10,11 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.view.Surface
 import android.view.TextureView
+import android.util.Log
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -40,10 +45,18 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private var focusRequest: AudioFocusRequest? = null
     private var focusEnabled = true
     private var focusHeld = false
+    // The native handle, SAF descriptors and surface ownership live exclusively on nativeWorker.
     private var native: MPVLib? = null
+    private var workerSurface: Surface? = null
+    private var workerOwnsSurface = false
+    private var workerSurfaceSize = Size.ZERO
+    private var workerPositionRevision = 0L
+    @Volatile private var positionRevision = 0L
+    private var pollGeneration: Long? = null
+    private var playbackActive = true
     private var observer: MPVLib.EventObserver? = null
-    private var generation = 0L
-    private var closed = false
+    @Volatile private var generation = 0L
+    @Volatile private var closed = false
     private var item: MediaItem? = null
     private var itemUid = 0L
     private var status = Player.STATE_IDLE
@@ -52,7 +65,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private var durationMs = C.TIME_UNSET
     private var seekable = false
     private var speed = PlaybackParameters.DEFAULT
-    private var selections = TrackSelectionParameters.DEFAULT
+    @Volatile private var selections = TrackSelectionParameters.DEFAULT
     private var tracks = Tracks.EMPTY
     private var attributes = AudioAttributes.DEFAULT
     private var volume = 1f
@@ -64,10 +77,44 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private var previousListener: TextureView.SurfaceTextureListener? = null
     private var surface: Surface? = null
     private var output: Any? = null
-    private var ownsSurface = false
     private val descriptors = mutableListOf<ParcelFileDescriptor>()
     private var clipStart = 0L
     private var clipEnd = C.TIME_END_OF_SOURCE
+
+    companion object {
+        // A single ordered native queue across Activity instances prevents two MPV
+        // sessions overlapping while a previous session is being destroyed.
+        // The thread expires when idle; no worker is created by the library screen.
+        private val nativeWorker = ThreadPoolExecutor(
+            0, 1, 30L, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>(),
+        ) { task -> Thread(task, "ReiAnix-MPV") }
+    }
+
+    private fun isCurrent(token: Long) = !closed && generation == token
+
+    private fun publish(token: Long, action: () -> Unit) {
+        if (isCurrent(token)) main.post { if (isCurrent(token)) action() }
+    }
+
+    private fun enqueue(token: Long = generation, action: (MPVLib) -> Unit) {
+        if (!isCurrent(token)) return
+        nativeWorker.execute {
+            if (isCurrent(token)) {
+                try { native?.let(action) }
+                catch (failure: Exception) { nativeFailure(token, failure) }
+                catch (failure: LinkageError) { nativeFailure(token, failure) }
+            }
+        }
+    }
+
+    private fun nativeFailure(token: Long, failure: Throwable) {
+        Log.w("ReiAnixMpv", "Native operation failed", failure)
+        destroyOnWorker()
+        publish(token) {
+            fail(failure.message ?: "MPV native operation failed", failure)
+            changed()
+        }
+    }
 
     private val commands = Player.Commands.Builder()
         .addAll(
@@ -113,6 +160,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         if (!closed) {
             invalidateState()
             firstFrame = false
+            schedulePoll()
         }
     }
     private fun done(): ListenableFuture<*> = Futures.immediateVoidFuture()
@@ -122,6 +170,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     ): ListenableFuture<*> {
         require(mediaItems.size <= 1)
         destroyNative()
+        positionRevision++
         item = mediaItems.firstOrNull()
         itemUid++
         status = Player.STATE_IDLE
@@ -142,87 +191,121 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         destroyNative()
         status = Player.STATE_BUFFERING
         error = null
-        try {
-            val player = requireNotNull(MPVLib.create(context)) { "MPV creation failed" }
-            native = player
-            val session = generation
-            val listener = object : MPVLib.EventObserver {
-                override fun event(eventId: Int) {
-                    main.post {
-                        if (session != generation || closed) return@post
-                        when (eventId) {
-                            MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
-                                current.localConfiguration?.subtitleConfigurations.orEmpty().forEach { sub ->
-                                    runCatching { player.command(arrayOf("sub-add", localPath(sub.uri), "auto")) }
+        val token = generation
+        val initialPosition = positionMs
+        val initialRevision = positionRevision
+        val initialSpeed = speed.speed.toDouble()
+        val initialVolume = volume * 100.0
+        nativeWorker.execute {
+            if (isCurrent(token)) {
+                try {
+                    val player = requireNotNull(MPVLib.create(context)) { "MPV creation failed" }
+                    native = player
+                    workerPositionRevision = initialRevision
+                    val trackRefreshQueued = AtomicBoolean(false)
+                    fun refreshTracksSoon() {
+                        if (!isCurrent(token) || !trackRefreshQueued.compareAndSet(false, true)) return
+                        enqueue(token) { active ->
+                            trackRefreshQueued.set(false)
+                            refreshMetadata(active, token)
+                        }
+                    }
+                    val listener = object : MPVLib.EventObserver {
+                        override fun event(eventId: Int) {
+                            when (eventId) {
+                                MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> enqueue(token) { active ->
+                                    current.localConfiguration?.subtitleConfigurations.orEmpty().forEach { sub ->
+                                        runCatching { active.command(arrayOf("sub-add", localPath(sub.uri), "auto")) }
+                                    }
+                                    applyTracksOnWorker(active, selections)
+                                    refreshMetadata(active, token)
+                                    refreshPosition(active, token)
+                                    publish(token) {
+                                        status = Player.STATE_READY
+                                        updatePause()
+                                        changed()
+                                    }
                                 }
-                                applyTracks()
-                                status = Player.STATE_READY
-                                refresh()
-                                updatePause()
+                                MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> enqueue(token) { active ->
+                                    refreshMetadata(active, token)
+                                    refreshPosition(active, token)
+                                    publish(token) {
+                                        status = Player.STATE_READY
+                                        firstFrame = video.width > 0 && video.height > 0 && surface != null
+                                        changed()
+                                    }
+                                }
+                                MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG,
+                                MPVLib.MpvEvent.MPV_EVENT_AUDIO_RECONFIG -> refreshTracksSoon()
                             }
-                            MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
-                                refresh()
-                                status = Player.STATE_READY
-                                firstFrame = video.width > 0 && video.height > 0 && surface != null
-                            }
-                            MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG,
-                            MPVLib.MpvEvent.MPV_EVENT_AUDIO_RECONFIG -> refresh()
                         }
-                        changed()
-                    }
-                }
 
-                override fun eventEndFile(reason: Int, error: Int) {
-                    main.post {
-                        if (session != generation || closed) return@post
-                        when (reason) {
-                            MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF -> {
-                                status = Player.STATE_ENDED
-                                if (durationMs != C.TIME_UNSET) positionMs = durationMs
-                                abandonFocus()
-                            }
-                            MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR -> fail("MPV error $error")
+                        override fun eventProperty(property: String) {
+                            // Changes are coalesced. No track enumeration in the position poll.
+                            refreshTracksSoon()
                         }
-                        changed()
+
+                        override fun eventEndFile(reason: Int, error: Int) {
+                            if (!isCurrent(token)) return
+                            when (reason) {
+                                MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF -> publish(token) {
+                                    status = Player.STATE_ENDED
+                                    if (durationMs != C.TIME_UNSET) positionMs = durationMs
+                                    abandonFocus()
+                                    changed()
+                                }
+                                MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR -> enqueue(token) {
+                                    nativeFailure(token, IllegalStateException("MPV error $error"))
+                                }
+                            }
+                        }
                     }
+                    observer = listener
+                    player.addObserver(listener)
+                    // The upstream JNI wrapper defaults to verbose logging.
+                    player.requestLogMessages("warn")
+                    fun opt(key: String, value: String) {
+                        check(player.setOptionString(key, value) >= 0) { "MPV option rejected: $key" }
+                    }
+                    opt("config", "no")
+                    opt("load-scripts", "no")
+                    opt("idle", "yes")
+                    opt("force-window", "no")
+                    opt("vo", "gpu")
+                    opt("gpu-context", "android")
+                    opt("hwdec", "auto-safe")
+                    opt("ao", "audiotrack,opensles")
+                    opt("sub-auto", "no")
+                    opt("audio-file-auto", "no")
+                    opt("autoload-files", "no")
+                    opt("pause", "yes")
+                    opt("osd-level", "0")
+                    clipStart = current.clippingConfiguration.startPositionMs.coerceAtLeast(0)
+                    clipEnd = current.clippingConfiguration.endPositionMs
+                    opt("start", ((clipStart + initialPosition) / 1000.0).toString())
+                    if (clipEnd != C.TIME_END_OF_SOURCE) opt("end", (clipEnd / 1000.0).toString())
+                    player.init()
+                    workerSurface?.takeIf { it.isValid }?.let { player.attachSurface(it) }
+                    if (workerSurfaceSize.width > 0 && workerSurfaceSize.height > 0) {
+                        player.setPropertyString("android-surface-size", "${workerSurfaceSize.width}x${workerSurfaceSize.height}")
+                    }
+                    // Observe stable metadata, not every decoded frame.
+                    for (property in listOf("track-list", "aid", "vid", "sid", "duration", "seekable")) {
+                        player.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_NONE)
+                    }
+                    player.setPropertyDouble("speed", initialSpeed)
+                    player.setPropertyDouble("volume", initialVolume)
+                    if (isCurrent(token)) {
+                        player.command(arrayOf("loadfile", localPath(requireNotNull(current.localConfiguration).uri), "replace"))
+                    }
+                } catch (failure: Exception) {
+                    nativeFailure(token, failure)
+                } catch (failure: LinkageError) {
+                    nativeFailure(token, failure)
                 }
             }
-            observer = listener
-            player.addObserver(listener)
-            fun opt(key: String, value: String) {
-                check(player.setOptionString(key, value) >= 0) { "MPV option rejected: $key" }
-            }
-            opt("config", "no")
-            opt("load-scripts", "no")
-            opt("idle", "yes")
-            opt("force-window", "no")
-            opt("vo", "gpu")
-            opt("gpu-context", "android")
-            opt("hwdec", "auto-safe")
-            opt("ao", "audiotrack,opensles")
-            opt("sub-auto", "no")
-            opt("audio-file-auto", "no")
-            opt("autoload-files", "no")
-            opt("pause", "yes")
-            opt("osd-level", "0")
-            // Preserve clip-relative timing and the existing resume point.
-            clipStart = current.clippingConfiguration.startPositionMs.coerceAtLeast(0)
-            clipEnd = current.clippingConfiguration.endPositionMs
-            opt("start", ((clipStart + positionMs) / 1000.0).toString())
-            if (clipEnd != C.TIME_END_OF_SOURCE) opt("end", (clipEnd / 1000.0).toString())
-            player.init()
-            surface?.takeIf { it.isValid }?.let { player.attachSurface(it) }
-            player.setPropertyDouble("speed", speed.speed.toDouble())
-            player.setPropertyDouble("volume", volume * 100.0)
-            player.command(arrayOf("loadfile", localPath(requireNotNull(current.localConfiguration).uri), "replace"))
-            main.post(poll)
-        } catch (failure: Exception) {
-            fail(failure.message ?: "MPV initialization failed", failure)
-            destroyNative()
-        } catch (failure: LinkageError) {
-            fail("Native MPV linkage failed", failure)
-            destroyNative()
         }
+        schedulePoll()
         return done()
     }
 
@@ -243,31 +326,67 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         abandonFocus()
     }
 
-    private val poll = object : Runnable {
-        override fun run() {
-            if (closed || native == null) return
-            if (status == Player.STATE_READY || status == Player.STATE_BUFFERING) {
-                refresh()
-                changed()
-                main.postDelayed(this, 250)
+    /** Called by the Activity only when neither visible video nor background audio/PiP needs work. */
+    fun setPlaybackActive(active: Boolean) {
+        playbackActive = active
+        schedulePoll()
+    }
+
+    private fun schedulePoll() {
+        main.removeCallbacks(poll)
+        if (!closed && playbackActive && wantsPlay &&
+            (status == Player.STATE_READY || status == Player.STATE_BUFFERING) &&
+            pollGeneration == null
+        ) main.postDelayed(poll, 250L)
+    }
+
+    private val poll = Runnable {
+        val token = generation
+        if (!isCurrent(token) || !playbackActive || !wantsPlay || pollGeneration != null) return@Runnable
+        pollGeneration = token
+        nativeWorker.execute {
+            try {
+                if (isCurrent(token)) native?.let { refreshPosition(it, token) }
+            } catch (failure: Exception) {
+                if (isCurrent(token)) nativeFailure(token, failure)
+            } catch (failure: LinkageError) {
+                if (isCurrent(token)) nativeFailure(token, failure)
+            } finally {
+                publish(token) {
+                    if (pollGeneration == token) pollGeneration = null
+                    schedulePoll()
+                }
             }
         }
     }
 
-    private fun refresh() {
-        val player = native ?: return
+    // A periodic tick reads only the playback position. Metadata is event-driven.
+    private fun refreshPosition(player: MPVLib, token: Long) {
+        val revision = workerPositionRevision
+        val position = player.getPropertyDouble("time-pos")?.takeIf { it.isFinite() }?.let {
+            ((it * 1000).toLong() - clipStart).coerceAtLeast(0L)
+        } ?: return
+        publish(token) {
+            if (revision == positionRevision && status != Player.STATE_ENDED) {
+                val next = if (durationMs != C.TIME_UNSET) position.coerceAtMost(durationMs) else position
+                if (positionMs != next) {
+                    positionMs = next
+                    changed()
+                }
+            }
+        }
+    }
+
+    private fun refreshMetadata(player: MPVLib, token: Long) {
         val fullDuration = player.getPropertyDouble("duration")?.takeIf { it.isFinite() && it >= 0 }
             ?.let { (it * 1000).toLong() }
-        if (fullDuration != null) durationMs = ((if (clipEnd == C.TIME_END_OF_SOURCE) fullDuration
-            else minOf(fullDuration, clipEnd)) - clipStart).coerceAtLeast(0)
-        player.getPropertyDouble("time-pos")?.takeIf { it.isFinite() }?.let {
-            positionMs = ((it * 1000).toLong() - clipStart).coerceAtLeast(0)
-                .let { pos -> if (durationMs != C.TIME_UNSET) pos.coerceAtMost(durationMs) else pos }
+        val duration = fullDuration?.let {
+            ((if (clipEnd == C.TIME_END_OF_SOURCE) it else minOf(it, clipEnd)) - clipStart).coerceAtLeast(0L)
         }
-        seekable = player.getPropertyBoolean("seekable") == true
+        val canSeek = player.getPropertyBoolean("seekable") == true
         val width = player.getPropertyInt("dwidth") ?: 0
         val height = player.getPropertyInt("dheight") ?: 0
-        if (width > 0 && height > 0) video = VideoSize(width, height)
+        val newVideo = if (width > 0 && height > 0) VideoSize(width, height) else null
         val groups = mutableListOf<Tracks.Group>()
         val count = (player.getPropertyInt("track-list/count") ?: 0).coerceIn(0, 256)
         for (index in 0 until count) {
@@ -297,18 +416,31 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             groups += Tracks.Group(TrackGroup(key, format), false,
                 intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(player.getPropertyBoolean(prefix + "selected") == true))
         }
-        tracks = Tracks(groups)
+        val newTracks = Tracks(groups)
+        publish(token) {
+            val differs = (duration != null && duration != durationMs) || seekable != canSeek ||
+                (newVideo != null && newVideo != video) || tracks != newTracks
+            if (duration != null) durationMs = duration
+            seekable = canSeek
+            if (newVideo != null) video = newVideo
+            tracks = newTracks
+            if (differs) changed()
+        }
     }
 
     override fun handleSetTrackSelectionParameters(parameters: TrackSelectionParameters): ListenableFuture<*> {
         selections = parameters
-        applyTracks()
+        if (status != Player.STATE_IDLE) {
+            val token = generation
+            enqueue(token) { active ->
+                applyTracksOnWorker(active, parameters)
+                refreshMetadata(active, token)
+            }
+        }
         return done()
     }
 
-    private fun applyTracks() {
-        val player = native ?: return
-        if (status == Player.STATE_IDLE) return
+    private fun applyTracksOnWorker(player: MPVLib, selections: TrackSelectionParameters) {
         for ((trackType, property) in listOf(C.TRACK_TYPE_AUDIO to "aid", C.TRACK_TYPE_VIDEO to "vid", C.TRACK_TYPE_TEXT to "sid")) {
             val override = selections.overrides.values.firstOrNull { it.mediaTrackGroup.type == trackType }
             val id = override?.mediaTrackGroup?.id?.substringAfterLast(':')?.toIntOrNull()
@@ -326,18 +458,27 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         val target = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
         this.positionMs = if (durationMs == C.TIME_UNSET) target else target.coerceAtMost(durationMs)
-        native?.command(arrayOf("seek", ((clipStart + this.positionMs) / 1000.0).toString(), "absolute+exact"))
+        val revision = ++positionRevision
+        val destination = this.positionMs
+        enqueue { active ->
+            // Discard superseded scrubbing requests before invoking the decoder.
+            if (revision == positionRevision) {
+                workerPositionRevision = revision
+                active.command(arrayOf("seek", ((clipStart + destination) / 1000.0).toString(), "absolute+exact"))
+            }
+        }
         return done()
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         wantsPlay = playWhenReady
         updatePause()
+        schedulePoll()
         return done()
     }
 
     private fun updatePause() {
-        val player = native ?: return
+        if (status == Player.STATE_IDLE || status == Player.STATE_ENDED) return
         if (wantsPlay && focusEnabled && !focusHeld) {
             val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(android.media.AudioAttributes.Builder()
@@ -346,7 +487,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                 .setOnAudioFocusChangeListener({ change ->
                     if (change < 0) {
                         wantsPlay = false
-                        native?.setPropertyBoolean("pause", true)
+                        enqueue { it.setPropertyBoolean("pause", true) }
                         abandonFocus()
                         changed()
                     }
@@ -354,8 +495,14 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             focusHeld = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             if (!focusHeld) wantsPlay = false
         }
-        player.setPropertyBoolean("pause", !wantsPlay)
-        if (!wantsPlay) abandonFocus()
+        val pause = !wantsPlay
+        val token = generation
+        enqueue(token) { active ->
+            active.setPropertyBoolean("pause", pause)
+            if (pause) refreshPosition(active, token)
+        }
+        if (pause) abandonFocus()
+        schedulePoll()
     }
 
     private fun abandonFocus() {
@@ -372,13 +519,15 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
 
     override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> {
         speed = playbackParameters
-        native?.setPropertyDouble("speed", speed.speed.toDouble())
+        val value = speed.speed.toDouble()
+        enqueue { it.setPropertyDouble("speed", value) }
         return done()
     }
 
     override fun handleSetVolume(volume: Float, volumeOperationType: Int): ListenableFuture<*> {
         this.volume = volume.coerceIn(0f, 1f)
-        native?.setPropertyDouble("volume", this.volume * 100.0)
+        val value = this.volume * 100.0
+        enqueue { it.setPropertyDouble("volume", value) }
         return done()
     }
 
@@ -391,27 +540,55 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
             previousListener?.onSurfaceTextureSizeChanged(st, w, h)
             outputSize = Size(w, h)
-            native?.setPropertyString("android-surface-size", "${w}x${h}")
+            nativeWorker.execute {
+                workerSurfaceSize = Size(w, h)
+                runCatching { native?.setPropertyString("android-surface-size", "${w}x${h}") }
+                    .onFailure { Log.w("ReiAnixMpv", "Surface resize failed", it) }
+            }
             changed()
         }
         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-            replaceSurface(null, false, 0, 0)
-            return previousListener?.onSurfaceTextureDestroyed(st) ?: true
+            // Keep the SurfaceTexture alive until the serial native detach has completed.
+            val releaseTexture = previousListener?.onSurfaceTextureDestroyed(st) ?: true
+            replaceSurface(null, false, 0, 0, if (releaseTexture) st else null)
+            return false
         }
         override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
             previousListener?.onSurfaceTextureUpdated(st)
         }
     }
 
-    private fun replaceSurface(next: Surface?, owned: Boolean, width: Int, height: Int) {
-        native?.detachSurface()
-        if (ownsSurface) surface?.release()
+    private fun replaceSurface(
+        next: Surface?, owned: Boolean, width: Int, height: Int, releaseTexture: SurfaceTexture? = null,
+    ) {
         surface = next
-        ownsSurface = owned
         outputSize = Size(width.coerceAtLeast(0), height.coerceAtLeast(0))
-        if (next?.isValid == true) {
-            native?.attachSurface(next)
-            if (width > 0 && height > 0) native?.setPropertyString("android-surface-size", "${width}x${height}")
+        // Surface teardown is never skipped, including after a generation change.
+        nativeWorker.execute {
+            val previous = workerSurface
+            try {
+                if (previous != null) native?.detachSurface()
+            } catch (failure: Exception) {
+                Log.w("ReiAnixMpv", "Surface detach failed", failure)
+            } catch (failure: LinkageError) {
+                Log.w("ReiAnixMpv", "Surface detach failed", failure)
+            } finally {
+                if (workerOwnsSurface && previous !== next) previous?.release()
+                releaseTexture?.release()
+            }
+            workerSurface = next
+            workerOwnsSurface = owned
+            workerSurfaceSize = Size(width.coerceAtLeast(0), height.coerceAtLeast(0))
+            try {
+                if (next?.isValid == true) {
+                    native?.attachSurface(next)
+                    if (width > 0 && height > 0) native?.setPropertyString("android-surface-size", "${width}x${height}")
+                }
+            } catch (failure: Exception) {
+                Log.w("ReiAnixMpv", "Surface attach failed", failure)
+            } catch (failure: LinkageError) {
+                Log.w("ReiAnixMpv", "Surface attach failed", failure)
+            }
         }
     }
 
@@ -464,16 +641,26 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private fun destroyNative() {
         generation++
         main.removeCallbacks(poll)
+        pollGeneration = null
+        abandonFocus()
+        nativeWorker.execute { destroyOnWorker() }
+    }
+
+    private fun destroyOnWorker() {
         val old = native
         native = null
-        observer?.let { old?.removeObserver(it) }
+        val oldObserver = observer
         observer = null
         try {
+            oldObserver?.let { old?.removeObserver(it) }
             old?.destroy()
+        } catch (failure: Exception) {
+            Log.w("ReiAnixMpv", "Native release failed", failure)
+        } catch (failure: LinkageError) {
+            Log.w("ReiAnixMpv", "Native release failed", failure)
         } finally {
             descriptors.forEach { runCatching { it.close() } }
             descriptors.clear()
-            abandonFocus()
         }
     }
 }

@@ -10,4 +10,7 @@ internal object PlayerMpvSupport {
 
     @Suppress("UNUSED_PARAMETER")
     fun isMpv(player: Player): Boolean = false
+
+    @Suppress("UNUSED_PARAMETER")
+    fun setPlaybackActive(player: Player, active: Boolean) = Unit
 }

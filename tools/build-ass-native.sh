@@ -2,6 +2,7 @@
 # Compile the pinned libass adapter against the exact ReiAnix Media3 API.
 set -euo pipefail
 [[ $# == 1 ]] || { echo "Usage: bash tools/build-ass-native.sh /new/working/directory" >&2; exit 2; }
+patch_file="$(cd "$(dirname "$0")" && pwd)/ass-runtime-lifecycle.patch"
 work="$(realpath -m "$1")"
 [[ ! -e "$work" ]]
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -10,6 +11,8 @@ git clone https://github.com/peerless2012/libass-android.git "$work"
 cd "$work"
 git checkout --detach 504f64a325059ab5188c4c9d0eddc99c9356a23a
 git submodule update --init --recursive
+# Apply exact, auditable lifecycle improvements before archiving/building.
+git apply "$patch_file"
 mkdir -p audit aars
 git submodule status --recursive > audit/dependency-revisions.txt
 # Use the same NDK C++ runtime as the MPV build.

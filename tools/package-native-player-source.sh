@@ -53,7 +53,7 @@ for kind in mpv ass; do
   cp -R "$base/audit/licenses" "$pkg/build-evidence/$kind/"
   cp "$base/audit/upstream-wrapper-LICENSE.txt" "$pkg/build-evidence/$kind/"
 done
-cp "$repo/tools/build-mpv-lgpl.sh" "$repo/tools/build-ass-native.sh" "$pkg/tools/"
+cp "$repo/tools/build-mpv-lgpl.sh" "$repo/tools/build-ass-native.sh" "$repo/tools/ass-runtime-lifecycle.patch" "$pkg/tools/"
 cp "$repo/docs/NATIVE_PLAYER_LICENSE_REVIEW.md" "$pkg/REBUILD-AND-LICENSES.md"
 tar -tzf "$pkg/mpv-corresponding-source.tar.gz" > "$tmp/mpv-list"
 tar -tzf "$pkg/ass-corresponding-source.tar.gz" > "$tmp/ass-list"

@@ -8,8 +8,8 @@ import androidx.media3.common.util.UnstableApi
 @UnstableApi
 internal object PlayerMpvSupport {
     fun create(context: Context): Player? = try {
-        // Verify JNI can be loaded before replacing the active playback surface.
-        Class.forName("dev.jdtech.mpv.MPVLib")
+        // Check class presence without loading JNI on the UI thread. Native initialization is queued.
+        Class.forName("dev.jdtech.mpv.MPVLib", false, MpvLocalPlayer::class.java.classLoader)
         MpvLocalPlayer(context.applicationContext)
     } catch (error: LinkageError) {
         Log.w("ReiAnixMpv", "Cannot load native MPV", error)
@@ -20,4 +20,8 @@ internal object PlayerMpvSupport {
     }
 
     fun isMpv(player: Player): Boolean = player is MpvLocalPlayer
+
+    fun setPlaybackActive(player: Player, active: Boolean) {
+        (player as? MpvLocalPlayer)?.setPlaybackActive(active)
+    }
 }

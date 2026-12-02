@@ -53,3 +53,33 @@ to the cached native input hashes, not app commits. No app source export is made
 subject to GitHub Actions scope, eviction and quotas; a first run or eviction
 may still require the full native compilation. PR-scoped caches cannot seed the
 main branch cache. No codecs or player behavior are changed by this optimization.
+
+## Runtime resource isolation
+
+MPV/FFmpeg commands, SAF descriptor opens, native initialization, property
+reads and teardown run on a serial native worker that expires when idle.
+The Media3-compatible UI state is published on its application looper and
+stale media-generation results are ignored. Position polling queries only
+time-pos while playback is requested and active, with at most one in-flight
+query. Track metadata and selection are refreshed on native changes rather
+than on each tick. Hardware decoding and all existing codecs are preserved.
+MPV log output is limited to warnings/errors instead of verbose messages.
+
+The libass GL overlay is attached only for a selected ASS/SSA track with
+video, and removed when the track is deselected or playback is hidden.
+The pinned upstream lifecycle patch retires old track/render handles off
+the UI thread, cancels queued GL draws during teardown, and releases the
+surface after EGL teardown. The patch is included in the source export and
+native cache key. Existing glyph cache limits and rendering pixel limits
+are unchanged. The native ASS instance is still lazy; fonts remain available
+within the playback session and are released with its library instance.
+
+The Activity stops progress/polling when hidden except for active PiP or
+background audio; a terminal exit captures progress before pausing and
+releases resources at onStop (or onDestroy as a fallback). Native shared
+libraries already loaded by Android may remain mapped in the process;
+this is not equivalent to keeping decoder instances or GL work active.
+These changes are based on source inspection, not measured device traces.
+Verify normal playback, seek, subtitle switching, episode changes, automatic
+fallback, PiP and background audio on a device before claiming a measured
+improvement in library jank.

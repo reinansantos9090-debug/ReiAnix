@@ -4,6 +4,13 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -19,7 +26,7 @@ import io.github.peerless2012.ass.media.type.AssRenderType
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
 
 /**
- * Debug-only integration of the upstream libass Media3 adapter.
+ * On-demand integration of the upstream libass Media3 adapter.
  * Video/audio, controls, track selection and progress remain owned by ExoPlayer.
  * ASS uses a separate GL overlay rather than processing every video frame.
  */
@@ -28,6 +35,15 @@ internal class PlayerAssSupport {
     private var handler: AssHandler? = null
     private var overlay: AssSubtitleView? = null
     private var host: SubtitleView? = null
+    private var playbackPlayer: ExoPlayer? = null
+    private var trackListener: Player.Listener? = null
+    private var playbackActive = true
+
+    companion object {
+        private val releaseWorker = ThreadPoolExecutor(
+            0, 1, 15L, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>(),
+        ) { task -> Thread(task, "ReiAnix-ASS-release") }
+    }
 
     fun build(context: Context, subtitleView: SubtitleView?): ExoPlayer {
         if (subtitleView == null) return ExoPlayer.Builder(context).build()
@@ -49,16 +65,16 @@ internal class PlayerAssSupport {
                 .build()
             candidate = built
             ass.init(built)
-            val view = AssSubtitleView(context, ass)
             host = subtitleView
-            overlay = view
-            subtitleView.addView(
-                view,
-                android.widget.FrameLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                ),
-            )
+            playbackPlayer = built
+            val listener = object : Player.Listener {
+                override fun onTracksChanged(tracks: Tracks) {
+                    updateOverlay(tracks)
+                }
+            }
+            trackListener = listener
+            built.addListener(listener)
+            updateOverlay(built.currentTracks)
             return built
         } catch (error: LinkageError) {
             Log.w("ReiAnixAss", "Native/Media3 linkage unavailable at initialization", error)
@@ -74,17 +90,62 @@ internal class PlayerAssSupport {
         return ExoPlayer.Builder(context).build()
     }
 
-    fun detachOverlay() {
-        overlay?.let { host?.removeView(it) }
+    private fun updateOverlay(tracks: Tracks) {
+        val parent = host ?: return
+        val ass = handler ?: return
+        val hasAss = tracks.groups.any { group ->
+            group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { index ->
+                val format = group.getTrackFormat(index)
+                group.isTrackSelected(index) &&
+                    (format.sampleMimeType == MimeTypes.TEXT_SSA || format.codecs == MimeTypes.TEXT_SSA)
+            }
+        }
+        if (!playbackActive || !hasAss || !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+            hideOverlay()
+            return
+        }
+        if (overlay != null) return
+        // No EGL context, render thread or subtitle texture for ordinary media.
+        val view = AssSubtitleView(parent.context, ass)
+        overlay = view
+        parent.addView(
+            view,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    fun setPlaybackActive(active: Boolean) {
+        playbackActive = active
+        if (!active) hideOverlay()
+        else playbackPlayer?.let { updateOverlay(it.currentTracks) }
+    }
+
+    private fun hideOverlay() {
+        val view = overlay ?: return
         overlay = null
+        host?.removeView(view)
+    }
+
+    fun detachOverlay() {
+        trackListener?.let { listener -> playbackPlayer?.removeListener(listener) }
+        trackListener = null
+        playbackPlayer = null
+        hideOverlay()
         host = null
     }
 
-    /** Call only after releasing ExoPlayer's playback thread. */
+    /** Call only after releasing ExoPlayer's playback thread. The handler owns
+     * its native library, tracks and glyph/font buffers; its cleanup never blocks
+     * navigation or the next Activity's first frame. */
     fun release() {
-        val previous = handler
+        val previous = handler ?: return
         handler = null
-        runCatching { previous?.release() }
-            .onFailure { Log.w("ReiAnixAss", "Could not release subtitle renderer", it) }
+        releaseWorker.execute {
+            runCatching { previous.release() }
+                .onFailure { Log.w("ReiAnixAss", "Could not release subtitle renderer", it) }
+        }
     }
 }

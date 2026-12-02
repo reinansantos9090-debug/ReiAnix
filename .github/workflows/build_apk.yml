@@ -87,7 +87,7 @@ jobs:
               sed -n '/^      - name: Set up Java$/,/^      - name: Validate canonical SQLite/p' .github/workflows/build_apk.yml
               sed -n '/^      - name: Install native compiler tools$/,/^      - name: Prepare native license notices$/p' .github/workflows/build_apk.yml
               grep -E '^[[:space:]]*(compileSdk|ndkVersion)[[:space:]]*=|androidx\.media3:' android/app/build.gradle.kts
-              sha256sum tools/build-mpv-lgpl.sh tools/build-ass-native.sh tools/native-player-cache.sh
+              sha256sum tools/build-mpv-lgpl.sh tools/build-ass-native.sh tools/native-player-cache.sh tools/ass-runtime-lifecycle.patch
             } | sha256sum | cut -d' ' -f1
           )"
           echo "key=reianix-native-v1-${RUNNER_OS}-${RUNNER_ARCH}-$config" >> "$GITHUB_OUTPUT"
