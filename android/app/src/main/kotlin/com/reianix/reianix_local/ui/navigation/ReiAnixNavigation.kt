@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 
 package com.reianix.reianix_local.ui.navigation
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridPosterContent
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
 
 import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformance
 import com.reianix.reianix_local.ui.diagnostics.RenderPerformanceMode
@@ -188,6 +190,23 @@ private val topLevelDestinations = listOf(
 internal fun reiAnixUsesSystemSizing(mode: String, route: String?): Boolean =
     mode == "system" && route != ReiAnixRoutes.DETAILS &&
         route != ReiAnixRoutes.ANILIST_DETAILS && route != ReiAnixRoutes.PLAYER
+
+internal enum class ReiAnixHybridRouteSizing { ORIGINAL, POSTERS, SYSTEM }
+
+internal fun reiAnixHybridRouteSizing(route: String?): ReiAnixHybridRouteSizing = when (route) {
+    ReiAnixRoutes.HOME, ReiAnixRoutes.LIBRARY -> ReiAnixHybridRouteSizing.POSTERS
+    ReiAnixRoutes.SEARCH -> ReiAnixHybridRouteSizing.SYSTEM
+    else -> ReiAnixHybridRouteSizing.ORIGINAL
+}
+
+@Composable
+private fun ReiAnixHybridDestination(route: String, content: @Composable () -> Unit) {
+    when (reiAnixHybridRouteSizing(route)) {
+        ReiAnixHybridRouteSizing.POSTERS -> ReiAnixHybridPosterContent(content)
+        ReiAnixHybridRouteSizing.SYSTEM -> ReiAnixHybridSystemContent(content)
+        ReiAnixHybridRouteSizing.ORIGINAL -> content()
+    }
+}
 
 internal fun shouldNavigateToTopLevel(currentRoute: String?, requestedRoute: String): Boolean =
     currentRoute != requestedRoute
@@ -581,18 +600,26 @@ fun ReiAnixNavigationHost(
                 }
             },
         ) {
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.HOME) { home() }
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.LIBRARY) { library() }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.HOME) {
+                ReiAnixHybridDestination(ReiAnixRoutes.HOME) { home() }
+            }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.LIBRARY) {
+                ReiAnixHybridDestination(ReiAnixRoutes.LIBRARY) { library() }
+            }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.MY_LIST) { myList() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.COLLECTIONS) { collections() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.ORGANIZE) { organize() }
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.SEARCH) { search() }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.SEARCH) {
+                ReiAnixHybridDestination(ReiAnixRoutes.SEARCH) { search() }
+            }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS) { settings() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS_GENERAL) { settingsGeneral() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.PROFILE) { profile() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.STORAGE) { storage() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.RECOVERY) { recovery() }
-            reiAnixGuardedComposable(navController, ReiAnixRoutes.COLLECTOR) { collector() }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.COLLECTOR) {
+                ReiAnixHybridDestination(ReiAnixRoutes.COLLECTOR) { collector() }
+            }
             reiAnixGuardedComposable(navController, 
                 route = ReiAnixRoutes.TIMELINE,
                 arguments = listOf(
