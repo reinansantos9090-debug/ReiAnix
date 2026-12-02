@@ -8,6 +8,22 @@ import org.junit.Test
 
 class PlayerMediaPolicyTest {
     @Test
+    fun originalFilenameSelectsMpvEvenWhenProviderHidesOrMislabelsFormat() {
+        listOf("MKV", "WMV", "FLV", "RMVB", "AVI").forEach { extension ->
+            assertTrue(PlayerMediaPolicy.prefersMpvForSource(
+                "auto", "Episode 1.$extension", "123", "Episode 1", "video/mp4",
+            ))
+        }
+        assertFalse(PlayerMediaPolicy.prefersMpvForSource(
+            "auto", "Episode 2.mp4", "124", "Episode 2", "video/mp4",
+        ))
+        assertFalse(PlayerMediaPolicy.prefersMpvForSource(
+            "media3", "Episode 1.mkv", "123", null, "video/x-matroska",
+        ))
+        assertTrue(PlayerMediaPolicy.prefersMpvForSource("mpv", "Episode 2.mp4", "124"))
+    }
+
+    @Test
     fun automaticEngineSelectsMpvForProblematicFormats() {
         listOf("mkv", "WMV", "flv", "RMVB", "avi").forEach {
             assertTrue(PlayerMediaPolicy.prefersMpv("auto", "episode.$it"))

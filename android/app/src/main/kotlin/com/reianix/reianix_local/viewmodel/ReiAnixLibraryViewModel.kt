@@ -3266,6 +3266,7 @@ class ReiAnixLibraryViewModel(
                     .appendQueryParameter("anime_id", episode.animeId.toString())
                     .appendQueryParameter("player_session_id", playerSessionId)
                     .appendQueryParameter("title", title)
+                    .appendQueryParameter("media_file_name", episode.fileName)
                     .apply {
                         episode.number?.takeIf { it.isFinite() }?.let { number ->
                             appendQueryParameter("episode_number", number.toString().removeSuffix(".0"))

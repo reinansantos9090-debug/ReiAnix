@@ -57,6 +57,17 @@ internal object PlayerMediaPolicy {
         else -> false
     }
 
+    /** The catalog filename is independent of the episode title and opaque storage URI. */
+    fun prefersMpvForSource(
+        engineMode: String,
+        catalogFileName: String?,
+        uriFileName: String?,
+        providerFileName: String? = null,
+        providerMime: String? = null,
+    ): Boolean = prefersMpv(engineMode, catalogFileName) ||
+        prefersMpv(engineMode, uriFileName) ||
+        prefersMpv(engineMode, providerFileName, providerMime)
+
     fun resolveVideoMimeType(providerMime: String?, displayName: String?): String? {
         val provider = providerMime?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (provider.startsWith("video/")) {

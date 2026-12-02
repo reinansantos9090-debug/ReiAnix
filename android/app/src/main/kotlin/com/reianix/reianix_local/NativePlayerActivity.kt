@@ -155,6 +155,7 @@ class NativePlayerActivity : FragmentActivity() {
     private lateinit var player: Player
     private var engineMode = "auto"
     private var mpvFallbackAttempted = false
+    private var autoMpvRequired = false
     private var engineSwitchPending = false
     private var playerResourcesReleased = false
     private var playerBackgroundSuspended = false
@@ -891,7 +892,11 @@ override fun onCreate(savedInstanceState: Bundle?) {
             logPlayer("MEDIA3_PLAYER_CREATE_START requestId=" + requestId.ifEmpty { "-" })
             engineMode = intent.getStringExtra("setting_player_engine")
                 ?.takeIf { it in setOf("auto", "media3", "mpv") } ?: "auto"
-            val preferMpv = PlayerMediaPolicy.prefersMpv(engineMode, resolvedUri.lastPathSegment)
+            val preferMpv = PlayerMediaPolicy.prefersMpvForSource(
+                engineMode, intent.getStringExtra("mediaFileName"), resolvedUri.lastPathSegment,
+            )
+            autoMpvRequired = engineMode == "auto" && preferMpv &&
+                com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV
             player = if (preferMpv) {
                 com.reianix.reianix_local.player.PlayerMpvSupport.create(this)
                     ?: assSupport.build(this, playerView.subtitleView)
@@ -1166,6 +1171,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         engineMode = newIntent.getStringExtra("setting_player_engine")
             ?.takeIf { it in setOf("auto", "media3", "mpv") } ?: engineMode
         mpvFallbackAttempted = false
+        autoMpvRequired = false
         autoplayNext = newIntent.getBooleanExtra("autoplay", autoplayNext)
         volumeGesturesEnabled = newIntent.getBooleanExtra("setting_gestures_volume", volumeGesturesEnabled)
         brightnessGesturesEnabled = newIntent.getBooleanExtra("setting_gestures_brightness", brightnessGesturesEnabled)
@@ -1427,6 +1433,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     !intent.getBooleanExtra("positionMsSpecified", intent.hasExtra("positionMs"))
         val selectEngineForEpisode = reason == "initial" || reason == "reuse"
         val requestedEngineMode = engineMode
+        val requestedFileName = intent.getStringExtra("mediaFileName")
+        val requestedEpisodeId = currentEpisodeId().toLongOrNull()
         pendingPreparation = playbackWorker.submit {
             try {
                 preflightStartedAtMs = System.currentTimeMillis()
@@ -1521,16 +1529,32 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 val preferMpv = if (selectEngineForEpisode &&
                     com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV
                 ) {
-                    if (requestedEngineMode != "auto" ||
-                        PlayerMediaPolicy.prefersMpv("auto", localUri.lastPathSegment)
+                    if (PlayerMediaPolicy.prefersMpvForSource(
+                            requestedEngineMode, requestedFileName, localUri.lastPathSegment,
+                        ) || requestedEngineMode != "auto"
                     ) {
-                        PlayerMediaPolicy.prefersMpv(requestedEngineMode, localUri.lastPathSegment)
+                        PlayerMediaPolicy.prefersMpvForSource(
+                            requestedEngineMode, requestedFileName, localUri.lastPathSegment,
+                        )
                     } else {
+                        // Older callers may not send the filename; recover it from the
+                        // canonical episode row before trusting a generic provider MIME.
+                        val catalogFileName = requestedFileName?.takeIf { it.isNotBlank() }
+                            ?: requestedEpisodeId?.takeIf { it > 0L }?.let { episodeId ->
+                                runCatching {
+                                    kotlinx.coroutines.runBlocking {
+                                        ReiAnixAppDependencies.from(applicationContext)
+                                            .sqliteLibraryRepository.getEpisode(episodeId)?.fileName
+                                    }
+                                }.getOrNull()
+                            }
                         val name = displayNameForUri(applicationContext, localUri)
                         val mime = if (localUri.scheme == "content") {
                             runCatching { contentResolver.getType(localUri) }.getOrNull()
                         } else null
-                        PlayerMediaPolicy.prefersMpv("auto", name, mime)
+                        PlayerMediaPolicy.prefersMpvForSource(
+                            requestedEngineMode, catalogFileName, localUri.lastPathSegment, name, mime,
+                        )
                     }
                 } else null
 
@@ -1545,6 +1569,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     if (!isCurrentPreparation(generation, localUri, preparationTransitionGeneration)) return@post
                     initialPositionMsForGeneration = startupPositionMs.coerceAtLeast(0L)
 
+                    if (preferMpv != null) {
+                        autoMpvRequired = requestedEngineMode == "auto" && preferMpv
+                    }
                     var engineReplaced = false
                     if (preferMpv != null && preferMpv != isMpv &&
                         (!preferMpv || !mpvFallbackAttempted)
@@ -1565,6 +1592,20 @@ override fun onCreate(savedInstanceState: Bundle?) {
                             return@post
                         }
                     }
+
+                    // A format assigned directly to MPV must never be prepared by
+                    // Media3, even if the native engine could not be created.
+                    if (autoMpvRequired && !isMpv) {
+                        logPlayer("PLAYER_REQUIRED_MPV_UNAVAILABLE requestId=" + requestId)
+                        showPlayerError(
+                            getString(R.string.native_required_mpv_unavailable),
+                            "required_mpv_unavailable",
+                            retryable = false,
+                        )
+                        return@post
+                    }
+                    logPlayer("PLAYER_ENGINE_ACTIVE engine=" + (if (isMpv) "MPV" else "Media3") +
+                        " mode=" + engineMode + " requestId=" + requestId)
 
                     val subtitleTracks = deferredSubtitleCache[localUri.toString()].orEmpty()
                     val mediaItem = buildMediaItem(
@@ -2182,8 +2223,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
             val causeChain = throwableChain(error)
             // JNI now loads on the native worker. Preserve the previous Media3
             // fallback if the MPV shared libraries cannot be linked.
-            if (isMpv && causeChain.any { it is LinkageError } &&
-                requestMpvFallback(generation, restoreMedia3 = true)) return
+            if (isMpv && causeChain.any { it is LinkageError }) {
+                if (autoMpvRequired) {
+                    showPlayerError(
+                        getString(R.string.native_required_mpv_unavailable),
+                        "required_mpv_unavailable",
+                        retryable = false,
+                    )
+                    return
+                }
+                if (requestMpvFallback(generation, restoreMedia3 = true)) return
+            }
             val causeNames = causeChain.map { it::class.java.simpleName }
             val causeMessages = causeChain.mapNotNull { it.message?.trim()?.takeIf(String::isNotBlank) }
             val codeName = error.errorCodeName.orEmpty()
@@ -2412,7 +2462,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             playerResourcesReleased || inFavoriteClip || favoriteClipSession != null ||
             sessionState != SessionState.ACTIVE) return false
         if (restoreMedia3) {
-            if (!isMpv) return false
+            if (!isMpv || autoMpvRequired) return false
         } else if (engineMode != "auto" || isMpv || mpvFallbackAttempted || audioOnly) {
             return false
         }
@@ -5813,6 +5863,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     .appendQueryParameter("anime_id", target.animeId.toString())
                     .appendQueryParameter("player_session_id", sourcePlayerSessionId)
                     .appendQueryParameter("title", targetTitle)
+                    .appendQueryParameter("media_file_name", target.fileName)
                     .appendQueryParameter("can_next", destinationCanNext.toString())
                     .appendQueryParameter("can_previous", destinationCanPrevious.toString())
                     .appendQueryParameter(
