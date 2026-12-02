@@ -43,7 +43,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
 import com.reianix.reianix_local.R
@@ -72,6 +75,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
@@ -292,6 +297,7 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
     val profile by store.state.collectAsStateWithLifecycle()
     val catalog by viewModel.uiState.collectAsStateWithLifecycle()
     val library = dependencies.sqliteLibraryRepository
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var section by rememberSaveable { mutableStateOf("profile") }
     var records by remember { mutableStateOf<List<ReiAnixAnimeRecord>>(emptyList()) }
     var episodes by remember { mutableStateOf<List<ReiAnixCollectorEpisodeRow>>(emptyList()) }
@@ -305,26 +311,33 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
     BackHandler(enabled = section != "profile" && section !in setOf("edit", "customize")) { goBack() }
     val playEpisode = rememberEpisodeLauncher(viewModel)
 
-    LaunchedEffect(library, retry, section == "history" || section == "favorites") {
-        loading = true
-        error = null
-        try {
-            val all = buildList {
-                var offset = 0
-                while (true) {
-                    val page = library.listAnime(200, offset)
-                    addAll(page)
-                    if (page.size < 200) break
-                    offset += page.size
-                }
+    // Section changes reuse the same snapshot. Refresh at first entry/return,
+    // after reported catalog or playback changes, and on explicit retry.
+    LaunchedEffect(library, viewModel, lifecycle, retry) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.profileDataChanges.conflate().collect {
+                loading = stats == null
+                error = null
+                try {
+                    val all = buildList {
+                        var offset = 0
+                        while (true) {
+                            val page = library.listAnime(200, offset)
+                            addAll(page)
+                            if (page.size < 200) break
+                            offset += page.size
+                        }
+                    }
+                    val rows = library.collectorSnapshot()
+                    val summary = withContext(Dispatchers.Default) { profileStatistics(all, rows) }
+                    records = all
+                    episodes = rows
+                    stats = summary
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { error = context.getString(R.string.profile_load_error) }
+                finally { loading = false }
             }
-            val rows = library.collectorSnapshot()
-            records = all
-            episodes = rows
-            stats = withContext(Dispatchers.Default) { profileStatistics(all, rows) }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { error = context.getString(R.string.profile_load_error) }
-        finally { loading = false }
+        }
     }
 
     val bannerStore = remember(context) { ReiAnixWallpaperStore.banner(context) }
