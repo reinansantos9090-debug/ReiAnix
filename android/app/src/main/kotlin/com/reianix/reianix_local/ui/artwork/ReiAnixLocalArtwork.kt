@@ -17,6 +17,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -473,7 +483,7 @@ fun ReiAnixLocalArtwork(
             // behind the image and remove it as soon as Coil has visible pixels.
             val posterImageVisible = if (artworkType == "poster" && posterDecoration) remember(request) { mutableStateOf(false) } else null
             if (posterImageVisible != null && !posterImageVisible.value && !isMissing) {
-                PosterPlaceholderEffect(Modifier.matchParentSize(), shape)
+                PosterPlaceholderEffect(Modifier.matchParentSize(), shape, source)
             }
             AsyncImage(
                 model = request,
@@ -684,10 +694,72 @@ private fun coilData(source: String): Any =
             File(source)
     }
 
-// Static empty-poster decoration, with no animation clock or frame callbacks.
+// One clock for visible placeholders whose exact URL owns the HTTP lane.
+// No frame callbacks while queued, cached, failed, or already displaying art.
+private object ActivePosterPulse : android.view.Choreographer.FrameCallback {
+    private var users = 0
+    val phase = mutableFloatStateOf(0f)
+    fun attach() {
+        if (++users == 1) android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+    fun detach() {
+        if (--users == 0) android.view.Choreographer.getInstance().removeFrameCallback(this)
+    }
+    override fun doFrame(frameTimeNanos: Long) {
+        phase.floatValue = (frameTimeNanos % 1400000000L) / 1400000000f
+        if (users > 0) android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+}
+
 @Composable
-private fun PosterPlaceholderEffect(modifier: Modifier, shape: Shape) {
-    Box(modifier = modifier.posterTopDecoration(shape))
+private fun PosterPlaceholderEffect(modifier: Modifier, shape: Shape, source: String? = null) {
+    Box(modifier = modifier.posterTopDecoration(shape)) {
+        if (source != null && artworkSourceKind(source) == "remote_http" &&
+            com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+            com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+        ) {
+            val url = remember(source) { source.toHttpUrlOrNull()?.toString() ?: source }
+            val matches = remember(source, url) {
+                ReiAnixArtworkWorkPolicy.activeTransferUrl.map { it == source || it == url }.distinctUntilChanged()
+            }
+            val downloading by matches.collectAsStateWithLifecycle(initialValue = false)
+            if (downloading) ActivePosterShimmer(Modifier.matchParentSize())
+        }
+    }
+}
+
+@Composable
+private fun ActivePosterShimmer(modifier: Modifier) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var attached = false
+        fun sync() {
+            val active = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (active != attached) {
+                attached = active
+                if (active) ActivePosterPulse.attach() else ActivePosterPulse.detach()
+            }
+        }
+        val observer = LifecycleEventObserver { _, _ -> sync() }
+        lifecycle.addObserver(observer)
+        sync()
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (attached) ActivePosterPulse.detach()
+        }
+    }
+    Box(modifier.drawWithCache {
+        val halfWidth = size.width * .3f
+        val gradientSize = DrawSize(halfWidth * 2f + 1f, size.height)
+        val brush = Brush.horizontalGradient(
+            listOf(Color.Transparent, Color.White.copy(alpha = .09f), Color.Transparent),
+            endX = gradientSize.width,
+        )
+        onDrawBehind {
+            val x = (ActivePosterPulse.phase.floatValue * 2f - .5f) * size.width
+            translate(left = x - halfWidth) { drawRect(brush, size = gradientSize) }
+        }
+    })
 }
 
 // Static decoration inside the existing poster clip. Cache brushes and draw

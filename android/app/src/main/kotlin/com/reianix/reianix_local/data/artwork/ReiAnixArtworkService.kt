@@ -1083,6 +1083,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         val jobContext = currentCoroutineContext()
         val lease = ReiAnixArtworkWorkPolicy.acquireTransfer(
             visible = { urgent || ReiAnixArtworkWorkPolicy.isVisible(animeId) },
+            transferUrl = rawUrl,
             checkActive = { jobContext.ensureActive() },
         )
         try {

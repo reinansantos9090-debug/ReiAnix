@@ -1,6 +1,8 @@
 package com.reianix.reianix_local.data.artwork
 
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -39,6 +41,9 @@ internal object ReiAnixArtworkWorkPolicy {
     @Volatile private var pressureUntil = 0L
     private var slowFrames = 0
     private var transferActive = false
+    private val activeUrl = MutableStateFlow<String?>(null)
+    // One shared network lane: null while queued, decoding or reading cache.
+    val activeTransferUrl = activeUrl.asStateFlow()
     private val activeCoverRequests = AtomicInteger(0)
     private val presentationMutex = Mutex()
     private val waiters = ArrayList<Waiter>()
@@ -145,7 +150,7 @@ internal object ReiAnixArtworkWorkPolicy {
      * ages into the same priority class to avoid indefinite starvation.
      * Admission checks do not delay an idle queue in normal conditions.
      */
-    fun acquireTransfer(visible: () -> Boolean, checkActive: () -> Unit): Lease {
+    fun acquireTransfer(visible: () -> Boolean, transferUrl: String? = null, checkActive: () -> Unit): Lease {
         val waiter = Waiter(SystemClock.elapsedRealtime(), visible)
         synchronized(lock) {
             waiters.add(waiter)
@@ -158,9 +163,11 @@ internal object ReiAnixArtworkWorkPolicy {
                     if (!transferActive && next === waiter &&
                         (urgent(waiter) || !underPressure())) {
                         transferActive = true
+                        activeUrl.value = transferUrl
                         waiters.remove(waiter)
                         return Lease {
                             synchronized(lock) {
+                                activeUrl.value = null
                                 transferActive = false
                                 lock.notifyAll()
                             }
@@ -181,7 +188,7 @@ internal object ReiAnixArtworkWorkPolicy {
 
     /** Hold admission through actual body consumption, not only HTTP headers. */
     fun coilNetworkInterceptor(): Interceptor = Interceptor { chain ->
-        val lease = acquireTransfer(visible = { true }) {
+        val lease = acquireTransfer(visible = { true }, transferUrl = chain.request().url.toString()) {
             if (chain.call().isCanceled()) throw InterruptedIOException("Artwork request cancelled")
         }
         try {
