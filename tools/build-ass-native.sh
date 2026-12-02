@@ -48,8 +48,22 @@ unzip -p "$mpv_aar" jni/arm64-v8a/libass.so > "$shared/libass.so"
 for module in lib_ass_kt lib_ass_media; do
   cp "$module/build/outputs/aar/$module-release.aar" aars/
 done
+# AGP automatically packages the CMake-linked shared ELF in the adapter
+# AAR, even though it already comes from the MPV AAR. The linker input
+# above was extracted from that exact AAR and verified by SHA-256.
+# Remove only that redundant arm64 entry from the final adapter package,
+# not the linker input or the JNI bridge. AGP may have stripped its copy.
+adapter_aar=aars/lib_ass_kt-release.aar
+shared_entry=jni/arm64-v8a/libass.so
+entries="$(unzip -Z1 "$adapter_aar")"
+if grep -Fxq "$shared_entry" <<< "$entries"; then
+  zip -q -d "$adapter_aar" "$shared_entry"
+  echo "Removed AGP's redundant libass copy; MPV AAR supplies the shared ELF."
+fi
+unzip -tq "$adapter_aar"
+# Record hashes only after final packaging, for cache/source verification.
 sha256sum aars/*.aar > audit/aar-sha256.txt
-# Reject a duplicate native implementation in either adapter AAR.
+# Reject any remaining duplicate native implementation in either adapter AAR.
 for aar in aars/*.aar; do
   unzip -Z1 "$aar" > audit/$(basename "$aar").entries
   if grep -Eq '^jni/[^/]+/libass\.so$' audit/$(basename "$aar").entries; then
