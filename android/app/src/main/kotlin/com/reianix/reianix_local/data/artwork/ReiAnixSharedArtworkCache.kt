@@ -6,7 +6,8 @@ import com.reianix.reianix_local.storage.ImageFileRevision
 import com.reianix.reianix_local.storage.imageFileRevision
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * Exact-URL handoff between the canonical artwork writer and Coil.
@@ -17,13 +18,33 @@ internal object ReiAnixSharedArtworkCache {
     private data class Entry(val file: File, val revision: ImageFileRevision, val completedAt: Long)
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
     private const val TTL_MS = 30_000L
-    private val downloading = LinkedHashMap<String, MutableStateFlow<Boolean>>(16, 0.75f, true)
+    private data class DownloadState(
+        val flow: MutableStateFlow<Boolean>,
+        var observers: Int = 0,
+    )
+    private val downloading = HashMap<String, DownloadState>()
     private val activeDownloadCounts = HashMap<String, Int>()
-    private const val MAX_DOWNLOAD_STATES = 256
 
-    /** Observe only the exact poster URL; unrelated downloads do not invalidate this card. */
-    fun observeDownloading(url: String): StateFlow<Boolean> = synchronized(downloading) {
-        downloading.getOrPut(url) { MutableStateFlow(false) }
+    /** Observe only the exact poster URL and release idle entries with the UI collector. */
+    fun observeDownloading(url: String): Flow<Boolean> = flow {
+        val state = synchronized(downloading) {
+            downloading.getOrPut(url) {
+                DownloadState(MutableStateFlow((activeDownloadCounts[url] ?: 0) > 0))
+            }.also { it.observers++ }.flow
+        }
+        try {
+            state.collect { emit(it) }
+        } finally {
+            synchronized(downloading) {
+                val entry = downloading[url]
+                if (entry?.flow === state) {
+                    entry.observers = (entry.observers - 1).coerceAtLeast(0)
+                    if (entry.observers == 0 && (activeDownloadCounts[url] ?: 0) == 0) {
+                        downloading.remove(url)
+                    }
+                }
+            }
+        }
     }
 
     fun setDownloading(url: String, active: Boolean) {
@@ -34,10 +55,10 @@ internal object ReiAnixSharedArtworkCache {
                 ((activeDownloadCounts[url] ?: 1) - 1).coerceAtLeast(0)
             }
             if (count == 0) activeDownloadCounts.remove(url) else activeDownloadCounts[url] = count
-            downloading.getOrPut(url) { MutableStateFlow(false) }.value = count > 0
-            while (downloading.size > MAX_DOWNLOAD_STATES) {
-                val inactive = downloading.entries.firstOrNull { !it.value.value } ?: break
-                downloading.remove(inactive.key)
+            val state = downloading[url]
+            if (state != null) {
+                state.flow.value = count > 0
+                if (count == 0 && state.observers == 0) downloading.remove(url)
             }
         }
     }
@@ -72,8 +93,8 @@ internal object ReiAnixSharedArtworkCache {
     fun clear() {
         synchronized(entries) { entries.clear() }
         synchronized(downloading) {
-            downloading.values.forEach { it.value = false }
-            downloading.clear()
+            downloading.values.forEach { it.flow.value = false }
+            downloading.entries.removeAll { it.value.observers == 0 }
             activeDownloadCounts.clear()
         }
     }
