@@ -115,6 +115,7 @@ data class ReiAnixNativePlayerUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
+    val seekAvailable: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val hasRenderedFirstFrame: Boolean = false,
@@ -327,7 +328,7 @@ fun ReiAnixNativePlayerCenterControls(
                     iconSize = seekSize,
                     touchSize = seekTouchSize,
                     landscape = landscape,
-                    enabled = !state.episodeTransitionInProgress,
+                    enabled = state.seekAvailable && !state.episodeTransitionInProgress,
                     onClick = { onSeekRelative(-seekSeconds * 1_000L) },
                     onIconPositioned = onSeekIconPositioned,
                 )
@@ -417,7 +418,7 @@ fun ReiAnixNativePlayerCenterControls(
                     iconSize = seekSize,
                     touchSize = seekTouchSize,
                     landscape = landscape,
-                    enabled = !state.episodeTransitionInProgress,
+                    enabled = state.seekAvailable && !state.episodeTransitionInProgress,
                     onClick = { onSeekRelative(seekSeconds * 1_000L) },
                     onIconPositioned = onSeekIconPositioned,
                 )
@@ -626,7 +627,7 @@ fun ReiAnixNativePlayerBottomControls(
     }
     var userDragging by remember(mediaUri) { mutableStateOf(false) }
     var seekPointerHeld by remember(mediaUri) { mutableStateOf(false) }
-    val seekAvailable = duration > 0L && !state.episodeTransitionInProgress &&
+    val seekAvailable = state.seekAvailable && duration > 0L && !state.episodeTransitionInProgress &&
         !state.errorVisible
     val seekEnabled = seekAvailable && state.controlsVisible
     val reportScrubInteraction by rememberUpdatedState(onScrubInteraction)

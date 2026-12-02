@@ -11,6 +11,7 @@ import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -415,6 +417,7 @@ fun ReiAnixLocalArtwork(
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
+    exactPosterSlotPx: IntSize? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -458,24 +461,11 @@ fun ReiAnixLocalArtwork(
         }
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
-            .then(if (posterDecoration && artworkType != "poster") Modifier.posterTopDecoration(shape) else Modifier)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        val measuredWidthPx = if (maxWidth != Dp.Infinity) {
-            with(density) { maxWidth.toPx().roundToInt() }
-        } else {
-            0
-        }
-        val measuredHeightPx = if (maxHeight != Dp.Infinity) {
-            with(density) { maxHeight.toPx().roundToInt() }
-        } else {
-            0
-        }
-
+    val artworkModifier = modifier
+        .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
+        .then(if (posterDecoration && artworkType != "poster") Modifier.posterTopDecoration(shape) else Modifier)
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+    val artworkContent: @Composable BoxScope.(Int, Int) -> Unit = { measuredWidthPx, measuredHeightPx ->
         // Match the actual poster slot as in #565, while retaining the existing
         // maximum decode dimension and aspect ratio when a large card exceeds it.
         val posterDimensions = if (artworkType == "poster") {
@@ -663,6 +653,18 @@ fun ReiAnixLocalArtwork(
             }
         }
     }
+    val exactSize = exactPosterSlotPx?.takeIf { artworkType == "poster" && it.width > 0 && it.height > 0 }
+    if (exactSize != null) {
+        Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+            artworkContent(this, exactSize.width, exactSize.height)
+        }
+    } else {
+        BoxWithConstraints(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+            val measuredWidthPx = if (maxWidth == Dp.Infinity) 0 else with(density) { maxWidth.toPx().roundToInt() }
+            val measuredHeightPx = if (maxHeight == Dp.Infinity) 0 else with(density) { maxHeight.toPx().roundToInt() }
+            artworkContent(this, measuredWidthPx, measuredHeightPx)
+        }
+    }
 }
 
 internal fun artworkSourceKind(source: String?): String = when {
@@ -820,6 +822,7 @@ fun ReiAnixPoster(
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
+    exactPosterSlotPx: IntSize? = null,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -833,6 +836,7 @@ fun ReiAnixPoster(
         artworkType = "poster",
         clipArtwork = clipArtwork,
         posterDecoration = posterDecoration,
+        exactPosterSlotPx = exactPosterSlotPx,
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,

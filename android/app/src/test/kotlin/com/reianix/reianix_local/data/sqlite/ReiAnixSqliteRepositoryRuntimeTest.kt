@@ -1779,6 +1779,57 @@ class ReiAnixSqliteRepositoryRuntimeTest {
     }
 
     @Test
+    fun completeScanOfOneGrantPreservesAnEpisodeInAnotherGrant() = runBlocking {
+        createCanonicalFixture()
+        val firstRoot = "/media/show"
+        val secondRoot = "/media/another-grant"
+        val firstUri = "$firstRoot/episode-01.mkv"
+        val secondUri = "$secondRoot/episode-01.mkv"
+        SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("UPDATE episodes SET path=?, source_folder=? WHERE id=?", arrayOf(firstUri, firstRoot, 7L))
+            listOf(firstRoot to firstUri, secondRoot to secondUri).forEach { (root, uri) ->
+                db.execSQL(
+                    """INSERT INTO episode_observations(
+                        episode_id, source_kind, scope_kind, scope_ref, uri, first_seen, last_seen, state
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""".trimIndent(),
+                    arrayOf(7L, "saf", "root", root, uri, 1000.0, 1000.0, "available"),
+                )
+            }
+        }
+        val repository = ReiAnixSqliteLibraryRepository(context)
+        val snapshot = NativeLibraryScanSnapshot(
+            operationId = "empty-shared-first",
+            source = "saf",
+            scopeRoot = firstRoot,
+            expectedLocations = setOf(firstRoot),
+            processedLocations = setOf(firstRoot),
+            status = "EMPTY_COMPLETE",
+            complete = true,
+            authorizationValid = true,
+            items = emptyList(),
+        )
+        val firstReport = repository.indexDiscoveredMedia(snapshot)
+        assertTrue(firstReport.reconciliationAuthorized)
+        assertEquals(0, firstReport.reconciledMissing)
+        val stillAvailable = repository.getEpisode(7L)!!
+        assertEquals(false, stillAvailable.missing)
+        assertEquals(secondUri, stillAvailable.path)
+        assertEquals(11.0, stillAvailable.progress!!, 0.0)
+
+        val secondReport = repository.indexDiscoveredMedia(
+            snapshot.copy(
+                operationId = "empty-shared-second",
+                scopeRoot = secondRoot,
+                scopeReference = secondRoot,
+                expectedLocations = setOf(secondRoot),
+                processedLocations = setOf(secondRoot),
+            ),
+        )
+        assertEquals(1, secondReport.reconciledMissing)
+        assertEquals(true, repository.getEpisode(7L)!!.missing)
+    }
+
+    @Test
     fun distinctSecondReleaseIsImportedWithoutReplacingOriginalEpisode() = runBlocking {
         createCanonicalFixture()
         SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
@@ -1850,29 +1901,29 @@ class ReiAnixSqliteRepositoryRuntimeTest {
                 status = "COMPLETED",
                 complete = true,
                 authorizationValid = true,
-                items = listOf(
+                items = (1..2).map { number ->
                     NativeDiscoveredMedia(
-                        location = "/media/new-show/Brand.New.Show.S01E01.mkv",
-                        fileName = "Brand.New.Show.S01E01.mkv",
-                        scopeLocation = "/media/new-show/Brand.New.Show.S01E01.mkv",
+                        location = "/media/new-show/Brand.New.Show.S01E0$number.mkv",
+                        fileName = "Brand.New.Show.S01E0$number.mkv",
+                        scopeLocation = "/media/new-show/Brand.New.Show.S01E0$number.mkv",
                         animeTitle = "Brand New Show",
                         season = 1,
-                        episodeNumber = 1.0,
+                        episodeNumber = number.toDouble(),
                         identificationSource = "sxxexx",
                         identificationConfidence = "high",
                         sourceFolder = "/media/new-show",
-                        mediaIdentity = "shared:primary:new-show/Brand.New.Show.S01E01.mkv",
-                    ),
-                ),
+                        mediaIdentity = "shared:primary:new-show/Brand.New.Show.S01E0$number.mkv",
+                    )
+                },
             ),
         )
-        assertEquals(1, report.inserted)
+        assertEquals(2, report.inserted)
         val localAnime = repository.listAnime(limit = 10).single { it.title == "Brand New Show" }
         assertNull(localAnime.anilistId)
         assertEquals("local_index", localAnime.metadataSource)
-        val episode = repository.listEpisodes(localAnime.id).single()
-        assertEquals(1.0, episode.number!!, 0.0)
-        assertEquals("/media/new-show/Brand.New.Show.S01E01.mkv", episode.path)
+        val episodes = repository.listEpisodes(localAnime.id)
+        assertEquals(listOf(1.0, 2.0), episodes.map { it.number })
+        assertTrue(episodes.any { it.path == "/media/new-show/Brand.New.Show.S01E02.mkv" })
     }
 
     @Test

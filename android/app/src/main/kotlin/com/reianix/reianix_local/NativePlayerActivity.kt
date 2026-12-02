@@ -153,6 +153,7 @@ class NativePlayerActivity : FragmentActivity() {
     private val traceId = UUID.randomUUID().toString()
     private val activityInstanceId = UUID.randomUUID().toString()
     private lateinit var player: Player
+    private var dispatchedPlayerGeneration = -1L
     private var engineMode = "auto"
     private var mpvFallbackAttempted = false
     private var autoMpvRequired = false
@@ -1028,6 +1029,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
             return
         }
 
+        // Checkpoint the outgoing item before changing the request identity.
+        if (!completionReported) saveProgress("player_progress", force = true)
+        dispatchedPlayerGeneration = -1L
         dismissFavoriteSceneUi()
         favoriteOpeningWaitingForFrame = false
         favoriteRestoreWaitingForFrame = false
@@ -1542,18 +1546,11 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 val formatPrefersMpv = if (selectEngineForEpisode &&
                     com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV
                 ) {
-                    if (PlayerMediaPolicy.prefersMpvForSource(
-                            requestedEngineMode, requestedFileName, localUri.lastPathSegment,
-                        ) || requestedEngineMode != "auto"
-                    ) {
-                        PlayerMediaPolicy.prefersMpvForSource(
-                            requestedEngineMode, requestedFileName, localUri.lastPathSegment,
-                        )
-                    } else {
-                        // Older callers may not send the filename; recover it from the
-                        // canonical episode row before trusting a generic provider MIME.
-                        val catalogFileName = requestedFileName?.takeIf { it.isNotBlank() }
-                            ?: requestedEpisodeId?.takeIf { it > 0L }?.let { episodeId ->
+                    PlayerMediaPolicy.resolveMpvForSource(
+                        engineMode = requestedEngineMode,
+                        requestedFileName = requestedFileName,
+                        catalogFileName = {
+                            requestedEpisodeId?.takeIf { it > 0L }?.let { episodeId ->
                                 runCatching {
                                     kotlinx.coroutines.runBlocking {
                                         ReiAnixAppDependencies.from(applicationContext)
@@ -1561,14 +1558,15 @@ override fun onCreate(savedInstanceState: Bundle?) {
                                     }
                                 }.getOrNull()
                             }
-                        val name = displayNameForUri(applicationContext, localUri)
-                        val mime = if (localUri.scheme == "content") {
-                            runCatching { contentResolver.getType(localUri) }.getOrNull()
-                        } else null
-                        PlayerMediaPolicy.prefersMpvForSource(
-                            requestedEngineMode, catalogFileName, localUri.lastPathSegment, name, mime,
-                        )
-                    }
+                        },
+                        uriFileName = localUri.lastPathSegment,
+                        providerFileName = { displayNameForUri(applicationContext, localUri) },
+                        providerMime = {
+                            localUri.takeIf { it.scheme == "content" }?.let {
+                                runCatching { contentResolver.getType(it) }.getOrNull()
+                            }
+                        },
+                    )
                 } else null
                 // Fingerprint only auto-selected files that would otherwise use Media3.
                 // Providers lacking a stable size/mtime are deliberately not cached.
@@ -1660,6 +1658,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     // Use Media3's start-position API so resume does not require a
                     // second seek cycle after READY.
                     player.setMediaItem(mediaItem, initialPositionMsForGeneration)
+                    dispatchedPlayerGeneration = generation
                     player.playWhenReady = shouldPlayWhenReady && !sleepTimerPaused && !expireSleepTimerIfDue()
 
                     if (reason != "initial" && !engineReplaced) {
@@ -1796,7 +1795,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private fun createPlayerListener(generation: Long): Player.Listener = object : Player.Listener {
         private fun isCurrent(): Boolean =
-            generation == playerGeneration &&
+            generation == playerGeneration && generation == dispatchedPlayerGeneration &&
                 sessionState == SessionState.ACTIVE &&
                 !playbackErrorForGeneration
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -2186,6 +2185,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
             }
         }
 
+        override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+            if (isCurrent()) updateProgressUi()
+        }
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -2207,7 +2210,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     "PLAYER_SEEK requestId=" + requestId.ifEmpty { "-" } +
                         " positionMs=" + newPosition.positionMs,
                 )
-                saveProgress("player_progress", force = true)
+                if (!isMpv || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                    saveProgress("player_progress", force = true)
+                }
             }
             updateProgressUi()
         }
@@ -2365,7 +2370,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
     private fun createAnalyticsListener(generation: Long): AnalyticsListener =
         object : AnalyticsListener {
             private fun isCurrent(): Boolean =
-                generation == playerGeneration && sessionState == SessionState.ACTIVE
+                generation == playerGeneration && generation == dispatchedPlayerGeneration &&
+                    sessionState == SessionState.ACTIVE
 
             override fun onPlayerError(
                 eventTime: AnalyticsListener.EventTime,
@@ -2515,8 +2521,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             playbackErrorForGeneration || engineSwitchPending ||
             audioOnly || inFavoriteClip || favoriteClipSession != null ||
             prepareDispatchedAtMs <= 0L || playerReadyAtMs <= 0L ||
-            player.currentMediaItem?.mediaId != currentMediaId() ||
-            player.currentMediaItem?.localConfiguration?.uri != uri ||
+            !ownsCurrentPlaybackPosition() ||
             player.playbackState != Player.STATE_READY
         ) {
             badTimelineSinceMs = -1L
@@ -3180,10 +3185,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     try {
-                        if (!::player.isInitialized || player.duration <= 0L) return
+                        if (!canSeekCurrentMedia() || player.duration <= 0L) return
                         val target = player.duration * seekBar.progress.toLong() / SEEK_PROGRESS_MAX
                         player.seekTo(target.coerceIn(0L, player.duration))
-                        saveProgress("player_progress", force = true)
+                        if (!isMpv) saveProgress("player_progress", force = true)
                     } finally {
                         setSeekScrubActive(false)
                     }
@@ -3245,9 +3250,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
                             showSpeedSelection(TextView(this@NativePlayerActivity))
                         },
                         onRestart = {
-                            if (::player.isInitialized && !episodeChangePending) {
+                            if (canSeekCurrentMedia() && !episodeChangePending) {
                                 player.seekTo(0L)
-                                saveProgress("player_progress", force = true)
+                                if (!isMpv) saveProgress("player_progress", force = true)
                             }
                         },
                         onMarkers = { showLocalMetadataEditor() },
@@ -3473,10 +3478,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         onScrubInteraction = ::setSeekScrubActive,
                         onSeekTo = { targetMs ->
                             val duration = if (::player.isInitialized) player.duration else 0L
-                            if (duration > 0L && !episodeChangePending) {
+                            if (canSeekCurrentMedia() && duration > 0L && !episodeChangePending) {
                                 val safeTarget = targetMs.coerceIn(0L, duration)
                                 player.seekTo(safeTarget)
-                                saveProgress("player_progress", force = true)
+                                if (!isMpv) saveProgress("player_progress", force = true)
                                 touchControls()
                             }
                         },
@@ -3594,6 +3599,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             technicalLine = buildPlayerTechnicalLine(),
             positionMs = currentPosition.coerceAtLeast(0L),
             durationMs = currentDuration.coerceAtLeast(0L),
+            seekAvailable = canSeekCurrentMedia(),
             bufferedPositionMs = if (::player.isInitialized && currentDuration > 0L) {
                 player.bufferedPosition.coerceIn(0L, currentDuration)
             } else {
@@ -4058,6 +4064,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
         val duration = player.duration
         val position = player.currentPosition.coerceAtLeast(0L)
+        if (::seekBar.isInitialized) seekBar.isEnabled = canSeekCurrentMedia() && duration > 0L
         if (::seekBar.isInitialized && duration > 0L) {
             seekBar.progress = ((position.toDouble() / duration.toDouble()) * SEEK_PROGRESS_MAX)
                 .roundToInt().coerceIn(0, SEEK_PROGRESS_MAX)
@@ -4678,14 +4685,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
         seekToMarker(target)
     }
 
+    private fun canSeekCurrentMedia(): Boolean =
+        ::player.isInitialized && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+
     private fun seekBy(deltaMs: Long, showControls: Boolean = true) {
         if (episodeChangePending) {
             logPlayer("PLAYER_COMMAND_IGNORED command=seek reason=episode_transition requestId=" + requestId.ifEmpty { "-" })
             return
         }
-        if (!::player.isInitialized || player.duration <= 0L) return
+        if (!canSeekCurrentMedia() || player.duration <= 0L) return
         val target = PlayerGesturePolicy.seekTarget(
-            currentPositionMs = player.currentPosition,
+            currentPositionMs = com.reianix.reianix_local.player.PlayerMpvSupport.relativeSeekBasePositionMs(player),
             deltaMs = deltaMs,
             durationMs = player.duration,
         )
@@ -4693,7 +4703,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         player.seekTo(target)
         // Relative seek gestures are frequent; the authoritative checkpoints remain
         // pause/completion/exit plus the periodic progress reporter.
-        saveProgress("player_progress")
+        if (!isMpv) saveProgress("player_progress")
         if (showControls || controlsVisible) touchControls()
     }
 
@@ -5429,9 +5439,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
         exitReported = true
         suppressExitEvent = true
         val original = favoriteClipSession
-        val rawDuration = original?.originalDurationMs ?: if (::player.isInitialized) player.duration else 0L
+        val ownsPosition = ownsCurrentPlaybackPosition()
+        val rawDuration = original?.originalDurationMs ?: if (ownsPosition) player.duration else 0L
         val currentDuration = if (rawDuration > 0L) rawDuration else 0L
-        val rawPosition = original?.originalPositionMs ?: if (::player.isInitialized) player.currentPosition.coerceAtLeast(0L) else 0L
+        // A successor that never attached still needs a terminal identity event,
+        // but a negative position must not be persisted as episode progress.
+        val rawPosition = original?.originalPositionMs ?: if (ownsPosition) player.currentPosition.coerceAtLeast(0L) else -1L
         val currentPosition = if (currentDuration > 0L) rawPosition.coerceAtMost(currentDuration) else rawPosition
         val exitCapturedAt = nextPlayerEventCreatedAt()
         val payload = JSONObject()
@@ -6128,8 +6141,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
     }
 
+    private fun ownsCurrentPlaybackPosition(): Boolean {
+        if (!::player.isInitialized || playerResourcesReleased || !::uri.isInitialized) return false
+        val item = player.currentMediaItem
+        return PlayerMediaPolicy.playbackPositionBelongsToRequest(
+            playerGeneration, dispatchedPlayerGeneration, currentMediaId(), item?.mediaId,
+            uri.toString(), item?.localConfiguration?.uri?.toString(),
+        )
+    }
+
     private fun buildProgressEvent(eventType: String, force: Boolean): JSONObject? {
-        if (favoriteClipSession != null || !::player.isInitialized) return null
+        if (favoriteClipSession != null || !ownsCurrentPlaybackPosition()) return null
         val episodeId = currentEpisodeId()
         val mediaId = currentMediaId()
         val sessionId = playerSessionId.trim()
@@ -6472,7 +6494,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         outState.putBoolean("next_transition_active", nextTransitionActive)
         outState.putBoolean("previous_transition_active", previousTransitionActive)
         if (::uri.isInitialized) outState.putString("session_uri", uri.toString())
-        if (::player.isInitialized) {
+        if ((favoriteClipSession != null && ::player.isInitialized) || ownsCurrentPlaybackPosition()) {
             outState.putString("session_request_id", requestId)
             outState.putString("session_uri", if (::uri.isInitialized) uri.toString() else intent.getStringExtra("uri").orEmpty())
             outState.putLong("position_ms", favoriteClipSession?.originalPositionMs ?: player.currentPosition.coerceAtLeast(0L))
@@ -7024,6 +7046,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         playerView.setKeepContentOnPlayerReset(false)
         player.trackSelectionParameters = tracks
         player.setMediaItem(item, position)
+        dispatchedPlayerGeneration = playerGeneration
         player.playWhenReady = play && !sleepTimerPaused && !expireSleepTimerIfDue()
         player.prepare()
         touchControls()
@@ -7301,10 +7324,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
     }
 
     private fun seekToMarker(targetMs: Long) {
-        if (!::player.isInitialized || player.duration <= 0L) return
+        if (!canSeekCurrentMedia() || player.duration <= 0L) return
         val safeTarget = targetMs.coerceIn(0L, player.duration)
         player.seekTo(safeTarget)
-        saveProgress("player_progress", force = true)
+        if (!isMpv) saveProgress("player_progress", force = true)
         touchControls()
     }
 
@@ -8082,7 +8105,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         PlayerGesturePolicy.Direction.HORIZONTAL -> {
                             val durationMs = if (::player.isInitialized) player.duration else 0L
                             if (!PlayerGesturePolicy.canSeekHorizontally(
-                                    enabled = horizontalSeekEnabled,
+                                    enabled = horizontalSeekEnabled && canSeekCurrentMedia(),
                                     durationMs = durationMs,
                                     episodeChangePending = episodeChangePending,
                                 )
@@ -8149,10 +8172,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         }
 
                         GestureMode.HORIZONTAL_SEEK -> {
-                            if (::player.isInitialized && !episodeChangePending && player.duration > 0L) {
+                            if (canSeekCurrentMedia() && !episodeChangePending && player.duration > 0L) {
                                 val target = horizontalSeekTargetMs.coerceIn(0L, player.duration)
                                 player.seekTo(target)
-                                saveProgress("player_progress")
+                                if (!isMpv) saveProgress("player_progress")
                                 logPlayer("GESTURE_END type=horizontal_seek positionMs=" + target + " requestId=" + requestId.ifEmpty { "-" })
                                 touchControls()
                             }

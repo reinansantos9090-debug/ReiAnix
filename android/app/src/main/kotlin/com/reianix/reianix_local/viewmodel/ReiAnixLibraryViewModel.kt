@@ -74,6 +74,7 @@ import com.reianix.reianix_local.ui.model.ReiAnixLibraryPagedUiState
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryRefreshWindow
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryDataState
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -384,6 +385,7 @@ class ReiAnixLibraryViewModel(
         val error: String? = null,
         // Artwork publications change card presentation, not SQLite result membership.
         val searchRevision: Long = 0L,
+        val profileDataRevision: Long = 0L,
         val revision: Long = 0L,
         val patchedAnimeIds: Set<Long>? = null,
     ) {
@@ -393,6 +395,9 @@ class ReiAnixLibraryViewModel(
     // Sharing jobs use the same ViewModel lifecycle, including cleanup on destruction.
     private val projectionScope = CoroutineScope(viewModelScope.coroutineContext + Dispatchers.Default)
     private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
+    internal val profileDataChanges: Flow<Long> = nativeCatalogState
+        .map { it.profileDataRevision }
+        .distinctUntilChanged()
     private val nativeCatalogReloadMutex = Mutex()
     // All catalog and Details requests share this one serial extraction lane.
     private val episodeThumbnailQueue = EpisodeThumbnailQueue()
@@ -2415,8 +2420,7 @@ class ReiAnixLibraryViewModel(
                             "transitionGeneration=${change.transitionGeneration}",
                     )
                     val animeId = catalogAnimeForEpisode(change.episodeId)
-                    if (animeId != null) refreshNativeCatalog(setOf(animeId))
-                    else refreshNativeCatalog()
+                    refreshNativeCatalog(animeId?.let(::setOf), committedPlayback = true)
                 }
         }
 
@@ -2497,6 +2501,7 @@ class ReiAnixLibraryViewModel(
         revalidateArtwork: Boolean = false,
         revalidateAllEpisodes: Boolean = false,
         revalidateEpisodeIds: Set<Long> = emptySet(),
+        committedPlayback: Boolean = false,
     ) = withContext(Dispatchers.Default) {
         if (affectedAnimeIds?.isEmpty() == true) return@withContext
         nativeCatalogReloadMutex.withLock {
@@ -2523,7 +2528,8 @@ class ReiAnixLibraryViewModel(
 
                 fun project(row: ReiAnixLibraryCatalogRow): ReiAnixCatalogProjection.Entry {
                     val previousEntry = catalog[row.anime.id]
-                    if (previousEntry != null && previousEntry.row == row && !revalidateArtwork) {
+                    val sameRow = previousEntry?.row == row
+                    if (previousEntry != null && sameRow && !revalidateArtwork) {
                         return previousEntry
                     }
                     val onlyArtwork = previousEntry != null && row.differsOnlyInArtworkFrom(previousEntry.row)
@@ -2533,6 +2539,11 @@ class ReiAnixLibraryViewModel(
                         .let { projected ->
                             previousEntry?.anime?.takeIf { it == projected } ?: projected
                         }
+                    // The backing file was revalidated even when the row was unchanged.
+                    // Reuse the entry only if neither canonical data nor presentation changed.
+                    if (previousEntry != null && sameRow && previousEntry.anime === anime) {
+                        return previousEntry
+                    }
                     if (previousEntry == null || previousEntry.anime !== anime) changedIds += row.anime.id
                     if (!onlyArtwork) affectsQueries = true
                     return ReiAnixCatalogProjection.Entry(row, anime, previousEntry, onlyArtwork).also {
@@ -2580,6 +2591,8 @@ class ReiAnixLibraryViewModel(
                     catalog = result,
                     continueWatching = continueWatching,
                     searchRevision = previous.searchRevision + if (affectsQueries) 1L else 0L,
+                    // Profile SQL includes history not present in the visible catalog.
+                    profileDataRevision = previous.profileDataRevision + if (affectsQueries || committedPlayback) 1L else 0L,
                     revision = previous.revision + if (result !== catalog) 1L else 0L,
                     patchedAnimeIds = if (result === catalog) previous.patchedAnimeIds else changedIds.takeIf { canPatch },
                 )
@@ -2654,6 +2667,7 @@ class ReiAnixLibraryViewModel(
                 nativeCatalogState.value = previous.copy(
                     status = ReiAnixLibraryLoadStatus.ERROR,
                     error = error.message ?: error::class.java.simpleName,
+                    profileDataRevision = previous.profileDataRevision + if (committedPlayback) 1L else 0L,
                 )
                 nativePagedLibraryState.update { page ->
                     page.copy(
