@@ -23,7 +23,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.getValue
@@ -718,41 +717,40 @@ private fun PosterPlaceholderEffect(
     shape: Shape,
     animated: Boolean = false,
 ) {
+    if (animated) {
+        PosterPlaceholderShimmer(modifier, shape)
+    } else {
+        Box(modifier = modifier.posterTopDecoration(shape))
+    }
+}
+
+@Composable
+private fun PosterPlaceholderShimmer(modifier: Modifier, shape: Shape) {
     val transition = rememberInfiniteTransition(label = "poster-download-shimmer")
     val shimmerProgress by transition.animateFloat(
         initialValue = -0.65f,
         targetValue = 1.25f,
-        animationSpec = if (animated) {
-            infiniteRepeatable(
-                animation = tween(durationMillis = 1_150, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            )
-        } else {
-            snap()
-        },
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
         label = "poster-download-shimmer-progress",
     )
-    val effect = modifier.posterTopDecoration(shape).then(
-        if (animated) {
-            Modifier.drawWithCache {
-                val shimmer = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.20f),
-                        Color.Transparent,
-                    ),
-                    start = Offset(size.width * shimmerProgress, 0f),
-                    end = Offset(size.width * (shimmerProgress + 0.55f), size.height),
-                )
-                onDrawWithContent {
-                    drawContent()
-                    drawRect(shimmer)
-                }
-            }
-        } else {
-            Modifier
-        },
-    )
+    val effect = modifier.posterTopDecoration(shape).drawWithCache {
+        val shimmer = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.20f),
+                Color.Transparent,
+            ),
+            start = Offset(size.width * shimmerProgress, 0f),
+            end = Offset(size.width * (shimmerProgress + 0.55f), size.height),
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(shimmer)
+        }
+    }
     Box(modifier = effect)
 }
 
