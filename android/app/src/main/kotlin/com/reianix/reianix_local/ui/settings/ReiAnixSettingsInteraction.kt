@@ -82,6 +82,7 @@ internal fun settingsIcon(key: String): ImageVector = when (key) {
     "folders" -> Icons.Filled.FolderOpen
     ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY -> Icons.Filled.Palette
     ReiAnixSettingsContract.NAVIGATION_STYLE_KEY -> Icons.Filled.Menu
+    ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> Icons.Filled.AspectRatio
     "appearance.theme" -> Icons.Filled.DarkMode
     "appearance.card_size" -> Icons.Filled.CropPortrait
     "appearance.poster_size" -> Icons.Filled.PhotoSizeSelectSmall
