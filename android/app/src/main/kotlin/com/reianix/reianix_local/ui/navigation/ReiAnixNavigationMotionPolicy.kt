@@ -1,7 +1,7 @@
 package com.reianix.reianix_local.ui.navigation
 
 /** Pure policy: Navigation owns entry identity, not just a route pattern. */
-internal enum class ReiAnixRouteAnimation { NONE, STANDARD, DETAILS }
+internal enum class ReiAnixRouteAnimation { NONE, STANDARD, DETAILS, PROFILE }
 
 /**
  * Recommendations share the same route pattern but are different back-stack
@@ -23,6 +23,9 @@ internal fun reiAnixRouteAnimation(
         fromRoute == ReiAnixRoutes.ANILIST_DETAILS ||
         toRoute == ReiAnixRoutes.ANILIST_DETAILS
     ) return ReiAnixRouteAnimation.DETAILS
+    if (fromRoute == ReiAnixRoutes.PROFILE || toRoute == ReiAnixRoutes.PROFILE) {
+        return ReiAnixRouteAnimation.PROFILE
+    }
     return ReiAnixRouteAnimation.STANDARD
 }
 

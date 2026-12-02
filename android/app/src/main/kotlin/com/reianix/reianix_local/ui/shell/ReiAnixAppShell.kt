@@ -7,6 +7,16 @@ import com.reianix.reianix_local.ui.diagnostics.LocalAnimeCardRenderStyle
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.runtime.SideEffect
+import com.reianix.reianix_local.ui.motion.reiAnixProfileMotionSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -164,12 +174,31 @@ fun ReiAnixAppShell(
     lightweightCards: Boolean = false,
     flatCards: Boolean = false,
     hideBarForComparison: Boolean = false,
+    synchronizeProfileBar: Boolean = false,
 ) {
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
-    val capsules = visible && navigationStyle == "capsules"
-    val floating = visible && navigationStyle != "classic" && !capsules
-    val classic = visible && !floating && !capsules
-    val showBar = floating && !hideBarForComparison
+    val barTransition = updateTransition(visible, label = "profile-bottom-bar")
+    val capsules = navigationStyle == "capsules"
+    val floating = navigationStyle != "classic" && !capsules
+    val classic = !floating && !capsules
+    val showBar = floating && (visible || barTransition.currentState) && !hideBarForComparison
+    val lastSelectedRoute = remember { mutableStateOf(selectedRoute) }
+    SideEffect { if (selectedRoute != null) lastSelectedRoute.value = selectedRoute }
+    val displayedRoute = selectedRoute ?: lastSelectedRoute.value
+    val navigationEnabled = rememberUpdatedState(visible)
+    val currentNavigationClick = rememberUpdatedState(onBottomDestinationClick)
+    val guardedNavigationClick: (String) -> Unit = remember {
+        { route -> if (navigationEnabled.value) currentNavigationClick.value(route) }
+    }
+    val animateBar = synchronizeProfileBar && ReiAnixMotionPolicy.systemAnimationsEnabled()
+    val barEnter = if (animateBar) fadeIn(reiAnixProfileMotionSpec()) else EnterTransition.None
+    val barExit = if (animateBar) fadeOut(reiAnixProfileMotionSpec()) else ExitTransition.None
+    val dockedEnter = if (animateBar) barEnter + expandVertically(
+        animationSpec = reiAnixProfileMotionSpec(), expandFrom = Alignment.Bottom,
+    ) else EnterTransition.None
+    val dockedExit = if (animateBar) barExit + shrinkVertically(
+        animationSpec = reiAnixProfileMotionSpec(), shrinkTowards = Alignment.Bottom,
+    ) else ExitTransition.None
     val cardStyle = when {
         flatCards -> AnimeCardRenderStyle.FLAT
         lightweightCards -> AnimeCardRenderStyle.LIGHT
@@ -189,16 +218,22 @@ fun ReiAnixAppShell(
             containerColor = reiAnixScreenBackground(),
             contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
-                if (capsules) {
-                    IndependentCapsuleNavigation(
-                        selectedRoute, bottomDestinations, onBottomDestinationClick,
-                        hidden = hideBarForComparison,
-                    )
-                } else if (classic && !hideBarForComparison) {
-                    ClassicBottomNavigation(selectedRoute, bottomDestinations, onBottomDestinationClick)
-                } else if (classic) {
-                    // Keep the same viewport height during the no-bar comparison.
-                    Box(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp))
+                if (capsules || classic) {
+                    barTransition.AnimatedVisibility(
+                        visible = { it }, enter = dockedEnter, exit = dockedExit,
+                    ) {
+                        if (capsules) {
+                            IndependentCapsuleNavigation(
+                                displayedRoute, bottomDestinations, guardedNavigationClick,
+                                hidden = hideBarForComparison,
+                            )
+                        } else if (!hideBarForComparison) {
+                            ClassicBottomNavigation(displayedRoute, bottomDestinations, guardedNavigationClick)
+                        } else {
+                            // Keep the same viewport height during the no-bar comparison.
+                            Box(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp))
+                        }
+                    }
                 }
             },
             contentWindowInsets = WindowInsets.safeDrawing.only(
@@ -206,22 +241,27 @@ fun ReiAnixAppShell(
             ),
         ) { innerPadding ->
             CompositionLocalProvider(
-                LocalFloatingNavClearance provides if (floating) 78.dp else 0.dp,
+                LocalFloatingNavClearance provides if (floating && visible) 78.dp else 0.dp,
                 LocalAnimeCardRenderStyle provides cardStyle,
             ) {
                 navigationContent(innerPadding)
             }
         }
-        if (showBar) {
-            FloatingBottomNavigation(
-                selectedRoute = selectedRoute,
-                destinations = bottomDestinations,
-                expanded = scroll.expanded,
-                backdrop = if (canBlur) backdrop else null,
-                lightweight = lightweightBar,
-                onDestinationClick = onBottomDestinationClick,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
-            )
+        if (floating && !hideBarForComparison) {
+            barTransition.AnimatedVisibility(
+                visible = { it }, enter = barEnter, exit = barExit,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                FloatingBottomNavigation(
+                    selectedRoute = displayedRoute,
+                    destinations = bottomDestinations,
+                    expanded = scroll.expanded,
+                    backdrop = if (canBlur) backdrop else null,
+                    lightweight = lightweightBar,
+                    onDestinationClick = guardedNavigationClick,
+                    modifier = Modifier.navigationBarsPadding().padding(bottom = 14.dp),
+                )
+            }
         }
         androidx.activity.compose.BackHandler(enabled = visible && hideBarForComparison) {
             ReiAnixRenderPerformance.select(RenderPerformanceMode.LIGHT)

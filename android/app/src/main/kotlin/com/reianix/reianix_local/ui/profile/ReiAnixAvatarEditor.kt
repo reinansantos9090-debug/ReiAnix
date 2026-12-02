@@ -73,7 +73,7 @@ internal fun ReiAnixAvatarEditor(
     var cy by rememberSaveable(draft?.name) { mutableStateOf(.5f) }
     var fraction by rememberSaveable(draft?.name) { mutableStateOf(1f) }
     val bitmap = loaded.bitmap
-    BackHandler { if (!busy) onCancel() }
+    BackHandler(enabled = LocalReiAnixProfileSectionActive.current) { if (!busy) onCancel() }
     Column(
         Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,

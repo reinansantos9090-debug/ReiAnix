@@ -24,6 +24,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import com.reianix.reianix_local.ui.motion.reiAnixProfileEnterTransition
+import com.reianix.reianix_local.ui.motion.reiAnixProfileExitTransition
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -483,6 +487,16 @@ fun ReiAnixNavigationHost(
         enabled = showBottomNavigation,
     )
 
+    // Keep the profile boundary decision stable for the whole route change,
+    // including recompositions caused by the outgoing screen.
+    val previousRoute = remember { mutableStateOf(currentRoute) }
+    val animateProfileBar = remember(currentRoute) {
+        reiAnixRouteAnimation(previousRoute.value, currentRoute,
+            sameEntry = previousRoute.value == currentRoute,
+            systemAnimationsEnabled = ReiAnixMotionPolicy.systemAnimationsEnabled()) == ReiAnixRouteAnimation.PROFILE
+    }
+    SideEffect { previousRoute.value = currentRoute }
+
     val performanceMode = ReiAnixRenderPerformance.mode
     val testSurface = currentRoute == ReiAnixRoutes.HOME || currentRoute == ReiAnixRoutes.LIBRARY
     val hideBarForComparison = when (performanceMode) {
@@ -497,6 +511,7 @@ fun ReiAnixNavigationHost(
         bottomDestinations = topLevelDestinations,
         onBottomDestinationClick = navController::navigateToTopLevel,
         showBottomNavigation = shouldShowBottomNavigation,
+        synchronizeProfileBar = animateProfileBar,
         navigationStyle = navigationStyle,
         lightweightBar = performanceMode != RenderPerformanceMode.ORIGINAL,
         lightweightCards = testSurface && performanceMode != RenderPerformanceMode.ORIGINAL,
@@ -525,6 +540,7 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> EnterTransition.None
+                     ReiAnixRouteAnimation.PROFILE -> reiAnixProfileEnterTransition()
                     ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsEnterTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,
@@ -548,6 +564,7 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> ExitTransition.None
+                     ReiAnixRouteAnimation.PROFILE -> reiAnixProfileExitTransition()
                     ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsExitTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,
@@ -561,6 +578,7 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> EnterTransition.None
+                     ReiAnixRouteAnimation.PROFILE -> reiAnixProfileEnterTransition()
                     ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsPopEnterTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,
@@ -574,6 +592,7 @@ fun ReiAnixNavigationHost(
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
                 )) {
                     ReiAnixRouteAnimation.NONE -> ExitTransition.None
+                     ReiAnixRouteAnimation.PROFILE -> reiAnixProfileExitTransition()
                     ReiAnixRouteAnimation.DETAILS -> reiAnixDetailsPopExitTransition()
                     ReiAnixRouteAnimation.STANDARD -> if (reiAnixIsPrimaryTabTransition(
                         initialState.destination.route, targetState.destination.route,

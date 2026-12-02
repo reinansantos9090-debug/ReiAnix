@@ -8,7 +8,8 @@ import androidx.compose.ui.res.stringResource
 
 import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
 
-import com.reianix.reianix_local.ui.motion.reiAnixScreenFade
+import com.reianix.reianix_local.ui.profile.LocalReiAnixProfileSectionActive
+import com.reianix.reianix_local.ui.profile.ReiAnixProfileSections
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,16 +126,17 @@ internal fun TrackingCollectionsContent(
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = ReiAnixWatchStatus.entries.firstOrNull { it.name == selectedName }
     fun back() { if (selected != null) selectedName = null else onBack() }
-    BackHandler(enabled = selected != null) { back() }
-    Column(Modifier.fillMaxSize().background(reiAnixScreenBackground()).reiAnixScreenFade(selected).navigationBarsPadding()) {
-        ReiAnixTopBar(title = selected?.let { localizedUiLabel(it.label) } ?: stringResource(R.string.profile_tracking),
+    BackHandler(enabled = LocalReiAnixProfileSectionActive.current && selected != null) { back() }
+    ReiAnixProfileSections(selected) { shownStatus ->
+    Column(Modifier.fillMaxSize().background(reiAnixScreenBackground()).navigationBarsPadding()) {
+        ReiAnixTopBar(title = shownStatus?.let { localizedUiLabel(it.label) } ?: stringResource(R.string.profile_tracking),
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack, onNavigationClick = { back() })
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             TextButton(onClick = onRetry) { Text(stringResource(R.string.ui_retry)) }
         }
-        if (selected == null) {
+        if (shownStatus == null) {
             val categories = listOf(
                 Triple(ReiAnixWatchStatus.PLANNING, Icons.Outlined.BookmarkBorder, MaterialTheme.colorScheme.onSurfaceVariant),
                 Triple(ReiAnixWatchStatus.WATCHING, Icons.Outlined.PlayCircleOutline, MaterialTheme.colorScheme.primary),
@@ -158,7 +160,7 @@ internal fun TrackingCollectionsContent(
                 }
             }
         } else {
-            val visible = tracked.filter { it.status == selected }
+            val visible = tracked.filter { it.status == shownStatus }
             if (!loading && error == null && visible.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
@@ -195,5 +197,6 @@ internal fun TrackingCollectionsContent(
                 }
             }
         }
+    }
     }
 }

@@ -72,6 +72,21 @@ class ReiAnixNavigationMotionPolicyTest {
         }
     }
 
+    @Test fun profileNavigationUsesOneSymmetricPolicyInBothDirections() {
+        for (route in listOf(ReiAnixRoutes.HOME, ReiAnixRoutes.LIBRARY,
+            ReiAnixRoutes.SEARCH, ReiAnixRoutes.SETTINGS, ReiAnixRoutes.COLLECTOR,
+            ReiAnixRoutes.COLLECTIONS, ReiAnixRoutes.SETTINGS_GENERAL)) {
+            assertEquals(ReiAnixRouteAnimation.PROFILE,
+                reiAnixRouteAnimation(route, ReiAnixRoutes.PROFILE, false, true))
+            assertEquals(ReiAnixRouteAnimation.PROFILE,
+                reiAnixRouteAnimation(ReiAnixRoutes.PROFILE, route, false, true))
+        }
+        assertEquals(ReiAnixRouteAnimation.NONE,
+            reiAnixRouteAnimation(ReiAnixRoutes.HOME, ReiAnixRoutes.PROFILE, false, false))
+        assertEquals(ReiAnixRouteAnimation.DETAILS,
+            reiAnixRouteAnimation(ReiAnixRoutes.PROFILE, ReiAnixRoutes.DETAILS, false, true))
+    }
+
     @Test fun tappingActiveTabDoesNotRestartItsTransitionOrResetState() {
         assertFalse(shouldNavigateToTopLevel(ReiAnixRoutes.LIBRARY, ReiAnixRoutes.LIBRARY))
         assertTrue(shouldNavigateToTopLevel(ReiAnixRoutes.DETAILS, ReiAnixRoutes.LIBRARY))

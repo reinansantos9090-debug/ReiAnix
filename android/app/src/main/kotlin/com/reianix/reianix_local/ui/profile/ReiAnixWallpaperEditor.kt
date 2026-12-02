@@ -77,7 +77,7 @@ internal fun ReiAnixWallpaperEditor(onBack: () -> Unit, banner: Boolean = false)
             }
         }
     }
-    BackHandler { leave() }
+    BackHandler(enabled = LocalReiAnixProfileSectionActive.current) { leave() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         ReiAnixTopBar(if (banner) stringResource(R.string.profile_banner) else stringResource(R.string.profile_wallpaper),
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack, onNavigationClick = { leave() },

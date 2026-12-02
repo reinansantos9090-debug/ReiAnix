@@ -48,10 +48,23 @@ internal fun reiAnixPrimaryTabExitTransition(pop: Boolean = false): ExitTransiti
 internal val LocalReiAnixDestinationActive = compositionLocalOf { true }
 internal val LocalReiAnixDestinationSettled = compositionLocalOf { true }
 
+internal fun <T> reiAnixProfileMotionSpec(): TweenSpec<T> = tween(
+    durationMillis = SCREEN_TRANSITION_MILLIS,
+    easing = LinearEasing,
+)
+
 private fun screenTransitionSpec() = tween<Float>(
     durationMillis = SCREEN_TRANSITION_MILLIS,
     easing = LinearEasing,
 )
+
+internal fun reiAnixProfileEnterTransition(): EnterTransition =
+    fadeIn(animationSpec = reiAnixProfileMotionSpec()) +
+        scaleIn(animationSpec = reiAnixProfileMotionSpec(), initialScale = SCREEN_TRANSITION_SCALE)
+
+internal fun reiAnixProfileExitTransition(): ExitTransition =
+    fadeOut(animationSpec = reiAnixProfileMotionSpec()) +
+        scaleOut(animationSpec = reiAnixProfileMotionSpec(), targetScale = SCREEN_TRANSITION_SCALE)
 
 internal fun reiAnixScreenEnterTransition(): EnterTransition =
     fadeIn(animationSpec = screenTransitionSpec()) +

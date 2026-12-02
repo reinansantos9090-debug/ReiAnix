@@ -4,7 +4,7 @@ import androidx.compose.ui.res.stringResource
 
 import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
 
-import com.reianix.reianix_local.ui.motion.reiAnixScreenFade
+import com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 
 import android.net.Uri
@@ -302,7 +302,7 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
     val openAnime: (Long) -> Unit = { id -> navController.navigateToDetails(id.toString(), ReiAnixRoutes.PROFILE) }
 
     val goBack: () -> Unit = { if (section != "profile") section = "profile" else navController.popBackStack() }
-    BackHandler(enabled = section != "profile" && section !in setOf("edit", "customize")) { goBack() }
+    BackHandler(enabled = LocalReiAnixDestinationActive.current && section != "profile" && section !in setOf("edit", "customize")) { goBack() }
     val playEpisode = rememberEpisodeLauncher(viewModel)
 
     LaunchedEffect(library, retry, section == "history" || section == "favorites") {
@@ -331,31 +331,31 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
     val banner by bannerStore.state.collectAsStateWithLifecycle()
     val bannerImage = rememberWallpaperImage(bannerStore, banner)
 
-    Box(Modifier.fillMaxSize().reiAnixScreenFade(section)) {
-    when (section) {
+    ReiAnixProfileSections(section) { shownSection ->
+    when (shownSection) {
         // "customize" remains a compatibility alias for restored navigation state.
         "edit", "customize" -> {
             ProfileCustomization(store, records.filter { it.favorite == true }, goBack)
-            return@Box
+            return@ReiAnixProfileSections
         }
         "lists" -> {
             ReiAnixWatchStatusCollections(catalog.animes, onOpenAnime = openAnime, onBack = goBack)
-            return@Box
+            return@ReiAnixProfileSections
         }
         "scenes" -> {
             ProfileScenes(viewModel, goBack, records)
-            return@Box
+            return@ReiAnixProfileSections
         }
         "favorites" -> {
             ProfileFavorites(records, catalog.animes, episodes, loading, openAnime, goBack)
-            return@Box
+            return@ReiAnixProfileSections
         }
         "history" -> {
             ProfileHistory(episodes, catalog.animes, loading, library, playEpisode, goBack)
-            return@Box
+            return@ReiAnixProfileSections
         }
     }
-    val title = when (section) {
+    val title = when (shownSection) {
         "stats" -> stringResource(R.string.profile_stats)
         "favorites" -> stringResource(R.string.ui_favorites)
         "history" -> stringResource(R.string.ui_history)
@@ -367,7 +367,7 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
             Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
             TextButton(onClick = { retry++ }) { Text(stringResource(R.string.ui_retry)) }
         }
-        when (section) {
+        when (shownSection) {
             "profile" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
                 item {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
@@ -641,9 +641,9 @@ internal fun ProfileCustomization(
     val draft = photoDraft
     val waitingForPhoto = photoPickerOpen || photoPreparing
     val showPhotoEditor = waitingForPhoto || draft != null
-    BackHandler(enabled = !showPhotoEditor && page != "banner" && page != "wallpaper") { goBack() }
-    Box(Modifier.fillMaxSize().reiAnixScreenFade(if (showPhotoEditor) "crop" else page)) {
-    if (showPhotoEditor) {
+    BackHandler(enabled = LocalReiAnixProfileSectionActive.current && LocalReiAnixDestinationActive.current && !showPhotoEditor && page != "banner" && page != "wallpaper") { goBack() }
+    ReiAnixProfileSections(if (showPhotoEditor) "crop" else page) { shownPage ->
+    if (shownPage == "crop") {
         ReiAnixAvatarEditor(
             draft = draft?.let { store.photoDraftFile(it) },
             busy = busy || waitingForPhoto,
@@ -679,13 +679,13 @@ internal fun ProfileCustomization(
                 }
             },
         )
-        return@Box
+        return@ReiAnixProfileSections
     }
-    if (page == "banner" || page == "wallpaper") {
-        ReiAnixWallpaperEditor(onBack = { page = "menu" }, banner = page == "banner")
-        return@Box
+    if (shownPage == "banner" || shownPage == "wallpaper") {
+        ReiAnixWallpaperEditor(onBack = { page = "menu" }, banner = shownPage == "banner")
+        return@ReiAnixProfileSections
     }
-    val title = when (page) {
+    val title = when (shownPage) {
         "photo" -> stringResource(R.string.profile_custom_avatars)
         "frame" -> stringResource(R.string.profile_frame)
         "featured" -> stringResource(R.string.extra_profile_featured)
@@ -694,7 +694,7 @@ internal fun ProfileCustomization(
     Column(Modifier.fillMaxSize().background(reiAnixScreenBackground()).imePadding().navigationBarsPadding()) {
         ReiAnixTopBar(title = title, navigationIcon = Icons.AutoMirrored.Filled.ArrowBack, onNavigationClick = { goBack() })
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (page == "featured") {
+        if (shownPage == "featured") {
             // Favorites can be large; do not compose all thumbnails at once.
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {
                 item {
@@ -713,7 +713,7 @@ internal fun ProfileCustomization(
         } else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                when (page) {
+                when (shownPage) {
                     "photo" -> {
                         ProfileAvatar(profile, store, 112.dp)
                         if (profile.photo != null) TextButton(enabled = !busy, onClick = {
