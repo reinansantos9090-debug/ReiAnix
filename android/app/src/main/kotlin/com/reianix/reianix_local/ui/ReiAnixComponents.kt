@@ -108,6 +108,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reianix.reianix_local.ui.artwork.ReiAnixEpisodeThumbnail
 import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
@@ -795,6 +796,7 @@ fun ReiAnixAnimeCard(
     bottomBadgeText: String? = null,
     previewAnimeId: Long? = null,
     previewFavoriteAction: (() -> Unit)? = null,
+    exactPosterSlotPx: IntSize? = null,
 ) {
     val metadataText = remember(metadata) { metadata.joinToString(" • ") }
     val accessibilityMetadata = remember(metadata) {
@@ -1003,6 +1005,9 @@ fun ReiAnixAnimeCard(
     ) {
         Column {
             Box {
+                val sharedPosterKey = artworkIdentity.takeIf {
+                    occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity
+                }
                 ReiAnixPoster(
                     localPath = artworkPath,
                     contentDescription = title,
@@ -1010,7 +1015,7 @@ fun ReiAnixAnimeCard(
                         .fillMaxWidth()
                         .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                         .onGloballyPositioned { coordinates[0] = it }
-                        .posterMotion(artworkIdentity.takeIf { occurrence != null && selection?.token?.value == occurrence && selection?.key?.value == artworkIdentity })
+                        .posterMotion(sharedPosterKey)
                         .then(if (!lightweight || preview.value) Modifier.graphicsLayer { alpha = if (preview.value) 0f else 1f } else Modifier)
                         .then(if (lightweight) Modifier else Modifier.drawWithCache {
                             val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -1029,6 +1034,7 @@ fun ReiAnixAnimeCard(
                     maxDimensionPx = maxDimensionPx,
                     externalUrl = artworkExternalUrl,
                     sourceRevisions = artworkSourceRevisions,
+                    exactPosterSlotPx = exactPosterSlotPx.takeIf { sharedPosterKey == null },
                 )
                 if (favorite || watching || watched || completed) {
                     Text(
