@@ -121,6 +121,7 @@ internal fun reiAnixVisualScale(widthDp: Int, heightDp: Int, fontScale: Float): 
 
 internal val LocalReiAnixVisualScale = staticCompositionLocalOf { 1f }
 private val LocalReiAnixDensityApplied = staticCompositionLocalOf { false }
+internal val LocalReiAnixSystemSizing = staticCompositionLocalOf { false }
 
 @Composable
 private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
@@ -131,7 +132,8 @@ private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
     }
     val configuration = LocalConfiguration.current
     val parent = LocalDensity.current
-    val scale = reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, parent.fontScale)
+    val scale = if (LocalReiAnixSystemSizing.current) 1f else
+        reiAnixVisualScale(configuration.screenWidthDp, configuration.screenHeightDp, parent.fontScale)
     val visualDensity = remember(parent, scale) {
         if (scale == 1f) parent else Density(parent.density * scale, parent.fontScale)
     }

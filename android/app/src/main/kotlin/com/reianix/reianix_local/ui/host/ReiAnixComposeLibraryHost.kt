@@ -117,6 +117,7 @@ class ReiAnixComposeLibraryHost(
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
             val appearancePalette by settingsViewModel.appearancePalette.collectAsStateWithLifecycle()
             val navigationStyle by settingsViewModel.navigationStyle.collectAsStateWithLifecycle()
+            val interfaceScale by settingsViewModel.interfaceScale.collectAsStateWithLifecycle()
             val appearanceCardSize by settingsViewModel.appearanceCardSize.collectAsStateWithLifecycle()
             val appearancePosterSize by settingsViewModel.appearancePosterSize.collectAsStateWithLifecycle()
             val appearanceShowThumbnails by settingsViewModel.appearanceShowThumbnails.collectAsStateWithLifecycle()
@@ -414,11 +415,18 @@ class ReiAnixComposeLibraryHost(
             }
 
             ProvideLegacyAppLocale {
+            val navController = rememberNavController()
+            val currentRoute by navController.currentBackStackEntryAsState()
+            CompositionLocalProvider(
+                com.reianix.reianix_local.ui.theme.LocalReiAnixSystemSizing provides
+                    com.reianix.reianix_local.ui.navigation.reiAnixUsesSystemSizing(
+                        interfaceScale, currentRoute?.destination?.route ?: startDestination,
+                    ),
+            ) {
             ReiAnixComposeRoot(
                 themeMode = themeMode,
                 palette = appearancePalette,
             ) {
-                val navController = rememberNavController()
                     DisposableEffect(navController) {
                         composeNavController = navController
                         onDispose {
@@ -428,7 +436,6 @@ class ReiAnixComposeLibraryHost(
                         }
                     }
 
-                    val currentRoute by navController.currentBackStackEntryAsState()
                     LaunchedEffect(currentRoute?.destination?.route) {
                         val route = currentRoute?.destination?.route
                         if (route != ReiAnixRoutes.HOME && route != ReiAnixRoutes.RECOVERY) {
@@ -608,6 +615,7 @@ class ReiAnixComposeLibraryHost(
                     }
                 }
                 }
+            }
             }
             }
         } else {

@@ -64,6 +64,9 @@ data class ReiAnixSettingDefinition(
 object ReiAnixSettingsContract {
     const val APPEARANCE_PALETTE_KEY = "appearance.palette"
     const val NAVIGATION_STYLE_KEY = "appearance.navigation_style"
+    const val INTERFACE_SCALE_KEY = "appearance.interface_scale"
+
+    fun interfaceScale(value: String?): String = if (value == "system") "system" else "reianix"
 
     fun navigationStyle(value: String?): String = when (value) {
         "floating", "classic", "capsules" -> value
@@ -93,6 +96,7 @@ object ReiAnixSettingsContract {
         bool(APP_IMMERSIVE_KEY, true),
         enum("appearance.theme", "dark", "system", "light", "dark"),
         enum(NAVIGATION_STYLE_KEY, "classic", "floating", "classic", "capsules"),
+        enum(INTERFACE_SCALE_KEY, "reianix", "reianix", "system"),
         enum(
             APPEARANCE_PALETTE_KEY,
             ReiAnixPalette.DEFAULT.key,

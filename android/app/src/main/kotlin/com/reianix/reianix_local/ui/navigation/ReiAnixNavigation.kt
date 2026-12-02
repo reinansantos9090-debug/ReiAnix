@@ -185,6 +185,10 @@ private val topLevelDestinations = listOf(
     ),
 )
 
+internal fun reiAnixUsesSystemSizing(mode: String, route: String?): Boolean =
+    mode == "system" && route != ReiAnixRoutes.DETAILS &&
+        route != ReiAnixRoutes.ANILIST_DETAILS && route != ReiAnixRoutes.PLAYER
+
 internal fun shouldNavigateToTopLevel(currentRoute: String?, requestedRoute: String): Boolean =
     currentRoute != requestedRoute
 
