@@ -8,6 +8,35 @@ import org.junit.Test
 
 class PlayerMediaPolicyTest {
     @Test
+    fun knownFilenameTakesPrecedenceOverConflictingStorageHints() {
+        assertFalse(PlayerMediaPolicy.prefersMpvForSource(
+            "auto", "Episode.MP4", "Different.MKV", "Renamed.MKV", "video/x-matroska",
+        ))
+        assertFalse(PlayerMediaPolicy.prefersMpvForSource(
+            "auto", null, "123", "Episode.WEBM", "video/x-matroska",
+        ))
+        assertTrue(PlayerMediaPolicy.prefersMpvForSource(
+            "auto", null, "123", "Episode", "video/x-matroska",
+        ))
+    }
+
+    @Test
+    fun aPreviousItemCannotCheckpointTheIncomingRequest() {
+        assertFalse(PlayerMediaPolicy.playbackPositionBelongsToRequest(
+            8L, 7L, "episode:2", "episode:1", "content://2", "content://1",
+        ))
+        assertFalse(PlayerMediaPolicy.playbackPositionBelongsToRequest(
+            8L, 7L, "episode:2", "episode:2", "content://2", "content://2",
+        ))
+        assertFalse(PlayerMediaPolicy.playbackPositionBelongsToRequest(
+            8L, 8L, "episode:2", "episode:2", "content://2", "content://old",
+        ))
+        assertTrue(PlayerMediaPolicy.playbackPositionBelongsToRequest(
+            8L, 8L, "episode:2", "episode:2", "content://2", "content://2",
+        ))
+    }
+
+    @Test
     fun originalFilenameSelectsMpvEvenWhenProviderHidesOrMislabelsFormat() {
         listOf("MKV", "WMV", "FLV", "RMVB", "AVI").forEach { extension ->
             assertTrue(PlayerMediaPolicy.prefersMpvForSource(
