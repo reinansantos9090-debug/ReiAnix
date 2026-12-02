@@ -18,6 +18,7 @@ internal object ReiAnixSharedArtworkCache {
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
     private const val TTL_MS = 30_000L
     private val downloading = LinkedHashMap<String, MutableStateFlow<Boolean>>(16, 0.75f, true)
+    private val activeDownloadCounts = HashMap<String, Int>()
     private const val MAX_DOWNLOAD_STATES = 256
 
     /** Observe only the exact poster URL; unrelated downloads do not invalidate this card. */
@@ -27,7 +28,13 @@ internal object ReiAnixSharedArtworkCache {
 
     fun setDownloading(url: String, active: Boolean) {
         synchronized(downloading) {
-            downloading.getOrPut(url) { MutableStateFlow(false) }.value = active
+            val count = if (active) {
+                (activeDownloadCounts[url] ?: 0) + 1
+            } else {
+                ((activeDownloadCounts[url] ?: 1) - 1).coerceAtLeast(0)
+            }
+            if (count == 0) activeDownloadCounts.remove(url) else activeDownloadCounts[url] = count
+            downloading.getOrPut(url) { MutableStateFlow(false) }.value = count > 0
             while (downloading.size > MAX_DOWNLOAD_STATES) {
                 val inactive = downloading.entries.firstOrNull { !it.value.value } ?: break
                 downloading.remove(inactive.key)
@@ -67,6 +74,7 @@ internal object ReiAnixSharedArtworkCache {
         synchronized(downloading) {
             downloading.values.forEach { it.value = false }
             downloading.clear()
+            activeDownloadCounts.clear()
         }
     }
 }
