@@ -63,7 +63,72 @@ jobs:
             echo "Valid JSON: $file"
           done < <(find . -path './.git' -prune -o -path './build' -prune -o -type f -name '*.json' -print0)
 
+
+      - name: Calculate native dependency cache key
+        id: native-cache-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Hash native configuration only, not application Kotlin, build number
+          # or source URL. Include toolchain setup and Media3 API compatibility.
+          config="$(
+            {
+              printf '%s\n' "${ImageOS:-unknown}"
+              sed -n '/^      - name: Set up Java$/,/^      - name: Validate canonical SQLite/p' .github/workflows/build_apk.yml
+              sed -n '/^      - name: Install native compiler tools$/,/^      - name: Prepare native license notices$/p' .github/workflows/build_apk.yml
+              grep -E '^[[:space:]]*(compileSdk|ndkVersion)[[:space:]]*=|androidx\.media3:' android/app/build.gradle.kts
+              sha256sum tools/build-mpv-lgpl.sh tools/build-ass-native.sh tools/native-player-cache.sh
+            } | sha256sum | cut -d' ' -f1
+          )"
+          echo "key=reianix-native-v1-${RUNNER_OS}-${RUNNER_ARCH}-$config" >> "$GITHUB_OUTPUT"
+
+      - name: Restore compiled native libraries and matching sources
+        id: native-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          key: ${{ steps.native-cache-key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/reianix-mpv/libmpv/build/outputs/aar/libmpv-release.aar
+            ${{ runner.temp }}/reianix-mpv/audit
+            ${{ runner.temp }}/reianix-ass/aars
+            ${{ runner.temp }}/reianix-ass/audit
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/libunibreak/LICENCE
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/lua/doc/readme.html
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE
+            ${{ runner.temp }}/reianix-native-cache.sha256
+
+      - name: Validate restored native cache
+        id: native-cache-check
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.native-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$CACHE_HIT" == true ]] && bash tools/native-player-cache.sh verify "$RUNNER_TEMP"; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+            echo "Native cache hit — reusing compiled libraries and corresponding sources." >> "$GITHUB_STEP_SUMMARY"
+          else
+            # The source build scripts require fresh directories. Remove only
+            # these two runner-local native workspaces and the cache manifest.
+            rm -rf -- "$RUNNER_TEMP/reianix-mpv" "$RUNNER_TEMP/reianix-ass"
+            rm -f -- "$RUNNER_TEMP/reianix-native-cache.sha256"
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+            echo "Native cache miss or invalid cache — rebuilding from pinned sources." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install NDK for cached native libraries
+        if: steps.native-cache-check.outputs.usable == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" "ndk;30.0.16248370"
+          test -s "$ANDROID_HOME/ndk/30.0.16248370/NOTICE"
+
       - name: Install native compiler tools
+        if: steps.native-cache-check.outputs.usable != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y autoconf automake pkgconf libtool libtool-bin ninja-build gperf nasm gettext autopoint jq unzip binutils
@@ -71,6 +136,7 @@ jobs:
           command -v libtool
           libtool --version
       - name: Install pinned Meson for native compilation
+        if: steps.native-cache-check.outputs.usable != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -91,9 +157,33 @@ jobs:
           echo "$tools/bin" >> "$GITHUB_PATH"
           meson --version
       - name: Build LGPL MPV and FFmpeg candidate from pinned source
+        if: steps.native-cache-check.outputs.usable != 'true'
         run: bash tools/build-mpv-lgpl.sh "$RUNNER_TEMP/reianix-mpv"
       - name: Build libass Android adapter from pinned source
+        if: steps.native-cache-check.outputs.usable != 'true'
         run: bash tools/build-ass-native.sh "$RUNNER_TEMP/reianix-ass"
+      - name: Verify newly compiled native cache contents
+        if: steps.native-cache-check.outputs.usable != 'true'
+        run: bash tools/native-player-cache.sh seal "$RUNNER_TEMP"
+
+      - name: Save native dependency cache
+        if: steps.native-cache-check.outputs.usable != 'true' && steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: ${{ steps.native-cache-key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/reianix-mpv/libmpv/build/outputs/aar/libmpv-release.aar
+            ${{ runner.temp }}/reianix-mpv/audit
+            ${{ runner.temp }}/reianix-ass/aars
+            ${{ runner.temp }}/reianix-ass/audit
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/libunibreak/LICENCE
+            ${{ runner.temp }}/reianix-mpv/buildscripts/deps/lua/doc/readme.html
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT
+            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE
+            ${{ runner.temp }}/reianix-native-cache.sha256
+
       - name: Prepare native license notices
         run: |
           set -euo pipefail

@@ -34,3 +34,20 @@ Every main build has a separate source-only archive with a per-run download
 URL accessible in the in-app license screen. This is not a Play upload.
 The owner reported successful device testing of the prior normal PR APK;
 the final commit still needs its normal build and production review.
+
+## Native dependency build cache
+
+The normal APK/AAB workflow restores the exact native dependency cache before
+installing native build tools. The key covers the pinned native build scripts,
+toolchain configuration, runner OS/architecture and Media3/SDK/NDK compatibility.
+No partial-key fallback is used. Cache hits reuse only compiled AARs, the exact
+matching source archives, original notices and license/build evidence. The
+SHA-256 inventory, original AAR hashes and LGPL configuration are verified on
+each reuse. Missing or invalid data causes a clean native rebuild.
+
+The NDK is available on every build (including cache hits) for stripping and
+its notices. Per-build source URLs, app source and final APK/AAB are regenerated
+normally, so source retention and signatures remain unchanged. Cache entries are
+subject to GitHub Actions scope, eviction and quotas; a first run or eviction
+may still require the full native compilation. PR-scoped caches cannot seed the
+main branch cache. No codecs or player behavior are changed by this optimization.
