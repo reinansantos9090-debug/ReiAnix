@@ -1779,6 +1779,57 @@ class ReiAnixSqliteRepositoryRuntimeTest {
     }
 
     @Test
+    fun completeScanOfOneGrantPreservesAnEpisodeInAnotherGrant() = runBlocking {
+        createCanonicalFixture()
+        val firstRoot = "/media/show"
+        val secondRoot = "/media/another-grant"
+        val firstUri = "$firstRoot/episode-01.mkv"
+        val secondUri = "$secondRoot/episode-01.mkv"
+        SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("UPDATE episodes SET path=?, source_folder=? WHERE id=?", arrayOf(firstUri, firstRoot, 7L))
+            listOf(firstRoot to firstUri, secondRoot to secondUri).forEach { (root, uri) ->
+                db.execSQL(
+                    """INSERT INTO episode_observations(
+                        episode_id, source_kind, scope_kind, scope_ref, uri, first_seen, last_seen, state
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""".trimIndent(),
+                    arrayOf(7L, "saf", "root", root, uri, 1000.0, 1000.0, "available"),
+                )
+            }
+        }
+        val repository = ReiAnixSqliteLibraryRepository(context)
+        val snapshot = NativeLibraryScanSnapshot(
+            operationId = "empty-shared-first",
+            source = "saf",
+            scopeRoot = firstRoot,
+            expectedLocations = setOf(firstRoot),
+            processedLocations = setOf(firstRoot),
+            status = "EMPTY_COMPLETE",
+            complete = true,
+            authorizationValid = true,
+            items = emptyList(),
+        )
+        val firstReport = repository.indexDiscoveredMedia(snapshot)
+        assertTrue(firstReport.reconciliationAuthorized)
+        assertEquals(0, firstReport.reconciledMissing)
+        val stillAvailable = repository.getEpisode(7L)!!
+        assertEquals(false, stillAvailable.missing)
+        assertEquals(secondUri, stillAvailable.path)
+        assertEquals(11.0, stillAvailable.progress!!, 0.0)
+
+        val secondReport = repository.indexDiscoveredMedia(
+            snapshot.copy(
+                operationId = "empty-shared-second",
+                scopeRoot = secondRoot,
+                scopeReference = secondRoot,
+                expectedLocations = setOf(secondRoot),
+                processedLocations = setOf(secondRoot),
+            ),
+        )
+        assertEquals(1, secondReport.reconciledMissing)
+        assertEquals(true, repository.getEpisode(7L)!!.missing)
+    }
+
+    @Test
     fun distinctSecondReleaseIsImportedWithoutReplacingOriginalEpisode() = runBlocking {
         createCanonicalFixture()
         SQLiteDatabase.openDatabase(databaseFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->

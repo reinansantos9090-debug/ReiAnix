@@ -1315,27 +1315,7 @@ class ReiAnixSqliteLibraryRepository(
             }
             episodes.forEach { episodeId ->
                 recomputeEpisodeAvailability(connection, episodeId)
-                // Switch to the surviving grant's URI if the episode is shared.
-                connection.rawQuery(
-                    """SELECT o.uri, COALESCE(f.path,o.scope_ref)
-                       FROM episode_observations o
-                       JOIN episodes e ON e.id=o.episode_id
-                       LEFT JOIN folders f ON o.source_kind='saf' AND
-                           (f.path=o.scope_ref OR f.saf_identity=o.scope_ref)
-                       WHERE o.episode_id=? AND o.state='available'
-                         AND NOT EXISTS (SELECT 1 FROM episodes other
-                                         WHERE other.path=o.uri AND other.id<>e.id)
-                       ORDER BY CASE WHEN o.uri=e.path THEN 0 ELSE 1 END,
-                                o.last_checked_at DESC,o.id DESC LIMIT 1""",
-                    arrayOf(episodeId.toString()),
-                ).use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        connection.update("episodes", ContentValues().apply {
-                            put("path", cursor.getString(0))
-                            put("source_folder", cursor.getString(1))
-                        }, "id=?", arrayOf(episodeId.toString()))
-                    }
-                }
+                chooseAvailableEpisodeLocation(connection, episodeId)
             }
             val prefix = normalized.trimEnd('/') + "/"
             connection.execSQL(
@@ -1348,7 +1328,31 @@ class ReiAnixSqliteLibraryRepository(
         }
     }
 
-    private fun recomputeEpisodeAvailability(connection: SQLiteDatabase, episodeId: Long) {
+    /** Keep a valid canonical URI when independent grants reference one episode. */
+    private fun chooseAvailableEpisodeLocation(connection: SQLiteDatabase, episodeId: Long) {
+        connection.rawQuery(
+            """SELECT o.uri, COALESCE(f.path,o.scope_ref)
+               FROM episode_observations o
+               JOIN episodes e ON e.id=o.episode_id
+               LEFT JOIN folders f ON o.source_kind='saf' AND
+                   (f.path=o.scope_ref OR f.saf_identity=o.scope_ref)
+               WHERE o.episode_id=? AND o.state='available'
+                 AND NOT EXISTS (SELECT 1 FROM episodes other
+                                 WHERE other.path=o.uri AND other.id<>e.id)
+               ORDER BY CASE WHEN o.uri=e.path THEN 0 ELSE 1 END,
+                        o.last_checked_at DESC,o.id DESC LIMIT 1""",
+            arrayOf(episodeId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                connection.update("episodes", ContentValues().apply {
+                    put("path", cursor.getString(0))
+                    put("source_folder", cursor.getString(1))
+                }, "id=?", arrayOf(episodeId.toString()))
+            }
+        }
+    }
+
+    private fun recomputeEpisodeAvailability(connection: SQLiteDatabase, episodeId: Long): String? {
         val latestByLocation = linkedMapOf<String, String>()
         connection.rawQuery(
             "SELECT source_kind,scope_kind,scope_ref,volume_id,state FROM episode_observations " +
@@ -1367,7 +1371,7 @@ class ReiAnixSqliteLibraryRepository(
                 if (state != "superseded" && !latestByLocation.containsKey(key)) latestByLocation[key] = state
             }
         }
-        if (latestByLocation.isEmpty()) return
+        if (latestByLocation.isEmpty()) return null
         val states = latestByLocation.values.toSet()
         val (missing, availability) = when {
             "available" in states -> 0 to "available"
@@ -1379,6 +1383,7 @@ class ReiAnixSqliteLibraryRepository(
         }
         connection.execSQL("UPDATE episodes SET missing=?, availability_state=? WHERE id=?",
             arrayOf(missing, availability, episodeId))
+        return availability
     }
 
     suspend fun artworkForAnime(animeId: Long): List<ReiAnixArtworkRecord> =
@@ -1864,29 +1869,46 @@ class ReiAnixSqliteLibraryRepository(
                         .replace('\\', '/').trimEnd('/')
                     val prefix = "$root/"
                     val scopedRows = db.rawQuery(
-                        "SELECT * FROM episodes WHERE (source_folder = ? OR substr(source_folder, 1, ?) = ?) " +
-                            "AND COALESCE(availability_state,'') != 'scope_removed'",
-                        arrayOf(root, prefix.length.toString(), prefix),
+                        """
+                        SELECT e.* FROM episodes e
+                        WHERE COALESCE(e.availability_state, '') != 'scope_removed'
+                          AND (e.source_folder = ? OR substr(e.source_folder, 1, ?) = ?
+                            OR EXISTS (SELECT 1 FROM episode_observations o
+                                       WHERE o.episode_id = e.id AND o.source_kind = ?
+                                         AND o.scope_kind = 'root' AND o.scope_ref = ?
+                                         AND o.state = 'available'))
+                        """.trimIndent(),
+                        arrayOf(root, prefix.length.toString(), prefix, snapshot.source, snapshot.scopeReference),
                     ).use { cursor ->
                         buildList { while (cursor.moveToNext()) add(cursor.toEpisodeRecord()) }
                     }
+                    val checkedAt = System.currentTimeMillis() / 1000.0
                     for (episode in scopedRows) {
                         if (episode.path in seenLocations ||
                             (!episode.mediaIdentity.isNullOrBlank() && episode.mediaIdentity in seenIdentities)
                         ) continue
-                        if (episode.missing == true && episode.availabilityState == "missing") continue
-                        db.update(
-                            "episodes",
-                            ContentValues().apply { put("missing", 1); put("availability_state", "missing") },
-                            "id = ?",
-                            arrayOf(episode.id.toString()),
-                        )
+                        // An empty scan proves absence only for this scope, not for
+                        // the canonical episode or independent surviving grants.
                         db.execSQL(
                             "UPDATE episode_observations SET state = ?, last_checked_at = ? " +
                                 "WHERE episode_id = ? AND source_kind = ? AND scope_kind = ? AND scope_ref = ? AND state = ?",
-                            arrayOf("missing", System.currentTimeMillis() / 1000.0, episode.id, snapshot.source, "root", snapshot.scopeReference, "available"),
+                            arrayOf("missing", checkedAt, episode.id, snapshot.source, "root", snapshot.scopeReference, "available"),
                         )
-                        missing++
+                        val availability = recomputeEpisodeAvailability(db, episode.id)
+                        if (availability == "available") {
+                            chooseAvailableEpisodeLocation(db, episode.id)
+                        } else if (availability == null && episode.availabilityState != "missing") {
+                            // Older catalog rows can predate observation tracking.
+                            db.update(
+                                "episodes",
+                                ContentValues().apply { put("missing", 1); put("availability_state", "missing") },
+                                "id = ?",
+                                arrayOf(episode.id.toString()),
+                            )
+                        }
+                        if ((availability == null || availability == "missing") &&
+                            !(episode.missing == true && episode.availabilityState == "missing")
+                        ) missing++
                     }
                 }
                 NativeLibraryIndexReport(
