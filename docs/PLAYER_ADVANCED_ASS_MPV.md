@@ -125,3 +125,14 @@ gradle -p android :app:assembleDebug \
 This supersedes the earlier Maven-based libass command and the earlier
 environment-only compilation blocker. Actual GitHub Actions completion,
 runtime parity, complete license review and release enablement remain pending.
+
+## SDK 36 and experimental distribution preparation
+
+The native MPV/FFmpeg and ASS builds succeeded in run 46837875300, but the
+combined APK failed AAR metadata checking because the MPV wrapper used SDK 37.
+The wrapper is now compiled against SDK 36, without overriding AAR validation.
+See docs/NATIVE_PLAYER_LICENSE_REVIEW.md for the reviewed license evidence,
+corresponding source snapshots, packaged notices and rebuild instructions.
+The combined APK is prepared in the isolated runner only if compilation and
+static checks pass. The binary is not yet uploaded for distribution: actual
+source completeness, relinking and license review must be confirmed first.

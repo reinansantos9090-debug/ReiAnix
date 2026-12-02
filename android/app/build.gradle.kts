@@ -18,6 +18,7 @@ val experimentalAss = providers.gradleProperty("reianixExperimentalAss")
     .getOrElse(false)
 
 // Build both experimental native engines from pinned sources; do not resolve a GPL MPV AAR.
+val nativeLicenseAssets = providers.gradleProperty("reianixNativeLicenseAssets").orNull?.let(::file)
 val assAarDir = providers.gradleProperty("reianixExperimentalAssAarDir").orNull?.let(::file)
 val assAars = if (experimentalAss) {
     requireNotNull(assAarDir) { "Build the pinned libass adapter AARs first." }
@@ -88,6 +89,12 @@ android {
     if (experimentalAss) {
         sourceSets.getByName("main").assets.srcDir("src/experimentalAss/assets")
     }
+    if (nativeLicenseAssets != null) {
+        require(nativeLicenseAssets.resolve("licenses/native_player_notices.txt").isFile) {
+            "Missing generated native license notices"
+        }
+        sourceSets.getByName("main").assets.srcDir(nativeLicenseAssets)
+    }
     namespace = "com.reianix.reianix_local"
     compileSdk = 36
 
@@ -111,6 +118,7 @@ android {
         applicationId = "com.reianix.app"
         minSdk = if (experimentalMpv) 26 else 24
         buildConfigField("boolean", "EXPERIMENTAL_MPV", experimentalMpv.toString())
+        buildConfigField("boolean", "EXPERIMENTAL_NATIVE_NOTICES", (nativeLicenseAssets != null).toString())
         if (experimentalMpv || experimentalAss) {
             ndk { abiFilters += "arm64-v8a" }
         }

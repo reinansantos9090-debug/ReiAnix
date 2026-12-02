@@ -41,6 +41,8 @@ done
 )
 (cd "$cmake_src/ass" && NOCONFIGURE=1 ./autogen.sh)
 (cd "$cmake_src/expat/expat" && ./buildconf.sh)
+git diff > audit/reianix-ass-build.patch
+tar -czf "$work/audit/ass-corresponding-source.tar.gz" --exclude=.git --exclude=./audit --exclude=./aars -C "$work" .
 ./gradlew --no-daemon --stacktrace :lib_ass:assembleRelease :lib_ass_kt:assembleRelease :lib_ass_media:assembleRelease
 for module in lib_ass lib_ass_kt lib_ass_media; do
   cp "$module/build/outputs/aar/$module-release.aar" aars/
@@ -52,4 +54,4 @@ while IFS= read -r -d '' license; do
   relative="${license#lib_ass/src/main/cpp/libass-cmake/src/}"
   mkdir -p "audit/licenses/$(dirname "$relative")"
   cp "$license" "audit/licenses/$relative"
-done < <(find lib_ass/src/main/cpp/libass-cmake/src -type f \( -iname 'copying*' -o -iname 'license*' -o -iname 'copyright*' -o -iname 'notice*' \) -not -path '*/.git/*' -print0)
+done < <(find lib_ass/src/main/cpp/libass-cmake/src -type f \( -iname 'copying*' -o -iname 'license*' -o -iname 'licence*' -o -iname 'copyright*' -o -iname 'notice*' -o -iname 'FTL.TXT' \) -not -path '*/.git/*' -print0)

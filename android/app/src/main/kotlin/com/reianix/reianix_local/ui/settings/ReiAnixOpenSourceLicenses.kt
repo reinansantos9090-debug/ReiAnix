@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.ui.settings
 
 import com.reianix.reianix_local.R
+import com.reianix.reianix_local.BuildConfig
 
 import androidx.compose.ui.res.stringResource
 
@@ -91,7 +92,14 @@ private fun ReiAnixLicenseCredit.localizedLicenseName(): String =
 @Composable
 internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = ReiAnixLicenseCredits.firstOrNull { it.id == selectedId }
+    val credits = remember {
+        if (BuildConfig.EXPERIMENTAL_NATIVE_NOTICES) ReiAnixLicenseCredits + ReiAnixLicenseCredit(
+            "native-player", R.string.license_title_native_player, R.string.license_attribution_native_player,
+            "LGPL / ISC / MIT / BSD / Apache-2.0",
+            licenseAsset = "licenses/native_player_notices.txt",
+        ) else ReiAnixLicenseCredits
+    }
+    val selected = credits.firstOrNull { it.id == selectedId }
     val context = LocalContext.current
     val listState = rememberLazyListState()
     BackHandler(enabled = selected != null) { selectedId = null }
@@ -139,7 +147,7 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    items(ReiAnixLicenseCredits, key = { "license:" + it.id }) { credit ->
+                    items(credits, key = { "license:" + it.id }) { credit ->
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                                 .settingsClickable(role = Role.Button) { selectedId = credit.id }

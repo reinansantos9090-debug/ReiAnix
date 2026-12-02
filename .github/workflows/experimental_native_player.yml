@@ -9,6 +9,8 @@ on:
       - '.github/workflows/experimental_native_player.yml'
       - 'tools/build-mpv-lgpl.sh'
       - 'tools/build-ass-native.sh'
+      - 'tools/prepare-native-player-notices.sh'
+      - 'docs/NATIVE_PLAYER_LICENSE_REVIEW.md'
       - 'android/**'
   workflow_dispatch:
 
@@ -71,6 +73,9 @@ jobs:
         run: bash tools/build-mpv-lgpl.sh "$RUNNER_TEMP/reianix-mpv"
       - name: Build libass Android adapter from pinned source
         run: bash tools/build-ass-native.sh "$RUNNER_TEMP/reianix-ass"
+      - name: Prepare native license notices
+        run: |
+          bash tools/prepare-native-player-notices.sh "$RUNNER_TEMP/reianix-mpv" "$RUNNER_TEMP/reianix-ass" "$RUNNER_TEMP/native-assets"
       - name: Compile combined experimental debug APK
         shell: bash
         run: |
@@ -80,6 +85,7 @@ jobs:
           gradle -p android --no-daemon --console=plain --stacktrace \
             -PreianixExperimentalAss=true \
             -PreianixExperimentalAssAarDir="$RUNNER_TEMP/reianix-ass/aars" \
+            -PreianixNativeLicenseAssets="$RUNNER_TEMP/native-assets" \
             -PreianixExperimentalMpvAar="$aar" \
             -PreianixExperimentalMpvSha256="$hash" \
             :app:assembleDebug
@@ -95,6 +101,7 @@ jobs:
           for lib in mpv player avcodec avformat avutil ass asskt; do
             grep -Fxq "lib/arm64-v8a/lib${lib}.so" "$report/apk-entries.txt"
           done
+          grep -Fxq 'assets/licenses/native_player_notices.txt' "$report/apk-entries.txt"
           bash scripts/verify_android_16kb.sh "$apk" | tee "$report/16kb.txt"
           sha256sum "$apk" > "$report/apk-sha256.txt"
           while IFS= read -r entry; do
@@ -104,9 +111,26 @@ jobs:
           done < <(grep -E '^lib/arm64-v8a/[^/]+\.so$' "$report/apk-entries.txt") > "$report/elf-dependencies.txt"
           rm -f "$RUNNER_TEMP/native-check.so"
           echo "Compilation and static checks only; runtime and license review pending." >> "$GITHUB_STEP_SUMMARY"
-      # Public repository: do not upload executable binaries before the actual
-      # native dependency license inventory and corresponding-source obligations
-      # are reviewed. Publish only diagnostic and licensing evidence.
+      # Build a single experimental distribution candidate with matching sources.
+      # Do not publish to Play or official releases. Keep the binary gated until
+      # the corresponding-source and replacement/relink review is complete.
+      - name: Assemble experimental APK and corresponding source package
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/native-player-package"
+          mkdir -p "$package"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$package/ReiAnix-experimental.apk"
+          cp "$RUNNER_TEMP/reianix-mpv/audit/mpv-corresponding-source.tar.gz" "$package/"
+          cp "$RUNNER_TEMP/reianix-ass/audit/ass-corresponding-source.tar.gz" "$package/"
+          git archive --format=tar.gz --output="$package/ReiAnix-source.tar.gz" HEAD
+          cp docs/NATIVE_PLAYER_LICENSE_REVIEW.md "$package/REBUILD-AND-LICENSES.md"
+          cp "$RUNNER_TEMP/native-assets/licenses/native_player_notices.txt" "$package/NOTICES.txt"
+          (cd "$package" && sha256sum *.apk *.tar.gz NOTICES.txt > SHA256SUMS.txt)
+          # APK remains on the runner only until the distribution review is approved.
+          cp "$package/SHA256SUMS.txt" "$RUNNER_TEMP/native-player-report/package-sha256.txt"
+          echo "Experimental APK prepared; binary distribution remains gated." >> "$GITHUB_STEP_SUMMARY"
+      # Source snapshots and diagnostic evidence can be downloaded for review.
       - name: Save native build and license evidence
         if: always()
         uses: actions/upload-artifact@v4

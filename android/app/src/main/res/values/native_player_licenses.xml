@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="license_title_native_player">Native playback libraries</string>
+    <string name="license_attribution_native_player">MPV, FFmpeg, libass and their dependencies. Source and replacement instructions accompany the experimental APK.</string>
+</resources>

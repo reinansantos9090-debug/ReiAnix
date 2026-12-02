@@ -19,7 +19,9 @@ sed -i 's/--enable-{gpl,version3}/--disable-gpl --disable-nonfree --enable-versi
 sed -i 's/-Dlibmpv=true -Dcplayer=false/-Dlibmpv=true -Dcplayer=false -Dgpl=false/' buildscripts/scripts/mpv.sh
 grep -q -- '--disable-gpl --disable-nonfree --enable-version3' buildscripts/scripts/ffmpeg.sh
 grep -q -- '-Dgpl=false' buildscripts/scripts/mpv.sh
-sed -i '/minSdk = 26/a\        ndk { abiFilters += "arm64-v8a" }' libmpv/build.gradle.kts
+# Recompile the actual Android wrapper against SDK 36; do not falsify AAR metadata.
+sed -i 's/compileSdk = 37/compileSdk = 36/; s/buildToolsVersion = "37.0.0"/buildToolsVersion = "36.0.0"/; /minSdk = 26/a\        ndk { abiFilters += "arm64-v8a" }' libmpv/build.gradle.kts
+grep -Fq 'compileSdk = 36' libmpv/build.gradle.kts
 # Use the runner SDK rather than downloading a second SDK into a checkout.
 cd buildscripts
 . ./include/depinfo.sh
@@ -36,6 +38,11 @@ for dep in deps/*; do
     git -C "$dep" submodule status --recursive
   fi
 done > "$work/audit/dependency-revisions.txt"
+# Capture the actual patched source tree before compilation, including release
+# tarball dependencies and initialized submodules, not SDKs or compiled outputs.
+git -C "$work" diff > "$work/audit/reianix-lgpl-build.patch"
+tar -czf "$work/audit/mpv-corresponding-source.tar.gz" \
+  --exclude=.git --exclude=./buildscripts/sdk --exclude=./audit -C "$work" .
 ./build.sh --arch arm64 mpv
 ffconfig="deps/ffmpeg/_build-arm64/config.h"
 test -s "$ffconfig"
@@ -57,6 +64,6 @@ while IFS= read -r -d '' license; do
   relative="${license#buildscripts/deps/}"
   mkdir -p "audit/licenses/$(dirname "$relative")"
   cp "$license" "audit/licenses/$relative"
-done < <(find buildscripts/deps -type f \( -iname 'copying*' -o -iname 'license*' -o -iname 'copyright*' -o -iname 'notice*' \) -not -path '*/.git/*' -print0)
+done < <(find buildscripts/deps -type f \( -iname 'copying*' -o -iname 'license*' -o -iname 'licence*' -o -iname 'copyright*' -o -iname 'notice*' -o -iname 'FTL.TXT' -o -path '*/lua/doc/readme.html' \) -not -path '*/.git/*' -print0)
 cp LICENSE audit/upstream-wrapper-LICENSE.txt
 echo "Native build complete; distribution remains gated on compliance review."
