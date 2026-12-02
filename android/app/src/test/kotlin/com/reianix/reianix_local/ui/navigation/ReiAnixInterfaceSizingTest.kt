@@ -23,10 +23,8 @@ class ReiAnixInterfaceSizingTest {
         for (route in listOf(ReiAnixRoutes.HOME, ReiAnixRoutes.LIBRARY)) {
             assertEquals(ReiAnixHybridRouteSizing.POSTERS, reiAnixHybridRouteSizing(route))
         }
-        for (route in listOf(ReiAnixRoutes.SEARCH, ReiAnixRoutes.COLLECTOR)) {
-            assertEquals(ReiAnixHybridRouteSizing.SYSTEM, reiAnixHybridRouteSizing(route))
-        }
-        for (route in listOf(ReiAnixRoutes.DETAILS, ReiAnixRoutes.ANILIST_DETAILS,
+        assertEquals(ReiAnixHybridRouteSizing.SYSTEM, reiAnixHybridRouteSizing(ReiAnixRoutes.SEARCH))
+        for (route in listOf(ReiAnixRoutes.COLLECTOR, ReiAnixRoutes.DETAILS, ReiAnixRoutes.ANILIST_DETAILS,
             ReiAnixRoutes.PLAYER, ReiAnixRoutes.SETTINGS, ReiAnixRoutes.SETTINGS_GENERAL,
             ReiAnixRoutes.PROFILE, ReiAnixRoutes.STORAGE, ReiAnixRoutes.MY_LIST,
             ReiAnixRoutes.COLLECTIONS, ReiAnixRoutes.ORGANIZE, ReiAnixRoutes.TIMELINE,

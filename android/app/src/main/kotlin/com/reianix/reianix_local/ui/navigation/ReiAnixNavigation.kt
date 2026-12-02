@@ -195,7 +195,7 @@ internal enum class ReiAnixHybridRouteSizing { ORIGINAL, POSTERS, SYSTEM }
 
 internal fun reiAnixHybridRouteSizing(route: String?): ReiAnixHybridRouteSizing = when (route) {
     ReiAnixRoutes.HOME, ReiAnixRoutes.LIBRARY -> ReiAnixHybridRouteSizing.POSTERS
-    ReiAnixRoutes.SEARCH, ReiAnixRoutes.COLLECTOR -> ReiAnixHybridRouteSizing.SYSTEM
+    ReiAnixRoutes.SEARCH -> ReiAnixHybridRouteSizing.SYSTEM
     else -> ReiAnixHybridRouteSizing.ORIGINAL
 }
 

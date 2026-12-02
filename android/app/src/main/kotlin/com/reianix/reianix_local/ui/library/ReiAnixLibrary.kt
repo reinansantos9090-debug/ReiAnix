@@ -66,7 +66,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -792,7 +791,7 @@ private fun LibraryFiltersDialog(
                                                 else -> label = value ?: "ALL"
                                             }
                                             // Apply each selection immediately, preserving other
-                                            // tabs and the existing search/quick filters.
+                                            // tabs and the existing search filters.
                                             onSelection(filters.copy(
                                                 sort = sort,
                                                 selectedGenreKey = genre,
@@ -997,49 +996,6 @@ private fun ColumnScope.LibraryReadyContent(
                         }
                     },
                 )
-                }
-            }
-
-            item(
-                key = "library-filters",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "library-filters",
-            ) {
-                ReiAnixHybridSystemContent {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LazyRow(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-                        contentPadding = PaddingValues(end = ReiAnixTokens.Spacing.sm),
-                    ) {
-                        item(key = "filter-favorite") {
-                            LibraryFilterChip(
-                                text = stringResource(R.string.ui_favorites),
-                                selected = filters.favoritesOnly,
-                                onClick = onToggleFavorites,
-                            )
-                        }
-                        item(key = "filter-watching") {
-                            LibraryFilterChip(
-                                text = stringResource(R.string.ui_watching),
-                                selected = filters.watchingOnly,
-                                onClick = onToggleWatching,
-                            )
-                        }
-                        item(key = "filter-completed") {
-                            LibraryFilterChip(
-                                text = stringResource(R.string.ui_completed),
-                                selected = filters.completedOnly,
-                                onClick = onToggleCompleted,
-                            )
-                        }
-                    }
-
-
-                }
                 }
             }
 
@@ -1332,23 +1288,6 @@ private fun LibraryLoadingGrid(
             }
         }
     }
-}
-
-@Composable
-private fun LibraryFilterChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val filterDescription = stringResource(R.string.common_filter, text)
-    ReiAnixChip(
-        text = text,
-        onClick = onClick,
-        selected = selected,
-        modifier = Modifier.semantics {
-            contentDescription = filterDescription
-        },
-    )
 }
 
 private fun libraryFilterTabOptions(
