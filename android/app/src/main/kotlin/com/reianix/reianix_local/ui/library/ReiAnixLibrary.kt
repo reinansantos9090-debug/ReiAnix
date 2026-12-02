@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.ui.library
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridSearchContent
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -967,7 +968,7 @@ private fun ColumnScope.LibraryReadyContent(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "library-search",
             ) {
-                ReiAnixHybridOriginalContent {
+                ReiAnixHybridSearchContent {
                 ReiAnixSearchField(
                     value = filters.query,
                     onValueChange = onQueryChange,

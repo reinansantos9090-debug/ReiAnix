@@ -143,6 +143,28 @@ internal fun ReiAnixHybridSystemContent(content: @Composable () -> Unit) {
     }
 }
 
+/** A middle ground between compact ReiAnix and Android-sized search controls.
+ * Bound density-driven growth to 35% above the original field size, while
+ * retaining Android's font scale and letting text measure without clipping. */
+@Composable
+internal fun ReiAnixHybridSearchContent(content: @Composable () -> Unit) {
+    val native = LocalReiAnixNativeDensity.current
+    val original = LocalReiAnixOriginalDensity.current
+    if (!LocalReiAnixHybridSizing.current || native == null || original == null) {
+        content()
+    } else {
+        val boundedDensity = minOf(native.density, original.density * 1.35f)
+        val searchDensity = remember(native, boundedDensity) {
+            Density(boundedDensity, native.fontScale)
+        }
+        CompositionLocalProvider(
+            LocalDensity provides searchDensity,
+            LocalReiAnixVisualScale provides (boundedDensity / native.density),
+            content = content,
+        )
+    }
+}
+
 /** Match the original ReiAnix poster geometry (including responsive breakpoints,
  * grid columns, spacing and the 0..16 preference). Only selected content
  * controls opt in to Android density; the entire destination must not grow. */
