@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_playback_engine">Playback engine</string>
-    <string name="pref_playback_engine_desc">Experimental: Auto tries Media3 first, then MPV when compatible.</string>
+    <string name="pref_playback_engine_desc">Automatically selects the most suitable playback engine for each video format.</string>
+    <string name="native_required_mpv_unavailable">MPV could not start. This video format requires MPV in Auto mode.</string>
 </resources>

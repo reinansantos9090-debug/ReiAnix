@@ -11,6 +11,21 @@ import java.nio.charset.StandardCharsets
 
 class NativePlayerRequestTest {
     @Test
+    fun preservesOriginalFilenameSeparatelyFromEpisodeTitle() {
+        val request = NativePlayerRequest.fromQueryParameters(
+            mapOf(
+                "title" to "Episode 1",
+                "uri" to "content://media/external/video/media/123",
+                "media_file_name" to "Anime - 01.MKV",
+                "setting_player_engine" to "auto",
+            )::get,
+        )
+        assertEquals("Episode 1", request.title)
+        assertEquals("Anime - 01.MKV", request.mediaFileName)
+        assertEquals("auto", request.engineMode)
+    }
+
+    @Test
     fun anExplicitFalseStillDisablesPlayerZoom() {
         val request = NativePlayerRequest.fromQueryParameters(
             mapOf("setting_player_zoom_enabled" to "false")::get,

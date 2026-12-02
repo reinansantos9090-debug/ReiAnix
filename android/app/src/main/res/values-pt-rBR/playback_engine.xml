@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_playback_engine">Motor de reprodução</string>
-    <string name="pref_playback_engine_desc">Experimental: Automático tenta o Media3 primeiro e depois o MPV quando necessário.</string>
+    <string name="pref_playback_engine_desc">Seleciona automaticamente o motor mais adequado para cada formato de vídeo.</string>
+    <string name="native_required_mpv_unavailable">Não foi possível iniciar o MPV. Este formato de vídeo requer o MPV no modo Auto.</string>
 </resources>
