@@ -60,6 +60,7 @@ data class NativePlayerRequest(
     val audioSubtitleEmbeddedStyle: Boolean,
     val episodeNumber: String? = null,
     val engineMode: String = "auto",
+    val mediaFileName: String? = null,
 ) {
     fun toIntent(context: Context, normalizedUri: Uri): Intent =
         Intent(context, NativePlayerActivity::class.java)
@@ -78,6 +79,7 @@ data class NativePlayerRequest(
             .putExtra("originMonotonicNs", originMonotonicNs)
             .putExtra("transitionDirection", transitionDirection)
             .putExtra("title", title)
+            .putExtra("mediaFileName", mediaFileName)
             .putExtra("positionMs", positionMs)
             .putExtra("positionMsSpecified", positionWasExplicit)
             .putExtra("canNext", canNext)
@@ -138,6 +140,7 @@ data class NativePlayerRequest(
                     ?.takeIf { it == "NEXT" || it == "PREVIOUS" }
                     ?: "NONE",
                 title = get("title") ?: "Episódio",
+                mediaFileName = get("media_file_name")?.trim()?.takeIf { it.isNotEmpty() },
                 episodeNumber = get("episode_number")?.trim()
                     ?.takeIf { it.toDoubleOrNull()?.isFinite() == true },
                 positionMs = parsedPositionMs?.coerceAtLeast(0L) ?: 0L,

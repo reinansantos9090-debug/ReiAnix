@@ -82,12 +82,14 @@ internal fun settingsIcon(key: String): ImageVector = when (key) {
     "folders" -> Icons.Filled.FolderOpen
     ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY -> Icons.Filled.Palette
     ReiAnixSettingsContract.NAVIGATION_STYLE_KEY -> Icons.Filled.Menu
+    ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> Icons.Filled.AspectRatio
     "appearance.theme" -> Icons.Filled.DarkMode
     "appearance.card_size" -> Icons.Filled.CropPortrait
     "appearance.poster_size" -> Icons.Filled.PhotoSizeSelectSmall
     "appearance.show_thumbnails" -> Icons.Filled.Collections
     "library.continue_watching" -> Icons.Filled.VideoLibrary
     "library.continue_watching_limit" -> Icons.Filled.PlaylistPlay
+    "player.engine" -> Icons.Filled.Movie
     "player.default_player" -> Icons.Filled.PlayCircle
     "player.aniskip_enabled" -> Icons.Filled.MovieFilter
     "player.anime_preferences_enabled" -> Icons.Filled.FolderSpecial

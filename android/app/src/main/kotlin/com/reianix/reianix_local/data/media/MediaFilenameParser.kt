@@ -48,7 +48,7 @@ object MediaFilenameParser {
     /** Kept in parity with core/library_parser.py; extensions are normalized to lowercase. */
     val supportedVideoExtensions: Set<String> = setOf(
         ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v",
-        ".ts", ".m2ts", ".flv", ".wmv",
+        ".ts", ".m2ts", ".flv", ".wmv", ".rmvb",
     )
 
     fun supportsExtension(extension: String): Boolean =
