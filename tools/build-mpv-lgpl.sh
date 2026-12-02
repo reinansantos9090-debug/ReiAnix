@@ -19,6 +19,19 @@ sed -i 's/--enable-{gpl,version3}/--disable-gpl --disable-nonfree --enable-versi
 sed -i 's/-Dlibmpv=true -Dcplayer=false/-Dlibmpv=true -Dcplayer=false -Dgpl=false/' buildscripts/scripts/mpv.sh
 grep -q -- '--disable-gpl --disable-nonfree --enable-version3' buildscripts/scripts/ffmpeg.sh
 grep -q -- '-Dgpl=false' buildscripts/scripts/mpv.sh
+# ThinLTO across each shared library, dead-section elimination, and safe ICF.
+# Keep codec/feature selection and the existing ARMv8-a target unchanged.
+sed -i 's/--enable-cross-compile /--enable-cross-compile --enable-lto=thin --ar=llvm-ar --ranlib=llvm-ranlib /; s/\$cpuflags"/$cpuflags -ffunction-sections -fdata-sections"/; s@--extra-ldflags="-L\$prefix_dir/lib"@--extra-ldflags="-L$prefix_dir/lib -Wl,--gc-sections"@' buildscripts/scripts/ffmpeg.sh
+sed -i 's/-Dgpl=false/-Dgpl=false -Db_lto=true -Db_lto_mode=thin -Db_lto_threads=2 -Dstrip=true/; /^meson setup /i\export CFLAGS="${CFLAGS:-} -ffunction-sections -fdata-sections"\nexport CXXFLAGS="${CXXFLAGS:-} -ffunction-sections -fdata-sections"\nexport LDFLAGS="${LDFLAGS:-} -Wl,--gc-sections"' buildscripts/scripts/mpv.sh
+grep -Fq -- '--enable-lto=thin' buildscripts/scripts/ffmpeg.sh
+grep -Fq -- '-Wl,--gc-sections' buildscripts/scripts/ffmpeg.sh
+grep -Fq -- '-Db_lto_mode=thin' buildscripts/scripts/mpv.sh
+# JNI exports stay visible; only unreferenced sections may be discarded.
+cat >> libmpv/src/main/cpp/CMakeLists.txt <<'CMAKE'
+
+target_compile_options(player PRIVATE -flto=thin -ffunction-sections -fdata-sections)
+target_link_options(player PRIVATE -flto=thin -Wl,--gc-sections)
+CMAKE
 # Recompile the actual Android wrapper against SDK 36; do not falsify AAR metadata.
 sed -i 's/compileSdk = 37/compileSdk = 36/; s/buildToolsVersion = "37.0.0"/buildToolsVersion = "36.0.0"/; /minSdk = 26/a\        ndk { abiFilters += "arm64-v8a" }' libmpv/build.gradle.kts
 grep -Fq 'compileSdk = 36' libmpv/build.gradle.kts
@@ -52,8 +65,17 @@ grep -q '^#define CONFIG_VERSION3 1$' "$ffconfig"
 jq -e 'any(.[]; .name == "gpl" and .value == false)' deps/mpv/_build-arm64/meson-info/intro-buildoptions.json
 cp "$ffconfig" "$work/audit/ffmpeg-config.h"
 cp deps/mpv/_build-arm64/meson-info/intro-buildoptions.json "$work/audit/mpv-build-options.json"
+jq -e 'any(.[]; .name == "b_lto" and .value == true) and any(.[]; .name == "b_lto_mode" and .value == "thin")' "$work/audit/mpv-build-options.json"
+grep -F -- '-flto=thin' deps/ffmpeg/_build-arm64/ffbuild/config.mak > "$work/audit/ffmpeg-lto-flags.txt"
 # Do not leave invalid symlinks to disabled FFmpeg components in the AAR.
 find ../libmpv/src/main/jniLibs/arm64-v8a -xtype l -print -delete
+# Strip only nonessential ELF symbols. Keep exported dynamic symbols,
+# relocations, build IDs and unwind data; never strip static link inputs.
+llvm_strip="$sdk/ndk/$v_ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+test -x "$llvm_strip"
+while IFS= read -r -d '' so; do
+  "$llvm_strip" --strip-unneeded "$(realpath "$so")"
+done < <(find -L ../libmpv/src/main/jniLibs/arm64-v8a -maxdepth 1 -type f -name '*.so' -print0)
 ./build.sh -n --arch arm64
 cd ..
 git diff > audit/reianix-lgpl-build.patch

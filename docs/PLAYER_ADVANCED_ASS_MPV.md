@@ -83,3 +83,31 @@ These changes are based on source inspection, not measured device traces.
 Verify normal playback, seek, subtitle switching, episode changes, automatic
 fallback, PiP and background audio on a device before claiming a measured
 improvement in library jank.
+
+## Optimized release packaging and ART profiles
+
+All normal PR and official release APK/AAB builds use R8 full optimization
+and Android resource shrinking. The explicit reianixEnableR8=false local
+property remains available for the existing manual profile collection flow;
+no release signing or ABI changes. JNI/reflection keep rules remain intact.
+The source-defined baseline and startup profiles in app/src/main/baselineProfiles
+are small initial rules based on the existing startup, Home and Library code.
+They are not device-collected traces. Startup rules intentionally omit player
+and non-startup screens. The release includes ProfileInstaller for sideloads.
+AGP merges the app and dependency profiles; its R8 DEX layout optimization
+consumes the startup profile. The existing benchmark module is unchanged and
+can later supply measured refinements when explicitly authorized.
+
+Native builds use Clang ThinLTO and section GC on MPV, FFmpeg, the Media3
+libass source build and the native JNI bridges. MPV Meson release build
+keeps its existing optimized settings and safe ICF; the NDK LLVM strip
+removes unneeded symbols in the MPV/FFmpeg shared libraries, and AGP strips
+the final packaged libraries with NDK 30. Keep dynamic exports, unwind
+information, hardware decoding, subtitle features, all existing codecs,
+licenses and 16 KB page alignment. No ABI or image/video quality reduction.
+Native options are reflected in the existing source snapshots/cache key;
+new native binaries require their matching source export before official
+external distribution. The first build after native flags change is a cache
+miss. Size and runtime performance gains are not measured yet. Existing
+APK verification reports native sizes, checks profile assets and R8 mapping,
+and retains the original identity/16 KB/signature checks.

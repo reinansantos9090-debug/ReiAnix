@@ -161,7 +161,7 @@ android {
 
     buildTypes {
         getByName("release") {
-            // CI disables R8 for PR preview builds and keeps it enabled on main releases.
+            // Optimize the same release variant in PR previews and official APK/AAB builds.
             isMinifyEnabled = reianixEnableR8
             isShrinkResources = reianixEnableR8
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-native-player.pro")
@@ -252,9 +252,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.8")
     // Opt-in route-tagged frame diagnostics; disabled in normal app usage.
     implementation("androidx.metrics:metrics-performance:1.0.0")
-    // Only installed on the isolated benchmark variant for Macrobenchmark's
-    // compilation-profile setup; not added to the official release APK.
-    add("benchmarkImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
+    // Install the packaged ART profile on sideloaded APKs as well as Play installs.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     debugImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

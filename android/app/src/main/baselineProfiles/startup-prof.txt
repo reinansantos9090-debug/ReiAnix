@@ -1,0 +1,12 @@
+Lcom/reianix/reianix_local/ReiAnixApplication;
+SLcom/reianix/reianix_local/ReiAnixApplication;->onCreate()V
+SLcom/reianix/reianix_local/ReiAnixAppDependencies;-><init>(Landroid/content/Context;)V
+Lcom/reianix/reianix_local/MainActivity;
+SLcom/reianix/reianix_local/MainActivity;->onCreate(Landroid/os/Bundle;)V
+SLcom/reianix/reianix_local/MainActivity;->onStart()V
+SLcom/reianix/reianix_local/MainActivity;->onResume()V
+SLcom/reianix/reianix_local/ui/theme/ReiAnixComposeThemeKt;->ReiAnixComposeTheme(**)**
+SLcom/reianix/reianix_local/ui/navigation/ReiAnixNavigationKt;->ReiAnixNavigationHost(**)**
+SLcom/reianix/reianix_local/ui/home/ReiAnixHomeKt;->ReiAnixHomeRoute(**)**
+SLcom/reianix/reianix_local/ui/home/ReiAnixHomeKt;->ReiAnixHomeScreen(**)**
+SLcom/reianix/reianix_local/ui/home/ReiAnixHomeKt;->HomeObservedContent(**)**

@@ -45,8 +45,10 @@ done
 grep -qx '#define CONFIG_GPL 0' "$mpv/audit/ffmpeg-config.h"
 grep -qx '#define CONFIG_NONFREE 0' "$mpv/audit/ffmpeg-config.h"
 grep -qx '#define CONFIG_VERSION3 1' "$mpv/audit/ffmpeg-config.h"
-jq -e 'any(.[]; .name == "gpl" and .value == false)' \
+jq -e 'any(.[]; .name == "gpl" and .value == false) and any(.[]; .name == "b_lto" and .value == true) and any(.[]; .name == "b_lto_mode" and .value == "thin")' \
   "$mpv/audit/mpv-build-options.json" >/dev/null
+grep -Fq -- '-flto=thin' "$mpv/audit/ffmpeg-lto-flags.txt"
+test -s "$ass/audit/libass-cmake-optimization.patch"
 # Original AAR hashes are relative to each checkout and must still match.
 (cd "$mpv" && sha256sum --check audit/aar-sha256.txt)
 (cd "$ass" && sha256sum --check audit/aar-sha256.txt)

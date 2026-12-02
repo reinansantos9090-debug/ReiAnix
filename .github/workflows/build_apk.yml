@@ -417,7 +417,7 @@ jobs:
           set -euo pipefail
           gradle -p android --no-daemon --console=plain --stacktrace \
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
-            -PreianixEnableR8=${{ github.event_name != 'pull_request' }} \
+            -PreianixEnableR8=true \
             -PreianixBuildVersion="0.2.1" \
             :app:assembleRelease
 
@@ -430,7 +430,7 @@ jobs:
           set -euo pipefail
           gradle -p android --no-daemon --console=plain \
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
-            -PreianixEnableR8=${{ github.event_name != 'pull_request' }} \
+            -PreianixEnableR8=true \
             -PreianixBuildVersion="0.2.1" \
             :app:compileReleaseKotlin
 
@@ -511,6 +511,17 @@ jobs:
 
           dex_files="$(grep -E '^classes([0-9]+)?\.dex$' <<< "$archive_list" || true)"
           test -n "$dex_files"
+          # Inspect the actual release artifact (not just Gradle configuration).
+          # No device/emulator/test job is added.
+          grep -Fxq 'assets/dexopt/baseline.prof' <<< "$archive_list"
+          grep -Fxq 'assets/dexopt/baseline.profm' <<< "$archive_list"
+          profile_bytes="$(unzip -p "$apk" assets/dexopt/baseline.prof | wc -c)"
+          test "$profile_bytes" -gt 0
+          test "$profile_bytes" -lt 1572864
+          test -s android/app/build/outputs/mapping/release/mapping.txt
+          printf 'BASELINE_PROFILE_BYTES=%s\nAPK_BYTES=%s\n' "$profile_bytes" "$(stat -c '%s' "$apk")"
+          echo "Packaged native library sizes (bytes):"
+          unzip -l "$apk" | grep -E 'lib/arm64-v8a/[^/]+\.so$'
           for class_name in \
             "com/reianix/reianix_local/MainActivity" \
             "com/reianix/reianix_local/ReiAnixApplication" \
@@ -635,6 +646,8 @@ jobs:
           done
           grep -Fxq 'base/assets/licenses/native_player_notices.txt' "$RUNNER_TEMP/reianix-aab-entries.txt"
           grep -Fxq 'base/assets/licenses/native_player_source_url.txt' "$RUNNER_TEMP/reianix-aab-entries.txt"
+          grep -Fxq 'BUNDLE-METADATA/com.android.tools.build.profiles/baseline.prof' "$RUNNER_TEMP/reianix-aab-entries.txt"
+          grep -Fxq 'BUNDLE-METADATA/com.android.tools.build.profiles/baseline.profm' "$RUNNER_TEMP/reianix-aab-entries.txt"
           bash scripts/verify_android_16kb.sh build/ReiAnix.apk build/ReiAnix.aab "$bundletool" | tee -a build/reianix-aab-validation.txt
           (cd build && sha256sum ReiAnix.aab) | tee build/ReiAnix.aab.sha256
           printf 'AAB_PACKAGE=com.reianix.app\nAAB_TARGET_SDK=36\nAAB_VERSION_CODE=%s\nAAB_VERSION_NAME=0.2.1\n' "$GITHUB_RUN_NUMBER" | tee -a build/reianix-aab-validation.txt

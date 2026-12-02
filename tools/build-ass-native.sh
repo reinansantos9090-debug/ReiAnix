@@ -13,6 +13,22 @@ git checkout --detach 504f64a325059ab5188c4c9d0eddc99c9356a23a
 git submodule update --init --recursive
 # Apply exact, auditable lifecycle improvements before archiving/building.
 git apply "$patch_file"
+# Compile the ASS library and its JNI bridge using ThinLTO. Preserve the
+# existing whole-archive linkage and the ABI expected by the ASS renderer.
+# The external Autotools build needs explicit flags because CMake target flags
+# do not propagate to ExternalProject. Use NDK clang/llvm-ar/llvm-ranlib from
+# the existing PLATFORM_CONFIGURE_ENV; do not change codecs or text features.
+ass_cmake="lib_ass/src/main/cpp/libass-cmake/cmake/ass.cmake"
+sed -i '/\${CMAKE_COMMAND} -E env \${PLATFORM_CONFIGURE_ENV}/a\        "CFLAGS=${CMAKE_C_FLAGS} -O2 -fPIC -flto=thin -ffunction-sections -fdata-sections --target=${CMAKE_C_COMPILER_TARGET}"\n        "LDFLAGS=${CMAKE_SHARED_LINKER_FLAGS} -flto=thin -Wl,--gc-sections --target=${CMAKE_C_COMPILER_TARGET}"' "$ass_cmake"
+grep -Fq -- '-flto=thin -ffunction-sections' "$ass_cmake"
+for module in lib_ass lib_ass_kt; do
+  cmake_file="$module/src/main/cpp/CMakeLists.txt"
+  cat >> "$cmake_file" <<'CMAKE'
+
+target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -flto=thin -ffunction-sections -fdata-sections)
+target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -flto=thin -Wl,--gc-sections)
+CMAKE
+done
 mkdir -p audit aars
 git submodule status --recursive > audit/dependency-revisions.txt
 # Use the same NDK C++ runtime as the MPV build.
@@ -45,6 +61,7 @@ done
 (cd "$cmake_src/ass" && NOCONFIGURE=1 ./autogen.sh)
 (cd "$cmake_src/expat/expat" && ./buildconf.sh)
 git diff > audit/reianix-ass-build.patch
+git -C lib_ass/src/main/cpp/libass-cmake diff > audit/libass-cmake-optimization.patch
 tar -czf "$work/audit/ass-corresponding-source.tar.gz" --exclude=.git --exclude=./audit --exclude=./aars -C "$work" .
 ./gradlew --no-daemon --stacktrace :lib_ass:assembleRelease :lib_ass_kt:assembleRelease :lib_ass_media:assembleRelease
 for module in lib_ass lib_ass_kt lib_ass_media; do
