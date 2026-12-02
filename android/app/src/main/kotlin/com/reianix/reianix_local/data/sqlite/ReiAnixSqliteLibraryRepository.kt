@@ -1645,6 +1645,27 @@ class ReiAnixSqliteLibraryRepository(
                 val inputIdentities = hashSetOf<String>()
                 val oldUnnumberedMovieAlbums = linkedSetOf<Long>()
 
+                // Index canonical and lookup titles once per write transaction,
+                // lazily: unchanged scans resolve by file identity/path alone.
+                var animeIdsByNormalizedTitle: MutableMap<String, MutableSet<Long>>? = null
+                val animeKinds = mutableMapOf<Long, String>()
+                fun addAnimeTitle(index: MutableMap<String, MutableSet<Long>>, id: Long, name: String?, lookup: String?) {
+                    for (key in listOf(MediaTitleNormalizer.normalizeTitle(name), MediaTitleNormalizer.normalizeTitle(lookup))) {
+                        if (key.isNotBlank()) index.getOrPut(key) { linkedSetOf() }.add(id)
+                    }
+                }
+                fun indexedAnimeTitles(): MutableMap<String, MutableSet<Long>> = animeIdsByNormalizedTitle
+                    ?: mutableMapOf<String, MutableSet<Long>>().also { index ->
+                        animeKinds.clear()
+                        db.rawQuery("SELECT id, title, lookup_title, media_kind FROM anime", null).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                val id = cursor.getLong(0)
+                                addAnimeTitle(index, id, cursor.getString(1), cursor.getString(2))
+                                animeKinds[id] = cursor.getString(3)?.trim()?.lowercase().orEmpty()
+                            }
+                        }
+                        animeIdsByNormalizedTitle = index
+                    }
                 val indexedItems = recognizeUnnumberedSeriesSiblings(
                     normalizeDuplicateReleaseEpisodeTitleSuffixes(snapshot.items)
                 )
@@ -1731,34 +1752,26 @@ class ReiAnixSqliteLibraryRepository(
                     }
                     val isMovie = item.episodeType?.trim()?.equals("movie", ignoreCase = true) == true
                     val expectedMediaKind = if (isMovie) "movie" else "series"
-                    var incompatibleAnimeKindMatches = 0
-                    val animeIds = db.rawQuery("SELECT id, title, lookup_title, media_kind FROM anime", null).use { cursor ->
-                        buildList {
-                            while (cursor.moveToNext()) {
-                                val candidateTitle = MediaTitleNormalizer.normalizeTitle(cursor.getString(1))
-                                val lookup = MediaTitleNormalizer.normalizeTitle(cursor.getString(2))
-                                if (title == candidateTitle || title == lookup) {
-                                    val existingKind = cursor.getString(3)?.trim()?.lowercase().orEmpty()
-                                    val existingIsMovie = existingKind in setOf("movie", "film")
-                                    val kindCompatible = existingKind.isBlank() || existingIsMovie == isMovie
-                                    if (kindCompatible) add(cursor.getLong(0)) else incompatibleAnimeKindMatches++
-                                }
-                            }
-                        }
+                    val titleIndex = indexedAnimeTitles()
+                    val (animeIds, incompatibleAnimeIds) = titleIndex[title].orEmpty().partition { id ->
+                        val existingKind = animeKinds.getValue(id)
+                        val existingIsMovie = existingKind == "movie" || existingKind == "film"
+                        existingKind.isBlank() || existingIsMovie == isMovie
                     }
-                    if (animeIds.size > 1 || incompatibleAnimeKindMatches > 0) {
+                    if (animeIds.size > 1 || incompatibleAnimeIds.isNotEmpty()) {
                         ambiguous++
                         continue
                     }
                     val animeId = if (animeIds.size == 1) {
                         val existingId = animeIds.single()
                         if (isMovie) {
-                            db.update(
+                            val updatedKind = db.update(
                                 "anime",
                                 ContentValues().apply { put("media_kind", "movie") },
                                 "id = ? AND (media_kind IS NULL OR trim(media_kind) = '')",
                                 arrayOf(existingId.toString()),
                             )
+                            if (updatedKind > 0) animeKinds[existingId] = "movie"
                         }
                         existingId
                     } else {
@@ -1779,7 +1792,10 @@ class ReiAnixSqliteLibraryRepository(
                             put("metadata_source", "local_index")
                             put("media_kind", expectedMediaKind)
                         }
-                        db.insertOrThrow("anime", null, localAnime)
+                        db.insertOrThrow("anime", null, localAnime).also { id ->
+                            addAnimeTitle(titleIndex, id, localAnime.getAsString("title"), title)
+                            animeKinds[id] = expectedMediaKind
+                        }
                     }
                     val season = item.season ?: 0
                     // Every distinct physical file belongs in the library. Different
@@ -1823,6 +1839,8 @@ class ReiAnixSqliteLibraryRepository(
                         // Roll back only the bad item. Other verified observations in this
                         // scan can still be committed, but ambiguity blocks reconciliation.
                         db.execSQL("ROLLBACK TO native_index_item")
+                        // Any title insertion or kind update from this item may have rolled back.
+                        animeIdsByNormalizedTitle = null
                         ambiguous++
                     } finally {
                         db.execSQL("RELEASE native_index_item")
@@ -1934,12 +1952,6 @@ class ReiAnixSqliteLibraryRepository(
             put("last_checked_at", now)
             put("state", "available")
         }
-        db.insertWithOnConflict(
-            "episode_observations",
-            null,
-            values,
-            SQLiteDatabase.CONFLICT_IGNORE,
-        )
         val updateValues = ContentValues().apply {
             item.volumeId?.takeIf { it.isNotBlank() }?.let { put("volume_id", it) }
             snapshot.scanGeneration?.let { put("native_generation", it) }
@@ -1948,12 +1960,13 @@ class ReiAnixSqliteLibraryRepository(
             put("last_checked_at", now)
             put("state", "available")
         }
-        db.update(
+        val updatedRows = db.update(
             "episode_observations",
             updateValues,
             "episode_id = ? AND source_kind = ? AND scope_kind = ? AND scope_ref = ? AND uri = ?",
             arrayOf(episodeId.toString(), snapshot.source, "root", snapshot.scopeReference, item.location),
         )
+        if (updatedRows == 0) db.insertOrThrow("episode_observations", null, values)
     }
 
     private fun queryEpisodesByColumn(

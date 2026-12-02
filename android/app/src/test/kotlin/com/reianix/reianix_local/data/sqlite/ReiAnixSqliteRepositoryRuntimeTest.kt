@@ -1850,29 +1850,29 @@ class ReiAnixSqliteRepositoryRuntimeTest {
                 status = "COMPLETED",
                 complete = true,
                 authorizationValid = true,
-                items = listOf(
+                items = (1..2).map { number ->
                     NativeDiscoveredMedia(
-                        location = "/media/new-show/Brand.New.Show.S01E01.mkv",
-                        fileName = "Brand.New.Show.S01E01.mkv",
-                        scopeLocation = "/media/new-show/Brand.New.Show.S01E01.mkv",
+                        location = "/media/new-show/Brand.New.Show.S01E0$number.mkv",
+                        fileName = "Brand.New.Show.S01E0$number.mkv",
+                        scopeLocation = "/media/new-show/Brand.New.Show.S01E0$number.mkv",
                         animeTitle = "Brand New Show",
                         season = 1,
-                        episodeNumber = 1.0,
+                        episodeNumber = number.toDouble(),
                         identificationSource = "sxxexx",
                         identificationConfidence = "high",
                         sourceFolder = "/media/new-show",
-                        mediaIdentity = "shared:primary:new-show/Brand.New.Show.S01E01.mkv",
-                    ),
-                ),
+                        mediaIdentity = "shared:primary:new-show/Brand.New.Show.S01E0$number.mkv",
+                    )
+                },
             ),
         )
-        assertEquals(1, report.inserted)
+        assertEquals(2, report.inserted)
         val localAnime = repository.listAnime(limit = 10).single { it.title == "Brand New Show" }
         assertNull(localAnime.anilistId)
         assertEquals("local_index", localAnime.metadataSource)
-        val episode = repository.listEpisodes(localAnime.id).single()
-        assertEquals(1.0, episode.number!!, 0.0)
-        assertEquals("/media/new-show/Brand.New.Show.S01E01.mkv", episode.path)
+        val episodes = repository.listEpisodes(localAnime.id)
+        assertEquals(listOf(1.0, 2.0), episodes.map { it.number })
+        assertTrue(episodes.any { it.path == "/media/new-show/Brand.New.Show.S01E02.mkv" })
     }
 
     @Test
