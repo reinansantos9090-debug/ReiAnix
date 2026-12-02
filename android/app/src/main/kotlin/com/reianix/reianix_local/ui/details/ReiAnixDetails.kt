@@ -300,6 +300,9 @@ fun ReiAnixDetailsRoute(
         onOpenRecommendedAnime = { recommendedId ->
             if (isForegroundDetails()) navController.navigateToDetails(recommendedId.toString(), origin)
         },
+        onOpenRecommendedAnimeWithMotion = { recommendedId, posterKey ->
+            if (isForegroundDetails()) navController.navigateToDetails(recommendedId.toString(), origin, posterKey)
+        },
         onDeleteEpisode = { id, path ->
             if (isForegroundDetails() && pendingDeleteId == null) {
                 pendingDeleteId = id
@@ -388,6 +391,7 @@ fun ReiAnixDetailsScreen(
     onToggleFavorite: (Long) -> Unit,
     recommendationLibraryState: StateFlow<ReiAnixLibraryUiState>? = null,
     onOpenRecommendedAnime: (Long) -> Unit = {},
+    onOpenRecommendedAnimeWithMotion: ((Long, String) -> Unit)? = null,
     onDeleteEpisode: (Long, String) -> Unit = { _, _ -> },
     onSelectSource: () -> Unit = onRetry,
     onManageAniList: () -> Unit = {},
@@ -426,6 +430,7 @@ fun ReiAnixDetailsScreen(
                         onToggleFavorite = onToggleFavorite,
                         recommendationLibraryState = recommendationLibraryState,
                         onOpenRecommendedAnime = onOpenRecommendedAnime,
+                        onOpenRecommendedAnimeWithMotion = onOpenRecommendedAnimeWithMotion,
                         onDeleteEpisode = onDeleteEpisode,
                         onManageAniList = onManageAniList,
                         onManualAniList = onManualAniList,
@@ -590,6 +595,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
     onToggleFavorite: (Long) -> Unit,
     recommendationLibraryState: StateFlow<ReiAnixLibraryUiState>?,
     onOpenRecommendedAnime: (Long) -> Unit,
+    onOpenRecommendedAnimeWithMotion: ((Long, String) -> Unit)?,
     onDeleteEpisode: (Long, String) -> Unit,
     onManageAniList: () -> Unit,
     onManualAniList: (() -> Unit)?,
@@ -758,6 +764,8 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     animeId = anime.id,
                     libraryState = recommendationLibraryState,
                     onOpenAnime = onOpenRecommendedAnime,
+                    onToggleFavorite = onToggleFavorite,
+                    onOpenAnimeWithMotion = onOpenRecommendedAnimeWithMotion,
                 )
             }
         }
@@ -1283,7 +1291,9 @@ private fun DetailsHero(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                        modifier = Modifier.width(posterWidth).posterMotion(anime.stableKey)
+                        modifier = Modifier.width(posterWidth).posterMotion(
+                            com.reianix.reianix_local.ui.motion.LocalDetailsRecommendationPosterKey.current ?: anime.stableKey,
+                        )
                             .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
                             .clip(ReiAnixTokens.Shapes.artwork)
                             .testTag("details-hero-poster"),

@@ -188,6 +188,9 @@ fun ReiAnixHomeRoute(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.reianix.reianix_local.ui.LocalPosterPreviewFavorite provides viewModel::toggleFavorite,
+    ) {
     ReiAnixHomeObservedScreen(
         state = state,
         hasContinueWatching = hasContinueWatching,
@@ -215,6 +218,7 @@ fun ReiAnixHomeRoute(
             navController.navigate(ReiAnixRoutes.timeline("animes")) { launchSingleTop = true }
         },
     )
+    }
 }
 
 
@@ -1537,6 +1541,7 @@ private fun HomeMediaCard(
     val requestedPosterDimensionPx = with(LocalDensity.current) {
         (cardWidth / ReiAnixTokens.Dimensions.posterAspectRatio).roundToPx().coerceAtLeast(1)
     }
+    val previewFavorite = com.reianix.reianix_local.ui.LocalPosterPreviewFavorite.current
     // Home, Biblioteca, Search and Minha Lista deliberately share the same
     // canonical anime card so artwork, state badges and progress never drift.
     ReiAnixAnimeCard(
@@ -1544,6 +1549,7 @@ private fun HomeMediaCard(
         modifier = modifier.width(cardWidth),
         onClick = onClick,
         maxDimensionPx = requestedPosterDimensionPx,
+        previewFavoriteAction = previewFavorite?.let { toggle -> { toggle(anime.id) } },
         bottomBadgeText = presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }

@@ -8,6 +8,10 @@ import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.reianix.reianix_local.ui.motion.posterMotion
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
@@ -161,6 +165,8 @@ fun ReiAnixPersonalExtras(
     animeId: Long,
     libraryState: StateFlow<ReiAnixLibraryUiState>? = null,
     onOpenAnime: (Long) -> Unit,
+    onToggleFavorite: ((Long) -> Unit)? = null,
+    onOpenAnimeWithMotion: ((Long, String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val service = remember(context) { ReiAnixAppDependencies.from(context).personalAnimeService }
@@ -215,7 +221,14 @@ fun ReiAnixPersonalExtras(
             suggestions.isEmpty() -> Text(stringResource(R.string.more_suggestions_insufficient), style = MaterialTheme.typography.bodySmall)
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(suggestions.take(6), key = { it.animeId }) { suggestion ->
-                    RecommendationPoster(suggestion, artworkById[suggestion.animeId]) { onOpenAnime(suggestion.animeId) }
+                    RecommendationPoster(
+                        suggestion,
+                        artworkById[suggestion.animeId],
+                        onToggleFavorite = onToggleFavorite,
+                        onOpenWithMotion = onOpenAnimeWithMotion?.let { navigate ->
+                            { posterKey -> navigate(suggestion.animeId, posterKey) }
+                        },
+                    ) { onOpenAnime(suggestion.animeId) }
                 }
             }
         }
@@ -232,7 +245,7 @@ fun ReiAnixPersonalExtras(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(suggestions, key = { it.animeId }) { suggestion ->
-                        RecommendationPoster(suggestion, artworkById[suggestion.animeId], Modifier.fillMaxWidth()) {
+                        RecommendationPoster(suggestion, artworkById[suggestion.animeId], Modifier.fillMaxWidth(), onToggleFavorite) {
                             showAll = false
                             onOpenAnime(suggestion.animeId)
                         }
@@ -244,24 +257,70 @@ fun ReiAnixPersonalExtras(
     }
 }
 
+private data class RecommendationPreviewInfo(
+    val artwork: ReiAnixArtworkUiModel?,
+    val year: Int?,
+    val favorite: Boolean,
+)
+
 private fun recommendationArtwork(
     state: ReiAnixLibraryUiState,
     posterIds: Set<Long>,
-): Map<Long, ReiAnixArtworkUiModel> = buildMap {
+): Map<Long, RecommendationPreviewInfo> = buildMap {
     for (anime in state.animes) {
-        if (anime.id in posterIds) anime.artwork?.let { put(anime.id, it) }
+        if (anime.id in posterIds) put(anime.id, RecommendationPreviewInfo(anime.artwork, anime.year, anime.favorite))
     }
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun RecommendationPoster(
     suggestion: ReiAnixLocalRecommendation,
-    artwork: ReiAnixArtworkUiModel?,
+    info: RecommendationPreviewInfo?,
     modifier: Modifier = Modifier.width(108.dp),
+    onToggleFavorite: ((Long) -> Unit)? = null,
+    onOpenWithMotion: ((String) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val artwork = info?.artwork
+    // Saved per-card navigation-edge identity survives nested Details entries.
+    var motionKey by rememberSaveable(suggestion.animeId) { mutableStateOf<String?>(null) }
+    var preview by remember(suggestion.animeId) { mutableStateOf(false) }
+    var anchor by remember(suggestion.animeId) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val coordinates = remember(suggestion.animeId) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    com.reianix.reianix_local.ui.ReiAnixPosterPreviewHost(
+        visible = preview,
+        animeId = suggestion.animeId,
+        title = suggestion.title,
+        year = info?.year?.toString(),
+        localPath = artwork?.localPath?.takeIf { it.isNotBlank() } ?: suggestion.posterPath,
+        fallbackLocalPath = suggestion.posterPath,
+        externalUrl = artwork?.externalUrl,
+        favorite = info?.favorite == true,
+        anchor = anchor,
+        onDismiss = { preview = false },
+        onToggleFavorite = onToggleFavorite?.let { toggle -> { toggle(suggestion.animeId) } },
+    )
     Column(
-        modifier = modifier.clickable(role = Role.Button, onClick = onClick),
+        modifier = modifier.combinedClickable(
+            role = Role.Button,
+            onClick = {
+                if (onOpenWithMotion != null) {
+                    val key = "recommendation:" + java.util.UUID.randomUUID().toString()
+                    motionKey = key
+                    onOpenWithMotion(key)
+                } else onClick()
+            },
+            onLongClick = {
+                anchor = coordinates[0]?.takeIf { it.isAttached }?.let {
+                    com.reianix.reianix_local.ui.posterPreviewScreenBounds(it, view)
+                }
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                preview = true
+            },
+        ),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ReiAnixPoster(
@@ -270,7 +329,10 @@ private fun RecommendationPoster(
             externalUrl = artwork?.externalUrl,
             sourceRevisions = artwork?.sourceRevisions.orEmpty(),
             contentDescription = null,
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                .posterMotion(motionKey.takeIf { onOpenWithMotion != null })
+                .onGloballyPositioned { coordinates[0] = it }
+                .then(if (preview) Modifier.graphicsLayer { alpha = 0f } else Modifier),
             identity = "anime:" + suggestion.animeId + ":poster",
             maxDimensionPx = 320,
         )

@@ -1291,4 +1291,6 @@
     <string name="about_version">%1$s verzió</string>
     <string name="about_playback_engine">Playback: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">MediaStore, SAF, és native média szkennerek.</string>
+    <string name="poster_preview_add_favorite">Hozzáadás a kedvencekhez</string>
+    <string name="poster_preview_remove_favorite">Eltávolítás a kedvencekből</string>
 </resources>

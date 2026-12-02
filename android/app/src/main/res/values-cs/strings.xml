@@ -1291,4 +1291,6 @@
     <string name="about_version">Verze %1$s</string>
     <string name="about_playback_engine">Hra: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Složení: MediaStore, SAF a nativní mediální skenery.</string>
+    <string name="poster_preview_add_favorite">Přidat k oblíbeným</string>
+    <string name="poster_preview_remove_favorite">Odebrat z oblíbených</string>
 </resources>

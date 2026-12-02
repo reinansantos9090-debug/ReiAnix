@@ -1291,4 +1291,6 @@
   <string name="about_version">버전 %1$s</string>
   <string name="about_playback_engine">재생: 미디어3 / 네이티브플레이어</string>
   <string name="about_storage_engine">저장소: MediaStore, SAF 및 기본 미디어 검색 기능.</string>
+    <string name="poster_preview_add_favorite">즐겨찾기에 추가</string>
+    <string name="poster_preview_remove_favorite">즐겨찾기에서 삭제</string>
 </resources>

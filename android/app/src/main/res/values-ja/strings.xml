@@ -1291,4 +1291,6 @@
     <string name="about_version">バージョン %1$s</string>
     <string name="about_playback_engine">再生：Media3 / NativePlayer。</string>
     <string name="about_storage_engine">ストレージ：MediaStore、SAF、ネイティブのメディアスキャン。</string>
+    <string name="poster_preview_add_favorite">お気に入りに追加</string>
+    <string name="poster_preview_remove_favorite">お気に入りから削除</string>
 </resources>

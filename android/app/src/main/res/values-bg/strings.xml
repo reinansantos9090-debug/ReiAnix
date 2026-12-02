@@ -1291,4 +1291,6 @@
     <string name="about_version">Издание %1$s</string>
     <string name="about_playback_engine">Плейбакт: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Съхранение: MediaStore, SAF и местни медийни сканери.</string>
+    <string name="poster_preview_add_favorite">Добавяне към любими</string>
+    <string name="poster_preview_remove_favorite">Премахване от любими</string>
 </resources>

@@ -1291,4 +1291,6 @@
     <string name="about_version">Επισήμανση %1$s</string>
     <string name="about_playback_engine">Πληρωμή: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Αποθήκευση: MediaStore, SAF, και ιθαγενείς σαρωτές μέσων ενημέρωσης.</string>
+    <string name="poster_preview_add_favorite">Προσθήκη στα αγαπημένα</string>
+    <string name="poster_preview_remove_favorite">Αφαίρεση από τα αγαπημένα</string>
 </resources>

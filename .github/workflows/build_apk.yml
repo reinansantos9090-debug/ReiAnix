@@ -310,16 +310,17 @@ jobs:
           git diff --check
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
-      # Never make the official private signing key available to PR code.
-      - name: Reject releases dispatched from non-main branches
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+      # Manual non-main APKs are test previews only. Never expose the official
+      # signing key to PR or preview builds; Play bundles remain main-only.
+      - name: Reject Play bundles dispatched from non-main branches
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.play_bundle
         shell: bash
         run: |
-          echo "::error::Official APK releases must be dispatched from the main branch."
+          echo "::error::Official Play bundles must be dispatched from the main branch."
           exit 1
 
       - name: Configure stable Android release signing
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name != 'pull_request')
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         shell: bash
         env:
           REIANIX_ANDROID_KEYSTORE_B64: ${{ secrets.REIANIX_ANDROID_KEYSTORE_B64 || secrets[format('{0}{1}', 'REI', 'FLIX_ANDROID_KEYSTORE_B64')] }}
@@ -362,7 +363,7 @@ jobs:
           echo "Stable release certificate verified against pinned SHA-256."
 
       - name: Configure isolated PR preview signing
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle))
         shell: bash
         run: |
           set -euo pipefail
@@ -581,7 +582,7 @@ jobs:
               echo "::error::Release APK is not signed with the pinned official certificate."
               exit 1
             fi
-          elif [[ "$REIANIX_SIGNING_MODE" == "pr-debug-preview" && "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          elif [[ "$REIANIX_SIGNING_MODE" == "pr-debug-preview" ]] && { [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] || [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" != "refs/heads/main" ]]; }; then
             if ! grep -Fq 'CN=Android Debug' <<< "$signer_info"; then
               echo "::error::PR preview APK did not use the expected debug signing identity."
               exit 1
@@ -767,7 +768,7 @@ jobs:
           fi
 
       - name: Upload APK to Actions run
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request')
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle))
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-apk-instalacao-direta-${{ github.run_number }}
@@ -783,7 +784,7 @@ jobs:
 
 
       - name: Upload APK ZIP to Actions run
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request')
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle))
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-ZIP-extraia-primeiro-${{ github.run_number }}

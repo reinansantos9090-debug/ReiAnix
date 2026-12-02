@@ -1330,6 +1330,8 @@ private fun LibraryAnimeCard(
         onClick = onClick,
         bottomBadgeText = if (card.isVideo) stringResource(R.string.local_video_badge) else card.badge?.let { stringResource(it) },
         onFavoriteClick = onToggleFavorite,
+        previewAnimeId = card.id,
+        previewFavoriteAction = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
     )
 }
