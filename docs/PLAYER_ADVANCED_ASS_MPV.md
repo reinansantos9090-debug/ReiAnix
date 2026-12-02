@@ -128,3 +128,15 @@ performance-oriented flags. The Java/Kotlin artwork and AniList networking
 are unaffected. Native network-only streams are intentionally unsupported,
 consistent with ReiAnix's local playback design. No APK or runtime measurements
 have been made. The changed native cache identity requires a fresh source bundle.
+
+## Compact standalone APK packaging
+
+Standalone APKs use Gradle jniLibs.useLegacyPackaging=true to compress the
+same native ELF files inside the signed APK. Android extracts them during
+installation; installed storage can increase. No codecs, native symbols,
+ABI or source-cache configuration changes. The official Play AAB command
+sets reianixCompactNativeApk=false to retain aligned uncompressed native
+libraries and Play's own delivery compression. The existing APK/AAB 16 KB
+ELF checks and signing checks remain intact. The normal APK verification
+reports compressed and uncompressed native sizes and rejects an unexpected
+uncompressed shared library. Actual APK size remains to be measured.

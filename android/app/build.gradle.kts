@@ -77,9 +77,16 @@ for (aar in assAars + listOfNotNull(mpvAar)) {
     }
 }
 
+// Compress standalone APK libraries (as Nova does). Play delivery keeps its
+// optimized uncompressed/aligned native payload when explicitly building the AAB.
+val compactNativeApk = providers.gradleProperty("reianixCompactNativeApk")
+    .map { it.toBooleanStrict() }
+    .getOrElse(true)
+
 android {
     packaging {
         jniLibs {
+            useLegacyPackaging = compactNativeApk
             pickFirsts += identicalNativeEntries
         }
     }
