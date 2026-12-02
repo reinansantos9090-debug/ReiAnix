@@ -23,9 +23,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ReiAnixNative"
 include(":app")
-// The experimental build disables the benchmark/release variants of :app.
-// The existing benchmark project is still included in every normal build.
-if (providers.gradleProperty("reianixExperimentalAss").orNull != "true" &&
-    !providers.gradleProperty("reianixExperimentalMpvAar").isPresent) {
-    include(":macrobenchmark")
-}
+include(":macrobenchmark")

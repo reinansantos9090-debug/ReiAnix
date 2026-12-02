@@ -22,10 +22,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -60,6 +62,54 @@ jobs:
             jq empty "$file"
             echo "Valid JSON: $file"
           done < <(find . -path './.git' -prune -o -path './build' -prune -o -type f -name '*.json' -print0)
+
+      - name: Install native compiler tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake pkgconf libtool libtool-bin ninja-build gperf nasm gettext autopoint jq unzip binutils
+          # Fontconfig's autogen.sh needs the libtool executable, not just libtoolize.
+          command -v libtool
+          libtool --version
+      - name: Install pinned Meson for native compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fontconfig 2.18.4 requires Meson >= 1.11.0; the runner's apt package is 1.10.1.
+          # Install the verified upstream build tool outside the checkout; no app runtime changes.
+          tools="$RUNNER_TEMP/reianix-native-tools"
+          mkdir -p "$tools/bin"
+          archive="$tools/meson-1.12.1.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 'ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743' "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$tools"
+          chmod +x "$tools/meson-1.12.1/meson.py"
+          ln -s "$tools/meson-1.12.1/meson.py" "$tools/bin/meson"
+          export PATH="$tools/bin:$PATH"
+          test "$(meson --version)" = "1.12.1"
+          echo "$tools/bin" >> "$GITHUB_PATH"
+          meson --version
+      - name: Build LGPL MPV and FFmpeg candidate from pinned source
+        run: bash tools/build-mpv-lgpl.sh "$RUNNER_TEMP/reianix-mpv"
+      - name: Build libass Android adapter from pinned source
+        run: bash tools/build-ass-native.sh "$RUNNER_TEMP/reianix-ass"
+      - name: Prepare native license notices
+        run: |
+          bash tools/prepare-native-player-notices.sh "$RUNNER_TEMP/reianix-mpv" "$RUNNER_TEMP/reianix-ass" "$RUNNER_TEMP/native-assets"
+      - name: Enable native playback in normal APK and AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          aar="$RUNNER_TEMP/reianix-mpv/libmpv/build/outputs/aar/libmpv-release.aar"
+          test -s "$aar"
+          {
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalAss=true"
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalAssAarDir=$RUNNER_TEMP/reianix-ass/aars"
+            echo "ORG_GRADLE_PROJECT_reianixNativeLicenseAssets=$RUNNER_TEMP/native-assets"
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalMpvAar=$aar"
+            echo "ORG_GRADLE_PROJECT_reianixExperimentalMpvSha256=$(sha256sum "$aar" | cut -d' ' -f1)"
+          } >> "$GITHUB_ENV"
 
       - name: Configure optional public Google client ID
         shell: bash
@@ -276,6 +326,10 @@ jobs:
           "$aapt2" dump permissions "$apk" | grep -Fq "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
 
           archive_list="$(unzip -Z1 "$apk")"
+          for lib in mpv player avcodec avformat avutil ass asskt; do
+            grep -Fxq "lib/arm64-v8a/lib${lib}.so" <<< "$archive_list"
+          done
+          grep -Fxq 'assets/licenses/native_player_notices.txt' <<< "$archive_list"
           contract_asset='assets/native-sqlite-contract-v29.json'
           if ! grep -Fxq "$contract_asset" <<< "$archive_list"; then
             echo "ERROR: packaged APK is missing $contract_asset"
@@ -368,6 +422,253 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/verify_android_16kb.sh build/ReiAnix.apk | tee build/reianix-16kb-apk.txt
+
+      - name: Prepare matching native source and license archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/native-player-source"
+          mkdir -p "$package"
+          cp "$RUNNER_TEMP/reianix-mpv/audit/mpv-corresponding-source.tar.gz" "$package/"
+          cp "$RUNNER_TEMP/reianix-ass/audit/ass-corresponding-source.tar.gz" "$package/"
+          git archive --format=tar.gz --output="$package/ReiAnix-source.tar.gz" HEAD
+          cp docs/NATIVE_PLAYER_LICENSE_REVIEW.md "$package/REBUILD-AND-LICENSES.md"
+          cp "$RUNNER_TEMP/native-assets/licenses/native_player_notices.txt" "$package/NOTICES.txt"
+          # Preserve the build flags, exact dependency revisions and binary inventory
+          # in a separate archive from the APK.
+          mkdir -p "$package/build-evidence/mpv" "$package/build-evidence/ass"
+          for file in ffmpeg-config.h mpv-build-options.json dependency-revisions.txt reianix-lgpl-build.patch aar-sha256.txt; do
+            cp "$RUNNER_TEMP/reianix-mpv/audit/$file" "$package/build-evidence/mpv/"
+          done
+          for file in dependency-revisions.txt reianix-ass-build.patch aar-sha256.txt; do
+            cp "$RUNNER_TEMP/reianix-ass/audit/$file" "$package/build-evidence/ass/"
+          done
+          printf '%s\n' "$GITHUB_SHA" > "$package/build-evidence/reianix-commit.txt"
+          # Verify the corresponding source package contains the actual patched build
+          # entrypoints and the sources of the LGPL libraries, not merely URLs.
+          tar -tzf "$package/mpv-corresponding-source.tar.gz" > "$RUNNER_TEMP/mpv-source-list.txt"
+          tar -tzf "$package/ass-corresponding-source.tar.gz" > "$RUNNER_TEMP/ass-source-list.txt"
+          tar -tzf "$package/ReiAnix-source.tar.gz" > "$RUNNER_TEMP/app-source-list.txt"
+          for item in ./LICENSE ./buildscripts/build.sh ./libmpv/build.gradle.kts ./buildscripts/deps/ffmpeg/configure ./buildscripts/deps/mpv/meson.build ./buildscripts/deps/fribidi/COPYING ./buildscripts/deps/libplacebo/LICENSE ./buildscripts/deps/libass/COPYING; do
+            grep -Fxq "$item" "$RUNNER_TEMP/mpv-source-list.txt"
+          done
+          for item in ./LICENSE ./gradlew ./lib_ass/build.gradle.kts ./lib_ass/src/main/cpp/libass-cmake/src/ass/COPYING ./lib_ass/src/main/cpp/libass-cmake/src/fribidi/COPYING; do
+            grep -Fxq "$item" "$RUNNER_TEMP/ass-source-list.txt"
+          done
+          grep -Fxq 'android/app/build.gradle.kts' "$RUNNER_TEMP/app-source-list.txt"
+          grep -Fxq 'tools/build-mpv-lgpl.sh' "$RUNNER_TEMP/app-source-list.txt"
+          grep -Fxq 'tools/build-ass-native.sh' "$RUNNER_TEMP/app-source-list.txt"
+          grep -Fxq 'tools/prepare-native-player-notices.sh' "$RUNNER_TEMP/app-source-list.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/ReiAnix.apk > "$package/build-evidence/apk-signature.txt"
+          (cd "$package" && sha256sum *.tar.gz NOTICES.txt REBUILD-AND-LICENSES.md > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          cp build/reianix-16kb-apk.txt build/ReiAnix.apk.sha256 "$package/build-evidence/"
+          unzip -Z1 build/ReiAnix.apk > "$package/build-evidence/apk-entries.txt"
+          while IFS= read -r entry; do
+            unzip -p build/ReiAnix.apk "$entry" > "$RUNNER_TEMP/native-check.so"
+            printf '\n=== %s ===\n' "$entry"
+            readelf -h -d "$RUNNER_TEMP/native-check.so"
+          done < <(grep -E '^lib/arm64-v8a/[^/]+\.so
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        shell: bash
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+        run: |
+          set -euo pipefail
+          test "$REIANIX_SIGNING_MODE" = stable
+          gradle -p android --no-daemon --console=plain --stacktrace \
+            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
+            -PreianixEnableR8=true \
+            -PreianixBuildVersion="0.2.1" \
+            :app:bundleRelease
+          cp android/app/build/outputs/bundle/release/app-release.aab build/ReiAnix.aab
+          test -s build/ReiAnix.aab
+
+      - name: Verify signed AAB and Google Play requirements
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        shell: bash
+        env:
+          REIANIX_ANDROID_EXPECTED_CERT_SHA256: ${{ vars.REIANIX_ANDROID_EXPECTED_CERT_SHA256 || vars[format('{0}{1}', 'REI', 'FLIX_ANDROID_EXPECTED_CERT_SHA256')] }}
+        run: |
+          set -euo pipefail
+          # Verify every signed payload entry before running the public validation tool.
+          java scripts/VerifyPlayBundle.java build/ReiAnix.aab "$REIANIX_ANDROID_EXPECTED_CERT_SHA256" | tee build/reianix-aab-validation.txt
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output "$bundletool"
+          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' "$bundletool" | sha256sum -c -
+          java -jar "$bundletool" validate --bundle=build/ReiAnix.aab | tee -a build/reianix-aab-validation.txt
+          java -jar "$bundletool" dump manifest --bundle=build/ReiAnix.aab --module=base > "$RUNNER_TEMP/reianix-aab-manifest.xml"
+          manifest="$RUNNER_TEMP/reianix-aab-manifest.xml"
+          grep -Eq 'package="com\.reianix\.app"' "$manifest"
+          grep -Fq "android:versionCode=\"$GITHUB_RUN_NUMBER\"" "$manifest"
+          grep -Fq 'android:versionName="0.2.1"' "$manifest"
+          grep -Fq 'android:targetSdkVersion="36"' "$manifest"
+          if grep -Fq 'android.permission.MANAGE_EXTERNAL_STORAGE' "$manifest"; then
+            echo "Forbidden broad file permission in AAB" >&2; exit 1
+          fi
+          grep -Fq 'android.permission.READ_MEDIA_VIDEO' "$manifest"
+          grep -Fq 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED' "$manifest"
+          if grep -Fq 'android:debuggable="true"' "$manifest"; then
+            echo "Debuggable AAB is not suitable for release" >&2; exit 1
+          fi
+          unzip -Z1 build/ReiAnix.aab > "$RUNNER_TEMP/reianix-aab-entries.txt"
+          for lib in mpv player avcodec avformat avutil ass asskt; do
+            grep -Fxq "base/lib/arm64-v8a/lib${lib}.so" "$RUNNER_TEMP/reianix-aab-entries.txt"
+          done
+          grep -Fxq 'base/assets/licenses/native_player_notices.txt' "$RUNNER_TEMP/reianix-aab-entries.txt"
+          bash scripts/verify_android_16kb.sh build/ReiAnix.apk build/ReiAnix.aab "$bundletool" | tee -a build/reianix-aab-validation.txt
+          (cd build && sha256sum ReiAnix.aab) | tee build/ReiAnix.aab.sha256
+          printf 'AAB_PACKAGE=com.reianix.app\nAAB_TARGET_SDK=36\nAAB_VERSION_CODE=%s\nAAB_VERSION_NAME=0.2.1\n' "$GITHUB_RUN_NUMBER" | tee -a build/reianix-aab-validation.txt
+          if [[ -s android/app/build/outputs/mapping/release/mapping.txt ]]; then
+            cp android/app/build/outputs/mapping/release/mapping.txt build/reianix-r8-mapping.txt
+          fi
+
+      - name: Upload signed Google Play bundle privately to Actions
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-Google-Play-AAB-${{ github.run_number }}
+          path: |
+            build/ReiAnix.aab
+            build/ReiAnix.aab.sha256
+            build/reianix-aab-validation.txt
+            build/reianix-build-identity.json
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload R8 mapping for this Play build
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-R8-mapping-${{ github.run_number }}
+          path: build/reianix-r8-mapping.txt
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Final Git integrity check
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f build-strings-source.xml ]]; then
+            cp build-strings-source.xml android/app/src/main/res/values/strings.xml
+            rm -f build-strings-source.xml
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check
+          status="$(git status --porcelain)"
+          if [[ -n "$status" ]]; then
+            echo "Unexpected working-tree changes:"
+            printf '%s\n' "$status"
+            git diff --stat
+            exit 1
+          fi
+          test -s build/ReiAnix.apk
+          test -s build/reianix-build-identity.json
+
+      - name: Write Portuguese install instructions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > build/LEIA-ANTES-DE-INSTALAR.txt <<'EOF'
+          REIANIX — COMO INSTALAR NO ANDROID
+
+          1. Toque diretamente em ReiAnix.apk e escolha Instalar.
+          2. Se o Android bloquear, permita “Instalar apps desconhecidos” para o gerenciador de arquivos e tente novamente.
+          3. ReiAnix.apk.sha256 é somente um checksum de verificação; não instale esse arquivo.
+          4. Se o Android mostrar “App não instalado” ou “Pacote inválido”, envie a mensagem exata.
+          5. O código-fonte e as licenças correspondentes às bibliotecas nativas estão no arquivo separado ReiAnix-native-source.zip, nos artefatos da mesma execução ou na mesma release. Não é necessário baixá-lo para instalar. Ao redistribuir, mantenha o código-fonte correspondente acessível.
+          EOF
+          test -s build/LEIA-ANTES-DE-INSTALAR.txt
+
+      - name: Create downloadable APK ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -j -9 -X build/ReiAnix-apk.zip build/ReiAnix.apk build/ReiAnix.apk.sha256 build/LEIA-ANTES-DE-INSTALAR.txt
+          unzip -tq build/ReiAnix-apk.zip
+          test -s build/ReiAnix-apk.zip
+          unzip -Z1 build/ReiAnix-apk.zip | grep -Fxq 'ReiAnix.apk'
+          unzip -Z1 build/ReiAnix-apk.zip | grep -Fxq 'ReiAnix.apk.sha256'
+          unzip -Z1 build/ReiAnix-apk.zip | grep -Fxq 'LEIA-ANTES-DE-INSTALAR.txt'
+          apk_bytes="$(stat -c '%s' build/ReiAnix.apk)"
+          zip_bytes="$(stat -c '%s' build/ReiAnix-apk.zip)"
+          printf 'APK_SIZE_BYTES=%s\nZIP_SIZE_BYTES=%s\n' "$apk_bytes" "$zip_bytes"
+          test "$zip_bytes" -le "$((apk_bytes + 1048576))"
+
+      - name: Publish APK and ZIP to rolling GitHub Release
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.play_bundle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: reianix-ci-latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_args=(
+            --repo "$GITHUB_REPOSITORY"
+            --title "ReiAnix CI — latest"
+            --notes "Native Kotlin/Compose APK from commit $GITHUB_SHA."
+            --latest=false
+          )
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" "${release_args[@]}"
+            gh release upload "$RELEASE_TAG" \
+              build/ReiAnix.apk build/ReiAnix-apk.zip build/ReiAnix.apk.sha256 \
+              build/LEIA-ANTES-DE-INSTALAR.txt build/reianix-release-metadata.txt \
+              build/ReiAnix-native-source.zip build/reianix-build-identity.json --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" \
+              build/ReiAnix.apk build/ReiAnix-apk.zip build/ReiAnix.apk.sha256 \
+              build/LEIA-ANTES-DE-INSTALAR.txt build/reianix-release-metadata.txt \
+              build/reianix-build-identity.json "${release_args[@]}" --target "$GITHUB_SHA"
+          fi
+
+      - name: Upload APK to Actions run
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-apk-instalacao-direta-${{ github.run_number }}
+          path: |
+            build/ReiAnix.apk
+            build/ReiAnix.apk.sha256
+            build/LEIA-ANTES-DE-INSTALAR.txt
+            build/reianix-release-metadata.txt
+            build/reianix-build-identity.json
+            build/reianix-16kb-apk.txt
+          retention-days: 1
+          if-no-files-found: error
+
+
+      - name: Upload APK ZIP to Actions run
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-ZIP-extraia-primeiro-${{ github.run_number }}
+          path: build/ReiAnix-apk.zip
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Remove temporary private signing keystore
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${REIANIX_ANDROID_KEYSTORE_PATH:-}" ]]; then
+            rm -f -- "$REIANIX_ANDROID_KEYSTORE_PATH"
+          fi
+ "$package/build-evidence/apk-entries.txt") > "$package/build-evidence/elf-dependencies.txt"
+          rm -f "$RUNNER_TEMP/native-check.so"
+          (cd "$package" && zip -q -0 -r "$GITHUB_WORKSPACE/build/ReiAnix-native-source.zip" .)
+          test -s build/ReiAnix-native-source.zip
+
+      - name: Upload matching native source and license notices
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-native-source-${{ github.run_number }}
+          path: build/ReiAnix-native-source.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Build signed Google Play AAB
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle
@@ -512,7 +813,7 @@ jobs:
             gh release upload "$RELEASE_TAG" \
               build/ReiAnix.apk build/ReiAnix-apk.zip build/ReiAnix.apk.sha256 \
               build/LEIA-ANTES-DE-INSTALAR.txt build/reianix-release-metadata.txt \
-              build/reianix-build-identity.json --clobber --repo "$GITHUB_REPOSITORY"
+              build/ReiAnix-native-source.zip build/reianix-build-identity.json --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$RELEASE_TAG" \
               build/ReiAnix.apk build/ReiAnix-apk.zip build/ReiAnix.apk.sha256 \

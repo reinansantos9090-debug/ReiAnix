@@ -4,7 +4,7 @@ Reviewed the actual license evidence artifact from run 46837875300
 (artifact 15583309910, commit 7dad818e4ea26cae2ffcc55707dc699e00487dd8).
 The FFmpeg config.h records CONFIG_GPL=0, CONFIG_NONFREE=0, CONFIG_VERSION3=1.
 MPV Meson records gpl=false, cplayer=false, libmpv=true, default_library=shared.
-The normal Play release remains unaffected.
+Main remains unchanged until the owner approves merging.
 
 ## Inventory
 
@@ -39,11 +39,10 @@ Codec patent obligations are separate.
 
 ## Experimental APK distribution requirements
 
-The workflow builds against SDK 36 and packages only the experimental debug
-variant. It collects original license texts, actual build configuration,
+The normal APK/AAB workflow builds against SDK 36 and packages the source-built native libraries. It collects original license texts, actual build configuration,
 source snapshots including native dependencies, the exact ReiAnix source
 revision, and checksums. Do not share an APK alone. Keep its matching source
-and notice archives available with it. No Google Play release or AAB is enabled.
+and notice archives available with it. Play AAB generation retains the existing explicit main-branch dispatch restriction.
 
 Recipients may modify or replace the LGPL libraries and reverse engineer the
 combined work for debugging those modifications as allowed by LGPL. No ReiAnix
@@ -81,23 +80,21 @@ and downloaded sources before compilation, including dependencies and submodules
    updating an installation signed by a different key: back up data before
    uninstalling or use a separate device/profile. No signature bypass is used.
 
-## Experimental test artifact
+## Normal APK and source artifact
 
-The project owner authorized an experimental test package. A successful
-feature-branch workflow uploads **ReiAnix-experimental-native-player** in
-GitHub Actions Artifacts, not GitHub Releases or Google Play. It contains
-the debug APK, both patched native source archives, matching ReiAnix source,
-original notices, this document, SHA-256 checksums and build evidence.
-Source archive entrypoints, required license documents, signing and static
-16 KB compatibility must pass before upload. Do not distribute the APK
-separately from these matching materials. Retain a copy of the complete
-package; GitHub Actions artifacts expire.
+The normal Build ReiAnix Android APK workflow now produces ReiAnix.apk with
+both engines enabled. The matching ReiAnix-native-source.zip is distributed
+separately in the same Actions run and alongside the APK in the existing
+explicitly dispatched rolling release. It includes the actual patched
+sources, notices, rebuild instructions and build evidence. The same run
+provides source for the AAB. No source tarballs are packaged in the APK/AAB.
+Retain the matching sources when redistributing either binary.
 
 The review checked the actual prior build config and upstream license texts.
 It is not an exhaustive legal certification. These instructions have not yet
 been verified through an end-to-end rebuild or device installation.
 Production enablement still requires full linked-code/source review,
-relink validation and device tests. The experimental debug APK cannot
+relink validation and device tests. The normal PR preview APK cannot
 update the official signed installation; back up data and use a separate
 device/profile if possible. Do not uninstall the official app without backup.
 

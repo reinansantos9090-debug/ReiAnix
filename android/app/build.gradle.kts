@@ -12,7 +12,8 @@ val reianixEnableR8 = providers.gradleProperty("reianixEnableR8")
     .map { it.toBoolean() }
     .getOrElse(true)
 
-// Local debug experiment only. Production must not package unaudited native binaries.
+// The normal APK/AAB workflow supplies pinned native AARs and license notices.
+// Source-only validation can still compile the Media3 fallback without native artifacts.
 val experimentalAss = providers.gradleProperty("reianixExperimentalAss")
     .map { it.toBooleanStrict() }
     .getOrElse(false)
@@ -89,6 +90,9 @@ android {
     if (experimentalAss) {
         sourceSets.getByName("main").assets.srcDir("src/experimentalAss/assets")
     }
+    if (experimentalAss || experimentalMpv) {
+        require(nativeLicenseAssets != null) { "Native playback requires its corresponding license notices." }
+    }
     if (nativeLicenseAssets != null) {
         require(nativeLicenseAssets.resolve("licenses/native_player_notices.txt").isFile) {
             "Missing generated native license notices"
@@ -155,7 +159,7 @@ android {
             // CI disables R8 for PR preview builds and keeps it enabled on main releases.
             isMinifyEnabled = reianixEnableR8
             isShrinkResources = reianixEnableR8
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-native-player.pro")
             // Release APKs must never silently inherit a changing debug key.
             // Only PR preview artifacts opt in to debug signing explicitly.
             signingConfig = when {
@@ -183,12 +187,6 @@ android {
     }
 }
 
-// Never generate a release/benchmark variant with the experimental AAR.
-androidComponents {
-    beforeVariants(selector().all()) { variant ->
-        if ((experimentalAss || experimentalMpv) && variant.buildType != "debug") variant.enable = false
-    }
-}
 
 kotlin { jvmToolchain(17) }
 
