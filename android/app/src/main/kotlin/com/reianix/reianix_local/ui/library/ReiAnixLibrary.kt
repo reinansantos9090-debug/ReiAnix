@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,6 +70,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -110,11 +112,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import kotlinx.coroutines.flow.collect
+import kotlin.math.roundToInt
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.reianix.reianix_local.ui.ReiAnixAnimeCard
@@ -924,19 +928,12 @@ private fun ColumnScope.LibraryReadyContent(
             )
         },
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = posterGridMinimum),
+        LibraryPosterGrid(
             state = gridState,
-            modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
-            contentPadding = PaddingValues(
-                start = posterGridPadding,
-                end = posterGridPadding,
-                top = ReiAnixTokens.Spacing.xs,
-                bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(posterGridSpacing),
-            horizontalArrangement = Arrangement.spacedBy(posterGridSpacing),
-        ) {
+            minimumCellWidth = posterGridMinimum,
+            horizontalPadding = posterGridPadding,
+            spacing = posterGridSpacing,
+        ) { exactPosterSlotPx ->
             // The title and search belong to the same scroll surface.
             item(
                 key = "library-header",
@@ -1122,6 +1119,7 @@ private fun ColumnScope.LibraryReadyContent(
                             onClick = remember(onOpenDetails, animeId) { { onOpenDetails(animeId) } },
                             onToggleFavorite = remember(onToggleFavorite, animeId) { { onToggleFavorite(animeId) } },
                             maxDimensionPx = posterRequestDimensionPx,
+                            exactPosterSlotPx = exactPosterSlotPx,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = ReiAnixTokens.Dimensions.gridMaxItemWidth)
@@ -1148,6 +1146,55 @@ private fun ColumnScope.LibraryReadyContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LibraryPosterGrid(
+    state: LazyGridState,
+    minimumCellWidth: Dp,
+    horizontalPadding: Dp,
+    spacing: Dp,
+    content: LazyGridScope.(IntSize?) -> Unit,
+) {
+    val density = LocalDensity.current
+    val columns = remember(minimumCellWidth) { GridCells.Adaptive(minSize = minimumCellWidth) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val widthPx = constraints.maxWidth.takeIf { constraints.hasBoundedWidth }
+        val exactPosterSlotPx = remember(widthPx, density, columns, horizontalPadding, spacing) {
+            widthPx?.let { width ->
+                with(density) {
+                    // The grid rounds each side separately before computing its slots.
+                    val available = width - 2 * horizontalPadding.roundToPx()
+                    if (available <= 0) return@with null
+                    val widths = with(columns) { calculateCrossAxisCellSizes(available, spacing.roundToPx()) }
+                    val slotWidth = widths.firstOrNull() ?: return@with null
+                    // Artwork fills the column and uses a width-first aspect ratio.
+                    // Uneven columns or slots beyond the card max keep actual measurement.
+                    if (slotWidth !in 1..ReiAnixTokens.Dimensions.gridMaxItemWidth.roundToPx() ||
+                        widths.any { it != slotWidth }
+                    ) return@with null
+                    val slotHeight = (slotWidth / ReiAnixTokens.Dimensions.posterAspectRatio).roundToInt()
+                    // Preserve the old constraints -> dp -> px round-trip exactly.
+                    IntSize(slotWidth.toDp().toPx().roundToInt(), slotHeight.toDp().toPx().roundToInt())
+                }
+            }
+        }
+        LazyVerticalGrid(
+            columns = columns,
+            state = state,
+            modifier = Modifier.fillMaxSize().testTag("reianix-benchmark-library-grid"),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = ReiAnixTokens.Spacing.xs,
+                bottom = ReiAnixTokens.Spacing.xxl + LocalFloatingNavClearance.current,
+            ),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            content(this, exactPosterSlotPx)
         }
     }
 }
@@ -1306,6 +1353,7 @@ private fun LibraryAnimeCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     maxDimensionPx: Int,
+    exactPosterSlotPx: IntSize?,
     modifier: Modifier = Modifier,
 ) {
     val count = card.availableContentCount
@@ -1333,6 +1381,7 @@ private fun LibraryAnimeCard(
         previewAnimeId = card.id,
         previewFavoriteAction = onToggleFavorite,
         maxDimensionPx = maxDimensionPx,
+        exactPosterSlotPx = exactPosterSlotPx,
     )
 }
 

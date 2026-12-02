@@ -8,9 +8,15 @@ import android.os.Looper
 import android.provider.DocumentsContract
 import android.util.Base64
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,7 +27,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.ArrayDeque
-import java.util.HashMap
 import java.util.HashSet
 import java.util.LinkedHashMap
 import java.util.zip.GZIPInputStream
@@ -55,7 +60,39 @@ object SafTreeChangeMonitor {
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observers = LinkedHashMap<String, ContentObserver>()
-    private val debounceTasks = HashMap<String, Runnable>()
+    private data class InventoryRequest(val providerChange: Boolean, val documentUris: Set<Uri>)
+
+    // At most one queued follow-up per root, separate from its single running walk.
+    private class InventoryWork {
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        private val requestLock = Any()
+        private var providerChanged = false
+        private var requested = false
+        private var documentUris = linkedSetOf<Uri>()
+        var job: Job? = null
+
+        fun request(providerChange: Boolean, uri: Uri? = null) {
+            synchronized(requestLock) {
+                requested = true
+                providerChanged = providerChanged || providerChange
+                if (uri != null) documentUris += uri
+            }
+            wake.trySend(Unit)
+        }
+
+        fun shouldCoalesce(): Boolean = synchronized(requestLock) { providerChanged }
+
+        fun take(): InventoryRequest? = synchronized(requestLock) {
+            if (!requested) return@synchronized null
+            val result = InventoryRequest(providerChanged, documentUris)
+            requested = false
+            providerChanged = false
+            documentUris = linkedSetOf()
+            result
+        }
+    }
+
+    private val inventoryWork = mutableMapOf<String, InventoryWork>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutableChanges = MutableSharedFlow<String>(
         replay = 0,
@@ -90,7 +127,10 @@ object SafTreeChangeMonitor {
                 observers.remove(reference)?.let { observer ->
                     runCatching { appContext.contentResolver.unregisterContentObserver(observer) }
                 }
-                debounceTasks.remove(reference)?.let(mainHandler::removeCallbacks)
+                inventoryWork.remove(reference)?.let { work ->
+                    work.wake.close()
+                    work.job?.cancel()
+                }
             }
 
             val newlyObserved = desired - observers.keys
@@ -100,14 +140,41 @@ object SafTreeChangeMonitor {
                 val rootDocumentUri = runCatching {
                     DocumentsContract.buildDocumentUriUsingTree(treeUri, identity.documentId)
                 }.getOrNull() ?: return@forEach
+                val work = InventoryWork()
                 val observer = object : ContentObserver(mainHandler) {
                     override fun onChange(selfChange: Boolean, uri: Uri?) {
-                        inspectProviderChange(appContext, reference, treeUri, uri)
+                        // Recognize the URI shape here; provider validation stays on IO.
+                        val documentUri = uri?.takeIf { candidate ->
+                            val parts = candidate.pathSegments
+                            (parts.size == 2 && parts[0] == "document") ||
+                                (parts.size == 4 && parts[0] == "tree" && parts[2] == "document")
+                        }
+                        work.request(providerChange = true, uri = documentUri)
                     }
                 }
                 try {
                     appContext.contentResolver.registerContentObserver(rootDocumentUri, true, observer)
                     observers[reference] = observer
+                    inventoryWork[reference] = work
+                    work.job = scope.launch {
+                        for (ignored in work.wake) {
+                            // Coalesce before traversing the provider, not just before scan dispatch.
+                            if (work.shouldCoalesce()) delay(DEBOUNCE_MILLIS)
+                            val request = work.take() ?: continue
+                            try {
+                                if (request.providerChange) {
+                                    inspectProviderChange(appContext, reference, treeUri, work, request.documentUris)
+                                } else {
+                                    reconcilePersistedInventory(appContext, reference, treeUri, work)
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                // A transient provider or preferences error must not kill this observer's worker.
+                                Log.w(TAG, "SAF inventory check failed.", error)
+                            }
+                        }
+                    }
                     Log.i(TAG, "SAF_TREE_OBSERVER_REGISTERED treeHash=" + reference.hashCode())
                 } catch (error: Exception) {
                     Log.w(TAG, "Could not register SAF tree observer treeHash=" + reference.hashCode(), error)
@@ -119,68 +186,54 @@ object SafTreeChangeMonitor {
             // A baseline only seeds state; it never scans by itself.
             val inventoryChecks = if (forceInventoryCheck) desired else newlyObserved
             inventoryChecks.forEach { reference ->
-                val treeUri = runCatching { Uri.parse(reference) }.getOrNull() ?: return@forEach
-                scope.launch { reconcilePersistedInventory(appContext, reference, treeUri) }
+                inventoryWork[reference]?.request(providerChange = false)
             }
 
             removePendingForUnconfiguredTrees(appContext, desired)
         }
     }
 
-    private fun inspectProviderChange(
+    private suspend fun inspectProviderChange(
         context: Context,
         reference: String,
         treeUri: Uri,
-        changedUri: Uri?,
+        work: InventoryWork,
+        documentUris: Set<Uri>,
     ) {
-        scope.launch {
-            val current = readVideoInventory(context, treeUri)
-            val previous = loadVideoInventory(context, reference)
-            val relevant = when {
-                current != null && previous != null ->
-                    hasNewOrChangedVideoDocuments(previous, current)
-                // Before the first durable snapshot exists, accept only a directly
-                // identified video document. A null/root notification must not scan
-                // merely because the library already contains some videos.
-                // A missing baseline is initialized silently. Folder selection already
-                // performs its own validated initial scan, and guessing here would cause
-                // false positives for folders that merely contain existing videos.
-                current != null && previous == null -> false
-                current == null && changedUri != null &&
-                    DocumentsContract.isDocumentUri(context, changedUri) ->
-                    runCatching {
-                        SafScanner.containsPotentialVideoChange(context, treeUri, changedUri)
-                    }.getOrDefault(false)
-                else -> false
+        val current = readVideoInventory(context, treeUri)
+        val previous = loadVideoInventory(context, reference)
+        val relevant = when {
+            current != null && previous != null ->
+                hasNewOrChangedVideoDocuments(previous, current)
+            // Before the first durable snapshot exists, accept only a directly
+            // identified video document. A null/root notification must not scan
+            // merely because the library already contains some videos.
+            // A missing baseline is initialized silently. Folder selection already
+            // performs its own validated initial scan, and guessing here would cause
+            // false positives for folders that merely contain existing videos.
+            current != null -> false
+            else -> documentUris.any { uri ->
+                runCatching {
+                    DocumentsContract.isDocumentUri(context, uri) &&
+                        SafScanner.containsPotentialVideoChange(context, treeUri, uri)
+                }.getOrDefault(false)
             }
+        }
 
-            // Persist the pending event before advancing the snapshot. A process death
-            // between these writes can therefore never acknowledge an unscanned video.
-            if (relevant) markPendingChange(context, reference)
-            if (current != null) saveVideoInventory(context, reference, current)
-            if (relevant) debouncePendingDispatch(context, reference)
+        // Persist the pending event before advancing the snapshot. A process death
+        // between these writes can therefore never acknowledge an unscanned video.
+        currentCoroutineContext().ensureActive()
+        if (relevant && markPendingChange(context, reference, work) <= 0L) return
+        if (current != null && current != previous) saveVideoInventory(context, reference, work, current)
+        currentCoroutineContext().ensureActive()
+        if (relevant) {
+            Log.i(TAG, "SAF_VIDEO_CHANGE_PENDING treeHash=" + reference.hashCode())
+            mutableChanges.tryEmit(reference)
         }
     }
 
-    private fun debouncePendingDispatch(context: Context, reference: String) {
-        synchronized(lock) {
-            debounceTasks.remove(reference)?.let(mainHandler::removeCallbacks)
-            val task = Runnable {
-                val timestamp = pendingChanges(context)[reference] ?: 0L
-                if (timestamp > 0L) {
-                    Log.i(TAG, "SAF_VIDEO_CHANGE_PENDING treeHash=" + reference.hashCode())
-                    mutableChanges.tryEmit(reference)
-                }
-                synchronized(lock) {
-                    debounceTasks.remove(reference)
-                }
-            }
-            debounceTasks[reference] = task
-            mainHandler.postDelayed(task, DEBOUNCE_MILLIS)
-        }
-    }
-
-    private fun markPendingChange(context: Context, reference: String): Long = synchronized(lock) {
+    private fun markPendingChange(context: Context, reference: String, work: InventoryWork): Long = synchronized(lock) {
+        if (inventoryWork[reference] !== work) return@synchronized 0L
         val pending = readPendingJson(context)
         val previous = pending.optLong(reference, 0L)
         val timestamp = maxOf(System.currentTimeMillis(), previous + 1L)
@@ -193,25 +246,27 @@ object SafTreeChangeMonitor {
         if (saved) timestamp else 0L
     }
 
-    private fun reconcilePersistedInventory(
+    private suspend fun reconcilePersistedInventory(
         context: Context,
         reference: String,
         treeUri: Uri,
+        work: InventoryWork,
     ) {
         val current = readVideoInventory(context, treeUri) ?: run {
             Log.i(TAG, "SAF_VIDEO_INVENTORY_SKIPPED reason=provider_unavailable treeHash=" + reference.hashCode())
             return
         }
+        currentCoroutineContext().ensureActive()
         val previous = loadVideoInventory(context, reference)
         if (previous == null) {
-            saveVideoInventory(context, reference, current)
+            saveVideoInventory(context, reference, work, current)
             Log.i(TAG, "SAF_VIDEO_INVENTORY_BASELINED treeHash=" + reference.hashCode() + " videos=" + current.size)
             return
         }
 
         if (hasNewOrChangedVideoDocuments(previous, current)) {
             // Save a durable pending scan before acknowledging the new snapshot.
-            markPendingChange(context, reference)
+            if (markPendingChange(context, reference, work) <= 0L) return
             Log.i(
                 TAG,
                 "SAF_VIDEO_INVENTORY_CHANGED treeHash=" + reference.hashCode() +
@@ -219,16 +274,16 @@ object SafTreeChangeMonitor {
             )
             mutableChanges.tryEmit(reference)
         }
-        saveVideoInventory(context, reference, current)
+        if (current != previous) saveVideoInventory(context, reference, work, current)
     }
 
     /**
      * Enumerates only provider metadata, never opens media bytes. This silent inventory
-     * is used only when a process-scoped observer is first registered after process
-     * creation, not on ordinary onResume. Document IDs are provider identities, not
+     * runs upon observer registration and batched provider notifications, not on
+     * ordinary onResume. Document IDs are provider identities, not
      * filesystem paths. Deletions alone do not request a library scan.
      */
-    private fun readVideoInventory(context: Context, treeUri: Uri): Map<String, String>? {
+    private suspend fun readVideoInventory(context: Context, treeUri: Uri): Map<String, String>? {
         if (!SafScanner.hasPersistedReadPermission(context, treeUri)) return null
         val identity = runCatching { SafScanner.treeIdentity(treeUri) }.getOrNull() ?: return null
         val pending = ArrayDeque<String>()
@@ -236,8 +291,10 @@ object SafTreeChangeMonitor {
         val inventory = LinkedHashMap<String, String>()
         pending.addLast(identity.documentId)
         var examined = 0
+        val inventoryContext = currentCoroutineContext()
 
         while (pending.isNotEmpty()) {
+            inventoryContext.ensureActive()
             val parentId = pending.removeFirst()
             if (!visited.add(parentId)) continue
             val childrenUri = runCatching {
@@ -273,6 +330,7 @@ object SafTreeChangeMonitor {
 
                     while (rows.moveToNext()) {
                         examined++
+                        if (examined % 128 == 0) inventoryContext.ensureActive()
                         if (examined > MAX_INVENTORY_DOCUMENTS) {
                             Log.w(TAG, "SAF video inventory exceeded metadata budget.")
                             return null
@@ -291,6 +349,8 @@ object SafTreeChangeMonitor {
                         inventory[id] = "$name|$mime|$size|$modified"
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "SAF video inventory iteration failed.", error)
                 return null
@@ -305,16 +365,20 @@ object SafTreeChangeMonitor {
         return INVENTORY_PREFIX + digest.joinToString("") { "%02x".format(it) }
     }
 
-    private fun saveVideoInventory(context: Context, reference: String, inventory: Map<String, String>) {
+    private fun saveVideoInventory(context: Context, reference: String, work: InventoryWork, inventory: Map<String, String>) {
         val json = JSONObject()
         inventory.toSortedMap().forEach { (documentId, fingerprint) -> json.put(documentId, fingerprint) }
         val bytes = ByteArrayOutputStream()
         GZIPOutputStream(bytes).use { gzip -> gzip.write(json.toString().toByteArray(Charsets.UTF_8)) }
         val encoded = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-        val saved = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(inventoryPreferenceKey(reference), encoded)
-            .commit()
+        val saved = synchronized(lock) {
+            if (inventoryWork[reference] !== work) return
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(inventoryPreferenceKey(reference), encoded)
+                .commit()
+        }
         if (!saved) {
             Log.w(TAG, "SAF video inventory snapshot could not be persisted.")
         }

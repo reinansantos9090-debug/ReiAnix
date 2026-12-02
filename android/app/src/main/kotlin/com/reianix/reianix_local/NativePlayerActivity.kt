@@ -153,8 +153,10 @@ class NativePlayerActivity : FragmentActivity() {
     private val traceId = UUID.randomUUID().toString()
     private val activityInstanceId = UUID.randomUUID().toString()
     private lateinit var player: Player
+    private var dispatchedPlayerGeneration = -1L
     private var engineMode = "auto"
     private var mpvFallbackAttempted = false
+    private var autoMpvRequired = false
     private var engineSwitchPending = false
     private var playerResourcesReleased = false
     private var playerBackgroundSuspended = false
@@ -891,10 +893,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
             logPlayer("MEDIA3_PLAYER_CREATE_START requestId=" + requestId.ifEmpty { "-" })
             engineMode = intent.getStringExtra("setting_player_engine")
                 ?.takeIf { it in setOf("auto", "media3", "mpv") } ?: "auto"
-            player = if (engineMode == "mpv") {
+            val preferMpv = PlayerMediaPolicy.prefersMpvForSource(
+                engineMode, intent.getStringExtra("mediaFileName"), resolvedUri.lastPathSegment,
+            )
+            autoMpvRequired = engineMode == "auto" && preferMpv &&
+                com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV
+            player = if (preferMpv) {
                 com.reianix.reianix_local.player.PlayerMpvSupport.create(this)
                     ?: assSupport.build(this, playerView.subtitleView)
             } else assSupport.build(this, playerView.subtitleView)
+            // A failed native creation should not be repeated for this episode.
+            mpvFallbackAttempted = preferMpv && !isMpv
 
             player.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -1013,6 +1022,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
             return
         }
 
+        // Checkpoint the outgoing item before changing the request identity.
+        if (!completionReported) saveProgress("player_progress", force = true)
+        dispatchedPlayerGeneration = -1L
         dismissFavoriteSceneUi()
         favoriteOpeningWaitingForFrame = false
         favoriteRestoreWaitingForFrame = false
@@ -1160,6 +1172,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
             )
         }
 
+        engineMode = newIntent.getStringExtra("setting_player_engine")
+            ?.takeIf { it in setOf("auto", "media3", "mpv") } ?: engineMode
+        mpvFallbackAttempted = false
+        autoMpvRequired = false
         autoplayNext = newIntent.getBooleanExtra("autoplay", autoplayNext)
         volumeGesturesEnabled = newIntent.getBooleanExtra("setting_gestures_volume", volumeGesturesEnabled)
         brightnessGesturesEnabled = newIntent.getBooleanExtra("setting_gestures_brightness", brightnessGesturesEnabled)
@@ -1250,6 +1266,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private fun currentPlayerSettingsSnapshot(): JSONObject =
         JSONObject()
+            .put("player.engine", engineMode)
             .put("player.autoplay_next", autoplayNext)
             .put("player.default_speed", if (::player.isInitialized) player.playbackParameters.speed else 1f)
             .put("player.aspect_ratio", PlayerAspectMode.fromLabel(aspectModeLabel).setting)
@@ -1418,6 +1435,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val requestedStartPositionMs = initialPositionMsForGeneration
         val allowNativeResumeLookup = restoredPositionMs == null &&
                     !intent.getBooleanExtra("positionMsSpecified", intent.hasExtra("positionMs"))
+        val selectEngineForEpisode = reason == "initial" || reason == "reuse"
+        val requestedEngineMode = engineMode
+        val requestedFileName = intent.getStringExtra("mediaFileName")
+        val requestedEpisodeId = currentEpisodeId().toLongOrNull()
         pendingPreparation = playbackWorker.submit {
             try {
                 preflightStartedAtMs = System.currentTimeMillis()
@@ -1507,8 +1528,35 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     startupPositionMs = PlayerEnhancementPolicy.resumePosition(startupPositionMs, smart)
                 }
 
-                // Optional MIME/display-name/size/subtitle discovery starts in parallel
-                // but is never awaited by the playback path.
+                // Resolve opaque SAF/MediaStore identifiers on the existing I/O worker.
+                // No decoder is asked to prepare the file until the engine is selected.
+                val preferMpv = if (selectEngineForEpisode &&
+                    com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV
+                ) {
+                    PlayerMediaPolicy.resolveMpvForSource(
+                        engineMode = requestedEngineMode,
+                        requestedFileName = requestedFileName,
+                        catalogFileName = {
+                            requestedEpisodeId?.takeIf { it > 0L }?.let { episodeId ->
+                                runCatching {
+                                    kotlinx.coroutines.runBlocking {
+                                        ReiAnixAppDependencies.from(applicationContext)
+                                            .sqliteLibraryRepository.getEpisode(episodeId)?.fileName
+                                    }
+                                }.getOrNull()
+                            }
+                        },
+                        uriFileName = localUri.lastPathSegment,
+                        providerFileName = { displayNameForUri(applicationContext, localUri) },
+                        providerMime = {
+                            localUri.takeIf { it.scheme == "content" }?.let {
+                                runCatching { contentResolver.getType(it) }.getOrNull()
+                            }
+                        },
+                    )
+                } else null
+
+                // Optional size/subtitle and diagnostic discovery remains asynchronous.
                 hydrateLocalMediaReferencesAsync(
                     generation = generation,
                     localUri = localUri,
@@ -1518,6 +1566,44 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 handler.post {
                     if (!isCurrentPreparation(generation, localUri, preparationTransitionGeneration)) return@post
                     initialPositionMsForGeneration = startupPositionMs.coerceAtLeast(0L)
+
+                    if (preferMpv != null) {
+                        autoMpvRequired = requestedEngineMode == "auto" && preferMpv
+                    }
+                    var engineReplaced = false
+                    if (preferMpv != null && preferMpv != isMpv &&
+                        (!preferMpv || !mpvFallbackAttempted)
+                    ) {
+                        try {
+                            if (preferMpv) mpvFallbackAttempted = true
+                            replacePlaybackEngine(
+                                useMpv = preferMpv,
+                                parameters = player.trackSelectionParameters.buildUpon().clearOverrides().build(),
+                                speed = player.playbackParameters,
+                            )
+                            bindGenerationListeners(generation)
+                            engineReplaced = true
+                            logPlayer("PLAYER_ENGINE_SELECTED mpv=" + isMpv + " reason=" + reason)
+                        } catch (error: Exception) {
+                            logPlayer("PLAYER_ENGINE_SELECTION_FAILED", error)
+                            showPlayerError(getString(R.string.native_failure_decoder), "engine_selection")
+                            return@post
+                        }
+                    }
+
+                    // A format assigned directly to MPV must never be prepared by
+                    // Media3, even if the native engine could not be created.
+                    if (autoMpvRequired && !isMpv) {
+                        logPlayer("PLAYER_REQUIRED_MPV_UNAVAILABLE requestId=" + requestId)
+                        showPlayerError(
+                            getString(R.string.native_required_mpv_unavailable),
+                            "required_mpv_unavailable",
+                            retryable = false,
+                        )
+                        return@post
+                    }
+                    logPlayer("PLAYER_ENGINE_ACTIVE engine=" + (if (isMpv) "MPV" else "Media3") +
+                        " mode=" + engineMode + " requestId=" + requestId)
 
                     val subtitleTracks = deferredSubtitleCache[localUri.toString()].orEmpty()
                     val mediaItem = buildMediaItem(
@@ -1534,7 +1620,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
                     // The initial PlayerView is already attached to this ExoPlayer.
                     // Keep that surface intact for the fastest first-frame path.
-                    if (reason != "initial") {
+                    if (reason != "initial" && !engineReplaced) {
                         player.pause()
                         detachPlayerViewForMediaReset(reason)
                     }
@@ -1542,9 +1628,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     // Use Media3's start-position API so resume does not require a
                     // second seek cycle after READY.
                     player.setMediaItem(mediaItem, initialPositionMsForGeneration)
+                    dispatchedPlayerGeneration = generation
                     player.playWhenReady = shouldPlayWhenReady && !sleepTimerPaused && !expireSleepTimerIfDue()
 
-                    if (reason != "initial") {
+                    if (reason != "initial" && !engineReplaced) {
                         reattachPlayerViewAfterMediaReset(reason)
                     }
 
@@ -1678,7 +1765,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private fun createPlayerListener(generation: Long): Player.Listener = object : Player.Listener {
         private fun isCurrent(): Boolean =
-            generation == playerGeneration &&
+            generation == playerGeneration && generation == dispatchedPlayerGeneration &&
                 sessionState == SessionState.ACTIVE &&
                 !playbackErrorForGeneration
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -2065,6 +2152,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
             }
         }
 
+        override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+            if (isCurrent()) updateProgressUi()
+        }
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -2084,7 +2175,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     "PLAYER_SEEK requestId=" + requestId.ifEmpty { "-" } +
                         " positionMs=" + newPosition.positionMs,
                 )
-                saveProgress("player_progress", force = true)
+                if (!isMpv || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                    saveProgress("player_progress", force = true)
+                }
             }
             updateProgressUi()
         }
@@ -2135,8 +2228,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
             val causeChain = throwableChain(error)
             // JNI now loads on the native worker. Preserve the previous Media3
             // fallback if the MPV shared libraries cannot be linked.
-            if (isMpv && causeChain.any { it is LinkageError } &&
-                requestMpvFallback(generation, restoreMedia3 = true)) return
+            if (isMpv && causeChain.any { it is LinkageError }) {
+                if (autoMpvRequired) {
+                    showPlayerError(
+                        getString(R.string.native_required_mpv_unavailable),
+                        "required_mpv_unavailable",
+                        retryable = false,
+                    )
+                    return
+                }
+                if (requestMpvFallback(generation, restoreMedia3 = true)) return
+            }
             val causeNames = causeChain.map { it::class.java.simpleName }
             val causeMessages = causeChain.mapNotNull { it.message?.trim()?.takeIf(String::isNotBlank) }
             val codeName = error.errorCodeName.orEmpty()
@@ -2233,7 +2335,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
     private fun createAnalyticsListener(generation: Long): AnalyticsListener =
         object : AnalyticsListener {
             private fun isCurrent(): Boolean =
-                generation == playerGeneration && sessionState == SessionState.ACTIVE
+                generation == playerGeneration && generation == dispatchedPlayerGeneration &&
+                    sessionState == SessionState.ACTIVE
 
             override fun onPlayerError(
                 eventTime: AnalyticsListener.EventTime,
@@ -2365,7 +2468,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             playerResourcesReleased || inFavoriteClip || favoriteClipSession != null ||
             sessionState != SessionState.ACTIVE) return false
         if (restoreMedia3) {
-            if (!isMpv) return false
+            if (!isMpv || autoMpvRequired) return false
         } else if (engineMode != "auto" || isMpv || mpvFallbackAttempted || audioOnly) {
             return false
         }
@@ -2381,37 +2484,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (generation != playerGeneration || isFinishing || isDestroyed ||
                 sessionState != SessionState.ACTIVE) return@post
             try {
-                activePlayerListener?.let { player.removeListener(it) }
-                activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
-                activePlayerListener = null
-                activeAnalyticsListener = null
-                mediaControls?.release()
-                mediaControls = null
-                playerView.player = null
-                updateAudioGain(0)
-                assSupport.detachOverlay()
-                try { player.release() } finally { assSupport.release() }
-                // create() returns null if the native AAR cannot initialize. Restore
-                // Media3 in that case, then let its existing error UI handle a retry.
-                player = if (restoreMedia3) assSupport.build(this, playerView.subtitleView)
-                    else com.reianix.reianix_local.player.PlayerMpvSupport.create(this)
-                        ?: assSupport.build(this, playerView.subtitleView)
-                com.reianix.reianix_local.player.PlayerMpvSupport.setPlaybackActive(player, !playerBackgroundSuspended)
-                assSupport.setPlaybackActive(!playerBackgroundSuspended)
-                player.setAudioAttributes(
-                    AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                        .setUsage(C.USAGE_MEDIA).build(), true,
-                )
-                player.trackSelectionParameters = parameters
-                player.playbackParameters = speed
-                mediaControls = PlayerMediaControls(
-                    context = this,
-                    player = player,
-                    sessionId = activityInstanceId,
-                    titleProvider = { titleValue },
-                    episodeProvider = { currentEpisodeLabel() },
-                )
-                playerView.player = player
+                replacePlaybackEngine(!restoreMedia3, parameters, speed)
                 restoredPositionMs = resumeAt
                 logPlayer("PLAYER_ENGINE_FALLBACK mpv=" + isMpv + " positionMs=" + resumeAt)
                 prepareCurrentMedia("engine_fallback", shouldPlay)
@@ -2421,6 +2494,52 @@ override fun onCreate(savedInstanceState: Bundle?) {
             }
         }
         return true
+    }
+
+    private fun replacePlaybackEngine(
+        useMpv: Boolean,
+        parameters: TrackSelectionParameters,
+        speed: androidx.media3.common.PlaybackParameters,
+    ) {
+        activePlayerListener?.let { player.removeListener(it) }
+        activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
+        activePlayerListener = null
+        activeAnalyticsListener = null
+        mediaControls?.release()
+        mediaControls = null
+        playerView.player = null
+        updateAudioGain(0)
+        assSupport.detachOverlay()
+        try { player.release() } finally { assSupport.release() }
+        // create() returns null if the native AAR cannot initialize. Restore
+        // Media3 in that case, then let its existing error UI handle a retry.
+        player = if (useMpv) com.reianix.reianix_local.player.PlayerMpvSupport.create(this)
+            ?: assSupport.build(this, playerView.subtitleView)
+        else assSupport.build(this, playerView.subtitleView)
+        com.reianix.reianix_local.player.PlayerMpvSupport.setPlaybackActive(player, !playerBackgroundSuspended)
+        assSupport.setPlaybackActive(!playerBackgroundSuspended)
+        player.setAudioAttributes(
+            AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .setUsage(C.USAGE_MEDIA).build(), true,
+        )
+        player.trackSelectionParameters = parameters
+        player.playbackParameters = speed
+        mediaControls = PlayerMediaControls(
+            context = this,
+            player = player,
+            sessionId = activityInstanceId,
+            titleProvider = { titleValue },
+            episodeProvider = { currentEpisodeLabel() },
+        )
+        playerView.player = player
+    }
+
+    private fun bindGenerationListeners(generation: Long) {
+        activePlayerListener = createPlayerListener(generation)
+        activeAnalyticsListener = createAnalyticsListener(generation)
+        player.addListener(activePlayerListener!!)
+        updateAudioGain(player.audioSessionId)
+        (player as? ExoPlayer)?.addAnalyticsListener(activeAnalyticsListener!!)
     }
 
     private fun beginPlayerGeneration(reason: String) {
@@ -2447,11 +2566,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         lastSavedPosition = -1L
         lastProgressPersistAt = System.currentTimeMillis()
         val generation = playerGeneration
-        activePlayerListener = createPlayerListener(generation)
-        activeAnalyticsListener = createAnalyticsListener(generation)
-        player.addListener(activePlayerListener!!)
-        updateAudioGain(player.audioSessionId)
-        (player as? ExoPlayer)?.addAnalyticsListener(activeAnalyticsListener!!)
+        bindGenerationListeners(generation)
         logPlayer("PLAYER_GENERATION_START generation=$generation reason=$reason requestId=" + requestId.ifEmpty { "-" })
     }
 
@@ -2950,10 +3065,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     try {
-                        if (!::player.isInitialized || player.duration <= 0L) return
+                        if (!canSeekCurrentMedia() || player.duration <= 0L) return
                         val target = player.duration * seekBar.progress.toLong() / SEEK_PROGRESS_MAX
                         player.seekTo(target.coerceIn(0L, player.duration))
-                        saveProgress("player_progress", force = true)
+                        if (!isMpv) saveProgress("player_progress", force = true)
                     } finally {
                         setSeekScrubActive(false)
                     }
@@ -3015,9 +3130,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
                             showSpeedSelection(TextView(this@NativePlayerActivity))
                         },
                         onRestart = {
-                            if (::player.isInitialized && !episodeChangePending) {
+                            if (canSeekCurrentMedia() && !episodeChangePending) {
                                 player.seekTo(0L)
-                                saveProgress("player_progress", force = true)
+                                if (!isMpv) saveProgress("player_progress", force = true)
                             }
                         },
                         onMarkers = { showLocalMetadataEditor() },
@@ -3243,10 +3358,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         onScrubInteraction = ::setSeekScrubActive,
                         onSeekTo = { targetMs ->
                             val duration = if (::player.isInitialized) player.duration else 0L
-                            if (duration > 0L && !episodeChangePending) {
+                            if (canSeekCurrentMedia() && duration > 0L && !episodeChangePending) {
                                 val safeTarget = targetMs.coerceIn(0L, duration)
                                 player.seekTo(safeTarget)
-                                saveProgress("player_progress", force = true)
+                                if (!isMpv) saveProgress("player_progress", force = true)
                                 touchControls()
                             }
                         },
@@ -3364,6 +3479,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             technicalLine = buildPlayerTechnicalLine(),
             positionMs = currentPosition.coerceAtLeast(0L),
             durationMs = currentDuration.coerceAtLeast(0L),
+            seekAvailable = canSeekCurrentMedia(),
             bufferedPositionMs = if (::player.isInitialized && currentDuration > 0L) {
                 player.bufferedPosition.coerceIn(0L, currentDuration)
             } else {
@@ -3828,6 +3944,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
         val duration = player.duration
         val position = player.currentPosition.coerceAtLeast(0L)
+        if (::seekBar.isInitialized) seekBar.isEnabled = canSeekCurrentMedia() && duration > 0L
         if (::seekBar.isInitialized && duration > 0L) {
             seekBar.progress = ((position.toDouble() / duration.toDouble()) * SEEK_PROGRESS_MAX)
                 .roundToInt().coerceIn(0, SEEK_PROGRESS_MAX)
@@ -4448,14 +4565,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
         seekToMarker(target)
     }
 
+    private fun canSeekCurrentMedia(): Boolean =
+        ::player.isInitialized && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+
     private fun seekBy(deltaMs: Long, showControls: Boolean = true) {
         if (episodeChangePending) {
             logPlayer("PLAYER_COMMAND_IGNORED command=seek reason=episode_transition requestId=" + requestId.ifEmpty { "-" })
             return
         }
-        if (!::player.isInitialized || player.duration <= 0L) return
+        if (!canSeekCurrentMedia() || player.duration <= 0L) return
         val target = PlayerGesturePolicy.seekTarget(
-            currentPositionMs = player.currentPosition,
+            currentPositionMs = com.reianix.reianix_local.player.PlayerMpvSupport.relativeSeekBasePositionMs(player),
             deltaMs = deltaMs,
             durationMs = player.duration,
         )
@@ -4463,7 +4583,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         player.seekTo(target)
         // Relative seek gestures are frequent; the authoritative checkpoints remain
         // pause/completion/exit plus the periodic progress reporter.
-        saveProgress("player_progress")
+        if (!isMpv) saveProgress("player_progress")
         if (showControls || controlsVisible) touchControls()
     }
 
@@ -5199,9 +5319,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
         exitReported = true
         suppressExitEvent = true
         val original = favoriteClipSession
-        val rawDuration = original?.originalDurationMs ?: if (::player.isInitialized) player.duration else 0L
+        val ownsPosition = ownsCurrentPlaybackPosition()
+        val rawDuration = original?.originalDurationMs ?: if (ownsPosition) player.duration else 0L
         val currentDuration = if (rawDuration > 0L) rawDuration else 0L
-        val rawPosition = original?.originalPositionMs ?: if (::player.isInitialized) player.currentPosition.coerceAtLeast(0L) else 0L
+        // A successor that never attached still needs a terminal identity event,
+        // but a negative position must not be persisted as episode progress.
+        val rawPosition = original?.originalPositionMs ?: if (ownsPosition) player.currentPosition.coerceAtLeast(0L) else -1L
         val currentPosition = if (currentDuration > 0L) rawPosition.coerceAtMost(currentDuration) else rawPosition
         val exitCapturedAt = nextPlayerEventCreatedAt()
         val payload = JSONObject()
@@ -5754,6 +5877,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     .appendQueryParameter("anime_id", target.animeId.toString())
                     .appendQueryParameter("player_session_id", sourcePlayerSessionId)
                     .appendQueryParameter("title", targetTitle)
+                    .appendQueryParameter("media_file_name", target.fileName)
                     .appendQueryParameter("can_next", destinationCanNext.toString())
                     .appendQueryParameter("can_previous", destinationCanPrevious.toString())
                     .appendQueryParameter(
@@ -5773,6 +5897,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 }
 
                 val settingsParameters = listOf(
+                    "player.engine" to "setting_player_engine",
                     "player.default_speed" to "setting_player_default_speed",
                     "player.aspect_ratio" to "setting_player_aspect_ratio",
                     "player.zoom_enabled" to "setting_player_zoom_enabled",
@@ -5896,8 +6021,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
     }
 
+    private fun ownsCurrentPlaybackPosition(): Boolean {
+        if (!::player.isInitialized || playerResourcesReleased || !::uri.isInitialized) return false
+        val item = player.currentMediaItem
+        return PlayerMediaPolicy.playbackPositionBelongsToRequest(
+            playerGeneration, dispatchedPlayerGeneration, currentMediaId(), item?.mediaId,
+            uri.toString(), item?.localConfiguration?.uri?.toString(),
+        )
+    }
+
     private fun buildProgressEvent(eventType: String, force: Boolean): JSONObject? {
-        if (favoriteClipSession != null || !::player.isInitialized) return null
+        if (favoriteClipSession != null || !ownsCurrentPlaybackPosition()) return null
         val episodeId = currentEpisodeId()
         val mediaId = currentMediaId()
         val sessionId = playerSessionId.trim()
@@ -6240,7 +6374,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         outState.putBoolean("next_transition_active", nextTransitionActive)
         outState.putBoolean("previous_transition_active", previousTransitionActive)
         if (::uri.isInitialized) outState.putString("session_uri", uri.toString())
-        if (::player.isInitialized) {
+        if ((favoriteClipSession != null && ::player.isInitialized) || ownsCurrentPlaybackPosition()) {
             outState.putString("session_request_id", requestId)
             outState.putString("session_uri", if (::uri.isInitialized) uri.toString() else intent.getStringExtra("uri").orEmpty())
             outState.putLong("position_ms", favoriteClipSession?.originalPositionMs ?: player.currentPosition.coerceAtLeast(0L))
@@ -6792,6 +6926,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         playerView.setKeepContentOnPlayerReset(false)
         player.trackSelectionParameters = tracks
         player.setMediaItem(item, position)
+        dispatchedPlayerGeneration = playerGeneration
         player.playWhenReady = play && !sleepTimerPaused && !expireSleepTimerIfDue()
         player.prepare()
         touchControls()
@@ -7069,10 +7204,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
     }
 
     private fun seekToMarker(targetMs: Long) {
-        if (!::player.isInitialized || player.duration <= 0L) return
+        if (!canSeekCurrentMedia() || player.duration <= 0L) return
         val safeTarget = targetMs.coerceIn(0L, player.duration)
         player.seekTo(safeTarget)
-        saveProgress("player_progress", force = true)
+        if (!isMpv) saveProgress("player_progress", force = true)
         touchControls()
     }
 
@@ -7850,7 +7985,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         PlayerGesturePolicy.Direction.HORIZONTAL -> {
                             val durationMs = if (::player.isInitialized) player.duration else 0L
                             if (!PlayerGesturePolicy.canSeekHorizontally(
-                                    enabled = horizontalSeekEnabled,
+                                    enabled = horizontalSeekEnabled && canSeekCurrentMedia(),
                                     durationMs = durationMs,
                                     episodeChangePending = episodeChangePending,
                                 )
@@ -7917,10 +8052,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         }
 
                         GestureMode.HORIZONTAL_SEEK -> {
-                            if (::player.isInitialized && !episodeChangePending && player.duration > 0L) {
+                            if (canSeekCurrentMedia() && !episodeChangePending && player.duration > 0L) {
                                 val target = horizontalSeekTargetMs.coerceIn(0L, player.duration)
                                 player.seekTo(target)
-                                saveProgress("player_progress")
+                                if (!isMpv) saveProgress("player_progress")
                                 logPlayer("GESTURE_END type=horizontal_seek positionMs=" + target + " requestId=" + requestId.ifEmpty { "-" })
                                 touchControls()
                             }

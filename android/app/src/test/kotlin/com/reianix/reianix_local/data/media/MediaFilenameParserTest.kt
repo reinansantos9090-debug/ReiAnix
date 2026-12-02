@@ -80,7 +80,7 @@ class MediaFilenameParserTest {
 
     @Test
     fun everyLegacyVideoExtensionIsRecognizedCaseInsensitively() {
-        val expected = setOf(".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".ts", ".m2ts", ".flv", ".wmv")
+        val expected = setOf(".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".ts", ".m2ts", ".flv", ".wmv", ".rmvb")
 
         assertEquals(expected, MediaFilenameParser.supportedVideoExtensions)
         expected.forEach { extension ->

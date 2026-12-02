@@ -66,6 +66,10 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         true
     }
     private var workerPositionRevision = 0L
+    private var workerSeekAwaitingRestart = false
+    private var pendingSeekRevision: Long? = null
+    private var pendingSeekTargetMs: Long? = null
+    private var confirmedSeekPositionMs: Long? = null
     @Volatile private var positionRevision = 0L
     private var pollGeneration: Long? = null
     private var playbackActive = true
@@ -136,18 +140,21 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             Player.COMMAND_RELEASE, Player.COMMAND_PREPARE, Player.COMMAND_STOP,
             Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS,
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_GET_METADATA,
-            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
-            Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
             Player.COMMAND_GET_TRACKS, Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS,
             Player.COMMAND_GET_TEXT, Player.COMMAND_SET_VIDEO_SURFACE,
             Player.COMMAND_SET_SPEED_AND_PITCH, Player.COMMAND_GET_AUDIO_ATTRIBUTES,
             Player.COMMAND_SET_AUDIO_ATTRIBUTES, Player.COMMAND_SET_VOLUME, Player.COMMAND_GET_VOLUME,
         ).build()
 
+    private val seekableCommands = commands.buildUpon().addAll(
+        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+        Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
+    ).build()
+
     override fun getState(): State {
         val current = item
         val builder = State.Builder()
-            .setAvailableCommands(commands)
+            .setAvailableCommands(if (seekable) seekableCommands else commands)
             .setPlaybackState(if (current == null) Player.STATE_IDLE else status)
             .setPlayWhenReady(wantsPlay, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackParameters(speed)
@@ -160,6 +167,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             .setPlayerError(error)
             .setContentPositionMs(positionMs)
             .setContentBufferedPositionMs(PositionSupplier.getConstant(positionMs))
+        confirmedSeekPositionMs?.let { builder.setPositionDiscontinuity(Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT, it) }
         if (current != null) {
             builder.setPlaylist(listOf(MediaItemData.Builder(itemUid)
                 .setMediaItem(current)
@@ -174,6 +182,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private fun changed() {
         if (!closed) {
             invalidateState()
+            confirmedSeekPositionMs = null
             firstFrame = false
             schedulePoll()
         }
@@ -243,7 +252,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                                 }
                                 MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> enqueue(token) { active ->
                                     refreshMetadata(active, token)
-                                    refreshPosition(active, token)
+                                    refreshPosition(active, token, afterRestart = true)
                                     publish(token) {
                                         status = Player.STATE_READY
                                         playbackRestarted = true
@@ -266,6 +275,8 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                             when (reason) {
                                 MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF -> publish(token) {
                                     status = Player.STATE_ENDED
+                                    pendingSeekRevision = null
+                                    pendingSeekTargetMs = null
                                     if (durationMs != C.TIME_UNSET) positionMs = durationMs
                                     abandonFocus()
                                     changed()
@@ -339,6 +350,8 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     private fun fail(message: String, cause: Throwable? = null) {
+        pendingSeekRevision = null
+        pendingSeekTargetMs = null
         stopFirstFrameObserver()
         status = Player.STATE_IDLE
         error = PlaybackException(message, cause, PlaybackException.ERROR_CODE_UNSPECIFIED)
@@ -380,15 +393,24 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     // A periodic tick reads only the playback position. Metadata is event-driven.
-    private fun refreshPosition(player: MPVLib, token: Long) {
+    private fun refreshPosition(player: MPVLib, token: Long, afterRestart: Boolean = false) {
         val revision = workerPositionRevision
+        val seekPending = workerSeekAwaitingRestart
+        if (seekPending && player.getPropertyBoolean("seeking") == true) return
         val position = player.getPropertyDouble("time-pos")?.takeIf { it.isFinite() }?.let {
             ((it * 1000).toLong() - clipStart).coerceAtLeast(0L)
         } ?: return
+        val confirmsSeek = seekPending && afterRestart
+        if (confirmsSeek) workerSeekAwaitingRestart = false
         publish(token) {
-            if (revision == positionRevision && status != Player.STATE_ENDED) {
+            if (revision == positionRevision && (status != Player.STATE_ENDED || confirmsSeek)) {
                 val next = if (durationMs != C.TIME_UNSET) position.coerceAtMost(durationMs) else position
-                if (positionMs != next) {
+                if (confirmsSeek && pendingSeekRevision == revision) {
+                    pendingSeekRevision = null
+                    pendingSeekTargetMs = null
+                    confirmedSeekPositionMs = next
+                }
+                if (positionMs != next || confirmedSeekPositionMs != null) {
                     positionMs = next
                     changed()
                 }
@@ -441,6 +463,10 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                 (newVideo != null && newVideo != video) || tracks != newTracks
             if (duration != null) durationMs = duration
             seekable = canSeek
+            if (!canSeek) {
+                pendingSeekRevision = null
+                pendingSeekTargetMs = null
+            }
             if (newVideo != null) video = newVideo
             tracks = newTracks
             if (differs) changed()
@@ -475,15 +501,20 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         selections.preferredTextLanguages.firstOrNull()?.let { player.setPropertyString("slang", it) }
     }
 
+    fun relativeSeekBasePositionMs(): Long = pendingSeekTargetMs ?: currentPosition
+
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        if (!seekable || item == null || mediaItemIndex != 0) return done()
         val target = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
-        this.positionMs = if (durationMs == C.TIME_UNSET) target else target.coerceAtMost(durationMs)
+        val destination = if (durationMs == C.TIME_UNSET) target else target.coerceAtMost(durationMs)
         val revision = ++positionRevision
-        val destination = this.positionMs
+        pendingSeekRevision = revision
+        pendingSeekTargetMs = destination
         enqueue { active ->
             // Discard superseded scrubbing requests before invoking the decoder.
             if (revision == positionRevision) {
                 workerPositionRevision = revision
+                workerSeekAwaitingRestart = true
                 active.command(arrayOf("seek", ((clipStart + destination) / 1000.0).toString(), "absolute+exact"))
             }
         }
@@ -742,6 +773,9 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
 
     private fun destroyNative() {
         generation++
+        pendingSeekRevision = null
+        pendingSeekTargetMs = null
+        confirmedSeekPositionMs = null
         firstFrame = false
         firstFrameReported = false
         playbackRestarted = false
@@ -755,6 +789,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     private fun destroyOnWorker() {
+        workerSeekAwaitingRestart = false
         workerMediaGeneration = -1L
         appliedSurfaceRevision = -1L
         val old = native

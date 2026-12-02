@@ -96,6 +96,8 @@ class ExternalVideoActivity : ComponentActivity() {
                 episodeUri = videoUri.toString(),
                 playerSessionId = UUID.randomUUID().toString(),
                 title = title,
+                mediaFileName = displayName?.takeIf { it.isNotBlank() }
+                    ?: videoUri.lastPathSegment?.substringAfterLast('/'),
                 positionMs = 0L,
                 positionWasExplicit = true,
                 canNext = false,

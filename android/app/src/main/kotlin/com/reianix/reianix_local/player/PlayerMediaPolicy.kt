@@ -36,6 +36,77 @@ internal object PlayerMediaPolicy {
         val retryable: Boolean,
     )
 
+    private val mpvFirstExtensions = setOf("mkv", "wmv", "flv", "rmvb", "avi")
+    private val mpvFirstMimeTypes = setOf(
+        "video/x-matroska", "video/matroska",
+        "video/x-ms-wmv", "video/wmv",
+        "video/x-flv", "video/flv",
+        "video/vnd.rn-realvideo", "video/x-pn-realvideo", "video/x-realvideo",
+        "application/vnd.rn-realmedia", "application/vnd.rn-realmedia-vbr",
+        "video/x-msvideo", "video/avi", "video/msvideo", "video/vnd.avi",
+    )
+
+    private val media3FirstExtensions = setOf(
+        "mp4", "m4v", "webm", "mov", "mpeg", "mpg", "mpe", "ts", "m2ts", "mts",
+        "3gp", "3g2", "3gpp", "ogv", "vob", "asf", "f4v", "divx", "mk3d",
+    )
+
+    // A known extension outranks a potentially stale provider MIME.
+    fun mpvPreferenceForFileName(fileName: String?): Boolean? {
+        val ext = fileName?.substringAfterLast('.', "")?.trim()?.lowercase(Locale.ROOT)
+        if (ext in mpvFirstExtensions) return true
+        if (ext in media3FirstExtensions) return false
+        return null
+    }
+
+    fun prefersMpv(
+        engineMode: String,
+        displayName: String?,
+        providerMime: String? = null,
+    ): Boolean = when (engineMode) {
+        "mpv" -> true
+        "auto" -> mpvPreferenceForFileName(displayName)
+            ?: (providerMime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT) in mpvFirstMimeTypes)
+        else -> false
+    }
+
+    /** The catalog filename is independent of the episode title and opaque storage URI. */
+    fun prefersMpvForSource(
+        engineMode: String,
+        catalogFileName: String?,
+        uriFileName: String?,
+        providerFileName: String? = null,
+        providerMime: String? = null,
+    ): Boolean = resolveMpvForSource(engineMode, catalogFileName, { null }, uriFileName, { providerFileName }, { providerMime })
+
+    fun resolveMpvForSource(
+        engineMode: String,
+        requestedFileName: String?,
+        catalogFileName: () -> String?,
+        uriFileName: String?,
+        providerFileName: () -> String?,
+        providerMime: () -> String?,
+    ): Boolean = when (engineMode) {
+        "mpv" -> true
+        "auto" -> mpvPreferenceForFileName(requestedFileName)
+            ?: mpvPreferenceForFileName(catalogFileName())
+            ?: mpvPreferenceForFileName(uriFileName)
+            ?: mpvPreferenceForFileName(providerFileName())
+            ?: prefersMpv(engineMode, null, providerMime())
+        else -> false
+    }
+
+    fun playbackPositionBelongsToRequest(
+        requestGeneration: Long,
+        dispatchedGeneration: Long,
+        expectedMediaId: String,
+        attachedMediaId: String?,
+        expectedUri: String,
+        attachedUri: String?,
+    ): Boolean = requestGeneration == dispatchedGeneration &&
+        expectedMediaId.isNotBlank() && expectedMediaId == attachedMediaId &&
+        expectedUri.isNotBlank() && expectedUri == attachedUri
+
     fun resolveVideoMimeType(providerMime: String?, displayName: String?): String? {
         val provider = providerMime?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (provider.startsWith("video/")) {
@@ -62,6 +133,8 @@ internal object PlayerMediaPolicy {
             "ts", "m2ts", "mts" -> "video/mp2t"
             "3gp", "3gpp" -> "video/3gpp"
             "flv" -> "video/x-flv"
+            "wmv" -> "video/x-ms-wmv"
+            "rmvb" -> "video/vnd.rn-realvideo"
             else -> null
         }
     }
