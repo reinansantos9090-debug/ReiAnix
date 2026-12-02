@@ -95,7 +95,6 @@ private fun ReiAnixLicenseCredit.localizedLicenseName(): String =
 @Composable
 internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showOffline by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val uriHandler = LocalUriHandler.current
@@ -152,16 +151,11 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
         }
     }
     val selected = credits.firstOrNull { it.id == selectedId }
-    val displayedCredits = if (showOffline) credits.filter { it.id != "native-source" } else credits
     val navigateBack: () -> Unit = {
-        when {
-            selected != null -> selectedId = null
-            showOffline -> showOffline = false
-            else -> onBack()
-        }
+        if (selected != null) selectedId = null else onBack()
     }
-    BackHandler(enabled = selected != null || showOffline, onBack = navigateBack)
-    LaunchedEffect(selectedId, showOffline) { listState.scrollToItem(0) }
+    BackHandler(enabled = selected != null, onBack = navigateBack)
+    LaunchedEffect(selectedId) { listState.scrollToItem(0) }
 
     // License texts are bundled offline, not fetched through a network request.
     val licenseText = remember(selected?.licenseAsset) {
@@ -190,7 +184,7 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
             ) {
                 item(key = "licenses:header") {
                     SettingsHeader(
-                        title = stringResource(selected?.title ?: if (showOffline) R.string.license_offline_title else R.string.pref_licenses),
+                        title = stringResource(selected?.title ?: R.string.pref_licenses),
                         subtitle = "",
                         onBack = navigateBack,
                         backContentDescription = stringResource(R.string.ui_back),
@@ -205,12 +199,12 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    items(displayedCredits, key = { "license:" + it.id }) { credit ->
+                    items(credits, key = { "license:" + it.id }) { credit ->
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                                 .settingsClickable(role = Role.Button) {
                                     val url = credit.officialUrl
-                                    if (showOffline || url == null || runCatching { uriHandler.openUri(url) }.isFailure) {
+                                    if (url == null || runCatching { uriHandler.openUri(url) }.isFailure) {
                                         selectedId = credit.id
                                     }
                                 }
@@ -236,27 +230,6 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp),
                             )
-                        }
-                    }
-                    if (!showOffline) {
-                        item(key = "licenses:offline") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                                    .settingsClickable(role = Role.Button) { showOffline = true }
-                                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.license_offline_title), style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        stringResource(R.string.license_offline_subtitle),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp))
-                            }
                         }
                     }
                     item(key = "licenses:generated") {
