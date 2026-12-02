@@ -16,8 +16,6 @@ entries=(
   "reianix-mpv/buildscripts/deps/freetype/docs/FTL.TXT"
   "reianix-mpv/buildscripts/deps/libunibreak/LICENCE"
   "reianix-mpv/buildscripts/deps/lua/doc/readme.html"
-  "reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT"
-  "reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE"
 )
 for entry in "${entries[@]}"; do
   if [[ ! -e "$entry" ]]; then
@@ -30,7 +28,6 @@ mpv=reianix-mpv
 ass=reianix-ass
 for required in \
   "$mpv/libmpv/build/outputs/aar/libmpv-release.aar" \
-  "$ass/aars/lib_ass-release.aar" \
   "$ass/aars/lib_ass_kt-release.aar" \
   "$ass/aars/lib_ass_media-release.aar" \
   "$mpv/audit/mpv-corresponding-source.tar.gz" \
@@ -48,7 +45,14 @@ grep -qx '#define CONFIG_VERSION3 1' "$mpv/audit/ffmpeg-config.h"
 jq -e 'any(.[]; .name == "gpl" and .value == false) and any(.[]; .name == "b_lto" and .value == true) and any(.[]; .name == "b_lto_mode" and .value == "thin")' \
   "$mpv/audit/mpv-build-options.json" >/dev/null
 grep -Fq -- '-flto=thin' "$mpv/audit/ffmpeg-lto-flags.txt"
-test -s "$ass/audit/libass-cmake-optimization.patch"
+grep -qx '#define CONFIG_NETWORK 0' "$mpv/audit/ffmpeg-config.h"
+grep -qx '#define CONFIG_MBEDTLS 0' "$mpv/audit/ffmpeg-config.h"
+grep -Fq '[libass.so]' "$mpv/audit/shared-ass-soname.txt"
+grep -Fq 'Shared library: [libass.so]' "$mpv/audit/shared-ass-mpv-needed.txt"
+grep -Fq 'Shared library: [libass.so]' "$ass/audit/shared-ass-adapter-needed.txt"
+cmp "$mpv/audit/shared-ass-sha256.txt" "$ass/audit/shared-ass-sha256.txt"
+actual="$(unzip -p "$mpv/libmpv/build/outputs/aar/libmpv-release.aar" jni/arm64-v8a/libass.so | sha256sum | cut -d' ' -f1)"
+test "$actual" = "$(cut -d' ' -f1 "$mpv/audit/shared-ass-sha256.txt")"
 # Original AAR hashes are relative to each checkout and must still match.
 (cd "$mpv" && sha256sum --check audit/aar-sha256.txt)
 (cd "$ass" && sha256sum --check audit/aar-sha256.txt)

@@ -14,9 +14,9 @@ Main remains unchanged until the owner approves merging.
 | MPV 0.42.0 | LGPL-2.1-or-later candidate | Copyright, LICENSE.LGPL; only non-GPL program sources; combined use LGPLv3-compatible |
 | FFmpeg 9.1 | LGPL-3.0-or-later candidate | CONFIG_VERSION3=1 with GPL/nonfree disabled; include LGPLv3 and GPLv3 texts |
 | MPV Android JNI wrapper | MIT source notice | Pinned upstream LICENSE; published upstream GPL AAR is not used |
-| libass 0.17.5 (MPV), 0.17.4 (Media3) | ISC | Both COPYING notices |
+| libass 0.17.5 (shared MPV/Media3) | ISC | Single linked libass COPYING notice |
 | libass Android adapter | MIT | Pinned peerless2012 wrapper source notice |
-| FriBidi (both builds) | LGPL-2.1-or-later candidate | Static linkage: corresponding source and rebuild/relink instructions required |
+| FriBidi (shared libass build) | LGPL-2.1-or-later candidate | Static linkage: corresponding source and rebuild/relink instructions required |
 | libplacebo | LGPL-2.1-or-later candidate | Include source and linked dependency notices, rebuild instructions |
 | FreeType (both builds) | FreeType License (FTL chosen) | Include actual docs/FTL.TXT and attribution |
 | Fontconfig, HarfBuzz | Permissive / MIT-style | Both versions and per-file notices |
@@ -123,3 +123,11 @@ References: https://ffmpeg.org/legal.html
 https://www.gnu.org/licenses/lgpl-3.0.html
 https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
 https://github.com/mpv-player/mpv/blob/v0.42.0/Copyright
+
+The two players now link one libass.so built in the MPV source tree, with the
+same actual headers in the Android JNI adapter. The old adapter libass-cmake
+submodule is not built or linked. MPV/FFmpeg network transport is disabled;
+unused source-only dependency trees may still be included for provenance.
+Rebuild MPV first and then the ASS adapter against its exact shared libass
+output. The two wrapper AARs and single MPV AAR identify the source bundle;
+the shared ELF SONAME, hashes and DT_NEEDED records are included.

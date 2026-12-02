@@ -12,9 +12,7 @@ for file in "$mpv/audit/licenses/ffmpeg/COPYING.LGPLv3" "$mpv/audit/licenses/ffm
     "$mpv/audit/licenses/mpv/LICENSE.LGPL" "$mpv/audit/licenses/libass/COPYING" \
     "$mpv/audit/licenses/fribidi/COPYING" "$mpv/audit/licenses/libplacebo/LICENSE" \
     "$mpv/buildscripts/deps/freetype/docs/FTL.TXT" "$mpv/buildscripts/deps/libunibreak/LICENCE" \
-    "$mpv/buildscripts/deps/lua/doc/readme.html" "$ass/audit/licenses/ass/COPYING" \
-    "$ass/audit/licenses/fribidi/COPYING" "$ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT" \
-    "$ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE"; do
+    "$mpv/buildscripts/deps/lua/doc/readme.html" "$ass/audit/upstream-wrapper-LICENSE.txt"; do
   test -s "$file" || { echo "Missing required license: $file" >&2; exit 1; }
 done
 {
@@ -23,7 +21,8 @@ ReiAnix native playback / Reprodução nativa
 Media3 (Apache-2.0); MPV (LGPL-2.1-or-later build candidate);
 FFmpeg (LGPL-3.0-or-later build candidate); libass (ISC);
 MPV JNI and ASS Android wrappers (MIT); FriBidi and libplacebo (LGPL);
-Mbed TLS (Apache-2.0 option); FreeType (FTL option).
+FreeType (FTL option). One shared libass/font stack serves both engines.
+Unused network dependency sources may be retained in the corresponding archive.
 Portions copyright The FreeType Project (https://freetype.org), all rights reserved.
 Original license texts and notices follow. The matching source and rebuild
 instructions accompany the distributed build; retain them together.

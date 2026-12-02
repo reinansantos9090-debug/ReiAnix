@@ -29,9 +29,27 @@ grep -Fq -- '-Db_lto_mode=thin' buildscripts/scripts/mpv.sh
 # JNI exports stay visible; only unreferenced sections may be discarded.
 cat >> libmpv/src/main/cpp/CMakeLists.txt <<'CMAKE'
 
-target_compile_options(player PRIVATE -flto=thin -ffunction-sections -fdata-sections)
+target_compile_options(player PRIVATE -Oz -flto=thin -ffunction-sections -fdata-sections)
 target_link_options(player PRIVATE -flto=thin -Wl,--gc-sections)
 CMAKE
+# Native playback is local-only. Keep all decoder, demuxer, bitstream-filter
+# and audio/video filter selections, including hardware MediaCodec and dav1d.
+sed -i 's/--enable-{jni,mediacodec,mbedtls,libdav1d,libxml2}/--enable-{jni,mediacodec,libdav1d,libxml2} --disable-mbedtls --disable-network/; s/--disable-v4l2-m2m/--disable-v4l2-m2m --disable-protocols --enable-protocol=file,fd,pipe,crypto,data,subfile,concat,concatf,cache,async/' buildscripts/scripts/ffmpeg.sh
+sed -i 's/-D{lua,libcurl}=enabled/-Dlua=enabled -Dlibcurl=disabled/' buildscripts/scripts/mpv.sh
+sed -i 's/dep_ffmpeg=(mbedtls dav1d libxml2)/dep_ffmpeg=(dav1d libxml2)/; s/dep_mpv=(ffmpeg libass lua libplacebo curl)/dep_mpv=(ffmpeg libass lua libplacebo)/' buildscripts/include/depinfo.sh
+grep -Fq -- '--disable-network' buildscripts/scripts/ffmpeg.sh
+grep -Fq -- '-Dlibcurl=disabled' buildscripts/scripts/mpv.sh
+# One shared libass including its font dependencies for both players.
+sed -i 's/--enable-static --disable-shared/--disable-static --enable-shared/; /^..\/configure /i\export CFLAGS="-O2 -fPIC -flto=thin -ffunction-sections -fdata-sections"\nexport LDFLAGS="$LDFLAGS -flto=thin -Wl,--gc-sections"\nexport PKG_CONFIG="pkg-config --static"\nexport LIBS="-lc++"' buildscripts/scripts/libass.sh
+cat >> buildscripts/scripts/libass.sh <<'SH'
+
+test -f "$prefix_dir/lib/libass.so"
+ln -sf "$prefix_dir/lib/libass.so" "$native_dir/libass.so"
+SH
+# Size-oriented optimization only for metadata/control code, not codec/DSP loops.
+sed -i 's/-Dminimum=true/-Dminimum=true -Doptimization=s -Dc_args=-Oz/' buildscripts/scripts/libxml2.sh
+sed -i 's/-Dxml-backend=libxml2/-Dxml-backend=libxml2 -Doptimization=s -Dc_args=-Oz/' buildscripts/scripts/fontconfig.sh
+sed -i 's/MYCFLAGS="-fPIC/MYCFLAGS="-Oz -fPIC/' buildscripts/scripts/lua.sh
 # Recompile the actual Android wrapper against SDK 36; do not falsify AAR metadata.
 sed -i 's/compileSdk = 37/compileSdk = 36/; s/buildToolsVersion = "37.0.0"/buildToolsVersion = "36.0.0"/; /minSdk = 26/a\        ndk { abiFilters += "arm64-v8a" }' libmpv/build.gradle.kts
 grep -Fq 'compileSdk = 36' libmpv/build.gradle.kts
@@ -43,6 +61,12 @@ mkdir -p sdk/bin
 ln -s "$sdk" sdk/android-sdk-linux
 ./include/download-deps.sh
 ./patch.sh
+# Android needs an unversioned shared-library SONAME.
+ass_make=deps/libass/libass/Makefile_library.am
+test -f "$ass_make"
+grep -q -- '-version-info ' "$ass_make"
+sed -i 's/-version-info [^[:space:]]*/-avoid-version/' "$ass_make"
+grep -q -- '-avoid-version' "$ass_make"
 # Save evidence of exact source revisions before compiling.
 mkdir -p "$work/audit"
 for dep in deps/*; do
@@ -62,6 +86,11 @@ test -s "$ffconfig"
 grep -q '^#define CONFIG_GPL 0$' "$ffconfig"
 grep -q '^#define CONFIG_NONFREE 0$' "$ffconfig"
 grep -q '^#define CONFIG_VERSION3 1$' "$ffconfig"
+grep -qx '#define CONFIG_NETWORK 0' "$ffconfig"
+grep -qx '#define CONFIG_MBEDTLS 0' "$ffconfig"
+for protocol in FILE FD PIPE; do
+  grep -qx "#define CONFIG_${protocol}_PROTOCOL 1" deps/ffmpeg/_build-arm64/config_components.h
+done
 jq -e 'any(.[]; .name == "gpl" and .value == false)' deps/mpv/_build-arm64/meson-info/intro-buildoptions.json
 cp "$ffconfig" "$work/audit/ffmpeg-config.h"
 cp deps/mpv/_build-arm64/meson-info/intro-buildoptions.json "$work/audit/mpv-build-options.json"
@@ -81,6 +110,19 @@ cd ..
 git diff > audit/reianix-lgpl-build.patch
 find libmpv/build/outputs/aar -name '*.aar' -exec sha256sum {} \; > audit/aar-sha256.txt
 test -s libmpv/build/outputs/aar/libmpv-release.aar
+# Record the exact shared ELF packaged in the MPV AAR.
+readelf="$sdk/ndk/$v_ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+tmp_elf="$(mktemp -d)"
+unzip -p libmpv/build/outputs/aar/libmpv-release.aar jni/arm64-v8a/libass.so > "$tmp_elf/libass.so"
+unzip -p libmpv/build/outputs/aar/libmpv-release.aar jni/arm64-v8a/libmpv.so > "$tmp_elf/libmpv.so"
+"$readelf" -d "$tmp_elf/libass.so" | grep -F 'Library soname: [libass.so]' > audit/shared-ass-soname.txt
+"$readelf" -d "$tmp_elf/libmpv.so" | grep -F 'Shared library: [libass.so]' > audit/shared-ass-mpv-needed.txt
+"$readelf" --dyn-syms --wide "$tmp_elf/libass.so" > "$tmp_elf/symbols"
+for symbol in ass_library_init ass_renderer_init ass_render_frame ass_new_track ass_add_font ass_free_event; do
+  grep -Eq "[[:space:]]$symbol(@[^[:space:]]+)?$" "$tmp_elf/symbols"
+done
+(cd "$tmp_elf" && sha256sum libass.so) > audit/shared-ass-sha256.txt
+rm -rf "$tmp_elf"
 # Collect source license documents (not a complete legal audit).
 while IFS= read -r -d '' license; do
   relative="${license#buildscripts/deps/}"

@@ -111,3 +111,20 @@ external distribution. The first build after native flags change is a cache
 miss. Size and runtime performance gains are not measured yet. Existing
 APK verification reports native sizes, checks profile assets and R8 mapping,
 and retains the original identity/16 KB/signature checks.
+
+## Single shared ASS stack and local-only native footprint
+
+MPV and Media3's ASS adapter now link a single unversioned libass.so built
+from MPV's pinned sources (including its font/text dependencies). The JNI
+adapter uses the matching installed headers, not its previous static font
+stack. Only the JNI and Media3 adapter AARs remain. ELF DT_NEEDED and SHA-256
+checks guard the shared dependency and reject duplicate packaged libraries.
+FFmpeg networking and unused MPV curl support are disabled; decoder,
+demuxer, bitstream-filter and audio/video filter selections are preserved.
+Local file, fd, pipe, crypto, data, concat, concatf, subfile, cache and async
+protocols are kept. Native XML metadata, Fontconfig, Lua and the small JNI
+bridges use size-oriented -Oz; decoder/DSP/rendering hot loops keep their
+performance-oriented flags. The Java/Kotlin artwork and AniList networking
+are unaffected. Native network-only streams are intentionally unsupported,
+consistent with ReiAnix's local playback design. No APK or runtime measurements
+have been made. The changed native cache identity requires a fresh source bundle.

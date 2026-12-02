@@ -23,13 +23,15 @@ val nativeLicenseAssets = providers.gradleProperty("reianixNativeLicenseAssets")
 val assAarDir = providers.gradleProperty("reianixExperimentalAssAarDir").orNull?.let(::file)
 val assAars = if (experimentalAss) {
     requireNotNull(assAarDir) { "Build the pinned libass adapter AARs first." }
-    listOf("lib_ass-release.aar", "lib_ass_kt-release.aar", "lib_ass_media-release.aar")
+    listOf("lib_ass_kt-release.aar", "lib_ass_media-release.aar")
         .map { name -> assAarDir.resolve(name).also { require(it.isFile) { "Missing ASS AAR: $name" } } }
 } else emptyList()
 
 // Optional local AAR: only a separately compiled LGPL candidate is accepted.
 val mpvAar = providers.gradleProperty("reianixExperimentalMpvAar").orNull?.let(::file)
 val experimentalMpv = mpvAar != null
+// Both engines share the MPV AAR's libass.so; the adapter no longer embeds it.
+require(!experimentalAss || experimentalMpv) { "The ASS adapter requires the matching shared-libass MPV AAR." }
 if (mpvAar != null) {
     require(mpvAar.isFile && mpvAar.name.endsWith(".aar")) {
         "Provide a locally built LGPL MPV AAR; the published GPL artifact is not supported."

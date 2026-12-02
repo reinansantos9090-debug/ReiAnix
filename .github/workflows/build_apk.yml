@@ -106,8 +106,6 @@ jobs:
             ${{ runner.temp }}/reianix-mpv/buildscripts/deps/freetype/docs/FTL.TXT
             ${{ runner.temp }}/reianix-mpv/buildscripts/deps/libunibreak/LICENCE
             ${{ runner.temp }}/reianix-mpv/buildscripts/deps/lua/doc/readme.html
-            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT
-            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE
             ${{ runner.temp }}/reianix-native-cache.sha256
 
       - name: Validate restored native cache
@@ -171,7 +169,7 @@ jobs:
         run: bash tools/build-mpv-lgpl.sh "$RUNNER_TEMP/reianix-mpv"
       - name: Build libass Android adapter from pinned source
         if: steps.native-cache-check.outputs.usable != 'true'
-        run: bash tools/build-ass-native.sh "$RUNNER_TEMP/reianix-ass"
+        run: bash tools/build-ass-native.sh "$RUNNER_TEMP/reianix-ass" "$RUNNER_TEMP/reianix-mpv"
       - name: Verify newly compiled native cache contents
         if: steps.native-cache-check.outputs.usable != 'true'
         run: bash tools/native-player-cache.sh seal "$RUNNER_TEMP"
@@ -190,8 +188,6 @@ jobs:
             ${{ runner.temp }}/reianix-mpv/buildscripts/deps/freetype/docs/FTL.TXT
             ${{ runner.temp }}/reianix-mpv/buildscripts/deps/libunibreak/LICENCE
             ${{ runner.temp }}/reianix-mpv/buildscripts/deps/lua/doc/readme.html
-            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/freetype/docs/FTL.TXT
-            ${{ runner.temp }}/reianix-ass/lib_ass/src/main/cpp/libass-cmake/src/unibreak/LICENCE
             ${{ runner.temp }}/reianix-native-cache.sha256
 
       - name: Identify exact native source version
@@ -486,6 +482,8 @@ jobs:
           for lib in mpv player avcodec avformat avutil ass asskt; do
             grep -Fxq "lib/arm64-v8a/lib${lib}.so" <<< "$archive_list"
           done
+          # Both engines must share exactly one packaged libass implementation.
+          test "$(grep -c '^lib/arm64-v8a/libass\.so$' <<< "$archive_list")" = 1
           grep -Fxq 'assets/licenses/native_player_notices.txt' <<< "$archive_list"
           grep -Fxq 'assets/licenses/native_player_source_url.txt' <<< "$archive_list"
           contract_asset='assets/native-sqlite-contract-v29.json'
