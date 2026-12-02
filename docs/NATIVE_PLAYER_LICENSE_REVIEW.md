@@ -37,68 +37,79 @@ published GPL AAR. The source archives may contain unbuilt GPL-only files under
 their original licenses; their presence does not mean they are linked into APK.
 Codec patent obligations are separate.
 
-## APK and AAB distribution requirements
+## Distribution and privacy
 
-The normal APK/AAB workflow builds against SDK 36 and packages the source-built native libraries. It collects original license texts, actual build configuration,
-source snapshots including native dependencies, the exact ReiAnix source
-revision, and checksums. Do not share an APK alone. Keep its matching source
-and notice archives available with it. Play AAB generation retains the existing explicit main-branch dispatch restriction.
+The source-built native libraries are packaged as shared Android libraries.
+Internal PR and push previews do not upload source archives or publish releases.
+Do not distribute internal previews to external recipients unless the matching
+sources and replacement material are provided under the applicable licenses.
 
-Recipients may modify or replace the LGPL libraries and reverse engineer the
-combined work for debugging those modifications as allowed by LGPL. No ReiAnix
-term restricts those rights. The application source remains under its existing
-Apache-2.0 license. Preserve all upstream source notices and licenses.
+Official APK/AAB distribution requires an anonymously downloadable matching
+native source archive, independent of the private application repository.
+It includes the patched third-party sources, license texts, native build
+scripts, configuration and exact AAR/source hashes. It does not contain
+ReiAnix application source, app resource patches, signing keys or credentials.
+The application retains its original license notices. The LGPL obligations
+must be satisfied separately; keeping application source private is conditional
+on a suitable shared-library mechanism or providing adequate relinkable
+application code in object form, and the corresponding installation information
+where required. See LGPL 3.0 section 4 and LGPL 2.1 section 6.
 
-### Rebuilding and replacing native libraries
+## Source-only maintenance operation
+
+1. In the normal Build ReiAnix Android APK workflow on main, select
+   native_source_only=true and play_bundle=false. This uses the native cache
+   and exports only the libraries' matching sources, not an APK or AAB.
+2. Download the resulting ReiAnix-native-source-<id>.zip artifact and host
+   that exact file in a public download directory independent of the app repo.
+   A public source-only GitHub release or other HTTPS file host can be used.
+3. Set repository Actions variable REIANIX_NATIVE_SOURCE_BASE_URL to that
+   directory URL (not the ZIP URL). Keep older matching archives accessible.
+4. Normal official dispatch verifies the public ZIP anonymously against the
+   actual native source snapshots and AAR hashes before packaging. Its link
+   is included in the license screen and APK release notes. If native inputs
+   change or cache is rebuilt with different hashes, prepare the new archive.
+   No additional archive is uploaded on ordinary commits.
+
+No source-only artifact is published automatically. The external host and
+Actions variable must be configured by the owner before official distribution.
+
+## Rebuilding and replacing native libraries
 
 Use Linux, Java 17, Android SDK 36/build-tools 36.0.0, NDK 30.0.16248370,
-CMake 3.22.1 and 4.1.2, Gradle 8.11.1, Meson 1.12.1 and native tools from
-the workflow. The source archives contain the patched upstream checkouts
-and downloaded sources before compilation, including dependencies and submodules.
+CMake 3.22.1 and 4.1.2, Gradle 8.11.1, Meson 1.12.1 and the native compiler
+tools listed in the included build scripts. The source archives contain
+the actual patched upstream checkouts and downloaded dependency sources.
 
-1. Extract mpv-corresponding-source.tar.gz and ass-corresponding-source.tar.gz
-   into separate fresh directories. Retain all notices. Modify the desired
-   LGPL source in the extracted checkout.
-2. In MPV's buildscripts directory, create sdk/bin and symlink
-   sdk/android-sdk-linux to the installed Android SDK. Use the included
-   patched build.sh --arch arm64 mpv and build.sh -n --arch arm64. Use the
-   included depinfo.sh SDK/NDK/CMake versions; the JNI wrapper itself is built
-   with compileSdk 36. The dependencies are already present in the snapshot;
-   no new upstream checkout is required.
-3. In the ASS checkout, run ./gradlew --no-daemon :lib_ass:assembleRelease
-   :lib_ass_kt:assembleRelease :lib_ass_media:assembleRelease (native sources
-   were prepared before archiving). Copy the three release AARs to one directory.
-4. Extract the matching ReiAnix source archive, apply the included public
-   resource patch if nonempty, use the recorded build identity, and run the combined Gradle command
-   shown in docs/PLAYER_ADVANCED_ASS_MPV.md with the rebuilt AARs and actual MPV
-   SHA-256. The notice asset may be regenerated using the provided script.
-   Rebuilding the entire native wrapper from sources also permits relinking its
-   statically linked LGPL dependencies. Debug signing uses a local Android debug
-   key; the official ReiAnix signing key is neither needed nor distributed.
-5. Alternatively replace the compatible shared .so files in a copy of the
-   experimental APK, remove the old signatures, use zipalign -P 16 and apksigner
-   with a local key, then install the locally signed APK. Android will not allow
-   updating an installation signed by a different key: back up data before
-   uninstalling or use a separate device/profile. No signature bypass is used.
+1. Extract both source archives into separate fresh directories. Modify the
+   desired LGPL sources, retaining their license notices.
+2. In MPV's buildscripts directory create sdk/bin and link
+   sdk/android-sdk-linux to the Android SDK. Run the included patched
+   build.sh --arch arm64 mpv and build.sh -n --arch arm64 using the SDK/NDK
+   versions in include/depinfo.sh. Dependencies are already in the snapshot.
+3. In the ASS checkout run ./gradlew --no-daemon :lib_ass:assembleRelease
+   :lib_ass_kt:assembleRelease :lib_ass_media:assembleRelease. The native
+   sources were prepared before archiving. The resulting AARs provide the
+   rebuilt shared libraries in jni/arm64-v8a. Rebuilding the entire native
+   wrapper permits relinking its statically linked LGPL dependencies.
+4. To replace the libraries, keep a copy of the distributed APK (or all
+   installed split APKs for Play, obtainable with adb shell pm path and adb
+   pull). Extract the rebuilt AARs and replace their compatible shared
+   libraries at the same lib/arm64-v8a paths in the APK/splits. Preserve
+   the original application DEX and resources, use uncompressed native
+   entries, remove old signature files, align with zipalign -P 16, and sign
+   all APKs with the same local key using apksigner. Install the modified
+   APK or matching splits using adb install or adb install-multiple.
+   The official signing key is not distributed. A different signing key
+   cannot update the official installation; use a separate device/profile
+   or back up before uninstalling. No signature bypass is used.
+5. Verify ABI, SONAME and dependent shared libraries remain compatible.
+   These replacement instructions require actual end-to-end validation
+   for the signed APK and Play splits before declaring full LGPL compliance.
 
-## Normal APK and source artifact
-
-The normal Build ReiAnix Android APK workflow now produces ReiAnix.apk with
-both engines enabled. The matching ReiAnix-native-source.zip is distributed
-separately in the same Actions run and alongside the APK in the existing
-explicitly dispatched rolling release. It includes the actual patched
-sources, notices, rebuild instructions and build evidence. The same run
-provides source for the AAB. No source tarballs are packaged in the APK/AAB.
-For successful main builds, a separate source-only GitHub prerelease is
-created per run ID and attempt. Its version-specific download URL is bundled
-in the APK/AAB and linked in Settings > About > Licenses > Native playback
-libraries. Source-only releases are not rolling assets and must be retained
-for recipients of their corresponding binaries. They survive Actions cleanup.
-PR preview builds link to their own Actions run, and must not be distributed
-after the matching source expires unless the distributor retains/provides it.
-The source archive includes the actual public resource patch, build identity,
-native build configuration and source URL. No signing secrets are included.
-Retain the matching sources when redistributing either binary.
+Recipients may modify or replace LGPL libraries and reverse engineer for
+debugging those modifications as allowed by LGPL. No ReiAnix term may
+restrict these rights. Preserve all applicable upstream notices.
 
 The review checked the actual prior build config and upstream license texts.
 It is not an exhaustive legal certification. These instructions have not yet

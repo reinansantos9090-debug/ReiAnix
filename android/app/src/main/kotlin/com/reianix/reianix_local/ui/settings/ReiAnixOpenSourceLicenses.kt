@@ -50,7 +50,7 @@ import androidx.compose.foundation.layout.widthIn
 
 /** Credits for the app and direct runtime dependencies declared in app/build.gradle.kts.
  * Test-only dependencies are intentionally excluded. Each item opens the license
- * text packaged in this APK; Google Sans retains its own OFL and modification notice.
+ * text packaged in this APK or opens the official license link; Google Sans retains its own OFL and modification notice.
  * Transitive dependencies should also be audited when publishing a new release.
  */
 internal data class ReiAnixLicenseCredit(
@@ -61,6 +61,7 @@ internal data class ReiAnixLicenseCredit(
     val licenseAsset: String = "licenses/apache_2_0.txt",
     val noticeAsset: String? = null,
     @StringRes val licenseNameRes: Int? = null,
+    val officialUrl: String? = null,
 )
 
 internal val ReiAnixLicenseCredits = listOf(
@@ -94,25 +95,46 @@ private fun ReiAnixLicenseCredit.localizedLicenseName(): String =
 @Composable
 internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val credits = remember {
-        if (BuildConfig.EXPERIMENTAL_NATIVE_NOTICES) ReiAnixLicenseCredits + ReiAnixLicenseCredit(
-            "native-player", R.string.license_title_native_player, R.string.license_attribution_native_player,
-            "LGPL / ISC / MIT / BSD / Apache-2.0",
-            licenseAsset = "licenses/native_player_notices.txt",
-        ) else ReiAnixLicenseCredits
-    }
-    val selected = credits.firstOrNull { it.id == selectedId }
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val uriHandler = LocalUriHandler.current
-    val nativeSourceUrl = remember(context, selectedId) {
-        if (selectedId == "native-player") {
+    val nativeSourceUrl = remember(context) {
+        if (BuildConfig.EXPERIMENTAL_NATIVE_NOTICES) {
             runCatching {
                 context.assets.open("licenses/native_player_source_url.txt")
                     .bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-            }.getOrNull()?.takeIf { it.startsWith("https://github.com/") }
+            }.getOrNull()?.takeIf { it.startsWith("https://") }
         } else null
     }
+    val credits = remember(nativeSourceUrl) {
+        val apacheUrl = "https://www.apache.org/licenses/LICENSE-2.0"
+        val standard = ReiAnixLicenseCredits.map { credit ->
+            if (credit.id != "reianix" && credit.licenseName == "Apache License 2.0")
+                credit.copy(officialUrl = apacheUrl)
+            else credit
+        }
+        if (!BuildConfig.EXPERIMENTAL_NATIVE_NOTICES) standard else {
+            val nativeNotices = ReiAnixLicenseCredit(
+                "native-player", R.string.license_title_native_player, R.string.license_attribution_native_player,
+                "LGPL / ISC / MIT / BSD / Apache-2.0",
+                licenseAsset = "licenses/native_player_notices.txt",
+            )
+            standard + listOf(
+                nativeNotices.copy(id = "mpv", title = R.string.license_title_mpv, licenseName = "LGPL 2.1+",
+                    officialUrl = "https://mpv.io/"),
+                nativeNotices.copy(id = "ffmpeg", title = R.string.license_title_ffmpeg, licenseName = "LGPL 3.0+",
+                    officialUrl = "https://ffmpeg.org/legal.html"),
+                nativeNotices.copy(id = "libass", title = R.string.license_title_libass, licenseName = "ISC",
+                    officialUrl = "https://github.com/libass/libass"),
+            ) + listOfNotNull(
+                nativeSourceUrl?.let { url ->
+                    nativeNotices.copy(id = "native-source", title = R.string.license_native_source_link, officialUrl = url)
+                },
+                nativeNotices,
+            )
+        }
+    }
+    val selected = credits.firstOrNull { it.id == selectedId }
     BackHandler(enabled = selected != null) { selectedId = null }
     LaunchedEffect(selectedId) { listState.scrollToItem(0) }
 
@@ -161,7 +183,12 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                     items(credits, key = { "license:" + it.id }) { credit ->
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                                .settingsClickable(role = Role.Button) { selectedId = credit.id }
+                                .settingsClickable(role = Role.Button) {
+                                    val url = credit.officialUrl
+                                    if (url == null || runCatching { uriHandler.openUri(url) }.isFailure) {
+                                        selectedId = credit.id
+                                    }
+                                }
                                 .padding(horizontal = 20.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -225,7 +252,7 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            nativeSourceUrl?.let { url ->
+                            nativeSourceUrl?.takeIf { selected.id == "native-player" || selected.id == "native-source" }?.let { url ->
                                 TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
                                     Text(stringResource(R.string.license_native_source_link))
                                 }

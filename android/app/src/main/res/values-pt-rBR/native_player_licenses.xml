@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="license_title_native_player">Bibliotecas nativas de reprodução</string>
-    <string name="license_attribution_native_player">MPV, FFmpeg, libass e suas dependências. O código-fonte e as instruções de substituição acompanham esta versão.</string>
+    <string name="license_title_native_player">Avisos e licenças nativas</string>
+    <string name="license_attribution_native_player">MPV, FFmpeg, libass e dependências. Avisos originais disponíveis offline.</string>
     <string name="license_native_source_link">Código-fonte correspondente</string>
+    <string name="license_title_mpv">MPV (libmpv)</string>
+    <string name="license_title_ffmpeg">FFmpeg</string>
+    <string name="license_title_libass">libass</string>
 </resources>
