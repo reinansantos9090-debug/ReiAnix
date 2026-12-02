@@ -8,6 +8,14 @@ import org.junit.Test
 
 class PlayerMediaPolicyTest {
     @Test
+    fun preparedLocalTimelineNeedsBothDurationAndSeekability() {
+        assertFalse(PlayerMediaPolicy.hasUsableLocalTimeline(Long.MIN_VALUE + 1L, true))
+        assertFalse(PlayerMediaPolicy.hasUsableLocalTimeline(0L, true))
+        assertFalse(PlayerMediaPolicy.hasUsableLocalTimeline(1_440_000L, false))
+        assertTrue(PlayerMediaPolicy.hasUsableLocalTimeline(1_440_000L, true))
+    }
+
+    @Test
     fun knownFilenameTakesPrecedenceOverConflictingStorageHints() {
         assertFalse(PlayerMediaPolicy.prefersMpvForSource(
             "auto", "Episode.MP4", "Different.MKV", "Renamed.MKV", "video/x-matroska",

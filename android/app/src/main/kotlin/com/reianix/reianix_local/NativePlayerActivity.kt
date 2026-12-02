@@ -157,6 +157,12 @@ class NativePlayerActivity : FragmentActivity() {
     private var engineMode = "auto"
     private var mpvFallbackAttempted = false
     private var autoMpvRequired = false
+    private var compatibilityCacheKey: String? = null
+    private var learnMpvOnSuccess = false
+    private var rememberedMpv = false
+    private var badTimelineSinceMs = -1L
+    private var positionProbeSinceMs = -1L
+    private var positionProbeMs = -1L
     private var engineSwitchPending = false
     private var playerResourcesReleased = false
     private var playerBackgroundSuspended = false
@@ -652,6 +658,7 @@ class NativePlayerActivity : FragmentActivity() {
     private val progressReporter = object : Runnable {
         override fun run() {
             if (sessionState != SessionState.ACTIVE || playerBackgroundSuspended || playerResourcesReleased) return
+            if (checkAutomaticPlaybackCompatibility()) return
             val now = System.currentTimeMillis()
             if (now - lastProgressPersistAt >= PROGRESS_PERSIST_INTERVAL_MS) {
                 // One UI projection invalidation per existing durable checkpoint,
@@ -1176,6 +1183,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
             ?.takeIf { it in setOf("auto", "media3", "mpv") } ?: engineMode
         mpvFallbackAttempted = false
         autoMpvRequired = false
+        compatibilityCacheKey = null
+        learnMpvOnSuccess = false
+        rememberedMpv = false
         autoplayNext = newIntent.getBooleanExtra("autoplay", autoplayNext)
         volumeGesturesEnabled = newIntent.getBooleanExtra("setting_gestures_volume", volumeGesturesEnabled)
         brightnessGesturesEnabled = newIntent.getBooleanExtra("setting_gestures_brightness", brightnessGesturesEnabled)
@@ -1363,6 +1373,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
             armEpisodeChangeTimeout("prepare_" + reason)
         }
         val generation = playerGeneration
+        badTimelineSinceMs = -1L
+        positionProbeSinceMs = -1L
+        positionProbeMs = -1L
         val preparationTransitionGeneration = transitionGeneration
         if (episodeChangePending && (nextTransitionActive || previousTransitionActive)) {
             setTransitionPhase(TransitionPhase.PREPARING, "media_prepare")
@@ -1530,7 +1543,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
                 // Resolve opaque SAF/MediaStore identifiers on the existing I/O worker.
                 // No decoder is asked to prepare the file until the engine is selected.
-                val preferMpv = if (selectEngineForEpisode &&
+                val formatPrefersMpv = if (selectEngineForEpisode &&
                     com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV
                 ) {
                     PlayerMediaPolicy.resolveMpvForSource(
@@ -1555,6 +1568,19 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         },
                     )
                 } else null
+                // Fingerprint only auto-selected files that would otherwise use Media3.
+                // Providers lacking a stable size/mtime are deliberately not cached.
+                val compatibilityKey = if (formatPrefersMpv == false && requestedEngineMode == "auto") {
+                    com.reianix.reianix_local.player.PlayerEngineCompatibilityCache.keyFor(
+                        applicationContext, localUri,
+                    )
+                } else null
+                val cachedMpv = compatibilityKey?.let {
+                    com.reianix.reianix_local.player.PlayerEngineCompatibilityCache.prefersMpv(
+                        applicationContext, it,
+                    )
+                } ?: false
+                val preferMpv = formatPrefersMpv?.let { it || cachedMpv }
 
                 // Optional size/subtitle and diagnostic discovery remains asynchronous.
                 hydrateLocalMediaReferencesAsync(
@@ -1568,7 +1594,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     initialPositionMsForGeneration = startupPositionMs.coerceAtLeast(0L)
 
                     if (preferMpv != null) {
-                        autoMpvRequired = requestedEngineMode == "auto" && preferMpv
+                        autoMpvRequired = requestedEngineMode == "auto" && formatPrefersMpv == true
+                        compatibilityCacheKey = compatibilityKey
+                        rememberedMpv = cachedMpv
+                        learnMpvOnSuccess = false
                     }
                     var engineReplaced = false
                     if (preferMpv != null && preferMpv != isMpv &&
@@ -1591,6 +1620,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         }
                     }
 
+                    if (rememberedMpv && !isMpv) forgetRememberedMpv()
                     // A format assigned directly to MPV must never be prepared by
                     // Media3, even if the native engine could not be created.
                     if (autoMpvRequired && !isMpv) {
@@ -1926,6 +1956,11 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
         override fun onPlaybackStateChanged(state: Int) {
             if (!isCurrent()) return
+            if (state != Player.STATE_READY) {
+                badTimelineSinceMs = -1L
+                positionProbeSinceMs = -1L
+                positionProbeMs = -1L
+            }
             if (state == Player.STATE_ENDED ||
                 (state == Player.STATE_READY && !awaitingMpvVideoFrame())) {
                 finishLoadingIndicator()
@@ -1964,14 +1999,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
             when (state) {
                 Player.STATE_READY -> {
                     val readyAtMs = System.currentTimeMillis()
-                    // Some otherwise valid MKV streams cannot seek in Media3.
-                    // Only attempt the alternative once, for an identified local MKV.
-                    if (!player.isCurrentMediaItemSeekable &&
-                        player.duration > 0L &&
-                        (contentMimeType == "video/x-matroska" ||
-                            mediaDisplayName?.endsWith(".mkv", ignoreCase = true) == true ||
-                            uri.lastPathSegment?.endsWith(".mkv", ignoreCase = true) == true) &&
-                        requestMpvFallback(generation)) return
+                    // READY alone does not prove a local video has a usable duration.
+                    // The existing progress clock checks the settled timeline, even paused.
                     val firstReadyForGeneration = playerReadyAtMs == 0L
                     if (firstReadyForGeneration) {
                         playerReadyAtMs = readyAtMs
@@ -2128,6 +2157,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isCurrent()) return
+            if (!isPlaying) {
+                positionProbeSinceMs = -1L
+                positionProbeMs = -1L
+            }
             if (isPlaying) {
 
             }
@@ -2165,6 +2198,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK ||
                 reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
             ) {
+                positionProbeSinceMs = -1L
+                positionProbeMs = -1L
                 if (favoriteClipSession == null && completionReported &&
                     newPosition.positionMs < oldPosition.positionMs &&
                     (player.duration <= 0L || newPosition.positionMs < player.duration)
@@ -2463,6 +2498,84 @@ override fun onCreate(savedInstanceState: Bundle?) {
      * Keep the existing Activity, request, session identity and SQLite progress.
      * Dispose the old engine before creating MPV, and never retry the switch in a loop.
      */
+    private fun forgetRememberedMpv() {
+        val key = compatibilityCacheKey ?: return
+        rememberedMpv = false
+        val context = applicationContext
+        runCatching {
+            playbackWorker.submit {
+                com.reianix.reianix_local.player.PlayerEngineCompatibilityCache.forget(context, key)
+            }
+        }
+    }
+
+    /**
+     * Reuse the 250 ms progress clock, without a new polling loop or speculative seek.
+     * Require a stable READY window before treating a missing duration/seek map as
+     * incompatibility. A separate stall check requires actual requested playback.
+     */
+    private fun checkAutomaticPlaybackCompatibility(): Boolean {
+        if (!com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV ||
+            engineMode != "auto" || !::player.isInitialized || !::uri.isInitialized ||
+            playerResourcesReleased || playerBackgroundSuspended || errorVisible ||
+            playbackErrorForGeneration || engineSwitchPending ||
+            audioOnly || inFavoriteClip || favoriteClipSession != null ||
+            prepareDispatchedAtMs <= 0L || playerReadyAtMs <= 0L ||
+            !ownsCurrentPlaybackPosition() ||
+            player.playbackState != Player.STATE_READY
+        ) {
+            badTimelineSinceMs = -1L
+            positionProbeSinceMs = -1L
+            positionProbeMs = -1L
+            return false
+        }
+
+        val usableTimeline = PlayerMediaPolicy.hasUsableLocalTimeline(
+            player.duration, player.isCurrentMediaItemSeekable,
+        )
+        if (isMpv) {
+            if (learnMpvOnSuccess && usableTimeline && firstFrameRenderedForTesting) {
+                learnMpvOnSuccess = false
+                compatibilityCacheKey?.let { key ->
+                    val context = applicationContext
+                    runCatching {
+                        playbackWorker.submit {
+                            com.reianix.reianix_local.player.PlayerEngineCompatibilityCache.remember(context, key)
+                        }
+                    }
+                }
+            }
+            return false
+        }
+        if (mpvFallbackAttempted || player.isCurrentMediaItemLive) return false
+
+        val now = SystemClock.elapsedRealtime()
+        if (!usableTimeline) {
+            if (badTimelineSinceMs < 0L) badTimelineSinceMs = now
+            if (now - badTimelineSinceMs >= 1_500L) {
+                logPlayer("AUTO_MPV_FALLBACK reason=invalid_timeline duration=" + player.duration +
+                    " seekable=" + player.isCurrentMediaItemSeekable)
+                return requestMpvFallback(playerGeneration)
+            }
+        } else {
+            badTimelineSinceMs = -1L
+        }
+
+        val position = player.currentPosition
+        // Pausing, seeking, buffering and nearing the end must not count as a stall.
+        if (!player.isPlaying || !usableTimeline || player.duration - position <= 1_000L) {
+            positionProbeSinceMs = -1L
+            positionProbeMs = -1L
+        } else if (positionProbeSinceMs < 0L || position != positionProbeMs) {
+            positionProbeSinceMs = now
+            positionProbeMs = position
+        } else if (now - positionProbeSinceMs >= 5_000L) {
+            logPlayer("AUTO_MPV_FALLBACK reason=position_stalled position=" + position)
+            return requestMpvFallback(playerGeneration)
+        }
+        return false
+    }
+
     private fun requestMpvFallback(generation: Long, restoreMedia3: Boolean = false): Boolean {
         if (!com.reianix.reianix_local.BuildConfig.EXPERIMENTAL_MPV || engineSwitchPending ||
             playerResourcesReleased || inFavoriteClip || favoriteClipSession != null ||
@@ -2476,7 +2589,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
         engineSwitchPending = true
         val resumeAt = maxOf(player.currentPosition.coerceAtLeast(0L),
             if (firstFrameRenderedForTesting) 0L else initialPositionMsForGeneration)
-        val shouldPlay = requestedPlayWhenReadyForGeneration
+        // Preserve the actual current play/pause choice, not just the startup default.
+        val shouldPlay = player.playWhenReady
         val speed = player.playbackParameters
         val parameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
         handler.post {
@@ -2484,7 +2598,13 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (generation != playerGeneration || isFinishing || isDestroyed ||
                 sessionState != SessionState.ACTIVE) return@post
             try {
+                if (restoreMedia3) {
+                    learnMpvOnSuccess = false
+                    forgetRememberedMpv()
+                }
                 replacePlaybackEngine(!restoreMedia3, parameters, speed)
+                learnMpvOnSuccess = !restoreMedia3 && isMpv &&
+                    engineMode == "auto" && !autoMpvRequired && compatibilityCacheKey != null
                 restoredPositionMs = resumeAt
                 logPlayer("PLAYER_ENGINE_FALLBACK mpv=" + isMpv + " positionMs=" + resumeAt)
                 prepareCurrentMedia("engine_fallback", shouldPlay)

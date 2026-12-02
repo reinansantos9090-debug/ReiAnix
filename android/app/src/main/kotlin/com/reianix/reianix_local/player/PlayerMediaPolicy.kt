@@ -107,6 +107,10 @@ internal object PlayerMediaPolicy {
         expectedMediaId.isNotBlank() && expectedMediaId == attachedMediaId &&
         expectedUri.isNotBlank() && expectedUri == attachedUri
 
+    /** Only evaluate a prepared local VOD, never a buffering or live timeline. */
+    fun hasUsableLocalTimeline(durationMs: Long, seekable: Boolean): Boolean =
+        durationMs > 0L && seekable
+
     fun resolveVideoMimeType(providerMime: String?, displayName: String?): String? {
         val provider = providerMime?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (provider.startsWith("video/")) {
