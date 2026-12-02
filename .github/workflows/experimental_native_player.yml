@@ -111,9 +111,9 @@ jobs:
           done < <(grep -E '^lib/arm64-v8a/[^/]+\.so$' "$report/apk-entries.txt") > "$report/elf-dependencies.txt"
           rm -f "$RUNNER_TEMP/native-check.so"
           echo "Compilation and static checks only; runtime and license review pending." >> "$GITHUB_STEP_SUMMARY"
-      # Build a single experimental distribution candidate with matching sources.
-      # Do not publish to Play or official releases. Keep the binary gated until
-      # the corresponding-source and replacement/relink review is complete.
+      # Experimental testing only: APK, exact corresponding source, notices and
+      # rebuild instructions are distributed together after all prior checks pass.
+      # Never publish to Play or official releases.
       - name: Assemble experimental APK and corresponding source package
         shell: bash
         run: |
@@ -126,10 +126,44 @@ jobs:
           git archive --format=tar.gz --output="$package/ReiAnix-source.tar.gz" HEAD
           cp docs/NATIVE_PLAYER_LICENSE_REVIEW.md "$package/REBUILD-AND-LICENSES.md"
           cp "$RUNNER_TEMP/native-assets/licenses/native_player_notices.txt" "$package/NOTICES.txt"
-          (cd "$package" && sha256sum *.apk *.tar.gz NOTICES.txt > SHA256SUMS.txt)
-          # APK remains on the runner only until the distribution review is approved.
+          # Preserve the build flags, exact dependency revisions and binary inventory
+          # in the same downloadable archive as the APK.
+          mkdir -p "$package/build-evidence/mpv" "$package/build-evidence/ass"
+          for file in ffmpeg-config.h mpv-build-options.json dependency-revisions.txt reianix-lgpl-build.patch aar-sha256.txt; do
+            cp "$RUNNER_TEMP/reianix-mpv/audit/$file" "$package/build-evidence/mpv/"
+          done
+          for file in dependency-revisions.txt reianix-ass-build.patch aar-sha256.txt; do
+            cp "$RUNNER_TEMP/reianix-ass/audit/$file" "$package/build-evidence/ass/"
+          done
+          cp "$RUNNER_TEMP/native-player-report/"{apk-entries.txt,16kb.txt,elf-dependencies.txt} "$package/build-evidence/"
+          printf '%s\n' "$GITHUB_SHA" > "$package/build-evidence/reianix-commit.txt"
+          # Verify the corresponding source package contains the actual patched build
+          # entrypoints and the sources of the LGPL libraries, not merely URLs.
+          tar -tzf "$package/mpv-corresponding-source.tar.gz" > "$RUNNER_TEMP/mpv-source-list.txt"
+          tar -tzf "$package/ass-corresponding-source.tar.gz" > "$RUNNER_TEMP/ass-source-list.txt"
+          tar -tzf "$package/ReiAnix-source.tar.gz" > "$RUNNER_TEMP/app-source-list.txt"
+          for item in ./LICENSE ./buildscripts/build.sh ./libmpv/build.gradle.kts ./buildscripts/deps/ffmpeg/configure ./buildscripts/deps/mpv/meson.build ./buildscripts/deps/fribidi/COPYING ./buildscripts/deps/libplacebo/LICENSE ./buildscripts/deps/libass/COPYING; do
+            grep -Fxq "$item" "$RUNNER_TEMP/mpv-source-list.txt"
+          done
+          for item in ./LICENSE ./gradlew ./lib_ass/build.gradle.kts ./lib_ass/src/main/cpp/libass-cmake/src/ass/COPYING ./lib_ass/src/main/cpp/libass-cmake/src/fribidi/COPYING; do
+            grep -Fxq "$item" "$RUNNER_TEMP/ass-source-list.txt"
+          done
+          grep -Fxq 'android/app/build.gradle.kts' "$RUNNER_TEMP/app-source-list.txt"
+          grep -Fxq 'tools/build-mpv-lgpl.sh' "$RUNNER_TEMP/app-source-list.txt"
+          grep -Fxq 'tools/build-ass-native.sh' "$RUNNER_TEMP/app-source-list.txt"
+          grep -Fxq 'tools/prepare-native-player-notices.sh' "$RUNNER_TEMP/app-source-list.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$package/ReiAnix-experimental.apk" > "$package/build-evidence/apk-signature.txt"
+          (cd "$package" && sha256sum *.apk *.tar.gz NOTICES.txt REBUILD-AND-LICENSES.md > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
           cp "$package/SHA256SUMS.txt" "$RUNNER_TEMP/native-player-report/package-sha256.txt"
-          echo "Experimental APK prepared; binary distribution remains gated." >> "$GITHUB_STEP_SUMMARY"
+          echo "Experimental test APK with corresponding source and notices prepared. Not a Play release." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload experimental APK with matching source and licenses
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-experimental-native-player
+          path: ${{ runner.temp }}/native-player-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
       # Source snapshots and diagnostic evidence can be downloaded for review.
       - name: Save native build and license evidence
         if: always()

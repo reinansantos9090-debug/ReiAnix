@@ -81,9 +81,25 @@ and downloaded sources before compilation, including dependencies and submodules
    updating an installation signed by a different key: back up data before
    uninstalling or use a separate device/profile. No signature bypass is used.
 
-These instructions have not yet been verified through an end-to-end rebuild or
-device installation. Production enablement remains blocked on the actual ELF
-inventory, source completeness/relink validation and device tests.
+## Experimental test artifact
+
+The project owner authorized an experimental test package. A successful
+feature-branch workflow uploads **ReiAnix-experimental-native-player** in
+GitHub Actions Artifacts, not GitHub Releases or Google Play. It contains
+the debug APK, both patched native source archives, matching ReiAnix source,
+original notices, this document, SHA-256 checksums and build evidence.
+Source archive entrypoints, required license documents, signing and static
+16 KB compatibility must pass before upload. Do not distribute the APK
+separately from these matching materials. Retain a copy of the complete
+package; GitHub Actions artifacts expire.
+
+The review checked the actual prior build config and upstream license texts.
+It is not an exhaustive legal certification. These instructions have not yet
+been verified through an end-to-end rebuild or device installation.
+Production enablement still requires full linked-code/source review,
+relink validation and device tests. The experimental debug APK cannot
+update the official signed installation; back up data and use a separate
+device/profile if possible. Do not uninstall the official app without backup.
 
 References: https://ffmpeg.org/legal.html
 https://www.gnu.org/licenses/lgpl-3.0.html

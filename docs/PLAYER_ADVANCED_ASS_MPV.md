@@ -136,3 +136,11 @@ corresponding source snapshots, packaged notices and rebuild instructions.
 The combined APK is prepared in the isolated runner only if compilation and
 static checks pass. The binary is not yet uploaded for distribution: actual
 source completeness, relinking and license review must be confirmed first.
+
+## Authorized experimental testing package
+
+A successful experimental workflow now uploads the debug APK together with
+matching source, notices, rebuild instructions and checksums. It is not
+an official release. Runtime and complete production license validation remain
+pending. Earlier instructions about withholding every binary are superseded
+for this authorized test-only package.
