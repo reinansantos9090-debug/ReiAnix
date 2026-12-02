@@ -1,6 +1,5 @@
 package com.reianix.reianix_local.ui.home
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
-import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -648,7 +647,8 @@ internal fun HomeHeader(
     onOpenTimeline: (() -> Unit)? = null,
     onOpenProfile: () -> Unit = {},
 ) {
-    ReiAnixHybridOriginalContent {
+    // The header follows Android accessibility independently of poster sizing.
+    ReiAnixHybridSystemContent {
     Row(
         modifier = Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))

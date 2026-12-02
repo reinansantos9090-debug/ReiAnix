@@ -549,7 +549,8 @@ private fun LibraryHeader(
     onRetryMissingArtwork: () -> Unit,
     onFilters: () -> Unit,
 ) {
-    ReiAnixHybridOriginalContent {
+    // Keep the toolbar accessible without scaling the search field or posters.
+    ReiAnixHybridSystemContent {
     ReiAnixTopBar(
         title = stringResource(R.string.nav_library),
         actions = {
@@ -966,7 +967,7 @@ private fun ColumnScope.LibraryReadyContent(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "library-search",
             ) {
-                ReiAnixHybridSystemContent {
+                ReiAnixHybridOriginalContent {
                 ReiAnixSearchField(
                     value = filters.query,
                     onValueChange = onQueryChange,
