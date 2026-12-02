@@ -175,12 +175,17 @@ android {
             isShrinkResources = reianixEnableR8
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-native-player.pro")
             // Release APKs must never silently inherit a changing debug key.
-            // Only PR preview artifacts opt in to debug signing explicitly.
+            // Only explicitly opted-in PR or manually dispatched branch previews
+            // may use debug signing. Official main builds still require their key.
+            val githubEvent = System.getenv("GITHUB_EVENT_NAME")
+            val githubRef = System.getenv("GITHUB_REF").orEmpty()
+            val isPreview = githubEvent == "pull_request" ||
+                (githubEvent == "workflow_dispatch" &&
+                    githubRef.startsWith("refs/heads/") && githubRef != "refs/heads/main")
             signingConfig = when {
                 !System.getenv("REIANIX_ANDROID_KEYSTORE_PATH").isNullOrBlank() ->
                     signingConfigs.getByName("ciRelease")
-                System.getenv("REIANIX_ALLOW_DEBUG_RELEASE_FOR_PR") == "true" &&
-                    System.getenv("GITHUB_EVENT_NAME") == "pull_request" ->
+                System.getenv("REIANIX_ALLOW_DEBUG_RELEASE_FOR_PR") == "true" && isPreview ->
                     signingConfigs.getByName("debug")
                 else -> null // Local release without a key remains unsigned, not debug-signed.
             }
