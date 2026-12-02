@@ -6,4 +6,6 @@
     <string name="license_title_mpv">MPV (libmpv)</string>
     <string name="license_title_ffmpeg">FFmpeg</string>
     <string name="license_title_libass">libass</string>
+    <string name="license_offline_title">Offline licenses and notices</string>
+    <string name="license_offline_subtitle">Original license texts and attributions</string>
 </resources>

@@ -95,6 +95,7 @@ private fun ReiAnixLicenseCredit.localizedLicenseName(): String =
 @Composable
 internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showOffline by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val uriHandler = LocalUriHandler.current
@@ -107,11 +108,27 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
         } else null
     }
     val credits = remember(nativeSourceUrl) {
-        val apacheUrl = "https://www.apache.org/licenses/LICENSE-2.0"
+        val androidX = "https://github.com/androidx/androidx/tree/androidx-main/"
+        val repositories = mapOf(
+            "kotlin" to "https://github.com/JetBrains/kotlin",
+            "coroutines" to "https://github.com/Kotlin/kotlinx.coroutines",
+            "activity" to "${androidX}activity",
+            "compose" to "${androidX}compose",
+            "lifecycle" to "${androidX}lifecycle",
+            "navigation" to "${androidX}navigation",
+            "documentfile" to "${androidX}documentfile",
+            "webkit" to "${androidX}webkit",
+            "workmanager" to "${androidX}work",
+            "media3" to "https://github.com/androidx/media",
+            "metrics" to "${androidX}metrics",
+            "mediarouter" to "${androidX}mediarouter",
+            "fragment" to "${androidX}fragment",
+            "appcompat" to "${androidX}appcompat",
+            "coil" to "https://github.com/coil-kt/coil",
+            "google-sans" to "https://github.com/googlefonts/googlesans",
+        )
         val standard = ReiAnixLicenseCredits.map { credit ->
-            if (credit.id != "reianix" && credit.licenseName == "Apache License 2.0")
-                credit.copy(officialUrl = apacheUrl)
-            else credit
+            credit.copy(officialUrl = repositories[credit.id])
         }
         if (!BuildConfig.EXPERIMENTAL_NATIVE_NOTICES) standard else {
             val nativeNotices = ReiAnixLicenseCredit(
@@ -121,9 +138,9 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
             )
             standard + listOf(
                 nativeNotices.copy(id = "mpv", title = R.string.license_title_mpv, licenseName = "LGPL 2.1+",
-                    officialUrl = "https://mpv.io/"),
+                    officialUrl = "https://github.com/mpv-player/mpv"),
                 nativeNotices.copy(id = "ffmpeg", title = R.string.license_title_ffmpeg, licenseName = "LGPL 3.0+",
-                    officialUrl = "https://ffmpeg.org/legal.html"),
+                    officialUrl = "https://github.com/FFmpeg/FFmpeg"),
                 nativeNotices.copy(id = "libass", title = R.string.license_title_libass, licenseName = "ISC",
                     officialUrl = "https://github.com/libass/libass"),
             ) + listOfNotNull(
@@ -135,8 +152,16 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
         }
     }
     val selected = credits.firstOrNull { it.id == selectedId }
-    BackHandler(enabled = selected != null) { selectedId = null }
-    LaunchedEffect(selectedId) { listState.scrollToItem(0) }
+    val displayedCredits = if (showOffline) credits.filter { it.id != "native-source" } else credits
+    val navigateBack: () -> Unit = {
+        when {
+            selected != null -> selectedId = null
+            showOffline -> showOffline = false
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = selected != null || showOffline, onBack = navigateBack)
+    LaunchedEffect(selectedId, showOffline) { listState.scrollToItem(0) }
 
     // License texts are bundled offline, not fetched through a network request.
     val licenseText = remember(selected?.licenseAsset) {
@@ -165,9 +190,9 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
             ) {
                 item(key = "licenses:header") {
                     SettingsHeader(
-                        title = stringResource(selected?.title ?: R.string.pref_licenses),
+                        title = stringResource(selected?.title ?: if (showOffline) R.string.license_offline_title else R.string.pref_licenses),
                         subtitle = "",
-                        onBack = { if (selected == null) onBack() else selectedId = null },
+                        onBack = navigateBack,
                         backContentDescription = stringResource(R.string.ui_back),
                     )
                 }
@@ -180,12 +205,12 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    items(credits, key = { "license:" + it.id }) { credit ->
+                    items(displayedCredits, key = { "license:" + it.id }) { credit ->
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                                 .settingsClickable(role = Role.Button) {
                                     val url = credit.officialUrl
-                                    if (url == null || runCatching { uriHandler.openUri(url) }.isFailure) {
+                                    if (showOffline || url == null || runCatching { uriHandler.openUri(url) }.isFailure) {
                                         selectedId = credit.id
                                     }
                                 }
@@ -211,6 +236,27 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp),
                             )
+                        }
+                    }
+                    if (!showOffline) {
+                        item(key = "licenses:offline") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                                    .settingsClickable(role = Role.Button) { showOffline = true }
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.license_offline_title), style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        stringResource(R.string.license_offline_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp))
+                            }
                         }
                     }
                     item(key = "licenses:generated") {
