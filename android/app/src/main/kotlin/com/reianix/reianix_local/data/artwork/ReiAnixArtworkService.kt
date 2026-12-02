@@ -884,7 +884,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             var associationSaved = false
             val pins = CacheFilePins()
             try {
-                val completedImage = download(key, url, pins, id, urgent = force, reuseCoilPoster = type == POSTER && !force)
+                val completedImage = download(key, url, pins, id, urgent = force, reuseCoilPoster = type == POSTER && !force, trackPosterDownload = type == POSTER)
                 image = completedImage
                 currentCoroutineContext().ensureActive()
                 val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
@@ -1066,13 +1066,15 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
     private suspend fun download(
         key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
         reuseCoilPoster: Boolean = false,
+        trackPosterDownload: Boolean = false,
     ): Downloaded = withContext(ReiAnixArtworkWorkPolicy.transferDispatcher) {
-        downloadOnWorker(key, rawUrl, pins, animeId, urgent, reuseCoilPoster)
+        downloadOnWorker(key, rawUrl, pins, animeId, urgent, reuseCoilPoster, trackPosterDownload)
     }
 
     private suspend fun downloadOnWorker(
         key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
         reuseCoilPoster: Boolean = false,
+        trackPosterDownload: Boolean = false,
     ): Downloaded {
         check(ensureArtworkCacheDirectory(cacheDirectory)) { "Artwork cache directory unavailable." }
         val url = URL(rawUrl)
@@ -1085,6 +1087,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             visible = { urgent || ReiAnixArtworkWorkPolicy.isVisible(animeId) },
             checkActive = { jobContext.ensureActive() },
         )
+        if (trackPosterDownload) ReiAnixSharedArtworkCache.setDownloading(rawUrl, true)
         try {
             conn.requestMethod = "GET"; conn.connectTimeout = 15000; conn.readTimeout = 15000
             conn.instanceFollowRedirects = true
@@ -1108,6 +1111,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             lease.close()
             return promoteDownloadedArtwork(key, tmp, bytes, declared, code, pins)
         } finally {
+            if (trackPosterDownload) ReiAnixSharedArtworkCache.setDownloading(rawUrl, false)
             try { tmp.delete(); conn.disconnect() } finally { lease.close() }
         }
     }
