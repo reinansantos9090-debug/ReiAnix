@@ -1291,4 +1291,6 @@
     <string name="about_version">Phiên bản %1$s</string>
     <string name="about_playback_engine">Chơi lại: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Chất lưu trữ: MediaStore, SAF và máy quét phương tiện truyền thông bản địa.</string>
+    <string name="poster_preview_add_favorite">Thêm vào mục yêu thích</string>
+    <string name="poster_preview_remove_favorite">Xóa khỏi mục yêu thích</string>
 </resources>

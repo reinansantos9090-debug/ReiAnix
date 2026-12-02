@@ -1291,4 +1291,6 @@
     <string name="about_version">Versi %1$s</string>
     <string name="about_playback_engine">Playback: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Simpanan: MediaStore, SAF, dan pemindai media asli.</string>
+    <string name="poster_preview_add_favorite">Tambah pada kegemaran</string>
+    <string name="poster_preview_remove_favorite">Alih keluar daripada kegemaran</string>
 </resources>

@@ -21,6 +21,11 @@ object ReiAnixMotionPolicy {
 internal val PosterTransition = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.animation.SharedTransitionScope?> { null }
 internal val PosterDestination = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.animation.AnimatedVisibilityScope?> { null }
 
+/** Unique navigation-edge identity for Details opened from a recommendation.
+ * Unlike the global shelf selection, this survives nested Details back stacks. */
+internal val LocalDetailsRecommendationPosterKey =
+    androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
 @androidx.compose.runtime.Composable
 internal fun androidx.compose.ui.Modifier.posterMotion(key: String?): androidx.compose.ui.Modifier {
     val shared = PosterTransition.current ?: return this

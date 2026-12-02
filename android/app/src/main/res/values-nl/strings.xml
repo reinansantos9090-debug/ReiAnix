@@ -1291,4 +1291,6 @@
     <string name="about_version">Versie %1$s</string>
     <string name="about_playback_engine">Afspelen: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Lagering: MediaStore, SAF, en native media scanners.</string>
+    <string name="poster_preview_add_favorite">Toevoegen aan favorieten</string>
+    <string name="poster_preview_remove_favorite">Verwijderen uit favorieten</string>
 </resources>

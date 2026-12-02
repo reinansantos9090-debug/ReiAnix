@@ -220,10 +220,10 @@ private fun PosterPreviewDialog(
                         transformOrigin = TransformOrigin(.5f, 0f)
                     }.clip(RoundedCornerShape(20.dp)).background(Color.Black),
                 ) {
-                    PreviewAction(stringResource(R.string.more_add_list), Icons.Filled.Add, !closing) { close(onList) }
+                    PreviewAction(stringResource(R.string.common_add_mylist), Icons.Filled.Add, !closing) { close(onList) }
                     HorizontalDivider(color = Color.White.copy(alpha = .08f))
                     PreviewAction(
-                        stringResource(if (favorite) R.string.final_details_favorite else R.string.ui_favorites),
+                        stringResource(if (favorite) R.string.poster_preview_remove_favorite else R.string.poster_preview_add_favorite),
                         if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         !closing && onToggleFavorite != null,
                     ) { close(onToggleFavorite) }
@@ -257,7 +257,7 @@ private fun OriginalPoster(title: String, localPath: String?, fallback: String?,
     }
     var index by remember(candidates) { mutableIntStateOf(0) }
     val source = candidates.getOrNull(index)
-    Box(modifier.clip(ReiAnixTokens.Shapes.artwork).background(MaterialTheme.colorScheme.surfaceVariant),
+    Box(modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center) {
         if (source == null) {
             Text(title, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
@@ -307,7 +307,7 @@ private fun PosterListPicker(animeId: Long, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(R.string.more_add_list)) },
+        title = { Text(stringResource(R.string.common_add_mylist)) },
         text = {
             Column {
                 if (error) Text(stringResource(R.string.profile_list_save_error), color = MaterialTheme.colorScheme.error)

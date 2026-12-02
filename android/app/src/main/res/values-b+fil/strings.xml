@@ -1291,4 +1291,6 @@
     <string name="about_version">Ang bersyon %1$s</string>
     <string name="about_playback_engine">Playback: Media3 / NativePlayer.</string>
     <string name="about_storage_engine">Pag-iimbak: MediaStore, SAF, at native media scanners.</string>
+    <string name="poster_preview_add_favorite">Idagdag sa mga paborito</string>
+    <string name="poster_preview_remove_favorite">Alisin sa mga paborito</string>
 </resources>

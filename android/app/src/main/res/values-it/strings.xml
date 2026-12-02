@@ -1291,4 +1291,6 @@
   <string name="about_version">Versione %1$s</string>
   <string name="about_playback_engine">Riproduzione: Media3 / NativePlayer.</string>
   <string name="about_storage_engine">Storage: MediaStore, SAF e scanner di media nativi.</string>
+    <string name="poster_preview_add_favorite">Aggiungi ai preferiti</string>
+    <string name="poster_preview_remove_favorite">Rimuovi dai preferiti</string>
 </resources>

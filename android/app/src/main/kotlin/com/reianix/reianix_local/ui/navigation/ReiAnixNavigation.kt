@@ -80,7 +80,7 @@ object ReiAnixRoutes {
     const val COLLECTOR = "collector"
     const val TIMELINE = "timeline/{section}"
     const val ARG_SECTION = "section"
-    const val DETAILS = "details/{animeId}?origin={origin}"
+    const val DETAILS = "details/{animeId}?origin={origin}&posterMotion={posterMotion}"
     const val ANILIST_DETAILS = "anilist_details/{anilistId}?origin={origin}"
     const val PLAYER = "player/{episodeId}?animeId={animeId}&origin={origin}"
 
@@ -88,6 +88,7 @@ object ReiAnixRoutes {
     const val ARG_ANILIST_ID = "anilistId"
     const val ARG_EPISODE_ID = "episodeId"
     const val ARG_ORIGIN = "origin"
+    const val ARG_POSTER_MOTION = "posterMotion"
     const val DETAILS_ORIGIN = "details"
     const val BOTTOM_NAV_CONTENT_DESCRIPTION = "ReiAnixBottomNavigation"
 
@@ -131,8 +132,9 @@ object ReiAnixRoutes {
         return "timeline/" + section
     }
 
-    fun details(animeId: String, origin: String): String =
-        "details/" + encode(animeId) + "?origin=" + encode(origin)
+    fun details(animeId: String, origin: String, posterMotionKey: String? = null): String =
+        "details/" + encode(animeId) + "?origin=" + encode(origin) +
+            (posterMotionKey?.takeIf { it.isNotBlank() }?.let { "&posterMotion=" + encode(it) } ?: "")
 
     fun aniListDetails(anilistId: Int, origin: String): String {
         require(anilistId > 0) { "AniList ID must be positive" }
@@ -255,6 +257,7 @@ internal fun shouldPushAnimeDetails(
 fun NavHostController.navigateToDetails(
     animeId: String,
     origin: String,
+    posterMotionKey: String? = null,
 ) {
     // Ignore a repeated tap on the same *active* anime; otherwise always
     // push a new entry so each detail screen retains scroll/selected season.
@@ -265,7 +268,7 @@ fun NavHostController.navigateToDetails(
         )
     ) return
 
-    navigate(ReiAnixRoutes.details(animeId, origin))
+    navigate(ReiAnixRoutes.details(animeId, origin, posterMotionKey))
 }
 
 fun NavHostController.navigateToPlayer(
@@ -615,6 +618,10 @@ fun ReiAnixNavigationHost(
                         type = NavType.StringType
                         defaultValue = ReiAnixRoutes.HOME
                     },
+                    navArgument(ReiAnixRoutes.ARG_POSTER_MOTION) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
                 ),
             ) { entry ->
                 val animeId = entry.arguments
@@ -627,7 +634,14 @@ fun ReiAnixNavigationHost(
                     .orEmpty()
                     .ifBlank { ReiAnixRoutes.HOME }
 
-                details(ReiAnixDetailsArgs(animeId = animeId, origin = origin))
+                val recommendationPosterKey = entry.arguments
+                    ?.getString(ReiAnixRoutes.ARG_POSTER_MOTION)
+                    ?.takeIf { it.startsWith("recommendation:") }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.reianix.reianix_local.ui.motion.LocalDetailsRecommendationPosterKey provides recommendationPosterKey,
+                ) {
+                    details(ReiAnixDetailsArgs(animeId = animeId, origin = origin))
+                }
             }
 
             reiAnixGuardedComposable(navController, 
