@@ -101,6 +101,11 @@ android {
     }
     namespace = "com.reianix.reianix_local"
     compileSdk = 36
+    // Reuse the NDK already installed by the native source build, so AGP can
+    // strip debug symbols from the APK without removing codecs or changing ABI.
+    if (experimentalMpv || experimentalAss) {
+        ndkVersion = "30.0.16248370"
+    }
 
     // Keep app languages available offline in Play-delivered app bundles.
     bundle {

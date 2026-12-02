@@ -1,4 +1,4 @@
-# Native player license review — experimental candidate only
+# Native player license review — distribution and source retention
 
 Reviewed the actual license evidence artifact from run 46837875300
 (artifact 15583309910, commit 7dad818e4ea26cae2ffcc55707dc699e00487dd8).
@@ -37,7 +37,7 @@ published GPL AAR. The source archives may contain unbuilt GPL-only files under
 their original licenses; their presence does not mean they are linked into APK.
 Codec patent obligations are separate.
 
-## Experimental APK distribution requirements
+## APK and AAB distribution requirements
 
 The normal APK/AAB workflow builds against SDK 36 and packages the source-built native libraries. It collects original license texts, actual build configuration,
 source snapshots including native dependencies, the exact ReiAnix source
@@ -68,7 +68,8 @@ and downloaded sources before compilation, including dependencies and submodules
 3. In the ASS checkout, run ./gradlew --no-daemon :lib_ass:assembleRelease
    :lib_ass_kt:assembleRelease :lib_ass_media:assembleRelease (native sources
    were prepared before archiving). Copy the three release AARs to one directory.
-4. Extract the matching ReiAnix source archive, run the combined Gradle command
+4. Extract the matching ReiAnix source archive, apply the included public
+   resource patch if nonempty, use the recorded build identity, and run the combined Gradle command
    shown in docs/PLAYER_ADVANCED_ASS_MPV.md with the rebuilt AARs and actual MPV
    SHA-256. The notice asset may be regenerated using the provided script.
    Rebuilding the entire native wrapper from sources also permits relinking its
@@ -88,6 +89,15 @@ separately in the same Actions run and alongside the APK in the existing
 explicitly dispatched rolling release. It includes the actual patched
 sources, notices, rebuild instructions and build evidence. The same run
 provides source for the AAB. No source tarballs are packaged in the APK/AAB.
+For successful main builds, a separate source-only GitHub prerelease is
+created per run ID and attempt. Its version-specific download URL is bundled
+in the APK/AAB and linked in Settings > About > Licenses > Native playback
+libraries. Source-only releases are not rolling assets and must be retained
+for recipients of their corresponding binaries. They survive Actions cleanup.
+PR preview builds link to their own Actions run, and must not be distributed
+after the matching source expires unless the distributor retains/provides it.
+The source archive includes the actual public resource patch, build identity,
+native build configuration and source URL. No signing secrets are included.
 Retain the matching sources when redistributing either binary.
 
 The review checked the actual prior build config and upstream license texts.

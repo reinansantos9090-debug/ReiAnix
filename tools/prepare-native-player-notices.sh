@@ -4,6 +4,9 @@ set -euo pipefail
 mpv="$1"; ass="$2"; assets="$3"
 mkdir -p "$assets/licenses"
 out="$assets/licenses/native_player_notices.txt"
+source_url="${REIANIX_NATIVE_SOURCE_URL:-https://github.com/reinansantos9090-debug/ReiAnix}"
+[[ "$source_url" == https://github.com/* ]] || { echo "Invalid native source URL" >&2; exit 1; }
+printf '%s\n' "$source_url" > "$assets/licenses/native_player_source_url.txt"
 # Required notice files: fail closed if expected source license files are absent.
 for file in "$mpv/audit/licenses/ffmpeg/COPYING.LGPLv3" "$mpv/audit/licenses/ffmpeg/COPYING.GPLv3" \
     "$mpv/audit/licenses/mpv/LICENSE.LGPL" "$mpv/audit/licenses/libass/COPYING" \
@@ -16,18 +19,18 @@ for file in "$mpv/audit/licenses/ffmpeg/COPYING.LGPLv3" "$mpv/audit/licenses/ffm
 done
 {
   cat <<'NOTICE'
-ReiAnix experimental native playback / Reprodução nativa experimental
+ReiAnix native playback / Reprodução nativa
 Media3 (Apache-2.0); MPV (LGPL-2.1-or-later build candidate);
 FFmpeg (LGPL-3.0-or-later build candidate); libass (ISC);
 MPV JNI and ASS Android wrappers (MIT); FriBidi and libplacebo (LGPL);
 Mbed TLS (Apache-2.0 option); FreeType (FTL option).
 Portions copyright The FreeType Project (https://freetype.org), all rights reserved.
 Original license texts and notices follow. The matching source and rebuild
-instructions accompany the experimental APK; retain them together.
+instructions accompany the distributed build; retain them together.
 Recipients may modify or replace LGPL libraries and reverse engineer for
 debugging those modifications under the applicable license.
-Source and build scripts: https://github.com/reinansantos9090-debug/ReiAnix/pull/574
 NOTICE
+  printf '\nCorresponding source / Código-fonte correspondente: %s\n' "$source_url"
   for kind in mpv ass; do
     if [[ "$kind" == mpv ]]; then root="$mpv"; else root="$ass"; fi
     printf '\n=== %s wrapper ===\n' "$kind"

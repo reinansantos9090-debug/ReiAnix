@@ -23,3 +23,14 @@ Prior native debug compilation passed. The new normal release variant,
 R8, runtime behavior and full production license/relink validation are
 not yet confirmed. Test MKV seeking, ASS/SSA, embedded fonts, automatic
 fallback, track selection, progress, episode navigation and PiP.
+
+## Final packaging and source retention
+
+The application uses the same NDK revision as the native dependencies so AGP
+can strip debug symbols. No decoder, demuxer or subtitle renderer has been
+removed to reduce size. The normal workflow checks the native payload and
+reports library sizes; APK reduction is measured only from its actual output.
+Every main build has a separate source-only archive with a per-run download
+URL accessible in the in-app license screen. This is not a Play upload.
+The owner reported successful device testing of the prior normal PR APK;
+the final commit still needs its normal build and production review.

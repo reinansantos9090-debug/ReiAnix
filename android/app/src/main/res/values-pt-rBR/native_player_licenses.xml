@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="license_title_native_player">Bibliotecas nativas de reprodução</string>
-    <string name="license_attribution_native_player">MPV, FFmpeg, libass e suas dependências. O código-fonte e as instruções de substituição acompanham o APK experimental.</string>
+    <string name="license_attribution_native_player">MPV, FFmpeg, libass e suas dependências. O código-fonte e as instruções de substituição acompanham esta versão.</string>
+    <string name="license_native_source_link">Código-fonte correspondente</string>
 </resources>

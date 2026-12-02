@@ -7,6 +7,8 @@ import androidx.compose.ui.res.stringResource
 
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 import android.content.Intent
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.material3.TextButton
 import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 
 import androidx.activity.compose.BackHandler
@@ -102,6 +104,15 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
     val selected = credits.firstOrNull { it.id == selectedId }
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    val uriHandler = LocalUriHandler.current
+    val nativeSourceUrl = remember(context, selectedId) {
+        if (selectedId == "native-player") {
+            runCatching {
+                context.assets.open("licenses/native_player_source_url.txt")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+            }.getOrNull()?.takeIf { it.startsWith("https://github.com/") }
+        } else null
+    }
     BackHandler(enabled = selected != null) { selectedId = null }
     LaunchedEffect(selectedId) { listState.scrollToItem(0) }
 
@@ -214,6 +225,12 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            nativeSourceUrl?.let { url ->
+                                TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
+                                    Text(stringResource(R.string.license_native_source_link))
+                                }
+                                Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             noticeText?.let { notice ->
                                 Text(notice.getOrNull() ?: stringResource(R.string.license_notice_read_error), style = MaterialTheme.typography.bodySmall)
                             }
