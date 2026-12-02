@@ -758,6 +758,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     animeId = anime.id,
                     libraryState = recommendationLibraryState,
                     onOpenAnime = onOpenRecommendedAnime,
+                    onToggleFavorite = onToggleFavorite,
                 )
             }
         }

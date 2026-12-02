@@ -740,6 +740,7 @@ fun ReiAnixAnimeCard(
     maxDimensionPx: Int = 512,
     bottomBadgeText: String? = null,
     onFavoriteClick: (() -> Unit)? = null,
+    previewFavoriteAction: (() -> Unit)? = null,
 ) {
     val countLabel = anime.availableContentCount.takeIf { it > 0 }?.let {
         if (anime.mediaKind == ReiAnixMediaKind.VIDEO) anime.localVideoDurationSeconds?.let(::formatDurationLabel)
@@ -765,6 +766,8 @@ fun ReiAnixAnimeCard(
         onFavoriteClick = onFavoriteClick,
         maxDimensionPx = maxDimensionPx,
         artworkIdentity = anime.stableKey,
+        previewAnimeId = anime.id.takeIf { previewFavoriteAction != null },
+        previewFavoriteAction = previewFavoriteAction,
         bottomBadgeText = bottomBadgeText ?: if (anime.mediaKind == ReiAnixMediaKind.VIDEO) stringResource(R.string.local_video_badge) else presentationStateLabelRes(anime.presentationState)?.let { stringResource(it) },
     )
 }
@@ -788,6 +791,8 @@ fun ReiAnixAnimeCard(
     artworkIdentity: String? = null,
     artworkSourceRevisions: Map<String, String> = emptyMap(),
     bottomBadgeText: String? = null,
+    previewAnimeId: Long? = null,
+    previewFavoriteAction: (() -> Unit)? = null,
 ) {
     val metadataText = remember(metadata) { metadata.joinToString(" • ") }
     val accessibilityMetadata = remember(metadata) {
@@ -846,7 +851,21 @@ fun ReiAnixAnimeCard(
         }
         onClick?.invoke()
     }
-    if (preview.value) {
+    if (previewAnimeId != null) {
+        ReiAnixPosterPreviewHost(
+            visible = preview.value,
+            animeId = previewAnimeId,
+            title = title,
+            year = metadata.firstOrNull { it.toIntOrNull() != null },
+            localPath = artworkPath,
+            externalUrl = artworkExternalUrl,
+            favorite = favorite,
+            anchor = anchor.value,
+            onDismiss = { preview.value = false },
+            onToggleFavorite = previewFavoriteAction ?: onFavoriteClick,
+        )
+    }
+    if (preview.value && previewAnimeId == null) {
         val source = remember { anchor.value }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { dismissRequest += 1 },
