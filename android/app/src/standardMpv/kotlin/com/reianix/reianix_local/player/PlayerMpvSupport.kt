@@ -11,6 +11,8 @@ internal object PlayerMpvSupport {
     @Suppress("UNUSED_PARAMETER")
     fun isMpv(player: Player): Boolean = false
 
+    fun relativeSeekBasePositionMs(player: Player): Long = player.currentPosition
+
     @Suppress("UNUSED_PARAMETER")
     fun setPlaybackActive(player: Player, active: Boolean) = Unit
 }

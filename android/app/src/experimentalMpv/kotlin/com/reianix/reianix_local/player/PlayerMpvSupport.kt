@@ -21,6 +21,9 @@ internal object PlayerMpvSupport {
 
     fun isMpv(player: Player): Boolean = player is MpvLocalPlayer
 
+    fun relativeSeekBasePositionMs(player: Player): Long =
+        (player as? MpvLocalPlayer)?.relativeSeekBasePositionMs() ?: player.currentPosition
+
     fun setPlaybackActive(player: Player, active: Boolean) {
         (player as? MpvLocalPlayer)?.setPlaybackActive(active)
     }
