@@ -549,7 +549,7 @@ private fun LibraryHeader(
     onRetryMissingArtwork: () -> Unit,
     onFilters: () -> Unit,
 ) {
-    ReiAnixHybridSystemContent {
+    ReiAnixHybridOriginalContent {
     ReiAnixTopBar(
         title = stringResource(R.string.nav_library),
         actions = {
