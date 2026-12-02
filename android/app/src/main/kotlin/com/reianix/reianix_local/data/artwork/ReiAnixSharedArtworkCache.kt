@@ -5,6 +5,8 @@ import coil3.Extras
 import com.reianix.reianix_local.storage.ImageFileRevision
 import com.reianix.reianix_local.storage.imageFileRevision
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Exact-URL handoff between the canonical artwork writer and Coil.
@@ -15,6 +17,23 @@ internal object ReiAnixSharedArtworkCache {
     private data class Entry(val file: File, val revision: ImageFileRevision, val completedAt: Long)
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
     private const val TTL_MS = 30_000L
+    private val downloading = LinkedHashMap<String, MutableStateFlow<Boolean>>(16, 0.75f, true)
+    private const val MAX_DOWNLOAD_STATES = 256
+
+    /** Observe only the exact poster URL; unrelated downloads do not invalidate this card. */
+    fun observeDownloading(url: String): StateFlow<Boolean> = synchronized(downloading) {
+        downloading.getOrPut(url) { MutableStateFlow(false) }
+    }
+
+    fun setDownloading(url: String, active: Boolean) {
+        synchronized(downloading) {
+            downloading.getOrPut(url) { MutableStateFlow(false) }.value = active
+            while (downloading.size > MAX_DOWNLOAD_STATES) {
+                val inactive = downloading.entries.firstOrNull { !it.value.value } ?: break
+                downloading.remove(inactive.key)
+            }
+        }
+    }
 
     fun diskKey(source: String, revision: String = ""): String =
         "reianix-artwork-disk|" + source +
@@ -43,5 +62,11 @@ internal object ReiAnixSharedArtworkCache {
         return entry.file
     }
 
-    fun clear() = synchronized(entries) { entries.clear() }
+    fun clear() {
+        synchronized(entries) { entries.clear() }
+        synchronized(downloading) {
+            downloading.values.forEach { it.value = false }
+            downloading.clear()
+        }
+    }
 }
