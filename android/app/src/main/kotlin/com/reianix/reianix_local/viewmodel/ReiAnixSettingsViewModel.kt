@@ -45,6 +45,12 @@ class ReiAnixSettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L),
             ReiAnixPalette.fromKey(uiState.value.settings[ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY]))
 
+    val interfaceScale: StateFlow<String> = uiState
+        .map { ReiAnixSettingsContract.interfaceScale(it.settings[ReiAnixSettingsContract.INTERFACE_SCALE_KEY]) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L),
+            ReiAnixSettingsContract.interfaceScale(uiState.value.settings[ReiAnixSettingsContract.INTERFACE_SCALE_KEY]))
+
     val navigationStyle: StateFlow<String> = uiState
         .map { ReiAnixSettingsContract.navigationStyle(it.settings[ReiAnixSettingsContract.NAVIGATION_STYLE_KEY]) }
         .distinctUntilChanged()

@@ -922,6 +922,20 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                             onSelected = { onUpdateSetting(ReiAnixSettingsContract.NAVIGATION_STYLE_KEY, it) },
                         )
                     }
+                    item(key = "setting:${ReiAnixSettingsContract.INTERFACE_SCALE_KEY}") {
+                        val key = ReiAnixSettingsContract.INTERFACE_SCALE_KEY
+                        ChoiceSettingRow(
+                            keyName = key,
+                            title = stringResource(R.string.pref_interface_scale),
+                            description = stringResource(R.string.pref_interface_scale_description),
+                            selectedValue = ReiAnixSettingsContract.interfaceScale(state.settings[key]),
+                            choices = listOf(
+                                SettingChoice("reianix", stringResource(R.string.pref_interface_scale_reianix)),
+                                SettingChoice("system", stringResource(R.string.pref_interface_scale_system)),
+                            ),
+                            onSelected = { onUpdateSetting(key, it) },
+                        )
+                    }
                     item(key = "setting:appearance.theme") {
                         ChoiceSettingRow(
                             keyName = "appearance.theme",

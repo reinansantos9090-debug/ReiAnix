@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_interface_scale">Dimensionamento da interface</string>
+    <string name="pref_interface_scale_description">O modo adaptável acompanha o tamanho de exibição e de fonte do Android. Os detalhes do anime e o player mantêm o padrão ReiAnix.</string>
+    <string name="pref_interface_scale_reianix">Padrão ReiAnix</string>
+    <string name="pref_interface_scale_system">Adaptável ao sistema</string>
+</resources>
