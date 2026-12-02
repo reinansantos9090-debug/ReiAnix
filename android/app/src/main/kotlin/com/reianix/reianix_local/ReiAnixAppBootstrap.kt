@@ -512,10 +512,11 @@ class ReiAnixAppBootstrap internal constructor(
         }
 
         // Capture the pre-migration shape without mutating the database. This is especially
-        // important when migrate() fails closed because a preexisting file has lost core tables:
-        // that failure must still leave enough schema evidence in Logcat to identify the file state.
+        // important when migrate() fails closed because a preexisting file has lost core tables.
+        // This is only diagnostics. The schema manager still requires its separate read-only
+        // quick_check before any writable open and validates the full contract in the transaction.
         val preflightSnapshot = try {
-            dependencies.sqliteDatabase.inspectSchema()
+            dependencies.sqliteDatabase.inspectPreMigrationSchema(fullInspection = !initialProcessStart)
         } catch (error: Exception) {
             Log.w(
                 TAG,

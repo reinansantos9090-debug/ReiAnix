@@ -25,6 +25,12 @@ enum class ReiAnixSqliteTransactionOutcome {
     UNKNOWN,
 }
 
+internal data class ReiAnixSqliteSchemaOverview(
+    val schemaVersion: Int?,
+    val sqliteUserVersion: Int,
+    val tables: Set<String>,
+)
+
 class ReiAnixSqliteDatabase(context: Context) {
     private val appContext = context.applicationContext
     private val databaseFile = ReiAnixSqliteDatabase.canonicalFile(appContext)
@@ -175,6 +181,22 @@ class ReiAnixSqliteDatabase(context: Context) {
             }
         }
 
+    /** Logging-only snapshot; never used to permit an open or a migration. */
+    internal fun inspectPreMigrationSchema(fullInspection: Boolean): ReiAnixSqliteSchemaOverview {
+        if (fullInspection) {
+            val snapshot = inspectSchema()
+            return ReiAnixSqliteSchemaOverview(snapshot.schemaVersion, snapshot.sqliteUserVersion, snapshot.tables)
+        }
+        return connectionLock.readLock().withLock {
+            val database = openExisting(readOnly = true, validateContract = false)
+            try {
+                readSchemaOverview(database)
+            } finally {
+                database.close()
+            }
+        }
+    }
+
     internal fun quickCheck(): List<String> =
         connectionLock.readLock().withLock {
             val database = openExisting(readOnly = true)
@@ -189,11 +211,7 @@ class ReiAnixSqliteDatabase(context: Context) {
             }
         }
 
-    private fun inspectSchema(database: SQLiteDatabase): ReiAnixSqliteSchemaSnapshot {
-        val contract = canonicalContract
-        val expectedVersion = contract.getInt("schema_version")
-        val expectedUserVersion = contract.getInt("sqlite_user_version")
-        val expectedTables = contract.getJSONArray("tables").toStringSet()
+    private fun readSchemaOverview(database: SQLiteDatabase): ReiAnixSqliteSchemaOverview {
         val tables = database.rawQuery(
             "SELECT name FROM sqlite_master WHERE type = ? AND name NOT LIKE ? ORDER BY name",
             arrayOf("table", "sqlite_%"),
@@ -202,7 +220,6 @@ class ReiAnixSqliteDatabase(context: Context) {
                 while (cursor.moveToNext()) add(cursor.getString(0))
             }
         }
-        val missingTables = expectedTables - tables
         val schemaVersion = if (SCHEMA_MIGRATIONS_TABLE in tables) {
             database.rawQuery("SELECT MAX(version) FROM schema_migrations", null).use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getInt(0) else null
@@ -211,6 +228,16 @@ class ReiAnixSqliteDatabase(context: Context) {
         val userVersion = database.rawQuery("PRAGMA user_version", null).use { cursor ->
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
+        return ReiAnixSqliteSchemaOverview(schemaVersion, userVersion, tables)
+    }
+
+    private fun inspectSchema(database: SQLiteDatabase): ReiAnixSqliteSchemaSnapshot {
+        val contract = canonicalContract
+        val expectedVersion = contract.getInt("schema_version")
+        val expectedUserVersion = contract.getInt("sqlite_user_version")
+        val expectedTables = contract.getJSONArray("tables").toStringSet()
+        val (schemaVersion, userVersion, tables) = readSchemaOverview(database)
+        val missingTables = expectedTables - tables
 
         val columnSnapshots = mutableMapOf<String, Map<String, ReiAnixSqliteColumnSnapshot>>()
         val missingColumns = mutableMapOf<String, Set<String>>()
