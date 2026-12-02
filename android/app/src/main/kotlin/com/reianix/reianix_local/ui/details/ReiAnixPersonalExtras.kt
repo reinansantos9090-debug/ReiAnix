@@ -32,6 +32,7 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -82,6 +83,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import coil3.compose.AsyncImage
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import kotlinx.coroutines.CancellationException
@@ -181,6 +185,10 @@ fun ReiAnixPersonalExtras(
         recommendationState.ensureLoaded(animeId, service)
     }
 
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val recommendationScale = detailsReferenceScale(
+        minOf(responsive.maxWidth, responsive.contentMaxWidth) - 32.dp,
+    )
     val suggestions = recommendationState.recommendationsFor(animeId) ?: cachedSuggestions
     val posterIds = remember(suggestions) { suggestions.orEmpty().map { it.animeId }.toSet() }
     val artworkById = if (libraryState != null && posterIds.isNotEmpty()) {
@@ -219,11 +227,12 @@ fun ReiAnixPersonalExtras(
             suggestions == null && recommendationState.failedFor(animeId) -> Text(stringResource(R.string.more_suggestions_error), style = MaterialTheme.typography.bodySmall)
             suggestions == null -> Text(stringResource(R.string.more_suggestions_loading), style = MaterialTheme.typography.bodySmall)
             suggestions.isEmpty() -> Text(stringResource(R.string.more_suggestions_insufficient), style = MaterialTheme.typography.bodySmall)
-            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp * recommendationScale)) {
                 items(suggestions.take(6), key = { it.animeId }) { suggestion ->
                     RecommendationPoster(
                         suggestion,
                         artworkById[suggestion.animeId],
+                        modifier = Modifier.width(108.dp * recommendationScale),
                         onToggleFavorite = onToggleFavorite,
                         onOpenWithMotion = onOpenAnimeWithMotion?.let { navigate ->
                             { posterKey -> navigate(suggestion.animeId, posterKey) }
@@ -586,6 +595,12 @@ internal object ReiAnixDetailsShortcutIcons {
     }
 }
 
+/** Reference screenshot proportions, bounded for larger screens and accessibility. */
+internal fun detailsReferenceScale(contentWidth: Dp): Float =
+    (contentWidth.value / 568f).coerceIn(1f, 1.18f)
+
+internal val LocalDetailsActionScale = staticCompositionLocalOf { 1f }
+
 /** Equal circular shortcut with an accessible label but no visible caption. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
@@ -596,6 +611,7 @@ internal fun ReiAnixDetailsQuickAction(
     enabled: Boolean = true,
     active: Boolean = false,
 ) {
+    val visualScale = LocalDetailsActionScale.current
     val color = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         active -> MaterialTheme.colorScheme.primary
@@ -607,7 +623,7 @@ internal fun ReiAnixDetailsQuickAction(
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(48.dp * visualScale)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.18f else 0.09f))
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
@@ -616,7 +632,7 @@ internal fun ReiAnixDetailsQuickAction(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(24.dp * visualScale),
                 tint = color,
             )
         }
@@ -734,15 +750,19 @@ fun ReiAnixMetadataCharacters(
     }
 
     if (characters.isNotEmpty()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        // Seven compact character cards on reference-width phones; on very
+        // narrow or accessible layouts preserve readable names and scrolling.
+        val spacing = (maxWidth * 0.018f).coerceIn(8.dp, 12.dp)
+        val cardWidth = ((maxWidth - spacing * 6f) / 7f).coerceIn(56.dp, 85.dp)
+        val portraitSize = cardWidth * (70f / 85f)
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            // Synopsis already has 4.dp bottom padding; another 16.dp here
-            // matches the 20.dp gap between characters and genres.
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             items(characters, key = { it.id }) { character ->
                 Column(
-                    modifier = Modifier.width(85.dp),
+                    modifier = Modifier.width(cardWidth),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -750,7 +770,7 @@ fun ReiAnixMetadataCharacters(
                         model = character.imageUrl,
                         contentDescription = stringResource(R.string.a11y_character, character.name),
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(70.dp).clip(CircleShape),
+                        modifier = Modifier.size(portraitSize).clip(CircleShape),
                     )
                     Text(
                         text = character.name,
@@ -770,6 +790,7 @@ fun ReiAnixMetadataCharacters(
                     )
                 }
             }
+        }
         }
     }
 }
