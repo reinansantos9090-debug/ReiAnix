@@ -429,7 +429,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 )
             }
             return try {
-                val image = download(key, url, pins, animeId, urgent = true)
+                val image = download(key, url, pins, animeId, urgent = true, poster = type == POSTER)
                 ReiAnixPreparedRepairImage(type, url, image.file.absolutePath, key,
                     image.bytes, image.width, image.height, image.checksum, image.mime)
             } catch (cancelled: CancellationException) {
@@ -881,7 +881,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             var associationSaved = false
             val pins = CacheFilePins()
             try {
-                val completedImage = download(key, url, pins, id, urgent = force)
+                val completedImage = download(key, url, pins, id, urgent = force, poster = type == POSTER)
                 image = completedImage
                 currentCoroutineContext().ensureActive()
                 val saved = persistDownloaded(rowId, id, type, url, key, completedImage)
@@ -1061,12 +1061,14 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
 
     private suspend fun download(
         key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
+        poster: Boolean,
     ): Downloaded = withContext(ReiAnixArtworkWorkPolicy.transferDispatcher) {
-        downloadOnWorker(key, rawUrl, pins, animeId, urgent)
+        downloadOnWorker(key, rawUrl, pins, animeId, urgent, poster)
     }
 
     private suspend fun downloadOnWorker(
         key: String, rawUrl: String, pins: CacheFilePins, animeId: Long, urgent: Boolean,
+        poster: Boolean,
     ): Downloaded {
         check(ensureArtworkCacheDirectory(cacheDirectory)) { "Artwork cache directory unavailable." }
         val url = URL(rawUrl)
@@ -1078,6 +1080,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             visible = { urgent || ReiAnixArtworkWorkPolicy.isVisible(animeId) },
             checkActive = { jobContext.ensureActive() },
         )
+        val download = if (poster) ReiAnixActivePosterDownloads.begin(rawUrl, animeId) else null
         try {
             conn.requestMethod = "GET"; conn.connectTimeout = 15000; conn.readTimeout = 15000
             conn.instanceFollowRedirects = true
@@ -1117,6 +1120,7 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
             }
             // Release the HTTP lane before joining the shared validation lane.
             conn.disconnect()
+            download?.close()
             lease.close()
             if (total == 0L) throw InvalidImage("Empty image response.")
             val ext = imageExtension(header.toByteArray()) ?: throw InvalidImage("Unknown image signature.")
@@ -1154,7 +1158,9 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
                 declared.takeIf { it.startsWith("image/") } ?: mimeFromExtension(ext), code,
             )
         } finally {
-            try { tmp.delete(); conn.disconnect() } finally { lease.close() }
+            try { tmp.delete(); conn.disconnect() } finally {
+                try { download?.close() } finally { lease.close() }
+            }
         }
     }
 

@@ -184,25 +184,27 @@ internal object ReiAnixArtworkWorkPolicy {
         val lease = acquireTransfer(visible = { true }) {
             if (chain.call().isCanceled()) throw InterruptedIOException("Artwork request cancelled")
         }
+        val download = ReiAnixActivePosterDownloads.begin(chain.request().url.toString())
+        fun finish() { try { download.close() } finally { lease.close() } }
         try {
             val response = chain.proceed(chain.request())
             val body = response.body
             if (body == null) {
-                lease.close()
+                finish()
                 response
             } else {
                 response.newBuilder().body(object : ResponseBody() {
                     private val buffered = object : ForwardingSource(body.source()) {
                         override fun read(sink: Buffer, byteCount: Long): Long {
                             try {
-                                return super.read(sink, byteCount).also { if (it == -1L) lease.close() }
+                                return super.read(sink, byteCount).also { if (it == -1L) finish() }
                             } catch (failure: Throwable) {
-                                lease.close()
+                                finish()
                                 throw failure
                             }
                         }
                         override fun close() {
-                            try { super.close() } finally { lease.close() }
+                            try { super.close() } finally { finish() }
                         }
                     }.buffer()
                     override fun contentType() = body.contentType()
@@ -211,7 +213,7 @@ internal object ReiAnixArtworkWorkPolicy {
                 }).build()
             }
         } catch (failure: Throwable) {
-            lease.close()
+            finish()
             throw failure
         }
     }

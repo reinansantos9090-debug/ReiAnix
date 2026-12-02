@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.reianix.reianix_local.data.artwork.ReiAnixActivePosterDownloads
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.BitmapImage
@@ -166,6 +170,27 @@ private val artworkShimmerColors = listOf(
     androidx.compose.ui.graphics.Color.White.copy(alpha = .09f),
     androidx.compose.ui.graphics.Color.Transparent,
 )
+
+// Observe only the matching boolean. Other posters remain static and never
+// subscribe to the frame clock. A newly admitted native retry can animate
+// even if the earlier Coil request failed or no provider URL was known.
+@Composable
+private fun DownloadingPosterPlaceholder(modifier: Modifier, shape: Shape, decorated: Boolean, keys: Set<String>) {
+    Box(modifier = if (decorated) modifier.posterTopDecoration(shape) else modifier) {
+        if (keys.isNotEmpty() &&
+            com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
+            com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()
+        ) {
+            val matching = remember(keys) {
+                ReiAnixActivePosterDownloads.activeKeys.map { active -> keys.any { it in active } }.distinctUntilChanged()
+            }
+            val downloading by matching.collectAsStateWithLifecycle(
+                initialValue = keys.any { it in ReiAnixActivePosterDownloads.activeKeys.value },
+            )
+            if (downloading) PosterPlaceholderShimmer(Modifier.matchParentSize())
+        }
+    }
+}
 
 // Same 1.4-second empty-poster shimmer as the animated revision of PR #569.
 // Reuse the existing clock instead of running a second animation scheduler.
@@ -426,11 +451,17 @@ fun ReiAnixLocalArtwork(
         mutableStateOf(false)
     }
     val imageLoader = ReiAnixArtworkImageLoader.get(context)
+    val downloadKeys = remember(stableIdentity, candidates) {
+        buildSet {
+            if (stableIdentity.startsWith("anime:") && stableIdentity.substringAfter(':').toLongOrNull() != null) add(stableIdentity)
+            candidates.mapNotNullTo(this, ReiAnixActivePosterDownloads::urlKey)
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .then(if (clipArtwork) Modifier.clip(shape) else Modifier)
-            .then(if (posterDecoration) Modifier.posterTopDecoration(shape) else Modifier)
+            .then(if (posterDecoration && artworkType != "poster") Modifier.posterTopDecoration(shape) else Modifier)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -463,7 +494,7 @@ fun ReiAnixLocalArtwork(
         if (source == null) {
 
             ReiAnixArtworkMissingState(label = placeholder)
-            if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
+            if (artworkType == "poster") DownloadingPosterPlaceholder(Modifier.matchParentSize(), shape, posterDecoration, downloadKeys)
         } else if (effectiveWidthPx <= 0 || effectiveHeightPx <= 0) {
 
             Box(
@@ -471,7 +502,7 @@ fun ReiAnixLocalArtwork(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
-            if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
+            if (artworkType == "poster") DownloadingPosterPlaceholder(Modifier.matchParentSize(), shape, posterDecoration, downloadKeys)
         } else {
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
@@ -549,7 +580,7 @@ fun ReiAnixLocalArtwork(
             // A cached placeholder is already a visible image; never animate over it.
             val posterImageVisible = if (artworkType == "poster") remember(request) { mutableStateOf(false) } else null
             if (posterImageVisible != null && !posterImageVisible.value && !isMissing) {
-                PosterPlaceholderShimmer(Modifier.matchParentSize())
+                DownloadingPosterPlaceholder(Modifier.matchParentSize(), shape, posterDecoration, downloadKeys)
             }
             if (loading && artworkType != "poster" && artworkType != "episode_thumbnail" && !isMissing && com.reianix.reianix_local.ui.motion.LocalReiAnixDestinationActive.current &&
                 com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy.systemAnimationsEnabled()) {
@@ -628,7 +659,7 @@ fun ReiAnixLocalArtwork(
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
-                if (artworkType == "poster" && posterDecoration) PosterPlaceholderShimmer(Modifier.matchParentSize())
+                if (artworkType == "poster") DownloadingPosterPlaceholder(Modifier.matchParentSize(), shape, posterDecoration, downloadKeys)
             }
         }
     }
