@@ -2523,7 +2523,8 @@ class ReiAnixLibraryViewModel(
 
                 fun project(row: ReiAnixLibraryCatalogRow): ReiAnixCatalogProjection.Entry {
                     val previousEntry = catalog[row.anime.id]
-                    if (previousEntry != null && previousEntry.row == row && !revalidateArtwork) {
+                    val sameRow = previousEntry?.row == row
+                    if (previousEntry != null && sameRow && !revalidateArtwork) {
                         return previousEntry
                     }
                     val onlyArtwork = previousEntry != null && row.differsOnlyInArtworkFrom(previousEntry.row)
@@ -2533,6 +2534,11 @@ class ReiAnixLibraryViewModel(
                         .let { projected ->
                             previousEntry?.anime?.takeIf { it == projected } ?: projected
                         }
+                    // The backing file was revalidated even when the row was unchanged.
+                    // Reuse the entry only if neither canonical data nor presentation changed.
+                    if (previousEntry != null && sameRow && previousEntry.anime === anime) {
+                        return previousEntry
+                    }
                     if (previousEntry == null || previousEntry.anime !== anime) changedIds += row.anime.id
                     if (!onlyArtwork) affectsQueries = true
                     return ReiAnixCatalogProjection.Entry(row, anime, previousEntry, onlyArtwork).also {
