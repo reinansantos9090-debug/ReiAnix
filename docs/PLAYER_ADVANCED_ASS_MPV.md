@@ -140,3 +140,21 @@ libraries and Play's own delivery compression. The existing APK/AAB 16 KB
 ELF checks and signing checks remain intact. The normal APK verification
 reports compressed and uncompressed native sizes and rejects an unexpected
 uncompressed shared library. Actual APK size remains to be measured.
+
+## Smaller local-playback FFmpeg profile
+
+The compact APK retains the shared ASS stack and all prior optimizations.
+The native FFmpeg build now enables a playback-oriented filter set instead
+of every available editing/analysis/generator filter. MPV's automatic
+rotation, flip, deinterlacing, tempo, scaling and format conversion are kept.
+General-purpose codecs, hardware MediaCodec, dav1d, bitstream filters and
+normal container/subtitle support remain enabled. Only identified game
+cutscene-specific decoders/demuxers are explicitly disabled. No arbitrary
+FFmpeg editing/filter controls are exposed by the app. A local video using
+one of those unusual game codecs is no longer supported by MPV. FFmpeg
+metadata/control translation units use -Oz while codec/DSP/renderer hot paths
+retain their existing optimization levels. Build evidence records actual
+configure flags and component configuration; native source cache and source
+bundle reflect the new configuration. Existing image/font assets and app
+features are retained because no byte-identical large assets were found.
+The new APK size and real-device compatibility have not been measured.

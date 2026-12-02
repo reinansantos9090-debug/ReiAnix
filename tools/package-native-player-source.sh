@@ -42,7 +42,7 @@ pkg="$tmp/package"
 cp "$mpv/audit/mpv-corresponding-source.tar.gz" "$pkg/"
 cp "$ass/audit/ass-corresponding-source.tar.gz" "$pkg/"
 cp "$tmp/EXPECTED.txt" "$pkg/NATIVE-INPUTS.sha256"
-for file in ffmpeg-config.h ffmpeg-lto-flags.txt mpv-build-options.json dependency-revisions.txt reianix-lgpl-build.patch aar-sha256.txt shared-ass-soname.txt shared-ass-mpv-needed.txt shared-ass-sha256.txt; do
+for file in ffmpeg-config.h ffmpeg-config-components.h ffmpeg-playback-components.txt ffmpeg-lto-flags.txt mpv-build-options.json dependency-revisions.txt reianix-lgpl-build.patch aar-sha256.txt shared-ass-soname.txt shared-ass-mpv-needed.txt shared-ass-sha256.txt; do
   cp "$mpv/audit/$file" "$pkg/build-evidence/mpv/"
 done
 for file in dependency-revisions.txt reianix-ass-build.patch aar-sha256.txt shared-ass-adapter-needed.txt shared-ass-sha256.txt; do

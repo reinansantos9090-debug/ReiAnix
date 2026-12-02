@@ -33,6 +33,8 @@ for required in \
   "$mpv/audit/mpv-corresponding-source.tar.gz" \
   "$ass/audit/ass-corresponding-source.tar.gz" \
   "$mpv/audit/ffmpeg-config.h" \
+  "$mpv/audit/ffmpeg-config-components.h" \
+  "$mpv/audit/ffmpeg-playback-components.txt" \
   "$mpv/audit/mpv-build-options.json" \
   "$mpv/audit/upstream-wrapper-LICENSE.txt" \
   "$ass/audit/upstream-wrapper-LICENSE.txt" \
@@ -47,6 +49,18 @@ jq -e 'any(.[]; .name == "gpl" and .value == false) and any(.[]; .name == "b_lto
 grep -Fq -- '-flto=thin' "$mpv/audit/ffmpeg-lto-flags.txt"
 grep -qx '#define CONFIG_NETWORK 0' "$mpv/audit/ffmpeg-config.h"
 grep -qx '#define CONFIG_MBEDTLS 0' "$mpv/audit/ffmpeg-config.h"
+# Cached native build must also contain the expected playback components.
+components="$mpv/audit/ffmpeg-config-components.h"
+for filter in AFORMAT ARESAMPLE ATEMPO FORMAT SCALE BWDIF YADIF ROTATE VFLIP; do
+  grep -qx "#define CONFIG_${filter}_FILTER 1" "$components"
+done
+grep -qx '#define CONFIG_H264_DECODER 1' "$components"
+grep -qx '#define CONFIG_HEVC_DECODER 1' "$components"
+grep -qx '#define CONFIG_LIBDAV1D_DECODER 1' "$components"
+grep -qx '#define CONFIG_MATROSKA_DEMUXER 1' "$components"
+grep -qx '#define CONFIG_MOV_DEMUXER 1' "$components"
+grep -qx '#define CONFIG_BINK_DECODER 0' "$components"
+grep -qx '#define CONFIG_BINK_DEMUXER 0' "$components"
 grep -Fq '[libass.so]' "$mpv/audit/shared-ass-soname.txt"
 grep -Fq 'Shared library: [libass.so]' "$mpv/audit/shared-ass-mpv-needed.txt"
 grep -Fq 'Shared library: [libass.so]' "$ass/audit/shared-ass-adapter-needed.txt"

@@ -32,13 +32,23 @@ cat >> libmpv/src/main/cpp/CMakeLists.txt <<'CMAKE'
 target_compile_options(player PRIVATE -Oz -flto=thin -ffunction-sections -fdata-sections)
 target_link_options(player PRIVATE -flto=thin -Wl,--gc-sections)
 CMAKE
-# Native playback is local-only. Keep all decoder, demuxer, bitstream-filter
-# and audio/video filter selections, including hardware MediaCodec and dav1d.
+# Native playback is local-only. Retain general-purpose media codecs,
+# including hardware MediaCodec, dav1d, and all bitstream filters.
 sed -i 's/--enable-{jni,mediacodec,mbedtls,libdav1d,libxml2}/--enable-{jni,mediacodec,libdav1d,libxml2} --disable-mbedtls --disable-network/; s/--disable-v4l2-m2m/--disable-v4l2-m2m --disable-protocols --enable-protocol=file,fd,pipe,crypto,data,subfile,concat,concatf,cache,async/' buildscripts/scripts/ffmpeg.sh
 sed -i 's/-D{lua,libcurl}=enabled/-Dlua=enabled -Dlibcurl=disabled/' buildscripts/scripts/mpv.sh
 sed -i 's/dep_ffmpeg=(mbedtls dav1d libxml2)/dep_ffmpeg=(dav1d libxml2)/; s/dep_mpv=(ffmpeg libass lua libplacebo curl)/dep_mpv=(ffmpeg libass lua libplacebo)/' buildscripts/include/depinfo.sh
 grep -Fq -- '--disable-network' buildscripts/scripts/ffmpeg.sh
 grep -Fq -- '-Dlibcurl=disabled' buildscripts/scripts/mpv.sh
+# ReiAnix does not expose MPV's arbitrary FFmpeg editing/filter interface.
+# Retain its automatic playback filters and common audio/video adjustments.
+# Use FFmpeg's normal dependency resolution; never disable libavfilter itself.
+playback_filters='aformat,aresample,anull,asplit,atempo,volume,pan,channelmap,channelsplit,amerge,amix,apad,asetpts,atrim,afade,acrossfade,adelay,aecho,equalizer,highpass,lowpass,loudnorm,dynaudnorm,acompressor,alimiter,aeval,silencedetect,anullsrc,ashowinfo,format,scale,crop,cropdetect,pad,hflip,vflip,rotate,transpose,setsar,setdar,setpts,fps,framerate,bwdif,yadif,estdif,kerndeint,field,fieldmatch,weave,tinterlace,decimate,pullup,repeatfields,setfield,colorspace,tonemap,zscale,deband,gradfun,hqdn3d,unsharp,eq,overlay,trim,null,split,showinfo,blackdetect,idet,stereo3d,subtitles,ass,color,concat'
+# Only explicitly identified game/cutscene-specific codecs and containers.
+# All general-purpose and legacy local video/audio/subtitle formats stay enabled.
+game_decoders='bethsoftvid,bink,binkaudio_dct,binkaudio_rdft,c93,dfa,dsicinaudio,dsicinvideo,eacmv,eamad,fourxm,idcin,interplay_video,interplay_acm,interplay_dpcm,mdec,roq,roq_dpcm,sanm,smacker,smackaud,thp,vmdvideo,vmdaudio,xan_wc3,xan_wc4,xan_dpcm,adpcm_afc,adpcm_dtk,adpcm_ea,adpcm_ea_maxis_xa,adpcm_ea_r1,adpcm_ea_r2,adpcm_ea_r3,adpcm_ea_xas,adpcm_ima_ea_eacs,adpcm_ima_ea_sead,adpcm_ima_moflex,adpcm_thp,adpcm_thp_le'
+game_demuxers='bethsoftvid,bink,binka,c93,dfa,dsicin,ea,ea_cdata,fourxm,idcin,ipmovie,roq,smacker,thp,vmd,wsaud,wsvqa,xmv'
+sed -i "s@--disable-v4l2-m2m@--disable-filters --enable-filter=$playback_filters --disable-decoder=$game_decoders --disable-demuxer=$game_demuxers --disable-v4l2-m2m@" buildscripts/scripts/ffmpeg.sh
+grep -Fq -- "--enable-filter=$playback_filters" buildscripts/scripts/ffmpeg.sh
 # One shared libass including its font dependencies for both players.
 sed -i 's/--enable-static --disable-shared/--disable-static --enable-shared/; /^..\/configure /i\export CFLAGS="-O2 -fPIC -flto=thin -ffunction-sections -fdata-sections"\nexport LDFLAGS="$LDFLAGS -flto=thin -Wl,--gc-sections"\nexport PKG_CONFIG="pkg-config --static"\nexport LIBS="-lc++"' buildscripts/scripts/libass.sh
 cat >> buildscripts/scripts/libass.sh <<'SH'
@@ -67,6 +77,13 @@ test -f "$ass_make"
 grep -q -- '-version-info ' "$ass_make"
 sed -i 's/-version-info [^[:space:]]*/-avoid-version/' "$ass_make"
 grep -q -- '-avoid-version' "$ass_make"
+# Optimize only metadata/control translation units, not packet decoding, DSP,
+# demuxing hot paths, subtitle shaping, or rendering. Append target-specific
+# flags after the existing FFmpeg build rules.
+cat >> deps/ffmpeg/Makefile <<'MAKE'
+
+libavformat/metadata.o libavformat/id3v1.o libavformat/id3v2.o libavformat/apetag.o libavformat/vorbiscomment.o libavutil/dict.o libavutil/opt.o libavutil/parseutils.o libavutil/log.o: CFLAGS += -Oz
+MAKE
 # Save evidence of exact source revisions before compiling.
 mkdir -p "$work/audit"
 for dep in deps/*; do
@@ -88,9 +105,29 @@ grep -q '^#define CONFIG_NONFREE 0$' "$ffconfig"
 grep -q '^#define CONFIG_VERSION3 1$' "$ffconfig"
 grep -qx '#define CONFIG_NETWORK 0' "$ffconfig"
 grep -qx '#define CONFIG_MBEDTLS 0' "$ffconfig"
+components="deps/ffmpeg/_build-arm64/config_components.h"
 for protocol in FILE FD PIPE; do
-  grep -qx "#define CONFIG_${protocol}_PROTOCOL 1" deps/ffmpeg/_build-arm64/config_components.h
+  grep -qx "#define CONFIG_${protocol}_PROTOCOL 1" "$components"
 done
+# Ensure automatic filters and critical format/codec support survive configure.
+for filter in AFORMAT ARESAMPLE ATEMPO FORMAT SCALE BWDIF YADIF ROTATE VFLIP; do
+  grep -qx "#define CONFIG_${filter}_FILTER 1" "$components"
+done
+for decoder in H264 HEVC VP8 VP9 LIBDAV1D H264_MEDIACODEC HEVC_MEDIACODEC AAC AAC_LATM AC3 EAC3 DCA TRUEHD OPUS FLAC ASS SUBRIP; do
+  grep -qx "#define CONFIG_${decoder}_DECODER 1" "$components"
+done
+for demuxer in MATROSKA MOV AVI MPEGTS MPEGPS FLV ASF OGG RM ASS SRT WEBVTT; do
+  grep -qx "#define CONFIG_${demuxer}_DEMUXER 1" "$components"
+done
+for decoder in ${game_decoders//,/ }; do
+  grep -qx "#define CONFIG_${decoder^^}_DECODER 0" "$components"
+done
+for demuxer in ${game_demuxers//,/ }; do
+  grep -qx "#define CONFIG_${demuxer^^}_DEMUXER 0" "$components"
+done
+cp "$components" "$work/audit/ffmpeg-config-components.h"
+printf 'filters=%s\ngame_decoders_removed=%s\ngame_demuxers_removed=%s\n' \
+  "$playback_filters" "$game_decoders" "$game_demuxers" > "$work/audit/ffmpeg-playback-components.txt"
 jq -e 'any(.[]; .name == "gpl" and .value == false)' deps/mpv/_build-arm64/meson-info/intro-buildoptions.json
 cp "$ffconfig" "$work/audit/ffmpeg-config.h"
 cp deps/mpv/_build-arm64/meson-info/intro-buildoptions.json "$work/audit/mpv-build-options.json"
