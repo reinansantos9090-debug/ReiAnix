@@ -345,6 +345,7 @@ fun ReiAnixCompactButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentPadding: androidx.compose.foundation.layout.PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    textScale: Float = 1f,
 ) {
     TextButton(
         onClick = onClick,
@@ -360,7 +361,9 @@ fun ReiAnixCompactButton(
     ) {
         Text(
             text = text,
-            style = ReiAnixTokens.TypographyTokens.button,
+            style = ReiAnixTokens.TypographyTokens.button.let { style ->
+                if (textScale == 1f) style else style.copy(fontSize = style.fontSize * textScale)
+            },
             maxLines = 2,
             overflow = TextOverflow.Clip,
         )

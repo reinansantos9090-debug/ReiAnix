@@ -4141,7 +4141,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private var marathonDialogHost: ComposeView? = null
     private data class MarathonSession(val animeId: Long, val episodeIds: List<Long>,
-        val autoplay: Boolean, val opening: Boolean, val ending: Boolean, val stop: Boolean,
+        val autoplay: Boolean, val opening: Boolean, val ending: Boolean,
         val startedAtMs: Long = System.currentTimeMillis(),
     )
     private var marathonSession: MarathonSession? = null
@@ -4154,7 +4154,6 @@ override fun onCreate(savedInstanceState: Bundle?) {
         if (index < 0) { marathonSession = null; return false }
         if (index == session.episodeIds.lastIndex) {
             marathonSession = null
-            if (!session.stop) return false
             player.pause()
             touchControls()
             return true
@@ -4232,16 +4231,15 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         initialAuto = marathonSession?.autoplay ?: true,
                         initialOpening = marathonSession?.opening ?: true,
                         initialEnding = marathonSession?.ending ?: true,
-                        initialStop = marathonSession?.stop ?: true,
                         liveDuration = { player.duration.takeIf { it > 0L }?.let { it / 1000.0 } },
-                        onOptionsChanged = { auto, opening, ending, stop ->
+                        onOptionsChanged = { auto, opening, ending ->
                             marathonSession = marathonSession?.copy(
-                                autoplay = auto, opening = opening, ending = ending, stop = stop,
+                                autoplay = auto, opening = opening, ending = ending,
                             )
                         },
-                        onStart = { ids, auto, opening, ending, stop ->
+                        onStart = { ids, auto, opening, ending ->
                             if (ids.firstOrNull() == episodeId) {
-                                marathonSession = MarathonSession(animeId, ids, auto, opening, ending, stop)
+                                marathonSession = MarathonSession(animeId, ids, auto, opening, ending)
                                 marathonSkipped.clear()
                                 marathonSkipGeneration = playerGeneration
                                 closeMarathonDialog()

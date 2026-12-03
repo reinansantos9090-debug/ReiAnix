@@ -272,10 +272,9 @@ fun ReiAnixMarathonDialog(
     initialAuto: Boolean,
     initialOpening: Boolean,
     initialEnding: Boolean,
-    initialStop: Boolean,
     liveDuration: () -> Double?,
-    onOptionsChanged: (Boolean, Boolean, Boolean, Boolean) -> Unit,
-    onStart: (List<Long>, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    onOptionsChanged: (Boolean, Boolean, Boolean) -> Unit,
+    onStart: (List<Long>, Boolean, Boolean, Boolean) -> Unit,
     onStop: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -304,7 +303,6 @@ fun ReiAnixMarathonDialog(
     var auto by remember { mutableStateOf(initialAuto) }
     var opening by remember { mutableStateOf(initialOpening) }
     var ending by remember { mutableStateOf(initialEnding) }
-    var stop by remember { mutableStateOf(initialStop) }
     val start = remember(startedAtMs) { startedAtMs ?: System.currentTimeMillis() }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var position by remember { mutableStateOf(livePosition()) }
@@ -336,7 +334,7 @@ fun ReiAnixMarathonDialog(
         ?.let { formatter.format(Date(now + it.toLong() * 1000L)) } ?: "--:--"
 
     fun publishOptions() {
-        if (activeIds != null) onOptionsChanged(auto, opening, ending, stop)
+        if (activeIds != null) onOptionsChanged(auto, opening, ending)
     }
 
     AlertDialog(
@@ -369,7 +367,6 @@ fun ReiAnixMarathonDialog(
                     MarathonSwitch(stringResource(R.string.marathon_auto_next), auto) { auto = it; publishOptions() }
                     MarathonSwitch(stringResource(R.string.marathon_skip_opening), opening) { opening = it; publishOptions() }
                     MarathonSwitch(stringResource(R.string.marathon_skip_ending), ending) { ending = it; publishOptions() }
-                    MarathonSwitch(stringResource(R.string.marathon_stop_at_end), stop) { stop = it; publishOptions() }
                     androidx.compose.material3.HorizontalDivider()
                 }
             }
@@ -379,9 +376,11 @@ fun ReiAnixMarathonDialog(
                 activeIds != null -> ReiAnixCompactButton(text = stringResource(R.string.marathon_stop), onClick = onStop)
                 error != null -> ReiAnixCompactButton(text = stringResource(R.string.ui_retry), onClick = { retryToken++ })
                 !loading && selected.firstOrNull()?.episode?.id == episodeId ->
-                    ReiAnixCompactButton(text = stringResource(R.string.marathon_start), onClick = {
-                        onStart(selected.map { it.episode.id }, auto, opening, ending, stop)
-                    })
+                    ReiAnixCompactButton(
+                        text = stringResource(R.string.marathon_start),
+                        textScale = 1.15f,
+                        onClick = { onStart(selected.map { it.episode.id }, auto, opening, ending) },
+                    )
                 else -> Unit
             }
         },
