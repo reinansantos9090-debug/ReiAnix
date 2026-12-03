@@ -99,6 +99,36 @@ class ReiAnixLibraryRefreshWindowTest {
     }
 
     @Test
+    fun backgroundRefreshRetainsConfirmedEmptyResults() {
+        val empty = state(loadedPage = 0, favorite = true).copy(
+            status = ReiAnixLibraryLoadStatus.EMPTY,
+            animes = emptyList(),
+            totalCount = 0,
+        )
+        assertEquals(0, retained(empty))
+        assertEquals(0, retained(empty.copy(isLoading = true, isRefreshingPage = true)))
+        assertEquals(0, retained(empty.copy(status = ReiAnixLibraryLoadStatus.READY)))
+        assertEquals(0, retained(empty.copy(pageSize = 0)))
+        assertNull(retained(empty, favorite = false))
+        assertNull(retained(empty, query = "Naruto"))
+        assertNull(retained(empty, genre = "Action"))
+        assertNull(retained(empty, pageSize = 72))
+    }
+
+    @Test
+    fun unconfirmedEmptyPageStillLoadsNormally() {
+        val empty = state(loadedPage = 0).copy(
+            status = ReiAnixLibraryLoadStatus.EMPTY,
+            animes = emptyList(),
+            totalCount = 0,
+        )
+        assertNull(retained(empty.copy(loadedPage = -1)))
+        assertNull(retained(empty.copy(status = ReiAnixLibraryLoadStatus.LOADING)))
+        assertNull(retained(empty.copy(status = ReiAnixLibraryLoadStatus.ERROR)))
+        assertNull(retained(empty.copy(totalCount = 1)))
+    }
+
+    @Test
     fun pageZeroRefreshNeverShowsLoadMoreSpinner() {
         val refreshing = state().copy(isLoading = true, isRefreshingPage = true)
         assertFalse(refreshing.isLoadingMore)
