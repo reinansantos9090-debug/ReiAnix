@@ -67,7 +67,11 @@ import kotlin.math.roundToInt
 internal data class CinematicArtwork(val image: androidx.compose.ui.graphics.ImageBitmap, val tone: androidx.compose.ui.graphics.Color)
 internal val LocalCinematicArtworkReceiver = staticCompositionLocalOf<((CinematicArtwork?) -> Unit)?> { null }
 
-private data class BackdropLook(val focus: androidx.compose.ui.BiasAlignment, val color: androidx.compose.ui.graphics.Color)
+private data class BackdropLook(
+    val focus: androidx.compose.ui.BiasAlignment,
+    val color: androidx.compose.ui.graphics.Color,
+    val contrast: BannerContrast,
+)
 private data class BackdropPixels(val width: Int, val height: Int, val pixels: IntArray)
 private val backdropLooks = android.util.LruCache<String, BackdropLook>(32)
 private val cinematicBackdrops = android.util.LruCache<String, CinematicArtwork>(32)
@@ -117,7 +121,7 @@ private fun analyzeBackdrop(sample: BackdropPixels): BackdropLook {
     val count = pixels.size.toLong()
     val color = androidx.compose.ui.graphics.Color(android.graphics.Color.rgb(
         (red / count).toInt(), (green / count).toInt(), (blue / count).toInt()))
-    return BackdropLook(androidx.compose.ui.BiasAlignment(bias, 0f), color)
+    return BackdropLook(androidx.compose.ui.BiasAlignment(bias, 0f), color, analyzeBannerContrast(w, h, pixels))
 }
 
 private fun createCinematicBackdrop(sample: BackdropPixels, color: androidx.compose.ui.graphics.Color): CinematicArtwork {
@@ -641,11 +645,24 @@ fun ReiAnixLocalArtwork(
             )
 
             backdrop?.look?.let { sampled ->
-                // Keep the original artwork sharp. Feather only its lower edge.
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to androidx.compose.ui.graphics.Color.Transparent,
-                    .55f to androidx.compose.ui.graphics.Color.Transparent,
-                    1f to sampled.color.copy(alpha = .30f))))
+                val background = MaterialTheme.colorScheme.background
+                val top = sampled.contrast.top * .52f
+                val bottom = sampled.contrast.bottom
+                // Single cached brush: no blur, extra decode, or frame-by-frame
+                // pixel analysis. Preserve the middle and fade the very bottom
+                // into the theme background even on an already dark banner.
+                Box(Modifier.matchParentSize().drawWithCache {
+                    val brush = Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = top),
+                        .18f to Color.Black.copy(alpha = top * .90f),
+                        .38f to Color.Transparent,
+                        .58f to Color.Transparent,
+                        .76f to Color.Black.copy(alpha = bottom * .16f),
+                        .88f to background.copy(alpha = .18f + bottom * .30f),
+                        1f to background,
+                    )
+                    onDrawBehind { drawRect(brush) }
+                })
             }
             if (isMissing) {
                 ReiAnixArtworkMissingState(label = placeholder)
