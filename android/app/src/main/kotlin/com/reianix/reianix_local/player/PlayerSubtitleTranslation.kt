@@ -5,7 +5,6 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
-import android.text.Html
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan

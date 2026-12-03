@@ -46,6 +46,8 @@ internal fun rememberOnDeviceSynopsis(original: String?, persisted: String?): On
                 throw cancelled
             } catch (_: Exception) {
                 null
+            } catch (_: LinkageError) {
+                return@LaunchedEffect
             }
             if (result != null) {
                 shown = OnDeviceSynopsis(result, result != normalized)

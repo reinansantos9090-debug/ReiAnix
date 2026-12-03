@@ -484,6 +484,8 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                     throw cancelled
                 } catch (_: Exception) {
                     null
+                } catch (_: LinkageError) {
+                    null
                 } ?: return@launch
                 if (translated == raw.trim() || !isCurrent(token) ||
                     C.TRACK_TYPE_TEXT in selections.disabledTrackTypes ||
@@ -545,6 +547,9 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                 }
                 "sub" -> when (codec) {
                     "ass", "ssa" -> "text/x-ssa"
+                    "hdmv_pgs_subtitle", "pgssub" -> "application/pgs"
+                    "dvd_subtitle", "dvdsub" -> "application/vobsub"
+                    "dvb_subtitle", "dvbsub" -> "application/dvbsubs"
                     else -> "application/x-subrip"
                 }
                 else -> continue

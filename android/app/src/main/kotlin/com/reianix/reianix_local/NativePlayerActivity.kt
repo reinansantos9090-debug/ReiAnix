@@ -288,6 +288,7 @@ class NativePlayerActivity : FragmentActivity() {
     private var activePlayerListener: Player.Listener? = null
     private var subtitleTranslationJob: Job? = null
     private var subtitlePrewarmJob: Job? = null
+    private var subtitleModelJob: Job? = null
     private var subtitleTranslationTrack: String? = null
     private var errorPublishedForGeneration = false
     private var gestureSafeLeft = 0
@@ -1778,12 +1779,28 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         if (!isCurrentPreparation(generation, localUri, expectedTransitionGeneration) ||
                             subtitleMode == "never" || !::player.isInitialized
                         ) return@launch
+                        var checks = 0
+                        while (player.playbackState != Player.STATE_READY && checks++ < 20) {
+                            delay(250L)
+                            if (!isCurrentPreparation(generation, localUri, expectedTransitionGeneration)) return@launch
+                        }
+                        if (player.playbackState != Player.STATE_READY) return@launch
                         val target = ReiAnixAppLocales.selected(this@NativePlayerActivity)
                         val selected = SubtitleTranslationText.selectedFormat(player.currentTracks)
-                        if (C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes) return@launch
-                        PlayerSubtitleTranslation.prewarm(
-                            applicationContext, localUri, subtitleTracks, selected, target,
-                        )
+                        if (subtitleMode == "never" ||
+                            C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes
+                        ) return@launch
+                        try {
+                            PlayerSubtitleTranslation.prewarm(
+                                applicationContext, localUri, subtitleTracks, selected, target,
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // Optional translation must never abort playback.
+                        } catch (_: LinkageError) {
+                            // ML runtime unavailable: retain native subtitles.
+                        }
                     }
                     contentMimeType = resolvedMime
                     mediaDisplayName = displayName
@@ -2253,6 +2270,16 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (signature != subtitleTranslationTrack) {
                 subtitleTranslationTrack = signature
                 subtitleTranslationJob?.cancel()
+                subtitleModelJob?.cancel()
+                if (selectedText != null && subtitleMode != "never" &&
+                    SubtitleTranslationText.isTextMime(selectedText.sampleMimeType)
+                ) {
+                    val target = ReiAnixAppLocales.selected(this@NativePlayerActivity)
+                    subtitleModelJob = lifecycleScope.launch {
+                        com.reianix.reianix_local.data.translation.ReiAnixOnDeviceTranslation
+                            .from(applicationContext).prepare(selectedText.language, target)
+                    }
+                }
             }
             val videoGroups = tracks.groups.count { it.type == C.TRACK_TYPE_VIDEO && it.isSupported }
             val audioGroups = tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
@@ -2702,6 +2729,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
         subtitleTranslationJob?.cancel()
         subtitlePrewarmJob?.cancel()
+        subtitleModelJob?.cancel()
         subtitleTranslationTrack = null
         activePlayerListener?.let { player.removeListener(it) }
         activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
@@ -2794,8 +2822,15 @@ override fun onCreate(savedInstanceState: Bundle?) {
         val target = ReiAnixAppLocales.selected(this)
         val source = SubtitleTranslationText.selectedFormat(activePlayer.currentTracks)?.language
         subtitleTranslationJob = lifecycleScope.launch {
-            val translated = PlayerSubtitleTranslation.translateCues(applicationContext, group.cues, target, source)
-                ?: return@launch
+            val translated = try {
+                PlayerSubtitleTranslation.translateCues(applicationContext, group.cues, target, source)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            } catch (_: LinkageError) {
+                null
+            } ?: return@launch
             // Post after PlayerView's own listener has installed the source cues.
             handler.post {
                 if (generation != playerGeneration || sessionState != SessionState.ACTIVE ||
@@ -6591,6 +6626,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         playerResourcesReleased = true
         subtitleTranslationJob?.cancel()
         subtitlePrewarmJob?.cancel()
+        subtitleModelJob?.cancel()
         handler.removeCallbacks(progressReporter)
         mediaControls?.release()
         mediaControls = null

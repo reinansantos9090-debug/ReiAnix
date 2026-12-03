@@ -99,8 +99,38 @@ internal class ReiAnixOnDeviceTranslation private constructor(context: Context) 
                 throw cancelled
             } catch (_: Exception) {
                 null
+            } catch (_: LinkageError) {
+                null
             }
         }
+
+    /** Start an automatic model download as soon as the selected subtitle language is known. */
+    suspend fun prepare(sourceTag: String?, targetTag: String): Boolean = withContext(Dispatchers.IO) {
+        if (!isAvailable()) return@withContext false
+        val source = ReiAnixTranslationLanguages.normalize(sourceTag) ?: return@withContext false
+        val target = ReiAnixTranslationLanguages.normalize(targetTag) ?: return@withContext false
+        if (source == target) return@withContext true
+        val entry = try {
+            acquire(source, target)
+        } catch (_: Exception) {
+            null
+        } catch (_: LinkageError) {
+            null
+        } ?: return@withContext false
+        try {
+            val task = modelTask(entry) ?: return@withContext false
+            task.await()
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        } catch (_: LinkageError) {
+            false
+        } finally {
+            synchronized(clientLock) { entry.users-- }
+        }
+    }
 
     suspend fun translate(text: String, targetTag: String, sourceHint: String? = null): String? =
         withContext(Dispatchers.IO) {
@@ -115,7 +145,13 @@ internal class ReiAnixOnDeviceTranslation private constructor(context: Context) 
             cached(key)?.let { return@withContext it }
             permits.withPermit {
                 cached(key)?.let { return@withPermit it }
-                val entry = acquire(source, target) ?: return@withPermit null
+                val entry = try {
+                    acquire(source, target)
+                } catch (_: Exception) {
+                    null
+                } catch (_: LinkageError) {
+                    null
+                } ?: return@withPermit null
                 try {
                     val model = modelTask(entry) ?: return@withPermit null
                     model.await()
@@ -131,6 +167,9 @@ internal class ReiAnixOnDeviceTranslation private constructor(context: Context) 
                         entry.retryAt = SystemClock.elapsedRealtime() + 30_000L
                         if (entry.modelTask?.isComplete == true) entry.modelTask = null
                     }
+                    null
+                } catch (_: LinkageError) {
+                    synchronized(entry) { entry.retryAt = SystemClock.elapsedRealtime() + 60_000L }
                     null
                 } finally {
                     synchronized(clientLock) { entry.users-- }
