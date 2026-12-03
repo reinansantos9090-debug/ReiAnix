@@ -129,6 +129,15 @@ class ReiAnixDetailsInstrumentedTest {
         org.junit.Assert.assertEquals(
             (first.center.x + shortcutBounds.last().center.x) / 2f, playBounds.center.x, 2f,
         )
+        org.junit.Assert.assertEquals(
+            first.left - playBounds.left,
+            playBounds.right - shortcutBounds.last().right,
+            2f,
+        )
+        val centerSpacing = shortcutBounds[1].center.x - first.center.x
+        shortcutBounds.zipWithNext().forEach { (left, right) ->
+            org.junit.Assert.assertEquals(centerSpacing, right.center.x - left.center.x, 2f)
+        }
         composeRule.onNodeWithTag("details-quick-favorite").performClick()
         assertEquals(700L, favoriteAnimeId)
         composeRule.onNodeWithTag("details-quick-note").performClick()
