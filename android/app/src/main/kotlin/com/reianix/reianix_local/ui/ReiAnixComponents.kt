@@ -66,8 +66,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.PlayArrow
@@ -1059,33 +1057,6 @@ fun ReiAnixAnimeCard(
                                 vertical = ReiAnixTokens.Spacing.xs,
                             ),
                     )
-                }
-                ReiAnixHybridPosterDetails {
-                onFavoriteClick?.let { favoriteAction ->
-                    androidx.compose.material3.IconButton(
-                        onClick = favoriteAction,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(ReiAnixTokens.Dimensions.touchTarget)
-                            .semantics {
-                                this.contentDescription = favoriteActionLabel
-                            },
-                    ) {
-                        Icon(
-                            imageVector = if (favorite) {
-                                Icons.Filled.Favorite
-                            } else {
-                                Icons.Filled.FavoriteBorder
-                            },
-                            contentDescription = null,
-                            tint = if (favorite) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                }
                 }
                 if (!bottomBadgeText.isNullOrBlank()) {
                     Surface(

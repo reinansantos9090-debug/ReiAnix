@@ -102,6 +102,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -1033,6 +1035,10 @@ private fun DetailsHero(
     val responsive = LocalReiAnixResponsiveMetrics.current
     val heroHeight = responsive.detailsHeroHeight()
     val posterOverlap = responsive.detailsPosterOverlap()
+    val textShadowColor = MaterialTheme.colorScheme.background
+    val textShadow = with(LocalDensity.current) {
+        Shadow(textShadowColor.copy(alpha = .85f), Offset(0f, 1.dp.toPx()), 5.dp.toPx())
+    }
     val backdropPath = anime.artwork?.backdropLocalPath?.takeIf { it.isNotBlank() }
     val posterPath = anime.artwork?.localPath?.takeIf { it.isNotBlank() }
     val target = anime.playbackTargetEpisode
@@ -1218,10 +1224,9 @@ private fun DetailsHero(
                     drawRect(
                         Brush.verticalGradient(
                             0f to Color.White,
-                            .50f to Color.White,
-                            .70f to Color.White.copy(alpha = .80f),
-                            .85f to Color.White.copy(alpha = .50f),
-                            .95f to Color.White.copy(alpha = .17f),
+                            .40f to Color.White,
+                            .60f to Color.White.copy(alpha = .94f),
+                            .80f to Color.White.copy(alpha = .82f),
                             1f to Color.Transparent,
                         ),
                         blendMode = BlendMode.DstIn,
@@ -1249,15 +1254,16 @@ private fun DetailsHero(
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = .25f),
-                        .15f to Color.Black.copy(alpha = .25f),
-                        .35f to Color.Transparent,
+                        0f to Color.Black.copy(alpha = .12f),
+                        .12f to Color.Black.copy(alpha = .08f),
+                        .30f to Color.Transparent,
                         1f to Color.Transparent,
                     ),
                 ),
             )
             ReiAnixTopBar(
                 title = stringResource(R.string.ui_details),
+                titleStyle = ReiAnixTokens.TypographyTokens.screenTitle.copy(shadow = textShadow),
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     .offset(y = (-12).dp),
@@ -1331,12 +1337,14 @@ private fun DetailsHero(
                             val largerMetadataStyle = metadataStyle.copy(
                                 fontSize = metadataStyle.fontSize.value.plus(1f).sp,
                                 lineHeight = metadataStyle.lineHeight.value.plus(1f).sp,
+                                shadow = textShadow,
                             )
                             Text(
                                 text = anime.title,
                                 style = titleStyle.copy(
                                     fontSize = titleStyle.fontSize.value.plus(2f).sp,
                                     lineHeight = titleStyle.lineHeight.value.plus(2f).sp,
+                                    shadow = textShadow,
                                 ),
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 3,

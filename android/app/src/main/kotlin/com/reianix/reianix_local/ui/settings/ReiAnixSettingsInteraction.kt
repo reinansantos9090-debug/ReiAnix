@@ -15,7 +15,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.vectorResource
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
@@ -57,6 +62,60 @@ fun Modifier.settingsClickable(
     }
 }
 
+/*
+Lucide Scaling icon, adapted as a Compose ImageVector.
+Source: https://github.com/lucide-icons/lucide/blob/0.456.0/icons/scaling.svg
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+*/
+private val interfaceScalingIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ReiAnixInterfaceScaling",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 3f)
+            lineTo(5f, 3f)
+            curveTo(3.89543f, 3f, 3f, 3.89543f, 3f, 5f)
+            lineTo(3f, 19f)
+            curveTo(3f, 20.10457f, 3.89543f, 21f, 5f, 21f)
+            lineTo(19f, 21f)
+            curveTo(20.10457f, 21f, 21f, 20.10457f, 21f, 19f)
+            lineTo(21f, 12f)
+            moveTo(14f, 15f)
+            lineTo(9f, 15f)
+            lineTo(9f, 10f)
+            moveTo(16f, 3f)
+            lineTo(21f, 3f)
+            lineTo(21f, 8f)
+            moveTo(21f, 3f)
+            lineTo(9f, 15f)
+        }
+    }.build()
+}
+
 /** Explicit icons avoid substring collisions (e.g., every backup or subtitle option).
  * Each action has its own symbol; unknown future keys use the safe Settings fallback.
  */
@@ -81,9 +140,8 @@ internal fun settingsIcon(key: String): ImageVector = when (key) {
     "library.page_size" -> Icons.Filled.FormatListNumbered
     "folders" -> Icons.Filled.FolderOpen
     ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY -> Icons.Filled.Palette
-    ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> Icons.Filled.AspectRatio
+    ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> interfaceScalingIcon
     ReiAnixSettingsContract.NAVIGATION_STYLE_KEY -> Icons.Filled.Menu
-    ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> Icons.Filled.AspectRatio
     "appearance.theme" -> Icons.Filled.DarkMode
     "appearance.card_size" -> Icons.Filled.CropPortrait
     "appearance.poster_size" -> Icons.Filled.PhotoSizeSelectSmall

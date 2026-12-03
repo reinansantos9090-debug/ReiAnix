@@ -237,56 +237,7 @@ fun ReiAnixResponsiveRoot(
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
-        val widthClass = when {
-            maxWidth >= ReiAnixResponsiveBreakpoints.expandedWidth ->
-                ReiAnixWindowWidthClass.EXPANDED
-            maxWidth >= ReiAnixResponsiveBreakpoints.mediumWidth ->
-                ReiAnixWindowWidthClass.MEDIUM
-            else -> ReiAnixWindowWidthClass.COMPACT
-        }
-        val heightClass = when {
-            maxHeight >= ReiAnixResponsiveBreakpoints.expandedHeight ->
-                ReiAnixWindowHeightClass.EXPANDED
-            maxHeight >= ReiAnixResponsiveBreakpoints.mediumHeight ->
-                ReiAnixWindowHeightClass.MEDIUM
-            else -> ReiAnixWindowHeightClass.COMPACT
-        }
-
-        val horizontalPadding = when (widthClass) {
-            ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Dimensions.screenHorizontalPadding
-            ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumHorizontalPadding
-            ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedHorizontalPadding
-        }
-
-        val contentMaxWidth = when (widthClass) {
-            ReiAnixWindowWidthClass.COMPACT -> maxWidth
-            ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumContentMaxWidth
-            ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedContentMaxWidth
-        }
-
-        val settingsMaxWidth = when (widthClass) {
-            ReiAnixWindowWidthClass.COMPACT -> maxWidth
-            ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumSettingsMaxWidth
-            ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedSettingsMaxWidth
-        }
-
-        val textMaxWidth = when (widthClass) {
-            ReiAnixWindowWidthClass.COMPACT -> maxWidth
-            ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumTextMaxWidth
-            ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedTextMaxWidth
-        }
-
-        val metrics = ReiAnixResponsiveMetrics(
-            maxWidth = maxWidth,
-            maxHeight = maxHeight,
-            widthClass = widthClass,
-            heightClass = heightClass,
-            isLandscape = maxHeight.value.isFinite() && maxWidth > maxHeight,
-            horizontalPadding = horizontalPadding,
-            contentMaxWidth = contentMaxWidth,
-            settingsMaxWidth = settingsMaxWidth,
-            textMaxWidth = textMaxWidth,
-        )
+        val metrics = reiAnixResponsiveMetrics(maxWidth, maxHeight)
 
         CompositionLocalProvider(
             LocalReiAnixResponsiveMetrics provides metrics,
@@ -299,4 +250,57 @@ fun ReiAnixResponsiveRoot(
             }
         }
     }
+}
+
+internal fun reiAnixResponsiveMetrics(maxWidth: Dp, maxHeight: Dp): ReiAnixResponsiveMetrics {
+    val widthClass = when {
+        maxWidth >= ReiAnixResponsiveBreakpoints.expandedWidth ->
+            ReiAnixWindowWidthClass.EXPANDED
+        maxWidth >= ReiAnixResponsiveBreakpoints.mediumWidth ->
+            ReiAnixWindowWidthClass.MEDIUM
+        else -> ReiAnixWindowWidthClass.COMPACT
+    }
+    val heightClass = when {
+        maxHeight >= ReiAnixResponsiveBreakpoints.expandedHeight ->
+            ReiAnixWindowHeightClass.EXPANDED
+        maxHeight >= ReiAnixResponsiveBreakpoints.mediumHeight ->
+            ReiAnixWindowHeightClass.MEDIUM
+        else -> ReiAnixWindowHeightClass.COMPACT
+    }
+
+    val horizontalPadding = when (widthClass) {
+        ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Dimensions.screenHorizontalPadding
+        ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumHorizontalPadding
+        ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedHorizontalPadding
+    }
+
+    val contentMaxWidth = when (widthClass) {
+        ReiAnixWindowWidthClass.COMPACT -> maxWidth
+        ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumContentMaxWidth
+        ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedContentMaxWidth
+    }
+
+    val settingsMaxWidth = when (widthClass) {
+        ReiAnixWindowWidthClass.COMPACT -> maxWidth
+        ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumSettingsMaxWidth
+        ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedSettingsMaxWidth
+    }
+
+    val textMaxWidth = when (widthClass) {
+        ReiAnixWindowWidthClass.COMPACT -> maxWidth
+        ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumTextMaxWidth
+        ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedTextMaxWidth
+    }
+
+    return ReiAnixResponsiveMetrics(
+        maxWidth = maxWidth,
+        maxHeight = maxHeight,
+        widthClass = widthClass,
+        heightClass = heightClass,
+        isLandscape = maxHeight.value.isFinite() && maxWidth > maxHeight,
+        horizontalPadding = horizontalPadding,
+        contentMaxWidth = contentMaxWidth,
+        settingsMaxWidth = settingsMaxWidth,
+        textMaxWidth = textMaxWidth,
+    )
 }

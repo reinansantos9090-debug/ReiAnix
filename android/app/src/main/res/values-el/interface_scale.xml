@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_interface_scale_reianix">Τυπικό</string>
+    <string name="pref_interface_scale_hybrid">Υβριδικό</string>
+    <string name="pref_interface_scale_system">Προσαρμοζόμενο</string>
+</resources>

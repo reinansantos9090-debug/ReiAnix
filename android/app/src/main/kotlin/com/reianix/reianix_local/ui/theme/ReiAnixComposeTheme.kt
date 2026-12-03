@@ -123,6 +123,7 @@ internal val LocalReiAnixVisualScale = staticCompositionLocalOf { 1f }
 private val LocalReiAnixDensityApplied = staticCompositionLocalOf { false }
 internal val LocalReiAnixSystemSizing = staticCompositionLocalOf { false }
 internal val LocalReiAnixHybridSizing = staticCompositionLocalOf { false }
+internal val LocalReiAnixStandardSizing = staticCompositionLocalOf { false }
 private val LocalReiAnixNativeDensity = staticCompositionLocalOf<Density?> { null }
 private val LocalReiAnixOriginalDensity = staticCompositionLocalOf<Density?> { null }
 private val LocalReiAnixOriginalScale = staticCompositionLocalOf { 1f }
@@ -132,7 +133,9 @@ private val LocalReiAnixHybridPosterScreen = staticCompositionLocalOf { false }
 @Composable
 internal fun ReiAnixHybridSystemContent(content: @Composable () -> Unit) {
     val native = LocalReiAnixNativeDensity.current
-    if (!LocalReiAnixHybridSizing.current || native == null) {
+    if (LocalReiAnixStandardSizing.current && LocalReiAnixHybridPosterScreen.current) {
+        ReiAnixHybridOriginalContent(content)
+    } else if (!LocalReiAnixHybridSizing.current || native == null) {
         content()
     } else {
         CompositionLocalProvider(
@@ -147,23 +150,56 @@ internal fun ReiAnixHybridSystemContent(content: @Composable () -> Unit) {
  * display/font magnification. The 0..16 poster preference remains independent. */
 @Composable
 internal fun ReiAnixHybridPosterContent(content: @Composable () -> Unit) {
-    val native = LocalReiAnixNativeDensity.current
-    if (!LocalReiAnixHybridSizing.current || native == null) {
-        content()
+    if (LocalReiAnixHybridSizing.current) {
+        ReiAnixStablePosterContent(rebaseMetrics = false, content = content)
     } else {
-        val stable = if (android.os.Build.VERSION.SDK_INT >= 24) {
-            android.util.DisplayMetrics.DENSITY_DEVICE_STABLE / 160f
-        } else native.density
-        val density = remember(native, stable) {
-            Density(stable.takeIf { it > 0f } ?: native.density, native.fontScale)
-        }
-        CompositionLocalProvider(
-            LocalDensity provides density,
-            LocalReiAnixVisualScale provides (density.density / native.density),
-            LocalReiAnixHybridPosterScreen provides true,
-            content = content,
-        )
+        content()
     }
+}
+
+/** Apply the same poster sizing only to Home/Library poster layouts in standard mode. */
+@Composable
+internal fun ReiAnixStandardPosterContent(content: @Composable () -> Unit) {
+    if (LocalReiAnixStandardSizing.current && !LocalReiAnixHybridPosterScreen.current) {
+        ReiAnixStablePosterContent(rebaseMetrics = true, content = content)
+    } else {
+        content()
+    }
+}
+
+@Composable
+private fun ReiAnixStablePosterContent(
+    rebaseMetrics: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val native = LocalReiAnixNativeDensity.current
+    if (native == null) {
+        content()
+        return
+    }
+    val stable = if (android.os.Build.VERSION.SDK_INT >= 24) {
+        android.util.DisplayMetrics.DENSITY_DEVICE_STABLE / 160f
+    } else native.density
+    val density = remember(native, stable) {
+        Density(stable.takeIf { it > 0f } ?: native.density, native.fontScale)
+    }
+    val parentDensity = LocalDensity.current
+    val parentMetrics = LocalReiAnixResponsiveMetrics.current
+    // Standard poster scopes sit inside the responsive root. Express its
+    // existing window bounds in the same dp units as the hybrid poster root.
+    val metrics = remember(rebaseMetrics, parentMetrics, parentDensity, density) {
+        if (rebaseMetrics) {
+            val ratio = parentDensity.density / density.density
+            reiAnixResponsiveMetrics(parentMetrics.maxWidth * ratio, parentMetrics.maxHeight * ratio)
+        } else parentMetrics
+    }
+    CompositionLocalProvider(
+        LocalDensity provides density,
+        LocalReiAnixVisualScale provides (density.density / native.density),
+        LocalReiAnixHybridPosterScreen provides true,
+        LocalReiAnixResponsiveMetrics provides metrics,
+        content = content,
+    )
 }
 
 /** Keep the original compact sizing for protected dialogs and card details. */
@@ -171,7 +207,7 @@ internal fun ReiAnixHybridPosterContent(content: @Composable () -> Unit) {
 internal fun ReiAnixHybridOriginalContent(content: @Composable () -> Unit) {
     val original = LocalReiAnixOriginalDensity.current
     val originalScale = LocalReiAnixOriginalScale.current
-    if (!LocalReiAnixHybridSizing.current || original == null) {
+    if ((!LocalReiAnixHybridSizing.current && !LocalReiAnixHybridPosterScreen.current) || original == null) {
         content()
     } else {
         CompositionLocalProvider(
@@ -179,6 +215,16 @@ internal fun ReiAnixHybridOriginalContent(content: @Composable () -> Unit) {
             LocalReiAnixVisualScale provides originalScale,
             content = content,
         )
+    }
+}
+
+/** Keep standard-mode non-poster controls unchanged inside a poster layout. */
+@Composable
+internal fun ReiAnixStandardPosterControls(content: @Composable () -> Unit) {
+    if (LocalReiAnixStandardSizing.current && LocalReiAnixHybridPosterScreen.current) {
+        ReiAnixHybridOriginalContent(content)
+    } else {
+        content()
     }
 }
 

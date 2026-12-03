@@ -7,11 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReiAnixInterfaceSizingTest {
-    @Test fun hybridIsDefaultAndExplicitChoicesAreRetained() {
+    @Test fun standardIsDefaultAndExplicitChoicesAreRetained() {
         val key = ReiAnixSettingsContract.INTERFACE_SCALE_KEY
-        assertEquals("hybrid", ReiAnixSettingsContract.defaultFor(key))
-        assertEquals("hybrid", ReiAnixSettingsContract.interfaceScale(null))
-        assertEquals("hybrid", ReiAnixSettingsContract.interfaceScale("invalid"))
+        assertEquals("reianix", ReiAnixSettingsContract.defaultFor(key))
+        assertEquals("reianix", ReiAnixSettingsContract.interfaceScale(null))
+        assertEquals("reianix", ReiAnixSettingsContract.interfaceScale("invalid"))
         for (mode in listOf("hybrid", "reianix", "system")) {
             assertEquals(mode, ReiAnixSettingsContract.withDefaults(mapOf(key to mode))[key])
         }
