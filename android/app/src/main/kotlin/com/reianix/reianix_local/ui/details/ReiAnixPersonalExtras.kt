@@ -719,7 +719,7 @@ fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
 }
 
 /**
- * Display characters after the full-width actions, before genres.
+ * Display characters below the synopsis and genres.
  * This is an independent, lazily composed Details-only effect, never part of
  * library scanning, cover discovery or the existing AniList metadata client mutex.
  */
@@ -750,12 +750,19 @@ fun ReiAnixMetadataCharacters(
     }
 
     if (characters.isNotEmpty()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        // Seven compact character cards on reference-width phones; on very
-        // narrow or accessible layouts preserve readable names and scrolling.
-        val spacing = (maxWidth * 0.018f).coerceIn(8.dp, 12.dp)
-        val cardWidth = ((maxWidth - spacing * 6f) / 7f).coerceIn(56.dp, 85.dp)
-        val portraitSize = cardWidth * (70f / 85f)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+        Text(
+            text = stringResource(R.string.details_characters_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val spacing = 12.dp
+        val cardWidth = ((maxWidth - spacing * 4f) / 5f).coerceIn(64.dp, 104.dp)
+        val portraitSize = cardWidth * 0.84f
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(spacing),
             modifier = Modifier.fillMaxWidth(),
@@ -793,4 +800,5 @@ fun ReiAnixMetadataCharacters(
         }
         }
     }
+        }
 }
