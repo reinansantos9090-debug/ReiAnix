@@ -6,6 +6,7 @@ import com.reianix.reianix_local.ui.model.ReiAnixLibraryPagedUiState
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryRefreshWindow
 import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 import com.reianix.reianix_local.viewmodel.isExplicitLibraryRefresh
+import com.reianix.reianix_local.viewmodel.hasUnpublishedLibraryScan
 import com.reianix.reianix_local.ui.model.ReiAnixMetadataAvailability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +64,20 @@ class ReiAnixLibraryRefreshWindowTest {
     )
 
     @Test
+    fun terminalScanRemainsPendingUntilCanonicalCatalogIsPublished() {
+        val previous = mapOf("old" to 10L)
+        val terminal = previous + ("new" to 20L)
+        assertFalse(hasUnpublishedLibraryScan(previous, previous))
+        assertTrue(hasUnpublishedLibraryScan(terminal, previous))
+        assertFalse(hasUnpublishedLibraryScan(terminal, terminal))
+        // Old completed operations may be evicted without triggering another read.
+        assertFalse(hasUnpublishedLibraryScan(mapOf("new" to 20L), terminal))
+        assertTrue(hasUnpublishedLibraryScan(mapOf("new" to 30L), terminal))
+        assertTrue(hasUnpublishedLibraryScan(mapOf("new" to null), emptyMap()))
+        assertFalse(hasUnpublishedLibraryScan(mapOf("new" to null), mapOf("new" to null)))
+    }
+
+    @Test
     fun automaticStartupScanDoesNotTriggerManualRefreshIndicator() {
         // The scanner may be RUNNING while the existing SQLite library is ready;
         // no explicit refresh command exists in that state.
@@ -96,6 +111,36 @@ class ReiAnixLibraryRefreshWindowTest {
     @Test
     fun allResultsRefreshKeepsFullWindow() {
         assertEquals(0, retained(state(pageSize = 0)))
+    }
+
+    @Test
+    fun backgroundRefreshRetainsConfirmedEmptyResults() {
+        val empty = state(loadedPage = 0, favorite = true).copy(
+            status = ReiAnixLibraryLoadStatus.EMPTY,
+            animes = emptyList(),
+            totalCount = 0,
+        )
+        assertEquals(0, retained(empty))
+        assertEquals(0, retained(empty.copy(isLoading = true, isRefreshingPage = true)))
+        assertEquals(0, retained(empty.copy(status = ReiAnixLibraryLoadStatus.READY)))
+        assertEquals(0, retained(empty.copy(pageSize = 0)))
+        assertNull(retained(empty, favorite = false))
+        assertNull(retained(empty, query = "Naruto"))
+        assertNull(retained(empty, genre = "Action"))
+        assertNull(retained(empty, pageSize = 72))
+    }
+
+    @Test
+    fun unconfirmedEmptyPageStillLoadsNormally() {
+        val empty = state(loadedPage = 0).copy(
+            status = ReiAnixLibraryLoadStatus.EMPTY,
+            animes = emptyList(),
+            totalCount = 0,
+        )
+        assertNull(retained(empty.copy(loadedPage = -1)))
+        assertNull(retained(empty.copy(status = ReiAnixLibraryLoadStatus.LOADING)))
+        assertNull(retained(empty.copy(status = ReiAnixLibraryLoadStatus.ERROR)))
+        assertNull(retained(empty.copy(totalCount = 1)))
     }
 
     @Test
