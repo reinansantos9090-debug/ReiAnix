@@ -81,9 +81,7 @@ internal fun settingsIcon(key: String): ImageVector = when (key) {
     "library.page_size" -> Icons.Filled.FormatListNumbered
     "folders" -> Icons.Filled.FolderOpen
     ReiAnixSettingsContract.APPEARANCE_PALETTE_KEY -> Icons.Filled.Palette
-    ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> Icons.Filled.AspectRatio
     ReiAnixSettingsContract.NAVIGATION_STYLE_KEY -> Icons.Filled.Menu
-    ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> Icons.Filled.AspectRatio
     "appearance.theme" -> Icons.Filled.DarkMode
     "appearance.card_size" -> Icons.Filled.CropPortrait
     "appearance.poster_size" -> Icons.Filled.PhotoSizeSelectSmall
@@ -150,6 +148,7 @@ internal fun SettingsLeadingIcon(key: String, modifier: Modifier = Modifier) {
         "gestures.volume", "gestures.brightness" -> ImageVector.vectorResource(R.drawable.ic_gesture_vertical_adjust)
         "gestures.long_press" -> ImageVector.vectorResource(R.drawable.ic_gesture_long_press)
         "player.zoom_enabled" -> ImageVector.vectorResource(R.drawable.ic_gesture_adjust_fill)
+        ReiAnixSettingsContract.INTERFACE_SCALE_KEY -> ImageVector.vectorResource(R.drawable.ic_interface_scaling)
         else -> settingsIcon(key)
     }
     Icon(icon, contentDescription = null,
