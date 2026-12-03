@@ -17,6 +17,13 @@ class CommonsTitleLogoPolicyTest {
     }
 
     @Test
+    fun acceptsExactFranchiseLogoWithoutAnimeCategory() {
+        assertEquals(4, CommonsTitleLogoPolicy.matchRank("ONE PIECE", "File:One piece logo.svg", "One Piece|Logos"))
+        assertNull(CommonsTitleLogoPolicy.matchRank("ONE PIECE", "File:One piece unrelated logo.svg", "One Piece"))
+        assertNull(CommonsTitleLogoPolicy.matchRank("ONE PIECE", "File:One piece logo.svg", "Company logos"))
+    }
+
+    @Test
     fun acceptsPublicDomainAndCc0ButNotUnclearOrRestrictedCopyright() {
         fun allowed(license: String, copyrighted: String = "False", restrictions: List<String> = emptyList(),
                     attribution: String = "False", deletion: String = "") =
