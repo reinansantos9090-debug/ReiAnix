@@ -45,7 +45,8 @@ Do not distribute internal previews to external recipients unless the matching
 sources and replacement material are provided under the applicable licenses.
 
 Official APK/AAB distribution requires an anonymously downloadable matching
-native source archive, independent of the private application repository.
+native source archive. If the application repository is private, the archive
+must be hosted independently in a public download directory.
 It includes the patched third-party sources, license texts, native build
 scripts, configuration and exact AAR/source hashes. It does not contain
 ReiAnix application source, app resource patches, signing keys or credentials.
@@ -71,8 +72,15 @@ where required. See LGPL 3.0 section 4 and LGPL 2.1 section 6.
    change or cache is rebuilt with different hashes, prepare the new archive.
    No additional archive is uploaded on ordinary commits.
 
-No source-only artifact is published automatically. The external host and
-Actions variable must be configured by the owner before official distribution.
+When the application repository is public and the Actions variable is empty,
+an official manual build on main automatically creates or reuses a dedicated
+non-latest source-only release tagged reianix-native-source-<id>. It uploads
+only the matching native source ZIP if missing, downloads it anonymously
+and verifies it before packaging the APK/AAB. Preserve these releases for
+previously distributed versions. An explicitly configured external directory
+still takes precedence; private repositories require an external public host.
+PRs, push builds and preview dispatches do not publish source releases.
+The manual source-only maintenance operation above remains available.
 
 ## Rebuilding and replacing native libraries
 
