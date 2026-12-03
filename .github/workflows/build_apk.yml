@@ -223,14 +223,39 @@ jobs:
         shell: bash
         env:
           SOURCE_BASE_URL: ${{ vars.REIANIX_NATIVE_SOURCE_BASE_URL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           source_url=""
           # Official APK releases and Play AABs require an anonymously accessible
-          # matching source archive hosted independently of the private app repo.
+          # archive matching the exact native libraries. Never publish from previews.
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]; then
+            if [[ -z "$SOURCE_BASE_URL" ]]; then
+              # Only use this repository as a fallback if it is actually public.
+              visibility="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.visibility')"
+              if [[ "$visibility" != public ]]; then
+                echo "::error::Set REIANIX_NATIVE_SOURCE_BASE_URL to an independent public source-only download directory."
+                exit 1
+              fi
+              tag="reianix-native-source-$REIANIX_NATIVE_SOURCE_ID"
+              filename="ReiAnix-native-source-$REIANIX_NATIVE_SOURCE_ID.zip"
+              if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+                  --title "ReiAnix native library sources ($REIANIX_NATIVE_SOURCE_ID)" \
+                  --notes "Corresponding third-party native library sources and build evidence only. Retain this release for distributed APK/AAB versions." \
+                  --latest=false
+              fi
+              if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$filename" >/dev/null; then
+                archive="$RUNNER_TEMP/$filename"
+                bash tools/package-native-player-source.sh pack "$RUNNER_TEMP" "$archive"
+                bash tools/package-native-player-source.sh verify "$RUNNER_TEMP" "$archive"
+                gh release upload "$tag" "$archive" --repo "$GITHUB_REPOSITORY"
+                rm -f "$archive"
+              fi
+              SOURCE_BASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag"
+            fi
             if [[ ! "$SOURCE_BASE_URL" =~ ^https://[^[:space:]]+$ ]]; then
-              echo "::error::Set REIANIX_NATIVE_SOURCE_BASE_URL to the public source-only download directory. Run native_source_only first to obtain the archive."
+              echo "::error::REIANIX_NATIVE_SOURCE_BASE_URL must be a public HTTPS download directory."
               exit 1
             fi
             source_url="${SOURCE_BASE_URL%/}/ReiAnix-native-source-$REIANIX_NATIVE_SOURCE_ID.zip"
@@ -687,6 +712,8 @@ jobs:
       - name: Final Git integrity check
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (always())
         shell: bash
+        env:
+          BUILD_STATUS: ${{ job.status }}
         run: |
           set -euo pipefail
           if [[ -f build-strings-source.xml ]]; then
@@ -702,8 +729,11 @@ jobs:
             git diff --stat
             exit 1
           fi
-          test -s build/ReiAnix.apk
-          test -s build/reianix-build-identity.json
+          # A failed earlier step may never have produced these artifacts.
+          if [[ "$BUILD_STATUS" == success ]]; then
+            test -s build/ReiAnix.apk
+            test -s build/reianix-build-identity.json
+          fi
 
       - name: Write Portuguese install instructions
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
