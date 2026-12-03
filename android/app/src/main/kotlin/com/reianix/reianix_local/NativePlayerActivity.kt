@@ -290,6 +290,7 @@ class NativePlayerActivity : FragmentActivity() {
     private var subtitlePrewarmJob: Job? = null
     private var subtitleModelJob: Job? = null
     private var subtitleTranslationTrack: String? = null
+    private var subtitleTranslationEpoch = 0L
     private var errorPublishedForGeneration = false
     private var gestureSafeLeft = 0
     private var gestureSafeTop = 0
@@ -2243,6 +2244,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK ||
                 reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
             ) {
+                subtitleTranslationEpoch++
                 subtitleTranslationJob?.cancel()
                 positionProbeSinceMs = -1L
                 positionProbeMs = -1L
@@ -2269,6 +2271,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             val signature = selectedText?.let { "${it.id}|${it.language}|${it.sampleMimeType}" }
             if (signature != subtitleTranslationTrack) {
                 subtitleTranslationTrack = signature
+                subtitleTranslationEpoch++
                 subtitleTranslationJob?.cancel()
                 subtitleModelJob?.cancel()
                 if (selectedText != null && subtitleMode != "never" &&
@@ -2727,6 +2730,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
     private fun beginPlayerGeneration(reason: String) {
         if (!::player.isInitialized || sessionState == SessionState.DESTROYED) return
 
+        subtitleTranslationEpoch++
         subtitleTranslationJob?.cancel()
         subtitlePrewarmJob?.cancel()
         subtitleModelJob?.cancel()
@@ -2814,6 +2818,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
      * renders the original immediately; only the still-active cue is replaced.
      */
     private fun translateCurrentSubtitleCues(generation: Long, group: CueGroup) {
+        val epoch = ++subtitleTranslationEpoch
         subtitleTranslationJob?.cancel()
         if (!::player.isInitialized || !::playerView.isInitialized || isMpv ||
             subtitleMode == "never" || group.cues.none { !it.text.isNullOrBlank() }
@@ -2833,7 +2838,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
             } ?: return@launch
             // Post after PlayerView's own listener has installed the source cues.
             handler.post {
-                if (generation != playerGeneration || sessionState != SessionState.ACTIVE ||
+                if (generation != playerGeneration || epoch != subtitleTranslationEpoch ||
+                    generation != dispatchedPlayerGeneration || playerResourcesReleased ||
+                    sessionState != SessionState.ACTIVE ||
                     !::player.isInitialized || player !== activePlayer || playerView.player !== activePlayer ||
                     !activePlayer.isCommandAvailable(Player.COMMAND_GET_TEXT) ||
                     subtitleMode == "never" || C.TRACK_TYPE_TEXT in activePlayer.trackSelectionParameters.disabledTrackTypes ||
@@ -6624,6 +6631,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
     private fun releasePlayerResources() {
         if (playerResourcesReleased) return
         playerResourcesReleased = true
+        subtitleTranslationEpoch++
         subtitleTranslationJob?.cancel()
         subtitlePrewarmJob?.cancel()
         subtitleModelJob?.cancel()

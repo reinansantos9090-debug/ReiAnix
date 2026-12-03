@@ -502,7 +502,11 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                         player.setPropertyString("sub-visibility", "no")
                         player.getPropertyBoolean("sub-visibility") == false
                     }.getOrDefault(false)
-                    if (!hidden) return@enqueue
+                    if (!hidden) {
+                        // A failed verification must never leave the original invisible.
+                        runCatching { player.setPropertyString("sub-visibility", "yes") }
+                        return@enqueue
+                    }
                     workerSubtitleHidden = true
                     publish(token) {
                         if (workerSubtitleRevision != revision || positionRevision != seekRevision ||
