@@ -149,6 +149,12 @@ android {
             "AniList client ID must be numeric."
         }
         buildConfigField("String", "ANILIST_CLIENT_ID", "\"$aniListClientId\"")
+        val tmdbKey = providers.gradleProperty("tmdbApiKey")
+            .orElse(providers.environmentVariable("REIANIX_TMDB_API_KEY")).orNull.orEmpty().trim()
+        require(tmdbKey.isEmpty() || tmdbKey.matches(Regex("[a-fA-F0-9]{32}"))) {
+            "TMDB API key must be a 32-character hexadecimal v3 developer key."
+        }
+        buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -276,6 +282,9 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test")
     androidTestImplementation("androidx.navigation:navigation-testing:2.9.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.work:work-runtime-ktx:2.11.1")

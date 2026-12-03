@@ -32,3 +32,6 @@ ReiAnix é um aplicativo independente. Nenhum crédito constitui alegação de
 parceria, autorização, licença de redistribuição ou endosso. Imagens e dados
 permanecem sujeitos aos direitos dos respectivos titulares e às condições dos
 serviços. A licença Apache 2.0 do código do ReiAnix não se estende a esses dados.
+
+ML Kit — tradução de sinopses no dispositivo. https://developers.google.com/ml-kit/terms | https://cloud.google.com/translate/attribution
+TMDB — sinopses localizadas (quando configurado). This product uses the TMDB API but is not endorsed or certified by TMDB. https://www.themoviedb.org/about/logos-attribution

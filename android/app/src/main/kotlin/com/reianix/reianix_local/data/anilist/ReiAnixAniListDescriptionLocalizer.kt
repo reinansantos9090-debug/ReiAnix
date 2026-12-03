@@ -71,7 +71,11 @@ class ReiAnixAniListDescriptionLocalizer(
                 cachedTranslation(original, source, target)?.let { return@withLock it }
                 val now = epochSeconds()
                 val existing = readCacheEntry(key)
-                val retryAfter = existing?.optDouble("retry_after", 0.0) ?: 0.0
+                // Expire legacy hour-long failure markers as well.
+                val retryAfter = minOf(
+                    existing?.optDouble("retry_after", 0.0) ?: 0.0,
+                    (existing?.optDouble("updated_at", 0.0) ?: 0.0) + FAILED_RETRY_WINDOW_SECONDS,
+                )
                 if (existing?.optString("status") == "failed" && now < retryAfter) {
                     return@withLock null
                 }
@@ -393,7 +397,7 @@ class ReiAnixAniListDescriptionLocalizer(
     }
 
     private fun matchesTargetLanguage(text: String, target: String): Boolean {
-        if (target == TARGET_LANGUAGE) return isPtBrDescription(text)
+        if (target == TARGET_LANGUAGE && isPtBrDescription(text)) return true
         val (detected, confidence) = detectDescriptionLanguage(text)
         // Short or ambiguous output cannot be classified reliably; reject only
         // clearly mismatched languages, in addition to the existing response checks.
@@ -442,7 +446,7 @@ class ReiAnixAniListDescriptionLocalizer(
         const val MAX_TRANSLATION_ATTEMPTS = 3
         const val MAX_CONCURRENT_TRANSLATIONS = 2
         const val MAX_RETRY_AFTER_SECONDS = 8L
-        const val FAILED_RETRY_WINDOW_SECONDS = 60 * 60.0
+        const val FAILED_RETRY_WINDOW_SECONDS = 45.0
 
         private val PORTUGUESE_WORDS = setOf(
             "que", "uma", "um", "não", "com", "quando", "através", "está", "são", "dos", "das",

@@ -199,6 +199,21 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (BuildConfig.TMDB_API_KEY.isNotBlank()) {
+                        item(key = "licenses:tmdb") {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(R.drawable.tmdb_synopsis_logo),
+                                    contentDescription = "TMDB",
+                                    modifier = Modifier.size(width = 110.dp, height = 15.dp),
+                                )
+                                Text(
+                                    "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
                     items(credits, key = { "license:" + it.id }) { credit ->
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)

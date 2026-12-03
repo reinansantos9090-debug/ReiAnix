@@ -1,17 +1,15 @@
 # Idioma das sinopses
 
-A tela de detalhes local e a tela de detalhes do AniList reutilizam a preferência existente `ReiAnixAppLocales.selected(context)` (30 idiomas). Nenhum seletor, SDK de tradução adicional ou alteração de player/legendas é introduzido. A tradução de textos dinâmicos continua sendo feita pelo MyMemory, enquanto as strings da interface permanecem nos recursos Android.
+As telas de detalhes local e AniList usam a preferência existente de 30 idiomas. Nenhuma tradução de legendas, player ou mudanças na varredura de capas.
 
-- Mantém o texto original de metadados e as descrições manuais. Não modifica o SQLite a cada mudança de idioma.
-- Reutiliza traduções portuguesas válidas já persistidas e o cache legado; a chave inclui o conteúdo original e os idiomas de origem/destino.
-- Traduz somente quando os detalhes estão visíveis, em IO, respeitando a cota conservadora de 5.000 bytes em 24 h e o limite de 480 bytes UTF-8 por consulta. Prefere limites de frase ou palavra.
-- Mantém a sinopse original quando não há tradução. Resultados incompletos, erros ou respostas inválidas não são registrados como traduções válidas. Uma falha tem nova tentativa após o intervalo de backoff enquanto a tela permanece aberta.
-- Não solicita tradução durante a sincronização de metadados/capas. Nenhuma nova dependência ou integração TMDB foi introduzida.
-- A identificação de origem é heurística; para descrições remotas não classificadas utiliza inglês como tentativa. Idiomas e disponibilidade reais dependem do MyMemory; esta mudança não garante cobertura ou qualidade de tradução do serviço.
+1. Reutiliza o original já no idioma escolhido e traduções MyMemory persistidas/cacheadas.
+2. Consulta TMDB, se configurado, através de AniMap com correspondência exata e sem adivinhar títulos; exige tradução regional brasileira para pt-BR. Tempo de espera limitado. Cache TMDB de 30 dias.
+3. ML Kit traduz no dispositivo (modelos baixados automaticamente sob demanda, inclusive em dados móveis; cerca de 30 MB por idioma). Se demorar mais de seis segundos, MyMemory pode atender em paralelo, respeitando a cota e a pausa do servidor. A primeira tradução válida é exibida, com selo oficial Google apenas para resultados Google.
+4. Preserva a sinopse original enquanto não houver tradução; após falha tenta novamente em 45 segundos sem ignorar a cota do MyMemory. Não promete cobertura universal de idiomas ou resultado instantâneo no primeiro download. Descrições manuais não são traduzidas.
 
-## Otimizações de latência e cota
+## Ativar TMDB
+Fornecer uma chave v3 própria via variável REIANIX_TMDB_API_KEY ou propriedade Gradle tmdbApiKey. Sem chave, nenhuma requisição TMDB/AniMap é iniciada por este fluxo. Não versionar a chave: ela fica recuperável no APK, portanto não usar tokens pessoais ou privilegiados. Atribuição no menu Sobre > Licenças.
 
-- Cache JSON existente carregado sob demanda e reutilizado em memória, com invalidação por metadados do arquivo e escrita atômica compartilhada. Consulta ao cache antes de iniciar uma tradução.
-- Reutilização do OkHttp já presente no APK: pool de conexões, cancelamento real das chamadas HTTP ao sair dos detalhes ou trocar idioma e sem retries automáticos de transporte.
-- Cache de progresso por sinopse/idioma: trechos validados sobrevivem a falhas; só os trechos ausentes precisam de nova consulta. Limite de 128 arquivos e 4 MiB; progresso apagado após gravação da tradução completa. O resultado completo continua sujeito à validação.
-- Só detalhes visíveis solicitam traduções, e tarefas canceladas deixam de ocupar a fila; os demais fluxos só consultam o cache. Mantém cota e concorrência existentes. A velocidade real depende da rede/MyMemory e ainda não foi medida.
+## Atribuições
+O selo Google curto colorido @2x (244x32) foi recuperado sem alteração da cópia documentada em https://github.com/SNURhythm/AsoBMaShow/blob/2213c6fd52bb3c0011d69048e0fb65a4382a4e7a/assets/translation/README.md (origem https://docs.cloud.google.com/static/translate/images/google-translate-attribution.zip). O logo TMDB é a cópia rasterizada documentada em https://github.com/varunsalian/debrify/blob/a8dfae25fc1d5b45ed700baea7e0164ef99f127d/assets/images/tmdb-logo-source.md (origem https://www.themoviedb.org/about/logos-attribution). Os selos são marcas dos respectivos titulares, não código copiado. O download direto do arquivo oficial Google não estava acessível; conferir os ativos contra os originais antes da publicação.
+Revisar Data Safety, descrição pública da loja e política de privacidade publicada antes da distribuição. Tradução automática não é perfeita; sem conectividade inicial, cobertura de fonte ou modelos, pode não ser possível traduzir imediatamente.
