@@ -18,8 +18,14 @@ internal object ReiAnixLibraryRefreshWindow {
         watchingOnly: Boolean,
         completedOnly: Boolean,
     ): Int? {
-        if (previous.status != ReiAnixLibraryLoadStatus.READY ||
-            previous.animes.isEmpty() ||
+        // A confirmed empty result is also a loaded window. Background
+        // catalog updates must not replace it with a first-page loading state.
+        val confirmedEmpty = previous.animes.isEmpty() && previous.totalCount == 0 &&
+            (previous.status == ReiAnixLibraryLoadStatus.EMPTY ||
+                previous.status == ReiAnixLibraryLoadStatus.READY)
+        val readyWindow = previous.status == ReiAnixLibraryLoadStatus.READY &&
+            previous.animes.isNotEmpty()
+        if ((!readyWindow && !confirmedEmpty) ||
             previous.loadedPage < 0 ||
             previous.pageSize != pageSize ||
             previous.query != query.trim() ||
