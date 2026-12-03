@@ -178,7 +178,7 @@ private fun RemoteAniListDetailsContent(
             Text(stringResource(R.string.profile_remote_rating, it), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface)
         }
-        anime.description?.takeIf { it.isNotBlank() }?.let {
+        rememberLocalizedSynopsis(original = anime.description, persisted = anime.description)?.let {
             Text(stringResource(R.string.ui_synopsis), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface)
             Text(it, style = MaterialTheme.typography.bodyMedium,
