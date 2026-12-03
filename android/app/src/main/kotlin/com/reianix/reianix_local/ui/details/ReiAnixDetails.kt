@@ -2235,7 +2235,6 @@ internal fun rememberLocalizedSynopsis(original: String?, persisted: String?): S
         val normalizedSource = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             localizer.normalizeDescription(source)
         }
-        shown = normalizedSource.ifBlank { source }
         // Reuse the already-persisted legacy Portuguese translation when valid.
         if (target == "pt-BR" && fallback != null) {
             val valid = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -2256,6 +2255,12 @@ internal fun rememberLocalizedSynopsis(original: String?, persisted: String?): S
         // AniList usually provides English descriptions; allow short remote summaries
         // even when the conservative word heuristic cannot classify the original.
         val sourceLanguage = detectedSource.takeUnless { it == "unknown" } ?: "en"
+        val cached = localizer.getCachedDescription(source, target, sourceLanguage)
+        if (!cached.isNullOrBlank()) {
+            shown = cached
+            return@LaunchedEffect
+        }
+        shown = normalizedSource.ifBlank { source }
         while (true) {
             val translated = try {
                 localizer.localize(source, target, sourceLanguage)

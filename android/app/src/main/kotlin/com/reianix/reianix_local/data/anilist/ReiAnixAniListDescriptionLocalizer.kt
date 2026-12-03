@@ -1,6 +1,5 @@
 package com.reianix.reianix_local.data.anilist
 
-import android.util.AtomicFile
 import android.text.Html
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -10,14 +9,21 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.job
-import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
@@ -33,9 +39,9 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class ReiAnixAniListDescriptionLocalizer(
     private val cacheFile: File,
-    private val transport: AniListTranslationTransport = HttpUrlConnectionAniListTranslationTransport(),
+    private val transport: AniListTranslationTransport = OkHttpAniListTranslationTransport(),
 ) {
-    private val cacheMutex = Mutex()
+    private val diskCache = ReiAnixSynopsisCache(cacheFile)
     private val translationQuota = ReiAnixMyMemoryQuota(File(cacheFile.parentFile, "mymemory-quota-v1.json"))
     private val translationPermits = Semaphore(MAX_CONCURRENT_TRANSLATIONS)
     private val keyLocks = ConcurrentHashMap<String, Mutex>()
@@ -70,12 +76,17 @@ class ReiAnixAniListDescriptionLocalizer(
                     return@withLock null
                 }
 
-                val translated = translationPermits.withPermit { translateDescription(original, source, target) }
+                // Only an opened synopsis starts network translation. A cancelled
+                // screen releases its permit and keeps completed chunks for next time.
+                val translated = translationPermits.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    translateDescription(original, source, target, key)
+                }
                 if (translated != null &&
                     isValidTranslation(original, translated) &&
                     matchesTargetLanguage(translated, target)
                 ) {
-                    cacheEntry(
+                    val saved = cacheEntry(
                         key,
                         JSONObject()
                             .put("status", "ok")
@@ -84,8 +95,12 @@ class ReiAnixAniListDescriptionLocalizer(
                             .put("target_language", target)
                             .put("updated_at", epochSeconds()),
                     )
+                    if (saved) diskCache.removePartial(key)
                     translated
                 } else {
+                    // If assembly itself failed validation, do not permanently
+                    // retry the same cached fragments. Network failures keep progress.
+                    if (translated != null) diskCache.removePartial(key)
                     // Bound repeated failures without treating the failure as a translation.
                     cacheEntry(
                         key,
@@ -238,15 +253,29 @@ class ReiAnixAniListDescriptionLocalizer(
         }
     }
 
-    private suspend fun translateDescription(original: String, source: String, target: String): String? {
+    private suspend fun translateDescription(
+        original: String, source: String, target: String, synopsisKey: String,
+    ): String? {
         val paragraphs = original.split("\n\n").filter(String::isNotBlank)
         if (paragraphs.isEmpty()) return null
+        val partial = diskCache.readPartial(synopsisKey)
         val translatedParagraphs = mutableListOf<String>()
         for (paragraph in paragraphs) {
             val chunks = splitUtf8Chunks(paragraph, MAX_TRANSLATION_BYTES) ?: return null
             val translatedChunks = mutableListOf<String>()
             for (chunk in chunks) {
-                val translated = translateChunk(chunk, source, target) ?: return null
+                currentCoroutineContext().ensureActive()
+                val chunkKey = cacheKey(chunk, source, target)
+                val reused = partial.optString(chunkKey).takeIf {
+                    it.isNotBlank() && isValidTranslation(chunk, it) && matchesTargetLanguage(it, target)
+                }
+                val translated = reused ?: translateChunk(chunk, source, target) ?: return null
+                if (reused == null && isValidTranslation(chunk, translated) && matchesTargetLanguage(translated, target)) {
+                    // Commit small progress files rather than rewriting the entire
+                    // catalog translation cache on every successful HTTP request.
+                    partial.put(chunkKey, translated)
+                    diskCache.savePartial(synopsisKey, partial)
+                }
                 translatedChunks += translated
             }
             translatedParagraphs += translatedChunks.joinToString(" ")
@@ -262,8 +291,10 @@ class ReiAnixAniListDescriptionLocalizer(
         while (attempt < MAX_TRANSLATION_ATTEMPTS) {
             attempt++
             // Reserve before every attempt, including retries. Cache hits never spend quota.
+            currentCoroutineContext().ensureActive()
             if (!translationQuota.reserve(text.toByteArray(Charsets.UTF_8).size)) return null
             val response = try {
+                currentCoroutineContext().ensureActive()
                 transport.get(url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -369,56 +400,9 @@ class ReiAnixAniListDescriptionLocalizer(
         return detected == "unknown" || detected == normalizeSourceLanguage(target) || confidence < 0.80
     }
 
-    private suspend fun readCacheEntry(key: String): JSONObject? = cacheMutex.withLock {
-        withContext(Dispatchers.IO) {
-            val file = cacheFile
-            if (!file.isFile && !File(file.path + ".bak").isFile) return@withContext null
-            try {
-                JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8)).optJSONObject(key)
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
+    private fun readCacheEntry(key: String): JSONObject? = diskCache.readEntry(key)
 
-    private suspend fun cacheEntry(key: String, entry: JSONObject) {
-        cacheMutex.withLock {
-            withContext(Dispatchers.IO) {
-                val file = cacheFile
-                val parent = file.parentFile ?: return@withContext
-                try {
-                    if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) return@withContext
-                    val atomic = AtomicFile(file)
-                    val root = if (file.isFile || File(file.path + ".bak").isFile) {
-                        try { JSONObject(atomic.readFully().toString(Charsets.UTF_8)) }
-                        catch (_: Exception) { JSONObject() }
-                    } else JSONObject()
-                    root.put(key, entry)
-                    trimCache(root)
-                    val stream = atomic.startWrite()
-                    try {
-                        stream.write(root.toString().toByteArray(Charsets.UTF_8))
-                        atomic.finishWrite(stream)
-                    } catch (failure: Exception) {
-                        atomic.failWrite(stream)
-                        throw failure
-                    }
-                } catch (_: Exception) {
-                    // A cache write failure must never turn a valid metadata result into failure.
-                }
-            }
-        }
-    }
-
-    private fun trimCache(cache: JSONObject) {
-        if (cache.length() <= MAX_CACHE_ENTRIES) return
-        val ranked = cache.keys().asSequence().mapNotNull { key ->
-            cache.optJSONObject(key)?.let { entry -> Triple(key, entry, entry.optDouble("updated_at", 0.0)) }
-        }.sortedByDescending { it.third }.take(MAX_CACHE_ENTRIES).toList()
-        val keys = cache.keys().asSequence().toList()
-        keys.forEach { key -> cache.remove(key) }
-        ranked.forEach { retainedKey -> cache.put(retainedKey.first, retainedKey.second) }
-    }
+    private fun cacheEntry(key: String, entry: JSONObject): Boolean = diskCache.saveEntry(key, entry)
 
     private fun normalizeSourceLanguage(value: String?): String {
         val source = value.orEmpty().trim().lowercase(Locale.ROOT).replace('_', '-')
@@ -502,8 +486,12 @@ fun interface AniListTranslationTransport {
     suspend fun get(url: String): AniListTranslationHttpResponse
 }
 
-/** HTTP adapter for MyMemory; network I/O is off the main thread and cancellable. */
-class HttpUrlConnectionAniListTranslationTransport(
+/**
+ * Reuses one OkHttp connection pool. Cancelling the visible details coroutine
+ * cancels the actual HTTP call immediately, including DNS/connect/read waits.
+ * Automatic transport retries and redirects are disabled to preserve quota.
+ */
+class OkHttpAniListTranslationTransport(
     private val connectTimeoutMs: Int = 8_000,
     private val readTimeoutMs: Int = 12_000,
 ) : AniListTranslationTransport {
@@ -511,28 +499,60 @@ class HttpUrlConnectionAniListTranslationTransport(
         require(connectTimeoutMs > 0 && readTimeoutMs > 0)
     }
 
-    override suspend fun get(url: String): AniListTranslationHttpResponse = withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
-        try {
-            val active = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = connectTimeoutMs
-                readTimeout = readTimeoutMs
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "ReiAnix/1.0")
-            }
-            connection = active
-            coroutineContext.job.invokeOnCompletion { cause ->
-                if (cause is CancellationException) active.disconnect()
-            }
-            val code = active.responseCode
-            val stream = if (code in 200..299) active.inputStream else active.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            val retryAfter = active.getHeaderField("Retry-After")?.toLongOrNull()
-            AniListTranslationHttpResponse(code, body, retryAfter)
-        } finally {
-            connection?.disconnect()
+    private val client = if (connectTimeoutMs == 8_000 && readTimeoutMs == 12_000) sharedClient
+        else sharedClient.newBuilder()
+            .connectTimeout(connectTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(readTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+
+    override suspend fun get(url: String): AniListTranslationHttpResponse =
+        suspendCancellableCoroutine { continuation ->
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", "ReiAnix/1.0")
+                .get()
+                .build()
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            if (!continuation.isActive) return@suspendCancellableCoroutine
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val result = response.use { active ->
+                            val source = active.body?.source()
+                            if (source != null && source.request(MAX_RESPONSE_BYTES + 1)) {
+                                throw IOException("Translation response exceeded size limit")
+                            }
+                            AniListTranslationHttpResponse(
+                                statusCode = active.code,
+                                body = source?.readUtf8().orEmpty(),
+                                retryAfterSeconds = active.header("Retry-After")?.toLongOrNull(),
+                            )
+                        }
+                        if (continuation.isActive) continuation.resume(result)
+                    } catch (error: Exception) {
+                        if (continuation.isActive) continuation.resumeWithException(error)
+                    }
+                }
+            })
+        }
+
+    private companion object {
+        const val MAX_RESPONSE_BYTES = 64L * 1024L
+        val sharedClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(12, TimeUnit.SECONDS)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .retryOnConnectionFailure(false)
+                .build()
         }
     }
 }

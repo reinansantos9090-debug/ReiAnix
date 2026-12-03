@@ -133,6 +133,51 @@ class ReiAnixAniListDescriptionLocalizerTest {
         }
     }
 
+    @Test
+    fun successfulChunksAreReusedAfterInterruptedTranslation() = runBlocking {
+        val directory = File(System.getProperty("java.io.tmpdir"), "reianix-progress-" + System.nanoTime())
+        assertTrue(directory.mkdirs())
+        try {
+            val first = "The story follows a young hero who protects their people from danger every day."
+            val second = "The boy and his friends travel through the forest to find a new home."
+            val firstPt = "A história acompanha um jovem herói que protege seu povo do perigo todos os dias."
+            val secondPt = "O garoto e seus amigos atravessam a floresta para encontrar um novo lar."
+            val cacheFile = File(directory, "anilist_description_ptbr.json")
+            val combined = "$first<br/><br/>$second"
+            fun response(text: String) = AniListTranslationHttpResponse(
+                200, JSONObject().put("responseStatus", 200)
+                    .put("responseData", JSONObject().put("translatedText", text)).toString(),
+            )
+            var firstCalls = 0
+            val failing = ReiAnixAniListDescriptionLocalizer(cacheFile, AniListTranslationTransport {
+                if (++firstCalls == 1) response(firstPt) else AniListTranslationHttpResponse(503, "{}")
+            })
+            assertEquals(null, failing.localize(combined, "pt-BR", "en"))
+            assertEquals(2, firstCalls)
+            val progress = File(directory, "synopsis_partial_v1").listFiles().orEmpty()
+                .filter { it.name.endsWith(".json") }
+            assertEquals(1, progress.size)
+
+            // Expire the existing failed-entry backoff without sleeping.
+            val root = JSONObject(cacheFile.readText())
+            val key = root.keys().next()
+            val entry = root.getJSONObject(key).put("retry_after", 0)
+            ReiAnixSynopsisCache(cacheFile).saveEntry(key, entry)
+
+            var retryCalls = 0
+            val retried = ReiAnixAniListDescriptionLocalizer(cacheFile, AniListTranslationTransport {
+                retryCalls++
+                response(secondPt)
+            })
+            assertEquals("$firstPt\n\n$secondPt", retried.localize(combined, "pt-BR", "en"))
+            assertEquals(1, retryCalls)
+            assertEquals(0, File(directory, "synopsis_partial_v1").listFiles().orEmpty().size)
+            assertEquals("$firstPt\n\n$secondPt", retried.getCachedDescription(combined, "pt-BR", "en"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private class FakeTranslationTransport(
         private val response: AniListTranslationHttpResponse,
     ) : AniListTranslationTransport {
