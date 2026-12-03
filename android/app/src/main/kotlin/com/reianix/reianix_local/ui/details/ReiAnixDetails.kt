@@ -1047,8 +1047,7 @@ private fun DetailsHero(
         listOfNotNull(durationLabel, scoreLabel),
     ).map { it.joinToString(" • ") }.filter { it.isNotBlank() }
 
-    // One shared action row for both arrangements. No duplicate state or
-    // artwork requests when the available width changes.
+    // Full-width action row below the poster and metadata at every window size.
     val traceRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
     val traceDescription = when (traceMoeState.status) {
         ReiAnixTraceMoeIdentificationStatus.RUNNING -> stringResource(R.string.final_details_cancel_id)
@@ -1059,7 +1058,7 @@ private fun DetailsHero(
     val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
         else stringResource(R.string.flow_playback_unavailable)
     val minimumActionRowWidth = 408.dp
-    val playbackActions: @Composable (Dp) -> Unit = { playbackButtonWidth ->
+    val playbackActions: @Composable (Dp, Float) -> Unit = { playbackButtonWidth, visualScale ->
         Box(modifier = Modifier.fillMaxWidth().testTag("details-playback-actions")) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 // Under very narrow windows or accessibility scaling, allow
@@ -1068,11 +1067,14 @@ private fun DetailsHero(
                 val scrollModifier = if (maxWidth < rowWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
                 // Keep the control row unchanged: the captions have their own
                 // row with identical column widths, so the blue button stays
-                // aligned with the centers of the 48 dp circles.
+                // aligned with the centers of the shortcut circles.
                 val shortcutWidth = (rowWidth - playbackButtonWidth - 12.dp) / 6f
                 val labelFontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                 val showShortcutLabels = maxWidth >= rowWidth &&
                     shortcutWidth >= 52.dp * labelFontScale
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalDetailsActionScale provides visualScale,
+                ) {
                 Column(modifier = scrollModifier.width(rowWidth)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().testTag("details-quick-actions"),
@@ -1109,7 +1111,7 @@ private fun DetailsHero(
                         Button(
                             onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
                             enabled = target?.isPlayable == true,
-                            modifier = Modifier.width(playbackButtonWidth).heightIn(min = 52.dp).testTag("details-play-action"),
+                            modifier = Modifier.width(playbackButtonWidth).heightIn(min = 52.dp * visualScale).testTag("details-play-action"),
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -1123,7 +1125,7 @@ private fun DetailsHero(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp * visualScale))
                                 Text(playbackLabel, style = MaterialTheme.typography.labelMedium,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis)
@@ -1178,6 +1180,7 @@ private fun DetailsHero(
                             DetailsShortcutCaption("trace.moe", Modifier.weight(1f))
                         }
                     }
+                }
                 }
             }
         }
@@ -1281,10 +1284,7 @@ private fun DetailsHero(
             val originalRowWidth = maxWidth.coerceAtLeast(minimumActionRowWidth)
             val playbackButtonWidth = (originalRowWidth - 12.dp) * (2.2f / 8.2f)
             val posterHeight = posterWidth / ReiAnixTokens.Dimensions.posterAspectRatio
-            val actionColumnWidth = maxWidth - posterWidth - gap
-            val requiredActionWidth = (playbackButtonWidth + 48.dp * 6 + 12.dp)
-                .coerceAtLeast(minimumActionRowWidth)
-            val sideBySide = actionColumnWidth >= requiredActionWidth
+            val actionScale = detailsReferenceScale(maxWidth)
             Column(
                 modifier = Modifier.fillMaxWidth().testTag("details-side-by-side-header"),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
@@ -1306,10 +1306,10 @@ private fun DetailsHero(
                         modifier = Modifier.weight(1f)
                             .heightIn(min = posterHeight)
                             .testTag("details-hero-information"),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         Column(
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier.padding(top = 6.dp).testTag("details-header-metadata"),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             val titleStyle = ReiAnixTokens.TypographyTokens.heroTitle
@@ -1336,18 +1336,14 @@ private fun DetailsHero(
                                 Text(text = line, style = largerMetadataStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                        }
-                        if (sideBySide) {
-                            playbackActions(playbackButtonWidth)
+                            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+                                DetailsExpandableSynopsis(description)
+                            }
                         }
                     }
                 }
-                // On genuinely narrow windows or large accessibility fonts,
-                // keep the same horizontal order at full width instead of
-                // squeezing the seven actions into the remaining column.
-                if (!sideBySide) {
-                    playbackActions(playbackButtonWidth)
-                }
+                // Same arrangement as the approved reference, including low DPI.
+                playbackActions(playbackButtonWidth, actionScale)
             }
         }
             },
@@ -1381,16 +1377,13 @@ private fun DetailsHero(
                 )
             }
         }
-        // Synopsis and character strip stay before genres and identification feedback.
+        // Characters stay after the full-width actions and before genres.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = responsive.horizontalPadding)
-                .testTag("details-header-metadata"),
+                .testTag("details-characters"),
         ) {
-            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
-                DetailsExpandableSynopsis(description)
-            }
             ReiAnixMetadataCharacters(
                 aniListId = anime.aniListId,
                 associationRevision = associationRevision,
@@ -1593,7 +1586,10 @@ private fun DetailsShortcutCaption(label: String, modifier: Modifier = Modifier)
     Text(
         text = label,
         modifier = modifier.clearAndSetSemantics {},
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 11.sp * LocalDetailsActionScale.current,
+            lineHeight = 14.sp * LocalDetailsActionScale.current,
+        ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         maxLines = 1,
@@ -1615,15 +1611,25 @@ private fun DetailsHeroIcon(
 private fun DetailsExpandableSynopsis(description: String) {
     var expanded by rememberSaveable(description) { mutableStateOf(false) }
     var truncated by remember(description) { mutableStateOf(false) }
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val visualScale = detailsReferenceScale(
+        minOf(responsive.maxWidth, responsive.contentMaxWidth) - responsive.horizontalPadding * 2f,
+    )
+    // A short preview uses the space under the metadata. Expanding grows
+    // the measured header naturally, never clipping the poster or the actions.
+    val synopsisStyle = MaterialTheme.typography.bodyMedium
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.md, bottom = ReiAnixTokens.Spacing.xs),
+        modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
     ) {
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyLarge,
+            style = synopsisStyle.copy(
+                fontSize = synopsisStyle.fontSize * visualScale,
+                lineHeight = synopsisStyle.lineHeight * visualScale,
+            ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
             overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (!expanded) truncated = result.hasVisualOverflow
