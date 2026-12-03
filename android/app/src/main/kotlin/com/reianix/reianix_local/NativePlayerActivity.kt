@@ -6,6 +6,12 @@ import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteSettingsRepository
 import com.reianix.reianix_local.player.DeviceInteractionProfile
 import com.reianix.reianix_local.player.LocalSubtitleResolver
+import com.reianix.reianix_local.player.PlayerSubtitleTranslation
+import com.reianix.reianix_local.player.SubtitleTranslationText
+import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
+import androidx.media3.common.text.CueGroup
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import com.reianix.reianix_local.player.NativePlayerRequest
 import com.reianix.reianix_local.player.PlayerLocalMetadataStore
 import com.reianix.reianix_local.player.FavoriteSceneDialogs
@@ -280,6 +286,9 @@ class NativePlayerActivity : FragmentActivity() {
     private var lastPlayerCommandSequence = 0L
     private var transitionStartedAtMs = 0L
     private var activePlayerListener: Player.Listener? = null
+    private var subtitleTranslationJob: Job? = null
+    private var subtitlePrewarmJob: Job? = null
+    private var subtitleTranslationTrack: String? = null
     private var errorPublishedForGeneration = false
     private var gestureSafeLeft = 0
     private var gestureSafeTop = 0
@@ -1762,6 +1771,20 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     ) {
                         return@post
                     }
+                    // Preparation never waits for language models or translation.
+                    subtitlePrewarmJob?.cancel()
+                    subtitlePrewarmJob = lifecycleScope.launch {
+                        delay(1_500L)
+                        if (!isCurrentPreparation(generation, localUri, expectedTransitionGeneration) ||
+                            subtitleMode == "never" || !::player.isInitialized
+                        ) return@launch
+                        val target = ReiAnixAppLocales.selected(this@NativePlayerActivity)
+                        val selected = SubtitleTranslationText.selectedFormat(player.currentTracks)
+                        if (C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes) return@launch
+                        PlayerSubtitleTranslation.prewarm(
+                            applicationContext, localUri, subtitleTracks, selected, target,
+                        )
+                    }
                     contentMimeType = resolvedMime
                     mediaDisplayName = displayName
                     mediaSizeBytes = sizeBytes
@@ -1800,6 +1823,11 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 !playbackErrorForGeneration
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             if (isCurrent()) updateAudioGain(audioSessionId)
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            if (!isCurrent() || isMpv) return // MPV owns its native subtitle text.
+            translateCurrentSubtitleCues(generation, cueGroup)
         }
         override fun onEvents(player: Player, events: Player.Events) {
             if (!isCurrent()) return
@@ -2198,6 +2226,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK ||
                 reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
             ) {
+                subtitleTranslationJob?.cancel()
                 positionProbeSinceMs = -1L
                 positionProbeMs = -1L
                 if (favoriteClipSession == null && completionReported &&
@@ -2219,6 +2248,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
             if (!isCurrent()) return
+            val selectedText = SubtitleTranslationText.selectedFormat(tracks)
+            val signature = selectedText?.let { "${it.id}|${it.language}|${it.sampleMimeType}" }
+            if (signature != subtitleTranslationTrack) {
+                subtitleTranslationTrack = signature
+                subtitleTranslationJob?.cancel()
+            }
             val videoGroups = tracks.groups.count { it.type == C.TRACK_TYPE_VIDEO && it.isSupported }
             val audioGroups = tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
             val textGroups = tracks.groups.count { it.type == C.TRACK_TYPE_TEXT && it.isSupported }
@@ -2665,6 +2700,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
     private fun beginPlayerGeneration(reason: String) {
         if (!::player.isInitialized || sessionState == SessionState.DESTROYED) return
 
+        subtitleTranslationJob?.cancel()
+        subtitlePrewarmJob?.cancel()
+        subtitleTranslationTrack = null
         activePlayerListener?.let { player.removeListener(it) }
         activeAnalyticsListener?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
         activePlayerListener = null
@@ -2741,6 +2779,37 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 " fps=" + maxVideoFrameRate +
                 " audioChannels=" + maxAudioChannels,
         )
+    }
+
+    /**
+     * Translate active Media3 text cues, not the video timeline. PlayerView
+     * renders the original immediately; only the still-active cue is replaced.
+     */
+    private fun translateCurrentSubtitleCues(generation: Long, group: CueGroup) {
+        subtitleTranslationJob?.cancel()
+        if (!::player.isInitialized || !::playerView.isInitialized || isMpv ||
+            subtitleMode == "never" || group.cues.none { !it.text.isNullOrBlank() }
+        ) return
+        val activePlayer = player
+        val target = ReiAnixAppLocales.selected(this)
+        val source = SubtitleTranslationText.selectedFormat(activePlayer.currentTracks)?.language
+        subtitleTranslationJob = lifecycleScope.launch {
+            val translated = PlayerSubtitleTranslation.translateCues(applicationContext, group.cues, target, source)
+                ?: return@launch
+            // Post after PlayerView's own listener has installed the source cues.
+            handler.post {
+                if (generation != playerGeneration || sessionState != SessionState.ACTIVE ||
+                    !::player.isInitialized || player !== activePlayer || playerView.player !== activePlayer ||
+                    !activePlayer.isCommandAvailable(Player.COMMAND_GET_TEXT) ||
+                    subtitleMode == "never" || C.TRACK_TYPE_TEXT in activePlayer.trackSelectionParameters.disabledTrackTypes ||
+                    ReiAnixAppLocales.selected(this@NativePlayerActivity) != target
+                ) return@post
+                val now = activePlayer.currentCues
+                if (now.presentationTimeUs == group.presentationTimeUs && now.cues == group.cues) {
+                    playerView.subtitleView?.setCues(translated)
+                }
+            }
+        }
     }
 
     private fun applySubtitlePreferences() {
@@ -6520,6 +6589,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
     private fun releasePlayerResources() {
         if (playerResourcesReleased) return
         playerResourcesReleased = true
+        subtitleTranslationJob?.cancel()
+        subtitlePrewarmJob?.cancel()
         handler.removeCallbacks(progressReporter)
         mediaControls?.release()
         mediaControls = null

@@ -29,7 +29,18 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Size
+import com.reianix.reianix_local.data.translation.ReiAnixOnDeviceTranslation
+import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -86,6 +97,13 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private var speed = PlaybackParameters.DEFAULT
     @Volatile private var selections = TrackSelectionParameters.DEFAULT
     private var tracks = Tracks.EMPTY
+    private val subtitleScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var subtitleJob: Job? = null
+    private var subtitleCues = CueGroup.EMPTY_TIME_ZERO
+    // Worker-owned native subtitle snapshot; never read MPV properties on UI.
+    private var workerSubtitleText = ""
+    private var workerSubtitleRevision = 0L
+    private var workerSubtitleHidden = false
     private var attributes = AudioAttributes.DEFAULT
     private var volume = 1f
     private var video = VideoSize.UNKNOWN
@@ -159,6 +177,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             .setPlayWhenReady(wantsPlay, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackParameters(speed)
             .setTrackSelectionParameters(selections)
+            .setCurrentCues(subtitleCues)
             .setAudioAttributes(attributes)
             .setVolume(volume)
             .setVideoSize(video)
@@ -244,6 +263,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                                     applyTracksOnWorker(active, selections)
                                     refreshMetadata(active, token)
                                     refreshPosition(active, token)
+                                    refreshSubtitleText(active, token, force = true)
                                     publish(token) {
                                         status = Player.STATE_READY
                                         updatePause()
@@ -253,6 +273,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                                 MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> enqueue(token) { active ->
                                     refreshMetadata(active, token)
                                     refreshPosition(active, token, afterRestart = true)
+                                    refreshSubtitleText(active, token)
                                     publish(token) {
                                         status = Player.STATE_READY
                                         playbackRestarted = true
@@ -266,8 +287,15 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                         }
 
                         override fun eventProperty(property: String) {
-                            // Changes are coalesced. No track enumeration in the position poll.
-                            refreshTracksSoon()
+                            if (property == "sub-text") {
+                                enqueue(token) { active -> refreshSubtitleText(active, token) }
+                            } else {
+                                // Changes are coalesced. No track enumeration in the position poll.
+                                refreshTracksSoon()
+                                if (property == "sid") enqueue(token) { active ->
+                                    refreshSubtitleText(active, token, force = true)
+                                }
+                            }
                         }
 
                         override fun eventEndFile(reason: Int, error: Int) {
@@ -318,7 +346,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                     }
                     appliedSurfaceRevision = workerSurfaceRevision
                     // Observe stable metadata, not every decoded frame.
-                    for (property in listOf("track-list", "aid", "vid", "sid", "duration", "seekable")) {
+                    for (property in listOf("track-list", "aid", "vid", "sid", "duration", "seekable", "sub-text")) {
                         player.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_NONE)
                     }
                     player.setPropertyDouble("speed", initialSpeed)
@@ -418,6 +446,65 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         }
     }
 
+    /**
+     * MPV exposes the current subtitle as plain text (including ASS/SSA).
+     * The native subtitle stays visible unless its exact active text has been
+     * translated. No seek, pause, reload or timestamp rewriting is needed.
+     * Bitmap/PGS tracks never expose translatable text and remain native.
+     */
+    private fun refreshSubtitleText(active: MPVLib, token: Long, force: Boolean = false) {
+        val raw = runCatching { active.getPropertyString("sub-text") }.getOrNull().orEmpty()
+        if (!force && raw == workerSubtitleText) return
+        workerSubtitleText = raw
+        val revision = ++workerSubtitleRevision
+        if (workerSubtitleHidden) {
+            runCatching { active.setPropertyString("sub-visibility", "yes") }
+            workerSubtitleHidden = false
+        }
+        publish(token) {
+            subtitleJob?.cancel()
+            if (subtitleCues.cues.isNotEmpty()) {
+                subtitleCues = CueGroup.EMPTY_TIME_ZERO
+                changed()
+            }
+            if (raw.isBlank() || C.TRACK_TYPE_TEXT in selections.disabledTrackTypes) return@publish
+            val source = SubtitleTranslationText.selectedFormat(tracks)?.language
+            val target = ReiAnixAppLocales.selected(context)
+            subtitleJob = subtitleScope.launch {
+                val translated = try {
+                    ReiAnixOnDeviceTranslation.from(context).translate(raw, target, source)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                } ?: return@launch
+                if (translated == raw.trim() || !isCurrent(token) ||
+                    C.TRACK_TYPE_TEXT in selections.disabledTrackTypes ||
+                    ReiAnixAppLocales.selected(context) != target
+                ) return@launch
+                enqueue(token) { player ->
+                    // Re-read the native subtitle on the worker: a late
+                    // translation must not replace a subsequent cue or seek.
+                    if (workerSubtitleRevision != revision || workerSubtitleText != raw ||
+                        runCatching { player.getPropertyString("sub-text") }.getOrNull() != raw ||
+                        C.TRACK_TYPE_TEXT in selections.disabledTrackTypes
+                    ) return@enqueue
+                    val hidden = runCatching { player.setPropertyString("sub-visibility", "no") >= 0 }
+                        .getOrDefault(false)
+                    if (!hidden) return@enqueue
+                    workerSubtitleHidden = true
+                    publish(token) {
+                        subtitleCues = CueGroup(
+                            listOf(Cue.Builder().setText(SubtitleTranslationText.attributed(translated)).build()),
+                            positionMs * 1000L,
+                        )
+                        changed()
+                    }
+                }
+            }
+        }
+    }
+
     private fun refreshMetadata(player: MPVLib, token: Long) {
         val fullDuration = player.getPropertyDouble("duration")?.takeIf { it.isFinite() && it >= 0 }
             ?.let { (it * 1000).toLong() }
@@ -476,11 +563,16 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
 
     override fun handleSetTrackSelectionParameters(parameters: TrackSelectionParameters): ListenableFuture<*> {
         selections = parameters
+        if (C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes) {
+            subtitleJob?.cancel()
+            subtitleCues = CueGroup.EMPTY_TIME_ZERO
+        }
         if (status != Player.STATE_IDLE) {
             val token = generation
             enqueue(token) { active ->
                 applyTracksOnWorker(active, parameters)
                 refreshMetadata(active, token)
+                refreshSubtitleText(active, token, force = true)
             }
         }
         return done()
@@ -507,6 +599,8 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
         if (!seekable || item == null || mediaItemIndex != 0) return done()
         val target = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
         val destination = if (durationMs == C.TIME_UNSET) target else target.coerceAtMost(durationMs)
+        subtitleJob?.cancel()
+        subtitleCues = CueGroup.EMPTY_TIME_ZERO
         val revision = ++positionRevision
         pendingSeekRevision = revision
         pendingSeekTargetMs = destination
@@ -515,6 +609,12 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             if (revision == positionRevision) {
                 workerPositionRevision = revision
                 workerSeekAwaitingRestart = true
+                workerSubtitleRevision++
+                workerSubtitleText = ""
+                if (workerSubtitleHidden) {
+                    runCatching { active.setPropertyString("sub-visibility", "yes") }
+                    workerSubtitleHidden = false
+                }
                 active.command(arrayOf("seek", ((clipStart + destination) / 1000.0).toString(), "absolute+exact"))
             }
         }
@@ -764,6 +864,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     override fun handleRelease(): ListenableFuture<*> {
+        subtitleScope.cancel()
         closed = true
         destroyNative()
         clearOutput()
@@ -772,6 +873,8 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     private fun destroyNative() {
+        subtitleJob?.cancel()
+        subtitleCues = CueGroup.EMPTY_TIME_ZERO
         generation++
         pendingSeekRevision = null
         pendingSeekTargetMs = null
@@ -789,6 +892,9 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     private fun destroyOnWorker() {
+        workerSubtitleRevision++
+        workerSubtitleText = ""
+        workerSubtitleHidden = false
         workerSeekAwaitingRestart = false
         workerMediaGeneration = -1L
         appliedSurfaceRevision = -1L
