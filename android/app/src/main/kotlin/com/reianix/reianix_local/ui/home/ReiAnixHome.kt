@@ -909,6 +909,7 @@ private fun ColumnScope.HomeReadyContent(
                                 anime = animesById.getValue(slides[page % slides.size]),
                                 header = heroHeader,
                                 onOpenDetails = onOpenDetails,
+                                logoLookupEnabled = active && heroVisible && page == pager.settledPage && !pager.isScrollInProgress,
                                 scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
                                 pullOffset = { stretch?.value ?: 0f },
                                 pageOffset = { if (animate) pageOffset() else 0f },
@@ -1052,6 +1053,7 @@ private fun StopHomeScrollWhenInactive(state: ScrollableState, active: Boolean) 
 private fun HomeHero(
     anime: ReiAnixHomeAnimeUiModel,
     onOpenDetails: (Long) -> Unit,
+    logoLookupEnabled: Boolean = false,
     pullOffset: () -> Float = { 0f },
     scrollOffset: () -> Int = { 0 },
     pageOffset: () -> Float = { 0f },
@@ -1141,15 +1143,11 @@ private fun HomeHero(
                     .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                // The local catalog currently has no title-logo artwork.
-                // Keep an accessible title fallback without another network request.
-                Text(
-                    text = anime.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                CommonsFeaturedTitle(
+                    title = anime.title,
+                    lookupEnabled = logoLookupEnabled &&
+                        anime.mediaKind != com.reianix.reianix_local.ui.model.ReiAnixMediaKind.VIDEO &&
+                        !anime.format.isNullOrBlank(),
                 )
                 val format = when (anime.format?.trim()?.uppercase(Locale.ROOT)) {
                     "TV" -> "TV"
