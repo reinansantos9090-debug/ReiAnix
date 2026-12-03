@@ -894,22 +894,24 @@ private fun ColumnScope.HomeReadyContent(
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().clipToBounds()) {
+                // Give the indicators their own measured space below the artwork.
+                // Neither the pager nor its animated layers may draw into the next section.
+                Column(Modifier.fillMaxWidth().clipToBounds()) {
                     HorizontalPager(
+                        modifier = Modifier.fillMaxWidth().clipToBounds(),
                         state = pager,
                         beyondViewportPageCount = 0,
                         userScrollEnabled = active,
                         key = { it },
                     ) { page ->
                         val pageOffset = { (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f) }
-                        Box(Modifier.graphicsLayer {
+                        Box(Modifier.fillMaxWidth().clipToBounds().graphicsLayer {
                             if (animate) alpha = 1f - kotlin.math.abs(pageOffset()) * .12f
                         }) {
                             HomeHero(
                                 anime = animesById.getValue(slides[page % slides.size]),
                                 header = heroHeader,
                                 onOpenDetails = onOpenDetails,
-                                logoLookupEnabled = active && heroVisible && page == pager.settledPage && !pager.isScrollInProgress,
                                 scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
                                 pullOffset = { stretch?.value ?: 0f },
                                 pageOffset = { if (animate) pageOffset() else 0f },
@@ -917,7 +919,9 @@ private fun ColumnScope.HomeReadyContent(
                         }
                     }
                     if (slides.size > 1) Row(
-                        Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 12.dp),
+                        Modifier.fillMaxWidth()
+                            .padding(start = 18.dp, top = 6.dp, bottom = 2.dp)
+                            .testTag("home-featured-indicators"),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         slides.indices.forEach { index ->
@@ -1053,7 +1057,6 @@ private fun StopHomeScrollWhenInactive(state: ScrollableState, active: Boolean) 
 private fun HomeHero(
     anime: ReiAnixHomeAnimeUiModel,
     onOpenDetails: (Long) -> Unit,
-    logoLookupEnabled: Boolean = false,
     pullOffset: () -> Float = { 0f },
     scrollOffset: () -> Int = { 0 },
     pageOffset: () -> Float = { 0f },
@@ -1063,7 +1066,7 @@ private fun HomeHero(
     val wallpaperVisible = LocalReiAnixWallpaperVisible.current
     val background = MaterialTheme.colorScheme.background
     // Overlay the existing header instead of adding its height to the banner.
-    Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().clipToBounds()) {
         val fade = if (wallpaperVisible) {
             Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
@@ -1074,7 +1077,8 @@ private fun HomeHero(
                     )
                 }
         } else Modifier
-        Box(Modifier.matchParentSize().then(fade)) {
+        // Clip the transformed backdrop before drawing the stationary gradient.
+        Box(Modifier.matchParentSize().clipToBounds().then(fade)) {
             ReiAnixBackdrop(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
@@ -1117,9 +1121,9 @@ private fun HomeHero(
                             0f to if (header != null) Color.Black.copy(alpha = .38f) else Color.Transparent,
                             .24f to Color.Transparent,
                             .45f to Color.Transparent,
-                            .68f to Color.Black.copy(alpha = .52f),
-                            .88f to Color.Black.copy(alpha = .88f),
-                            .94f to Color.Black,
+                            .62f to Color.Black.copy(alpha = .30f),
+                            .82f to Color.Black.copy(alpha = .76f),
+                            .95f to Color.Black,
                             1f to background.copy(alpha = if (wallpaperVisible) .82f else 1f),
                         ),
                     )
@@ -1140,14 +1144,16 @@ private fun HomeHero(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CommonsFeaturedTitle(
-                    title = anime.title,
-                    lookupEnabled = logoLookupEnabled &&
-                        anime.mediaKind != com.reianix.reianix_local.ui.model.ReiAnixMediaKind.VIDEO &&
-                        !anime.format.isNullOrBlank(),
+                Text(
+                    text = anime.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val format = when (anime.format?.trim()?.uppercase(Locale.ROOT)) {
                     "TV" -> "TV"
@@ -1163,45 +1169,29 @@ private fun HomeHero(
                 val count = anime.availableContentCount.takeIf { it > 0 && anime.mediaKind != com.reianix.reianix_local.ui.model.ReiAnixMediaKind.VIDEO }
                     ?.let { localizedEpisodeCount(it) }
                 val metadata = listOfNotNull(format, genre, count, anime.year?.toString())
-                if (metadata.isNotEmpty()) {
-                    Text(
-                        text = metadata.joinToString(" • "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val status = when (anime.status?.trim()?.uppercase(Locale.ROOT)) {
-                    "FINISHED" -> stringResource(R.string.flow_finished)
-                    "RELEASING", "ONGOING" -> stringResource(R.string.flow_airing_status)
-                    "NOT_YET_RELEASED" -> stringResource(R.string.flow_not_released)
-                    "CANCELLED", "CANCELED" -> stringResource(R.string.flow_cancelled)
-                    else -> null
-                }
                 val score = anime.score?.takeIf { it.isFinite() && it > 0.0 }
-                if (status != null || score != null) {
+                if (metadata.isNotEmpty() || score != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        if (status != null) {
+                        if (metadata.isNotEmpty()) {
                             Text(
-                                text = status,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = metadata.joinToString(" • "),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White,
-                                modifier = Modifier
-                                    .then(Modifier.background(Color.Black.copy(alpha = .35f), ReiAnixTokens.Shapes.chip))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (score != null) {
                             Text(
-                                text = "★ " + String.format(Locale.getDefault(), "%.1f", (score / 10.0).coerceIn(0.0, 10.0)),
-                                style = MaterialTheme.typography.labelMedium,
+                                text = (if (metadata.isNotEmpty()) "• " else "") +
+                                    "★ " + String.format(Locale.getDefault(), "%.1f", (score / 10.0).coerceIn(0.0, 10.0)),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFFFD54F),
+                                maxLines = 1,
                             )
                         }
                     }
