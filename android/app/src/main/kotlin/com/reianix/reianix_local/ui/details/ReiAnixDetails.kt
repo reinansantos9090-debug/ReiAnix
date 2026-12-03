@@ -1369,7 +1369,10 @@ private fun DetailsHero(
                 )
             }
         }
-        anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+        rememberLocalizedSynopsis(
+            original = anime.descriptionTranslationSource,
+            persisted = anime.description,
+        )?.let { description ->
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = responsive.horizontalPadding)
@@ -2203,4 +2206,66 @@ private fun AniListCandidateRow(
             RadioButton(selected = selected, onClick = null, enabled = enabled)
         }
     }
+}
+
+/**
+ * Localizes only the visible synopsis; cancellation on navigation or locale change
+ * cannot publish a stale result. No catalog writes or image invalidations.
+ */
+@Composable
+internal fun rememberLocalizedSynopsis(original: String?, persisted: String?): String? {
+    val source = original?.trim()?.takeIf(String::isNotBlank)
+    val fallback = persisted?.trim()?.takeIf(String::isNotBlank)
+    if (source == null) return fallback
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Observe configuration (including locale changes on older Android versions).
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val target = remember(context, configuration) {
+        com.reianix.reianix_local.ui.settings.ReiAnixAppLocales.selected(context)
+    }
+    val localizer = remember(context) {
+        com.reianix.reianix_local.ReiAnixAppDependencies.from(context).synopsisLocalizer
+    }
+    // Always start with the original, not a stale translation in a different language.
+    var shown by remember(source, fallback, target) {
+        mutableStateOf(source)
+    }
+    LaunchedEffect(localizer, source, fallback, target) {
+        val normalizedSource = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            localizer.normalizeDescription(source)
+        }
+        shown = normalizedSource.ifBlank { source }
+        // Reuse the already-persisted legacy Portuguese translation when valid.
+        if (target == "pt-BR" && fallback != null) {
+            val valid = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                localizer.isPtBrDescription(fallback) &&
+                    (localizer.normalizeDescription(fallback) == normalizedSource ||
+                        localizer.isValidTranslation(normalizedSource, fallback))
+            }
+            if (valid) {
+                shown = fallback
+                return@LaunchedEffect
+            }
+        }
+        // Cache lookup and network run on IO inside the localizer. On failure,
+        // retain the original and retry after the existing per-key backoff.
+        while (true) {
+            val translated = try {
+                localizer.localize(source, target)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (!translated.isNullOrBlank()) {
+                shown = translated
+                break
+            }
+            kotlinx.coroutines.delay(
+                (com.reianix.reianix_local.data.anilist.ReiAnixAniListDescriptionLocalizer.FAILED_RETRY_WINDOW_SECONDS * 1000).toLong(),
+            )
+        }
+    }
+    return shown
 }
