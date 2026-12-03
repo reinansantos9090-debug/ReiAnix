@@ -1388,14 +1388,15 @@ private fun DetailsHero(
                 )
             }
         }
-        anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+        rememberOnDeviceSynopsis(anime.descriptionTranslationSource, anime.description)?.let { synopsis ->
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = responsive.horizontalPadding)
                     .padding(top = 24.dp)
                     .testTag("details-synopsis"),
             ) {
-                DetailsExpandableSynopsis(description)
+                DetailsExpandableSynopsis(synopsis.text)
+                if (synopsis.translated) GoogleTranslationAttribution()
             }
         }
         if (anime.genres.isNotEmpty()) {

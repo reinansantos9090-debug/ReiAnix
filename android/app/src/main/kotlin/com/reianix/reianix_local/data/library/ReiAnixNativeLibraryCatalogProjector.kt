@@ -196,6 +196,14 @@ internal object ReiAnixNativeLibraryCatalogProjector {
             "native" to anime.nativeTitle.takeIf { visibleField("native") },
             "aliases" to parseStringArray(anime.aliasesJson).takeIf { visibleField("aliases") }.orEmpty(),
             "description" to anime.description.takeIf { !adultArtwork && visibleField("description") },
+            "description_translation_source" to (anime.descriptionOriginal ?: anime.description).takeIf {
+                !adultArtwork && !personalVideo && visibleField("description") &&
+                    (anime.anilistId != null || !anime.descriptionOriginal.isNullOrBlank()) &&
+                    runCatching {
+                        val fields = org.json.JSONArray(anime.metadataManualFieldsJson ?: "[]")
+                        (0 until fields.length()).none { fields.getString(it) == "description" }
+                    }.getOrDefault(false)
+            },
             "cover_url" to anime.coverUrl.takeIf { showCoverUrl },
             "cover_cache" to anime.coverCache.takeIf { showCoverCache },
             "banner_url" to anime.bannerUrl.takeIf { !adultArtwork && visibleField("banner_url") },

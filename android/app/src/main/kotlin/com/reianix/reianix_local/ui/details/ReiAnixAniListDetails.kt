@@ -178,11 +178,12 @@ private fun RemoteAniListDetailsContent(
             Text(stringResource(R.string.profile_remote_rating, it), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface)
         }
-        anime.description?.takeIf { it.isNotBlank() }?.let {
+        rememberOnDeviceSynopsis(anime.description, anime.description)?.let { synopsis ->
             Text(stringResource(R.string.ui_synopsis), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface)
-            Text(it, style = MaterialTheme.typography.bodyMedium,
+            Text(synopsis.text, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (synopsis.translated) GoogleTranslationAttribution()
         }
         associatedLocalAnimeIds.singleOrNull()?.let { localAnimeId ->
             ReiAnixPrimaryButton(
