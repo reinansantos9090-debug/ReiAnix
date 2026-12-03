@@ -48,6 +48,7 @@ data class ReiAnixDetailsAnimeUiModel(
     val personalNote: String? = null,
     val playbackTargetEpisode: ReiAnixEpisodeUiModel? = null,
     val aniListId: Int? = null,
+    val descriptionTranslationSource: String? = null,
 ) {
     val stableKey: String = "anime:" + id
 
@@ -100,6 +101,7 @@ object ReiAnixDetailsUiStateProjection {
                     mediaFiles = anime.mediaFiles,
                     mediaKind = anime.mediaKind,
                     description = anime.description,
+                    descriptionTranslationSource = anime.descriptionTranslationSource,
                     romajiTitle = anime.romajiTitle,
                     englishTitle = anime.englishTitle,
                     nativeTitle = anime.nativeTitle,
