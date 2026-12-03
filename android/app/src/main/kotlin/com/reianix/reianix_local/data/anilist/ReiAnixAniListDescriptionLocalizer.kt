@@ -1,6 +1,6 @@
 package com.reianix.reianix_local.data.anilist
 
-import android.system.Os
+import android.util.AtomicFile
 import android.text.Html
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -305,7 +305,14 @@ class ReiAnixAniListDescriptionLocalizer(
             } catch (_: Exception) {
                 null
             }
-            if (translated != null && isValidTranslation(text, translated)) return normalizeDescription(translated)
+            if (translated != null) {
+                val normalized = normalizeDescription(translated)
+                // Proper names or individual short fragments can remain unchanged.
+                // The complete synopsis still has to pass the translation checks.
+                if (normalized == normalizeDescription(text) || isValidTranslation(text, translated)) {
+                    return normalized
+                }
+            }
             return null
         }
         return null
@@ -374,9 +381,9 @@ class ReiAnixAniListDescriptionLocalizer(
     private suspend fun readCacheEntry(key: String): JSONObject? = cacheMutex.withLock {
         withContext(Dispatchers.IO) {
             val file = cacheFile
-            if (!file.isFile) return@withContext null
+            if (!file.isFile && !File(file.path + ".bak").isFile) return@withContext null
             try {
-                JSONObject(file.readText(Charsets.UTF_8)).optJSONObject(key)
+                JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8)).optJSONObject(key)
             } catch (_: Exception) {
                 null
             }
@@ -390,35 +397,20 @@ class ReiAnixAniListDescriptionLocalizer(
                 val parent = file.parentFile ?: return@withContext
                 try {
                     if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) return@withContext
-                    val root = if (file.isFile) {
-                        try { JSONObject(file.readText(Charsets.UTF_8)) } catch (_: Exception) { JSONObject() }
+                    val atomic = AtomicFile(file)
+                    val root = if (file.isFile || File(file.path + ".bak").isFile) {
+                        try { JSONObject(atomic.readFully().toString(Charsets.UTF_8)) }
+                        catch (_: Exception) { JSONObject() }
                     } else JSONObject()
                     root.put(key, entry)
                     trimCache(root)
-                    val temporary = File.createTempFile(".anilist-ptbr-", ".tmp", parent)
+                    val stream = atomic.startWrite()
                     try {
-                        temporary.writeText(root.toString(), Charsets.UTF_8)
-                        try {
-                            Os.rename(temporary.absolutePath, file.absolutePath)
-                        } catch (renameError: Exception) {
-                            // Robolectric and some filesystem providers do not expose
-                            // android.system.Os.rename; retain same-directory rename as
-                            // a safe fallback without deleting the existing cache first.
-                            if (file.exists()) throw renameError
-                        }
-                        // A few host filesystem shims report Os.rename success without
-                        // materializing the destination. Verify the result before treating
-                        // the cache write as complete.
-                        if (!file.isFile) {
-                            if (!temporary.renameTo(file)) {
-                                if (file.exists()) {
-                                    throw IOException("Unable to publish AniList description cache without replacing existing data.")
-                                }
-                                temporary.copyTo(file, overwrite = false)
-                            }
-                        }
-                    } finally {
-                        if (temporary.exists()) temporary.delete()
+                        stream.write(root.toString().toByteArray(Charsets.UTF_8))
+                        atomic.finishWrite(stream)
+                    } catch (failure: Exception) {
+                        atomic.failWrite(stream)
+                        throw failure
                     }
                 } catch (_: Exception) {
                     // A cache write failure must never turn a valid metadata result into failure.
