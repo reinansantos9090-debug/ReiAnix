@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_interface_scale">Dimensionamento da interface</string>
-    <string name="pref_interface_scale_description">O modo Padrão mantém o dimensionamento ReiAnix e usa capas do mesmo tamanho que o Híbrido. O Híbrido adapta telas selecionadas e preserva a navegação, os detalhes, o player e os textos dos cards. O Adaptável segue o Android, exceto nos detalhes e no player.</string>
     <string name="pref_interface_scale_hybrid">Híbrido</string>
     <string name="pref_interface_scale_reianix">Padrão</string>
     <string name="pref_interface_scale_system">Adaptável</string>

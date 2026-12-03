@@ -927,7 +927,7 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                         ChoiceSettingRow(
                             keyName = key,
                             title = stringResource(R.string.pref_interface_scale),
-                            description = stringResource(R.string.pref_interface_scale_description),
+                            description = "",
                             selectedValue = ReiAnixSettingsContract.interfaceScale(state.settings[key]),
                             choices = listOf(
                                 SettingChoice("reianix", stringResource(R.string.pref_interface_scale_reianix)),
