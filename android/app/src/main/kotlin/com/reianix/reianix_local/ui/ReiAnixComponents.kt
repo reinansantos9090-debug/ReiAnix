@@ -596,7 +596,6 @@ fun ReiAnixIconActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    iconModifier: Modifier = Modifier,
 ) {
     IconButton(
         onClick = onClick,
@@ -617,7 +616,7 @@ fun ReiAnixIconActionButton(
             } else {
                 MaterialTheme.colorScheme.onSurface.copy(alpha = ReiAnixTokens.Colors.disabledTextAlpha)
             },
-            modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium).then(iconModifier),
+            modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium),
         )
     }
 }
@@ -639,7 +638,6 @@ fun ReiAnixTopBar(
     titleStyle: TextStyle = ReiAnixTokens.TypographyTokens.screenTitle,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onBackground,
     applyResponsiveHorizontalPadding: Boolean = true,
-    navigationIconModifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -666,7 +664,6 @@ fun ReiAnixTopBar(
                 icon = navigationIcon,
                 contentDescription = navigationContentDescription,
                 onClick = onNavigationClick,
-                iconModifier = navigationIconModifier,
             )
         }
         Column(

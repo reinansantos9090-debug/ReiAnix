@@ -4,10 +4,6 @@ import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
 import com.reianix.reianix_local.ui.motion.posterMotion
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.drawWithCache
 import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
@@ -101,10 +97,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -942,29 +937,12 @@ private fun ColumnScope.ReiAnixDetailsReady(
     }
 }
 
-// Cache a small, feathered shadow behind each banner control; no button
-// background, extra layout space or offscreen blur pass is needed.
-private fun Modifier.detailsBannerIconShadow(): Modifier = drawWithCache {
-    val radius = size.minDimension * .85f
-    val shadow = Brush.radialGradient(
-        .0f to Color.Black.copy(alpha = .65f),
-        .45f to Color.Black.copy(alpha = .42f),
-        1f to Color.Transparent,
-        center = Offset(size.width / 2f, size.height / 2f),
-        radius = radius.coerceAtLeast(1f),
-    )
-    onDrawBehind {
-        drawCircle(brush = shadow, radius = radius, center = center)
-    }
-}
-
 /** Direct pin action; persistence and the in-flight guard remain owned by the caller. */
 @Composable
 internal fun DetailsPinAction(
     pinned: Boolean,
     pinEnabled: Boolean,
     onTogglePinned: () -> Unit,
-    bannerContrast: Boolean = false,
 ) {
     val pinStateLabel = stringResource(if (pinned) R.string.final_details_pinned else R.string.final_details_unpinned)
     IconButton(
@@ -979,8 +957,7 @@ internal fun DetailsPinAction(
         Icon(
             imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
             contentDescription = stringResource(if (pinned) R.string.flow_unpin else R.string.flow_pin),
-            modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium)
-                .then(if (bannerContrast) Modifier.detailsBannerIconShadow() else Modifier),
+            modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium),
             tint = if (!pinEnabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                 else if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
@@ -989,7 +966,7 @@ internal fun DetailsPinAction(
 
 /** Independent manual lookup; the existing automatic repair remains unchanged. */
 @Composable
-internal fun DetailsManualAniListAction(onClick: () -> Unit, bannerContrast: Boolean = false) {
+internal fun DetailsManualAniListAction(onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget).testTag("details-manual-anilist"),
@@ -997,8 +974,7 @@ internal fun DetailsManualAniListAction(onClick: () -> Unit, bannerContrast: Boo
         Icon(
             imageVector = Icons.Filled.Search,
             contentDescription = stringResource(R.string.ui_associate_search),
-            modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium)
-                .then(if (bannerContrast) Modifier.detailsBannerIconShadow() else Modifier),
+            modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium),
             tint = MaterialTheme.colorScheme.onSurface,
         )
     }
@@ -1055,10 +1031,6 @@ private fun DetailsHero(
     val responsive = LocalReiAnixResponsiveMetrics.current
     val heroHeight = responsive.detailsHeroHeight()
     val posterOverlap = responsive.detailsPosterOverlap()
-    val textShadowColor = MaterialTheme.colorScheme.background
-    val textShadow = with(LocalDensity.current) {
-        Shadow(textShadowColor.copy(alpha = .85f), Offset(0f, 1.dp.toPx()), 5.dp.toPx())
-    }
     val backdropPath = anime.artwork?.backdropLocalPath?.takeIf { it.isNotBlank() }
     val posterPath = anime.artwork?.localPath?.takeIf { it.isNotBlank() }
     val target = anime.playbackTargetEpisode
@@ -1235,23 +1207,8 @@ private fun DetailsHero(
             modifier = Modifier.fillMaxWidth(),
             content = {
         Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
-            // Fade the banner into the shared canvas, not into an opaque
-            // theme-color rectangle. This also works with custom wallpapers.
-            Box(Modifier.matchParentSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.White,
-                            .40f to Color.White,
-                            .60f to Color.White.copy(alpha = .94f),
-                            .80f to Color.White.copy(alpha = .82f),
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }) {
+            // Clip the animated image to its original banner bounds.
+            Box(Modifier.matchParentSize().clipToBounds()) {
             ReiAnixBackdrop(
                 localPath = backdropPath,
                 contentDescription = null,
@@ -1269,33 +1226,10 @@ private fun DetailsHero(
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
             )
             }
-            // Independent top scrim: keep the controls readable without dimming
-            // the middle of the artwork or changing the lower wallpaper-aware fade.
-            Box(
-                Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = .45f),
-                        .12f to Color.Black.copy(alpha = .45f),
-                        .20f to Color.Black.copy(alpha = .25f),
-                        .32f to Color.Transparent,
-                        1f to Color.Transparent,
-                    ),
-                ),
-            )
-            // Banner controls remain white in both light and dark themes.
-            // Keep the active pin's accent and all other screen colors unchanged.
-            MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
-                onSurface = Color.White,
-                onBackground = Color.White,
-            )) {
             ReiAnixTopBar(
                 title = stringResource(R.string.ui_details),
-                titleStyle = ReiAnixTokens.TypographyTokens.screenTitle.copy(
-                    shadow = with(LocalDensity.current) {
-                        Shadow(Color.Black.copy(alpha = .9f), Offset(0f, 1.dp.toPx()), 5.dp.toPx())
-                    },
-                ),
-                navigationIconModifier = Modifier.detailsBannerIconShadow(),
+                titleStyle = ReiAnixTokens.TypographyTokens.screenTitle.copy(shadow = null),
+                titleColor = Color.White,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     .offset(y = (-12).dp),
@@ -1304,13 +1238,12 @@ private fun DetailsHero(
                 onNavigationClick = onBack,
                 actions = {
                     if (onManualAniList != null) {
-                        DetailsManualAniListAction(onClick = onManualAniList, bannerContrast = true)
+                        DetailsManualAniListAction(onClick = onManualAniList)
                         Spacer(Modifier.width(8.dp))
                     }
                     DetailsPinAction(
                         pinned = anime.pinned,
                         pinEnabled = !pinSaving,
-                        bannerContrast = true,
                         onTogglePinned = {
                             if (!pinSaving) {
                                 pinSaving = true
@@ -1332,7 +1265,6 @@ private fun DetailsHero(
                     )
                 },
             )
-            }
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
             // Restore exactly the poster sizing from PR #513.
@@ -1371,14 +1303,14 @@ private fun DetailsHero(
                             val largerMetadataStyle = metadataStyle.copy(
                                 fontSize = metadataStyle.fontSize.value.plus(1f).sp,
                                 lineHeight = metadataStyle.lineHeight.value.plus(1f).sp,
-                                shadow = textShadow,
+                                shadow = null,
                             )
                             Text(
                                 text = anime.title,
                                 style = titleStyle.copy(
                                     fontSize = titleStyle.fontSize.value.plus(2f).sp,
                                     lineHeight = titleStyle.lineHeight.value.plus(2f).sp,
-                                    shadow = textShadow,
+                                    shadow = null,
                                 ),
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 3,

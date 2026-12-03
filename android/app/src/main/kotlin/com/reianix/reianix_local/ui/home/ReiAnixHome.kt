@@ -102,18 +102,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import com.reianix.reianix_local.ui.theme.reiAnixDarkPaletteScheme
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -276,7 +268,6 @@ private fun ReiAnixHomeObservedScreen(
                 onSearch = onSearch,
                 onOpenTimeline = onOpenTimeline,
                 onOpenProfile = onOpenProfile,
-                bannerContrast = overlayHeader,
             )
         }
         if (!overlayHeader) {
@@ -473,7 +464,7 @@ fun ReiAnixHomeScreen(
     ) {
         val overlayHeader = state.animes.isNotEmpty() && state.status != ReiAnixLibraryLoadStatus.EMPTY
         val header: @Composable () -> Unit = {
-            HomeHeader(onSearch = onSearch, onOpenProfile = onOpenProfile, bannerContrast = overlayHeader)
+            HomeHeader(onSearch = onSearch, onOpenProfile = onOpenProfile)
         }
         if (!overlayHeader) header()
 
@@ -644,7 +635,6 @@ internal fun HomeHeader(
     onSearch: () -> Unit,
     onOpenTimeline: (() -> Unit)? = null,
     onOpenProfile: () -> Unit = {},
-    bannerContrast: Boolean = false,
 ) {
     // The header follows Android accessibility independently of poster sizing.
     ReiAnixHybridSystemContent {
@@ -658,22 +648,16 @@ internal fun HomeHeader(
     ) {
         Text(
             text = "ReiAnix",
-            style = ReiAnixTokens.TypographyTokens.brandTitle.copy(
-                fontSize = 22.sp,
-                lineHeight = 26.sp,
-                shadow = if (bannerContrast) with(LocalDensity.current) {
-                    Shadow(Color.Black.copy(alpha = .9f), Offset(0f, 1.dp.toPx()), 5.dp.toPx())
-                } else ReiAnixTokens.TypographyTokens.brandTitle.shadow,
-            ),
+            style = ReiAnixTokens.TypographyTokens.brandTitle.copy(fontSize = 22.sp, lineHeight = 26.sp, shadow = null),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (onOpenTimeline != null) {
-            HomeHeaderIcon(Icons.Filled.History, stringResource(R.string.more_timeline), onOpenTimeline, bannerContrast)
+            HomeHeaderIcon(Icons.Filled.History, stringResource(R.string.more_timeline), onOpenTimeline)
         }
-        HomeHeaderIcon(Icons.Filled.Search, stringResource(R.string.flow_search_local_label), onSearch, bannerContrast)
+        HomeHeaderIcon(Icons.Filled.Search, stringResource(R.string.flow_search_local_label), onSearch)
         ReiAnixProfileHeaderAction(onClick = onOpenProfile)
     }
     // Move the controls upward within the existing hero footprint, without
@@ -683,22 +667,10 @@ internal fun HomeHeader(
 }
 
 @Composable
-private fun HomeHeaderIcon(icon: ImageVector, label: String, action: () -> Unit, bannerContrast: Boolean = false) {
+private fun HomeHeaderIcon(icon: ImageVector, label: String, action: () -> Unit) {
     IconButton(onClick = action, modifier = Modifier.size(48.dp)) {
         Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp).then(
-                if (bannerContrast) Modifier.drawWithCache {
-                    val radius = (size.minDimension * .85f).coerceAtLeast(1f)
-                    val shadow = Brush.radialGradient(
-                        0f to Color.Black.copy(alpha = .65f),
-                        .45f to Color.Black.copy(alpha = .42f),
-                        1f to Color.Transparent,
-                        center = Offset(size.width / 2f, size.height / 2f),
-                        radius = radius,
-                    )
-                    onDrawBehind { drawCircle(brush = shadow, radius = radius) }
-                } else Modifier,
-            ))
+            modifier = Modifier.size(24.dp))
     }
 }
 
@@ -967,26 +939,8 @@ private fun ColumnScope.HomeReadyContent(
                             } else {
                                 targetWidth
                             }
-                            Box(Modifier.width(width).height(4.dp)
-                                .drawWithCache {
-                                    val outer = 1.5.dp.toPx()
-                                    val inner = .75.dp.toPx()
-                                    onDrawBehind {
-                                        drawRoundRect(
-                                            color = Color.Black.copy(alpha = .25f),
-                                            topLeft = Offset(-outer, -outer),
-                                            size = Size(size.width + 2 * outer, size.height + 2 * outer),
-                                            cornerRadius = CornerRadius(size.height / 2f + outer),
-                                        )
-                                        drawRoundRect(
-                                            color = Color.Black.copy(alpha = .60f),
-                                            topLeft = Offset(-inner, -inner),
-                                            size = Size(size.width + 2 * inner, size.height + 2 * inner),
-                                            cornerRadius = CornerRadius(size.height / 2f + inner),
-                                        )
-                                    }
-                                }.background(
-                                if (isSelected) Color.White else Color.White.copy(alpha = .85f),
+                            Box(Modifier.width(width).height(4.dp).background(
+                                if (isSelected) Color.White else Color.White.copy(alpha = .72f),
                                 androidx.compose.foundation.shape.CircleShape,
                             ).clickable(enabled = carouselActive) { scope.launch {
                                 val current = pager.currentPage
@@ -1112,31 +1066,9 @@ private fun HomeHero(
     header: (@Composable () -> Unit)? = null,
 ) {
     val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
-    val wallpaperVisible = LocalReiAnixWallpaperVisible.current
-    val background = MaterialTheme.colorScheme.background
-    val textShadow = with(LocalDensity.current) {
-        Shadow(Color.Black.copy(alpha = .9f), Offset(0f, 1.dp.toPx()), 6.dp.toPx())
-    }
-    // Overlay the existing header instead of adding its height to the banner.
+    // Keep the artwork unfiltered and clip the existing scroll transforms.
     Box(Modifier.fillMaxWidth().clipToBounds()) {
-        val fade = if (wallpaperVisible) {
-            Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.White,
-                            .40f to Color.White,
-                            .60f to Color.White.copy(alpha = .94f),
-                            .80f to Color.White.copy(alpha = .82f),
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-        } else Modifier
-        // Clip the transformed backdrop before drawing the stationary gradient.
-        Box(Modifier.matchParentSize().clipToBounds().then(fade)) {
+        Box(Modifier.matchParentSize().clipToBounds()) {
             ReiAnixBackdrop(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
@@ -1172,22 +1104,7 @@ private fun HomeHero(
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
             )
 
-            // Keep the image bright; the wallpaper mask already provides the
-            // lower fade when enabled, so never stack two darkening gradients.
-            if (!wallpaperVisible) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            .40f to Color.Transparent,
-                            .60f to background.copy(alpha = .06f),
-                            .80f to background.copy(alpha = .18f),
-                            1f to background,
-                        ),
-                    ),
-                )
-            }
-         }
+        }
         Box(
             Modifier.fillMaxWidth()
                 .testTag("home-featured-banner")
@@ -1208,7 +1125,7 @@ private fun HomeHero(
             ) {
                 Text(
                     text = anime.title,
-                    style = MaterialTheme.typography.headlineMedium.copy(shadow = textShadow),
+                    style = MaterialTheme.typography.headlineMedium.copy(shadow = null),
                     color = Color.White,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     maxLines = 2,
@@ -1237,7 +1154,7 @@ private fun HomeHero(
                         if (metadata.isNotEmpty()) {
                             Text(
                                 text = metadata.joinToString(" • "),
-                                style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                                style = MaterialTheme.typography.bodyMedium.copy(shadow = null),
                                 color = Color.White,
                                 modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
@@ -1248,7 +1165,7 @@ private fun HomeHero(
                             Text(
                                 text = (if (metadata.isNotEmpty()) "• " else "") +
                                     "★ " + String.format(Locale.getDefault(), "%.1f", (score / 10.0).coerceIn(0.0, 10.0)),
-                                style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                                style = MaterialTheme.typography.bodyMedium.copy(shadow = null),
                                 color = Color(0xFFFFD54F),
                                 maxLines = 1,
                             )
@@ -1258,18 +1175,8 @@ private fun HomeHero(
             }
         }
         if (header != null) {
-            // The scrim follows the measured header, including system insets,
-            // so light banners remain readable even with a short hero or large font.
-            Box(Modifier.fillMaxWidth().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = .45f),
-                    .65f to Color.Black.copy(alpha = .45f),
-                    1f to Color.Transparent,
-                ),
-            )) {
-                MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) {
-                    header()
-                }
+            MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) {
+                header()
             }
         }
     }
