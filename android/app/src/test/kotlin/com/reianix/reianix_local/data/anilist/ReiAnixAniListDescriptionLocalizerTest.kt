@@ -138,12 +138,12 @@ class ReiAnixAniListDescriptionLocalizerTest {
         val directory = File(System.getProperty("java.io.tmpdir"), "reianix-progress-" + System.nanoTime())
         assertTrue(directory.mkdirs())
         try {
-            val first = "The story follows a young hero who protects their people from danger every day."
+            val first = List(6) { "The story follows a young hero who protects their people from danger every day." }.joinToString(" ")
             val second = "The boy and his friends travel through the forest to find a new home."
-            val firstPt = "A história acompanha um jovem herói que protege seu povo do perigo todos os dias."
+            val firstPt = List(6) { "A história acompanha um jovem herói que protege seu povo do perigo todos os dias." }.joinToString(" ")
             val secondPt = "O garoto e seus amigos atravessam a floresta para encontrar um novo lar."
             val cacheFile = File(directory, "anilist_description_ptbr.json")
-            val combined = "$first<br/><br/>$second"
+            val combined = "$first $second"
             fun response(text: String) = AniListTranslationHttpResponse(
                 200, JSONObject().put("responseStatus", 200)
                     .put("responseData", JSONObject().put("translatedText", text)).toString(),
@@ -169,10 +169,10 @@ class ReiAnixAniListDescriptionLocalizerTest {
                 retryCalls++
                 response(secondPt)
             })
-            assertEquals("$firstPt\n\n$secondPt", retried.localize(combined, "pt-BR", "en"))
+            assertEquals("$firstPt $secondPt", retried.localize(combined, "pt-BR", "en"))
             assertEquals(1, retryCalls)
             assertEquals(0, File(directory, "synopsis_partial_v1").listFiles().orEmpty().size)
-            assertEquals("$firstPt\n\n$secondPt", retried.getCachedDescription(combined, "pt-BR", "en"))
+            assertEquals("$firstPt $secondPt", retried.getCachedDescription(combined, "pt-BR", "en"))
         } finally {
             directory.deleteRecursively()
         }
