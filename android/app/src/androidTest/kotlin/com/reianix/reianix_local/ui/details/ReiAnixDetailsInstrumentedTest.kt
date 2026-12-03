@@ -229,7 +229,9 @@ class ReiAnixDetailsInstrumentedTest {
         }
 
         val synopsis = composeRule.onNode(
-            hasTestTag("details-synopsis-text") and hasAnyAncestor(hasTestTag("details-header-metadata")),
+            hasTestTag("details-synopsis-text") and
+                hasAnyAncestor(hasTestTag("details-header-metadata")) and
+                hasAnyAncestor(hasTestTag("details-hero-information")),
             useUnmergedTree = true,
         )
         composeRule.onNodeWithTag("details-episode-list")

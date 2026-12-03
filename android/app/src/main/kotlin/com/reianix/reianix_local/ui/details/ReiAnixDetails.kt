@@ -1306,10 +1306,10 @@ private fun DetailsHero(
                         modifier = Modifier.weight(1f)
                             .heightIn(min = posterHeight)
                             .testTag("details-hero-information"),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         Column(
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier.padding(top = 6.dp).testTag("details-header-metadata"),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             val titleStyle = ReiAnixTokens.TypographyTokens.heroTitle
@@ -1335,6 +1335,9 @@ private fun DetailsHero(
                             metadataRows.forEach { line ->
                                 Text(text = line, style = largerMetadataStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+                                DetailsExpandableSynopsis(description)
                             }
                         }
                     }
@@ -1374,16 +1377,13 @@ private fun DetailsHero(
                 )
             }
         }
-        // Synopsis and character strip stay before genres and identification feedback.
+        // Characters stay after the full-width actions and before genres.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = responsive.horizontalPadding)
-                .testTag("details-header-metadata"),
+                .testTag("details-characters"),
         ) {
-            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
-                DetailsExpandableSynopsis(description)
-            }
             ReiAnixMetadataCharacters(
                 aniListId = anime.aniListId,
                 associationRevision = associationRevision,
@@ -1615,9 +1615,11 @@ private fun DetailsExpandableSynopsis(description: String) {
     val visualScale = detailsReferenceScale(
         minOf(responsive.maxWidth, responsive.contentMaxWidth) - responsive.horizontalPadding * 2f,
     )
-    val synopsisStyle = MaterialTheme.typography.bodyLarge
+    // A short preview uses the space under the metadata. Expanding grows
+    // the measured header naturally, never clipping the poster or the actions.
+    val synopsisStyle = MaterialTheme.typography.bodyMedium
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.md, bottom = ReiAnixTokens.Spacing.xs),
+        modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
     ) {
         Text(
@@ -1627,7 +1629,7 @@ private fun DetailsExpandableSynopsis(description: String) {
                 lineHeight = synopsisStyle.lineHeight * visualScale,
             ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
             overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (!expanded) truncated = result.hasVisualOverflow
