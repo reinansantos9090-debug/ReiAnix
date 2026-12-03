@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_metadata_short">মেটাডেটা</string>
+    <string name="settings_metadata_short">কভার</string>
     <string name="settings_data_short">ডেটা</string>
     <string name="settings_accounts_short">অ্যাকাউন্ট</string>
+    <string name="marathon_start_label">শুরু</string>
+    <string name="marathon_end_label">শেষ</string>
 </resources>

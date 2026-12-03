@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_metadata_short">Метадані</string>
+    <string name="settings_metadata_short">Обкладинки</string>
     <string name="settings_data_short">Дані</string>
     <string name="settings_accounts_short">Облікові записи</string>
+    <string name="marathon_start_label">Початок</string>
+    <string name="marathon_end_label">Кінець</string>
 </resources>

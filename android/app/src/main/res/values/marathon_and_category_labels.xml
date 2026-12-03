@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_metadata_short">Metadados</string>
+    <string name="settings_metadata_short">Capas</string>
     <string name="settings_data_short">Dados</string>
     <string name="settings_accounts_short">Contas</string>
+    <string name="marathon_start_label">Início</string>
+    <string name="marathon_end_label">Término</string>
     <string name="marathon_preferences">Configurações da maratona</string>
     <string name="marathon_auto_next">Reproduzir próximo episódio</string>
     <string name="marathon_skip_opening">Pular abertura automaticamente</string>

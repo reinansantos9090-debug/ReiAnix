@@ -4141,7 +4141,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     private var marathonDialogHost: ComposeView? = null
     private data class MarathonSession(val animeId: Long, val episodeIds: List<Long>,
-        val autoplay: Boolean, val opening: Boolean, val ending: Boolean, val stop: Boolean)
+        val autoplay: Boolean, val opening: Boolean, val ending: Boolean, val stop: Boolean,
+        val startedAtMs: Long = System.currentTimeMillis(),
+    )
     private var marathonSession: MarathonSession? = null
     private var marathonSkipGeneration = -1L
     private val marathonSkipped = mutableSetOf<String>()
@@ -4226,6 +4228,17 @@ override fun onCreate(savedInstanceState: Bundle?) {
                         livePosition = { player.currentPosition.coerceAtLeast(0L) / 1000.0 },
                         speedProvider = { player.playbackParameters.speed },
                         activeIds = marathonSession?.episodeIds,
+                        startedAtMs = marathonSession?.startedAtMs,
+                        initialAuto = marathonSession?.autoplay ?: true,
+                        initialOpening = marathonSession?.opening ?: true,
+                        initialEnding = marathonSession?.ending ?: true,
+                        initialStop = marathonSession?.stop ?: true,
+                        liveDuration = { player.duration.takeIf { it > 0L }?.let { it / 1000.0 } },
+                        onOptionsChanged = { auto, opening, ending, stop ->
+                            marathonSession = marathonSession?.copy(
+                                autoplay = auto, opening = opening, ending = ending, stop = stop,
+                            )
+                        },
                         onStart = { ids, auto, opening, ending, stop ->
                             if (ids.firstOrNull() == episodeId) {
                                 marathonSession = MarathonSession(animeId, ids, auto, opening, ending, stop)
@@ -4767,8 +4780,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
         if (showControls || controlsVisible) touchControls()
     }
 
-    private fun showFeedback(message: String, durationMs: Long = 900L) {
+    private fun showFeedback(message: String, durationMs: Long = 900L, transparent: Boolean = false) {
         if (!::feedback.isInitialized) return
+        feedback.setBackgroundColor(if (transparent) Color.TRANSPARENT else 0xAA000000.toInt())
         feedback.text = message
         feedback.visibility = View.VISIBLE
         feedbackSessionId = playerSessionId
@@ -7970,7 +7984,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     gestureConsumed = true
                     player.setPlaybackSpeed(longPressSpeed)
                     val speedLabel = String.format(java.util.Locale.US, "%.2fx", longPressSpeed)
-                    showFeedback(speedLabel, 8_000L)
+                    showFeedback(speedLabel, 8_000L, transparent = true)
                     logPlayer("PLAYER_LONG_PRESS speed=" + speedLabel + " requestId=" + requestId.ifEmpty { "-" })
                 }
             },
@@ -8340,6 +8354,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             showFeedback(
                 String.format(java.util.Locale.US, "%.2fx", restore),
                 500L,
+                transparent = true,
             )
             logPlayer("PLAYER_LONG_PRESS_END speed=" + restore + " requestId=" + requestId.ifEmpty { "-" })
         }

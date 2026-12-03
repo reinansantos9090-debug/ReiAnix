@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_metadata_short">Metadaten</string>
+    <string name="settings_metadata_short">Cover</string>
     <string name="settings_data_short">Daten</string>
     <string name="settings_accounts_short">Konten</string>
+    <string name="marathon_start_label">Beginn</string>
+    <string name="marathon_end_label">Ende</string>
 </resources>

@@ -268,6 +268,13 @@ fun ReiAnixMarathonDialog(
     livePosition: () -> Double,
     speedProvider: () -> Float,
     activeIds: List<Long>?,
+    startedAtMs: Long?,
+    initialAuto: Boolean,
+    initialOpening: Boolean,
+    initialEnding: Boolean,
+    initialStop: Boolean,
+    liveDuration: () -> Double?,
+    onOptionsChanged: (Boolean, Boolean, Boolean, Boolean) -> Unit,
     onStart: (List<Long>, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onStop: () -> Unit,
     onDismiss: () -> Unit,
@@ -294,125 +301,89 @@ fun ReiAnixMarathonDialog(
         }
     }
 
-    var auto by remember { mutableStateOf(true) }
-    var opening by remember { mutableStateOf(true) }
-    var ending by remember { mutableStateOf(true) }
-    var stop by remember { mutableStateOf(true) }
-    var count by remember { mutableStateOf(Int.MAX_VALUE) }
+    var auto by remember { mutableStateOf(initialAuto) }
+    var opening by remember { mutableStateOf(initialOpening) }
+    var ending by remember { mutableStateOf(initialEnding) }
+    var stop by remember { mutableStateOf(initialStop) }
+    val start = remember(startedAtMs) { startedAtMs ?: System.currentTimeMillis() }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var position by remember { mutableStateOf(livePosition()) }
+    var duration by remember { mutableStateOf(liveDuration()) }
     var speed by remember { mutableStateOf(speedProvider()) }
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
             position = livePosition()
+            duration = liveDuration()
             speed = speedProvider()
             kotlinx.coroutines.delay(1000L)
         }
     }
-    val selected = plan?.items.orEmpty().filter { activeIds == null || it.episode.id in activeIds }.take(count)
-    fun remaining(item: ReiAnixLibraryDiscovery.MarathonPlanItem): Double? =
-        if (item.isCurrent) item.episode.duration?.let { (it - position).coerceAtLeast(0.0) } ?: item.remainingSeconds
+
+    val selected = plan?.items.orEmpty().filter { activeIds == null || it.episode.id in activeIds }
+    val remaining = selected.map { item ->
+        if (item.isCurrent) (duration ?: item.episode.duration)
+            ?.takeIf { it.isFinite() && it > 0.0 }
+            ?.let { (it - position).coerceAtLeast(0.0) }
         else item.remainingSeconds
-    val seconds = selected.sumOf { remaining(it) ?: 0.0 } /
-        (speed.takeIf { it > 0f && it.isFinite() } ?: 1f).toDouble()
-    val unknown = selected.count { remaining(it) == null }
-    val startLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now))
-    val endLabel = seconds.takeIf { it.isFinite() && it in 0.0..31_536_000.0 }?.let {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now + it.toLong() * 1000L))
+    }
+    val seconds = if (selected.isNotEmpty() && remaining.all { it != null }) {
+        remaining.sumOf { it ?: 0.0 } / (speed.takeIf { it.isFinite() && it > 0f } ?: 1f).toDouble()
+    } else null
+    val formatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val startLabel = formatter.format(Date(start))
+    val endLabel = seconds?.takeIf { it.isFinite() && it in 0.0..31_536_000.0 }
+        ?.let { formatter.format(Date(now + it.toLong() * 1000L)) } ?: "--:--"
+
+    fun publishOptions() {
+        if (activeIds != null) onOptionsChanged(auto, opening, ending, stop)
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ui_marathon)) },
         text = {
-            val emptyPlan = plan?.let { it.items.isEmpty() } == true
             DiscoveryDialogBody(
                 loading = loading,
                 error = error,
-                empty = emptyPlan,
+                empty = plan?.items?.isEmpty() == true,
                 emptyMessage = stringResource(R.string.finish_marathon_empty),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    plan?.let { value ->
-                        Text(stringResource(R.string.finish_marathon_count, selected.size), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            stringResource(R.string.finish_marathon_time, ReiAnixLibraryDiscovery.formatDuration(seconds)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(stringResource(R.string.finish_marathon_start, startLabel), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (unknown > 0) {
-                            Text(
-                                stringResource(R.string.finish_marathon_unknown, unknown),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        } else if (endLabel != null) {
-                            Text(
-                                stringResource(R.string.marathon_end_speed, endLabel, speed),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.marathon_start_label), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(startLabel, style = MaterialTheme.typography.headlineSmall)
                         }
-                        if (activeIds == null) {
-                            Text(stringResource(R.string.marathon_preferences), style = MaterialTheme.typography.titleSmall)
-                            MarathonSwitch(stringResource(R.string.marathon_auto_next), auto) { auto = it }
-                            MarathonSwitch(stringResource(R.string.marathon_skip_opening), opening) { opening = it }
-                            MarathonSwitch(stringResource(R.string.marathon_skip_ending), ending) { ending = it }
-                            MarathonSwitch(stringResource(R.string.marathon_stop_at_end), stop) { stop = it }
-                            Text(stringResource(R.string.marathon_episode_quantity), style = MaterialTheme.typography.titleSmall)
-                            ((1..minOf(3, value.items.size)).toList() + Int.MAX_VALUE).forEach { choice ->
-                                Row(Modifier.fillMaxWidth().clickable { count = choice }, verticalAlignment = Alignment.CenterVertically) {
-                                    androidx.compose.material3.RadioButton(selected = count == choice, onClick = { count = choice })
-                                    Text(if (choice == Int.MAX_VALUE) stringResource(R.string.marathon_all_remaining)
-                                        else stringResource(R.string.finish_marathon_count, choice))
-                                }
-                            }
-                        } else Text(stringResource(R.string.marathon_active), color = MaterialTheme.colorScheme.primary)
-                        selected.take(48).forEachIndexed { index, item ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    if (item.isCurrent) "Agora •" else "${index + 1}.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    item.episode.episodeTitle?.takeIf(String::isNotBlank)
-                                        ?: item.episode.fileName.ifBlank { stringResource(R.string.aux_episode_number, index + 1) },
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Text(
-                                    ReiAnixLibraryDiscovery.formatDuration(remaining(item)),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (selected.size > 48) {
-                            Text(stringResource(R.string.finish_marathon_more, selected.size - 48), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.marathon_end_label), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(endLabel, style = MaterialTheme.typography.headlineSmall)
                         }
                     }
+                    androidx.compose.material3.HorizontalDivider()
+                    MarathonSwitch(stringResource(R.string.marathon_auto_next), auto) { auto = it; publishOptions() }
+                    MarathonSwitch(stringResource(R.string.marathon_skip_opening), opening) { opening = it; publishOptions() }
+                    MarathonSwitch(stringResource(R.string.marathon_skip_ending), ending) { ending = it; publishOptions() }
+                    MarathonSwitch(stringResource(R.string.marathon_stop_at_end), stop) { stop = it; publishOptions() }
+                    androidx.compose.material3.HorizontalDivider()
                 }
             }
         },
         confirmButton = {
             when {
                 activeIds != null -> ReiAnixCompactButton(text = stringResource(R.string.marathon_stop), onClick = onStop)
-                !loading && error == null && selected.firstOrNull()?.episode?.id == episodeId ->
+                error != null -> ReiAnixCompactButton(text = stringResource(R.string.ui_retry), onClick = { retryToken++ })
+                !loading && selected.firstOrNull()?.episode?.id == episodeId ->
                     ReiAnixCompactButton(text = stringResource(R.string.marathon_start), onClick = {
                         onStart(selected.map { it.episode.id }, auto, opening, ending, stop)
                     })
-                else -> ReiAnixCompactButton(text = stringResource(R.string.ui_close), onClick = onDismiss)
+                else -> Unit
             }
-        },
-        dismissButton = {
-            if (error != null) ReiAnixCompactButton(text = stringResource(R.string.ui_retry), onClick = { retryToken++ })
-            else ReiAnixCompactButton(text = stringResource(R.string.locale_cancel), onClick = onDismiss)
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )

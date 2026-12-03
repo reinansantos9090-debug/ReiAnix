@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_metadata_short">Metaadatok</string>
+    <string name="settings_metadata_short">Borítók</string>
     <string name="settings_data_short">Adatok</string>
     <string name="settings_accounts_short">Fiókok</string>
+    <string name="marathon_start_label">Kezdés</string>
+    <string name="marathon_end_label">Befejezés</string>
 </resources>

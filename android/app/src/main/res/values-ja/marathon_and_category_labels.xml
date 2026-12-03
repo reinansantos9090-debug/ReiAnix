@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_metadata_short">メタデータ</string>
+    <string name="settings_metadata_short">カバー</string>
     <string name="settings_data_short">データ</string>
     <string name="settings_accounts_short">アカウント</string>
+    <string name="marathon_start_label">開始</string>
+    <string name="marathon_end_label">終了</string>
 </resources>
