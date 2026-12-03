@@ -29,6 +29,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -533,12 +535,17 @@ private fun ReiAnixDetailsLoadingContent() {
                 ) {
                     DetailsSkeletonLine(width = 0.72f, height = ReiAnixTokens.Spacing.xxl)
                     DetailsSkeletonLine(width = 0.46f, height = ReiAnixTokens.Spacing.lg)
+                    DetailsSkeletonButton(modifier = Modifier.fillMaxWidth())
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        DetailsSkeletonButton(modifier = Modifier.weight(1f))
-                        DetailsSkeletonButton(modifier = Modifier.weight(1f))
+                        repeat(6) {
+                            Box(
+                                Modifier.size(40.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(ReiAnixTokens.Spacing.md))
                     DetailsSkeletonLine(width = 0.35f, height = ReiAnixTokens.Spacing.xxl)
@@ -993,6 +1000,7 @@ internal fun DetailsAniListAction(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailsHero(
     scrollOffset: () -> Int,
@@ -1057,28 +1065,45 @@ private fun DetailsHero(
     }
     val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
         else stringResource(R.string.flow_playback_unavailable)
-    val minimumActionRowWidth = 408.dp
-    val playbackActions: @Composable (Dp, Float) -> Unit = { playbackButtonWidth, visualScale ->
-        Box(modifier = Modifier.fillMaxWidth().testTag("details-playback-actions")) {
+    val playbackActions: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("details-playback-actions"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+                        Button(
+                            onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
+                            enabled = target?.isPlayable == true,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("details-play-action"),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = reiAnixPrimaryButtonColor(),
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                disabledContainerColor = reiAnixPrimaryButtonColor(enabled = false),
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Text(playbackLabel, style = MaterialTheme.typography.titleMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
+                        }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                // Under very narrow windows or accessibility scaling, allow
-                // horizontal scrolling rather than crushing the touch targets.
-                val rowWidth = maxWidth.coerceAtLeast(minimumActionRowWidth)
+                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val rowWidth = maxWidth.coerceAtLeast(308.dp * fontScale)
                 val scrollModifier = if (maxWidth < rowWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-                // Keep the control row unchanged: the captions have their own
-                // row with identical column widths, so the blue button stays
-                // aligned with the centers of the shortcut circles.
-                val shortcutWidth = (rowWidth - playbackButtonWidth - 12.dp) / 6f
-                val labelFontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val showShortcutLabels = maxWidth >= rowWidth &&
-                    shortcutWidth >= 52.dp * labelFontScale
                 androidx.compose.runtime.CompositionLocalProvider(
-                    LocalDetailsActionScale provides visualScale,
+                    LocalDetailsActionScale provides 1f,
                 ) {
-                Column(modifier = scrollModifier.width(rowWidth)) {
+                    Column(modifier = scrollModifier.width(rowWidth)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().testTag("details-quick-actions"),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
@@ -1088,8 +1113,7 @@ private fun DetailsHero(
                                 modifier = Modifier.weight(1f).testTag("details-quick-anilist"),
                             )
                         } else {
-                            // Keep the central playback action centered without
-                            // exposing the anime-only association shortcut for videos.
+                            // Keep the anime-only shortcut hidden for standalone videos.
                             Spacer(Modifier.weight(1f))
                         }
                         ReiAnixDetailsQuickAction(
@@ -1108,29 +1132,6 @@ private fun DetailsHero(
                             active = !anime.personalNote.isNullOrBlank(),
                             modifier = Modifier.weight(1f).testTag("details-quick-note"),
                         )
-                        Button(
-                            onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
-                            enabled = target?.isPlayable == true,
-                            modifier = Modifier.width(playbackButtonWidth).heightIn(min = 52.dp * visualScale).testTag("details-play-action"),
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = reiAnixPrimaryButtonColor(),
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                disabledContainerColor = reiAnixPrimaryButtonColor(enabled = false),
-                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp * visualScale))
-                                Text(playbackLabel, style = MaterialTheme.typography.labelMedium,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis)
-                            }
-                        }
                         ReiAnixDetailsQuickAction(
                             label = stringResource(R.string.details_shortcut_tags),
                             icon = ReiAnixDetailsShortcutIcons.Tag,
@@ -1158,10 +1159,9 @@ private fun DetailsHero(
                             },
                         )
                     }
-                    if (showShortcutLabels) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
                             if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
@@ -1174,13 +1174,11 @@ private fun DetailsHero(
                             }
                             DetailsShortcutCaption(stringResource(R.string.ui_favorites), Modifier.weight(1f))
                             DetailsShortcutCaption(stringResource(R.string.details_shortcut_notes), Modifier.weight(1f))
-                            Spacer(Modifier.width(playbackButtonWidth))
                             DetailsShortcutCaption(stringResource(R.string.details_shortcut_tags), Modifier.weight(1f))
                             DetailsShortcutCaption(stringResource(R.string.details_shortcut_lists), Modifier.weight(1f))
                             DetailsShortcutCaption("trace.moe", Modifier.weight(1f))
                         }
                     }
-                }
                 }
             }
         }
@@ -1279,12 +1277,7 @@ private fun DetailsHero(
             // Restore exactly the poster sizing from PR #513.
             val gap = ReiAnixTokens.Spacing.md
             val posterWidth = responsive.detailsPosterWidth().coerceAtMost(maxWidth * 0.34f)
-            // Match the original full-width row's central 2.2:6 weighting.
-            // Only redistribute the space between the six equal shortcuts.
-            val originalRowWidth = maxWidth.coerceAtLeast(minimumActionRowWidth)
-            val playbackButtonWidth = (originalRowWidth - 12.dp) * (2.2f / 8.2f)
             val posterHeight = posterWidth / ReiAnixTokens.Dimensions.posterAspectRatio
-            val actionScale = detailsReferenceScale(maxWidth)
             Column(
                 modifier = Modifier.fillMaxWidth().testTag("details-side-by-side-header"),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
@@ -1306,10 +1299,10 @@ private fun DetailsHero(
                         modifier = Modifier.weight(1f)
                             .heightIn(min = posterHeight)
                             .testTag("details-hero-information"),
-                        verticalArrangement = Arrangement.Top,
+                        verticalArrangement = Arrangement.Bottom,
                     ) {
                         Column(
-                            modifier = Modifier.padding(top = 6.dp).testTag("details-header-metadata"),
+                            modifier = Modifier.padding(bottom = 2.dp).testTag("details-header-metadata"),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             val titleStyle = ReiAnixTokens.TypographyTokens.heroTitle
@@ -1336,14 +1329,9 @@ private fun DetailsHero(
                                 Text(text = line, style = largerMetadataStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
-                                DetailsExpandableSynopsis(description)
-                            }
                         }
                     }
                 }
-                // Same arrangement as the approved reference, including low DPI.
-                playbackActions(playbackButtonWidth, actionScale)
             }
         }
             },
@@ -1359,6 +1347,12 @@ private fun DetailsHero(
                 banner.placeRelative(0, 0)
                 info.placeRelative(0, infoY)
             }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
+        ) {
+            Spacer(Modifier.height(ReiAnixTokens.Spacing.lg))
+            playbackActions()
         }
         presentationStateLabelRes(anime.presentationState)?.let { stateLabel ->
             Row(
@@ -1377,7 +1371,41 @@ private fun DetailsHero(
                 )
             }
         }
-        // Characters stay after the full-width actions and before genres.
+        anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = responsive.horizontalPadding)
+                    .padding(top = 24.dp)
+                    .testTag("details-synopsis"),
+            ) {
+                DetailsExpandableSynopsis(description)
+            }
+        }
+        if (anime.genres.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = responsive.horizontalPadding)
+                    .padding(top = 16.dp)
+                    .testTag("details-genres"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                anime.genres.distinctBy { ReiAnixGenreNames.key(it.name) }.forEach { genre ->
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = localizedGenreLabel(genre.name),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1388,32 +1416,6 @@ private fun DetailsHero(
                 aniListId = anime.aniListId,
                 associationRevision = associationRevision,
             )
-        }
-        if (anime.genres.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(
-                        start = responsive.horizontalPadding,
-                        end = responsive.horizontalPadding,
-                        top = ReiAnixTokens.Spacing.xl,
-                        bottom = ReiAnixTokens.Spacing.sm,
-                    )
-                    .testTag("details-genres"),
-                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xl),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                anime.genres.distinctBy { ReiAnixGenreNames.key(it.name) }.forEach { genre ->
-                    Text(
-                        text = localizedGenreLabel(genre.name),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
         val isTraceMoeRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
         val identifyFeedback = when (traceMoeState.status) {
@@ -1592,8 +1594,7 @@ private fun DetailsShortcutCaption(label: String, modifier: Modifier = Modifier)
         ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        maxLines = 1,
-        softWrap = false,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
 }
@@ -1611,43 +1612,40 @@ private fun DetailsHeroIcon(
 private fun DetailsExpandableSynopsis(description: String) {
     var expanded by rememberSaveable(description) { mutableStateOf(false) }
     var truncated by remember(description) { mutableStateOf(false) }
-    val responsive = LocalReiAnixResponsiveMetrics.current
-    val visualScale = detailsReferenceScale(
-        minOf(responsive.maxWidth, responsive.contentMaxWidth) - responsive.horizontalPadding * 2f,
-    )
-    // A short preview uses the space under the metadata. Expanding grows
-    // the measured header naturally, never clipping the poster or the actions.
-    val synopsisStyle = MaterialTheme.typography.bodyMedium
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = ReiAnixTokens.Spacing.xs),
-        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = description,
-            style = synopsisStyle.copy(
-                fontSize = synopsisStyle.fontSize * visualScale,
-                lineHeight = synopsisStyle.lineHeight * visualScale,
-            ),
+            text = stringResource(R.string.ui_synopsis),
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 4,
             overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (!expanded) truncated = result.hasVisualOverflow
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("details-synopsis-text")
-                .then(
-                    if (expanded || truncated) {
-                        Modifier.clickable(role = Role.Button) { expanded = !expanded }
-                            .semantics {
-                                stateDescription = if (expanded) "Sinopse completa" else "Sinopse resumida"
-                            }
-                    } else {
-                        Modifier
-                    },
-                ),
+                .testTag("details-synopsis-text"),
         )
+        if (expanded || truncated) {
+            Text(
+                text = stringResource(if (expanded) R.string.details_synopsis_less else R.string.details_synopsis_more),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .testTag("details-synopsis-toggle")
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .padding(vertical = 8.dp),
+            )
+        }
     }
 }
 
