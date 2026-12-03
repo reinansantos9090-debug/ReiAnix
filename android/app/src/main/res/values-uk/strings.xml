@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Зберігання: MediaStore, SAF, і місцеві медийні сканери.</string>
     <string name="poster_preview_add_favorite">Додати до обраного</string>
     <string name="poster_preview_remove_favorite">Видалити з обраного</string>
+    <string name="library_filter_unwatched">Непереглянуті</string>
+    <string name="library_filter_pinned">Закріплені</string>
 </resources>

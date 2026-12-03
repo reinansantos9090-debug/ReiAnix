@@ -35,6 +35,8 @@ import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -433,6 +435,7 @@ private fun ReiAnixLibraryPresentationScreen(
                 onToggleFavorites = onToggleFavorites,
                 onToggleWatching = onToggleWatching,
                 onToggleCompleted = onToggleCompleted,
+                onApplyFilters = onApplyFilters,
                 onSortSelected = onSortSelected,
                 onClearFilters = onClearFilters,
                 onOpenDetails = onOpenDetails,
@@ -856,6 +859,7 @@ private fun ColumnScope.LibraryReadyContent(
     onToggleFavorites: () -> Unit,
     onToggleWatching: () -> Unit,
     onToggleCompleted: () -> Unit,
+    onApplyFilters: ((ReiAnixLibraryFilters) -> Unit)?,
     onSortSelected: (String) -> Unit,
     onClearFilters: () -> Unit,
     onOpenDetails: (Long) -> Unit,
@@ -993,6 +997,50 @@ private fun ColumnScope.LibraryReadyContent(
                         }
                     },
                 )
+                }
+            }
+
+            item(
+                key = "library-quick-filters",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "library-quick-filters",
+            ) {
+                ReiAnixHybridSystemContent {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ReiAnixChip(
+                            text = stringResource(R.string.ui_favorites),
+                            selected = filters.favoritesOnly,
+                            onClick = onToggleFavorites,
+                        )
+                        ReiAnixChip(
+                            text = stringResource(R.string.ui_watching),
+                            selected = filters.watchingOnly,
+                            onClick = onToggleWatching,
+                        )
+                        ReiAnixChip(
+                            text = stringResource(R.string.library_filter_unwatched),
+                            selected = filters.unwatchedOnly,
+                            enabled = onApplyFilters != null,
+                            onClick = {
+                                val enabled = !filters.unwatchedOnly
+                                onApplyFilters?.invoke(filters.copy(
+                                    unwatchedOnly = enabled,
+                                    watchingOnly = if (enabled) false else filters.watchingOnly,
+                                    completedOnly = if (enabled) false else filters.completedOnly,
+                                ))
+                            },
+                        )
+                        ReiAnixChip(
+                            text = stringResource(R.string.library_filter_pinned),
+                            selected = filters.pinnedOnly,
+                            enabled = onApplyFilters != null,
+                            onClick = { onApplyFilters?.invoke(filters.copy(pinnedOnly = !filters.pinnedOnly)) },
+                        )
+                    }
                 }
             }
 

@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Съхранение: MediaStore, SAF и местни медийни сканери.</string>
     <string name="poster_preview_add_favorite">Добавяне към любими</string>
     <string name="poster_preview_remove_favorite">Премахване от любими</string>
+    <string name="library_filter_unwatched">Негледани</string>
+    <string name="library_filter_pinned">Закачени</string>
 </resources>

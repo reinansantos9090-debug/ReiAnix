@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">การเก็บรักษา: MediaStore, SAF, และสแกนสแกนสแกนสแกนเนটিভ</string>
     <string name="poster_preview_add_favorite">เพิ่มในรายการโปรด</string>
     <string name="poster_preview_remove_favorite">นำออกจากรายการโปรด</string>
+    <string name="library_filter_unwatched">ยังไม่ได้ดู</string>
+    <string name="library_filter_pinned">ปักหมุด</string>
 </resources>

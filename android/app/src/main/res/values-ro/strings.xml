@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Stocare: MediaStore, SAF, și scanner media native.</string>
     <string name="poster_preview_add_favorite">Adaugă la favorite</string>
     <string name="poster_preview_remove_favorite">Elimină din favorite</string>
+    <string name="library_filter_unwatched">Nevizionate</string>
+    <string name="library_filter_pinned">Fixate</string>
 </resources>

@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Αποθήκευση: MediaStore, SAF, και ιθαγενείς σαρωτές μέσων ενημέρωσης.</string>
     <string name="poster_preview_add_favorite">Προσθήκη στα αγαπημένα</string>
     <string name="poster_preview_remove_favorite">Αφαίρεση από τα αγαπημένα</string>
+    <string name="library_filter_unwatched">Μη προβληθέντα</string>
+    <string name="library_filter_pinned">Καρφιτσωμένα</string>
 </resources>

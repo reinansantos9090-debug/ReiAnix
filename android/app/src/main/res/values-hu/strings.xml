@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">MediaStore, SAF, és native média szkennerek.</string>
     <string name="poster_preview_add_favorite">Hozzáadás a kedvencekhez</string>
     <string name="poster_preview_remove_favorite">Eltávolítás a kedvencekből</string>
+    <string name="library_filter_unwatched">Nem látott</string>
+    <string name="library_filter_pinned">Rögzített</string>
 </resources>

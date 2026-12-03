@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Chất lưu trữ: MediaStore, SAF và máy quét phương tiện truyền thông bản địa.</string>
     <string name="poster_preview_add_favorite">Thêm vào mục yêu thích</string>
     <string name="poster_preview_remove_favorite">Xóa khỏi mục yêu thích</string>
+    <string name="library_filter_unwatched">Chưa xem</string>
+    <string name="library_filter_pinned">Đã ghim</string>
 </resources>

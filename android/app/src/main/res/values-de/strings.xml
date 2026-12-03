@@ -1293,4 +1293,6 @@
   <string name="about_storage_engine">Speicherung: MediaStore, SAF und native Medienscanner.</string>
     <string name="poster_preview_add_favorite">Zu Favoriten hinzufügen</string>
     <string name="poster_preview_remove_favorite">Aus Favoriten entfernen</string>
+    <string name="library_filter_unwatched">Ungesehen</string>
+    <string name="library_filter_pinned">Angeheftet</string>
 </resources>

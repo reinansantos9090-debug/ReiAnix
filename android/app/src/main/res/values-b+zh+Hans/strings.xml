@@ -1293,4 +1293,6 @@
   <string name="about_storage_engine">存储:MediaStore,SAF和本土媒体扫描仪.</string>
     <string name="poster_preview_add_favorite">添加到收藏</string>
     <string name="poster_preview_remove_favorite">从收藏中移除</string>
+    <string name="library_filter_unwatched">未观看</string>
+    <string name="library_filter_pinned">已置顶</string>
 </resources>

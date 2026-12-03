@@ -15,17 +15,23 @@ data class ReiAnixLibraryFilters(
     val sort: String = ReiAnixLibrarySort.DEFAULT.label,
     val watchState: String = "ALL",
     val labelFilter: String = "ALL",
+    val unwatchedOnly: Boolean = false,
+    val pinnedOnly: Boolean = false,
 ) {
     val hasAnyFilter: Boolean
         get() = query.isNotBlank() ||
             selectedGenreKey != null ||
             favoritesOnly ||
             watchingOnly ||
-            completedOnly ||
+            completedOnly || unwatchedOnly || pinnedOnly ||
             watchState != "ALL" || labelFilter != "ALL"
 
     val hasPersonalFilters: Boolean
-        get() = watchState != "ALL" || labelFilter != "ALL"
+        get() = watchState != "ALL" || labelFilter != "ALL" || unwatchedOnly || pinnedOnly
+
+    // Include quick filters in the same pagination identity as personal filters.
+    internal val personalFilterKey
+        get() = (watchState to labelFilter) to (unwatchedOnly to pinnedOnly)
 
     companion object {
         val WATCH_STATES = listOf(
@@ -85,7 +91,13 @@ object ReiAnixLibraryFilterEngine {
         val matchesFavorite = !filters.favoritesOnly || anime.favorite
         val matchesWatching = !filters.watchingOnly || anime.isWatching
         val matchesCompleted = !filters.completedOnly || anime.isCompleted
-        return matchesQuery && matchesGenre && matchesFavorite && matchesWatching && matchesCompleted
+        val matchesUnwatched = !filters.unwatchedOnly || anime.contentEpisodes.none {
+            it.isWatched || it.consumptionState == com.reianix.reianix_local.ui.model.ReiAnixConsumptionState.IN_PROGRESS ||
+                (it.progressSeconds ?: 0.0) > 0.0
+        }
+        val matchesPinned = !filters.pinnedOnly || anime.pinned
+        return matchesQuery && matchesGenre && matchesFavorite && matchesWatching && matchesCompleted &&
+            matchesUnwatched && matchesPinned
     }
 
     fun filter(

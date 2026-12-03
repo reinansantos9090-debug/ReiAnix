@@ -60,6 +60,8 @@ class ReiAnixLibraryQueryService(
         watchState: String = "ALL",
         labelFilter: String = "ALL",
         retainLibraryWindow: Boolean = false,
+        unwatchedOnly: Boolean = false,
+        pinnedOnly: Boolean = false,
     ): ReiAnixLibraryQueryResult<ReiAnixSqliteSearchPage> =
         this.query("searchAnime") {
             require(offset >= 0) { "Search offset cannot be negative." }
@@ -78,6 +80,8 @@ class ReiAnixLibraryQueryService(
                 watchState = watchState,
                 labelFilter = labelFilter,
                 retainLibraryWindow = retainLibraryWindow,
+                unwatchedOnly = unwatchedOnly,
+                pinnedOnly = pinnedOnly,
             )
             if (page.animeIds.isEmpty()) ReiAnixLibraryQueryResult.Empty("searchAnime")
             else ReiAnixLibraryQueryResult.Success(page)

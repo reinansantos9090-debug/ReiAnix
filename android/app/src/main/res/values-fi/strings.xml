@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Säiliö: MediaStore, SAF ja alkuperäiset mediaskannerit.</string>
     <string name="poster_preview_add_favorite">Lisää suosikkeihin</string>
     <string name="poster_preview_remove_favorite">Poista suosikeista</string>
+    <string name="library_filter_unwatched">Katsomattomat</string>
+    <string name="library_filter_pinned">Kiinnitetyt</string>
 </resources>

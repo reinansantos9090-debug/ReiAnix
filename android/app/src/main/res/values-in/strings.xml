@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Penyimpanan: MediaStore, SAF, dan pemindai media asli.</string>
     <string name="poster_preview_add_favorite">Tambahkan ke favorit</string>
     <string name="poster_preview_remove_favorite">Hapus dari favorit</string>
+    <string name="library_filter_unwatched">Belum ditonton</string>
+    <string name="library_filter_pinned">Disematkan</string>
 </resources>

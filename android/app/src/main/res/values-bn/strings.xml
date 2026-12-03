@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">স্টোরেজঃ MediaStore, SAF, এবং নেটিভ মিডিয়া স্ক্যানার।</string>
     <string name="poster_preview_add_favorite">পছন্দের তালিকায় যোগ করুন</string>
     <string name="poster_preview_remove_favorite">পছন্দের তালিকা থেকে সরান</string>
+    <string name="library_filter_unwatched">দেখা হয়নি</string>
+    <string name="library_filter_pinned">পিন করা</string>
 </resources>

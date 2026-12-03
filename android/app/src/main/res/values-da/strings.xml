@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Opbevaring: MediaStore, SAF og native mediescannere.</string>
     <string name="poster_preview_add_favorite">Føj til favoritter</string>
     <string name="poster_preview_remove_favorite">Fjern fra favoritter</string>
+    <string name="library_filter_unwatched">Ikke set</string>
+    <string name="library_filter_pinned">Fastgjort</string>
 </resources>

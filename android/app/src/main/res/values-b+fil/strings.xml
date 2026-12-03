@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Pag-iimbak: MediaStore, SAF, at native media scanners.</string>
     <string name="poster_preview_add_favorite">Idagdag sa mga paborito</string>
     <string name="poster_preview_remove_favorite">Alisin sa mga paborito</string>
+    <string name="library_filter_unwatched">Hindi pa napanood</string>
+    <string name="library_filter_pinned">Naka-pin</string>
 </resources>

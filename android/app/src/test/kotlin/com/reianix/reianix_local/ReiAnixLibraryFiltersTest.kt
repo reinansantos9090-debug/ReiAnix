@@ -82,6 +82,21 @@ class ReiAnixLibraryFiltersTest {
     }
 
     @Test
+    fun quickFiltersMatchUnstartedAndPinnedAnimeIndependently() {
+        val unstarted = anime(1L, "Unstarted").copy(pinned = true)
+        val watched = anime(2L, "Watched", episodeState = ReiAnixConsumptionState.WATCHED).copy(pinned = true)
+        val watching = anime(3L, "Watching", episodeState = ReiAnixConsumptionState.IN_PROGRESS)
+        val other = anime(4L, "Other")
+        val catalog = listOf(unstarted, watched, watching, other)
+        fun ids(filters: ReiAnixLibraryFilters) = ReiAnixLibraryFilterEngine.filter(
+            catalog, filters.copy(sort = "Nome A-Z"),
+        ).map { it.id }
+        assertEquals(listOf(4L, 1L), ids(ReiAnixLibraryFilters(unwatchedOnly = true)))
+        assertEquals(listOf(1L, 2L), ids(ReiAnixLibraryFilters(pinnedOnly = true)))
+        assertEquals(listOf(1L), ids(ReiAnixLibraryFilters(unwatchedOnly = true, pinnedOnly = true)))
+    }
+
+    @Test
     fun combinedFiltersRemainStableAndDoNotUseListPositionAsIdentity() {
         val first = anime(
             7L,

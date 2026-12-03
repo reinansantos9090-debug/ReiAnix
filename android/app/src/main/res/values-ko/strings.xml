@@ -1293,4 +1293,6 @@
   <string name="about_storage_engine">저장소: MediaStore, SAF 및 기본 미디어 검색 기능.</string>
     <string name="poster_preview_add_favorite">즐겨찾기에 추가</string>
     <string name="poster_preview_remove_favorite">즐겨찾기에서 삭제</string>
+    <string name="library_filter_unwatched">미시청</string>
+    <string name="library_filter_pinned">고정됨</string>
 </resources>

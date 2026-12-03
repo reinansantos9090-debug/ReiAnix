@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Složení: MediaStore, SAF a nativní mediální skenery.</string>
     <string name="poster_preview_add_favorite">Přidat k oblíbeným</string>
     <string name="poster_preview_remove_favorite">Odebrat z oblíbených</string>
+    <string name="library_filter_unwatched">Nezhlédnuté</string>
+    <string name="library_filter_pinned">Připnuté</string>
 </resources>

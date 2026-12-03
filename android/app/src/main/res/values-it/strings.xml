@@ -1293,4 +1293,6 @@
   <string name="about_storage_engine">Storage: MediaStore, SAF e scanner di media nativi.</string>
     <string name="poster_preview_add_favorite">Aggiungi ai preferiti</string>
     <string name="poster_preview_remove_favorite">Rimuovi dai preferiti</string>
+    <string name="library_filter_unwatched">Non visti</string>
+    <string name="library_filter_pinned">Fissati</string>
 </resources>

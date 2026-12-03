@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Хранилище: MediaStore, SAF и встроенное сканирование медиафайлов.</string>
     <string name="poster_preview_add_favorite">Добавить в избранное</string>
     <string name="poster_preview_remove_favorite">Удалить из избранного</string>
+    <string name="library_filter_unwatched">Непросмотренные</string>
+    <string name="library_filter_pinned">Закреплённые</string>
 </resources>

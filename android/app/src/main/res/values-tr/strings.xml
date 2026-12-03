@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Depolama: MediaStore, SAF ve yerel medya tarayıcıları.</string>
     <string name="poster_preview_add_favorite">Favorilere ekle</string>
     <string name="poster_preview_remove_favorite">Favorilerden kaldır</string>
+    <string name="library_filter_unwatched">İzlenmemiş</string>
+    <string name="library_filter_pinned">Sabitlenenler</string>
 </resources>

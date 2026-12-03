@@ -793,7 +793,7 @@ class ReiAnixLibraryViewModel(
     val pagedLibraryState: StateFlow<ReiAnixLibraryPagedUiState> = nativePagedLibraryState.asStateFlow()
 
     private var libraryFilterJob: Job? = null
-    private var lastPersonalFilterKey: Pair<String, String> = "ALL" to "ALL"
+    private var lastPersonalFilterKey = ReiAnixLibraryFilters().personalFilterKey
 
     // These values are projections of the persisted SettingsStore preferences,
     // not another preference store. The settings StateFlow remains canonical.
@@ -2627,7 +2627,7 @@ class ReiAnixLibraryViewModel(
                             val count = if (size == REIANIX_LIBRARY_ALL_ITEMS) total else size.coerceIn(12, 72).coerceAtMost(total)
                             val generation = nativePageGeneration.incrementAndGet()
                             nativePageJob?.cancel()
-                            lastPersonalFilterKey = filters.watchState to filters.labelFilter
+                            lastPersonalFilterKey = filters.personalFilterKey
                             nativePagedLibraryState.value = ReiAnixLibraryPagedUiState(
                                 status = if (total == 0) ReiAnixLibraryLoadStatus.EMPTY else ReiAnixLibraryLoadStatus.READY,
                                 animes = result.animes.subList(0, count),
@@ -2709,7 +2709,7 @@ class ReiAnixLibraryViewModel(
         val normalizedGenre = genre.takeIf { it != "Todos" }?.trim()
         val previous = nativePagedLibraryState.value
         val personalFilters = libraryFilters.value
-        val personalKey = personalFilters.watchState to personalFilters.labelFilter
+        val personalKey = personalFilters.personalFilterKey
         val samePersonalFilters = lastPersonalFilterKey == personalKey
         lastPersonalFilterKey = personalKey
         val retainedPageIndex = if (reset && samePersonalFilters) {
@@ -2796,6 +2796,8 @@ class ReiAnixLibraryViewModel(
                 allResults = normalizedPageSize == REIANIX_LIBRARY_ALL_ITEMS,
                 watchState = personalFilters.watchState,
                 labelFilter = personalFilters.labelFilter,
+                unwatchedOnly = personalFilters.unwatchedOnly,
+                pinnedOnly = personalFilters.pinnedOnly,
                 retainLibraryWindow = retainedPageIndex != null && normalizedPageSize != REIANIX_LIBRARY_ALL_ITEMS,
             )
             nativeCatalogReloadMutex.withLock {
@@ -2854,7 +2856,7 @@ class ReiAnixLibraryViewModel(
         val page = pagedLibraryState.value
         if (!page.hasMore || page.isLoading || page.loadedPage < 0) return
         val filters = libraryFilters.value
-        if (lastPersonalFilterKey != (filters.watchState to filters.labelFilter) ||
+        if (lastPersonalFilterKey != (filters.personalFilterKey) ||
             ReiAnixLibraryRefreshWindow.retainedPageIndex(
                 previous = page,
                 pageSize = configuredLibraryPageSize,
@@ -2964,6 +2966,7 @@ class ReiAnixLibraryViewModel(
     fun toggleLibraryWatchingFilter() {
         _libraryFilters.value = _libraryFilters.value.copy(
             watchingOnly = !_libraryFilters.value.watchingOnly,
+            unwatchedOnly = if (!_libraryFilters.value.watchingOnly) false else _libraryFilters.value.unwatchedOnly,
         )
     }
 

@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Lagring: MediaStore, SAF og native medieskannere.</string>
     <string name="poster_preview_add_favorite">Legg til i favoritter</string>
     <string name="poster_preview_remove_favorite">Fjern fra favoritter</string>
+    <string name="library_filter_unwatched">Ikke sett</string>
+    <string name="library_filter_pinned">Festet</string>
 </resources>

@@ -227,6 +227,8 @@ class ReiAnixSqliteLibraryRepository(
         watchState: String = "ALL",
         labelFilter: String = "ALL",
         retainLibraryWindow: Boolean = false,
+        unwatchedOnly: Boolean = false,
+        pinnedOnly: Boolean = false,
     ): ReiAnixSqliteSearchPage = withContext(Dispatchers.IO) {
         require(!retainLibraryWindow || (libraryOnly && offset == 0 && !allResults)) {
             "A retained library window must be a bounded prefix of the library."
@@ -279,6 +281,13 @@ class ReiAnixSqliteLibraryRepository(
                          NOT (COALESCE(ec.watched,0)=1 OR
                               (COALESCE(ec.duration,0)>0 AND COALESCE(ec.progress,0)>=ec.duration*0.9))))"""
         }
+
+        if (unwatchedOnly) {
+            where += """NOT EXISTS (SELECT 1 FROM episodes eu WHERE eu.anime_id=a.id
+                ${if (libraryOnly) "AND ${visibleLibraryEpisode("eu")}" else ""}
+                AND (COALESCE(eu.watched,0)=1 OR COALESCE(eu.progress,0)>0))"""
+        }
+        if (pinnedOnly) where += "COALESCE(a.is_pinned,0)=1"
 
         // Personal states are local preferences, not AniList's release status.
         val statusKey = "'reianix.personal.status.' || CAST(a.id AS TEXT)"

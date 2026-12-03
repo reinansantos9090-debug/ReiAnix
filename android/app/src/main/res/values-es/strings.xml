@@ -1293,4 +1293,6 @@
     <string name="about_storage_engine">Almacenamiento: MediaStore, SAF y escáneres de medios nativos.</string>
     <string name="poster_preview_add_favorite">Añadir a favoritos</string>
     <string name="poster_preview_remove_favorite">Quitar de favoritos</string>
+    <string name="library_filter_unwatched">Sin ver</string>
+    <string name="library_filter_pinned">Fijados</string>
 </resources>
