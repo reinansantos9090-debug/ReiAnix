@@ -6,6 +6,7 @@ import com.reianix.reianix_local.ui.model.ReiAnixLibraryPagedUiState
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryRefreshWindow
 import com.reianix.reianix_local.ui.model.ReiAnixMediaKind
 import com.reianix.reianix_local.viewmodel.isExplicitLibraryRefresh
+import com.reianix.reianix_local.viewmodel.hasUnpublishedLibraryScan
 import com.reianix.reianix_local.ui.model.ReiAnixMetadataAvailability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +62,20 @@ class ReiAnixLibraryRefreshWindowTest {
         watchingOnly = previous.watchingOnly,
         completedOnly = previous.completedOnly,
     )
+
+    @Test
+    fun terminalScanRemainsPendingUntilCanonicalCatalogIsPublished() {
+        val previous = mapOf("old" to 10L)
+        val terminal = previous + ("new" to 20L)
+        assertFalse(hasUnpublishedLibraryScan(previous, previous))
+        assertTrue(hasUnpublishedLibraryScan(terminal, previous))
+        assertFalse(hasUnpublishedLibraryScan(terminal, terminal))
+        // Old completed operations may be evicted without triggering another read.
+        assertFalse(hasUnpublishedLibraryScan(mapOf("new" to 20L), terminal))
+        assertTrue(hasUnpublishedLibraryScan(mapOf("new" to 30L), terminal))
+        assertTrue(hasUnpublishedLibraryScan(mapOf("new" to null), emptyMap()))
+        assertFalse(hasUnpublishedLibraryScan(mapOf("new" to null), mapOf("new" to null)))
+    }
 
     @Test
     fun automaticStartupScanDoesNotTriggerManualRefreshIndicator() {
