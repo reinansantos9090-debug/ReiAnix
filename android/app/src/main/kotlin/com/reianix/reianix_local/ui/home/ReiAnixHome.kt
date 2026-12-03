@@ -1119,12 +1119,11 @@ private fun HomeHero(
                 Modifier.fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to if (header != null) Color.Black.copy(alpha = .38f) else Color.Transparent,
-                            .24f to Color.Transparent,
-                            .45f to Color.Transparent,
-                            .62f to Color.Black.copy(alpha = .30f),
-                            .82f to Color.Black.copy(alpha = .76f),
-                            .95f to Color.Black,
+                            0f to Color.Transparent,
+                            .50f to Color.Transparent,
+                            .70f to Color.Black.copy(alpha = .20f),
+                            .85f to Color.Black.copy(alpha = .50f),
+                            .95f to Color.Black.copy(alpha = .83f),
                             1f to background.copy(alpha = if (wallpaperVisible) .82f else 1f),
                         ),
                     )
