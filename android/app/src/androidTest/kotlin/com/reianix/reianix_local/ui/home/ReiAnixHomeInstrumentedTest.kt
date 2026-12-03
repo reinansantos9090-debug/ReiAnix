@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -120,7 +121,7 @@ class ReiAnixHomeInstrumentedTest {
     }
 
     @Test
-    fun detailsAndWatchCallbacksReceiveCanonicalIds() {
+    fun featuredBannerOpensDetailsWithoutPlaybackButtons() {
         var selectedAnimeId = -1L
         var selectedEpisodeId = -1L
         var selectedEpisodeAnimeId = -1L
@@ -140,12 +141,13 @@ class ReiAnixHomeInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Detalhes").performClick()
-        composeRule.onNodeWithText("Assistir").performClick()
+        composeRule.onNodeWithText("Detalhes").assertDoesNotExist()
+        composeRule.onNodeWithText("Assistir").assertDoesNotExist()
+        composeRule.onNodeWithTag("home-featured-banner").assertIsDisplayed().performClick()
 
         assertEquals(7L, selectedAnimeId)
-        assertEquals(71L, selectedEpisodeId)
-        assertEquals(7L, selectedEpisodeAnimeId)
+        assertEquals(-1L, selectedEpisodeId)
+        assertEquals(-1L, selectedEpisodeAnimeId)
     }
 
     @Test
