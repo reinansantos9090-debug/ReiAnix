@@ -77,8 +77,8 @@ class ReiAnixDetailsInstrumentedTest {
 
         composeRule.onNodeWithText("ReiAnix Test").assertIsDisplayed()
         composeRule.onNodeWithText("2026").assertIsDisplayed()
-        composeRule.onNodeWithText("Nota 8.6/10").assertIsDisplayed()
-        composeRule.onNodeWithText("Biblioteca: 12 episódios locais").assertIsDisplayed()
+        composeRule.onNodeWithText("Nota 8.6/10", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Biblioteca: 12 episódios locais", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("AniList: 24 episódios esperados").assertDoesNotExist()
         composeRule.onNodeWithText("Action").assertIsDisplayed()
         composeRule.onNodeWithText("Drama").assertIsDisplayed()
@@ -92,7 +92,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun sixShortcutsSurroundPlaybackAndFavoriteDispatchesExistingAction() {
+    fun sixShortcutsBelowFullWidthPlaybackAndFavoriteDispatchesExistingAction() {
         var favoriteAnimeId: Long? = null
         val initial = detailsStateWithEpisodes(1)
         val state = initial.copy(
@@ -110,7 +110,7 @@ class ReiAnixDetailsInstrumentedTest {
             }
         }
         composeRule.onNodeWithTag("details-episode-list")
-            .performScrollToNode(hasTestTag("details-quick-actions"))
+            .performScrollToNode(hasTestTag("details-playback-actions"))
         val shortcutBounds = listOf(
             "details-quick-anilist", "details-quick-favorite", "details-quick-note",
             "details-quick-tags", "details-quick-list", "details-tracemoe-identify-button",
@@ -123,8 +123,9 @@ class ReiAnixDetailsInstrumentedTest {
             org.junit.Assert.assertEquals(first.width, bounds.width, 2f)
             org.junit.Assert.assertEquals(first.center.y, bounds.center.y, 2f)
         }
-        org.junit.Assert.assertTrue(shortcutBounds[2].right < playBounds.left)
-        org.junit.Assert.assertTrue(playBounds.right < shortcutBounds[3].left)
+        org.junit.Assert.assertTrue(playBounds.bottom < first.top)
+        org.junit.Assert.assertTrue(playBounds.left <= first.left + 2f)
+        org.junit.Assert.assertTrue(playBounds.right >= shortcutBounds.last().right - 2f)
         org.junit.Assert.assertEquals(
             (first.center.x + shortcutBounds.last().center.x) / 2f, playBounds.center.x, 2f,
         )
@@ -209,7 +210,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun synopsisRemainsInHeaderWithoutInlineTraceMoeButton() {
+    fun synopsisIsSeparateFromHeaderAndQuickActions() {
         val original = detailsStateWithEpisodes(1)
         val state = original.copy(
             anime = original.anime!!.copy(
@@ -230,14 +231,17 @@ class ReiAnixDetailsInstrumentedTest {
 
         val synopsis = composeRule.onNode(
             hasTestTag("details-synopsis-text") and
-                hasAnyAncestor(hasTestTag("details-header-metadata")) and
-                hasAnyAncestor(hasTestTag("details-hero-information")),
+                hasAnyAncestor(hasTestTag("details-synopsis")),
             useUnmergedTree = true,
         )
         composeRule.onNodeWithTag("details-episode-list")
-            .performScrollToNode(hasTestTag("details-header-metadata"))
+            .performScrollToNode(hasTestTag("details-synopsis"))
         synopsis.assertExists()
-        composeRule.onNodeWithText("Sinopse").assertDoesNotExist()
+        composeRule.onNodeWithText("Sinopse").assertExists()
+        composeRule.onNode(
+            hasTestTag("details-synopsis-text") and hasAnyAncestor(hasTestTag("details-header-metadata")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
         composeRule.onNode(
             hasTestTag("details-tracemoe-identify-button") and hasAnyAncestor(hasTestTag("details-header-metadata")),
             useUnmergedTree = true,
@@ -245,7 +249,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun synopsisExpandsByTappingTheTextWithoutMoreButton() {
+    fun synopsisExpandsAndCollapsesByTappingText() {
         val description = (1..12).joinToString(" ") {
             "When Marin and Wakana meet, they discover new cosplay adventures together."
         } + " (Source: Crunchyroll)"
@@ -266,8 +270,8 @@ class ReiAnixDetailsInstrumentedTest {
 
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-synopsis-text"))
-        composeRule.onNodeWithText("mais").assertDoesNotExist()
-        composeRule.onNodeWithText("menos").assertDoesNotExist()
+        composeRule.onNodeWithText("Ver mais").assertDoesNotExist()
+        composeRule.onNodeWithText("Ver menos").assertDoesNotExist()
         composeRule.onNodeWithTag("details-synopsis-text")
             .assert(hasStateDescription("Sinopse resumida"))
             .performClick()

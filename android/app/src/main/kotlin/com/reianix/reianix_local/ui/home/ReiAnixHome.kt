@@ -638,6 +638,7 @@ internal fun HomeHeader(
     onOpenTimeline: (() -> Unit)? = null,
     onOpenProfile: () -> Unit = {},
 ) {
+    // The header follows Android accessibility independently of poster sizing.
     ReiAnixHybridSystemContent {
     Row(
         modifier = Modifier.fillMaxWidth()

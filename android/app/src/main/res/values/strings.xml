@@ -1312,4 +1312,5 @@
     <string name="poster_preview_remove_favorite">Remover dos favoritos</string>
     <string name="library_filter_unwatched">Não assistidos</string>
     <string name="library_filter_pinned">Fixados</string>
+    <string name="details_characters_title">Personagens</string>
 </resources>

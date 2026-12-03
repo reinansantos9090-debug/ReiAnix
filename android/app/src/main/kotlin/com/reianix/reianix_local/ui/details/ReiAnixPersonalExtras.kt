@@ -601,7 +601,7 @@ internal fun detailsReferenceScale(contentWidth: Dp): Float =
 
 internal val LocalDetailsActionScale = staticCompositionLocalOf { 1f }
 
-/** Equal circular shortcut with an accessible label but no visible caption. */
+/** Equal shortcut with a transparent background and an accessible label. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -615,7 +615,7 @@ internal fun ReiAnixDetailsQuickAction(
     val color = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = modifier,
@@ -625,7 +625,6 @@ internal fun ReiAnixDetailsQuickAction(
             modifier = Modifier
                 .size(48.dp * visualScale)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.18f else 0.09f))
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -719,7 +718,7 @@ fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
 }
 
 /**
- * Display characters after the full-width actions, before genres.
+ * Display characters below the synopsis and genres.
  * This is an independent, lazily composed Details-only effect, never part of
  * library scanning, cover discovery or the existing AniList metadata client mutex.
  */
@@ -750,9 +749,16 @@ fun ReiAnixMetadataCharacters(
     }
 
     if (characters.isNotEmpty()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        // Seven compact character cards on reference-width phones; on very
-        // narrow or accessible layouts preserve readable names and scrolling.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+        Text(
+            text = stringResource(R.string.details_characters_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
         val spacing = (maxWidth * 0.018f).coerceIn(8.dp, 12.dp)
         val cardWidth = ((maxWidth - spacing * 6f) / 7f).coerceIn(56.dp, 85.dp)
         val portraitSize = cardWidth * (70f / 85f)
@@ -793,4 +799,5 @@ fun ReiAnixMetadataCharacters(
         }
         }
     }
+        }
 }
