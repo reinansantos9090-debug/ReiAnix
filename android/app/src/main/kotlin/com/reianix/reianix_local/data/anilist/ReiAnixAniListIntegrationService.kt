@@ -1697,7 +1697,7 @@ class ReiAnixAniListIntegrationService(
                         localizer == null -> remoteOriginal
                         else -> {
                             val cached = localizer.getCachedDescriptionPtBr(remoteOriginal)
-                            cached ?: if (explicitRepair || manualSelection) remoteOriginal else localizer.localizeToPtBr(remoteOriginal) ?: remoteOriginal
+                            cached ?: remoteOriginal // Translation is requested by the visible Details screen.
                         }
                     }
                 }

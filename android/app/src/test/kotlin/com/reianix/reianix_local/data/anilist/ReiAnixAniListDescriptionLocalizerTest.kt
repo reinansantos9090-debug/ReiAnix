@@ -99,13 +99,49 @@ class ReiAnixAniListDescriptionLocalizerTest {
         }
     }
 
+    @Test
+    fun targetLanguagesHaveIndependentCachesAndEnglishNeedsNoRequest() = runBlocking {
+        val directory = File(System.getProperty("java.io.tmpdir"), "reianix-multilang-" + System.nanoTime())
+        assertTrue(directory.mkdirs())
+        try {
+            val source = "The story follows a young hero who protects their people from danger every day."
+            val spanish = "La historia sigue a una joven chica que protege a sus personas de peligro."
+            val portuguese = "A história acompanha um jovem herói que protege seu povo do perigo todos os dias."
+            val transport = FakeTranslationTransport(
+                AniListTranslationHttpResponse(200, JSONObject().put("responseStatus", 200)
+                    .put("responseData", JSONObject().put("translatedText", spanish)).toString()),
+            )
+            val cacheFile = File(directory, "anilist_description_ptbr.json")
+            val localizer = ReiAnixAniListDescriptionLocalizer(cacheFile, transport)
+            assertEquals(source, localizer.localize(source, "en", "en"))
+            assertEquals(0, transport.calls)
+            assertEquals(spanish, localizer.localize(source, "es", "en"))
+            assertEquals(1, transport.calls)
+            assertTrue(transport.lastUrl.orEmpty().contains("en%7Ces"))
+            assertEquals(null, localizer.getCachedDescription(source, "pt-BR", "en"))
+            assertEquals(spanish, localizer.getCachedDescription(source, "es", "en"))
+            val ptTransport = FakeTranslationTransport(
+                AniListTranslationHttpResponse(200, JSONObject().put("responseStatus", 200)
+                    .put("responseData", JSONObject().put("translatedText", portuguese)).toString()),
+            )
+            val ptLocalizer = ReiAnixAniListDescriptionLocalizer(cacheFile, ptTransport)
+            assertEquals(portuguese, ptLocalizer.localizeToPtBr(source, "en"))
+            assertEquals(1, ptTransport.calls)
+            assertEquals(spanish, ptLocalizer.getCachedDescription(source, "es", "en"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private class FakeTranslationTransport(
         private val response: AniListTranslationHttpResponse,
     ) : AniListTranslationTransport {
         var calls: Int = 0
+        var lastUrl: String? = null
 
         override suspend fun get(url: String): AniListTranslationHttpResponse {
             calls++
+            lastUrl = url
             return response
         }
     }

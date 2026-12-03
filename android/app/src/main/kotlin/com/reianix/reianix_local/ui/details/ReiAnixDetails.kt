@@ -1092,109 +1092,90 @@ private fun DetailsHero(
                                     overflow = TextOverflow.Ellipsis)
                             }
                         }
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val minimumWidth = 308.dp * fontScale
-                // Symmetric insets and six equal-width slots keep the visual
-                // midpoint aligned with the full-width playback button.
-                val sideInset = ((maxWidth - minimumWidth) / 2f).coerceIn(0.dp, 8.dp)
-                val rowWidth = (maxWidth - sideInset * 2f).coerceAtLeast(minimumWidth)
-                val scrollModifier = if (maxWidth < rowWidth) {
-                    Modifier.horizontalScroll(rememberScrollState())
-                } else {
-                    Modifier
-                }
+                val rowWidth = maxWidth.coerceAtLeast(308.dp * fontScale)
+                val scrollModifier = if (maxWidth < rowWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalDetailsActionScale provides 1f,
                 ) {
+                    Column(modifier = scrollModifier.width(rowWidth)) {
                     Row(
-                        modifier = scrollModifier.width(rowWidth).testTag("details-quick-actions"),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.fillMaxWidth().testTag("details-quick-actions"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
-                            DetailsShortcutSlot(
-                                label = if (aniListRepairRunning) stringResource(R.string.flow_checking) else "AniList",
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                DetailsAniListAction(
-                                    running = aniListRepairRunning,
-                                    onRepair = onManageAniList,
-                                    modifier = Modifier.fillMaxWidth().testTag("details-quick-anilist"),
-                                )
-                            }
+                            DetailsAniListAction(
+                                running = aniListRepairRunning,
+                                onRepair = onManageAniList,
+                                modifier = Modifier.weight(1f).testTag("details-quick-anilist"),
+                            )
                         } else {
+                            // Keep the anime-only shortcut hidden for standalone videos.
                             Spacer(Modifier.weight(1f))
                         }
-                        DetailsShortcutSlot(
+                        ReiAnixDetailsQuickAction(
                             label = stringResource(R.string.ui_favorites),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixDetailsQuickAction(
-                                label = stringResource(R.string.ui_favorites),
-                                icon = ReiAnixDetailsShortcutIcons.Favorite,
-                                onClick = { onToggleFavorite(anime.id) },
-                                active = anime.favorite,
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-favorite").semantics {
-                                    stateDescription = favoriteStateLabel
-                                },
-                            )
-                        }
-                        DetailsShortcutSlot(
+                            icon = ReiAnixDetailsShortcutIcons.Favorite,
+                            onClick = { onToggleFavorite(anime.id) },
+                            active = anime.favorite,
+                            modifier = Modifier.weight(1f).testTag("details-quick-favorite").semantics {
+                                stateDescription = favoriteStateLabel
+                            },
+                        )
+                        ReiAnixDetailsQuickAction(
                             label = stringResource(R.string.details_shortcut_notes),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixDetailsQuickAction(
-                                label = stringResource(R.string.details_shortcut_notes),
-                                icon = ReiAnixDetailsShortcutIcons.Note,
-                                onClick = { showNoteEditor = true },
-                                active = !anime.personalNote.isNullOrBlank(),
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-note"),
-                            )
-                        }
-                        DetailsShortcutSlot(
+                            icon = ReiAnixDetailsShortcutIcons.Note,
+                            onClick = { showNoteEditor = true },
+                            active = !anime.personalNote.isNullOrBlank(),
+                            modifier = Modifier.weight(1f).testTag("details-quick-note"),
+                        )
+                        ReiAnixDetailsQuickAction(
                             label = stringResource(R.string.details_shortcut_tags),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixDetailsQuickAction(
-                                label = stringResource(R.string.details_shortcut_tags),
-                                icon = ReiAnixDetailsShortcutIcons.Tag,
-                                onClick = {
-                                    tagsDraft = anime.userTags.joinToString(", ")
-                                    tagsError = null
-                                    showTagsEditor = true
-                                },
-                                active = anime.userTags.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-tags"),
-                            )
-                        }
-                        DetailsShortcutSlot(
-                            label = stringResource(R.string.details_shortcut_lists),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixPersonalListButton(
-                                animeId = anime.id,
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-list"),
-                            )
-                        }
-                        DetailsShortcutSlot(
+                            icon = ReiAnixDetailsShortcutIcons.Tag,
+                            onClick = {
+                                tagsDraft = anime.userTags.joinToString(", ")
+                                tagsError = null
+                                showTagsEditor = true
+                            },
+                            active = anime.userTags.isNotEmpty(),
+                            modifier = Modifier.weight(1f).testTag("details-quick-tags"),
+                        )
+                        ReiAnixPersonalListButton(
+                            animeId = anime.id,
+                            modifier = Modifier.weight(1f).testTag("details-quick-list"),
+                        )
+                        ReiAnixDetailsQuickAction(
                             label = "trace.moe",
-                            modifier = Modifier.weight(1f),
+                            icon = if (traceRunning) Icons.Filled.Close else ReiAnixDetailsShortcutIcons.TraceMoe,
+                            onClick = {
+                                if (traceRunning) onCancelTraceMoe(anime.id) else onIdentifyWithTraceMoe(anime.id)
+                            },
+                            active = traceRunning,
+                            modifier = Modifier.weight(1f).testTag("details-tracemoe-identify-button").semantics {
+                                contentDescription = traceDescription
+                            },
+                        )
+                    }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            ReiAnixDetailsQuickAction(
-                                label = "trace.moe",
-                                icon = if (traceRunning) Icons.Filled.Close else ReiAnixDetailsShortcutIcons.TraceMoe,
-                                onClick = {
-                                    if (traceRunning) onCancelTraceMoe(anime.id) else onIdentifyWithTraceMoe(anime.id)
-                                },
-                                active = traceRunning,
-                                modifier = Modifier.fillMaxWidth().testTag("details-tracemoe-identify-button").semantics {
-                                    contentDescription = traceDescription
-                                },
-                            )
+                            if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
+                                DetailsShortcutCaption(
+                                    label = if (aniListRepairRunning) stringResource(R.string.flow_checking) else "AniList",
+                                    modifier = Modifier.weight(1f),
+                                )
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                            DetailsShortcutCaption(stringResource(R.string.ui_favorites), Modifier.weight(1f))
+                            DetailsShortcutCaption(stringResource(R.string.details_shortcut_notes), Modifier.weight(1f))
+                            DetailsShortcutCaption(stringResource(R.string.details_shortcut_tags), Modifier.weight(1f))
+                            DetailsShortcutCaption(stringResource(R.string.details_shortcut_lists), Modifier.weight(1f))
+                            DetailsShortcutCaption("trace.moe", Modifier.weight(1f))
                         }
                     }
                 }
@@ -1388,7 +1369,10 @@ private fun DetailsHero(
                 )
             }
         }
-        anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+        rememberLocalizedSynopsis(
+            original = anime.descriptionTranslationSource,
+            persisted = anime.description,
+        )?.let { description ->
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = responsive.horizontalPadding)
@@ -1596,23 +1580,6 @@ private fun DetailsHero(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             )
         }
-    }
-}
-
-/** The icon and caption share one centered, equal-width layout slot. */
-@Composable
-private fun DetailsShortcutSlot(
-    label: String,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        content()
-        DetailsShortcutCaption(label = label, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -2239,4 +2206,72 @@ private fun AniListCandidateRow(
             RadioButton(selected = selected, onClick = null, enabled = enabled)
         }
     }
+}
+
+/**
+ * Localizes only the visible synopsis; cancellation on navigation or locale change
+ * cannot publish a stale result. No catalog writes or image invalidations.
+ */
+@Composable
+internal fun rememberLocalizedSynopsis(original: String?, persisted: String?): String? {
+    val source = original?.trim()?.takeIf(String::isNotBlank)
+    val fallback = persisted?.trim()?.takeIf(String::isNotBlank)
+    if (source == null) return fallback
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Observe configuration (including locale changes on older Android versions).
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val target = remember(context, configuration) {
+        com.reianix.reianix_local.ui.settings.ReiAnixAppLocales.selected(context)
+    }
+    val localizer = remember(context) {
+        com.reianix.reianix_local.ReiAnixAppDependencies.existingOrNull(context)?.synopsisLocalizer
+    } ?: return fallback ?: source
+    // Always start with the original, not a stale translation in a different language.
+    var shown by remember(source, fallback, target) {
+        mutableStateOf(source)
+    }
+    LaunchedEffect(localizer, source, fallback, target) {
+        val normalizedSource = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            localizer.normalizeDescription(source)
+        }
+        shown = normalizedSource.ifBlank { source }
+        // Reuse the already-persisted legacy Portuguese translation when valid.
+        if (target == "pt-BR" && fallback != null) {
+            val valid = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                localizer.isPtBrDescription(fallback) &&
+                    (localizer.normalizeDescription(fallback) == normalizedSource ||
+                        localizer.isValidTranslation(normalizedSource, fallback))
+            }
+            if (valid) {
+                shown = fallback
+                return@LaunchedEffect
+            }
+        }
+        // Cache lookup and network run on IO inside the localizer. On failure,
+        // retain the original and retry after the existing per-key backoff.
+        val detectedSource = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            localizer.detectDescriptionLanguage(normalizedSource).first
+        }
+        // AniList usually provides English descriptions; allow short remote summaries
+        // even when the conservative word heuristic cannot classify the original.
+        val sourceLanguage = detectedSource.takeUnless { it == "unknown" } ?: "en"
+        while (true) {
+            val translated = try {
+                localizer.localize(source, target, sourceLanguage)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (!translated.isNullOrBlank()) {
+                shown = translated
+                break
+            }
+            kotlinx.coroutines.delay(
+                (com.reianix.reianix_local.data.anilist.ReiAnixAniListDescriptionLocalizer.FAILED_RETRY_WINDOW_SECONDS * 1000).toLong(),
+            )
+        }
+    }
+    return shown
 }

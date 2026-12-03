@@ -181,6 +181,12 @@ class ReiAnixAppDependencies(context: Context) {
         ReiAnixAniListClient()
     }
 
+    val synopsisLocalizer: ReiAnixAniListDescriptionLocalizer by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        ReiAnixAniListDescriptionLocalizer(
+            cacheFile = File(appContext.filesDir, "data/covers/anilist_description_ptbr.json"),
+        )
+    }
+
     val aniListIntegrationService: ReiAnixAniListIntegrationService by lazy(
         LazyThreadSafetyMode.SYNCHRONIZED,
     ) {
@@ -193,9 +199,7 @@ class ReiAnixAppDependencies(context: Context) {
             genreRegistry = genreRegistry,
             traceMoeClient = traceMoeClient,
             traceMoeConsent = { com.reianix.reianix_local.data.tracemoe.ReiAnixTraceMoeConsent.allowed(appContext) },
-            descriptionLocalizer = ReiAnixAniListDescriptionLocalizer(
-                cacheFile = File(appContext.filesDir, "data/covers/anilist_description_ptbr.json"),
-            ),
+            descriptionLocalizer = synopsisLocalizer,
             candidateMetadataPublisher = { animeId, candidate ->
                 candidateMetadataService.offerAniList(animeId, candidate)
             },

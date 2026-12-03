@@ -78,9 +78,9 @@ object LibraryUiMappers {
             addedAt = metadata.doubleOrNull("added_at") ?: source.doubleOrNull("added_at"),
             lastPlayedAt = source.doubleOrNull("last_played_at"),
             pinned = source.booleanOrNull("is_pinned") ?: metadata.booleanOrNull("is_pinned") ?: false,
-            // description is the canonical presentation value persisted by
-            // LibraryService. A missing value means the pt-BR synopsis is not ready.
+            // Keep canonical display text separate from the eligible remote original.
             description = metadata.stringOrNull("description"),
+            descriptionTranslationSource = metadata.stringOrNull("description_translation_source"),
             romajiTitle = metadata.stringOrNull("romaji"),
             englishTitle = metadata.stringOrNull("english"),
             nativeTitle = metadata.stringOrNull("native"),

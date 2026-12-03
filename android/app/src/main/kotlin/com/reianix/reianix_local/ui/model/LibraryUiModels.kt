@@ -298,6 +298,7 @@ data class ReiAnixAnimeUiModel(
     /** Episode count announced by stored metadata; never inferred from local files. */
     val announcedEpisodeCount: Int? = null,
     val aniListId: Int? = null,
+    val descriptionTranslationSource: String? = null,
 ) {
     val stableKey: String = "anime:" + id
 

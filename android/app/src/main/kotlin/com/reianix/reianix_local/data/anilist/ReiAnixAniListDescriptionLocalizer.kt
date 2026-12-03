@@ -1,6 +1,6 @@
 package com.reianix.reianix_local.data.anilist
 
-import android.system.Os
+import android.util.AtomicFile
 import android.text.Html
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +24,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Kotlin implementation of the existing AniList PT-BR synopsis localization contract.
+ * Synopsis translation with a persistent cache keyed by original text, source and target language.
  *
  * The cache path is the legacy cache file so cached translations remain reusable across
  * app launches and the hybrid transition. It is a cache only: SQLite remains the source
@@ -41,33 +41,28 @@ class ReiAnixAniListDescriptionLocalizer(
     private val keyLocks = ConcurrentHashMap<String, Mutex>()
 
     suspend fun localizeToPtBr(description: String, sourceLanguage: String? = null): String? =
-        withContext(Dispatchers.IO) { localizeToPtBrOnIo(description, sourceLanguage) }
+        localize(description, TARGET_LANGUAGE, sourceLanguage)
 
-    private suspend fun localizeToPtBrOnIo(description: String, sourceLanguage: String?): String? {
+    suspend fun localize(description: String, targetLanguage: String, sourceLanguage: String? = null): String? =
+        withContext(Dispatchers.IO) {
+            val target = normalizeTargetLanguage(targetLanguage) ?: return@withContext null
+            localizeOnIo(description, sourceLanguage, target)
+        }
+
+    private suspend fun localizeOnIo(description: String, sourceLanguage: String?, target: String): String? {
         val original = normalizeDescription(description)
         if (original.isEmpty()) return null
 
         var source = normalizeSourceLanguage(sourceLanguage)
         if (source == "unknown") source = detectDescriptionLanguage(original).first
         if (source == "unknown") return null
-        if (source == "pt") {
-            cacheEntry(
-                cacheKey(original, source),
-                JSONObject()
-                    .put("status", "not_needed")
-                    .put("translated", original)
-                    .put("source_language", "pt")
-                    .put("target_language", TARGET_LANGUAGE)
-                    .put("updated_at", epochSeconds()),
-            )
-            return original
-        }
+        if (source == normalizeSourceLanguage(target)) return original
 
-        val key = cacheKey(original, source)
+        val key = cacheKey(original, source, target)
         val lock = keyLocks.getOrPut(key) { Mutex() }
         return try {
             lock.withLock {
-                cachedTranslation(original, source)?.let { return@withLock it }
+                cachedTranslation(original, source, target)?.let { return@withLock it }
                 val now = epochSeconds()
                 val existing = readCacheEntry(key)
                 val retryAfter = existing?.optDouble("retry_after", 0.0) ?: 0.0
@@ -75,10 +70,10 @@ class ReiAnixAniListDescriptionLocalizer(
                     return@withLock null
                 }
 
-                val translated = translationPermits.withPermit { translateDescription(original, source) }
+                val translated = translationPermits.withPermit { translateDescription(original, source, target) }
                 if (translated != null &&
                     isValidTranslation(original, translated) &&
-                    isPtBrDescription(translated)
+                    matchesTargetLanguage(translated, target)
                 ) {
                     cacheEntry(
                         key,
@@ -86,7 +81,7 @@ class ReiAnixAniListDescriptionLocalizer(
                             .put("status", "ok")
                             .put("translated", translated)
                             .put("source_language", source)
-                            .put("target_language", TARGET_LANGUAGE)
+                            .put("target_language", target)
                             .put("updated_at", epochSeconds()),
                     )
                     translated
@@ -97,7 +92,7 @@ class ReiAnixAniListDescriptionLocalizer(
                         JSONObject()
                             .put("status", "failed")
                             .put("source_language", source)
-                            .put("target_language", TARGET_LANGUAGE)
+                            .put("target_language", target)
                             .put("updated_at", epochSeconds())
                             .put("retry_after", epochSeconds() + FAILED_RETRY_WINDOW_SECONDS),
                     )
@@ -110,16 +105,22 @@ class ReiAnixAniListDescriptionLocalizer(
     }
 
     suspend fun getCachedDescriptionPtBr(description: String, sourceLanguage: String? = null): String? =
-        withContext(Dispatchers.IO) { getCachedDescriptionPtBrOnIo(description, sourceLanguage) }
+        getCachedDescription(description, TARGET_LANGUAGE, sourceLanguage)
 
-    private suspend fun getCachedDescriptionPtBrOnIo(description: String, sourceLanguage: String?): String? {
+    suspend fun getCachedDescription(description: String, targetLanguage: String, sourceLanguage: String? = null): String? =
+        withContext(Dispatchers.IO) {
+            val target = normalizeTargetLanguage(targetLanguage) ?: return@withContext null
+            getCachedDescriptionOnIo(description, sourceLanguage, target)
+        }
+
+    private suspend fun getCachedDescriptionOnIo(description: String, sourceLanguage: String?, target: String): String? {
         val original = normalizeDescription(description)
         if (original.isEmpty()) return null
         var source = normalizeSourceLanguage(sourceLanguage)
         if (source == "unknown") source = detectDescriptionLanguage(original).first
-        if (source == "pt") return original
         if (source == "unknown") return null
-        return cachedTranslation(original, source)
+        if (source == normalizeSourceLanguage(target)) return original
+        return cachedTranslation(original, source, target)
     }
 
     fun normalizeDescription(description: String?): String {
@@ -143,17 +144,30 @@ class ReiAnixAniListDescriptionLocalizer(
     fun detectDescriptionLanguage(description: String): Pair<String, Double> {
         val normalized = normalizeDescription(description)
         if (normalized.isEmpty()) return "unknown" to 0.0
-        for (char in normalized) {
-            val code = char.code
-            when (code) {
-                in 0x3040..0x30FF -> return "ja" to 0.99
-                in 0xAC00..0xD7AF -> return "ko" to 0.99
-                in 0x0400..0x04FF -> return "ru" to 0.99
-                in 0x0600..0x06FF -> return "ar" to 0.99
-                in 0x0370..0x03FF -> return "el" to 0.99
-            }
+        // Check distinctive scripts before generic Cyrillic; mixed names in
+        // otherwise Latin synopses should not decide the source language.
+        val letters = normalized.count(Char::isLetter).coerceAtLeast(1)
+        val cyrillic = normalized.count { it.code in 0x0400..0x04FF }
+        if (cyrillic * 3 >= letters) {
+            if (normalized.any { it.lowercaseChar() in "іїєґ" }) return "uk" to 0.99
+            if (normalized.any { it.lowercaseChar() in "ыэё" }) return "ru" to 0.99
+            val lower = normalized.lowercase(Locale.ROOT)
+            if (Regex("\\b(съм|беше|които|това|един|една|със)\\b").containsMatchIn(lower)) return "bg" to 0.90
+            return "ru" to 0.75
         }
-        if (normalized.any { it.code in 0x4E00..0x9FFF }) return "zh-CN" to 0.99
+        val scripts = listOf(
+            "ja" to (0x3040..0x30FF), "ko" to (0xAC00..0xD7AF),
+            "hi" to (0x0900..0x097F), "bn" to (0x0980..0x09FF),
+            "th" to (0x0E00..0x0E7F), "ar" to (0x0600..0x06FF),
+            "el" to (0x0370..0x03FF),
+        )
+        val han = normalized.count { it.code in 0x4E00..0x9FFF }
+        val kana = normalized.count { it.code in 0x3040..0x30FF }
+        if (kana > 0 && (kana + han) * 3 >= letters) return "ja" to 0.99
+        for ((language, range) in scripts) {
+            if (normalized.count { it.code in range } * 3 >= letters) return language to 0.99
+        }
+        if (han * 3 >= letters) return "zh-CN" to 0.99
 
         val tokens = Regex("[\\p{L}]+").findAll(normalized.lowercase(Locale.ROOT))
             .map { it.value }.toList()
@@ -224,7 +238,7 @@ class ReiAnixAniListDescriptionLocalizer(
         }
     }
 
-    private suspend fun translateDescription(original: String, source: String): String? {
+    private suspend fun translateDescription(original: String, source: String, target: String): String? {
         val paragraphs = original.split("\n\n").filter(String::isNotBlank)
         if (paragraphs.isEmpty()) return null
         val translatedParagraphs = mutableListOf<String>()
@@ -232,7 +246,7 @@ class ReiAnixAniListDescriptionLocalizer(
             val chunks = splitUtf8Chunks(paragraph, MAX_TRANSLATION_BYTES) ?: return null
             val translatedChunks = mutableListOf<String>()
             for (chunk in chunks) {
-                val translated = translateChunk(chunk, source) ?: return null
+                val translated = translateChunk(chunk, source, target) ?: return null
                 translatedChunks += translated
             }
             translatedParagraphs += translatedChunks.joinToString(" ")
@@ -240,9 +254,9 @@ class ReiAnixAniListDescriptionLocalizer(
         return normalizeDescription(translatedParagraphs.joinToString("\n\n"))
     }
 
-    private suspend fun translateChunk(text: String, source: String): String? {
+    private suspend fun translateChunk(text: String, source: String, target: String): String? {
         val encodedText = URLEncoder.encode(text, Charsets.UTF_8.name())
-        val langPair = URLEncoder.encode("$source|$TARGET_LANGUAGE", Charsets.UTF_8.name())
+        val langPair = URLEncoder.encode("$source|$target", Charsets.UTF_8.name())
         val url = "$TRANSLATION_ENDPOINT?q=$encodedText&langpair=$langPair&mt=1"
         var attempt = 0
         while (attempt < MAX_TRANSLATION_ATTEMPTS) {
@@ -291,48 +305,76 @@ class ReiAnixAniListDescriptionLocalizer(
             } catch (_: Exception) {
                 null
             }
-            if (translated != null && isValidTranslation(text, translated)) return normalizeDescription(translated)
+            if (translated != null) {
+                val normalized = normalizeDescription(translated)
+                // Proper names or individual short fragments can remain unchanged.
+                // The complete synopsis still has to pass the translation checks.
+                if (normalized == normalizeDescription(text) || isValidTranslation(text, translated)) {
+                    return normalized
+                }
+            }
             return null
         }
         return null
     }
 
+    /** Respect the API byte limit, preferring sentence and then word boundaries. */
     private fun splitUtf8Chunks(paragraph: String, maxBytes: Int): List<String>? {
-        val words = paragraph.trim().split(Regex("\\s+")).filter(String::isNotBlank)
-        if (words.isEmpty()) return emptyList()
+        if (maxBytes < 4) return null
         val chunks = mutableListOf<String>()
-        var current = StringBuilder()
-        var bytes = 0
-        for (word in words) {
-            val wordBytes = word.toByteArray(Charsets.UTF_8).size
-            if (wordBytes > maxBytes) return null
-            val extra = wordBytes + if (current.isNotEmpty()) 1 else 0
-            if (current.isNotEmpty() && bytes + extra > maxBytes) {
-                chunks += current.toString()
-                current = StringBuilder()
-                bytes = 0
+        var remaining = paragraph.trim()
+        while (remaining.isNotEmpty()) {
+            var cursor = 0
+            var bytes = 0
+            var sentenceEnd = 0
+            var wordEnd = 0
+            while (cursor < remaining.length) {
+                val cp = remaining.codePointAt(cursor)
+                val count = Character.charCount(cp)
+                val cost = String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).size
+                if (bytes + cost > maxBytes) break
+                val next = cursor + count
+                val atBoundary = next == remaining.length || Character.isWhitespace(remaining.codePointAt(next))
+                if ((cp in listOf(46, 33, 63) && atBoundary) || cp in listOf(0x3002, 0xFF01, 0xFF1F)) {
+                    if (bytes + cost >= maxBytes / 2) sentenceEnd = next
+                }
+                if (Character.isWhitespace(cp)) wordEnd = cursor
+                bytes += cost
+                cursor = next
             }
-            if (current.isNotEmpty()) current.append(' ')
-            current.append(word)
-            bytes += wordBytes + if (current.length > word.length) 1 else 0
+            if (cursor == 0) return null
+            val end = if (cursor == remaining.length) cursor
+                else if (sentenceEnd > 0) sentenceEnd
+                else if (wordEnd > 0) wordEnd
+                else cursor
+            val part = remaining.substring(0, end).trim()
+            if (part.isNotEmpty()) chunks.add(part)
+            remaining = remaining.substring(end).trimStart()
         }
-        if (current.isNotEmpty()) chunks += current.toString()
         return chunks
     }
 
-    private suspend fun cachedTranslation(original: String, source: String): String? {
-        val entry = readCacheEntry(cacheKey(original, source)) ?: return null
+    private suspend fun cachedTranslation(original: String, source: String, target: String): String? {
+        val entry = readCacheEntry(cacheKey(original, source, target)) ?: return null
         if (entry.optString("status") != "ok") return null
         val translated = normalizeDescription(entry.optString("translated"))
-        return translated.takeIf { isValidTranslation(original, it) && isPtBrDescription(it) }
+        return translated.takeIf { isValidTranslation(original, it) && matchesTargetLanguage(it, target) }
+    }
+
+    private fun matchesTargetLanguage(text: String, target: String): Boolean {
+        if (target == TARGET_LANGUAGE) return isPtBrDescription(text)
+        val (detected, confidence) = detectDescriptionLanguage(text)
+        // Short or ambiguous output cannot be classified reliably; reject only
+        // clearly mismatched languages, in addition to the existing response checks.
+        return detected == "unknown" || detected == normalizeSourceLanguage(target) || confidence < 0.80
     }
 
     private suspend fun readCacheEntry(key: String): JSONObject? = cacheMutex.withLock {
         withContext(Dispatchers.IO) {
             val file = cacheFile
-            if (!file.isFile) return@withContext null
+            if (!file.isFile && !File(file.path + ".bak").isFile) return@withContext null
             try {
-                JSONObject(file.readText(Charsets.UTF_8)).optJSONObject(key)
+                JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8)).optJSONObject(key)
             } catch (_: Exception) {
                 null
             }
@@ -346,35 +388,20 @@ class ReiAnixAniListDescriptionLocalizer(
                 val parent = file.parentFile ?: return@withContext
                 try {
                     if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) return@withContext
-                    val root = if (file.isFile) {
-                        try { JSONObject(file.readText(Charsets.UTF_8)) } catch (_: Exception) { JSONObject() }
+                    val atomic = AtomicFile(file)
+                    val root = if (file.isFile || File(file.path + ".bak").isFile) {
+                        try { JSONObject(atomic.readFully().toString(Charsets.UTF_8)) }
+                        catch (_: Exception) { JSONObject() }
                     } else JSONObject()
                     root.put(key, entry)
                     trimCache(root)
-                    val temporary = File.createTempFile(".anilist-ptbr-", ".tmp", parent)
+                    val stream = atomic.startWrite()
                     try {
-                        temporary.writeText(root.toString(), Charsets.UTF_8)
-                        try {
-                            Os.rename(temporary.absolutePath, file.absolutePath)
-                        } catch (renameError: Exception) {
-                            // Robolectric and some filesystem providers do not expose
-                            // android.system.Os.rename; retain same-directory rename as
-                            // a safe fallback without deleting the existing cache first.
-                            if (file.exists()) throw renameError
-                        }
-                        // A few host filesystem shims report Os.rename success without
-                        // materializing the destination. Verify the result before treating
-                        // the cache write as complete.
-                        if (!file.isFile) {
-                            if (!temporary.renameTo(file)) {
-                                if (file.exists()) {
-                                    throw IOException("Unable to publish AniList description cache without replacing existing data.")
-                                }
-                                temporary.copyTo(file, overwrite = false)
-                            }
-                        }
-                    } finally {
-                        if (temporary.exists()) temporary.delete()
+                        stream.write(root.toString().toByteArray(Charsets.UTF_8))
+                        atomic.finishWrite(stream)
+                    } catch (failure: Exception) {
+                        atomic.failWrite(stream)
+                        throw failure
                     }
                 } catch (_: Exception) {
                     // A cache write failure must never turn a valid metadata result into failure.
@@ -398,16 +425,24 @@ class ReiAnixAniListDescriptionLocalizer(
         return when (source) {
             "pt", "pt-br", "pt-pt" -> "pt"
             "en", "en-us", "en-gb" -> "en"
-            "es", "fr", "it", "de", "nl", "pl", "tr" -> source
-            "ja" -> "ja"
-            "zh", "zh-cn" -> "zh-CN"
-            "ko", "ru", "ar", "el" -> source
+            "zh", "zh-cn", "zh-hans" -> "zh-CN"
+            "no", "nb" -> "nb"
+            "tl", "fil" -> "fil"
+            "es", "fr", "it", "de", "nl", "pl", "tr", "ja", "ko", "ru", "ar", "el",
+            "id", "vi", "th", "uk", "ro", "cs", "sv", "hi", "bn", "fi", "ms", "hu", "da", "bg" -> source
             else -> "unknown"
         }
     }
 
-    private fun cacheKey(description: String, source: String): String {
-        val material = "$source|$TARGET_LANGUAGE|$description"
+    private fun normalizeTargetLanguage(value: String): String? =
+        when (val normalized = normalizeSourceLanguage(value)) {
+            "unknown" -> null
+            "pt" -> TARGET_LANGUAGE
+            else -> normalized
+        }
+
+    private fun cacheKey(description: String, source: String, target: String): String {
+        val material = "$source|$target|$description"
         return MessageDigest.getInstance("SHA-256")
             .digest(material.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
@@ -442,6 +477,17 @@ class ReiAnixAniListDescriptionLocalizer(
             "nl" to setOf("de", "het", "een", "met", "wanneer", "na", "voor", "van", "zoals", "verhaal", "volgt", "jonge", "meisje", "jongen", "mensen", "hun", "zij", "is", "zijn", "heeft", "maar", "zonder"),
             "pl" to setOf("że", "jest", "są", "z", "do", "dla", "kiedy", "po", "przed", "jak", "historia", "śledzi", "młody", "dziewczyna", "chłopak", "ludzie", "ich", "ma", "ten", "ta", "ale", "bez"),
             "tr" to setOf("bir", "ve", "ile", "ne", "zaman", "sonra", "önce", "için", "gibi", "hikaye", "takip", "genç", "kız", "erkek", "insanlar", "onların", "onlar", "olan", "ama", "bu"),
+            "id" to setOf("yang", "dengan", "untuk", "dari", "setelah", "seorang", "cerita", "mereka", "adalah", "tetapi", "tidak", "ketika", "dalam", "sebuah"),
+            "ms" to setOf("yang", "dengan", "untuk", "daripada", "selepas", "seorang", "kisah", "mereka", "ialah", "tetapi", "tidak", "apabila", "dalam"),
+            "vi" to setOf("của", "những", "một", "người", "trong", "được", "không", "sau", "khi", "với", "câu", "chuyện", "nhưng", "phải"),
+            "nb" to setOf("det", "som", "med", "fra", "etter", "før", "historien", "følger", "unge", "mennesker", "deres", "ikke", "og", "men", "hun"),
+            "da" to setOf("det", "som", "med", "fra", "efter", "før", "historien", "følger", "unge", "mennesker", "deres", "ikke", "og", "men", "hun"),
+            "fil" to setOf("ang", "mga", "isang", "para", "mula", "pagkatapos", "kuwento", "sila", "hindi", "ngunit", "kanyang", "niya", "nang"),
+            "ro" to setOf("care", "este", "sunt", "după", "înainte", "pentru", "povestea", "urmează", "tânăr", "oameni", "lor", "dar", "fără", "din"),
+            "cs" to setOf("který", "která", "jsou", "jeho", "její", "když", "příběh", "sleduje", "mladý", "lidé", "jejich", "ale", "bez", "před"),
+            "sv" to setOf("det", "som", "med", "från", "efter", "före", "berättelsen", "följer", "unga", "människor", "deras", "inte", "och", "men", "hon"),
+            "fi" to setOf("joka", "jotka", "kanssa", "jälkeen", "ennen", "tarina", "seuraa", "nuori", "ihmiset", "heidän", "mutta", "ilman", "kun"),
+            "hu" to setOf("egy", "aki", "akik", "amikor", "után", "előtt", "történet", "követi", "fiatal", "emberek", "nem", "azonban", "nélkül"),
         )
     }
 }
