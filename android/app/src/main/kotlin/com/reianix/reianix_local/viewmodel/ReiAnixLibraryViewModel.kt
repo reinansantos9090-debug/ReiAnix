@@ -62,6 +62,7 @@ import com.reianix.reianix_local.storage.VideoThumbnailExtractor
 import com.reianix.reianix_local.bridge.NativeMailbox
 import com.reianix.reianix_local.scanner.NativeScanController
 import com.reianix.reianix_local.scanner.ScanLifecycleState
+import com.reianix.reianix_local.scanner.ScanProgressSnapshot
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import kotlinx.coroutines.withContext
@@ -184,6 +185,16 @@ private fun nativePlayerEpisodeOrderKey(
 }
 
 /** Keep the pull-to-refresh affordance tied to a deliberate user command, never passive scanning. */
+private fun terminalLibraryScans(scans: Map<String, ScanProgressSnapshot>): Map<String, Long?> =
+    scans.filterValues { it.state.isTerminal }.mapValues { (_, scan) -> scan.finishedAtMillis }
+
+internal fun hasUnpublishedLibraryScan(
+    terminalScans: Map<String, Long?>,
+    reconciledScans: Map<String, Long?>,
+): Boolean = terminalScans.any { (id, finishedAt) ->
+    !reconciledScans.containsKey(id) || reconciledScans[id] != finishedAt
+}
+
 internal fun isExplicitLibraryRefresh(action: String?, status: String?): Boolean =
     action.equals("refresh", ignoreCase = true) &&
         status?.uppercase(java.util.Locale.ROOT) in setOf("QUEUED", "RUNNING")
@@ -388,13 +399,17 @@ class ReiAnixLibraryViewModel(
         val profileDataRevision: Long = 0L,
         val revision: Long = 0L,
         val patchedAnimeIds: Set<Long>? = null,
+        // Terminal scans acknowledged by the same canonical read that publishes the catalog.
+        val reconciledScans: Map<String, Long?> = emptyMap(),
     ) {
         val animes: List<ReiAnixAnimeUiModel> get() = catalog.animes
     }
 
     // Sharing jobs use the same ViewModel lifecycle, including cleanup on destruction.
     private val projectionScope = CoroutineScope(viewModelScope.coroutineContext + Dispatchers.Default)
-    private val nativeCatalogState = MutableStateFlow(NativeCatalogState())
+    private val nativeCatalogState = MutableStateFlow(
+        NativeCatalogState(reconciledScans = terminalLibraryScans(NativeScanController.progress.value)),
+    )
     internal val profileDataChanges: Flow<Long> = nativeCatalogState
         .map { it.profileDataRevision }
         .distinctUntilChanged()
@@ -961,14 +976,19 @@ class ReiAnixLibraryViewModel(
         val animeCount: Int,
         val availableEpisodeCount: Int,
         val favoriteCount: Int,
+        val reconciledScans: Map<String, Long?> = emptyMap(),
+        val status: ReiAnixLibraryLoadStatus = ReiAnixLibraryLoadStatus.LOADING,
     )
 
-    private val catalogCounts: StateFlow<CatalogCounts> = canonicalCatalog
-        .map { animes ->
+    private val catalogCounts: StateFlow<CatalogCounts> = nativeCatalogState
+        .map { catalog ->
+            val animes = catalog.animes
             CatalogCounts(
                 animeCount = animes.size,
                 availableEpisodeCount = animes.sumOf { it.availableContentCount },
                 favoriteCount = animes.count { it.favorite },
+                reconciledScans = catalog.reconciledScans,
+                status = catalog.status,
             )
         }
         .distinctUntilChanged()
@@ -984,8 +1004,13 @@ class ReiAnixLibraryViewModel(
         libraryAvailabilitySource,
         catalogCounts,
         pagedLibraryState,
-    ) { source, counts, page ->
+        NativeScanController.progress,
+    ) { source, counts, page, scans ->
         val canonicalReady = counts.animeCount > 0
+        val awaitingCatalog = hasUnpublishedLibraryScan(terminalLibraryScans(scans), counts.reconciledScans)
+        val scanning = source.scanInProgress || scans.values.any {
+            it.source.equals("saf", ignoreCase = true) && !it.state.isTerminal
+        } || awaitingCatalog
         val dataState = when {
             canonicalReady && page.error != null ->
                 ReiAnixLibraryDataState.CANONICAL_READY_PAGE_ERROR
@@ -998,9 +1023,13 @@ class ReiAnixLibraryViewModel(
             source.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.SOURCE_UNAVAILABLE ||
                 source.sourceState.uppercase() in setOf("UNAVAILABLE", "NOT_CONFIGURED") ->
                 ReiAnixLibraryDataState.SOURCE_UNAVAILABLE
-            source.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.ERROR ->
+            awaitingCatalog ->
+                ReiAnixLibraryDataState.INITIAL_LOADING
+            counts.status == ReiAnixLibraryLoadStatus.ERROR ||
+                source.status == ReiAnixLibraryLoadStatus.ERROR ->
                 ReiAnixLibraryDataState.CANONICAL_ERROR
-            source.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.LOADING ->
+            counts.status == ReiAnixLibraryLoadStatus.LOADING ||
+                source.status == ReiAnixLibraryLoadStatus.LOADING ->
                 ReiAnixLibraryDataState.INITIAL_LOADING
             source.status == com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.EMPTY ->
                 ReiAnixLibraryDataState.CANONICAL_EMPTY
@@ -1015,13 +1044,17 @@ class ReiAnixLibraryViewModel(
             ReiAnixLibraryDataState.SOURCE_UNAVAILABLE ->
                 com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.SOURCE_UNAVAILABLE
             else -> if (canonicalReady) {
-                com.reianix.reianix_local.ui.model.ReiAnixLibraryLoadStatus.READY
+                ReiAnixLibraryLoadStatus.READY
+            } else if (awaitingCatalog || counts.status == ReiAnixLibraryLoadStatus.LOADING) {
+                ReiAnixLibraryLoadStatus.LOADING
             } else {
                 source.status
             }
         }
         source.copy(
             status = status,
+            scanInProgress = scanning,
+            scanState = if (awaitingCatalog && !source.scanInProgress) "RUNNING" else source.scanState,
             dataState = dataState,
             error = page.error ?: source.error,
             animeCount = counts.animeCount,
@@ -1042,7 +1075,7 @@ class ReiAnixLibraryViewModel(
         libraryFilters,
     ) { catalog, page, filters ->
         val cards = when {
-            page.status == ReiAnixLibraryLoadStatus.EMPTY -> emptyList()
+            page.status == ReiAnixLibraryLoadStatus.EMPTY && filters != ReiAnixLibraryFilters() -> emptyList()
             page.animes.isNotEmpty() -> page.animes.mapNotNull { catalog.catalog[it.id]?.card }
             // The initial unfiltered catalog is already in the SQLite default order.
             // Other filters, including a confirmed empty result, use only the SQL query.
@@ -2428,17 +2461,16 @@ class ReiAnixLibraryViewModel(
         // snapshot is retained only for storage/onboarding and diagnostic scan state.
         viewModelScope.launch {
             NativeScanController.progress
-                .map { snapshots ->
-                    snapshots.filterValues { it.state.isTerminal }
-                        .mapValues { (_, snapshot) -> snapshot.finishedAtMillis }
-                }
+                .map(::terminalLibraryScans)
                 .distinctUntilChanged()
-                .drop(1)
-                .collectLatest {
-                    // This collector emits only after a new terminal native-scan snapshot;
-                    // its first saved value is dropped, so process startup alone does not
-                    // trigger network metadata matching or artwork backfill.
-                    refreshNativeCatalog()
+                .conflate()
+                .collect { terminalScans ->
+                    // Previously completed scans are acknowledged at construction.
+                    // New terminal events must be read before the UI leaves scanning.
+                    // Serial reads avoid cancelling a reconciliation midway through.
+                    if (hasUnpublishedLibraryScan(terminalScans, nativeCatalogState.value.reconciledScans)) {
+                        refreshNativeCatalog(reconciledScans = terminalScans)
+                    }
                 }
         }
         // Legacy commands can still mutate unrelated fields; their revision is only an
@@ -2502,6 +2534,7 @@ class ReiAnixLibraryViewModel(
         revalidateAllEpisodes: Boolean = false,
         revalidateEpisodeIds: Set<Long> = emptySet(),
         committedPlayback: Boolean = false,
+        reconciledScans: Map<String, Long?>? = null,
     ) = withContext(Dispatchers.Default) {
         if (affectedAnimeIds?.isEmpty() == true) return@withContext
         nativeCatalogReloadMutex.withLock {
@@ -2595,6 +2628,7 @@ class ReiAnixLibraryViewModel(
                     profileDataRevision = previous.profileDataRevision + if (affectsQueries || committedPlayback) 1L else 0L,
                     revision = previous.revision + if (result !== catalog) 1L else 0L,
                     patchedAnimeIds = if (result === catalog) previous.patchedAnimeIds else changedIds.takeIf { canPatch },
+                    reconciledScans = reconciledScans ?: previous.reconciledScans,
                 )
                 if (initialReadStarted != null) {
                     Log.d(TAG, "INITIAL_CATALOG_READY count=${result.entries.size} durationMs=${android.os.SystemClock.elapsedRealtime() - initialReadStarted}")
@@ -2668,6 +2702,7 @@ class ReiAnixLibraryViewModel(
                     status = ReiAnixLibraryLoadStatus.ERROR,
                     error = error.message ?: error::class.java.simpleName,
                     profileDataRevision = previous.profileDataRevision + if (committedPlayback) 1L else 0L,
+                    reconciledScans = reconciledScans ?: previous.reconciledScans,
                 )
                 nativePagedLibraryState.update { page ->
                     page.copy(
