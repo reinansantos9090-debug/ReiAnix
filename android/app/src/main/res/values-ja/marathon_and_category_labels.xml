@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">メタデータ</string>
+    <string name="settings_data_short">データ</string>
+    <string name="settings_accounts_short">アカウント</string>
+</resources>

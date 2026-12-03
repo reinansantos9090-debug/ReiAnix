@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Metadata</string>
+    <string name="settings_data_short">Data</string>
+    <string name="settings_accounts_short">Účty</string>
+</resources>

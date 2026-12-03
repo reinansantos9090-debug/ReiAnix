@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">เมทาดาทา</string>
+    <string name="settings_data_short">ข้อมูล</string>
+    <string name="settings_accounts_short">บัญชี</string>
+</resources>
