@@ -470,12 +470,14 @@ private fun ReiAnixLibraryPresentationScreen(
         } else if (state.scanInProgress) {
             // An initial scan is not an empty library. Keep the state compact
             // and never claim the catalog is empty until reconciliation settles.
-            ReiAnixScannerInProgressState(
-                scanState = state.scanState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            )
+            ReiAnixHybridSystemContent {
+                ReiAnixScannerInProgressState(
+                    scanState = state.scanState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+            }
         } else {
             when (state.status) {
                 ReiAnixLibraryLoadStatus.LOADING -> LibraryLoadingGrid(
@@ -874,6 +876,15 @@ private fun ColumnScope.LibraryReadyContent(
     header: @Composable () -> Unit,
 ) {
     val refreshState = rememberPullToRefreshState()
+    // Fast filter queries should never flash a loading spinner. This delays
+    // only its presentation, not the query or the publication of results.
+    var showFirstPageIndicator by remember(isLoadingFirstPage, filters) { mutableStateOf(false) }
+    LaunchedEffect(isLoadingFirstPage, filters) {
+        if (isLoadingFirstPage) {
+            delay(1_000)
+            showFirstPageIndicator = true
+        }
+    }
     val availableEpisodeCount = state.availableEpisodeCount
     val responsive = LocalReiAnixResponsiveMetrics.current
     val posterSize = LocalReiAnixPosterSize.current
@@ -923,13 +934,15 @@ private fun ColumnScope.LibraryReadyContent(
             if (!isRefreshing) onRefresh()
         },
         indicator = {
-            PullToRefreshDefaults.Indicator(
-                modifier = Modifier.align(Alignment.TopCenter),
-                state = refreshState,
-                isRefreshing = isRefreshing,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            ReiAnixHybridSystemContent {
+                PullToRefreshDefaults.Indicator(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    state = refreshState,
+                    isRefreshing = isRefreshing,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         },
     ) {
         LibraryPosterGrid(
@@ -1106,25 +1119,31 @@ private fun ColumnScope.LibraryReadyContent(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "library-scanner",
                 ) {
-                    ReiAnixScannerInProgressState(
-                        scanState = state.scanState,
-                        compact = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    ReiAnixHybridSystemContent {
+                        ReiAnixScannerInProgressState(
+                            scanState = state.scanState,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
             if (isLoadingFirstPage) {
-                item(
-                    key = "library-loading-results",
-                    span = { GridItemSpan(maxLineSpan) },
-                    contentType = "library-loading-results",
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(ReiAnixTokens.Spacing.md),
-                        contentAlignment = Alignment.Center,
+                if (showFirstPageIndicator) {
+                    item(
+                        key = "library-loading-results",
+                        span = { GridItemSpan(maxLineSpan) },
+                        contentType = "library-loading-results",
                     ) {
-                        CircularProgressIndicator()
+                        ReiAnixHybridSystemContent {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(ReiAnixTokens.Spacing.md),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                com.reianix.reianix_local.ui.ReiAnixLoadingIndicator()
+                            }
+                        }
                     }
                 }
             } else if (cards.isEmpty()) {
@@ -1133,23 +1152,25 @@ private fun ColumnScope.LibraryReadyContent(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "library-empty-results",
                 ) {
-                    ReiAnixEmptyLibraryState(
-                        title = if (filters.hasAnyFilter) {
-                            stringResource(R.string.flow_library_no_results)
-                        } else {
-                            stringResource(R.string.flow_library_no_visible)
-                        },
-                        message = if (filters.hasAnyFilter) {
-                            stringResource(R.string.flow_library_filters_none)
-                        } else {
-                            stringResource(R.string.flow_library_no_visible_desc)
-                        },
-                        actionLabel = if (filters.hasAnyFilter) stringResource(R.string.ui_clear_filters) else null,
-                        onAction = if (filters.hasAnyFilter) onClearFilters else null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = ReiAnixTokens.Spacing.lg),
-                    )
+                    ReiAnixHybridSystemContent {
+                        ReiAnixEmptyLibraryState(
+                            title = if (filters.hasAnyFilter) {
+                                stringResource(R.string.flow_library_no_results)
+                            } else {
+                                stringResource(R.string.flow_library_no_visible)
+                            },
+                            message = if (filters.hasAnyFilter) {
+                                stringResource(R.string.flow_library_filters_none)
+                            } else {
+                                stringResource(R.string.flow_library_no_visible_desc)
+                            },
+                            actionLabel = if (filters.hasAnyFilter) stringResource(R.string.ui_clear_filters) else null,
+                            onAction = if (filters.hasAnyFilter) onClearFilters else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = ReiAnixTokens.Spacing.lg),
+                        )
+                    }
                 }
             } else {
                 items(
