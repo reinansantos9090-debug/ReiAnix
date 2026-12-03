@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.ui.library
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
+import com.reianix.reianix_local.ui.theme.ReiAnixHybridSearchContent
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -558,6 +559,7 @@ private fun LibraryHeader(
     onRetryMissingArtwork: () -> Unit,
     onFilters: () -> Unit,
 ) {
+    // Keep the toolbar accessible without scaling the search field or posters.
     ReiAnixHybridSystemContent {
     ReiAnixTopBar(
         title = stringResource(R.string.nav_library),
@@ -980,7 +982,7 @@ private fun ColumnScope.LibraryReadyContent(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "library-search",
             ) {
-                ReiAnixHybridSystemContent {
+                ReiAnixHybridSearchContent {
                 ReiAnixSearchField(
                     value = filters.query,
                     onValueChange = onQueryChange,
