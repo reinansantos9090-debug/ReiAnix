@@ -894,7 +894,15 @@ private fun ColumnScope.HomeReadyContent(
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().clipToBounds()) {
+                Box(
+                    Modifier.fillMaxWidth().layout { measurable, constraints ->
+                        val child = measurable.measure(constraints)
+                        val gapReduction = 6.dp.roundToPx()
+                        val height = (child.height - gapReduction)
+                            .coerceIn(constraints.minHeight, constraints.maxHeight)
+                        layout(child.width, height) { child.placeRelative(0, 0) }
+                    }.clipToBounds(),
+                ) {
                     HorizontalPager(
                         state = pager,
                         beyondViewportPageCount = 0,
@@ -909,7 +917,6 @@ private fun ColumnScope.HomeReadyContent(
                                 anime = animesById.getValue(slides[page % slides.size]),
                                 header = heroHeader,
                                 onOpenDetails = onOpenDetails,
-                                logoLookupEnabled = active && heroVisible && page == pager.settledPage && !pager.isScrollInProgress,
                                 scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
                                 pullOffset = { stretch?.value ?: 0f },
                                 pageOffset = { if (animate) pageOffset() else 0f },
@@ -917,7 +924,7 @@ private fun ColumnScope.HomeReadyContent(
                         }
                     }
                     if (slides.size > 1) Row(
-                        Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 7.dp),
+                        Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         slides.indices.forEach { index ->
@@ -1053,7 +1060,6 @@ private fun StopHomeScrollWhenInactive(state: ScrollableState, active: Boolean) 
 private fun HomeHero(
     anime: ReiAnixHomeAnimeUiModel,
     onOpenDetails: (Long) -> Unit,
-    logoLookupEnabled: Boolean = false,
     pullOffset: () -> Float = { 0f },
     scrollOffset: () -> Int = { 0 },
     pageOffset: () -> Float = { 0f },
@@ -1140,13 +1146,16 @@ private fun HomeHero(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 26.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CommonsFeaturedTitle(
-                    title = anime.title,
-                    lookupEnabled = logoLookupEnabled &&
-                        anime.mediaKind != com.reianix.reianix_local.ui.model.ReiAnixMediaKind.VIDEO,
+                Text(
+                    text = anime.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val format = when (anime.format?.trim()?.uppercase(Locale.ROOT)) {
                     "TV" -> "TV"
