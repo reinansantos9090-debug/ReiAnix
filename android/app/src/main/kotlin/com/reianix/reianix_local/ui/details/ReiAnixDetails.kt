@@ -1202,9 +1202,10 @@ private fun DetailsHero(
                     drawRect(
                         Brush.verticalGradient(
                             0f to Color.White,
-                            .40f to Color.White,
-                            .63f to Color.White.copy(alpha = .68f),
-                            .84f to Color.White.copy(alpha = .18f),
+                            .50f to Color.White,
+                            .70f to Color.White.copy(alpha = .80f),
+                            .85f to Color.White.copy(alpha = .50f),
+                            .95f to Color.White.copy(alpha = .17f),
                             1f to Color.Transparent,
                         ),
                         blendMode = BlendMode.DstIn,
@@ -1227,21 +1228,23 @@ private fun DetailsHero(
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
             )
             }
+            // Independent top scrim: keep the controls readable without dimming
+            // the middle of the artwork or changing the lower wallpaper-aware fade.
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = .25f),
+                        .15f to Color.Black.copy(alpha = .25f),
+                        .35f to Color.Transparent,
+                        1f to Color.Transparent,
+                    ),
+                ),
+            )
             ReiAnixTopBar(
                 title = stringResource(R.string.ui_details),
                 modifier = Modifier
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                // A minimal scrim keeps controls readable while
-                                // preserving the original brightness of the banner.
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.16f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.08f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    )
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .offset(y = (-12).dp),
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 navigationContentDescription = stringResource(R.string.ui_back),
                 onNavigationClick = onBack,
