@@ -1,6 +1,8 @@
 package com.reianix.reianix_local.ui.library
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
+import com.reianix.reianix_local.ui.theme.ReiAnixStandardPosterContent
+import com.reianix.reianix_local.ui.theme.ReiAnixStandardPosterControls
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -420,34 +422,36 @@ private fun ReiAnixLibraryPresentationScreen(
         if (!hasReadyContent) header()
 
         val renderReadyContent: @Composable () -> Unit = {
-            LibraryReadyContent(
-                state = state,
-                header = header,
-                filters = filters,
-                cards = cards,
-                genres = genres,
-                isRefreshing = isRefreshing,
-                missingArtworkRetryState = missingArtworkRetryState,
-                onRetryMissingArtwork = onRetryMissingArtwork,
-                onOpenStorage = onOpenStorage,
-                onQueryChange = onQueryChange,
-                onGenreSelected = onGenreSelected,
-                onToggleFavorites = onToggleFavorites,
-                onToggleWatching = onToggleWatching,
-                onToggleCompleted = onToggleCompleted,
-                onApplyFilters = onApplyFilters,
-                onSortSelected = onSortSelected,
-                onClearFilters = onClearFilters,
-                onOpenDetails = onOpenDetails,
-                onToggleFavorite = onToggleFavorite,
-                onRefresh = onRefresh,
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                isLoadingFirstPage = isLoadingFirstPage,
-                onLoadMore = onLoadMore,
-                errorMessage = state.error,
-                modifier = Modifier.weight(1f),
-            )
+            ReiAnixStandardPosterContent {
+                LibraryReadyContent(
+                    state = state,
+                    header = header,
+                    filters = filters,
+                    cards = cards,
+                    genres = genres,
+                    isRefreshing = isRefreshing,
+                    missingArtworkRetryState = missingArtworkRetryState,
+                    onRetryMissingArtwork = onRetryMissingArtwork,
+                    onOpenStorage = onOpenStorage,
+                    onQueryChange = onQueryChange,
+                    onGenreSelected = onGenreSelected,
+                    onToggleFavorites = onToggleFavorites,
+                    onToggleWatching = onToggleWatching,
+                    onToggleCompleted = onToggleCompleted,
+                    onApplyFilters = onApplyFilters,
+                    onSortSelected = onSortSelected,
+                    onClearFilters = onClearFilters,
+                    onOpenDetails = onOpenDetails,
+                    onToggleFavorite = onToggleFavorite,
+                    onRefresh = onRefresh,
+                    hasMore = hasMore,
+                    isLoadingMore = isLoadingMore,
+                    isLoadingFirstPage = isLoadingFirstPage,
+                    onLoadMore = onLoadMore,
+                    errorMessage = state.error,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         val waitingForInitialCatalog = state.animeCount == 0 &&
@@ -966,12 +970,14 @@ private fun ColumnScope.LibraryReadyContent(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "library-error-banner",
                 ) {
-                    ReiAnixRecoverableErrorState(
-                        title = stringResource(R.string.ui_refresh_unavailable),
-                        message = errorMessage,
-                        onRetry = onRefresh,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    ReiAnixStandardPosterControls {
+                        ReiAnixRecoverableErrorState(
+                            title = stringResource(R.string.ui_refresh_unavailable),
+                            message = errorMessage,
+                            onRetry = onRefresh,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
@@ -1204,13 +1210,15 @@ private fun ColumnScope.LibraryReadyContent(
                         span = { GridItemSpan(maxLineSpan) },
                         contentType = "library-loading-more",
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = ReiAnixTokens.Spacing.lg),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            com.reianix.reianix_local.ui.ReiAnixLoadingIndicator()
+                        ReiAnixStandardPosterControls {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = ReiAnixTokens.Spacing.lg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                com.reianix.reianix_local.ui.ReiAnixLoadingIndicator()
+                            }
                         }
                     }
                 }

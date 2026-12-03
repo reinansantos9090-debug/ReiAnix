@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.home
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
+import com.reianix.reianix_local.ui.theme.ReiAnixStandardPosterContent
+import com.reianix.reianix_local.ui.theme.LocalReiAnixStandardSizing
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
@@ -764,23 +766,27 @@ private fun ColumnScope.HomeReadyContent(
                 onWatch = onWatch,
             )
         } else {
-            val gridState = rememberLazyGridState()
-            StopHomeScrollWhenInactive(gridState, active)
-            ObserveCoverViewport(gridState, active,
-                scrolling = { gridState.isScrollInProgress },
-                keys = { gridState.layoutInfo.visibleItemsInfo.map { it.key } })
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(posterCardWidth),
-                modifier = gridModifier,
-                state = gridState,
-                userScrollEnabled = active,
-                contentPadding = PaddingValues(start = responsive.horizontalPadding, end = responsive.horizontalPadding, top = responsive.horizontalPadding, bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(sections.newEpisodeIds, key = { "anime:$it" }, contentType = { "home-media-anime" }) { animeId ->
-                    val anime = animesById.getValue(animeId)
-                    HomeMediaCard(anime, posterCardWidth, Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null)) { onOpenDetails(anime.id) }
+            ReiAnixStandardPosterContent {
+                val responsive = LocalReiAnixResponsiveMetrics.current
+                val posterCardWidth = responsive.posterCardWidth(posterSize)
+                val gridState = rememberLazyGridState()
+                StopHomeScrollWhenInactive(gridState, active)
+                ObserveCoverViewport(gridState, active,
+                    scrolling = { gridState.isScrollInProgress },
+                    keys = { gridState.layoutInfo.visibleItemsInfo.map { it.key } })
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(posterCardWidth),
+                    modifier = gridModifier,
+                    state = gridState,
+                    userScrollEnabled = active,
+                    contentPadding = PaddingValues(start = responsive.horizontalPadding, end = responsive.horizontalPadding, top = responsive.horizontalPadding, bottom = responsive.horizontalPadding + LocalFloatingNavClearance.current),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(sections.newEpisodeIds, key = { "anime:$it" }, contentType = { "home-media-anime" }) { animeId ->
+                        val anime = animesById.getValue(animeId)
+                        HomeMediaCard(anime, posterCardWidth, Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null)) { onOpenDetails(anime.id) }
+                    }
                 }
             }
         }
@@ -1414,45 +1420,50 @@ private fun HomeMediaSection(
     contentDescription: String,
     onSeeAll: (() -> Unit)? = null,
 ) {
-    val responsive = LocalReiAnixResponsiveMetrics.current
-    val posterSize = LocalReiAnixPosterSize.current
-    val railPadding = responsive.posterRailPadding(posterSize)
-    val railSpacing = responsive.posterRailSpacing(posterSize)
-    val active = LocalReiAnixDestinationActive.current
-    val state = rememberLazyListState()
-    StopHomeScrollWhenInactive(state, active)
-    ObserveCoverViewport(state, active,
-        scrolling = { state.isScrollInProgress },
-        keys = { state.layoutInfo.visibleItemsInfo.map { it.key } })
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = railPadding),
-        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-    ) {
-        HomeSectionHeader(title = title, onSeeAll = onSeeAll)
-
-        LazyRow(
-            modifier = Modifier.semantics {
-                this.contentDescription = contentDescription
-            },
-            state = state,
-            userScrollEnabled = active,
-            contentPadding = PaddingValues(end = railPadding),
-            horizontalArrangement = Arrangement.spacedBy(railSpacing),
+    ReiAnixStandardPosterContent {
+        val responsive = LocalReiAnixResponsiveMetrics.current
+        val posterSize = LocalReiAnixPosterSize.current
+        val effectiveCardWidth = if (LocalReiAnixStandardSizing.current) {
+            responsive.posterCardWidth(posterSize)
+        } else cardWidth
+        val railPadding = responsive.posterRailPadding(posterSize)
+        val railSpacing = responsive.posterRailSpacing(posterSize)
+        val active = LocalReiAnixDestinationActive.current
+        val state = rememberLazyListState()
+        StopHomeScrollWhenInactive(state, active)
+        ObserveCoverViewport(state, active,
+            scrolling = { state.isScrollInProgress },
+            keys = { state.layoutInfo.visibleItemsInfo.map { it.key } })
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = railPadding),
+            verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
         ) {
-            items(
-                items = animeIds,
-                key = { "anime:$it" },
-                contentType = { "home-media-anime" },
-            ) { animeId ->
-                val anime = animesById.getValue(animeId)
-                HomeMediaCard(
-                    anime = anime,
-                    modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null),
-                    cardWidth = cardWidth,
-                    onClick = { onOpenDetails(anime.id) },
-                )
+            HomeSectionHeader(title = title, onSeeAll = onSeeAll)
+
+            LazyRow(
+                modifier = Modifier.semantics {
+                    this.contentDescription = contentDescription
+                },
+                state = state,
+                userScrollEnabled = active,
+                contentPadding = PaddingValues(end = railPadding),
+                horizontalArrangement = Arrangement.spacedBy(railSpacing),
+            ) {
+                items(
+                    items = animeIds,
+                    key = { "anime:$it" },
+                    contentType = { "home-media-anime" },
+                ) { animeId ->
+                    val anime = animesById.getValue(animeId)
+                    HomeMediaCard(
+                        anime = anime,
+                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null),
+                        cardWidth = effectiveCardWidth,
+                        onClick = { onOpenDetails(anime.id) },
+                    )
+                }
             }
         }
     }
