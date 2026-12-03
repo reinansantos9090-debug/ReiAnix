@@ -894,22 +894,18 @@ private fun ColumnScope.HomeReadyContent(
                         }
                     }
                 }
-                Box(
-                    Modifier.fillMaxWidth().layout { measurable, constraints ->
-                        val child = measurable.measure(constraints)
-                        val height = (child.height + 6.dp.roundToPx())
-                            .coerceIn(constraints.minHeight, constraints.maxHeight)
-                        layout(child.width, height) { child.placeRelative(0, 0) }
-                    },
-                ) {
+                // Give the indicators their own measured space below the artwork.
+                // Neither the pager nor its animated layers may draw into the next section.
+                Column(Modifier.fillMaxWidth().clipToBounds()) {
                     HorizontalPager(
+                        modifier = Modifier.fillMaxWidth().clipToBounds(),
                         state = pager,
                         beyondViewportPageCount = 0,
                         userScrollEnabled = active,
                         key = { it },
                     ) { page ->
                         val pageOffset = { (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f) }
-                        Box(Modifier.graphicsLayer {
+                        Box(Modifier.fillMaxWidth().clipToBounds().graphicsLayer {
                             if (animate) alpha = 1f - kotlin.math.abs(pageOffset()) * .12f
                         }) {
                             HomeHero(
@@ -923,14 +919,9 @@ private fun ColumnScope.HomeReadyContent(
                         }
                     }
                     if (slides.size > 1) Row(
-                        Modifier.align(Alignment.BottomStart)
-                            .layout { measurable, constraints ->
-                                val child = measurable.measure(constraints)
-                                layout(child.width, child.height) {
-                                    child.placeRelative(0, 12.dp.roundToPx())
-                                }
-                            }
-                            .padding(start = 18.dp, bottom = 2.dp),
+                        Modifier.fillMaxWidth()
+                            .padding(start = 18.dp, top = 6.dp, bottom = 2.dp)
+                            .testTag("home-featured-indicators"),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         slides.indices.forEach { index ->
@@ -1075,7 +1066,7 @@ private fun HomeHero(
     val wallpaperVisible = LocalReiAnixWallpaperVisible.current
     val background = MaterialTheme.colorScheme.background
     // Overlay the existing header instead of adding its height to the banner.
-    Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().clipToBounds()) {
         val fade = if (wallpaperVisible) {
             Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
@@ -1086,7 +1077,8 @@ private fun HomeHero(
                     )
                 }
         } else Modifier
-        Box(Modifier.matchParentSize().then(fade)) {
+        // Clip the transformed backdrop before drawing the stationary gradient.
+        Box(Modifier.matchParentSize().clipToBounds().then(fade)) {
             ReiAnixBackdrop(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
