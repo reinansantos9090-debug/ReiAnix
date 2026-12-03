@@ -1051,8 +1051,7 @@ private fun DetailsHero(
     // No fields are discarded to force the information into the poster height.
     val metadataRows = listOf(
         listOfNotNull(anime.year?.toString(), localizedFormat, localizedStatus),
-        listOfNotNull(localEpisodeLabel),
-        listOfNotNull(durationLabel, scoreLabel),
+        listOfNotNull(localEpisodeLabel, durationLabel, scoreLabel),
     ).map { it.joinToString(" • ") }.filter { it.isNotBlank() }
 
     // Full-width action row below the poster and metadata at every window size.
@@ -1299,10 +1298,10 @@ private fun DetailsHero(
                         modifier = Modifier.weight(1f)
                             .heightIn(min = posterHeight)
                             .testTag("details-hero-information"),
-                        verticalArrangement = Arrangement.Bottom,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         Column(
-                            modifier = Modifier.padding(bottom = 2.dp).testTag("details-header-metadata"),
+                            modifier = Modifier.testTag("details-header-metadata"),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             val titleStyle = ReiAnixTokens.TypographyTokens.heroTitle
@@ -1321,10 +1320,6 @@ private fun DetailsHero(
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
-                                Text(text = alternate, style = largerMetadataStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
                             metadataRows.forEach { line ->
                                 Text(text = line, style = largerMetadataStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1400,7 +1395,7 @@ private fun DetailsHero(
                         Text(
                             text = localizedGenreLabel(genre.name),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White,
                         )
                     }
                 }
@@ -1612,6 +1607,11 @@ private fun DetailsHeroIcon(
 private fun DetailsExpandableSynopsis(description: String) {
     var expanded by rememberSaveable(description) { mutableStateOf(false) }
     var truncated by remember(description) { mutableStateOf(false) }
+    val responsive = LocalReiAnixResponsiveMetrics.current
+    val visualScale = detailsReferenceScale(
+        minOf(responsive.maxWidth, responsive.contentMaxWidth) - responsive.horizontalPadding * 2f,
+    )
+    val synopsisStyle = MaterialTheme.typography.bodyMedium
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1624,28 +1624,30 @@ private fun DetailsExpandableSynopsis(description: String) {
         )
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            style = synopsisStyle.copy(
+                fontSize = synopsisStyle.fontSize * visualScale,
+                lineHeight = synopsisStyle.lineHeight * visualScale,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
             overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (!expanded) truncated = result.hasVisualOverflow
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("details-synopsis-text"),
+                .testTag("details-synopsis-text")
+                .then(
+                    if (expanded || truncated) {
+                        Modifier.clickable(role = Role.Button) { expanded = !expanded }
+                            .semantics {
+                                stateDescription = if (expanded) "Sinopse completa" else "Sinopse resumida"
+                            }
+                    } else {
+                        Modifier
+                    },
+                ),
         )
-        if (expanded || truncated) {
-            Text(
-                text = stringResource(if (expanded) R.string.details_synopsis_less else R.string.details_synopsis_more),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .testTag("details-synopsis-toggle")
-                    .clickable(role = Role.Button) { expanded = !expanded }
-                    .padding(vertical = 8.dp),
-            )
-        }
     }
 }
 
