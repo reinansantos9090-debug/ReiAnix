@@ -1350,6 +1350,30 @@ private fun DetailsHero(
                             associationRevision = associationRevision,
                         )
                     }
+                    if (anime.genres.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(
+                                    top = ReiAnixTokens.Spacing.xl,
+                                    bottom = ReiAnixTokens.Spacing.sm,
+                                )
+                                .testTag("details-genres"),
+                            horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xl),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            anime.genres.distinctBy { ReiAnixGenreNames.key(it.name) }.forEach { genre ->
+                                Text(
+                                    text = localizedGenreLabel(genre.name),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
                 // Keep the approved action sizes, labels and order.
                 playbackActions(playbackButtonWidth, actionScale)
@@ -1384,32 +1408,6 @@ private fun DetailsHero(
                         else -> ReiAnixBadgeTone.Primary
                     },
                 )
-            }
-        }
-        if (anime.genres.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(
-                        start = responsive.horizontalPadding,
-                        end = responsive.horizontalPadding,
-                        top = ReiAnixTokens.Spacing.xl,
-                        bottom = ReiAnixTokens.Spacing.sm,
-                    )
-                    .testTag("details-genres"),
-                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xl),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                anime.genres.distinctBy { ReiAnixGenreNames.key(it.name) }.forEach { genre ->
-                    Text(
-                        text = localizedGenreLabel(genre.name),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
         val isTraceMoeRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
