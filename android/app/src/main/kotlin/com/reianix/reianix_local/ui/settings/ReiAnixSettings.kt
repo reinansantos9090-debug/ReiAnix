@@ -930,8 +930,8 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                             description = stringResource(R.string.pref_interface_scale_description),
                             selectedValue = ReiAnixSettingsContract.interfaceScale(state.settings[key]),
                             choices = listOf(
-                                SettingChoice("hybrid", stringResource(R.string.pref_interface_scale_hybrid)),
                                 SettingChoice("reianix", stringResource(R.string.pref_interface_scale_reianix)),
+                                SettingChoice("hybrid", stringResource(R.string.pref_interface_scale_hybrid)),
                                 SettingChoice("system", stringResource(R.string.pref_interface_scale_system)),
                             ),
                             onSelected = { onUpdateSetting(key, it) },

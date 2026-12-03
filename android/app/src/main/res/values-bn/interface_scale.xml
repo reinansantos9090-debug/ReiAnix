@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_interface_scale_reianix">স্ট্যান্ডার্ড</string>
+    <string name="pref_interface_scale_hybrid">হাইব্রিড</string>
+    <string name="pref_interface_scale_system">অভিযোজিত</string>
+</resources>

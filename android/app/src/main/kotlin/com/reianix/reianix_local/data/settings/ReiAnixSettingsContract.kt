@@ -68,7 +68,7 @@ object ReiAnixSettingsContract {
 
     fun interfaceScale(value: String?): String = when (value) {
         "reianix", "system", "hybrid" -> value
-        else -> "hybrid"
+        else -> "reianix"
     }
 
     fun navigationStyle(value: String?): String = when (value) {
@@ -99,7 +99,7 @@ object ReiAnixSettingsContract {
         bool(APP_IMMERSIVE_KEY, true),
         enum("appearance.theme", "dark", "system", "light", "dark"),
         enum(NAVIGATION_STYLE_KEY, "classic", "floating", "classic", "capsules"),
-        enum(INTERFACE_SCALE_KEY, "hybrid", "hybrid", "reianix", "system"),
+        enum(INTERFACE_SCALE_KEY, "reianix", "reianix", "hybrid", "system"),
         enum(
             APPEARANCE_PALETTE_KEY,
             ReiAnixPalette.DEFAULT.key,

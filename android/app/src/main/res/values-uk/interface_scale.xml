@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_interface_scale_reianix">Стандартний</string>
+    <string name="pref_interface_scale_hybrid">Гібридний</string>
+    <string name="pref_interface_scale_system">Адаптивний</string>
+</resources>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pref_interface_scale">Interface sizing</string>
-    <string name="pref_interface_scale_description">Hybrid adapts selected screens and keeps ReiAnix sizing for navigation, details, player and card labels. System mode follows Android display and font settings except in anime details and the player.</string>
-    <string name="pref_interface_scale_hybrid">Hybrid (default)</string>
-    <string name="pref_interface_scale_reianix">ReiAnix standard</string>
-    <string name="pref_interface_scale_system">Adapt to system</string>
+    <string name="pref_interface_scale_description">Standard keeps ReiAnix sizing and uses the same poster dimensions as Hybrid. Hybrid adapts selected screens while preserving navigation, details, player and card labels. Adaptive follows Android display and font settings except in anime details and the player.</string>
+    <string name="pref_interface_scale_hybrid">Hybrid</string>
+    <string name="pref_interface_scale_reianix">Standard</string>
+    <string name="pref_interface_scale_system">Adaptive</string>
 </resources>
