@@ -146,7 +146,8 @@ private object CommonsTitleLogoCache {
             val saved = try { JSONObject(meta.readText()) } catch (_: Exception) { null }
             if (saved != null && saved.optLong("expires") > now) {
                 if (!saved.optBoolean("found")) return@withLock null
-                decode(image)?.let { return@withLock it }
+                val cached = try { decode(image) } catch (_: IOException) { null }
+                cached?.let { return@withLock it }
             }
             if (now < retryAfter) return@withLock null
             try {
