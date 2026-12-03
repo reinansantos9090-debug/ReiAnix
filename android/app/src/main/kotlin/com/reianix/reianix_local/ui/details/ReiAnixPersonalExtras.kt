@@ -719,7 +719,7 @@ fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
 }
 
 /**
- * Display characters after the full-width actions, before genres.
+ * Display characters below the poster and synopsis, before the full-width actions.
  * This is an independent, lazily composed Details-only effect, never part of
  * library scanning, cover discovery or the existing AniList metadata client mutex.
  */

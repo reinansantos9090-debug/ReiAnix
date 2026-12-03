@@ -1289,60 +1289,69 @@ private fun DetailsHero(
                 modifier = Modifier.fillMaxWidth().testTag("details-side-by-side-header"),
                 verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    ReiAnixPoster(localPath = posterPath, contentDescription = null,
-                        modifier = Modifier.width(posterWidth).posterMotion(
-                            com.reianix.reianix_local.ui.motion.LocalDetailsRecommendationPosterKey.current ?: anime.stableKey,
-                        )
-                            .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
-                            .clip(ReiAnixTokens.Shapes.artwork)
-                            .testTag("details-hero-poster"),
-                        identity = anime.stableKey + ":poster",
-                        maxDimensionPx = 512,
-                        externalUrl = anime.artwork?.externalUrl,
-                        sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
-                    Spacer(modifier = Modifier.width(gap))
-                    Column(
-                        modifier = Modifier.weight(1f)
-                            .heightIn(min = posterHeight)
-                            .testTag("details-hero-information"),
-                        verticalArrangement = Arrangement.Top,
-                    ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        ReiAnixPoster(localPath = posterPath, contentDescription = null,
+                            modifier = Modifier.width(posterWidth).posterMotion(
+                                com.reianix.reianix_local.ui.motion.LocalDetailsRecommendationPosterKey.current ?: anime.stableKey,
+                            )
+                                .aspectRatio(ReiAnixTokens.Dimensions.posterAspectRatio)
+                                .clip(ReiAnixTokens.Shapes.artwork)
+                                .testTag("details-hero-poster"),
+                            identity = anime.stableKey + ":poster",
+                            maxDimensionPx = 512,
+                            externalUrl = anime.artwork?.externalUrl,
+                            sourceRevisions = anime.artwork?.sourceRevisions.orEmpty())
+                        Spacer(modifier = Modifier.width(gap))
                         Column(
-                            modifier = Modifier.padding(top = 6.dp).testTag("details-header-metadata"),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f)
+                                .heightIn(min = posterHeight)
+                                .testTag("details-hero-information"),
+                            verticalArrangement = Arrangement.Top,
                         ) {
-                            val titleStyle = ReiAnixTokens.TypographyTokens.heroTitle
-                            val metadataStyle = MaterialTheme.typography.bodyMedium
-                            val largerMetadataStyle = metadataStyle.copy(
-                                fontSize = metadataStyle.fontSize.value.plus(1f).sp,
-                                lineHeight = metadataStyle.lineHeight.value.plus(1f).sp,
-                            )
-                            Text(
-                                text = anime.title,
-                                style = titleStyle.copy(
-                                    fontSize = titleStyle.fontSize.value.plus(2f).sp,
-                                    lineHeight = titleStyle.lineHeight.value.plus(2f).sp,
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
-                                Text(text = alternate, style = largerMetadataStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            metadataRows.forEach { line ->
-                                Text(text = line, style = largerMetadataStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
-                                DetailsExpandableSynopsis(description)
+                            Column(
+                                modifier = Modifier.padding(top = 6.dp).testTag("details-header-metadata"),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                val titleStyle = ReiAnixTokens.TypographyTokens.heroTitle
+                                val metadataStyle = MaterialTheme.typography.bodyMedium
+                                val largerMetadataStyle = metadataStyle.copy(
+                                    fontSize = metadataStyle.fontSize.value.plus(1f).sp,
+                                    lineHeight = metadataStyle.lineHeight.value.plus(1f).sp,
+                                )
+                                Text(
+                                    text = anime.title,
+                                    style = titleStyle.copy(
+                                        fontSize = titleStyle.fontSize.value.plus(2f).sp,
+                                        lineHeight = titleStyle.lineHeight.value.plus(2f).sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                anime.preferredAlternateTitle?.takeIf { it.isNotBlank() && !it.equals(anime.title, ignoreCase = true) }?.let { alternate ->
+                                    Text(text = alternate, style = largerMetadataStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                metadataRows.forEach { line ->
+                                    Text(text = line, style = largerMetadataStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
+                                    DetailsExpandableSynopsis(description)
+                                }
                             }
                         }
                     }
+                    // Characters now precede the unchanged full-width actions.
+                    Column(modifier = Modifier.fillMaxWidth().testTag("details-characters")) {
+                        ReiAnixMetadataCharacters(
+                            aniListId = anime.aniListId,
+                            associationRevision = associationRevision,
+                        )
+                    }
                 }
-                // Same arrangement as the approved reference, including low DPI.
+                // Keep the approved action sizes, labels and order.
                 playbackActions(playbackButtonWidth, actionScale)
             }
         }
@@ -1376,18 +1385,6 @@ private fun DetailsHero(
                     },
                 )
             }
-        }
-        // Characters stay after the full-width actions and before genres.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = responsive.horizontalPadding)
-                .testTag("details-characters"),
-        ) {
-            ReiAnixMetadataCharacters(
-                aniListId = anime.aniListId,
-                associationRevision = associationRevision,
-            )
         }
         if (anime.genres.isNotEmpty()) {
             Row(
