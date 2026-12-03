@@ -103,6 +103,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -273,6 +276,7 @@ private fun ReiAnixHomeObservedScreen(
                 onSearch = onSearch,
                 onOpenTimeline = onOpenTimeline,
                 onOpenProfile = onOpenProfile,
+                bannerContrast = overlayHeader,
             )
         }
         if (!overlayHeader) {
@@ -469,7 +473,7 @@ fun ReiAnixHomeScreen(
     ) {
         val overlayHeader = state.animes.isNotEmpty() && state.status != ReiAnixLibraryLoadStatus.EMPTY
         val header: @Composable () -> Unit = {
-            HomeHeader(onSearch = onSearch, onOpenProfile = onOpenProfile)
+            HomeHeader(onSearch = onSearch, onOpenProfile = onOpenProfile, bannerContrast = overlayHeader)
         }
         if (!overlayHeader) header()
 
@@ -640,6 +644,7 @@ internal fun HomeHeader(
     onSearch: () -> Unit,
     onOpenTimeline: (() -> Unit)? = null,
     onOpenProfile: () -> Unit = {},
+    bannerContrast: Boolean = false,
 ) {
     // The header follows Android accessibility independently of poster sizing.
     ReiAnixHybridSystemContent {
@@ -653,16 +658,22 @@ internal fun HomeHeader(
     ) {
         Text(
             text = "ReiAnix",
-            style = ReiAnixTokens.TypographyTokens.brandTitle.copy(fontSize = 22.sp, lineHeight = 26.sp),
+            style = ReiAnixTokens.TypographyTokens.brandTitle.copy(
+                fontSize = 22.sp,
+                lineHeight = 26.sp,
+                shadow = if (bannerContrast) with(LocalDensity.current) {
+                    Shadow(Color.Black.copy(alpha = .9f), Offset(0f, 1.dp.toPx()), 5.dp.toPx())
+                } else ReiAnixTokens.TypographyTokens.brandTitle.shadow,
+            ),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (onOpenTimeline != null) {
-            HomeHeaderIcon(Icons.Filled.History, stringResource(R.string.more_timeline), onOpenTimeline)
+            HomeHeaderIcon(Icons.Filled.History, stringResource(R.string.more_timeline), onOpenTimeline, bannerContrast)
         }
-        HomeHeaderIcon(Icons.Filled.Search, stringResource(R.string.flow_search_local_label), onSearch)
+        HomeHeaderIcon(Icons.Filled.Search, stringResource(R.string.flow_search_local_label), onSearch, bannerContrast)
         ReiAnixProfileHeaderAction(onClick = onOpenProfile)
     }
     // Move the controls upward within the existing hero footprint, without
@@ -672,10 +683,22 @@ internal fun HomeHeader(
 }
 
 @Composable
-private fun HomeHeaderIcon(icon: ImageVector, label: String, action: () -> Unit) {
+private fun HomeHeaderIcon(icon: ImageVector, label: String, action: () -> Unit, bannerContrast: Boolean = false) {
     IconButton(onClick = action, modifier = Modifier.size(48.dp)) {
         Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp))
+            modifier = Modifier.size(24.dp).then(
+                if (bannerContrast) Modifier.drawWithCache {
+                    val radius = (size.minDimension * .85f).coerceAtLeast(1f)
+                    val shadow = Brush.radialGradient(
+                        0f to Color.Black.copy(alpha = .65f),
+                        .45f to Color.Black.copy(alpha = .42f),
+                        1f to Color.Transparent,
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = radius,
+                    )
+                    onDrawBehind { drawCircle(brush = shadow, radius = radius) }
+                } else Modifier,
+            ))
     }
 }
 
@@ -944,8 +967,26 @@ private fun ColumnScope.HomeReadyContent(
                             } else {
                                 targetWidth
                             }
-                            Box(Modifier.width(width).height(4.dp).background(
-                                if (isSelected) Color.White else Color.White.copy(alpha = .72f),
+                            Box(Modifier.width(width).height(4.dp)
+                                .drawWithCache {
+                                    val outer = 1.5.dp.toPx()
+                                    val inner = .75.dp.toPx()
+                                    onDrawBehind {
+                                        drawRoundRect(
+                                            color = Color.Black.copy(alpha = .25f),
+                                            topLeft = Offset(-outer, -outer),
+                                            size = Size(size.width + 2 * outer, size.height + 2 * outer),
+                                            cornerRadius = CornerRadius(size.height / 2f + outer),
+                                        )
+                                        drawRoundRect(
+                                            color = Color.Black.copy(alpha = .60f),
+                                            topLeft = Offset(-inner, -inner),
+                                            size = Size(size.width + 2 * inner, size.height + 2 * inner),
+                                            cornerRadius = CornerRadius(size.height / 2f + inner),
+                                        )
+                                    }
+                                }.background(
+                                if (isSelected) Color.White else Color.White.copy(alpha = .85f),
                                 androidx.compose.foundation.shape.CircleShape,
                             ).clickable(enabled = carouselActive) { scope.launch {
                                 val current = pager.currentPage
@@ -1074,7 +1115,7 @@ private fun HomeHero(
     val wallpaperVisible = LocalReiAnixWallpaperVisible.current
     val background = MaterialTheme.colorScheme.background
     val textShadow = with(LocalDensity.current) {
-        Shadow(Color.Black.copy(alpha = .85f), Offset(0f, 1.dp.toPx()), 5.dp.toPx())
+        Shadow(Color.Black.copy(alpha = .9f), Offset(0f, 1.dp.toPx()), 6.dp.toPx())
     }
     // Overlay the existing header instead of adding its height to the banner.
     Box(Modifier.fillMaxWidth().clipToBounds()) {
@@ -1146,19 +1187,7 @@ private fun HomeHero(
                     ),
                 )
             }
-            if (header != null) {
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = .12f),
-                            .12f to Color.Black.copy(alpha = .08f),
-                            .30f to Color.Transparent,
-                            1f to Color.Transparent,
-                        ),
-                    ),
-                )
-            }
-        }
+         }
         Box(
             Modifier.fillMaxWidth()
                 .testTag("home-featured-banner")
@@ -1229,8 +1258,18 @@ private fun HomeHero(
             }
         }
         if (header != null) {
-            MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) {
-                header()
+            // The scrim follows the measured header, including system insets,
+            // so light banners remain readable even with a short hero or large font.
+            Box(Modifier.fillMaxWidth().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = .45f),
+                    .65f to Color.Black.copy(alpha = .45f),
+                    1f to Color.Transparent,
+                ),
+            )) {
+                MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) {
+                    header()
+                }
             }
         }
     }
