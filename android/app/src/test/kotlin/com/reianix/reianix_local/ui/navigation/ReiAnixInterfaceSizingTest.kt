@@ -15,7 +15,7 @@ class ReiAnixInterfaceSizingTest {
         for (mode in listOf("hybrid", "reianix", "system")) {
             assertEquals(mode, ReiAnixSettingsContract.withDefaults(mapOf(key to mode))[key])
         }
-        assertEquals("5", ReiAnixSettingsContract.defaultFor("appearance.poster_size"))
+        assertEquals("3", ReiAnixSettingsContract.defaultFor("appearance.poster_size"))
         assertEquals("12", ReiAnixSettingsContract.withDefaults(mapOf("appearance.poster_size" to "12"))["appearance.poster_size"])
     }
 
