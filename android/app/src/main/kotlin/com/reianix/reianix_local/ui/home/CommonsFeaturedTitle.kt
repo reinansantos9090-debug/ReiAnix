@@ -7,6 +7,8 @@ import android.net.Uri
 import android.util.AtomicFile
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,7 +58,7 @@ internal fun CommonsFeaturedTitle(title: String, lookupEnabled: Boolean) {
     if (image == null) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             color = Color.White,
             fontWeight = FontWeight.Bold,
             maxLines = 2,
@@ -66,7 +68,8 @@ internal fun CommonsFeaturedTitle(title: String, lookupEnabled: Boolean) {
         Image(
             bitmap = remember(image) { image.asImageBitmap() },
             contentDescription = title,
-            modifier = Modifier.widthIn(max = 244.dp).heightIn(max = 64.dp),
+            modifier = Modifier.widthIn(max = 252.dp).fillMaxWidth().height(66.dp),
+            alignment = androidx.compose.ui.Alignment.CenterStart,
             contentScale = ContentScale.Fit,
         )
     }
@@ -87,16 +90,19 @@ internal object CommonsTitleLogoPolicy {
         val extension = file.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (extension !in setOf("svg", "png")) return null
         val stem = normalize(file.substringBeforeLast('.'))
-        // Require an anime-specific category, not just a common word or a franchise name.
+        // Commons often categorizes a logo under its franchise rather than "anime logos".
         val category = normalize(categories)
-        if (!category.contains("anime") || !category.contains("logo")) return null
+        val animeCategory = category.contains("anime") || category.contains("manga")
+        val franchiseCategory = (" " + category + " ").contains(" " + name + " ")
+        if (!animeCategory && !franchiseCategory && !stem.endsWith(" anime logo")) return null
         val rank = when (stem) {
             "$name anime logo", "$name logo anime" -> 0
             "$name english logo", "$name logo english" -> 1
-            "$name logo", "logo $name" -> 2
+            "$name logo", "logo $name", "$name" -> 2
             "$name japanese logo", "$name logo japanese" -> 3
             else -> return null
         }
+        if (stem == name && !category.contains("logo")) return null
         return rank * 2 + if (extension == "svg") 0 else 1
     }
 
@@ -128,7 +134,7 @@ private object CommonsTitleLogoCache {
     private const val MAX_ENTRIES = 96
     private const val USER_AGENT = "ReiAnix-Android/1.0 (https://github.com/reinansantos9090-debug/ReiAnix)"
     private val mutex = Mutex()
-    private var retryAfter = 0L
+    private val retryAfter = mutableMapOf<String, Long>()
 
     private data class Candidate(val rank: Int, val url: String, val source: String, val license: String, val restrictions: List<String>)
 
@@ -136,7 +142,7 @@ private object CommonsTitleLogoCache {
         val normalized = CommonsTitleLogoPolicy.normalize(title)
         if (normalized.length !in 2..160) return@withContext null
         mutex.withLock {
-            val directory = File(context.cacheDir, "commons-title-logos-v1")
+            val directory = File(context.cacheDir, "commons-title-logos-v2")
             if (!directory.exists() && !directory.mkdirs()) return@withLock null
             val key = MessageDigest.getInstance("SHA-256").digest(title.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -149,46 +155,58 @@ private object CommonsTitleLogoCache {
                 val cached = try { decode(image) } catch (_: IOException) { null }
                 cached?.let { return@withLock it }
             }
-            if (now < retryAfter) return@withLock null
+            retryAfter.entries.removeAll { it.value <= now }
+            if (now < (retryAfter[key] ?: 0L)) return@withLock null
             try {
                 coroutineContext.ensureActive()
-                val candidate = find(title)
-                if (candidate == null) {
+                val candidates = find(title)
+                if (candidates.isEmpty()) {
                     image.delete()
-                    save(meta, JSONObject().put("found", false).put("expires", now + 3 * DAY))
+                    save(meta, JSONObject().put("found", false).put("expires", now + DAY))
                     prune(directory)
                     return@withLock null
                 }
-                val bytes = request(candidate.url, "upload.wikimedia.org", "image/png")
-                coroutineContext.ensureActive()
-                val bitmap = decode(bytes)
-                if (bitmap == null) {
-                    image.delete()
-                    save(meta, JSONObject().put("found", false).put("expires", now + 3 * DAY))
+                var transientFailure = false
+                for (candidate in candidates) {
+                    coroutineContext.ensureActive()
+                    val bytes = try {
+                        request(candidate.url, URL(candidate.url).host, "image/png")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: IOException) {
+                        transientFailure = true
+                        continue
+                    }
+                    val bitmap = decode(bytes) ?: continue
+                    write(image, bytes)
+                    save(meta, JSONObject()
+                        .put("found", true)
+                        .put("expires", now + 30 * DAY)
+                        .put("source", candidate.source)
+                        .put("license", candidate.license)
+                        .put("restrictions", JSONArray(candidate.restrictions)))
                     prune(directory)
-                    return@withLock null
+                    return@withLock bitmap
                 }
-                // Write the verified PNG and its provenance separately from existing artwork.
-                write(image, bytes)
-                save(meta, JSONObject()
-                    .put("found", true)
-                    .put("expires", now + 30 * DAY)
-                    .put("source", candidate.source)
-                    .put("license", candidate.license)
-                    .put("restrictions", JSONArray(candidate.restrictions)))
-                prune(directory)
-                bitmap
+                if (transientFailure) {
+                    retryAfter[key] = now + 60_000L
+                } else {
+                    image.delete()
+                    save(meta, JSONObject().put("found", false).put("expires", now + DAY))
+                    prune(directory)
+                }
+                null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // Network failure is not a permanent negative result. Back off globally.
-                retryAfter = System.currentTimeMillis() + 15 * 60_000L
+                // Network failure on one title must not block other anime.
+                retryAfter[key] = System.currentTimeMillis() + 60_000L
                 null
             }
         }
     }
 
-    private suspend fun find(title: String): Candidate? {
+    private suspend fun find(title: String): List<Candidate> {
         val phrase = title.take(160).replace(Regex("[\"\\\\\\p{Cntrl}]"), " ").trim()
         val uri = Uri.Builder().scheme("https").authority("commons.wikimedia.org")
             .path("/w/api.php")
@@ -197,7 +215,7 @@ private object CommonsTitleLogoCache {
             .appendQueryParameter("formatversion", "2")
             .appendQueryParameter("generator", "search")
             .appendQueryParameter("gsrnamespace", "6")
-            .appendQueryParameter("gsrlimit", "20")
+            .appendQueryParameter("gsrlimit", "30")
             .appendQueryParameter("gsrsearch", "\"$phrase\" intitle:logo")
             .appendQueryParameter("prop", "imageinfo")
             .appendQueryParameter("iiprop", "url|mime|extmetadata")
@@ -209,7 +227,7 @@ private object CommonsTitleLogoCache {
             .build()
         val response = JSONObject(String(request(uri.toString(), "commons.wikimedia.org", "application/json"), Charsets.UTF_8))
         if (response.has("error")) throw IOException("Commons API error")
-        val pages = response.optJSONObject("query")?.optJSONArray("pages") ?: return null
+        val pages = response.optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
         val candidates = mutableListOf<Candidate>()
         for (index in 0 until pages.length()) {
             val page = pages.optJSONObject(index) ?: continue
@@ -234,13 +252,14 @@ private object CommonsTitleLogoCache {
                 if (mime == "image/png") info.optString("url") else ""
             }
             val source = info.optString("descriptionurl")
-            if (!trusted(url, "upload.wikimedia.org") || !trusted(source, "commons.wikimedia.org")) continue
+            if (!trustedImage(url) || !trusted(source, "commons.wikimedia.org")) continue
             candidates += Candidate(rank, url, source, license, restrictions)
         }
-        val best = candidates.minOfOrNull { it.rank } ?: return null
-        // Do not guess between multiple equally ranked distinct works.
-        return candidates.filter { it.rank == best }.distinctBy { it.source }.singleOrNull()
+        return candidates.distinctBy { it.source }.sortedBy { it.rank }
     }
+
+    private fun trustedImage(value: String): Boolean =
+        trusted(value, "upload.wikimedia.org") || trusted(value, "thumb.wikimedia.org")
 
     private fun trusted(value: String, host: String): Boolean = try {
         val url = URL(value)
@@ -249,7 +268,7 @@ private object CommonsTitleLogoCache {
     } catch (_: Exception) { false }
 
     private suspend fun request(value: String, host: String, accept: String): ByteArray {
-        if (!trusted(value, host)) throw IOException("Unexpected Commons host")
+        if (!trusted(value, host) || (accept == "image/png" && !trustedImage(value))) throw IOException("Unexpected Commons host")
         val connection = URL(value).openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -288,7 +307,7 @@ private object CommonsTitleLogoCache {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         val width = options.outWidth
         val height = options.outHeight
-        if (width !in 1..640 || height !in 1..320 || width < height) return null
+        if (width !in 1..1024 || height !in 1..1024) return null
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
         if (!bitmap.hasAlpha()) {
             bitmap.recycle()
