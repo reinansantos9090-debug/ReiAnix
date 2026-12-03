@@ -601,7 +601,7 @@ internal fun detailsReferenceScale(contentWidth: Dp): Float =
 
 internal val LocalDetailsActionScale = staticCompositionLocalOf { 1f }
 
-/** Equal circular shortcut with an accessible label but no visible caption. */
+/** Equal shortcut with a transparent background and an accessible label. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -615,7 +615,7 @@ internal fun ReiAnixDetailsQuickAction(
     val color = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = modifier,
@@ -625,7 +625,6 @@ internal fun ReiAnixDetailsQuickAction(
             modifier = Modifier
                 .size(48.dp * visualScale)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.18f else 0.09f))
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -760,9 +759,9 @@ fun ReiAnixMetadataCharacters(
             color = MaterialTheme.colorScheme.onSurface,
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val spacing = 12.dp
-        val cardWidth = ((maxWidth - spacing * 4f) / 5f).coerceIn(64.dp, 104.dp)
-        val portraitSize = cardWidth * 0.84f
+        val spacing = (maxWidth * 0.018f).coerceIn(8.dp, 12.dp)
+        val cardWidth = ((maxWidth - spacing * 6f) / 7f).coerceIn(56.dp, 85.dp)
+        val portraitSize = cardWidth * (70f / 85f)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(spacing),
             modifier = Modifier.fillMaxWidth(),
