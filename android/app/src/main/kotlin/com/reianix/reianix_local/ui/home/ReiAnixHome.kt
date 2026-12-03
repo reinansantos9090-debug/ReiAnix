@@ -102,15 +102,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import com.reianix.reianix_local.ui.theme.reiAnixDarkPaletteScheme
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -653,7 +648,7 @@ internal fun HomeHeader(
     ) {
         Text(
             text = "ReiAnix",
-            style = ReiAnixTokens.TypographyTokens.brandTitle.copy(fontSize = 22.sp, lineHeight = 26.sp),
+            style = ReiAnixTokens.TypographyTokens.brandTitle.copy(fontSize = 22.sp, lineHeight = 26.sp, shadow = null),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1071,31 +1066,9 @@ private fun HomeHero(
     header: (@Composable () -> Unit)? = null,
 ) {
     val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
-    val wallpaperVisible = LocalReiAnixWallpaperVisible.current
-    val background = MaterialTheme.colorScheme.background
-    val textShadow = with(LocalDensity.current) {
-        Shadow(Color.Black.copy(alpha = .85f), Offset(0f, 1.dp.toPx()), 5.dp.toPx())
-    }
-    // Overlay the existing header instead of adding its height to the banner.
+    // Keep the artwork unfiltered and clip the existing scroll transforms.
     Box(Modifier.fillMaxWidth().clipToBounds()) {
-        val fade = if (wallpaperVisible) {
-            Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.White,
-                            .40f to Color.White,
-                            .60f to Color.White.copy(alpha = .94f),
-                            .80f to Color.White.copy(alpha = .82f),
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-        } else Modifier
-        // Clip the transformed backdrop before drawing the stationary gradient.
-        Box(Modifier.matchParentSize().clipToBounds().then(fade)) {
+        Box(Modifier.matchParentSize().clipToBounds()) {
             ReiAnixBackdrop(
                 localPath = anime.artwork?.backdropLocalPath,
                 fallbackLocalPath = anime.artwork?.localPath,
@@ -1131,33 +1104,6 @@ private fun HomeHero(
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
             )
 
-            // Keep the image bright; the wallpaper mask already provides the
-            // lower fade when enabled, so never stack two darkening gradients.
-            if (!wallpaperVisible) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            .40f to Color.Transparent,
-                            .60f to background.copy(alpha = .06f),
-                            .80f to background.copy(alpha = .18f),
-                            1f to background,
-                        ),
-                    ),
-                )
-            }
-            if (header != null) {
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = .12f),
-                            .12f to Color.Black.copy(alpha = .08f),
-                            .30f to Color.Transparent,
-                            1f to Color.Transparent,
-                        ),
-                    ),
-                )
-            }
         }
         Box(
             Modifier.fillMaxWidth()
@@ -1179,7 +1125,7 @@ private fun HomeHero(
             ) {
                 Text(
                     text = anime.title,
-                    style = MaterialTheme.typography.headlineMedium.copy(shadow = textShadow),
+                    style = MaterialTheme.typography.headlineMedium.copy(shadow = null),
                     color = Color.White,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     maxLines = 2,
@@ -1208,7 +1154,7 @@ private fun HomeHero(
                         if (metadata.isNotEmpty()) {
                             Text(
                                 text = metadata.joinToString(" • "),
-                                style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                                style = MaterialTheme.typography.bodyMedium.copy(shadow = null),
                                 color = Color.White,
                                 modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
@@ -1219,7 +1165,7 @@ private fun HomeHero(
                             Text(
                                 text = (if (metadata.isNotEmpty()) "• " else "") +
                                     "★ " + String.format(Locale.getDefault(), "%.1f", (score / 10.0).coerceIn(0.0, 10.0)),
-                                style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                                style = MaterialTheme.typography.bodyMedium.copy(shadow = null),
                                 color = Color(0xFFFFD54F),
                                 maxLines = 1,
                             )
