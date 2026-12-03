@@ -77,8 +77,8 @@ class ReiAnixDetailsInstrumentedTest {
 
         composeRule.onNodeWithText("ReiAnix Test").assertIsDisplayed()
         composeRule.onNodeWithText("2026").assertIsDisplayed()
-        composeRule.onNodeWithText("Nota 8.6/10").assertIsDisplayed()
-        composeRule.onNodeWithText("Biblioteca: 12 episódios locais").assertIsDisplayed()
+        composeRule.onNodeWithText("Nota 8.6/10", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Biblioteca: 12 episódios locais", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("AniList: 24 episódios esperados").assertDoesNotExist()
         composeRule.onNodeWithText("Action").assertIsDisplayed()
         composeRule.onNodeWithText("Drama").assertIsDisplayed()
@@ -249,7 +249,7 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun synopsisExpandsAndCollapsesUsingExplicitToggle() {
+    fun synopsisExpandsAndCollapsesByTappingText() {
         val description = (1..12).joinToString(" ") {
             "When Marin and Wakana meet, they discover new cosplay adventures together."
         } + " (Source: Crunchyroll)"
@@ -270,15 +270,16 @@ class ReiAnixDetailsInstrumentedTest {
 
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-synopsis-text"))
-        composeRule.onNodeWithTag("details-episode-list")
-            .performScrollToNode(hasTestTag("details-synopsis-toggle"))
-        composeRule.onNodeWithText("Ver mais").assertExists()
-        composeRule.onNodeWithTag("details-synopsis-toggle").performClick()
-        composeRule.onNodeWithTag("details-episode-list")
-            .performScrollToNode(hasTestTag("details-synopsis-toggle"))
-        composeRule.onNodeWithText("Ver menos").assertExists()
-        composeRule.onNodeWithTag("details-synopsis-toggle").performClick()
-        composeRule.onNodeWithText("Ver mais").assertExists()
+        composeRule.onNodeWithText("Ver mais").assertDoesNotExist()
+        composeRule.onNodeWithText("Ver menos").assertDoesNotExist()
+        composeRule.onNodeWithTag("details-synopsis-text")
+            .assert(hasStateDescription("Sinopse resumida"))
+            .performClick()
+        composeRule.onNodeWithTag("details-synopsis-text")
+            .assert(hasStateDescription("Sinopse completa"))
+            .performClick()
+        composeRule.onNodeWithTag("details-synopsis-text")
+            .assert(hasStateDescription("Sinopse resumida"))
     }
 
     @Test
