@@ -1048,10 +1048,15 @@ override fun onCreate(savedInstanceState: Bundle?) {
             player.clearMediaItems()
             favoriteClipSession = null
         }
+        findViewByTag<GestureLayer>("reianix_gesture_layer")?.cancelInteractions()
         super.onNewIntent(newIntent)
         val previousAnimeKey = currentAnimePreferencesKey()
         closeMarathonDialog()
         setIntent(newIntent)
+        marathonSession = marathonSession?.takeIf {
+            it.animeId == newIntent.getStringExtra("animeId")?.toLongOrNull() &&
+                it.episodeIds.contains(newIntent.getStringExtra("episodeId")?.toLongOrNull() ?: -1L)
+        }
         // Reuse the in-memory profile for another episode of the SAME anime.
         // This also avoids reading a stale disk snapshot while an async
         // preference write from the previous episode is still completing.
@@ -2134,6 +2139,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                     completionReported = true
                     saveProgress("player_completed", force = true)
                     updatePlayPauseButton()
+                    if (advanceMarathon()) return
                     if (!expireSleepTimerIfDue() && !sleepTimerPaused && autoplayNext && intent.getBooleanExtra("canNext", false)) {
                         requestEpisode("player_next_request")
                     }
@@ -3319,6 +3325,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
                             syncComposePlayerUiState()
                         },
                         onLongPressChanged = { enabled ->
+                            if (!enabled) findViewByTag<GestureLayer>("reianix_gesture_layer")?.cancelInteractions()
                             longPressEnabled = enabled
                             persistCanonicalPlayerSetting("gestures.long_press", enabled.toString())
                             touchControls()
@@ -4080,6 +4087,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
         updateMetadataControls(position)
         requestSmartSkipSegments(duration)
+        applyMarathonSkip(position, duration)
         syncComposePlayerUiState()
     }
 
@@ -4132,6 +4140,46 @@ override fun onCreate(savedInstanceState: Bundle?) {
     }
 
     private var marathonDialogHost: ComposeView? = null
+    private data class MarathonSession(val animeId: Long, val episodeIds: List<Long>,
+        val autoplay: Boolean, val opening: Boolean, val ending: Boolean,
+        val startedAtMs: Long = System.currentTimeMillis(),
+    )
+    private var marathonSession: MarathonSession? = null
+    private var marathonSkipGeneration = -1L
+    private val marathonSkipped = mutableSetOf<String>()
+
+    private fun advanceMarathon(): Boolean {
+        val session = marathonSession ?: return false
+        val index = session.episodeIds.indexOf(currentEpisodeId().toLongOrNull() ?: -1L)
+        if (index < 0) { marathonSession = null; return false }
+        if (index == session.episodeIds.lastIndex) {
+            marathonSession = null
+            player.pause()
+            touchControls()
+            return true
+        }
+        if (session.autoplay && !sleepTimerPaused && !expireSleepTimerIfDue()) {
+            requestEpisode("player_next_request", selectedEpisodeId = session.episodeIds[index + 1])
+        }
+        return true
+    }
+
+    private fun applyMarathonSkip(position: Long, duration: Long) {
+        val session = marathonSession ?: return
+        if (!player.isPlaying || !canSeekCurrentMedia() || episodeChangePending ||
+            favoriteClipSession != null || errorVisible || duration <= 0L ||
+            !session.episodeIds.contains(currentEpisodeId().toLongOrNull() ?: -1L)) return
+        if (marathonSkipGeneration != playerGeneration) {
+            marathonSkipGeneration = playerGeneration
+            marathonSkipped.clear()
+        }
+        val segment = currentSkipSegments(duration).firstOrNull {
+            ((it.kind == "op" && session.opening) || (it.kind == "ed" && session.ending)) &&
+                it.kind !in marathonSkipped && position in it.startMs until it.endMs
+        } ?: return
+        marathonSkipped.add(segment.kind)
+        player.seekTo(segment.endMs.coerceAtMost(duration))
+    }
 
     private fun closeMarathonDialog() {
         val host = marathonDialogHost ?: return
@@ -4173,9 +4221,32 @@ override fun onCreate(savedInstanceState: Bundle?) {
                                         progress = currentPosition,
                                     ) else row
                                 }
-                                ReiAnixLibraryDiscovery.marathonPlan(snapshot, current?.path)
+                                ReiAnixLibraryDiscovery.marathonPlan(snapshot.map { if (it.id == episodeId) it.copy(watched = false) else it }, current?.path)
                             }
                         },
+                        livePosition = { player.currentPosition.coerceAtLeast(0L) / 1000.0 },
+                        speedProvider = { player.playbackParameters.speed },
+                        activeIds = marathonSession?.episodeIds,
+                        startedAtMs = marathonSession?.startedAtMs,
+                        initialAuto = marathonSession?.autoplay ?: true,
+                        initialOpening = marathonSession?.opening ?: true,
+                        initialEnding = marathonSession?.ending ?: true,
+                        liveDuration = { player.duration.takeIf { it > 0L }?.let { it / 1000.0 } },
+                        onOptionsChanged = { auto, opening, ending ->
+                            marathonSession = marathonSession?.copy(
+                                autoplay = auto, opening = opening, ending = ending,
+                            )
+                        },
+                        onStart = { ids, auto, opening, ending ->
+                            if (ids.firstOrNull() == episodeId) {
+                                marathonSession = MarathonSession(animeId, ids, auto, opening, ending)
+                                marathonSkipped.clear()
+                                marathonSkipGeneration = playerGeneration
+                                closeMarathonDialog()
+                                if (!expireSleepTimerIfDue() && !sleepTimerPaused) player.play()
+                            }
+                        },
+                        onStop = { marathonSession = null; closeMarathonDialog() },
                         onDismiss = { closeMarathonDialog() },
                     )
                 }
@@ -4707,8 +4778,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
         if (showControls || controlsVisible) touchControls()
     }
 
-    private fun showFeedback(message: String, durationMs: Long = 900L) {
+    private fun showFeedback(message: String, durationMs: Long = 900L, transparent: Boolean = false) {
         if (!::feedback.isInitialized) return
+        feedback.setBackgroundColor(if (transparent) Color.TRANSPARENT else 0xAA000000.toInt())
         feedback.text = message
         feedback.visibility = View.VISIBLE
         feedbackSessionId = playerSessionId
@@ -6358,6 +6430,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
     }
 
     override fun onPause() {
+        findViewByTag<GestureLayer>("reianix_gesture_layer")?.cancelInteractions()
         if (::relativeSeekOverlay.isInitialized) relativeSeekOverlay.reset()
         dismissFavoriteSceneUi()
 
@@ -7901,14 +7974,15 @@ override fun onCreate(savedInstanceState: Bundle?) {
                 }
 
                 override fun onLongPress(event: MotionEvent) {
-                    if (!gestureInteractionAllowed() || !longPressEnabled || gestureConsumed || systemGestureEdge) {
+                    if (!gestureInteractionAllowed() || !longPressEnabled || longPressActive || gestureConsumed || systemGestureEdge) {
                         return
                     }
                     previousSpeedForLongPress = player.playbackParameters.speed
                     longPressActive = true
+                    gestureConsumed = true
                     player.setPlaybackSpeed(longPressSpeed)
                     val speedLabel = String.format(java.util.Locale.US, "%.2fx", longPressSpeed)
-                    showFeedback(speedLabel, 8_000L)
+                    showFeedback(speedLabel, 8_000L, transparent = true)
                     logPlayer("PLAYER_LONG_PRESS speed=" + speedLabel + " requestId=" + requestId.ifEmpty { "-" })
                 }
             },
@@ -7968,6 +8042,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
         private var gestureMode = GestureMode.IDLE
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked in intArrayOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL,
+                    MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_DOWN) || inPictureInPicture
+            ) restoreLongPressSpeed()
             if (inPictureInPicture) return true
             pinchEventCancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
             scaleDetector.onTouchEvent(event)
@@ -8188,6 +8265,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
                     if (!gestureConsumed && !systemGestureEdge && (locked || gestureInteractionAllowed())) {
                         gestureDetector.onTouchEvent(event)
+                    } else {
+                        cancelGestureDetector(event)
                     }
                     resetTransientState()
                 }
@@ -8273,6 +8352,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             showFeedback(
                 String.format(java.util.Locale.US, "%.2fx", restore),
                 500L,
+                transparent = true,
             )
             logPlayer("PLAYER_LONG_PRESS_END speed=" + restore + " requestId=" + requestId.ifEmpty { "-" })
         }
@@ -8525,6 +8605,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
 
         private fun resetTransientState() {
+            restoreLongPressSpeed()
             gestureMode = GestureMode.IDLE
             lastPanX = null
             lastPanY = null

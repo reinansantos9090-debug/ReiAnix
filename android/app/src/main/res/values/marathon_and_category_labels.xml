@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Capas</string>
+    <string name="settings_data_short">Dados</string>
+    <string name="settings_accounts_short">Contas</string>
+    <string name="marathon_start_label">Início</string>
+    <string name="marathon_end_label">Término</string>
+    <string name="marathon_preferences">Configurações da maratona</string>
+    <string name="marathon_auto_next">Reproduzir próximo episódio</string>
+    <string name="marathon_skip_opening">Pular abertura automaticamente</string>
+    <string name="marathon_skip_ending">Pular encerramento automaticamente</string>
+    <string name="marathon_stop_at_end">Parar após a maratona</string>
+    <string name="marathon_episode_quantity">Quantidade de episódios</string>
+    <string name="marathon_all_remaining">Todos os restantes</string>
+    <string name="marathon_active">Maratona ativa</string>
+    <string name="marathon_start">Iniciar maratona</string>
+    <string name="marathon_stop">Encerrar maratona</string>
+    <string name="marathon_end_speed">Término estimado: %1$s · %2$.2fx · sem pausas</string>
+</resources>

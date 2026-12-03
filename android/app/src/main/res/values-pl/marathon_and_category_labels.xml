@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Okładki</string>
+    <string name="settings_data_short">Dane</string>
+    <string name="settings_accounts_short">Konta</string>
+    <string name="marathon_start_label">Początek</string>
+    <string name="marathon_end_label">Koniec</string>
+</resources>

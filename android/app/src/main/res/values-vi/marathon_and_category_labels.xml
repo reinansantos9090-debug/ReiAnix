@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Ảnh bìa</string>
+    <string name="settings_data_short">Dữ liệu</string>
+    <string name="settings_accounts_short">Tài khoản</string>
+    <string name="marathon_start_label">Bắt đầu</string>
+    <string name="marathon_end_label">Kết thúc</string>
+</resources>

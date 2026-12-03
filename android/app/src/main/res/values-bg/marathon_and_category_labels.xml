@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Корици</string>
+    <string name="settings_data_short">Данни</string>
+    <string name="settings_accounts_short">Акаунти</string>
+    <string name="marathon_start_label">Начало</string>
+    <string name="marathon_end_label">Край</string>
+</resources>

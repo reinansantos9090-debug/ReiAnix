@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Εξώφυλλα</string>
+    <string name="settings_data_short">Δεδομένα</string>
+    <string name="settings_accounts_short">Λογαριασμοί</string>
+    <string name="marathon_start_label">Έναρξη</string>
+    <string name="marathon_end_label">Λήξη</string>
+</resources>

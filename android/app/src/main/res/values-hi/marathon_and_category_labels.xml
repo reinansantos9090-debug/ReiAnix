@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">कवर</string>
+    <string name="settings_data_short">डेटा</string>
+    <string name="settings_accounts_short">खाते</string>
+    <string name="marathon_start_label">शुरुआत</string>
+    <string name="marathon_end_label">समाप्ति</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Обложки</string>
+    <string name="settings_data_short">Данные</string>
+    <string name="settings_accounts_short">Аккаунты</string>
+    <string name="marathon_start_label">Начало</string>
+    <string name="marathon_end_label">Конец</string>
+</resources>

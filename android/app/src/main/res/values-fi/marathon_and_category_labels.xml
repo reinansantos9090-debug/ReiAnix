@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Kannet</string>
+    <string name="settings_data_short">Tiedot</string>
+    <string name="settings_accounts_short">Tilit</string>
+    <string name="marathon_start_label">Alku</string>
+    <string name="marathon_end_label">Loppu</string>
+</resources>

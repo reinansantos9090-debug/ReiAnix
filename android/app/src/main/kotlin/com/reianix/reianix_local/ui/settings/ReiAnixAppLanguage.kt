@@ -39,9 +39,9 @@ import java.util.Locale
 internal fun localizedSettingsCategory(value: String): String = when (value) {
     "Geral" -> stringResource(R.string.settings_general)
     "Player" -> stringResource(R.string.settings_player)
-    "Metadados e Capas" -> stringResource(R.string.settings_metadata)
-    "Dados e Backup" -> stringResource(R.string.settings_backup)
-    "Contas e Avançado" -> stringResource(R.string.settings_accounts)
+    "Metadados e Capas" -> stringResource(R.string.settings_metadata_short)
+    "Dados e Backup" -> stringResource(R.string.settings_data_short)
+    "Contas e Avançado" -> stringResource(R.string.settings_accounts_short)
     "Pastas" -> stringResource(R.string.settings_folders)
     "Sobre" -> stringResource(R.string.settings_about)
     "Comportamento" -> stringResource(R.string.choice_behavior)

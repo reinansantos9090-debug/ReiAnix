@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Forsider</string>
+    <string name="settings_data_short">Data</string>
+    <string name="settings_accounts_short">Konti</string>
+    <string name="marathon_start_label">Start</string>
+    <string name="marathon_end_label">Slut</string>
+</resources>

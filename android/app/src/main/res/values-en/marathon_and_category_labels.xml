@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Covers</string>
+    <string name="settings_data_short">Data</string>
+    <string name="settings_accounts_short">Accounts</string>
+    <string name="marathon_start_label">Start</string>
+    <string name="marathon_end_label">End</string>
+    <string name="marathon_preferences">Marathon settings</string>
+    <string name="marathon_auto_next">Play next episode automatically</string>
+    <string name="marathon_skip_opening">Skip opening automatically</string>
+    <string name="marathon_skip_ending">Skip ending automatically</string>
+    <string name="marathon_stop_at_end">Stop after marathon</string>
+    <string name="marathon_episode_quantity">Number of episodes</string>
+    <string name="marathon_all_remaining">All remaining episodes</string>
+    <string name="marathon_active">Marathon active</string>
+    <string name="marathon_start">Start marathon</string>
+    <string name="marathon_stop">End marathon</string>
+    <string name="marathon_end_speed">Estimated end: %1$s · %2$.2fx · without pauses</string>
+</resources>

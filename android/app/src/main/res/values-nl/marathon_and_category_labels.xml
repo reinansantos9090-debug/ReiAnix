@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Omslagen</string>
+    <string name="settings_data_short">Gegevens</string>
+    <string name="settings_accounts_short">Accounts</string>
+    <string name="marathon_start_label">Begin</string>
+    <string name="marathon_end_label">Einde</string>
+</resources>

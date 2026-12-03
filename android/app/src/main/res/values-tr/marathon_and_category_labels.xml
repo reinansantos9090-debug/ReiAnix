@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_metadata_short">Kapaklar</string>
+    <string name="settings_data_short">Veriler</string>
+    <string name="settings_accounts_short">Hesaplar</string>
+    <string name="marathon_start_label">Başlangıç</string>
+    <string name="marathon_end_label">Bitiş</string>
+</resources>
