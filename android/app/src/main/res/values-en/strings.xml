@@ -1295,4 +1295,7 @@
     <string name="poster_preview_remove_favorite">Remove from favorites</string>
     <string name="library_filter_unwatched">Unwatched</string>
     <string name="library_filter_pinned">Pinned</string>
+    <string name="details_synopsis_more">See more</string>
+    <string name="details_synopsis_less">See less</string>
+    <string name="details_characters_title">Characters</string>
 </resources>
