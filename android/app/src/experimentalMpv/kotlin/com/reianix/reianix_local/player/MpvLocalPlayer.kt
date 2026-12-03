@@ -102,7 +102,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     private var subtitleCues = CueGroup.EMPTY_TIME_ZERO
     // Worker-owned native subtitle snapshot; never read MPV properties on UI.
     private var workerSubtitleText = ""
-    private var workerSubtitleRevision = 0L
+    @Volatile private var workerSubtitleRevision = 0L
     private var workerSubtitleHidden = false
     private var attributes = AudioAttributes.DEFAULT
     private var volume = 1f
@@ -246,6 +246,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                     native = player
                     workerPositionRevision = initialRevision
                     val trackRefreshQueued = AtomicBoolean(false)
+                    val subtitleRefreshQueued = AtomicBoolean(false)
                     fun refreshTracksSoon() {
                         if (!isCurrent(token) || !trackRefreshQueued.compareAndSet(false, true)) return
                         enqueue(token) { active ->
@@ -288,7 +289,12 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
 
                         override fun eventProperty(property: String) {
                             if (property == "sub-text") {
-                                enqueue(token) { active -> refreshSubtitleText(active, token) }
+                                if (isCurrent(token) && subtitleRefreshQueued.compareAndSet(false, true)) {
+                                    enqueue(token) { active ->
+                                        subtitleRefreshQueued.set(false)
+                                        refreshSubtitleText(active, token)
+                                    }
+                                }
                             } else {
                                 // Changes are coalesced. No track enumeration in the position poll.
                                 refreshTracksSoon()
@@ -470,6 +476,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             if (raw.isBlank() || C.TRACK_TYPE_TEXT in selections.disabledTrackTypes) return@publish
             val source = SubtitleTranslationText.selectedFormat(tracks)?.language
             val target = ReiAnixAppLocales.selected(context)
+            val seekRevision = positionRevision
             subtitleJob = subtitleScope.launch {
                 val translated = try {
                     ReiAnixOnDeviceTranslation.from(context).translate(raw, target, source)
@@ -485,15 +492,20 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
                 enqueue(token) { player ->
                     // Re-read the native subtitle on the worker: a late
                     // translation must not replace a subsequent cue or seek.
-                    if (workerSubtitleRevision != revision || workerSubtitleText != raw ||
+                    if (workerSubtitleRevision != revision || positionRevision != seekRevision || workerSubtitleText != raw ||
                         runCatching { player.getPropertyString("sub-text") }.getOrNull() != raw ||
                         C.TRACK_TYPE_TEXT in selections.disabledTrackTypes
                     ) return@enqueue
-                    val hidden = runCatching { player.setPropertyString("sub-visibility", "no") >= 0 }
-                        .getOrDefault(false)
+                    val hidden = runCatching {
+                        player.setPropertyString("sub-visibility", "no")
+                        player.getPropertyBoolean("sub-visibility") == false
+                    }.getOrDefault(false)
                     if (!hidden) return@enqueue
                     workerSubtitleHidden = true
                     publish(token) {
+                        if (workerSubtitleRevision != revision || positionRevision != seekRevision ||
+                            C.TRACK_TYPE_TEXT in selections.disabledTrackTypes
+                        ) return@publish
                         subtitleCues = CueGroup(
                             listOf(Cue.Builder().setText(SubtitleTranslationText.attributed(translated)).build()),
                             positionMs * 1000L,
@@ -562,8 +574,13 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
     }
 
     override fun handleSetTrackSelectionParameters(parameters: TrackSelectionParameters): ListenableFuture<*> {
+        val previous = selections
+        val textChanged = previous.preferredTextLanguages != parameters.preferredTextLanguages ||
+            (C.TRACK_TYPE_TEXT in previous.disabledTrackTypes) != (C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes) ||
+            previous.overrides.values.filter { it.mediaTrackGroup.type == C.TRACK_TYPE_TEXT } !=
+                parameters.overrides.values.filter { it.mediaTrackGroup.type == C.TRACK_TYPE_TEXT }
         selections = parameters
-        if (C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes) {
+        if (textChanged) {
             subtitleJob?.cancel()
             subtitleCues = CueGroup.EMPTY_TIME_ZERO
         }
@@ -572,7 +589,7 @@ internal class MpvLocalPlayer(private val context: Context) : SimpleBasePlayer(L
             enqueue(token) { active ->
                 applyTracksOnWorker(active, parameters)
                 refreshMetadata(active, token)
-                refreshSubtitleText(active, token, force = true)
+                if (textChanged) refreshSubtitleText(active, token, force = true)
             }
         }
         return done()

@@ -8,7 +8,12 @@ Utilize o aplicativo apenas para acessar, organizar, reproduzir, compartilhar e 
 A reprodução utiliza motores locais, incluindo AndroidX Media3 e, nas versões que os disponibilizam, MPV, FFmpeg e libass. A disponibilidade de um formato, codec, faixa de áudio ou legenda pode variar conforme o arquivo, o motor, a versão do aplicativo e o dispositivo. A função de reprodução local não fornece fontes de streaming nem acesso a episódios.
 
 # 3. Metadados e serviços externos
-AniList, Kitsu, AniMap, AniSkip, IntroDB, SkipDB, Trace.moe, MyMemory e Google Cast são serviços independentes. O uso de integrações depende da disponibilidade, regras, limites e permissões dos respectivos serviços. Capas, personagens, marcas, sinopses e demais conteúdos de terceiros continuam sujeitos aos direitos dos titulares. O ReiAnix não declara parceria, endosso ou autorização de redistribuição apenas por apresentar créditos. Não tente burlar limites de requisições, autenticação ou restrições dos serviços. Os dados de intervalos de IntroDB e SkipDB são utilizados conforme as respectivas condições e licenças, com os créditos indicados na Política de privacidade.
+AniList, Kitsu, AniMap, AniSkip, IntroDB, SkipDB, Trace.moe, Google ML Kit (Google Translate) e Google Cast são serviços independentes. O uso de integrações depende da disponibilidade, regras, limites e permissões dos respectivos serviços. Capas, personagens, marcas, sinopses e demais conteúdos de terceiros continuam sujeitos aos direitos dos titulares. O ReiAnix não declara parceria, endosso ou autorização de redistribuição apenas por apresentar créditos. Não tente burlar limites de requisições, autenticação ou restrições dos serviços. Os dados de intervalos de IntroDB e SkipDB são utilizados conforme as respectivas condições e licenças, com os créditos indicados na Política de privacidade.
+
+# Traduções automáticas
+As traduções são automáticas e podem conter erros. Consulte o texto original quando necessário. https://developers.google.com/ml-kit/language/translation/translation-terms
+
+THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
 # 4. Contas e sincronização
 O perfil do ReiAnix é local. A conexão com AniList é opcional, sujeita aos termos do AniList. A sincronização pode modificar o progresso e estado de animes em sua conta externa. Verifique a associação e a numeração antes de sincronizar. Você pode desconectar a conta nas configurações.

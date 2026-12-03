@@ -19,10 +19,13 @@ Trace.moe — identificação de anime por miniatura de episódio.
 https://trace.moe/
 Documentação: https://soruly.github.io/trace.moe/
 
-MyMemory (Translated) — tradução de sinopses.
-https://mymemory.translated.net/
-Limites: https://mymemory.translated.net/doc/usagelimits.php
-Termos: https://mymemory.translated.net/doc/en/tos.php
+Google Translate / ML Kit — identificação de idioma e tradução local de sinopses e legendas textuais.
+https://translate.google.com/
+Documentação: https://developers.google.com/ml-kit/language/translation
+Termos: https://developers.google.com/ml-kit/language/translation/translation-terms
+Privacidade e dados: https://developers.google.com/ml-kit/android-data-disclosure
+Atribuição: https://cloud.google.com/translate/attribution
+THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
 Google Cast / Google Play services — transmissão para dispositivos compatíveis.
 https://developers.google.com/cast

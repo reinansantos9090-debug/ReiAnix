@@ -28,7 +28,7 @@ internal data class OnDeviceSynopsis(val text: String, val translated: Boolean =
 internal fun rememberOnDeviceSynopsis(original: String?, persisted: String?): OnDeviceSynopsis? {
     val source = original?.trim()?.takeIf(String::isNotBlank)
     val fallback = persisted?.trim()?.takeIf(String::isNotBlank)
-    if (source == null) return fallback?.let(::OnDeviceSynopsis)
+    if (source == null) return fallback?.let { OnDeviceSynopsis(it) }
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val language = remember(context, config) { ReiAnixAppLocales.selected(context) }
