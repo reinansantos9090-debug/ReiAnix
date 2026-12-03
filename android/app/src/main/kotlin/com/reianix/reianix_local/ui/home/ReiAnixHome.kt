@@ -897,11 +897,10 @@ private fun ColumnScope.HomeReadyContent(
                 Box(
                     Modifier.fillMaxWidth().layout { measurable, constraints ->
                         val child = measurable.measure(constraints)
-                        val gapReduction = 6.dp.roundToPx()
-                        val height = (child.height - gapReduction)
+                        val height = (child.height + 6.dp.roundToPx())
                             .coerceIn(constraints.minHeight, constraints.maxHeight)
                         layout(child.width, height) { child.placeRelative(0, 0) }
-                    }.clipToBounds(),
+                    },
                 ) {
                     HorizontalPager(
                         state = pager,
@@ -924,7 +923,14 @@ private fun ColumnScope.HomeReadyContent(
                         }
                     }
                     if (slides.size > 1) Row(
-                        Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 2.dp),
+                        Modifier.align(Alignment.BottomStart)
+                            .layout { measurable, constraints ->
+                                val child = measurable.measure(constraints)
+                                layout(child.width, child.height) {
+                                    child.placeRelative(0, 12.dp.roundToPx())
+                                }
+                            }
+                            .padding(start = 18.dp, bottom = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         slides.indices.forEach { index ->
@@ -1146,7 +1152,7 @@ private fun HomeHero(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 14.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
