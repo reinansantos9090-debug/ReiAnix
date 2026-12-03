@@ -461,6 +461,7 @@ fun ReiAnixHomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(reiAnixScreenBackground()),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val overlayHeader = state.animes.isNotEmpty() && state.status != ReiAnixLibraryLoadStatus.EMPTY
         val header: @Composable () -> Unit = {

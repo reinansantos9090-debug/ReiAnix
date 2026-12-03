@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -51,7 +52,26 @@ data class ReiAnixResponsiveMetrics(
     val contentMaxWidth: Dp,
     val settingsMaxWidth: Dp,
     val textMaxWidth: Dp,
+    val isTablet: Boolean = false,
 ) {
+    // The original phone density can expose more virtual dp than the physical
+    // display. A wide portrait phone must not accidentally become a tablet.
+    val usesWideLayout: Boolean
+        get() = maxWidth >= 600.dp && (isLandscape || isTablet)
+
+    private val posterWidthClass: ReiAnixWindowWidthClass
+        get() = if (isLandscape && !isTablet) ReiAnixWindowWidthClass.COMPACT else widthClass
+
+    val detailsActionsMaxWidth: Dp
+        get() = if (usesWideLayout) 520.dp else maxWidth
+
+    val detailsPlayMaxWidth: Dp
+        get() = if (usesWideLayout) 420.dp else maxWidth
+
+    fun detailsInlineActions(fontScale: Float): Boolean =
+        usesWideLayout && minOf(maxWidth, contentMaxWidth) - horizontalPadding * 2f -
+            detailsPosterWidth() - 16.dp >= 336.dp * fontScale.coerceAtLeast(1f)
+
     private fun preferredCardWidth(preference: String): Dp =
         when (preference.trim().lowercase()) {
             "small" -> ReiAnixTokens.Dimensions.cardWidthSmall
@@ -66,7 +86,7 @@ data class ReiAnixResponsiveMetrics(
             "large" -> ReiAnixTokens.Dimensions.gridMinWidthLarge
             else -> ReiAnixTokens.Dimensions.gridMinWidthMedium
         }
-        if (widthClass == ReiAnixWindowWidthClass.COMPACT) return compactBase
+        if (posterWidthClass == ReiAnixWindowWidthClass.COMPACT) return compactBase
 
         // Preserve distinct card sizes on tablets, where the previous
         // minimum-width clamp collapsed small/medium/large into one value.
@@ -91,12 +111,12 @@ data class ReiAnixResponsiveMetrics(
     /** Shared poster scale for Home and Library, from compact to expanded. */
     fun posterCardWidth(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 54.dp
             ReiAnixWindowWidthClass.MEDIUM -> 68.dp
             ReiAnixWindowWidthClass.EXPANDED -> 84.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 172.dp
             ReiAnixWindowWidthClass.MEDIUM -> 184.dp
             ReiAnixWindowWidthClass.EXPANDED -> 184.dp
@@ -106,12 +126,12 @@ data class ReiAnixResponsiveMetrics(
 
     fun posterRailPadding(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 4.dp
             ReiAnixWindowWidthClass.MEDIUM -> 12.dp
             ReiAnixWindowWidthClass.EXPANDED -> 16.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 16.dp
             ReiAnixWindowWidthClass.MEDIUM -> 24.dp
             ReiAnixWindowWidthClass.EXPANDED -> 32.dp
@@ -121,12 +141,12 @@ data class ReiAnixResponsiveMetrics(
 
     fun posterRailSpacing(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 3.dp
             ReiAnixWindowWidthClass.MEDIUM -> 6.dp
             ReiAnixWindowWidthClass.EXPANDED -> 8.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 12.dp
             ReiAnixWindowWidthClass.MEDIUM -> 14.dp
             ReiAnixWindowWidthClass.EXPANDED -> 16.dp
@@ -136,12 +156,12 @@ data class ReiAnixResponsiveMetrics(
 
     fun posterGridSpacing(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 3.dp
             ReiAnixWindowWidthClass.MEDIUM -> 6.dp
             ReiAnixWindowWidthClass.EXPANDED -> 8.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (posterWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 10.dp
             ReiAnixWindowWidthClass.MEDIUM -> 12.dp
             ReiAnixWindowWidthClass.EXPANDED -> 14.dp
@@ -169,6 +189,9 @@ data class ReiAnixResponsiveMetrics(
         get() = libraryGridMinWidth("medium")
 
     fun homeHeroHeight(): Dp {
+        if (usesWideLayout && isLandscape && !isTablet) {
+            return (maxHeight * 0.50f).coerceIn(112.dp, 220.dp)
+        }
         if (isLandscape || heightClass == ReiAnixWindowHeightClass.COMPACT) {
             return (maxWidth * 0.50f).coerceIn(
                 ReiAnixTokens.Responsive.homeHeroLandscapeMinHeight,
@@ -186,14 +209,25 @@ data class ReiAnixResponsiveMetrics(
     }
 
     fun detailsPosterWidth(): Dp =
-        ((maxWidth - horizontalPadding * 2f).coerceAtLeast(1.dp) * (112f / 608f))
-            .coerceAtMost(ReiAnixTokens.Dimensions.detailsHeroPosterWidth)
+        if (usesWideLayout) {
+            if (isTablet) 144.dp else 112.dp
+        } else {
+            ((maxWidth - horizontalPadding * 2f).coerceAtLeast(1.dp) * (112f / 608f))
+                .coerceAtMost(ReiAnixTokens.Dimensions.detailsHeroPosterWidth)
+        }
 
     fun detailsPosterOverlap(): Dp =
-        ReiAnixTokens.Dimensions.detailsHeroPosterOverlap *
+        if (usesWideLayout) 16.dp else ReiAnixTokens.Dimensions.detailsHeroPosterOverlap *
             (detailsPosterWidth() / ReiAnixTokens.Dimensions.detailsHeroPosterWidth)
 
     fun detailsHeroHeight(): Dp {
+        if (usesWideLayout) {
+            return if (isTablet) {
+                minOf(maxWidth * .32f, maxHeight * .45f).coerceIn(160.dp, 320.dp)
+            } else {
+                (maxHeight * .42f).coerceIn(112.dp, 220.dp)
+            }
+        }
         if (isLandscape) {
             return (maxWidth * 0.44f).coerceIn(
                 ReiAnixTokens.Responsive.detailsHeroLandscapeMinHeight,
@@ -237,7 +271,8 @@ fun ReiAnixResponsiveRoot(
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
-        val metrics = reiAnixResponsiveMetrics(maxWidth, maxHeight)
+        val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+        val metrics = reiAnixResponsiveMetrics(maxWidth, maxHeight, isTablet)
 
         CompositionLocalProvider(
             LocalReiAnixResponsiveMetrics provides metrics,
@@ -252,7 +287,7 @@ fun ReiAnixResponsiveRoot(
     }
 }
 
-internal fun reiAnixResponsiveMetrics(maxWidth: Dp, maxHeight: Dp): ReiAnixResponsiveMetrics {
+internal fun reiAnixResponsiveMetrics(maxWidth: Dp, maxHeight: Dp, isTablet: Boolean = false): ReiAnixResponsiveMetrics {
     val widthClass = when {
         maxWidth >= ReiAnixResponsiveBreakpoints.expandedWidth ->
             ReiAnixWindowWidthClass.EXPANDED
@@ -302,5 +337,6 @@ internal fun reiAnixResponsiveMetrics(maxWidth: Dp, maxHeight: Dp): ReiAnixRespo
         contentMaxWidth = contentMaxWidth,
         settingsMaxWidth = settingsMaxWidth,
         textMaxWidth = textMaxWidth,
+        isTablet = isTablet,
     )
 }

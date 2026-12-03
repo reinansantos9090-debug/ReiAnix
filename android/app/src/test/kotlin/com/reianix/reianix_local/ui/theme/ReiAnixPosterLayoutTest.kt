@@ -55,6 +55,34 @@ class ReiAnixPosterLayoutTest {
     }
 
     @Test
+    fun landscapeUsesCompactPosterScaleAndShorterHeroWithoutChangingPortrait() {
+        val portrait = reiAnixResponsiveMetrics(640.dp, 1000.dp)
+        val landscape = reiAnixResponsiveMetrics(1000.dp, 400.dp)
+        assertTrue(!portrait.usesWideLayout)
+        assertTrue(landscape.usesWideLayout)
+        assertEquals(compact.posterCardWidth(3), landscape.posterCardWidth(3))
+        assertTrue(landscape.detailsHeroHeight() <= landscape.maxHeight * .5f)
+        assertTrue(landscape.homeHeroHeight() <= landscape.maxHeight * .5f)
+        assertTrue(landscape.detailsInlineActions(1f))
+        assertTrue(!landscape.detailsInlineActions(3f))
+        assertEquals(420.dp, landscape.detailsPlayMaxWidth)
+    }
+
+    @Test
+    fun realTabletUsesWideDetailsInPortraitAndLandscape() {
+        for (metrics in listOf(
+            reiAnixResponsiveMetrics(800.dp, 1200.dp, isTablet = true),
+            reiAnixResponsiveMetrics(1200.dp, 800.dp, isTablet = true),
+        )) {
+            assertTrue(metrics.usesWideLayout)
+            assertEquals(144.dp, metrics.detailsPosterWidth())
+            assertTrue(metrics.detailsHeroHeight() <= 320.dp)
+            assertEquals(16.dp, metrics.detailsPosterOverlap())
+        }
+        assertTrue(!reiAnixResponsiveMetrics(480.dp, 320.dp).usesWideLayout)
+    }
+
+    @Test
     fun detailArtworkGeometryPreservesReferenceAndScalesForNarrowWindows() {
         val reference = compact.copy(maxWidth = 640.dp, horizontalPadding = 16.dp)
         assertEquals(300f, reference.detailsHeroHeight().value, 0.001f)

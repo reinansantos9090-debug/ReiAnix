@@ -92,6 +92,7 @@ import com.reianix.reianix_local.data.settings.ReiAnixPalette
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import com.reianix.reianix_local.ui.theme.LocalReiAnixPalette
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 
@@ -357,6 +358,7 @@ fun ReiAnixSettingsScreen(
         ) {
             LazyColumn(
                 modifier = Modifier
+                    .then(if (LocalReiAnixResponsiveMetrics.current.usesWideLayout) Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally) else Modifier)
                     .widthIn(max = LocalReiAnixResponsiveMetrics.current.settingsMaxWidth)
                     .fillMaxSize(),
                 state = listState,
@@ -587,7 +589,8 @@ private fun ReiAnixComposeSettingsCategoryScreen(
         LazyColumn(
             state = rememberSaveable(category, initialItemIndex, saver = LazyListState.Saver) { LazyListState(initialItemIndex) },
             modifier = Modifier
-                .widthIn(max = LocalReiAnixResponsiveMetrics.current.settingsMaxWidth)
+                .then(if (LocalReiAnixResponsiveMetrics.current.usesWideLayout) Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally) else Modifier)
+                    .widthIn(max = LocalReiAnixResponsiveMetrics.current.settingsMaxWidth)
                 .fillMaxWidth(),
             contentPadding = PaddingValues(
                 horizontal = 0.dp,

@@ -730,6 +730,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
     LazyColumn(
         state = listState,
         modifier = Modifier
+            .align(Alignment.TopCenter)
             .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
             .fillMaxWidth()
             .testTag("details-episode-list"),
@@ -1031,6 +1032,8 @@ private fun DetailsHero(
     val responsive = LocalReiAnixResponsiveMetrics.current
     val heroHeight = responsive.detailsHeroHeight()
     val posterOverlap = responsive.detailsPosterOverlap()
+    val wide = responsive.usesWideLayout
+    val inlineActions = responsive.detailsInlineActions(LocalDensity.current.fontScale)
     val backdropPath = anime.artwork?.backdropLocalPath?.takeIf { it.isNotBlank() }
     val posterPath = anime.artwork?.localPath?.takeIf { it.isNotBlank() }
     val target = anime.playbackTargetEpisode
@@ -1052,7 +1055,8 @@ private fun DetailsHero(
         listOfNotNull(localEpisodeLabel, durationLabel, scoreLabel),
     ).map { it.joinToString(" • ") }.filter { it.isNotBlank() }
 
-    // Full-width action row below the poster and metadata at every window size.
+    // The compact layout keeps its existing full-width action row. Wide
+    // windows can place the same controls alongside the poster.
     val traceRunning = traceMoeState.status == ReiAnixTraceMoeIdentificationStatus.RUNNING
     val traceDescription = when (traceMoeState.status) {
         ReiAnixTraceMoeIdentificationStatus.RUNNING -> stringResource(R.string.final_details_cancel_id)
@@ -1064,13 +1068,14 @@ private fun DetailsHero(
         else stringResource(R.string.flow_playback_unavailable)
     val playbackActions: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth().testTag("details-playback-actions"),
+            modifier = Modifier.widthIn(max = responsive.detailsActionsMaxWidth).fillMaxWidth().testTag("details-playback-actions"),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
                         Button(
                             onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
                             enabled = target?.isPlayable == true,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("details-play-action"),
+                            modifier = Modifier.widthIn(max = responsive.detailsPlayMaxWidth).fillMaxWidth().heightIn(min = 52.dp).testTag("details-play-action"),
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -1200,7 +1205,7 @@ private fun DetailsHero(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Measure the banner and information row together. The overlapping
         // poster is inside the measured parent, never drawn outside its bounds.
         Layout(
@@ -1226,13 +1231,22 @@ private fun DetailsHero(
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
             )
             }
+            if (wide) {
+                Box(
+                    Modifier.fillMaxWidth().height(minOf(heroHeight, 104.dp)).background(
+                        Brush.verticalGradient(
+                            listOf(MaterialTheme.colorScheme.background.copy(alpha = .90f), Color.Transparent),
+                        ),
+                    ),
+                )
+            }
             ReiAnixTopBar(
                 title = stringResource(R.string.ui_details),
                 titleStyle = ReiAnixTokens.TypographyTokens.screenTitle.copy(shadow = null),
-                titleColor = Color.White,
+                titleColor = if (wide) MaterialTheme.colorScheme.onSurface else Color.White,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .offset(y = (-12).dp),
+                    .then(if (wide) Modifier else Modifier.offset(y = (-12).dp)),
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 navigationContentDescription = stringResource(R.string.ui_back),
                 onNavigationClick = onBack,
@@ -1321,6 +1335,10 @@ private fun DetailsHero(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        if (inlineActions) {
+                            Spacer(Modifier.height(ReiAnixTokens.Spacing.md))
+                            playbackActions()
+                        }
                     }
                 }
             }
@@ -1339,11 +1357,14 @@ private fun DetailsHero(
                 info.placeRelative(0, infoY)
             }
         }
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
-        ) {
-            Spacer(Modifier.height(ReiAnixTokens.Spacing.lg))
-            playbackActions()
+        if (!inlineActions) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(ReiAnixTokens.Spacing.lg))
+                playbackActions()
+            }
         }
         presentationStateLabelRes(anime.presentationState)?.let { stateLabel ->
             Row(
@@ -1364,9 +1385,11 @@ private fun DetailsHero(
         }
         anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
             Column(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .then(if (wide) Modifier.widthIn(max = responsive.textMaxWidth + responsive.horizontalPadding * 2f) else Modifier)
+                    .fillMaxWidth()
                     .padding(horizontal = responsive.horizontalPadding)
-                    .padding(top = 24.dp)
+                    .padding(top = if (wide) 16.dp else 24.dp)
                     .testTag("details-synopsis"),
             ) {
                 DetailsExpandableSynopsis(description)
@@ -1391,7 +1414,7 @@ private fun DetailsHero(
                         Text(
                             text = localizedGenreLabel(genre.name),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -1622,7 +1645,8 @@ private fun DetailsExpandableSynopsis(description: String) {
     var truncated by remember(description) { mutableStateOf(false) }
     val responsive = LocalReiAnixResponsiveMetrics.current
     val visualScale = detailsReferenceScale(
-        minOf(responsive.maxWidth, responsive.contentMaxWidth) - responsive.horizontalPadding * 2f,
+        if (responsive.usesWideLayout) minOf(responsive.textMaxWidth, responsive.maxWidth - responsive.horizontalPadding * 2f)
+        else minOf(responsive.maxWidth, responsive.contentMaxWidth) - responsive.horizontalPadding * 2f,
     )
     val synopsisStyle = MaterialTheme.typography.bodyMedium
     Column(

@@ -190,7 +190,7 @@ private fun ReiAnixStablePosterContent(
     val metrics = remember(rebaseMetrics, parentMetrics, parentDensity, density) {
         if (rebaseMetrics) {
             val ratio = parentDensity.density / density.density
-            reiAnixResponsiveMetrics(parentMetrics.maxWidth * ratio, parentMetrics.maxHeight * ratio)
+            reiAnixResponsiveMetrics(parentMetrics.maxWidth * ratio, parentMetrics.maxHeight * ratio, parentMetrics.isTablet)
         } else parentMetrics
     }
     CompositionLocalProvider(
