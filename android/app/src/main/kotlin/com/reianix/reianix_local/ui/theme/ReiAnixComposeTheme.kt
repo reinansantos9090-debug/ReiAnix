@@ -143,42 +143,26 @@ internal fun ReiAnixHybridSystemContent(content: @Composable () -> Unit) {
     }
 }
 
-/** A middle ground between compact ReiAnix and Android-sized search controls.
- * Bound density-driven growth to 35% above the original field size, while
- * retaining Android's font scale and letting text measure without clipping. */
-@Composable
-internal fun ReiAnixHybridSearchContent(content: @Composable () -> Unit) {
-    val native = LocalReiAnixNativeDensity.current
-    val original = LocalReiAnixOriginalDensity.current
-    if (!LocalReiAnixHybridSizing.current || native == null || original == null) {
-        content()
-    } else {
-        val boundedDensity = minOf(native.density, original.density * 1.35f)
-        val searchDensity = remember(native, boundedDensity) {
-            Density(boundedDensity, native.fontScale)
-        }
-        CompositionLocalProvider(
-            LocalDensity provides searchDensity,
-            LocalReiAnixVisualScale provides (boundedDensity / native.density),
-            content = content,
-        )
-    }
-}
-
-/** Match the original ReiAnix poster geometry (including responsive breakpoints,
- * grid columns, spacing and the 0..16 preference). Only selected content
- * controls opt in to Android density; the entire destination must not grow. */
+/** The poster layout follows the device's stable dp density, not the user's
+ * display/font magnification. The 0..16 poster preference remains independent. */
 @Composable
 internal fun ReiAnixHybridPosterContent(content: @Composable () -> Unit) {
-    if (!LocalReiAnixHybridSizing.current) {
+    val native = LocalReiAnixNativeDensity.current
+    if (!LocalReiAnixHybridSizing.current || native == null) {
         content()
     } else {
-        ReiAnixHybridOriginalContent {
-            CompositionLocalProvider(
-                LocalReiAnixHybridPosterScreen provides true,
-                content = content,
-            )
+        val stable = if (android.os.Build.VERSION.SDK_INT >= 24) {
+            android.util.DisplayMetrics.DENSITY_DEVICE_STABLE / 160f
+        } else native.density
+        val density = remember(native, stable) {
+            Density(stable.takeIf { it > 0f } ?: native.density, native.fontScale)
         }
+        CompositionLocalProvider(
+            LocalDensity provides density,
+            LocalReiAnixVisualScale provides (density.density / native.density),
+            LocalReiAnixHybridPosterScreen provides true,
+            content = content,
+        )
     }
 }
 
