@@ -7,6 +7,7 @@ import com.reianix.reianix_local.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -66,9 +67,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -83,8 +86,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
-import androidx.compose.runtime.staticCompositionLocalOf
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import coil3.compose.AsyncImage
 import com.reianix.reianix_local.ReiAnixAppDependencies
@@ -599,9 +602,7 @@ internal object ReiAnixDetailsShortcutIcons {
 internal fun detailsReferenceScale(contentWidth: Dp): Float =
     (contentWidth.value / 568f).coerceIn(1f, 1.18f)
 
-internal val LocalDetailsActionScale = staticCompositionLocalOf { 1f }
-
-/** Equal shortcut with a transparent background and an accessible label. */
+/** Compact, content-sized shortcut with the label next to its icon. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -611,30 +612,30 @@ internal fun ReiAnixDetailsQuickAction(
     enabled: Boolean = true,
     active: Boolean = false,
 ) {
-    val visualScale = LocalDetailsActionScale.current
-    val color = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val shape = RoundedCornerShape(10.dp)
+    val neutral = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
+    val iconColor = when {
+        !enabled -> neutral.copy(alpha = 0.5f)
         active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> neutral
     }
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(neutral.copy(alpha = 0.07f))
+            .border(1.dp, neutral.copy(alpha = 0.12f), shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp * visualScale)
-                .clip(CircleShape)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(24.dp * visualScale),
-                tint = color,
-            )
-        }
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = iconColor)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            color = if (enabled) neutral else neutral.copy(alpha = 0.5f),
+            maxLines = 1,
+        )
     }
 }
 
@@ -686,16 +687,14 @@ fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
     }
 
     val listDescription = selected?.let { localizedUiLabel(it.label) } ?: stringResource(R.string.profile_list_outside)
-    Box(modifier = modifier.semantics {
-        stateDescription = listDescription
-    }) {
+    Box {
         ReiAnixDetailsQuickAction(
             label = stringResource(R.string.details_shortcut_lists),
             icon = ReiAnixDetailsShortcutIcons.Bookmark,
             onClick = { expanded = true },
             enabled = !loading && !saving,
             active = selected != null,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.semantics { stateDescription = listDescription },
         )
         DropdownMenu(
             expanded = expanded,
