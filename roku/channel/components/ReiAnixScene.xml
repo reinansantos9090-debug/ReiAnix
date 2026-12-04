@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ReiAnixScene" extends="Scene">
+    <script type="text/brightscript" uri="pkg:/components/ReiAnixScene.brs" />
+    <children>
+        <Rectangle id="background" width="1920" height="1080" color="0x10131BFF" />
+        <Group id="browser">
+            <Rectangle id="sidebar" width="360" height="1080" color="0x191E2AFF" />
+            <Label id="brand" translation="[60,65]" width="275" height="80" text="ReiAnix TV" font="font:LargeBoldSystemFont" color="0x74A8FFFF" />
+            <LabelList id="menu" translation="[50,205]" itemSize="[275,80]" numRows="6" color="0xFFFFFFFF" />
+            <Label id="heading" translation="[405,65]" width="1400" height="75" font="font:LargeBoldSystemFont" />
+            <Label id="status" translation="[410,143]" width="1430" height="80" wrap="true" font="font:SmallSystemFont" />
+            <LabelList id="list" translation="[410,245]" itemSize="[810,72]" numRows="9" />
+            <Rectangle id="posterBg" translation="[1300,245]" width="260" height="390" color="0x303848FF" />
+            <Poster id="poster" translation="[1300,245]" width="260" height="390" loadWidth="260" loadHeight="390" loadDisplayMode="scaleToFit" />
+            <Label id="info" translation="[1290,665]" width="555" height="275" wrap="true" maxLines="7" font="font:SmallSystemFont" />
+            <Label id="hint" translation="[410,1000]" width="1420" height="50" text="OK: selecionar  |  Voltar: retornar  |  Esquerda: menu" font="font:SmallSystemFont" />
+        </Group>
+        <Video id="video" visible="false" width="1920" height="1080" enableUI="true" />
+    </children>
+</component>
