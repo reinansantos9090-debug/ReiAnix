@@ -99,6 +99,15 @@ import com.reianix.reianix_local.ReiAnixAppDependencies
 import kotlinx.coroutines.CancellationException
 import com.reianix.reianix_local.data.anilist.AniListResult
 import com.reianix.reianix_local.data.anilist.ReiAnixAnimeCharacter
+import com.reianix.reianix_local.data.anilist.ReiAnixVoiceActor
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.reianix.reianix_local.ui.artwork.LocalReiAnixRemoteArtworkAllowed
 import com.reianix.reianix_local.data.personal.ReiAnixLocalRecommendation
 import com.reianix.reianix_local.data.personal.ReiAnixPersonalAnimeService
 import com.reianix.reianix_local.data.personal.ReiAnixWatchStatus
@@ -638,6 +647,7 @@ fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
  * This is an independent, lazily composed Details-only effect, never part of
  * library scanning, cover discovery or the existing AniList metadata client mutex.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReiAnixMetadataCharacters(
     aniListId: Int?,
@@ -664,6 +674,14 @@ fun ReiAnixMetadataCharacters(
         }
     }
 
+    var previewCharacter by remember(aniListId) { mutableStateOf<ReiAnixAnimeCharacter?>(null) }
+    var previewAnchor by remember(aniListId) { mutableStateOf<Rect?>(null) }
+    val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
+    previewCharacter?.let { character ->
+        CharacterVoicePreview(aniListId, character, previewAnchor) { previewCharacter = null }
+    }
+
     if (characters.isNotEmpty()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
@@ -683,6 +701,7 @@ fun ReiAnixMetadataCharacters(
             modifier = Modifier.fillMaxWidth(),
         ) {
             items(characters, key = { it.id }) { character ->
+                val coordinates = remember(character.id) { arrayOfNulls<LayoutCoordinates>(1) }
                 Column(
                     modifier = Modifier.width(cardWidth),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -692,7 +711,18 @@ fun ReiAnixMetadataCharacters(
                         model = character.imageUrl,
                         contentDescription = stringResource(R.string.a11y_character, character.name),
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(portraitSize).clip(CircleShape),
+                        modifier = Modifier.size(portraitSize).clip(CircleShape)
+                            .onGloballyPositioned { coordinates[0] = it }
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    previewAnchor = coordinates[0]?.takeIf { it.isAttached }?.let {
+                                        com.reianix.reianix_local.ui.posterPreviewScreenBounds(it, view)
+                                    }
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    previewCharacter = character
+                                },
+                            ),
                     )
                     Text(
                         text = character.name,
@@ -716,4 +746,107 @@ fun ReiAnixMetadataCharacters(
         }
     }
         }
+}
+
+@Composable
+private fun CharacterVoicePreview(
+    animeId: Int,
+    character: ReiAnixAnimeCharacter,
+    anchor: Rect?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val cache = remember(context) { ReiAnixAppDependencies.from(context).characterCache }
+    var cast by remember(animeId) { mutableStateOf(cache.peekVoiceCast(animeId)) }
+    var loading by remember(animeId) { mutableStateOf(cast == null) }
+    LaunchedEffect(cache, animeId) {
+        if (cast == null) {
+            try {
+                when (val result = cache.loadVoiceCast(animeId)) {
+                    is AniListResult.Success -> cast = result.value
+                    is AniListResult.Failure -> Unit
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The portrait remains available when optional voice metadata cannot load.
+            } finally {
+                loading = false
+            }
+        }
+    }
+    val details = cast?.get(character.id)
+    com.reianix.reianix_local.ui.ReiAnixCharacterPreview(
+        title = character.name,
+        imageUrl = character.imageUrl,
+        largeImageUrl = details?.largeImageUrl,
+        anchor = anchor,
+        onDismiss = onDismiss,
+    ) {
+        if (loading) {
+            Box(Modifier.fillMaxWidth().height(108.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+            }
+        } else {
+            details?.actors?.takeIf { it.isNotEmpty() }?.let { CharacterVoiceActors(it) }
+        }
+    }
+}
+
+@Composable
+private fun CharacterVoiceActors(actors: List<ReiAnixVoiceActor>) {
+    val context = LocalContext.current
+    val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+    val allowRemote = LocalReiAnixRemoteArtworkAllowed.current
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.details_voice_actors_title),
+            color = Color.White, style = MaterialTheme.typography.titleMedium)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            items(actors, key = { it.id }) { actor ->
+                Column(
+                    modifier = Modifier.width(80.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(Modifier.size(62.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)),
+                        contentAlignment = Alignment.Center) {
+                        AsyncImage(
+                            model = actor.imageUrl.takeIf { allowRemote },
+                            contentDescription = actor.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(62.dp).clip(CircleShape),
+                        )
+                    }
+                    Text(actor.name, style = MaterialTheme.typography.labelSmall,
+                        color = Color.White, fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    actor.language?.let { language ->
+                        val tag = when (language.lowercase(Locale.ROOT)) {
+                            "portuguese" -> "pt"
+                            "brazilian portuguese", "portuguese (brazil)" -> "pt-BR"
+                            "japanese" -> "ja"
+                            "english" -> "en"
+                            "spanish" -> "es"
+                            "french" -> "fr"
+                            "german" -> "de"
+                            "italian" -> "it"
+                            "korean" -> "ko"
+                            "chinese" -> "zh"
+                            "russian" -> "ru"
+                            else -> null
+                        }
+                        val label = tag?.let { Locale.forLanguageTag(it).getDisplayName(locale) }
+                            ?.takeIf { it.isNotBlank() } ?: language
+                        Text(label.replaceFirstChar { it.titlecase(locale) },
+                            color = Color(0xFFAAAAAA), style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
 }
