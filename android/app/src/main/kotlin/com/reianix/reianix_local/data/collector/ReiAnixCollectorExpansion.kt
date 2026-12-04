@@ -12,6 +12,7 @@ internal data class CollectorExtras(
     val preferences: Map<String, String> = emptyMap(),
     val savedScenes: Int = 0,
     val folderCount: Int = 0,
+    val catalogFacts: Map<Int, CollectorCatalogFact> = emptyMap(),
 )
 
 /** The expansion keeps legacy IDs, thresholds and active title selection intact.
@@ -67,6 +68,9 @@ internal fun extendCollectorJourney(
             ?: row.mediaKind?.uppercase(Locale.ROOT).orEmpty()
     fun formatCount(vararg names: String) = n(complete.count { format(it) in names })
     val films = formatCount("MOVIE", "FILM")
+    val remoteIds = complete.mapNotNull { it.aniListId?.takeIf { id -> id in 1L..Int.MAX_VALUE.toLong() }?.toInt() }.toSet()
+    val hiddenGems = n(remoteIds.count { id -> (extras.catalogFacts[id]?.popularity ?: 0) in 1..10_000 })
+    val franchises = n(completedCollectorFranchises(remoteIds, extras.catalogFacts))
     val notes = n(catalog.count { !it.personalNote.isNullOrBlank() })
     val tagged = n(catalog.count { decodeGenres(it.userTagsJson).isNotEmpty() })
     val ratings = n(library.keys.count { (extras.preferences["reianix.personal.rating." + it]?.toIntOrNull() ?: -1) in 0..100 })
@@ -123,6 +127,7 @@ internal fun extendCollectorJourney(
     }
     achievement("short", "Histórias curtas", "Conclua 10 animes com episódios inferiores a 15 minutos.", "Consumo", 10, shortTitles)
     achievement("season", "Temporada completa", "Conclua todos os episódios locais de uma temporada, sem arquivos ausentes.", "Consumo", 1, fullSeasons)
+    achievement("franchises_10", "Explorador de franquias", "Conclua 10 franquias principais completas (prequelas e sequências finalizadas).", "Exploração", 10, franchises)
     listOf(10 to "Diversidade", 15 to "Multigênero", 20 to "Explorador supremo").forEach { (target, name) ->
         achievement("genres_" + target, name, "Conclua animes de " + target + " gêneros.", "Exploração", n(target), n(genres.size))
     }
@@ -157,6 +162,7 @@ internal fun extendCollectorJourney(
     listOf(1 to "Destino aleatório", 5 to "Sorte de principiante", 25 to "Mestre da roleta").forEach { (target, name) ->
         achievement("roulette_" + target, name, "Conclua " + target + " animes escolhidos pela roleta.", "Exploração", n(target), rouletteCount)
     }
+    achievement("hidden_gems", "Joias escondidas", "Conclua 10 animes com até 10.000 usuários no AniList.", "Exploração", 10, hiddenGems)
     achievement("high_score", "Os melhores", "Conclua 10 animes com nota pública de 9 ou superior.", "Exploração", 10, highScore)
     achievement("no_drop", "Sem desistir", "Conclua 20 animes sem nenhum marcado como abandonado.", "Consumo", 20, if (noDropped) animeCount else 0)
     achievement("monthly", "Desafio mensal", "Conclua 5 animes no mesmo mês.", "Atividade", 5, n(monthlyMax))
@@ -209,6 +215,8 @@ internal fun extendCollectorJourney(
     title("roulette_10", "Escolhido pelo Destino", "Conclua 10 animes escolhidos pela roleta.", rouletteCount >= 10)
     title("alphabet", "Mestre do Alfabeto", "Complete o desafio A–Z.", alphabet == 26)
     title("relics", "Caçador de Relíquias", "Conclua 20 animes anteriores a 1980.", years.count { it < 1980 } >= 20)
+    title("hidden_gems", "Caçador de Joias", "Conclua 10 animes com até 10.000 usuários no AniList.", hiddenGems >= 10)
+    title("franchises_10", "Mestre das Franquias", "Conclua 10 franquias principais completas.", franchises >= 10)
     title("ghibli", "Espírito Ghibli", "Conclua 10 animes do Studio Ghibli.", complete.count {
         it.studio.orEmpty().split(',').any { studio -> studio.trim().equals("Studio Ghibli", true) }
     } >= 10)

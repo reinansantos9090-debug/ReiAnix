@@ -113,6 +113,10 @@ class ReiAnixAppDependencies(context: Context) {
         ReiAnixConsumptionService(sqliteLibraryRepository)
     }
 
+    private val collectorCatalogFactsCache by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        com.reianix.reianix_local.data.collector.ReiAnixCollectorCatalogFactsCache(appContext)
+    }
+
     /** Native Collector Journey derives statistics from canonical SQLite consumption rows. */
     val collectorJourneyService: ReiAnixCollectorJourneyService by lazy(
         LazyThreadSafetyMode.SYNCHRONIZED,
@@ -125,6 +129,8 @@ class ReiAnixAppDependencies(context: Context) {
                     com.reianix.reianix_local.player.PlayerLocalMetadataStore(appContext).favoriteScenes().size
                 }
             },
+            readCatalogFacts = { ids -> collectorCatalogFactsCache.read(ids) },
+            refreshCatalogFacts = { ids -> collectorCatalogFactsCache.refresh(ids, aniListIntegrationService) },
         )
     }
 

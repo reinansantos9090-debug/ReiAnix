@@ -29,6 +29,8 @@ class ReiAnixCollectorJourneyViewModel(
     private val mutableState = MutableStateFlow(ReiAnixCollectorJourneyUiState())
     override val uiState: StateFlow<ReiAnixCollectorJourneyUiState> = mutableState.asStateFlow()
     private var loadJob: Job? = null
+    private var factsJob: Job? = null
+    private var lastFactsAttempt = Long.MIN_VALUE
 
     fun refresh() {
         // Do not cancel and restart the same local query for every state emission.
@@ -47,6 +49,7 @@ class ReiAnixCollectorJourneyViewModel(
                     isLoading = false,
                     error = null,
                 )
+                refreshCatalogFacts()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -56,6 +59,21 @@ class ReiAnixCollectorJourneyViewModel(
                     error = R.string.more_journey_error,
                 )
             }
+        }
+    }
+
+    private fun refreshCatalogFacts() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (factsJob?.isActive == true || (lastFactsAttempt != Long.MIN_VALUE && now - lastFactsAttempt < 5 * 60 * 1000L)) return
+        lastFactsAttempt = now
+        factsJob = viewModelScope.launch {
+            try {
+                if (service.refreshMissingCatalogFacts() && !mutableState.value.isSaving) {
+                    val result = service.loadJourney()
+                    if (!mutableState.value.isSaving) mutableState.value = mutableState.value.copy(journey = result, error = null)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Log.w(TAG, "Collector metadata refresh unavailable; keeping local progress", error) }
         }
     }
 

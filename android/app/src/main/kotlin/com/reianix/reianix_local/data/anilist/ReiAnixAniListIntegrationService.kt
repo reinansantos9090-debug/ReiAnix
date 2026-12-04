@@ -1978,6 +1978,10 @@ class ReiAnixAniListIntegrationService(
         }
     }
 
+    internal suspend fun getCollectorCatalogFacts(ids: List<Int>): AniListResult<Map<Int, com.reianix.reianix_local.data.collector.CollectorCatalogFact>> =
+        if (isAniListEnabled()) client.getCollectorCatalogFacts(ids)
+        else AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled."))
+
     internal suspend fun getHomeRanks(ids: List<Int>): AniListResult<Map<Int, AniListHomeRank>> =
         if (isAniListEnabled()) client.getHomeRanks(ids)
         else AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled."))

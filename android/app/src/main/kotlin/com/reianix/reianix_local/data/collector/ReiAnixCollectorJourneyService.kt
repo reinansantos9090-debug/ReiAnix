@@ -68,6 +68,8 @@ class ReiAnixCollectorJourneyService(
     private val library: ReiAnixSqliteLibraryRepository,
     private val settings: ReiAnixSqliteSettingsRepository,
     private val countSavedScenes: suspend () -> Int = { 0 },
+    private val readCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
+    private val refreshCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
 ) {
     private val operationMutex = Mutex()
 
@@ -88,6 +90,14 @@ class ReiAnixCollectorJourneyService(
         rebuildAndReconcilePreference()
     }
 
+    /** Network never holds the title-selection/projection mutex. */
+    suspend fun refreshMissingCatalogFacts(): Boolean {
+        val ids = completedCollectorAniListIds(library.collectorSnapshot())
+        if (ids.isEmpty()) return false
+        val before = readCatalogFacts(ids)
+        return before != refreshCatalogFacts(ids)
+    }
+
     private suspend fun rebuildAndReconcilePreference(): ReiAnixCollectorJourney {
         // If either canonical read fails, propagate it rather than inventing an empty journey.
         val rows = library.collectorSnapshot()
@@ -97,6 +107,7 @@ class ReiAnixCollectorJourneyService(
             preferences = preferences,
             savedScenes = countSavedScenes(),
             folderCount = library.listFolders().size,
+            catalogFacts = readCatalogFacts(completedCollectorAniListIds(rows)),
         )
         val journey = withContext(Dispatchers.Default) {
             ReiAnixCollectorJourneyCalculator.build(rows, savedTitle, extras)

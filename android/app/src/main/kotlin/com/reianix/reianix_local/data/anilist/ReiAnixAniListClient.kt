@@ -140,6 +140,49 @@ class ReiAnixAniListClient(
         }
     }
 
+    /** Public metadata only for completed local AniList IDs. */
+    internal suspend fun getCollectorCatalogFacts(ids: List<Int>): AniListResult<Map<Int, com.reianix.reianix_local.data.collector.CollectorCatalogFact>> {
+        require(ids.size in 1..50 && ids.all { it > 0 })
+        val gql = """
+            query CollectorFacts(${'$'}ids: [Int], ${'$'}limit: Int) {
+              Page(page: 1, perPage: ${'$'}limit) {
+                media(id_in: ${'$'}ids, type: ANIME, isAdult: false) {
+                  id popularity status
+                  relations { edges { relationType(version: 2) node { id type format } } }
+                }
+              }
+            }
+        """.trimIndent()
+        val requested = ids.toSet()
+        return execute(gql, JSONObject().put("ids", JSONArray(ids)).put("limit", requested.size)) { data ->
+            val media = data.objectOrNull("Page")?.arrayOrNull("media")
+                ?: return@execute AniListResult.Failure(AniListError.InvalidResponse("Missing collector metadata"))
+            val facts = buildMap<Int, com.reianix.reianix_local.data.collector.CollectorCatalogFact> {
+                for (index in 0 until media.length()) {
+                    val item = media.optJSONObject(index) ?: continue
+                    val id = item.intOrNull("id") ?: continue
+                    if (id !in requested) continue
+                    val related = item.objectOrNull("relations")?.arrayOrNull("edges")?.let { array ->
+                        buildSet<Int> {
+                            for (j in 0 until array.length()) {
+                                val edge = array.optJSONObject(j) ?: continue
+                                if (edge.stringOrNull("relationType") !in setOf("PREQUEL", "SEQUEL")) continue
+                                val node = edge.objectOrNull("node") ?: continue
+                                if (node.stringOrNull("type") != "ANIME" || node.stringOrNull("format") == "MUSIC") continue
+                                node.intOrNull("id")?.takeIf { it > 0 && it != id }?.let { add(it) }
+                            }
+                        }
+                    }
+                    put(id, com.reianix.reianix_local.data.collector.CollectorCatalogFact(
+                        popularity = item.intOrNull("popularity")?.takeIf { it > 0 },
+                        status = item.stringOrNull("status"), related = related,
+                    ))
+                }
+            }
+            AniListResult.Success(facts)
+        }
+    }
+
     /** Query only public ranking counters for already identified local titles. */
     internal suspend fun getHomeRanks(ids: List<Int>): AniListResult<Map<Int, AniListHomeRank>> {
         require(ids.size in 1..50 && ids.all { it > 0 })
