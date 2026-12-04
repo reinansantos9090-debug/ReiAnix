@@ -6,8 +6,8 @@ import androidx.compose.ui.res.stringResource
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ui.localizedGenreLabel
 
-/** PT-BR names are the approved originals. Other locales may override these
- * resources; until translated, English is the explicit fallback.
+/** All 30 supported locales provide the expansion resources.
+ * PT-BR retains the original domain labels, preserving the approved names.
  */
 @Composable
 internal fun localizedCollectorExpansion(id: String, original: String, title: Boolean, description: Boolean): String {
@@ -15,7 +15,7 @@ internal fun localizedCollectorExpansion(id: String, original: String, title: Bo
     if (!title && id.startsWith("extra_genre_")) {
         val rest = id.removePrefix("extra_genre_")
         val threshold = rest.substringAfterLast('_').toIntOrNull() ?: return original
-        val genre = localizedGenreLabel(rest.substringBeforeLast('_').replace('_', ' '))
+        val genre = localizedCollectorGenre(rest.substringBeforeLast('_').replace('_', ' '))
         if (description) return stringResource(R.string.collector_ext_genre_desc, threshold, genre)
         return stringResource(when (threshold) {
             10 -> R.string.collector_ext_specialist
@@ -24,7 +24,7 @@ internal fun localizedCollectorExpansion(id: String, original: String, title: Bo
         }, genre)
     }
     if (title && description && id.startsWith("extra_specialization_")) {
-        val genre = localizedGenreLabel(id.removePrefix("extra_specialization_").replace('_', ' '))
+        val genre = localizedCollectorGenre(id.removePrefix("extra_specialization_").replace('_', ' '))
         return stringResource(R.string.collector_ext_genre_desc, 10, genre)
     }
     val resource = if (title) when (id) {
@@ -157,4 +157,10 @@ internal fun localizedCollectorExpansion(id: String, original: String, title: Bo
         else -> null
     }
     return if (resource != null) stringResource(resource) else original
+}
+
+@Composable
+private fun localizedCollectorGenre(name: String): String = when (name.trim().lowercase(java.util.Locale.ROOT)) {
+    "magical girls", "magical girl", "mahou shoujo", "garotas mágicas" -> stringResource(R.string.collector_ext_genre_magical_girls)
+    else -> localizedGenreLabel(name)
 }

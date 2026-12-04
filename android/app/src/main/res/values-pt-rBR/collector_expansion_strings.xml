@@ -2,9 +2,9 @@
     <string name="collector_dashboard_journey">Minha jornada</string>
     <string name="collector_ext_a_library_1_name">Minha primeira coleção</string>
     <string name="collector_ext_a_library_1_desc">Mantenha 1 animes na sua biblioteca local.</string>
-    <string name="collector_ext_a_library_25_name">Pequena coleção</string>
+    <string name="collector_ext_a_library_25_name">Pequeno acervo</string>
     <string name="collector_ext_a_library_25_desc">Mantenha 25 animes na sua biblioteca local.</string>
-    <string name="collector_ext_a_library_100_name">Biblioteca em expansão</string>
+    <string name="collector_ext_a_library_100_name">Biblioteca expansiva</string>
     <string name="collector_ext_a_library_100_desc">Mantenha 100 animes na sua biblioteca local.</string>
     <string name="collector_ext_a_library_250_name">Grande biblioteca</string>
     <string name="collector_ext_a_library_250_desc">Mantenha 250 animes na sua biblioteca local.</string>
@@ -80,13 +80,13 @@
     <string name="collector_ext_a_relics_desc">Conclua 20 animes lançados antes de 1980.</string>
     <string name="collector_ext_a_decades_5_name">Viajante temporal</string>
     <string name="collector_ext_a_decades_5_desc">Explore 5 décadas.</string>
-    <string name="collector_ext_a_decades_7_name">Mestre do tempo</string>
+    <string name="collector_ext_a_decades_7_name">Mestre temporal</string>
     <string name="collector_ext_a_decades_7_desc">Explore 7 décadas.</string>
     <string name="collector_ext_a_years_20_name">Cronologia</string>
     <string name="collector_ext_a_years_20_desc">Conclua animes de 20 anos de lançamento diferentes.</string>
     <string name="collector_ext_a_years_40_name">Cronomestre</string>
     <string name="collector_ext_a_years_40_desc">Conclua animes de 40 anos de lançamento diferentes.</string>
-    <string name="collector_ext_a_films_1_name">Noite de cinema</string>
+    <string name="collector_ext_a_films_1_name">Sessão de cinema</string>
     <string name="collector_ext_a_films_1_desc">Conclua 1 filmes.</string>
     <string name="collector_ext_a_films_10_name">Cinéfilo</string>
     <string name="collector_ext_a_films_10_desc">Conclua 10 filmes.</string>
@@ -118,7 +118,7 @@
     <string name="collector_ext_a_hidden_gems_desc">Conclua 10 animes com até 10.000 usuários no AniList.</string>
     <string name="collector_ext_a_high_score_name">Os melhores</string>
     <string name="collector_ext_a_high_score_desc">Conclua 10 animes com nota pública de 9 ou mais.</string>
-    <string name="collector_ext_a_no_drop_name">Nunca desistir</string>
+    <string name="collector_ext_a_no_drop_name">Sem desistir</string>
     <string name="collector_ext_a_no_drop_desc">Conclua 20 animes sem nenhum marcado como abandonado.</string>
     <string name="collector_ext_a_monthly_name">Desafio mensal</string>
     <string name="collector_ext_a_monthly_desc">Conclua 5 animes no mesmo mês.</string>
