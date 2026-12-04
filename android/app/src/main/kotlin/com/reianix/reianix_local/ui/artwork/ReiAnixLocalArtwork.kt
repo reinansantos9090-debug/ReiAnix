@@ -422,6 +422,7 @@ fun ReiAnixLocalArtwork(
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
     exactPosterSlotPx: IntSize? = null,
+    adaptiveBannerContrast: Boolean = true,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -644,7 +645,7 @@ fun ReiAnixLocalArtwork(
                 },
             )
 
-            backdrop?.look?.let { sampled ->
+            backdrop?.look?.takeIf { adaptiveBannerContrast }?.let { sampled ->
                 val background = MaterialTheme.colorScheme.background
                 val top = sampled.contrast.top * .52f
                 val bottom = sampled.contrast.bottom
@@ -872,6 +873,8 @@ fun ReiAnixBackdrop(
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
+    shape: Shape = ReiAnixTokens.Shapes.hero,
+    adaptiveBannerContrast: Boolean = true,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -880,13 +883,14 @@ fun ReiAnixBackdrop(
         contentScale = ContentScale.Crop,
         placeholder = "Sem backdrop",
         maxDimensionPx = maxDimensionPx,
-        shape = ReiAnixTokens.Shapes.hero,
+        shape = shape,
         identity = identity,
         artworkType = "backdrop",
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,
         sourceRevisions = sourceRevisions,
+        adaptiveBannerContrast = adaptiveBannerContrast,
     )
 }
 
