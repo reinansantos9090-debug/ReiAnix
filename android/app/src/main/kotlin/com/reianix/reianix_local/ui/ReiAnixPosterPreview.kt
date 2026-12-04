@@ -153,6 +153,7 @@ private fun PosterPreviewDialog(
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf<Rect?>(null) }
+    var characterAspect by remember(title) { mutableStateOf<Float?>(null) }
     val dismiss by rememberUpdatedState(onDismiss)
     fun close(action: (() -> Unit)? = null) {
         if (closing) return
@@ -188,7 +189,9 @@ private fun PosterPreviewDialog(
             modifier = Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { close() },
             contentAlignment = Alignment.Center,
         ) {
-            val aspect = ReiAnixTokens.Dimensions.posterAspectRatio
+            val aspect = if (characterContent != null) {
+                characterAspect ?: ReiAnixTokens.Dimensions.posterAspectRatio
+            } else ReiAnixTokens.Dimensions.posterAspectRatio
             val posterHeight = minOf(maxWidth * .60f / aspect, maxHeight * .44f)
             val posterWidth = posterHeight * aspect
             val menuWidth = minOf(
@@ -226,6 +229,7 @@ private fun PosterPreviewDialog(
                         },
                     fallbackRemoteUrl = fallbackRemoteUrl,
                     contentScale = if (characterContent != null) ContentScale.Fit else ContentScale.Crop,
+                    onImageAspect = if (characterContent != null) { ratio -> characterAspect = ratio } else null,
                 )
                 Spacer(Modifier.height(18.dp))
                 Column(
@@ -295,6 +299,7 @@ private fun OriginalPoster(
     title: String, localPath: String?, fallback: String?, remote: String?, modifier: Modifier,
     fallbackRemoteUrl: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
+    onImageAspect: ((Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val allowRemote = LocalReiAnixRemoteArtworkAllowed.current
@@ -303,7 +308,8 @@ private fun OriginalPoster(
     }
     var index by remember(candidates) { mutableIntStateOf(0) }
     val source = candidates.getOrNull(index)
-    Box(modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+    Box(modifier.clip(RoundedCornerShape(18.dp))
+        .then(if (onImageAspect == null || source == null) Modifier.background(MaterialTheme.colorScheme.surfaceVariant) else Modifier),
         contentAlignment = Alignment.Center) {
         if (source == null) {
             Text(title, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
@@ -317,6 +323,12 @@ private fun OriginalPoster(
             }
             AsyncImage(model = request, contentDescription = title, modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
+                onSuccess = { state ->
+                    val image = state.result.image
+                    if (image.width > 0 && image.height > 0) {
+                        onImageAspect?.invoke(image.width.toFloat() / image.height.toFloat())
+                    }
+                },
                 onError = { if (index < candidates.size) index++ })
         }
     }
