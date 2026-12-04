@@ -284,7 +284,7 @@ fun ReiAnixSettingsRoute(
                 }
             }
         }
-        destination == "Compartilhamento com TV" -> androidx.compose.runtime.key(destination) {
+        destination == "Rede" -> androidx.compose.runtime.key(destination) {
             ReiAnixLibraryShareScreen(onBack = ::goBack)
         }
         destination == "Backup protegido" -> androidx.compose.runtime.key(destination) {

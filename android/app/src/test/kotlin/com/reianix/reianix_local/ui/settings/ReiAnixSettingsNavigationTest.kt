@@ -12,7 +12,7 @@ class ReiAnixSettingsNavigationTest {
         assertEquals(
             listOf(
                 "Geral", "Player", "Metadados e Capas", "Dados e Backup",
-                "Contas e Avançado", "Pastas", "Compartilhamento com TV", "Sobre",
+                "Rede", "Contas e Avançado", "Pastas", "Sobre",
             ),
             SettingsRootCategories.map { it.label },
         )
@@ -24,6 +24,8 @@ class ReiAnixSettingsNavigationTest {
         assertEquals("Dados e Backup", settingsPageForDestination("about_reports"))
         assertEquals("Pastas", settingsPageForDestination("library_storage"))
         assertEquals("Contas e Avançado", settingsPageForDestination("Contas"))
+        assertEquals("Rede", settingsPageForDestination("Compartilhamento com TV"))
+        assertEquals("Rede", settingsPageForDestination("Rede"))
         assertEquals("Sobre", settingsPageForDestination("Sobre e Diagnóstico"))
         assertEquals("Sobre", settingsPageForDestination("about_app"))
         assertEquals(listOf("Sobre"), settingsPageSections("Sobre"))

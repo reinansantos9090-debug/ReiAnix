@@ -20,7 +20,7 @@ internal fun ReiAnixLibraryShareScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val state by ReiAnixLibraryShareService.state.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())) {
-        SettingsHeader("Compartilhamento com TV","",onBack)
+        SettingsHeader("Rede","",onBack)
         Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment = Alignment.CenterVertically) {
             Text("Compartilhar biblioteca",Modifier.weight(1f),style = MaterialTheme.typography.bodyLarge)
             Switch(checked = state.enabled,onCheckedChange = {
