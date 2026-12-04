@@ -24,7 +24,14 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  android:
+    name: ${{ matrix.lane == 'apk' && 'APK release' || 'Android checks (Lint + JVM)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep official manual APK/AAB publication and native-source exports serial.
+        # PRs and main pushes may validate on a separate standard runner.
+        lane: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["apk"]') || fromJSON('["apk","verify"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -50,7 +57,7 @@ jobs:
         with:
           gradle-version: "8.11.1"
           cache-cleanup: never
-          cache-read-only: ${{ github.ref != 'refs/heads/main' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' || matrix.lane != 'apk' }}
 
       - name: Validate canonical SQLite v29 runtime contract
         shell: bash
@@ -353,7 +360,7 @@ jobs:
           exit 1
 
       - name: Configure stable Android release signing
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
         shell: bash
         env:
           REIANIX_ANDROID_KEYSTORE_B64: ${{ secrets.REIANIX_ANDROID_KEYSTORE_B64 || secrets[format('{0}{1}', 'REI', 'FLIX_ANDROID_KEYSTORE_B64')] }}
@@ -407,7 +414,7 @@ jobs:
           echo "::notice::This PR APK is debug-signed for testing only and cannot update a stable-signed official installation."
 
       - name: Write native build identity
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         shell: bash
         env:
           REIANIX_BUILD_SHA: ${{ github.sha }}
@@ -470,7 +477,24 @@ jobs:
           echo "Gradle: $workers workers, $heap heap, $available_kib KiB available, $cpu_count CPUs" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build native Android release APK
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          lint_args=()
+          # Lint still runs for the same revision and native inputs on the verification lane.
+          # Avoid competing with R8 for the two CPUs on a private-repository runner.
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+            lint_args=(-x :app:lintVitalRelease)
+          fi
+          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --profile -Dorg.gradle.jvmargs="$REIANIX_GRADLE_JVM_ARGS" --stacktrace \
+            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
+            -PreianixEnableR8=true \
+            -PreianixBuildVersion="0.2.1" \
+            :app:assembleRelease "${lint_args[@]}"
+
+      - name: Verify release Lint on independent runner
+        if: matrix.lane == 'verify'
         shell: bash
         run: |
           set -euo pipefail
@@ -478,10 +502,10 @@ jobs:
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
             -PreianixEnableR8=true \
             -PreianixBuildVersion="0.2.1" \
-            :app:assembleRelease
+            :app:lintVitalRelease
 
       - name: Test native Android external-player chooser
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
+        if: matrix.lane == 'verify' && github.event_name == 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -493,7 +517,7 @@ jobs:
             --tests com.reianix.reianix_local.ReiAnixSettingsContractTest
 
       - name: Locate APK
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         id: apk
         shell: bash
         run: |
@@ -506,7 +530,7 @@ jobs:
           echo "path=build/ReiAnix.apk" >> "$GITHUB_OUTPUT"
 
       - name: Verify native APK payload and Android package metadata
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         shell: bash
         run: |
           set -euo pipefail
@@ -593,7 +617,7 @@ jobs:
           done
 
       - name: Print and publish APK SHA-256
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         shell: bash
         run: |
           set -euo pipefail
@@ -608,7 +632,7 @@ jobs:
           test -s build/reianix-release-metadata.txt
 
       - name: Verify APK signing certificate and identity
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         shell: bash
         env:
           REIANIX_ANDROID_EXPECTED_CERT_SHA256: ${{ vars.REIANIX_ANDROID_EXPECTED_CERT_SHA256 || vars[format('{0}{1}', 'REI', 'FLIX_ANDROID_EXPECTED_CERT_SHA256')] }}
@@ -642,14 +666,14 @@ jobs:
           echo "APK_SIGNING_IDENTITY=verified mode=$REIANIX_SIGNING_MODE"
 
       - name: Validate APK 16 KB packaging and native ELF alignment
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         shell: bash
         run: |
           set -euo pipefail
           bash scripts/verify_android_16kb.sh build/ReiAnix.apk | tee build/reianix-16kb-apk.txt
 
       - name: Build signed Google Play AAB
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle))
         shell: bash
         run: |
           set -euo pipefail
@@ -664,7 +688,7 @@ jobs:
           test -s build/ReiAnix.aab
 
       - name: Verify signed AAB and Google Play requirements
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle))
         shell: bash
         env:
           REIANIX_ANDROID_EXPECTED_CERT_SHA256: ${{ vars.REIANIX_ANDROID_EXPECTED_CERT_SHA256 || vars[format('{0}{1}', 'REI', 'FLIX_ANDROID_EXPECTED_CERT_SHA256')] }}
@@ -708,7 +732,7 @@ jobs:
           fi
 
       - name: Upload signed Google Play bundle privately to Actions
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle))
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-Google-Play-AAB-${{ github.run_number }}
@@ -721,7 +745,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload R8 mapping for this Play build
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle))
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-R8-mapping-${{ github.run_number }}
@@ -734,7 +758,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: gradle-task-timings
+          name: gradle-task-timings-${{ matrix.lane }}
           path: android/build/reports/profile/
           if-no-files-found: ignore
           retention-days: 3
@@ -744,6 +768,7 @@ jobs:
         shell: bash
         env:
           BUILD_STATUS: ${{ job.status }}
+          BUILD_LANE: ${{ matrix.lane }}
         run: |
           set -euo pipefail
           if [[ -f build-strings-source.xml ]]; then
@@ -760,13 +785,13 @@ jobs:
             exit 1
           fi
           # A failed earlier step may never have produced these artifacts.
-          if [[ "$BUILD_STATUS" == success ]]; then
+          if [[ "$BUILD_STATUS" == success && "$BUILD_LANE" == apk ]]; then
             test -s build/ReiAnix.apk
             test -s build/reianix-build-identity.json
           fi
 
       - name: Write Portuguese install instructions
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         shell: bash
         run: |
           set -euo pipefail
@@ -785,7 +810,7 @@ jobs:
           test -s build/LEIA-ANTES-DE-INSTALAR.txt
 
       - name: Create downloadable APK ZIP
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only))
         shell: bash
         run: |
           set -euo pipefail
@@ -801,7 +826,7 @@ jobs:
           test "$zip_bytes" -le "$((apk_bytes + 1048576))"
 
       - name: Publish APK and ZIP to rolling GitHub Release
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.play_bundle)
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.play_bundle))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: reianix-ci-latest
@@ -828,7 +853,7 @@ jobs:
           fi
 
       - name: Upload APK to Actions run
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle))
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle)))
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-apk-instalacao-direta-${{ github.run_number }}
@@ -844,7 +869,7 @@ jobs:
 
 
       - name: Upload APK ZIP to Actions run
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle))
+        if: matrix.lane == 'apk' && ((github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle)))
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-ZIP-extraia-primeiro-${{ github.run_number }}
@@ -859,3 +884,20 @@ jobs:
           if [[ -n "${REIANIX_ANDROID_KEYSTORE_PATH:-}" ]]; then
             rm -f -- "$REIANIX_ANDROID_KEYSTORE_PATH"
           fi
+
+  # Preserve a single required success check called "build". Neither lane can
+  # mask a failed or cancelled verification; publishing jobs remain serial.
+  build:
+    name: build
+    if: always()
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require all Android build and verification lanes
+        env:
+          ANDROID_RESULT: ${{ needs.android.result }}
+        run: |
+          test "$ANDROID_RESULT" = success
