@@ -86,6 +86,8 @@ internal val ReiAnixLicenseCredits = listOf(
         licenseAsset = "licenses/external_services.txt", licenseNameRes = R.string.license_service_terms),
     ReiAnixLicenseCredit("google-sans", R.string.license_title_google_sans, R.string.license_attribution_google_sans, "SIL Open Font License 1.1",
         licenseAsset = "licenses/google_sans_OFL.txt"),
+    ReiAnixLicenseCredit("inter", R.string.license_title_inter, R.string.license_attribution_inter, "SIL Open Font License 1.1",
+        licenseAsset = "licenses/inter_OFL.txt"),
 )
 
 @Composable
@@ -125,6 +127,7 @@ internal fun ReiAnixOpenSourceLicensesScreen(onBack: () -> Unit) {
             "appcompat" to "${androidX}appcompat",
             "coil" to "https://github.com/coil-kt/coil",
             "google-sans" to "https://github.com/googlefonts/googlesans",
+            "inter" to "https://github.com/rsms/inter",
         )
         val standard = ReiAnixLicenseCredits.map { credit ->
             credit.copy(officialUrl = repositories[credit.id])
