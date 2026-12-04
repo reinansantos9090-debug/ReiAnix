@@ -1,5 +1,5 @@
 <resources>
-    <string name="collector_dashboard_journey">Minha jornada</string>
+    <string name="collector_dashboard_journey">My journey</string>
     <string name="collector_ext_a_library_1_name">My first collection</string>
     <string name="collector_ext_a_library_1_desc">Keep 1 anime titles in your local library.</string>
     <string name="collector_ext_a_library_25_name">Small collection</string>
