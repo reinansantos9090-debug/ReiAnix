@@ -19,6 +19,7 @@ import com.reianix.reianix_local.ui.privacy.TraceMoeConsentDialog
 
 import com.reianix.reianix_local.ui.motion.reiAnixScreenFade
 import com.reianix.reianix_local.ui.theme.reiAnixContentBackground
+import com.reianix.reianix_local.ui.theme.reiAnixLandscapeSafeSides
 
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 
@@ -412,7 +413,7 @@ fun ReiAnixDetailsScreen(
             .background(reiAnixScreenBackground())
             .then(
                 if (state.status == ReiAnixDetailsLoadStatus.READY && state.anime != null) Modifier
-                else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).reiAnixLandscapeSafeSides(),
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -525,7 +526,7 @@ private fun ReiAnixDetailsLoadingContent() {
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 Column(
-                    modifier = Modifier.padding(
+                    modifier = Modifier.reiAnixLandscapeSafeSides().padding(
                         horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                         vertical = ReiAnixTokens.Spacing.lg,
                     ),
@@ -554,7 +555,7 @@ private fun ReiAnixDetailsLoadingContent() {
         }
         item(key = "details-loading-seasons", contentType = "details-loading-seasons") {
             Column(
-                modifier = Modifier.padding(
+                modifier = Modifier.reiAnixLandscapeSafeSides().padding(
                     horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                     vertical = ReiAnixTokens.Spacing.lg,
                 ),
@@ -764,7 +765,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
             key = "details-recommendations:" + anime.stableKey,
             contentType = "details-recommendations",
         ) {
-            Box(modifier = Modifier.fillMaxWidth().testTag("details-recommendations")) {
+            Box(modifier = Modifier.fillMaxWidth().reiAnixLandscapeSafeSides().testTag("details-recommendations")) {
                 ReiAnixPersonalExtras(
                     animeId = anime.id,
                     libraryState = recommendationLibraryState,
@@ -812,7 +813,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     ReiAnixEmptyState(
                         title = stringResource(R.string.ui_no_season_episodes),
                         message = stringResource(R.string.ui_no_local_season),
-                        modifier = Modifier.padding(
+                        modifier = Modifier.reiAnixLandscapeSafeSides().padding(
                             horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                             vertical = ReiAnixTokens.Spacing.lg,
                         ),
@@ -910,7 +911,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 ReiAnixEmptyState(
                     title = stringResource(R.string.ui_no_local_episodes),
                     message = stringResource(R.string.ui_no_episode_files),
-                    modifier = Modifier.padding(
+                    modifier = Modifier.reiAnixLandscapeSafeSides().padding(
                         horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                         vertical = ReiAnixTokens.Spacing.lg,
                     ),
@@ -1266,7 +1267,7 @@ private fun DetailsHero(
                 },
             )
         }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().reiAnixLandscapeSafeSides().padding(horizontal = responsive.horizontalPadding)) {
             // Restore exactly the poster sizing from PR #513.
             val gap = ReiAnixTokens.Spacing.md
             val posterWidth = responsive.detailsPosterWidth().coerceAtMost(maxWidth * 0.34f)
@@ -1340,14 +1341,14 @@ private fun DetailsHero(
             }
         }
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
+            modifier = Modifier.fillMaxWidth().reiAnixLandscapeSafeSides().padding(horizontal = responsive.horizontalPadding),
         ) {
             Spacer(Modifier.height(ReiAnixTokens.Spacing.lg))
             playbackActions()
         }
         presentationStateLabelRes(anime.presentationState)?.let { stateLabel ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding),
+                modifier = Modifier.fillMaxWidth().reiAnixLandscapeSafeSides().padding(horizontal = responsive.horizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
             ) {
                 ReiAnixBadge(
@@ -1365,6 +1366,7 @@ private fun DetailsHero(
         anime.description?.trim()?.takeIf { it.isNotBlank() }?.let { description ->
             Column(
                 modifier = Modifier.fillMaxWidth()
+                    .reiAnixLandscapeSafeSides()
                     .padding(horizontal = responsive.horizontalPadding)
                     .padding(top = 24.dp)
                     .testTag("details-synopsis"),
@@ -1375,6 +1377,7 @@ private fun DetailsHero(
         if (anime.genres.isNotEmpty()) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth()
+                    .reiAnixLandscapeSafeSides()
                     .padding(horizontal = responsive.horizontalPadding)
                     .padding(top = 16.dp)
                     .testTag("details-genres"),
@@ -1400,6 +1403,7 @@ private fun DetailsHero(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .reiAnixLandscapeSafeSides()
                 .padding(horizontal = responsive.horizontalPadding)
                 .testTag("details-characters"),
         ) {
@@ -1422,6 +1426,7 @@ private fun DetailsHero(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .reiAnixLandscapeSafeSides()
                     .padding(
                         start = responsive.horizontalPadding,
                         top = ReiAnixTokens.Spacing.md,
@@ -1486,7 +1491,7 @@ private fun DetailsHero(
         if (anime.userTags.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.flow_tags, anime.userTags.joinToString(" • ")),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
+                modifier = Modifier.fillMaxWidth().reiAnixLandscapeSafeSides().padding(horizontal = responsive.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1494,7 +1499,7 @@ private fun DetailsHero(
         anime.personalNote?.takeIf(String::isNotBlank)?.let { note ->
             Text(
                 text = note,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = responsive.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
+                modifier = Modifier.fillMaxWidth().reiAnixLandscapeSafeSides().padding(horizontal = responsive.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 3,
@@ -1675,7 +1680,7 @@ private fun DetailsSeasonsSection(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth().reiAnixLandscapeSafeSides()
             .padding(
                 horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                 vertical = ReiAnixTokens.Spacing.sm,
@@ -1841,7 +1846,7 @@ private fun DetailsSectionHeader(
 ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth().reiAnixLandscapeSafeSides()
             .padding(
                 start = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
                 end = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
@@ -1893,7 +1898,7 @@ private fun DetailsEpisodeItem(
     val editScope = rememberCoroutineScope()
 
     ReiAnixEpisodeCard(episode = episode, showThumbnail = showThumbnail, isCurrent = isCurrent, isNext = isNext,
-        modifier = Modifier.padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
+        modifier = Modifier.reiAnixLandscapeSafeSides().padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
         onPlay = { onWatch(episode.id) }, trailingContent = {
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.semantics { contentDescription = episodeActionsLabel }) {

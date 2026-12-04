@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridPosterDetails
+import com.reianix.reianix_local.ui.theme.reiAnixLandscapeSafeSides
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
 
 import com.reianix.reianix_local.ui.diagnostics.AnimeCardRenderStyle
@@ -649,6 +650,7 @@ fun ReiAnixTopBar(
             // Protect controls locally. A scrolling header releases this inset
             // with its own height instead of padding every destination.
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            .reiAnixLandscapeSafeSides()
             .heightIn(min = ReiAnixTokens.Dimensions.topBarMinHeight)
             .then(
                 if (applyResponsiveHorizontalPadding) {

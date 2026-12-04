@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -280,6 +285,18 @@ internal fun Modifier.reiAnixScreenWidth(
 ): Modifier = if (metrics.isLandscape) this else widthIn(
     max = if (settings) metrics.settingsMaxWidth else metrics.contentMaxWidth,
 )
+
+/** Protect interactive content, not the full-bleed artwork behind it.
+ * windowInsetsPadding consumes the applied sides for descendants, so nested
+ * controls never receive duplicate cutout margins.
+ */
+@Composable
+internal fun Modifier.reiAnixLandscapeSafeSides(): Modifier =
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+    } else {
+        this
+    }
 
 private fun responsiveWidthClass(width: Dp): ReiAnixWindowWidthClass = when {
     width >= ReiAnixResponsiveBreakpoints.expandedWidth -> ReiAnixWindowWidthClass.EXPANDED

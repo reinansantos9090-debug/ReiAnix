@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.home
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridSystemContent
+import com.reianix.reianix_local.ui.theme.reiAnixLandscapeSafeSides
 import com.reianix.reianix_local.ui.theme.ReiAnixStandardPosterContent
 import com.reianix.reianix_local.ui.theme.LocalReiAnixStandardSizing
 
@@ -260,7 +261,8 @@ private fun ReiAnixHomeObservedScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(if (overlayHeader) Modifier else Modifier.nestedScroll(scrollHeaderState.nestedScrollConnection))
-            .background(reiAnixScreenBackground()),
+            .background(reiAnixScreenBackground())
+            .then(if (!hasPreviousContent || state.status == ReiAnixLibraryLoadStatus.EMPTY) Modifier.reiAnixLandscapeSafeSides() else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val header: @Composable () -> Unit = {
@@ -460,7 +462,8 @@ fun ReiAnixHomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(reiAnixScreenBackground()),
+            .background(reiAnixScreenBackground())
+            .then(if (state.animes.isEmpty() || state.status == ReiAnixLibraryLoadStatus.EMPTY) Modifier.reiAnixLandscapeSafeSides() else Modifier),
     ) {
         val overlayHeader = state.animes.isNotEmpty() && state.status != ReiAnixLibraryLoadStatus.EMPTY
         val header: @Composable () -> Unit = {
@@ -590,6 +593,7 @@ private fun HomeNotice(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .reiAnixLandscapeSafeSides()
             .padding(horizontal = ReiAnixTokens.Spacing.md),
         color = containerColor,
         contentColor = contentColor,
@@ -641,6 +645,7 @@ internal fun HomeHeader(
     Row(
         modifier = Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            .reiAnixLandscapeSafeSides()
             .heightIn(min = 48.dp)
             .padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -753,7 +758,7 @@ private fun ColumnScope.HomeReadyContent(
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
             onNavigationClick = { expandedSection = null },
         )
-        val gridModifier = Modifier.weight(1f).fillMaxWidth()
+        val gridModifier = Modifier.weight(1f).fillMaxWidth().reiAnixLandscapeSafeSides()
         if (isContinue) {
             HomeExpandedContinueWatching(
                 modifier = gridModifier,
@@ -923,6 +928,7 @@ private fun ColumnScope.HomeReadyContent(
                     }
                     if (slides.size > 1) Row(
                         Modifier.fillMaxWidth()
+                            .reiAnixLandscapeSafeSides()
                             .padding(start = 18.dp, top = 6.dp, bottom = 2.dp)
                             .testTag("home-featured-indicators"),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1120,6 +1126,7 @@ private fun HomeHero(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
+                    .reiAnixLandscapeSafeSides()
                     .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1245,6 +1252,7 @@ private fun HomeContinueSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .reiAnixLandscapeSafeSides()
             .padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
     ) {
@@ -1407,6 +1415,7 @@ private fun HomeMediaSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .reiAnixLandscapeSafeSides()
                 .padding(horizontal = railPadding),
             verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
         ) {
