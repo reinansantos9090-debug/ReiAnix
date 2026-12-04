@@ -11,6 +11,13 @@ import com.reianix.reianix_local.ui.theme.reiAnixContentBackground
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import com.reianix.reianix_local.data.collector.ReiAnixMonthlyActivity
+import com.reianix.reianix_local.data.collector.ReiAnixCollectorAchievement
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -101,11 +108,15 @@ fun ReiAnixCollectorJourneyRoute(
 @Composable
 fun ReiAnixCollectorJourneyTab(
     libraryViewModel: ReiAnixLibraryViewModel,
+    page: String = "menu",
+    onPageChange: ((String) -> Unit)? = null,
 ) {
     CollectorJourneyObserved(
         libraryViewModel = libraryViewModel,
         showBack = false,
         onBack = {},
+        embeddedPage = page.takeIf { onPageChange != null },
+        onEmbeddedPageChange = onPageChange,
     )
 }
 
@@ -114,6 +125,8 @@ private fun CollectorJourneyObserved(
     libraryViewModel: ReiAnixLibraryViewModel,
     showBack: Boolean,
     onBack: () -> Unit,
+    embeddedPage: String? = null,
+    onEmbeddedPageChange: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val viewModel: ReiAnixCollectorJourneyViewModel = viewModel(
@@ -156,6 +169,8 @@ private fun CollectorJourneyObserved(
         showBack = showBack,
         onRefresh = viewModel::refresh,
         onSelectTitle = viewModel::selectActiveTitle,
+        embeddedPage = embeddedPage,
+        onEmbeddedPageChange = onEmbeddedPageChange,
     )
 }
 
@@ -166,9 +181,15 @@ internal fun ReiAnixCollectorJourneyScreen(
     onRefresh: () -> Unit,
     onSelectTitle: (String) -> Unit,
     showBack: Boolean = true,
+    embeddedPage: String? = null,
+    onEmbeddedPageChange: ((String) -> Unit)? = null,
 ) {
-    var page by rememberSaveable { mutableStateOf("menu") }
-    fun back() { if (page == "menu") onBack() else page = "menu" }
+    var localPage by rememberSaveable { mutableStateOf("menu") }
+    val page = embeddedPage ?: localPage
+    fun openPage(value: String) {
+        if (onEmbeddedPageChange != null) onEmbeddedPageChange(value) else localPage = value
+    }
+    fun back() { if (page == "menu") onBack() else openPage("menu") }
     BackHandler(enabled = page != "menu") { back() }
     val pageFade = Modifier.reiAnixScreenFade(page)
     Column(
@@ -177,11 +198,11 @@ internal fun ReiAnixCollectorJourneyScreen(
             .background(reiAnixScreenBackground())
             .then(pageFade),
     ) {
-        Row(
+        if (showBack || page != "menu") Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (showBack) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    if (showBack || embeddedPage != null) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     else Modifier,
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -268,156 +289,153 @@ internal fun ReiAnixCollectorJourneyScreen(
                     "stats" -> {
             item {
                 MetricCard(
+                    firstIcon = Icons.Outlined.Tv,
                     firstLabel = stringResource(R.string.finish_journey_completed),
                     firstValue = journey.animesCompleted.toString(),
+                    secondIcon = Icons.Outlined.PlayCircleOutline,
                     secondLabel = stringResource(R.string.profile_completed_count),
                     secondValue = journey.episodesCompleted.toString(),
                 )
             }
             item {
                 MetricCard(
+                    firstIcon = Icons.Outlined.CalendarToday,
                     firstLabel = stringResource(R.string.finish_journey_days),
                     firstValue = journey.activeDays.toString(),
+                    secondIcon = Icons.Outlined.Category,
                     secondLabel = stringResource(R.string.finish_journey_genres),
                     secondValue = journey.genresExplored.toString(),
                 )
             }
             item {
                 MetricCard(
+                    firstIcon = Icons.Outlined.History,
                     firstLabel = stringResource(R.string.finish_journey_decades),
                     firstValue = journey.decadesExplored.toString(),
+                    secondIcon = Icons.Outlined.EmojiEvents,
                     secondLabel = stringResource(R.string.more_achievements),
                     secondValue = journey.achievementsUnlocked.toString() + "/" + journey.achievementsTotal,
                 )
             }
             item {
                 MetricCard(
+                    firstIcon = Icons.Outlined.Schedule,
                     firstLabel = stringResource(R.string.finish_journey_hours),
                     firstValue = (journey.completedDurationSeconds / 3600L).toString() + " h",
+                    secondIcon = Icons.Outlined.Movie,
                     secondLabel = stringResource(R.string.finish_journey_formats),
                     secondValue = journey.formatsExplored.toString(),
                 )
             }
                     }
                     "activity" -> {
-            item {
-                Text(stringResource(R.string.more_journey_activity),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.more_journey_activity_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(journey.monthlyActivity, key = { it.month }) { month ->
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(month.month, style = MaterialTheme.typography.labelMedium)
-                    LinearProgressIndicator(
-                        progress = { (month.activeDays / 31f).coerceIn(0f, 1f) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(month.activeDays.toString() + " dias",
-                        style = MaterialTheme.typography.labelSmall)
-                }
-            }
+                        item {
+                            ActivityChart(journey.monthlyActivity)
+                        }
+                        item {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Outlined.CalendarToday, null, tint = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.finish_journey_my_activity),
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        items(journey.monthlyActivity.asReversed(), key = { it.month }) { month ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(localizedMonth(month.month, "MMMM yyyy"),
+                                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(month.activeDays.toString(), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                     "titles" -> {
-            item {
-                Text(stringResource(R.string.more_journey_titles), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    stringResource(R.string.more_journey_title_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            items(journey.titles) { title ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (title.id == journey.activeTitle)
-                            MaterialTheme.colorScheme.secondaryContainer
-                        else reiAnixContentBackground(MaterialTheme.colorScheme.surface),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(localizedJourneyTitle(title.id, title.title), fontWeight = FontWeight.SemiBold)
-                        Text(
-                            localizedJourneyCondition(title.id, title.title, title.condition),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        if (title.unlocked) {
-                            OutlinedButton(
-                                onClick = { onSelectTitle(title.id) },
-                                enabled = !state.isSaving && title.id != journey.activeTitle,
-                            ) {
-                                Text(
-                                    when {
-                                        state.isSaving && title.id == journey.activeTitle -> stringResource(R.string.flow_saving)
-                                        title.id == journey.activeTitle -> stringResource(R.string.finish_journey_active_title)
-                                        else -> stringResource(R.string.finish_journey_select_title)
-                                    },
-                                )
-                            }
-                        } else {
-                            Text(
-                                stringResource(R.string.more_locked),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
+                        item {
+                            Text(stringResource(R.string.more_journey_title_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                }
-            }
+                        items(journey.titles, key = { it.id }) { title ->
+                            val active = title.id == journey.activeTitle
+                            val tint = if (title.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
+                                        else reiAnixContentBackground(MaterialTheme.colorScheme.surface),
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            ) {
+                                Row(Modifier.fillMaxWidth()
+                                    .then(if (title.unlocked && !active && !state.isSaving)
+                                        Modifier.clickable { onSelectTitle(title.id) } else Modifier)
+                                    .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f)),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(journeyTitleIcon(title.id), null, tint = tint, modifier = Modifier.size(26.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(localizedJourneyTitle(title.id, title.title),
+                                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(localizedJourneyCondition(title.id, title.title, title.condition),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (active) Text(stringResource(R.string.finish_journey_active_title),
+                                            style = MaterialTheme.typography.labelSmall, color = tint)
+                                    }
+                                    Icon(
+                                        if (!title.unlocked) Icons.Outlined.Lock else if (active) Icons.Outlined.CheckCircle
+                                        else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = stringResource(if (!title.unlocked) R.string.more_locked
+                                            else if (active) R.string.finish_journey_active_title else R.string.finish_journey_select_title),
+                                        tint = tint,
+                                    )
+                                }
+                            }
+                        }
                     }
                     "achievements" -> {
-            item {
-                Text(stringResource(R.string.more_achievements), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
-            items(journey.achievements) { achievement ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface), contentColor = MaterialTheme.colorScheme.onSurface),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (achievement.unlocked) "✓" else "○",
-                                color = if (achievement.unlocked) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(localizedAchievementTitle(achievement.id, achievement.title), fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    localizedAchievementDescription(achievement.id, achievement.title, achievement.description),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                        item {
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface),
+                                    contentColor = MaterialTheme.colorScheme.onSurface)) {
+                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Icon(Icons.Outlined.EmojiEvents, null, tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(44.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(stringResource(R.string.finish_journey_unlock_count,
+                                            journey.achievementsUnlocked.toString(), journey.achievementsTotal.toString()),
+                                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                        LinearProgressIndicator(
+                                            progress = { (journey.achievementsUnlocked.toFloat() / journey.achievementsTotal.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
+                                            drawStopIndicator = {},
+                                        )
+                                    }
+                                }
                             }
-                            Text(
-                                achievement.value.toString() + "/" + achievement.target,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = {
-                                (achievement.progress.toDouble() / achievement.target.coerceAtLeast(1L).toDouble())
-                                    .toFloat().coerceIn(0f, 1f)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            localizedJourneyCategory(achievement.category) + " · " + stringResource(if (achievement.unlocked) R.string.journey_unlocked else R.string.journey_in_progress),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+                        val grouped = journey.achievements.groupBy { it.category }
+                        val categories = (listOf("Coleção", "Consumo", "Exploração", "Atividade") + grouped.keys).distinct()
+                        categories.forEach { category ->
+                            val entries = grouped[category].orEmpty()
+                            if (entries.isNotEmpty()) {
+                                item(key = "category:" + category) {
+                                    Text(localizedJourneyCategory(category), color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                                }
+                                items(entries.sortedWith(compareBy<ReiAnixCollectorAchievement> { achievementFamily(it.id) }
+                                    .thenBy { it.target }.thenBy { it.id }), key = { it.id }) { achievement ->
+                                    AchievementCard(achievement)
+                                }
+                            }
+                        }
                     }
                     else -> {
             item {
@@ -442,17 +460,17 @@ internal fun ReiAnixCollectorJourneyScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     JourneySummaryCard(Icons.Outlined.EmojiEvents, journey.achievementsUnlocked.toString() + "/" + journey.achievementsTotal,
-                        stringResource(R.string.more_achievements), Color(0xFFFFC768), Modifier.weight(1f)) { page = "achievements" }
+                        stringResource(R.string.more_achievements), Color(0xFFFFC768), Modifier.weight(1f)) { openPage("achievements") }
                     JourneySummaryCard(Icons.Outlined.CalendarToday, journey.activeDays.toString(),
-                        stringResource(R.string.finish_journey_days), MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { page = "activity" }
+                        stringResource(R.string.finish_journey_days), MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { openPage("activity") }
                 }
             }
             item {
-                JourneyCategory(Icons.Outlined.BarChart, stringResource(R.string.finish_journey_stats), stringResource(R.string.finish_journey_evolution)) { page = "stats" }
-                JourneyCategory(Icons.Outlined.ShowChart, stringResource(R.string.finish_journey_my_activity), stringResource(R.string.more_journey_activity)) { page = "activity" }
-                JourneyCategory(Icons.Outlined.MilitaryTech, stringResource(R.string.more_journey_titles), stringResource(R.string.finish_journey_equip)) { page = "titles" }
+                JourneyCategory(Icons.Outlined.BarChart, stringResource(R.string.finish_journey_stats), stringResource(R.string.finish_journey_evolution)) { openPage("stats") }
+                JourneyCategory(Icons.Outlined.ShowChart, stringResource(R.string.finish_journey_my_activity), stringResource(R.string.more_journey_activity)) { openPage("activity") }
+                JourneyCategory(Icons.Outlined.MilitaryTech, stringResource(R.string.more_journey_titles), stringResource(R.string.finish_journey_equip)) { openPage("titles") }
                 JourneyCategory(Icons.Outlined.EmojiEvents, stringResource(R.string.more_achievements),
-                    stringResource(R.string.finish_journey_unlock_count, journey.achievementsUnlocked.toString(), journey.achievementsTotal.toString())) { page = "achievements" }
+                    stringResource(R.string.finish_journey_unlock_count, journey.achievementsUnlocked.toString(), journey.achievementsTotal.toString())) { openPage("achievements") }
             }
                     }
                 }
@@ -464,27 +482,149 @@ internal fun ReiAnixCollectorJourneyScreen(
 
 @Composable
 private fun MetricCard(
+    firstIcon: ImageVector,
     firstLabel: String,
     firstValue: String,
+    secondIcon: ImageVector,
     secondLabel: String,
     secondValue: String,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface), contentColor = MaterialTheme.colorScheme.onSurface),
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(firstLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(firstValue, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MetricTile(firstIcon, firstLabel, firstValue, Modifier.weight(1f))
+        MetricTile(secondIcon, secondLabel, secondValue, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun MetricTile(icon: ImageVector, label: String, value: String, modifier: Modifier) {
+    Card(modifier, shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface),
+            contentColor = MaterialTheme.colorScheme.onSurface)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun localizedMonth(value: String, pattern: String): String {
+    val locale = LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault()
+    return rememberMonthLabel(value, pattern, locale)
+}
+
+private fun rememberMonthLabel(value: String, pattern: String, locale: java.util.Locale): String =
+    runCatching {
+        val date = java.text.SimpleDateFormat("MM/yyyy", java.util.Locale.ROOT).parse(value)
+        if (date == null) value else java.text.SimpleDateFormat(pattern, locale).format(date)
+    }.getOrDefault(value)
+
+@Composable
+private fun ActivityChart(months: List<ReiAnixMonthlyActivity>) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface),
+            contentColor = MaterialTheme.colorScheme.onSurface)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.more_journey_activity), style = MaterialTheme.typography.titleSmall)
+            Text(months.sumOf { it.activeDays }.toString(), style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.finish_journey_days), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.more_journey_activity_desc), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f)
+            val barColor = MaterialTheme.colorScheme.primary
+            Box(Modifier.fillMaxWidth().height(112.dp)) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                    repeat(5) { Spacer(Modifier.fillMaxWidth().height(1.dp).background(gridColor)) }
+                }
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom) {
+                    months.forEach { month ->
+                        val fraction = (month.activeDays / 31f).coerceIn(0f, 1f)
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.fillMaxWidth(.62f)
+                                .then(if (fraction > 0f) Modifier.fillMaxHeight(fraction) else Modifier.height(2.dp))
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(barColor))
+                        }
+                    }
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(secondLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(secondValue, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                months.forEach { month ->
+                    Text(localizedMonth(month.month, "MMM"), modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
+        }
+    }
+}
+
+private fun journeyTitleIcon(id: String): ImageVector = when (id) {
+    "collector_beginner" -> Icons.Outlined.Shield
+    "collector" -> Icons.Outlined.MilitaryTech
+    "temporal_explorer" -> Icons.Outlined.History
+    "genre_explorer" -> Icons.Outlined.Explore
+    "marathon_local" -> Icons.Outlined.LocalFireDepartment
+    "veteran" -> Icons.Outlined.EmojiEvents
+    "master" -> Icons.Outlined.WorkspacePremium
+    else -> Icons.Outlined.Explore
+}
+
+private fun achievementFamily(id: String): Int = when {
+    id.startsWith("library_") -> 0
+    id.startsWith("anime_") -> 1
+    id == "first_episode" || id.startsWith("episodes_") -> 2
+    id.startsWith("content_") -> 3
+    id.startsWith("active_") -> 4
+    else -> 5
+}
+
+private fun achievementIcon(id: String): ImageVector = when {
+    id.startsWith("library_") -> Icons.Outlined.CollectionsBookmark
+    id.startsWith("anime_") -> Icons.Outlined.Tv
+    id == "first_episode" || id.startsWith("episodes_") -> Icons.Outlined.PlayCircleOutline
+    id.startsWith("content_") -> Icons.Outlined.Schedule
+    id.startsWith("active_") -> Icons.Outlined.CalendarToday
+    id.startsWith("marathon_") -> Icons.Outlined.LocalFireDepartment
+    id.startsWith("decade") -> Icons.Outlined.History
+    else -> Icons.Outlined.Explore
+}
+
+@Composable
+private fun AchievementCard(achievement: ReiAnixCollectorAchievement) {
+    val fraction = (achievement.progress.toDouble() / achievement.target.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f)
+    val tint = if (achievement.unlocked || fraction > 0f) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant
+    val progressLabel = if (achievement.id.startsWith("content_")) {
+        val format = java.text.NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0]).apply {
+            maximumFractionDigits = 1
+        }
+        format.format(achievement.value / 3600.0) + "/" + format.format(achievement.target / 3600.0) + " h"
+    } else achievement.value.toString() + "/" + achievement.target
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface),
+            contentColor = MaterialTheme.colorScheme.onSurface)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(if (achievement.unlocked) Icons.Outlined.CheckCircle else achievementIcon(achievement.id),
+                    null, tint = tint, modifier = Modifier.size(26.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(localizedAchievementTitle(achievement.id, achievement.title),
+                        fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                    Text(localizedAchievementDescription(achievement.id, achievement.title, achievement.description),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(progressLabel, style = MaterialTheme.typography.labelMedium)
+            }
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(5.dp)
+                .clip(RoundedCornerShape(4.dp)), drawStopIndicator = {})
+            Text(stringResource(if (achievement.unlocked) R.string.journey_unlocked else R.string.journey_in_progress),
+                style = MaterialTheme.typography.labelSmall, color = tint)
         }
     }
 }
