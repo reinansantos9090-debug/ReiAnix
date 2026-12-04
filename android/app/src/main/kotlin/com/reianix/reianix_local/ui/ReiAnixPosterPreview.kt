@@ -9,6 +9,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -98,6 +102,24 @@ internal fun ReiAnixPosterPreviewHost(
     }
 }
 
+/** Character preview shares poster animation, blur and dismissal. */
+@Composable
+internal fun ReiAnixCharacterPreview(
+    title: String,
+    imageUrl: String?,
+    largeImageUrl: String?,
+    anchor: Rect?,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    PosterPreviewDialog(
+        title = title, year = null, localPath = null, fallbackLocalPath = null,
+        externalUrl = largeImageUrl ?: imageUrl, favorite = false, anchor = anchor,
+        onDismiss = onDismiss, onList = {}, onToggleFavorite = null,
+        characterContent = content, fallbackRemoteUrl = imageUrl,
+    )
+}
+
 @Composable
 private fun PosterPreviewDialog(
     title: String,
@@ -110,6 +132,8 @@ private fun PosterPreviewDialog(
     onDismiss: () -> Unit,
     onList: () -> Unit,
     onToggleFavorite: (() -> Unit)?,
+    characterContent: (@Composable () -> Unit)? = null,
+    fallbackRemoteUrl: String? = null,
 ) {
     val sourceView = LocalView.current
     val blurPx = with(LocalDensity.current) { 36.dp.toPx() }
@@ -167,9 +191,17 @@ private fun PosterPreviewDialog(
             val aspect = ReiAnixTokens.Dimensions.posterAspectRatio
             val posterHeight = minOf(maxWidth * .60f / aspect, maxHeight * .44f)
             val posterWidth = posterHeight * aspect
-            val menuWidth = minOf(280.dp, (maxWidth - 48.dp).coerceAtLeast(1.dp))
+            val menuWidth = minOf(
+                if (characterContent != null) 380.dp else 280.dp,
+                (maxWidth - 48.dp).coerceAtLeast(1.dp),
+            )
             Column(
-                modifier = Modifier.width(maxOf(posterWidth, menuWidth)),
+                modifier = Modifier.width(maxOf(posterWidth, menuWidth))
+                    .then(if (characterContent != null) Modifier
+                        .heightIn(max = maxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .pointerInput(Unit) { detectTapGestures(onTap = {}) }
+                    else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 OriginalPoster(
@@ -192,6 +224,8 @@ private fun PosterPreviewDialog(
                                 scaleY = scaleX
                             }
                         },
+                    fallbackRemoteUrl = fallbackRemoteUrl,
+                    contentScale = if (characterContent != null) ContentScale.Fit else ContentScale.Crop,
                 )
                 Spacer(Modifier.height(18.dp))
                 Column(
@@ -211,7 +245,15 @@ private fun PosterPreviewDialog(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Column(
+                if (characterContent != null) {
+                    Column(
+                        modifier = Modifier.width(menuWidth).graphicsLayer {
+                            alpha = menu.value.coerceIn(0f, 1f)
+                            translationY = (1f - menu.value) * 10.dp.toPx()
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { characterContent() }
+                } else Column(
                     modifier = Modifier.width(menuWidth).graphicsLayer {
                         val progress = menu.value.coerceIn(0f, 1f)
                         alpha = progress
@@ -249,11 +291,15 @@ private fun PreviewAction(label: String, icon: ImageVector, enabled: Boolean, on
 }
 
 @Composable
-private fun OriginalPoster(title: String, localPath: String?, fallback: String?, remote: String?, modifier: Modifier) {
+private fun OriginalPoster(
+    title: String, localPath: String?, fallback: String?, remote: String?, modifier: Modifier,
+    fallbackRemoteUrl: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
     val context = LocalContext.current
     val allowRemote = LocalReiAnixRemoteArtworkAllowed.current
-    val candidates = remember(localPath, fallback, remote, allowRemote) {
-        artworkCandidates(localPath, fallback, remote.takeIf { allowRemote }, null)
+    val candidates = remember(localPath, fallback, remote, fallbackRemoteUrl, allowRemote) {
+        artworkCandidates(localPath, fallback, remote.takeIf { allowRemote }, fallbackRemoteUrl.takeIf { allowRemote })
     }
     var index by remember(candidates) { mutableIntStateOf(0) }
     val source = candidates.getOrNull(index)
@@ -270,7 +316,7 @@ private fun OriginalPoster(title: String, localPath: String?, fallback: String?,
                     .build()
             }
             AsyncImage(model = request, contentDescription = title, modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 onError = { if (index < candidates.size) index++ })
         }
     }
