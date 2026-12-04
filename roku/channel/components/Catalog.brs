@@ -26,7 +26,7 @@ function rxStringNumber(value as Dynamic) as String
 end function
 
 function rxDefaults() as Object
-    return { version: 2, favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
+    return { version: 3, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
 end function
 
 sub rxRestore(data as Dynamic)
@@ -41,7 +41,7 @@ sub rxRestore(data as Dynamic)
             end if
         end if
     end for
-    m.saved.version = 2
+    m.saved.version = 3
 end sub
 
 function rxNow() as Dynamic
@@ -55,7 +55,9 @@ sub rxMergeSource(kind as String, rows as Object)
     for each key in m.sources
         for each row in m.sources[key]
             if m.rows.Count() >= 4000 then exit for
-            m.rows.Push(row)
+            copy = {}
+            copy.Append(row)
+            m.rows.Push(copy)
         end for
     end for
     rxBuildGroups()
@@ -77,6 +79,13 @@ sub rxBuildGroups()
         group = m.byId[key]
         if not m.episodesById.DoesExist(row.id)
             row.groupId = key
+            edit = m.saved.episodeEdits[row.id]
+            if edit <> invalid
+                row.season = rxNumber(edit.season)
+                row.number = rxNumber(edit.number)
+                if rxText(edit.title) <> "" then row.episode = edit.title
+                row.sortKey = Right("000" + rxStringNumber(row.season), 3) + ":" + Right("00000" + rxStringNumber(row.number), 5) + ":" + LCase(row.episode)
+            end if
             m.episodesById[row.id] = row
             if row.sortKey = invalid then row.sortKey = LCase(row.episode)
             group.episodes.Push(row)
@@ -113,6 +122,7 @@ sub rxRefreshSummaries()
             if stamp > group.recent then group.recent = stamp
         end for
         group.unwatched = group.episodes.Count() - group.completed
+        group.total = group.episodes.Count()
     end for
 end sub
 
@@ -188,24 +198,25 @@ function rxSorted(page as String) as Object
         end if
     end for
     pinned.Append(regular)
+    if page = "collection" then return rxOrderedCollection(pinned)
     return pinned
 end function
 
 function rxHomeSections() as Object
     sections = []
-    rxAddSection(sections, tr("Continuar assistindo", "Continue watching", "Seguir viendo"), rxSorted("continue"))
+    rxAddSection(sections, rxTextLocale("Continuar assistindo", "Continue watching", "Seguir viendo"), rxSorted("continue"))
     added = []
     added.Append(m.groups)
     added.SortBy("added", "r")
-    rxAddSection(sections, tr("Adicionados recentemente", "Recently added", "Añadidos recientemente"), added)
-    rxAddSection(sections, tr("Favoritos", "Favorites", "Favoritos"), rxSorted("favorites"))
-    rxAddSection(sections, tr("Assistidos recentemente", "Recently watched", "Vistos recientemente"), rxSorted("history"))
+    rxAddSection(sections, rxTextLocale("Adicionados recentemente", "Recently added", "Añadidos recientemente"), added)
+    rxAddSection(sections, rxTextLocale("Favoritos", "Favorites", "Favoritos"), rxSorted("favorites"))
+    rxAddSection(sections, rxTextLocale("Assistidos recentemente", "Recently watched", "Vistos recientemente"), rxSorted("history"))
     rated = []
     for each group in m.groups
         if group.rating > 0 then rated.Push(group)
     end for
     rated.SortBy("rating", "r")
-    rxAddSection(sections, tr("Mais bem avaliados", "Top rated", "Mejor valorados"), rated)
+    rxAddSection(sections, rxTextLocale("Mais bem avaliados", "Top rated", "Mejor valorados"), rated)
     airing = []
     movies = []
     genres = {}
@@ -225,8 +236,8 @@ function rxHomeSections() as Object
             end for
         end if
     end for
-    rxAddSection(sections, tr("Em lançamento", "Airing", "En emisión"), airing)
-    rxAddSection(sections, tr("Filmes", "Movies", "Películas"), movies)
+    rxAddSection(sections, rxTextLocale("Em lançamento", "Airing", "En emisión"), airing)
+    rxAddSection(sections, rxTextLocale("Filmes", "Movies", "Películas"), movies)
     for each name in genres
         if sections.Count() >= 15 then exit for
         rxAddSection(sections, name, genres[name])
@@ -234,7 +245,8 @@ function rxHomeSections() as Object
     all = []
     all.Append(m.groups)
     all.SortBy("titleSort")
-    rxAddSection(sections, tr("Disponíveis", "Available", "Disponibles"), all)
+    rxAddSection(sections, rxTextLocale("Recomendações da biblioteca", "Library recommendations", "Recomendaciones de biblioteca"), rxRecommendations(invalid))
+    rxAddSection(sections, rxTextLocale("Disponíveis", "Available", "Disponibles"), all)
     return sections
 end function
 
@@ -281,4 +293,74 @@ function rxNext(group as Object) as Dynamic
     end for
     if group.episodes.Count() > 0 then return group.episodes[0]
     return invalid
+end function
+
+' Recommend only files in the user's catalog; no online playback sources.
+function rxRecommendations(anchor as Dynamic) as Object
+    weights = {}
+    for each group in m.groups
+        include = group.recent > 0 or m.saved.favorites.DoesExist(group.id)
+        if anchor <> invalid then include = group.id = anchor.id
+        if include
+            meta = m.saved.metadata[group.id]
+            if meta <> invalid
+                for each genre in rxText(meta.genres).Split(",")
+                    key = LCase(genre.Trim())
+                    if key <> "" then weights[key] = rxNumber(weights[key]) + 1
+                end for
+            end if
+        end if
+    end for
+    ranked = []
+    for each group in m.groups
+        include = group.unwatched > 0
+        if anchor <> invalid then include = include and group.id <> anchor.id
+        if include
+            points = 0
+            meta = m.saved.metadata[group.id]
+            if meta <> invalid
+                for each genre in rxText(meta.genres).Split(",")
+                    points = points + rxNumber(weights[LCase(genre.Trim())])
+                end for
+            end if
+            if points > 0
+                ranked.Push({group: group, rank: points * 1000 + group.rating})
+            end if
+        end if
+    end for
+    ranked.SortBy("rank", "r")
+    result = []
+    for each item in ranked
+        if result.Count() >= 24 then exit for
+        result.Push(item.group)
+    end for
+    return result
+end function
+
+function rxCollectionNames() as Object
+    names = []
+    for each name in m.saved.collections
+        names.Push(name)
+    end for
+    names.Sort("i")
+    return names
+end function
+
+function rxOrderedCollection(groups as Object) as Object
+    order = rxArray(m.saved.collectionOrder[m.collectionName])
+    result = []
+    byKey = {}
+    for each group in groups
+        byKey[group.id] = group
+    end for
+    for each key in order
+        if byKey.DoesExist(key)
+            result.Push(byKey[key])
+            byKey.Delete(key)
+        end if
+    end for
+    for each group in groups
+        if byKey.DoesExist(group.id) then result.Push(group)
+    end for
+    return result
 end function

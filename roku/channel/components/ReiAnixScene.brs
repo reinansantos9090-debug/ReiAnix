@@ -31,6 +31,8 @@ sub init()
     m.restoreWifi = false
     m.saveJob = invalid
     m.metadataCandidates = []
+    m.characters = []
+    m.charactersGroup = ""
     m.returnGridIndex = -1
     m.returnRailIndex = invalid
     m.menu.ObserveField("itemSelected", "onMenu")
@@ -64,7 +66,7 @@ sub onJob(event as Object)
     m.job.UnobserveField("result")
     m.busy = false
     if result.ok <> true
-        m.status.text = rxText(result.error, tr("Operação indisponível", "Operation unavailable", "Operación no disponible"))
+        m.status.text = rxText(result.error, rxTextLocale("Operação indisponível", "Operation unavailable", "Operación no disponible"))
         if op = "usb" and m.restoreWifi then rxRestoreWifi()
         return
     end if
@@ -89,7 +91,7 @@ sub onJob(event as Object)
         saveState()
         rxShow("home")
         rxFocusContent()
-        if m.rows.Count() = 0 then m.status.text = tr("Nenhum vídeo compatível encontrado.", "No compatible videos found.", "No hay vídeos compatibles.")
+        if m.rows.Count() = 0 then m.status.text = rxTextLocale("Nenhum vídeo compatível encontrado.", "No compatible videos found.", "No hay vídeos compatibles.")
         if op = "usb" and m.restoreWifi then rxRestoreWifi()
     else if op = "metadata"
         key = input.groupId
@@ -99,6 +101,11 @@ sub onJob(event as Object)
             rxShow("metadataResults")
             rxFocusContent()
         end if
+    else if op = "characters"
+        m.characters = rxArray(result.characters)
+        m.charactersGroup = input.groupId
+        rxShow("characters")
+        rxFocusContent()
     else if op = "device"
         m.status.text = result.text
     end if
@@ -107,12 +114,12 @@ end sub
 sub rxRestoreWifi()
     m.restoreWifi = false
     if m.saved.base = "" then return
-    m.status.text = tr("Reconectando ao celular...", "Reconnecting to phone...", "Reconectando al móvil...")
+    m.status.text = rxTextLocale("Reconectando ao celular...", "Reconnecting to phone...", "Reconectando al móvil...")
     startJob("wifi", {base: m.saved.base})
 end sub
 
 sub refreshUsb()
-    m.status.text = tr("Lendo dispositivos USB...", "Scanning USB devices...", "Leyendo dispositivos USB...")
+    m.status.text = rxTextLocale("Lendo dispositivos USB...", "Scanning USB devices...", "Leyendo dispositivos USB...")
     startJob("usb", {})
 end sub
 
@@ -130,7 +137,7 @@ end sub
 sub onSaved(event as Object)
     m.saveJob.UnobserveField("result")
     m.saveJob = invalid
-    if event.GetData().ok <> true then m.status.text = tr("Armazenamento local cheio ou indisponível.", "Local storage full or unavailable.", "Almacenamiento lleno o no disponible.")
+    if event.GetData().ok <> true then m.status.text = rxTextLocale("Armazenamento local cheio ou indisponível.", "Local storage full or unavailable.", "Almacenamiento lleno o no disponible.")
     if m.saveDirty then saveState()
 end sub
 
@@ -142,7 +149,7 @@ sub onMenu()
     page = pages[index]
     rxShow(page)
     rxFocusContent()
-    if page = "search" then rxKeyboard("search", tr("Pesquisar animes", "Search anime", "Buscar anime"), m.query)
+    if page = "search" then rxKeyboard("search", rxTextLocale("Pesquisar animes", "Search anime", "Buscar anime"), m.query)
 end sub
 
 sub onGridSelect()
@@ -188,10 +195,10 @@ sub rxDispatch(action as String, value as Dynamic)
         refreshUsb()
         return
     else if action = "wifi"
-        rxKeyboard("wifi", tr("Endereço Wi-Fi do celular", "Phone Wi-Fi address", "Dirección Wi-Fi del móvil"), m.saved.base)
+        rxKeyboard("wifi", rxTextLocale("Endereço Wi-Fi do celular", "Phone Wi-Fi address", "Dirección Wi-Fi del móvil"), m.saved.base)
         return
     else if action = "search"
-        rxKeyboard("search", tr("Pesquisar animes", "Search anime", "Buscar anime"), m.query)
+        rxKeyboard("search", rxTextLocale("Pesquisar animes", "Search anime", "Buscar anime"), m.query)
         return
     else if action = "play" or action = "restart"
         ep = m.episodesById[value]
@@ -199,6 +206,17 @@ sub rxDispatch(action as String, value as Dynamic)
         return
     else if action = "episode"
         m.episodeId = value
+        rxShow("episode")
+    else if action = "editTitle" or action = "editSeason" or action = "editNumber"
+        ep = m.episodesById[m.episodeId]
+        initial = ep.episode
+        if action = "editSeason" then initial = rxStringNumber(ep.season)
+        if action = "editNumber" then initial = rxStringNumber(ep.number)
+        rxKeyboard(action, rxTextLocale("Corrigir episódio", "Edit episode", "Corregir episodio"), initial)
+        return
+    else if action = "resetEpisodeEdit"
+        m.saved.episodeEdits.Delete(m.episodeId)
+        rxRebuildEdited()
         rxShow("episode")
     else if action = "episodeComplete" or action = "episodeReset"
         if action = "episodeComplete"
@@ -235,7 +253,7 @@ sub rxDispatch(action as String, value as Dynamic)
         saveState()
         rxShow("detail")
     else if action = "newCollection"
-        rxKeyboard("newCollection", tr("Nome da lista", "List name", "Nombre de lista"), "")
+        rxKeyboard("newCollection", rxTextLocale("Nome da lista", "List name", "Nombre de lista"), "")
         return
     else if action = "openCollection"
         m.collectionName = value
@@ -244,16 +262,27 @@ sub rxDispatch(action as String, value as Dynamic)
         rxToggleMap(m.saved.collections[value], m.selected.id)
         saveState()
         rxShow("assign")
+    else if action = "renameCollection"
+        rxKeyboard("renameCollection", rxTextLocale("Novo nome da lista", "New list name", "Nuevo nombre"), m.collectionName)
+        return
+    else if action = "moveCollection"
+        order = [value]
+        for each group in rxSorted("collection")
+            if group.id <> value then order.Push(group.id)
+        end for
+        m.saved.collectionOrder[m.collectionName] = order
+        saveState()
+        rxShow("reorderCollection")
     else if action = "deleteCollection"
-        rxConfirm("deleteCollection", tr("Excluir a lista selecionada?", "Delete selected list?", "¿Eliminar lista?"))
+        rxConfirm("deleteCollection", rxTextLocale("Excluir a lista selecionada?", "Delete selected list?", "¿Eliminar lista?"))
         return
     else if action = "note" or action = "tag"
         initial = rxText(m.saved.notes[m.selected.id])
         if action = "tag" then initial = rxText(m.saved.tags[m.selected.id])
-        rxKeyboard(action, tr("Editar texto", "Edit text", "Editar texto"), initial)
+        rxKeyboard(action, rxTextLocale("Editar texto", "Edit text", "Editar texto"), initial)
         return
     else if action = "lookup"
-        m.status.text = tr("Buscando metadados...", "Searching metadata...", "Buscando datos...")
+        m.status.text = rxTextLocale("Buscando metadados...", "Searching metadata...", "Buscando datos...")
         startJob("metadata", {title: m.selected.title, provider: value, groupId: m.selected.id})
         return
     else if action = "acceptMetadata"
@@ -266,6 +295,23 @@ sub rxDispatch(action as String, value as Dynamic)
             end if
         end if
         rxShow("detail")
+    else if action = "loadCharacters"
+        meta = m.saved.metadata[m.selected.id]
+        if meta <> invalid
+            startJob("characters", {id: meta.externalId, groupId: m.selected.id})
+        end if
+        return
+    else if action = "characterInfo"
+        rxMessage(value.name, value.role + Chr(10) + rxText(value.description))
+        return
+    else if action = "profileName"
+        rxKeyboard("profileName", rxTextLocale("Nome do perfil", "Profile name", "Nombre del perfil"), m.saved.profileName)
+        return
+    else if action = "setAccent"
+        m.saved.accent = value
+        rxTheme()
+        saveState()
+        rxShow("accent")
     else if action = "clearMetadata"
         m.saved.metadata.Delete(m.selected.id)
         rxRefreshSummaries()
@@ -273,7 +319,7 @@ sub rxDispatch(action as String, value as Dynamic)
         rxShow("detail")
     else if action = "synopsis"
         meta = m.saved.metadata[m.selected.id]
-        description = tr("Sinopse indisponível.", "Synopsis unavailable.", "Sinopsis no disponible.")
+        description = rxTextLocale("Sinopse indisponível.", "Synopsis unavailable.", "Sinopsis no disponible.")
         if meta <> invalid then description = rxText(meta.description, description)
         rxMessage(m.selected.title, description)
         return
@@ -330,7 +376,7 @@ sub rxDispatch(action as String, value as Dynamic)
         saveState()
         rxShow("sources")
     else if action = "clearHistory" or action = "clearCache"
-        rxConfirm(action, tr("Confirma limpar os dados selecionados?", "Clear the selected data?", "¿Borrar los datos seleccionados?"))
+        rxConfirm(action, rxTextLocale("Confirma limpar os dados selecionados?", "Clear the selected data?", "¿Borrar los datos seleccionados?"))
         return
     else if action = "device"
         startJob("device", {})
@@ -346,7 +392,7 @@ sub rxKeyboard(kind as String, title as String, initial as String)
     dialog = CreateObject("roSGNode", "KeyboardDialog")
     dialog.title = title
     dialog.text = initial
-    dialog.buttons = [tr("Confirmar", "Confirm", "Confirmar"), tr("Cancelar", "Cancel", "Cancelar")]
+    dialog.buttons = [rxTextLocale("Confirmar", "Confirm", "Confirmar"), rxTextLocale("Cancelar", "Cancel", "Cancelar")]
     dialog.ObserveField("buttonSelected", "onKeyboard")
     m.top.dialog = dialog
 end sub
@@ -361,7 +407,7 @@ sub onKeyboard(event as Object)
     kind = m.dialogKind
     if kind = "wifi"
         if Right(entered, 1) = "/" then entered = Left(entered, Len(entered) - 1)
-        m.status.text = tr("Conectando...", "Connecting...", "Conectando...")
+        m.status.text = rxTextLocale("Conectando...", "Connecting...", "Conectando...")
         startJob("wifi", {base: entered})
         return
     else if kind = "search"
@@ -374,6 +420,37 @@ sub onKeyboard(event as Object)
             saveState()
         end if
         rxShow("collections")
+    else if kind = "renameCollection"
+        entered = Left(entered, 60)
+        oldName = m.collectionName
+        if entered <> "" and not m.saved.collections.DoesExist(entered)
+            m.saved.collections[entered] = m.saved.collections[oldName]
+            if m.saved.collectionOrder.DoesExist(oldName) then m.saved.collectionOrder[entered] = m.saved.collectionOrder[oldName]
+            m.saved.collections.Delete(oldName)
+            m.saved.collectionOrder.Delete(oldName)
+            m.collectionName = entered
+            saveState()
+        end if
+        rxShow("collectionOptions")
+    else if kind = "profileName"
+        if entered <> "" then m.saved.profileName = Left(entered, 50)
+        saveState()
+        rxShow("editProfile")
+    else if kind = "editTitle" or kind = "editSeason" or kind = "editNumber"
+        ep = m.episodesById[m.episodeId]
+        edit = {title: ep.episode, season: rxNumber(ep.season), number: rxNumber(ep.number)}
+        if kind = "editTitle"
+            if entered <> "" then edit.title = Left(entered, 180)
+        else
+            rx = CreateObject("roRegex", "^[0-9]{1,4}$", "")
+            if rx.IsMatch(entered)
+                if kind = "editSeason" then edit.season = Int(Val(entered))
+                if kind = "editNumber" then edit.number = Int(Val(entered))
+            end if
+        end if
+        m.saved.episodeEdits[ep.id] = edit
+        rxRebuildEdited()
+        rxShow("editEpisode")
     else if kind = "note" or kind = "tag"
         if m.selected = invalid then return
         if kind = "note"
@@ -405,7 +482,7 @@ sub rxConfirm(kind as String, message as String)
     dialog = CreateObject("roSGNode", "Dialog")
     dialog.title = "ReiAnix TV"
     dialog.message = message
-    dialog.buttons = [tr("Confirmar", "Confirm", "Confirmar"), tr("Cancelar", "Cancel", "Cancelar")]
+    dialog.buttons = [rxTextLocale("Confirmar", "Confirm", "Confirmar"), rxTextLocale("Cancelar", "Cancel", "Cancelar")]
     dialog.ObserveField("buttonSelected", "onConfirm")
     m.top.dialog = dialog
 end sub
@@ -421,6 +498,7 @@ sub onConfirm(event as Object)
         m.saved.metadata = {}
     else if m.confirmKind = "deleteCollection"
         m.saved.collections.Delete(m.collectionName)
+        m.saved.collectionOrder.Delete(m.collectionName)
         rxShow("collections")
     end if
     rxRefreshSummaries()
@@ -445,7 +523,8 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         if m.page = "search"
             rxDispatch("search", invalid)
         else if m.page = "collection"
-            rxDispatch("deleteCollection", invalid)
+            rxShow("collectionOptions")
+            rxFocusContent()
         else if m.page = "library"
             rxShow("organize")
             rxFocusContent()
@@ -494,6 +573,21 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
                 end if
             end if
             rxFocusContent()
+        else if m.page = "editEpisode"
+            rxShow("episode")
+            rxFocusContent()
+        else if m.page = "characters" or m.page = "recommendations"
+            rxShow("detail")
+            rxFocusContent()
+        else if m.page = "collectionOptions"
+            rxShow("collection")
+            rxFocusContent()
+        else if m.page = "reorderCollection"
+            rxShow("collectionOptions")
+            rxFocusContent()
+        else if m.page = "editProfile" or m.page = "journey"
+            rxShow("profile")
+            rxFocusContent()
         else if m.page = "metadataResults"
             rxShow("metadataPage")
             rxFocusContent()
@@ -527,3 +621,11 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     end if
     return false
 end function
+
+sub rxRebuildEdited()
+    key = m.selected.id
+    ' Rebuild from source copies, preserving original file identity and paths.
+    rxMergeSource("editRefresh", [])
+    m.selected = m.byId[key]
+    saveState()
+end sub

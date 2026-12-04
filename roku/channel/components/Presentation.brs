@@ -1,4 +1,4 @@
-function tr(pt as String, en as String, es as String) as String
+function rxTextLocale(pt as String, en as String, es as String) as String
     if m.saved.language = "en" then return en
     if m.saved.language = "es" then return es
     return pt
@@ -38,17 +38,17 @@ end sub
 
 sub rxRefreshMenu()
     m.menu.content = rxLabels([
-        tr("Início", "Home", "Inicio"),
-        tr("Biblioteca", "Library", "Biblioteca"),
-        tr("Pesquisar", "Search", "Buscar"),
-        tr("Organizar", "Organize", "Organizar"),
-        tr("Minha lista", "My list", "Mi lista"),
-        tr("Favoritos", "Favorites", "Favoritos"),
-        tr("Continuar", "Continue", "Continuar"),
-        tr("Histórico", "History", "Historial"),
-        tr("Perfil", "Profile", "Perfil"),
-        tr("Configurações", "Settings", "Configuración")])
-    m.top.FindNode("hint").text = tr("OK: abrir  •  Voltar: retornar  •  *: opções", "OK: open  •  Back: return  •  *: options", "OK: abrir  •  Atrás: volver  •  *: opciones")
+        rxTextLocale("Início", "Home", "Inicio"),
+        rxTextLocale("Biblioteca", "Library", "Biblioteca"),
+        rxTextLocale("Pesquisar", "Search", "Buscar"),
+        rxTextLocale("Organizar", "Organize", "Organizar"),
+        rxTextLocale("Minha lista", "My list", "Mi lista"),
+        rxTextLocale("Favoritos", "Favorites", "Favoritos"),
+        rxTextLocale("Continuar", "Continue", "Continuar"),
+        rxTextLocale("Histórico", "History", "Historial"),
+        rxTextLocale("Perfil", "Profile", "Perfil"),
+        rxTextLocale("Configurações", "Settings", "Configuración")])
+    m.top.FindNode("hint").text = rxTextLocale("OK: abrir  •  Voltar: retornar  •  *: opções", "OK: open  •  Back: return  •  *: options", "OK: abrir  •  Atrás: volver  •  *: opciones")
 end sub
 
 sub rxTheme()
@@ -72,6 +72,12 @@ sub rxTheme()
     m.menu.color = fg
     m.list.color = fg
     m.grid.caption1Color = fg
+    accent = "0x579CFFFF"
+    if m.saved.accent = "purple" then accent = "0xA68BFFFF"
+    if m.saved.accent = "green" then accent = "0x54C8A0FF"
+    if m.saved.accent = "orange" then accent = "0xFFAA66FF"
+    m.top.FindNode("brand").color = accent
+    m.grid.focusBitmapBlendColor = accent
     ' Row cards have a dark well with a white title; keep contrast on light theme.
     if dark
         m.rails.rowLabelColor = "0xFFFFFFFF"
@@ -83,9 +89,9 @@ end sub
 sub rxPreview(group as Object)
     m.poster.uri = rxCover(group)
     m.banner.uri = rxCover(group, true)
-    details = rxStringNumber(group.episodes.Count()) + " " + tr("episódios", "episodes", "episodios")
-    details = details + Chr(10) + rxStringNumber(group.completed) + " " + tr("assistidos", "watched", "vistos")
-    if group.seasonCount > 1 then details = details + Chr(10) + rxStringNumber(group.seasonCount) + " " + tr("temporadas", "seasons", "temporadas")
+    details = rxStringNumber(group.episodes.Count()) + " " + rxTextLocale("episódios", "episodes", "episodios")
+    details = details + Chr(10) + rxStringNumber(group.completed) + " " + rxTextLocale("assistidos", "watched", "vistos")
+    if group.seasonCount > 1 then details = details + Chr(10) + rxStringNumber(group.seasonCount) + " " + rxTextLocale("temporadas", "seasons", "temporadas")
     meta = m.saved.metadata[group.id]
     m.info.text = group.title
     if meta <> invalid
@@ -112,12 +118,12 @@ sub rxShow(page as String)
     m.catalogPanel.visible = false
     m.listPanel.visible = true
     if page = "home"
-        m.heading.text = tr("Início", "Home", "Inicio")
+        m.heading.text = rxTextLocale("Início", "Home", "Inicio")
         m.sections = rxHomeSections()
         if m.sections.Count() = 0
-            m.status.text = tr("Adicione uma fonte de animes locais.", "Add a local anime source.", "Añade una fuente local.")
-            rxAction(tr("Atualizar pendrive / HD", "Scan USB / drive", "Escanear USB"), "usb")
-            rxAction(tr("Conectar celular pelo Wi-Fi", "Connect phone over Wi-Fi", "Conectar móvil por Wi-Fi"), "wifi")
+            m.status.text = rxTextLocale("Adicione uma fonte de animes locais.", "Add a local anime source.", "Añade una fuente local.")
+            rxAction(rxTextLocale("Atualizar pendrive / HD", "Scan USB / drive", "Escanear USB"), "usb")
+            rxAction(rxTextLocale("Conectar celular pelo Wi-Fi", "Connect phone over Wi-Fi", "Conectar móvil por Wi-Fi"), "wifi")
         else
             m.listPanel.visible = false
             m.catalogPanel.visible = true
@@ -131,7 +137,7 @@ sub rxShow(page as String)
                 end for
             end for
             m.rails.content = root
-            m.status.text = rxStringNumber(m.groups.Count()) + " " + tr("animes na biblioteca", "anime in library", "animes en biblioteca")
+            m.status.text = rxStringNumber(m.groups.Count()) + " " + rxTextLocale("animes na biblioteca", "anime in library", "animes en biblioteca")
         end if
     else if page = "detail"
         group = m.selected
@@ -139,20 +145,22 @@ sub rxShow(page as String)
         m.heading.text = group.title
         rxPreview(group)
         nextEpisode = rxNext(group)
-        if nextEpisode <> invalid then rxAction(tr("▶ Assistir / continuar", "▶ Play / resume", "▶ Ver / continuar"), "play", nextEpisode.id)
-        rxAction(tr("Episódios e temporadas", "Episodes and seasons", "Episodios y temporadas"), "episodes")
+        if nextEpisode <> invalid then rxAction(rxTextLocale("▶ Assistir / continuar", "▶ Play / resume", "▶ Ver / continuar"), "play", nextEpisode.id)
+        rxAction(rxTextLocale("Episódios e temporadas", "Episodes and seasons", "Episodios y temporadas"), "episodes")
         if m.saved.favorites.DoesExist(group.id)
-            rxAction(tr("Remover dos favoritos", "Remove favorite", "Quitar favorito"), "favorite")
+            rxAction(rxTextLocale("Remover dos favoritos", "Remove favorite", "Quitar favorito"), "favorite")
         else
-            rxAction(tr("Adicionar aos favoritos", "Add favorite", "Añadir favorito"), "favorite")
+            rxAction(rxTextLocale("Adicionar aos favoritos", "Add favorite", "Añadir favorito"), "favorite")
         end if
-        rxAction(tr("Fixar / desafixar", "Pin / unpin", "Fijar / desfijar"), "pin")
-        rxAction(tr("Listas personalizadas", "Custom lists", "Listas personalizadas"), "assign")
-        rxAction(tr("Estado de acompanhamento", "Watch status", "Estado de seguimiento"), "tracking")
-        rxAction(tr("Notas e tags", "Notes and tags", "Notas y etiquetas"), "notes")
-        rxAction(tr("Buscar capas e metadados", "Find artwork and metadata", "Buscar carátulas y datos"), "metadataPage")
-        rxAction(tr("Ler sinopse", "Read synopsis", "Leer sinopsis"), "synopsis")
-        rxAction(tr("Marcar anime como assistido", "Mark anime watched", "Marcar anime visto"), "complete")
+        rxAction(rxTextLocale("Fixar / desafixar", "Pin / unpin", "Fijar / desfijar"), "pin")
+        rxAction(rxTextLocale("Listas personalizadas", "Custom lists", "Listas personalizadas"), "assign")
+        rxAction(rxTextLocale("Estado de acompanhamento", "Watch status", "Estado de seguimiento"), "tracking")
+        rxAction(rxTextLocale("Notas e tags", "Notes and tags", "Notas y etiquetas"), "notes")
+        rxAction(rxTextLocale("Buscar capas e metadados", "Find artwork and metadata", "Buscar carátulas y datos"), "metadataPage")
+        rxAction(rxTextLocale("Ler sinopse", "Read synopsis", "Leer sinopsis"), "synopsis")
+        rxAction(rxTextLocale("Personagens", "Characters", "Personajes"), "characters")
+        rxAction(rxTextLocale("Recomendações locais", "Local recommendations", "Recomendaciones locales"), "recommendations")
+        rxAction(rxTextLocale("Marcar anime como assistido", "Mark anime watched", "Marcar anime visto"), "complete")
     else if page = "episodes"
         m.heading.text = m.selected.title
         rxPreview(m.selected)
@@ -161,7 +169,7 @@ sub rxShow(page as String)
             current = Int(rxNumber(ep.season))
             if current <> season
                 season = current
-                rxAction("── " + tr("Temporada", "Season", "Temporada") + " " + rxStringNumber(season) + " ──", "noop")
+                rxAction("── " + rxTextLocale("Temporada", "Season", "Temporada") + " " + rxStringNumber(season) + " ──", "noop")
             end if
             rxAction(rxEpisodeLabel(ep), "episode", ep.id)
         end for
@@ -169,55 +177,108 @@ sub rxShow(page as String)
         ep = m.episodesById[m.episodeId]
         m.heading.text = ep.episode
         rxPreview(m.selected)
-        rxAction(tr("▶ Assistir / continuar", "▶ Play / resume", "▶ Ver / continuar"), "play", ep.id)
-        rxAction(tr("Reproduzir do início", "Play from beginning", "Reproducir desde inicio"), "restart", ep.id)
-        rxAction(tr("Marcar como assistido", "Mark watched", "Marcar visto"), "episodeComplete", ep.id)
-        rxAction(tr("Marcar como não assistido", "Mark unwatched", "Marcar no visto"), "episodeReset", ep.id)
+        rxAction(rxTextLocale("▶ Assistir / continuar", "▶ Play / resume", "▶ Ver / continuar"), "play", ep.id)
+        rxAction(rxTextLocale("Reproduzir do início", "Play from beginning", "Reproducir desde inicio"), "restart", ep.id)
+        rxAction(rxTextLocale("Marcar como assistido", "Mark watched", "Marcar visto"), "episodeComplete", ep.id)
+        rxAction(rxTextLocale("Marcar como não assistido", "Mark unwatched", "Marcar no visto"), "episodeReset", ep.id)
+        rxAction(rxTextLocale("Corrigir título, temporada e episódio", "Edit title, season and episode", "Corregir título, temporada y episodio"), "editEpisode")
+    else if page = "editEpisode"
+        ep = m.episodesById[m.episodeId]
+        m.heading.text = ep.episode
+        rxAction(rxTextLocale("Título", "Title", "Título") + ": " + ep.episode, "editTitle")
+        rxAction(rxTextLocale("Temporada", "Season", "Temporada") + ": " + rxStringNumber(ep.season), "editSeason")
+        rxAction(rxTextLocale("Episódio", "Episode", "Episodio") + ": " + rxStringNumber(ep.number), "editNumber")
+        rxAction(rxTextLocale("Restaurar identificação automática", "Restore automatic identification", "Restaurar identificación automática"), "resetEpisodeEdit")
+    else if page = "characters"
+        m.heading.text = rxTextLocale("Personagens", "Characters", "Personajes")
+        rxPreview(m.selected)
+        meta = m.saved.metadata[m.selected.id]
+        if meta <> invalid and meta.provider = "AniList"
+            rxAction(rxTextLocale("Carregar personagens", "Load characters", "Cargar personajes"), "loadCharacters")
+        end if
+        if m.charactersGroup = m.selected.id
+            for each character in m.characters
+                rxAction(character.name + " • " + character.role, "characterInfo", character)
+            end for
+        end if
+        if m.actions.Count() = 0 then m.status.text = rxTextLocale("Associe o anime no AniList primeiro.", "Associate the anime with AniList first.", "Asocia el anime con AniList primero.")
+    else if page = "collectionOptions"
+        m.heading.text = m.collectionName
+        rxAction(rxTextLocale("Renomear lista", "Rename list", "Renombrar lista"), "renameCollection")
+        rxAction(rxTextLocale("Organizar ordem", "Reorder list", "Ordenar lista"), "reorderCollection")
+        rxAction(rxTextLocale("Excluir lista", "Delete list", "Eliminar lista"), "deleteCollection")
+    else if page = "reorderCollection"
+        m.heading.text = rxTextLocale("Mover anime para o início", "Move anime to top", "Mover anime al inicio")
+        for each group in rxSorted("collection")
+            rxAction(group.title, "moveCollection", group.id)
+        end for
     else if page = "metadataResults"
-        m.heading.text = tr("Escolher associação", "Choose match", "Elegir coincidencia")
-        m.status.text = tr("Confirme o anime correto antes de salvar.", "Confirm the correct anime before saving.", "Confirma el anime correcto.")
+        m.heading.text = rxTextLocale("Escolher associação", "Choose match", "Elegir coincidencia")
+        m.status.text = rxTextLocale("Confirme o anime correto antes de salvar.", "Confirm the correct anime before saving.", "Confirma el anime correcto.")
         for i = 0 to m.metadataCandidates.Count() - 1
             candidate = m.metadataCandidates[i]
             label = candidate.title
             if rxNumber(candidate.year) > 0 then label = label + " (" + rxStringNumber(candidate.year) + ")"
             rxAction(label, "acceptMetadata", i)
         end for
-        rxAction(tr("Cancelar", "Cancel", "Cancelar"), "metadataPage")
+        rxAction(rxTextLocale("Cancelar", "Cancel", "Cancelar"), "metadataPage")
     else if page = "organize"
-        m.heading.text = tr("Organizar", "Organize", "Organizar")
-        rxAction(tr("Ordenação", "Sort", "Orden"), "sort")
-        rxAction(tr("Filtrar biblioteca", "Filter library", "Filtrar biblioteca"), "filter")
-        rxAction(tr("Gêneros", "Genres", "Géneros"), "genres")
-        rxAction(tr("Listas personalizadas", "Custom lists", "Listas personalizadas"), "collections")
-        rxAction(tr("Pastas e fontes", "Folders and sources", "Carpetas y fuentes"), "sources")
+        m.heading.text = rxTextLocale("Organizar", "Organize", "Organizar")
+        rxAction(rxTextLocale("Ordenação", "Sort", "Orden"), "sort")
+        rxAction(rxTextLocale("Filtrar biblioteca", "Filter library", "Filtrar biblioteca"), "filter")
+        rxAction(rxTextLocale("Gêneros", "Genres", "Géneros"), "genres")
+        rxAction(rxTextLocale("Listas personalizadas", "Custom lists", "Listas personalizadas"), "collections")
+        rxAction(rxTextLocale("Pastas e fontes", "Folders and sources", "Carpetas y fuentes"), "sources")
     else if page = "collections"
-        m.heading.text = tr("Minha lista", "My list", "Mi lista")
-        rxAction(tr("+ Criar lista", "+ Create list", "+ Crear lista"), "newCollection")
-        for each name in m.saved.collections
+        m.heading.text = rxTextLocale("Minha lista", "My list", "Mi lista")
+        rxAction(rxTextLocale("+ Criar lista", "+ Create list", "+ Crear lista"), "newCollection")
+        for each name in rxCollectionNames()
             rxAction(name + " (" + rxStringNumber(m.saved.collections[name].Count()) + ")", "openCollection", name)
         end for
     else if page = "profile"
-        m.heading.text = tr("Perfil", "Profile", "Perfil")
+        m.heading.text = m.saved.profileName
+        rxAction(rxTextLocale("Editar perfil", "Edit profile", "Editar perfil"), "editProfile")
+        rxAction(rxTextLocale("Jornada do colecionador", "Collector journey", "Viaje del coleccionista"), "journey")
         complete = 0
         for each group in m.groups
             complete = complete + group.completed
         end for
-        m.status.text = tr("Estatísticas deste dispositivo", "Statistics on this device", "Estadísticas de este dispositivo")
-        rxAction(tr("Animes", "Anime", "Anime") + ": " + rxStringNumber(m.groups.Count()), "library")
-        rxAction(tr("Vídeos", "Videos", "Vídeos") + ": " + rxStringNumber(m.rows.Count()), "library")
-        rxAction(tr("Episódios assistidos", "Watched episodes", "Episodios vistos") + ": " + rxStringNumber(complete), "history")
-        rxAction(tr("Favoritos", "Favorites", "Favoritos") + ": " + rxStringNumber(m.saved.favorites.Count()), "favorites")
-        rxAction(tr("Minhas listas", "My lists", "Mis listas"), "collections")
+        m.status.text = rxTextLocale("Estatísticas deste dispositivo", "Statistics on this device", "Estadísticas de este dispositivo")
+        rxAction(rxTextLocale("Animes", "Anime", "Anime") + ": " + rxStringNumber(m.groups.Count()), "library")
+        rxAction(rxTextLocale("Vídeos", "Videos", "Vídeos") + ": " + rxStringNumber(m.rows.Count()), "library")
+        rxAction(rxTextLocale("Episódios assistidos", "Watched episodes", "Episodios vistos") + ": " + rxStringNumber(complete), "history")
+        rxAction(rxTextLocale("Favoritos", "Favorites", "Favoritos") + ": " + rxStringNumber(m.saved.favorites.Count()), "favorites")
+        rxAction(rxTextLocale("Minhas listas", "My lists", "Mis listas"), "collections")
+    else if page = "editProfile"
+        m.heading.text = rxTextLocale("Personalizar perfil", "Customize profile", "Personalizar perfil")
+        rxAction(rxTextLocale("Nome", "Name", "Nombre") + ": " + m.saved.profileName, "profileName")
+        rxAction(rxTextLocale("Cor de destaque", "Accent color", "Color de acento"), "accent")
+    else if page = "journey"
+        m.heading.text = rxTextLocale("Jornada do colecionador", "Collector journey", "Viaje del coleccionista")
+        watched = 0
+        completed = 0
+        for each group in m.groups
+            watched = watched + group.completed
+            if group.unwatched = 0 then completed = completed + 1
+        end for
+        rxAction(rxTextLocale("Primeiro anime", "First anime", "Primer anime") + " • " + rxStringNumber(m.groups.Count()) + "/1", "library")
+        rxAction(rxTextLocale("10 episódios", "10 episodes", "10 episodios") + " • " + rxStringNumber(watched) + "/10", "history")
+        rxAction(rxTextLocale("100 episódios", "100 episodes", "100 episodios") + " • " + rxStringNumber(watched) + "/100", "history")
+        rxAction(rxTextLocale("10 animes completos", "10 completed anime", "10 animes completos") + " • " + rxStringNumber(completed) + "/10", "library")
     else if rxSettingsPage(page)
         rxBuildSettings(page)
     else
         m.heading.text = rxPageTitle(page)
-        m.visibleRows = rxSorted(page)
-        m.status.text = rxStringNumber(m.visibleRows.Count()) + " " + tr("resultados", "results", "resultados")
+        if page = "recommendations"
+            m.visibleRows = rxRecommendations(m.selected)
+        else
+            m.visibleRows = rxSorted(page)
+        end if
+        m.status.text = rxStringNumber(m.visibleRows.Count()) + " " + rxTextLocale("resultados", "results", "resultados")
         if page = "search" then m.status.text = m.status.text + "  •  " + m.query
         if m.visibleRows.Count() = 0
-            rxAction(tr("Abrir fontes de mídia", "Open media sources", "Abrir fuentes"), "sources")
-            if page = "search" then rxAction(tr("Nova pesquisa", "New search", "Nueva búsqueda"), "search")
+            rxAction(rxTextLocale("Abrir fontes de mídia", "Open media sources", "Abrir fuentes"), "sources")
+            if page = "search" then rxAction(rxTextLocale("Nova pesquisa", "New search", "Nueva búsqueda"), "search")
         else
             m.listPanel.visible = false
             m.catalogPanel.visible = true
@@ -242,13 +303,14 @@ sub rxShow(page as String)
 end sub
 
 function rxPageTitle(page as String) as String
-    if page = "library" then return tr("Biblioteca", "Library", "Biblioteca")
-    if page = "search" then return tr("Pesquisar", "Search", "Buscar")
-    if page = "favorites" then return tr("Favoritos", "Favorites", "Favoritos")
-    if page = "continue" then return tr("Continuar assistindo", "Continue watching", "Seguir viendo")
-    if page = "history" then return tr("Histórico", "History", "Historial")
+    if page = "library" then return rxTextLocale("Biblioteca", "Library", "Biblioteca")
+    if page = "search" then return rxTextLocale("Pesquisar", "Search", "Buscar")
+    if page = "favorites" then return rxTextLocale("Favoritos", "Favorites", "Favoritos")
+    if page = "continue" then return rxTextLocale("Continuar assistindo", "Continue watching", "Seguir viendo")
+    if page = "history" then return rxTextLocale("Histórico", "History", "Historial")
     if page = "collection" then return m.collectionName
     if page = "genre" then return m.genre
+    if page = "recommendations" then return rxTextLocale("Recomendações locais", "Local recommendations", "Recomendaciones locales")
     return page
 end function
 

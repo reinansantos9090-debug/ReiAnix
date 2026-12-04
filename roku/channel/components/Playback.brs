@@ -12,7 +12,10 @@ sub rxPlay(episode as Object, restart as Boolean)
         if position > 0 then content.playStart = position
     end if
     subtitle = rxText(episode.subtitle)
-    if subtitle <> "" then content.subtitleTracks = [{language: "por", description: "SRT", trackName: subtitle}]
+    if subtitle <> ""
+        content.subtitleUrl = subtitle
+        content.subtitleConfig = {TrackName: subtitle}
+    end if
     m.video.content = content
     m.browser.visible = false
     m.video.visible = true
@@ -60,7 +63,7 @@ sub onVideoState()
         end if
     else if m.video.state = "error"
         rxCloseVideo(false)
-        m.status.text = tr("Arquivo indisponível ou codec incompatível com esta Roku.", "File unavailable or codec unsupported by this Roku.", "Archivo no disponible o códec incompatible.")
+        m.status.text = rxTextLocale("Arquivo indisponível ou codec incompatível com esta Roku.", "File unavailable or codec unsupported by this Roku.", "Archivo no disponible o códec incompatible.")
     else if m.video.state = "paused"
         onPosition()
     end if

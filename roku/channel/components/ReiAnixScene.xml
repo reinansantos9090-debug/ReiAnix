@@ -14,7 +14,7 @@
             <Label id="heading" translation="[365,50]" width="1450" height="70" font="font:LargeBoldSystemFont" />
             <Label id="status" translation="[370,125]" width="1450" height="68" wrap="true" font="font:SmallSystemFont" />
             <Group id="catalogPanel">
-                <PosterGrid id="grid" translation="[385,225]" basePosterSize="[228,342]" itemSpacing="[26,30]" numColumns="5" numRows="2" caption1NumLines="2" caption1Color="0xFFFFFFFF" focusBitmapBlendColor="0x579CFFFF" />
+                <PosterGrid id="grid" translation="[385,225]" basePosterSize="[228,342]" itemSpacing="[26,30]" numColumns="5" numRows="2" posterDisplayMode="scaleToZoom" failedBitmapUri="pkg:/images/poster-placeholder.png" caption1NumLines="2" caption1Color="0xFFFFFFFF" focusBitmapBlendColor="0x579CFFFF" />
                 <RowList id="rails" translation="[390,225]" itemSize="[1440,395]" itemSpacing="[0,40]" rowItemSize="[[220,350]]" rowItemSpacing="[[24,0]]" showRowLabel="[true]" rowLabelOffset="[[0,4]]" numRows="2" itemComponentName="AnimeCard" />
             </Group>
             <Group id="listPanel" visible="false">

@@ -19,6 +19,8 @@ sub runJob()
         result = {ok: true, saved: saved}
     else if op = "save"
         result = persistState(data)
+    else if op = "characters"
+        result = lookupCharacters(data.id)
     else if op = "device"
         info = CreateObject("roDeviceInfo")
         result = {ok: true, text: info.GetModelDisplayName() + " • " + info.GetVersion()}
@@ -283,4 +285,25 @@ function lookupMetadata(title as String, provider as String) as Object
     end if
     if candidates.Count() > 0 then return {ok: true, provider: provider, candidates: candidates}
     return {ok: false, error: "Metadados não encontrados em " + provider + "."}
+end function
+
+function lookupCharacters(id as Dynamic) as Object
+    response = requestJson("https://graphql.anilist.co", {query: "query ($id: Int) { Media(id: $id, type: ANIME) { characters(page: 1, perPage: 24, sort: ROLE) { edges { role node { name { full } description(asHtml: false) image { medium } } } } } }", variables: {id: id}})
+    rows = []
+    if response <> invalid
+        if response.data <> invalid
+            media = response.data.Media
+            if media <> invalid
+                if media.characters <> invalid
+                    if type(media.characters.edges) = "roArray"
+                        for each edge in media.characters.edges
+                            rows.Push({name: cleanText(edge.node.name.full, 150), role: cleanText(edge.role, 40), description: cleanText(edge.node.description, 1200), image: cleanText(edge.node.image.medium, 500)})
+                        end for
+                    end if
+                end if
+            end if
+        end if
+    end if
+    if rows.Count() = 0 then return {ok: false, error: "Personagens indisponíveis."}
+    return {ok: true, characters: rows}
 end function
