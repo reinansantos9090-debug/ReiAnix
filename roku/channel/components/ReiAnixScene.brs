@@ -916,15 +916,17 @@ sub rxImportPhone(result as Object)
             else
                 m.saved.favorites.Delete(key)
             end if
-            old = m.saved.metadata[key]
-            meta = {title: rxText(anime.title), description: rxText(anime.description), genres: rxText(anime.genres), score: rxNumber(anime.score), year: rxNumber(anime.year), status: rxText(anime.status), format: rxText(anime.format), provider: "Celular", savedAt: rxNow()}
-            if old <> invalid
-                if old.description = meta.description
-                    meta.translation = old.translation
-                    meta.translationLanguage = old.translationLanguage
+            if anime.title <> invalid
+                old = m.saved.metadata[key]
+                meta = {title: rxText(anime.title), description: rxText(anime.description), genres: rxText(anime.genres), score: rxNumber(anime.score), year: rxNumber(anime.year), status: rxText(anime.status), format: rxText(anime.format), provider: "Celular", savedAt: rxNow()}
+                if old <> invalid
+                    if old.description = meta.description
+                        meta.translation = old.translation
+                        meta.translationLanguage = old.translationLanguage
+                    end if
                 end if
+                m.saved.metadata[key] = meta
             end if
-            m.saved.metadata[key] = meta
         end if
     end for
     for each ep in rxArray(result.rows)
@@ -1002,7 +1004,7 @@ sub onPhoneTimer()
     rxFlushPhone()
     if m.busy or m.phoneSyncJob <> invalid or m.phoneQueue.Count() > 0 or m.phonePullJob <> invalid or m.video.visible then return
     m.phonePullJob = CreateObject("roSGNode", "LibraryTask")
-    m.phonePullJob.operation = "wifi"
+    m.phonePullJob.operation = "pullPhone"
     m.phonePullJob.input = {base: m.saved.base}
     m.phonePullJob.ObserveField("result", "onPhonePull")
     m.phonePullJob.control = "RUN"

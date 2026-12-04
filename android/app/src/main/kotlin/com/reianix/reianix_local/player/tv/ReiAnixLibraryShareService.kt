@@ -53,7 +53,12 @@ class ReiAnixLibraryShareService : Service() {
             }
             thread(name = "reianix-roku-start", isDaemon = true) {
                 try {
-                    val created = ReiAnixLibraryShareServer(applicationContext) { if (!destroyed) mutable.value = it }
+                    val created = ReiAnixLibraryShareServer(applicationContext) { state ->
+                        if (!destroyed) {
+                            mutable.value = state
+                            if (!state.enabled) stopSelf()
+                        }
+                    }
                     synchronized(this) { if (destroyed) created.close() else server = created }
                 } catch (_: Exception) {
                     if (!destroyed) {

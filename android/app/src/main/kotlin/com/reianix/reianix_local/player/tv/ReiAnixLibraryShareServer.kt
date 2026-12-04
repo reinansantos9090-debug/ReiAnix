@@ -40,13 +40,13 @@ internal class ReiAnixLibraryShareServer(
 ) : Closeable {
     private val deps = ReiAnixAppDependencies.from(context)
     private val network = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
-    private val local = network.allNetworks.asSequence().filter {
+    private val lanNetwork = network.allNetworks.asSequence().filter {
         val caps = network.getNetworkCapabilities(it)
         caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
-    }.flatMap { network.getLinkProperties(it)?.linkAddresses.orEmpty().asSequence() }
-        .firstOrNull { it.address is Inet4Address && it.address.isSiteLocalAddress }
+    }.firstOrNull { net -> network.getLinkProperties(net)?.linkAddresses.orEmpty().any { it.address is Inet4Address && it.address.isSiteLocalAddress } }
         ?: error("Conecte o celular ao Wi-Fi.")
+    private val local = network.getLinkProperties(lanNetwork)?.linkAddresses.orEmpty().first { it.address is Inet4Address && it.address.isSiteLocalAddress }
     private val host = local.address
     private val server = ServerSocket(0, 12, host)
     private val udp = try {
@@ -93,7 +93,7 @@ internal class ReiAnixLibraryShareServer(
     }
 
     private fun sameLan(address: InetAddress): Boolean {
-        if (address !is Inet4Address || !address.isSiteLocalAddress) return false
+        if (address !is Inet4Address || !address.isSiteLocalAddress || !networkPresent()) return false
         val a = address.address
         val b = host.address
         val bits = local.prefixLength
@@ -103,6 +103,8 @@ internal class ReiAnixLibraryShareServer(
         }
         return true
     }
+
+    private fun networkPresent(): Boolean = network.getLinkProperties(lanNetwork)?.linkAddresses.orEmpty().any { it == local }
 
     @Synchronized private fun emit() {
         val now = System.currentTimeMillis()
@@ -143,7 +145,10 @@ internal class ReiAnixLibraryShareServer(
                     .put("name", "ReiAnix Android")
                     .put("origin", "http://"+host.hostAddress+":"+server.localPort).toString().toByteArray()
                 udp.send(DatagramPacket(response, response.size, packet.address, packet.port))
-            } catch (_: SocketTimeoutException) { emit() }
+            } catch (_: SocketTimeoutException) {
+                if (!networkPresent()) { close(); return }
+                emit()
+            }
             catch (_: Exception) { if (closed) return }
         }
     }
@@ -234,6 +239,38 @@ internal class ReiAnixLibraryShareServer(
         }
     }
 
+    /** Only playback/favorite columns are read on periodic TV refreshes. */
+    private fun sharedState(): JSONObject {
+        val current = snapshot
+        val episodes = JSONArray()
+        val animes = JSONArray()
+        val byEpisode = current.entries.entries.associateBy { it.value.episodeId }
+        val byAnime = current.animeIds.entries.associateBy { it.value }
+        runBlocking {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                deps.sqliteDatabase.readConsistentSnapshot { db ->
+                    byEpisode.keys.chunked(500).forEach { ids ->
+                        db.rawQuery("SELECT id,progress,watched,last_played_at FROM episodes WHERE id IN ("+ids.joinToString(","){"?"}+")",ids.map{it.toString()}.toTypedArray()).use { cursor ->
+                            while(cursor.moveToNext()) {
+                                val key = byEpisode[cursor.getLong(0)]?.key ?: continue
+                                episodes.put(JSONObject().put("id","phone:"+key).put("phoneId",key).put("progress",cursor.getDouble(1)).put("watched",cursor.getInt(2)!=0).put("recent",cursor.getDouble(3)))
+                            }
+                        }
+                    }
+                    byAnime.keys.chunked(500).forEach { ids ->
+                        db.rawQuery("SELECT id,favorite FROM anime WHERE id IN ("+ids.joinToString(","){"?"}+")",ids.map{it.toString()}.toTypedArray()).use { cursor ->
+                            while(cursor.moveToNext()) {
+                                val key = byAnime[cursor.getLong(0)]?.key ?: continue
+                                animes.put(JSONObject().put("id",key).put("favorite",cursor.getInt(1)!=0))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return JSONObject().put("ok",true).put("native",true).put("rows",episodes).put("animes",animes)
+    }
+
     private fun serve(client: Socket) {
         client.soTimeout = 12000
         val input = BufferedInputStream(client.getInputStream())
@@ -270,6 +307,7 @@ internal class ReiAnixLibraryShareServer(
                     response(output,200,"application/json; charset=utf-8",data.size.toLong())
                     if (method != "HEAD") output.write(data)
                 }
+                path.size == 3 && path[2] == "state" && method == "GET" -> json(output,sharedState())
                 path.size == 3 && path[2] == "sync" && method == "POST" -> {
                     val ok = sync(JSONObject(String(body,Charsets.UTF_8)))
                     json(output,JSONObject().put("ok",ok))

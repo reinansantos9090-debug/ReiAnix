@@ -16,6 +16,11 @@ sub runJob()
         result = pairPhone(data.origin, data.code)
     else if op = "syncPhone"
         result = sendPhoneChanges(data.base, data.changes)
+    else if op = "pullPhone"
+        if validWifiBase(data.base)
+            response = requestJson(data.base + "/state")
+            if type(response) = "roAssociativeArray" then result = response
+        end if
     else if op = "metadata"
         result = lookupMetadata(data.title, data.provider)
     else if op = "load"
