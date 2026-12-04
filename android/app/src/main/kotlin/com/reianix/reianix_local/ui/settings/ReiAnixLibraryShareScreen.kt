@@ -20,7 +20,7 @@ internal fun ReiAnixLibraryShareScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val state by ReiAnixLibraryShareService.state.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())) {
-        SettingsHeader("Compartilhamento com TV","",onBack)
+        SettingsHeader("Rede","",onBack)
         Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment = Alignment.CenterVertically) {
             Text("Compartilhar biblioteca",Modifier.weight(1f),style = MaterialTheme.typography.bodyLarge)
             Switch(checked = state.enabled,onCheckedChange = {
@@ -30,7 +30,7 @@ internal fun ReiAnixLibraryShareScreen(onBack: () -> Unit) {
         HorizontalDivider()
         if(state.enabled) {
             Text("Dispositivos encontrados",Modifier.padding(20.dp),style=MaterialTheme.typography.titleSmall)
-            if(state.devices.isEmpty()) Text("Abra o ReiAnix na Roku e selecione Conectar celular. Use a mesma rede Wi-Fi.",Modifier.padding(horizontal=20.dp,vertical=8.dp))
+            if(state.devices.isEmpty()) Text("Abra o ReiAnix na Roku ou Android TV e escolha conectar ao celular. Use a mesma rede Wi-Fi.",Modifier.padding(horizontal=20.dp,vertical=8.dp))
             for(device in state.devices) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Filled.Tv,null,Modifier.size(32.dp))

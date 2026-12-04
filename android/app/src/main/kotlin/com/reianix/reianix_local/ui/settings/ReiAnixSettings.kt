@@ -60,6 +60,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -265,7 +266,11 @@ fun ReiAnixSettingsRoute(
         selectedItemIndex = 0
     }
     BackHandler(enabled = destination != null) { goBack() }
-    Box(Modifier.fillMaxSize().reiAnixScreenFade(destination)) {
+    val tvContext = androidx.compose.ui.platform.LocalContext.current
+    val television = remember(tvContext) { com.reianix.reianix_local.player.DeviceInteractionProfile.detect(tvContext).isTelevision }
+    val settingsModifier = if (television) Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 16.dp)
+        else Modifier.fillMaxSize().reiAnixScreenFade(destination)
+    Box(settingsModifier) {
     when {
         destination == "Pastas" -> {
             if (libraryFoldersContent != null) {
@@ -279,7 +284,7 @@ fun ReiAnixSettingsRoute(
                 }
             }
         }
-        destination == "Compartilhamento com TV" -> androidx.compose.runtime.key(destination) {
+        destination == "Rede" -> androidx.compose.runtime.key(destination) {
             ReiAnixLibraryShareScreen(onBack = ::goBack)
         }
         destination == "Backup protegido" -> androidx.compose.runtime.key(destination) {

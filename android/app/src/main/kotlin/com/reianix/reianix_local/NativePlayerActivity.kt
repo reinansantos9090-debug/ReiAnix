@@ -3964,6 +3964,13 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            if (isTelevision && ::player.isInitialized && !errorVisible && !locked) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (event.repeatCount == 0) togglePlayPause(); return true }
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-doubleTapSeekMs); return true }
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(doubleTapSeekMs); return true }
+                }
+            }
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER,

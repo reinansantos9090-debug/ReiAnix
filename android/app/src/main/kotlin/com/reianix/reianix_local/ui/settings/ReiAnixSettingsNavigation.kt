@@ -25,9 +25,9 @@ internal val SettingsRootCategories = listOf(
     ReiAnixSettingsCategoryUiModel("Player", "Reprodução, controles, áudio e tela", Icons.Filled.PlayArrow),
     ReiAnixSettingsCategoryUiModel("Metadados e Capas", "Identificação, capas e miniaturas", Icons.Filled.Image),
     ReiAnixSettingsCategoryUiModel("Dados e Backup", "Configurações locais, backup e cache", Icons.Filled.Backup),
+    ReiAnixSettingsCategoryUiModel("Rede", "Compartilhar biblioteca pela rede Wi-Fi", Icons.Filled.Tv),
     ReiAnixSettingsCategoryUiModel("Contas e Avançado", "AniList", Icons.Filled.Settings),
     ReiAnixSettingsCategoryUiModel("Pastas", "Pastas locais da biblioteca", Icons.Filled.LibraryBooks),
-    ReiAnixSettingsCategoryUiModel("Compartilhamento com TV", "Compartilhar biblioteca pela rede Wi-Fi", Icons.Filled.Tv),
     ReiAnixSettingsCategoryUiModel("Sobre", "Versão, informações e licenças", Icons.Filled.Info),
 )
 
@@ -58,6 +58,7 @@ internal fun settingsPageForDestination(destination: String?): String? = when (d
     "player_advanced", "player_playback", "player_video", "player_controls", "player_audio", "player_display" -> "Player"
     "metadata_identification", "metadata_artwork" -> "Metadados e Capas"
     "Conta", "Contas" -> "Contas e Avançado"
+    "Compartilhamento com TV" -> "Rede"
     else -> destination
 }
 

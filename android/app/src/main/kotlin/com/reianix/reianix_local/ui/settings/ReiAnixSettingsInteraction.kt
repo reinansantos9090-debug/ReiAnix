@@ -3,6 +3,10 @@ package com.reianix.reianix_local.ui.settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalContext
+import com.reianix.reianix_local.player.DeviceInteractionProfile
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -42,7 +46,11 @@ fun Modifier.settingsClickable(
     val scope = rememberCoroutineScope()
     var blocked by remember { mutableStateOf(false) }
     val rippleColor = MaterialTheme.colorScheme.onSurface
-    clickable(
+    val context = LocalContext.current
+    val television = remember(context) { DeviceInteractionProfile.detect(context).isTelevision }
+    val focused by interactions.collectIsFocusedAsState()
+    val focusModifier = if (television && focused && enabled) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier
+    focusModifier.clickable(
         enabled = enabled,
         role = role,
         interactionSource = interactions,
