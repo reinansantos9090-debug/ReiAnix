@@ -10,16 +10,15 @@ sub init()
     m.rows = []
     m.groups = []
     m.visibleRows = []
-    m.saved = { favorites: {}, progress: {}, theme: "dark", base: "" }
+    m.saved = { favorites: {}, progress: {}, history: {}, theme: "dark", base: "", source: "" }
     m.metadata = {}
     m.page = "home"
     m.selected = invalid
     m.playing = invalid
-    m.jobs = []
     m.busy = false
     m.saveDirty = false
     m.saveJob = invalid
-    m.menu.content = labels(["Início", "Biblioteca", "Favoritos", "Continuar", "Configurações"])
+    m.menu.content = labels(["Início", "Biblioteca", "Favoritos", "Continuar", "Histórico", "Configurações"])
     m.menu.ObserveField("itemSelected", "onMenu")
     m.list.ObserveField("itemSelected", "onSelect")
     m.list.ObserveField("itemFocused", "onFocus")
@@ -57,6 +56,7 @@ sub onJob(event as Object)
     m.busy = false
     if result.ok <> true
         m.status.text = result.error
+        if op = "wifi" then m.list.SetFocus(true)
         return
     end if
     if op = "load"
@@ -65,18 +65,27 @@ sub onJob(event as Object)
         end for
         applyTheme()
         showPage("home")
+        if m.saved.source = "usb"
+            refreshUsb()
+        else if m.saved.source = "wifi" and m.saved.base <> ""
+            m.status.text = "Reconectando à biblioteca do celular..."
+            startJob("wifi", { base: m.saved.base })
+        end if
     else if op = "usb" or op = "wifi"
         m.rows = result.rows
         buildGroups()
-        if op = "wifi" then saveState()
+        m.saved.source = op
+        saveState()
         showPage("library")
         m.list.SetFocus(true)
         if m.rows.Count() = 0 then m.status.text = "Nenhum vídeo compatível encontrado."
     else if op = "metadata"
         if m.selected <> invalid and m.page = "detail"
-            m.metadata[m.selected.id] = result
-            updatePreview(m.selected)
-            m.status.text = "Metadados: " + result.provider
+            if m.selected.title = m.job.input.title
+                m.metadata[m.selected.id] = result
+                updatePreview(m.selected)
+                m.status.text = "Metadados: " + result.provider
+            end if
         end if
     end if
 end sub
@@ -166,12 +175,16 @@ sub showPage(page as String)
                 seconds = m.saved.progress[episode.id]
                 if seconds > 0 then title = "Continuar • " + title
             end if
+            if m.saved.history.DoesExist(episode.id)
+                if m.saved.history[episode.id] = "completed" then title = "Assistido • " + episode.episode
+            end if
             titles.Push(title)
         end for
     else
         if page = "library" then m.heading.text = "Biblioteca"
         if page = "favorites" then m.heading.text = "Favoritos"
         if page = "continue" then m.heading.text = "Continuar assistindo"
+        if page = "history" then m.heading.text = "Histórico"
         for each group in m.groups
             include = page = "library"
             if page = "favorites" then include = m.saved.favorites.DoesExist(group.id)
@@ -180,6 +193,11 @@ sub showPage(page as String)
                     if m.saved.progress.DoesExist(episode.id)
                         if m.saved.progress[episode.id] > 0 then include = true
                     end if
+                end for
+            end if
+            if page = "history"
+                for each episode in group.episodes
+                    if m.saved.history.DoesExist(episode.id) then include = true
                 end for
             end if
             if include
@@ -194,7 +212,7 @@ sub showPage(page as String)
 end sub
 
 sub onMenu()
-    pages = ["home", "library", "favorites", "continue", "settings"]
+    pages = ["home", "library", "favorites", "continue", "history", "settings"]
     index = m.menu.itemSelected
     if index < 0 or index >= pages.Count() then return
     showPage(pages[index])
@@ -202,7 +220,7 @@ sub onMenu()
 end sub
 
 sub onFocus()
-    if m.page = "library" or m.page = "favorites" or m.page = "continue"
+    if m.page = "library" or m.page = "favorites" or m.page = "continue" or m.page = "history"
         index = m.list.itemFocused
         if index >= 0 and index < m.visibleRows.Count() then updatePreview(m.visibleRows[index])
     end if
@@ -241,6 +259,7 @@ sub onSelect()
             showWifiDialog()
         else if index = 3
             m.saved.base = ""
+            m.saved.source = ""
             m.rows = []
             buildGroups()
             saveState()
@@ -318,6 +337,7 @@ sub onPosition()
     if m.playing = invalid then return
     if m.video.position >= 5
         m.saved.progress[m.playing.id] = Int(m.video.position)
+        recordHistory("started")
         ' Limit registry usage; this is a local resume history, not a cloud database.
         if m.saved.progress.Count() > 150
             for each key in m.saved.progress
@@ -331,9 +351,23 @@ sub onPosition()
     end if
 end sub
 
+sub recordHistory(status as String)
+    if m.playing = invalid then return
+    m.saved.history[m.playing.id] = status
+    if m.saved.history.Count() > 100
+        for each key in m.saved.history
+            if key <> m.playing.id
+                m.saved.history.Delete(key)
+                exit for
+            end if
+        end for
+    end if
+end sub
+
 sub onVideoState()
     if m.playing = invalid then return
     if m.video.state = "finished"
+        recordHistory("completed")
         m.saved.progress.Delete(m.playing.id)
         saveState()
         closeVideo(false)

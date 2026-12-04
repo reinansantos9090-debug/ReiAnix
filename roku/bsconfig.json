@@ -1,0 +1,10 @@
+{
+  "rootDir": "channel",
+  "files": [
+    "manifest",
+    "source/**/*",
+    "components/**/*"
+  ],
+  "createPackage": false,
+  "copyToStaging": false
+}

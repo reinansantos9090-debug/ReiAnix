@@ -99,7 +99,7 @@ end function
 
 function loadWifi(base as String) as Object
     ' No public sources, arbitrary stream URLs, or server-provided redirects in the catalog.
-    rx = CreateObject("roRegex", "^http://(192\\.168\\.[0-9]{1,3}\\.[0-9]{1,3}|10\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9]{1,3}\\.[0-9]{1,3}):[0-9]{1,5}/[a-zA-Z0-9_-]{16,64}$", "")
+    rx = CreateObject("roRegex", "^http://(192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}):[0-9]{1,5}/[a-zA-Z0-9_-]{16,64}$", "")
     if not rx.IsMatch(base) then return { ok: false, error: "Informe o endereço local completo exibido no celular." }
     data = requestJson(base + "/catalog")
     if type(data) <> "roAssociativeArray" then return { ok: false, error: "Não foi possível conectar. Confira o Wi-Fi e o compartilhador." }
