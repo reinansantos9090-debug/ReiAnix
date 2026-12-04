@@ -5,6 +5,7 @@ import android.util.LruCache
 import com.reianix.reianix_local.data.anilist.AniListResult
 import com.reianix.reianix_local.data.anilist.ReiAnixAniListClient
 import com.reianix.reianix_local.data.anilist.ReiAnixAnimeCharacter
+import com.reianix.reianix_local.data.anilist.ReiAnixCharacterVoiceCast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -23,6 +24,24 @@ class ReiAnixCharacterCache(
 
     private val folder = File(context.applicationContext.cacheDir, "characters")
     private val memory = LruCache<Int, CachedCharacters>(64)
+    private data class CachedVoiceCast(val cast: Map<Int, ReiAnixCharacterVoiceCast>, val storedAt: Long)
+    private val voiceCastMemory = LruCache<Int, CachedVoiceCast>(32)
+
+    fun peekVoiceCast(anilistId: Int): Map<Int, ReiAnixCharacterVoiceCast>? =
+        voiceCastMemory.get(anilistId)
+            ?.takeIf { System.currentTimeMillis() - it.storedAt <= CACHE_TTL_MS }
+            ?.cast
+
+    suspend fun loadVoiceCast(anilistId: Int): AniListResult<Map<Int, ReiAnixCharacterVoiceCast>> {
+        require(anilistId > 0)
+        peekVoiceCast(anilistId)?.let { return AniListResult.Success(it) }
+        val response = client.getCharacterVoiceCast(anilistId)
+        if (response is AniListResult.Success) {
+            voiceCastMemory.put(anilistId, CachedVoiceCast(response.value, System.currentTimeMillis()))
+        }
+        return response
+    }
+
 
     fun peek(anilistId: Int): List<ReiAnixAnimeCharacter>? =
         memory.get(anilistId)
