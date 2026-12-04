@@ -542,11 +542,11 @@ internal fun ReiAnixDetailsQuickAction(
             .detailsButtonInteraction(shape, enabled, onClick)
             .background(neutral.copy(alpha = 0.025f), shape)
             .border(1.dp, neutral.copy(alpha = 0.12f), shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(17.dp), tint = iconColor)
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = iconColor)
         Text(
             text = label,
             style = DetailsButtonTextStyle,
