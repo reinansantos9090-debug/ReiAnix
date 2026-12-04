@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -34,6 +36,8 @@ import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.ui.navigation.navigateToTopLevel
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.navigation.navigateToPlayer
+import com.reianix.reianix_local.ui.navigation.navigateToMyList
+import com.reianix.reianix_local.player.tv.ReiAnixLibraryShareService
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 import com.reianix.reianix_local.viewmodel.ReiAnixSettingsViewModel
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +75,7 @@ private fun TvInitialFocus(requester: FocusRequester) {
 
 private fun NavHostController.tvNavigate(route: String) {
     if (currentDestination?.route == route) return
-    if (route == ReiAnixRoutes.MY_LIST) navigate(route, navOptions { launchSingleTop = true })
+    if (route == ReiAnixRoutes.MY_LIST) navigateToMyList()
     else navigateToTopLevel(route)
 }
 
@@ -80,7 +84,7 @@ private fun TvScaffold(nav: NavHostController, route: String, content: @Composab
     val focus = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
         .padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("ReiAnix", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             val destinations = listOf(ReiAnixRoutes.HOME to "Início", ReiAnixRoutes.LIBRARY to "Biblioteca",
                 ReiAnixRoutes.SEARCH to "Pesquisa", ReiAnixRoutes.MY_LIST to "Favoritos", ReiAnixRoutes.SETTINGS to "Configurações")
@@ -191,7 +195,7 @@ internal fun ReiAnixTvLibrary(nav: NavHostController, vm: ReiAnixLibraryViewMode
     }
     val route = if (favoritesOnly) ReiAnixRoutes.MY_LIST else ReiAnixRoutes.LIBRARY
     TvScaffold(nav, route) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(rows.size.toString() + " títulos", style = MaterialTheme.typography.titleMedium)
             TvAction("Tudo", selected = filter == "all") { filter = "all" }
             TvAction("Assistindo", selected = filter == "watching") { filter = "watching" }
@@ -223,15 +227,28 @@ internal fun ReiAnixTvSearch(nav: NavHostController, vm: ReiAnixLibraryViewModel
 
 @Composable
 internal fun ReiAnixTvDetails(nav: NavHostController, vm: ReiAnixLibraryViewModel, rawId: String) {
-    val id = rawId.toLongOrNull() ?: return
+    val id = rawId.toLongOrNull()
+    if (id == null || id <= 0L) {
+        val focus = remember { FocusRequester() }
+        Column(Modifier.fillMaxSize().padding(28.dp)) {
+            TvAction("Voltar", Modifier.focusRequester(focus)) { nav.popBackStack() }
+            Text("Anime indisponível.")
+        }
+        TvInitialFocus(focus)
+        return
+    }
     val flow = remember(id, vm) { vm.detailsState(id) }
     val state by flow.collectAsStateWithLifecycle(initialValue = vm.currentDetailsState(id))
     val anime = state.anime
+    val favoriteError by vm.personalListMutationError.collectAsStateWithLifecycle()
+    val consumptionError by vm.consumptionMutationError.collectAsStateWithLifecycle()
     val focus = remember(id) { FocusRequester() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TvAction("Voltar", Modifier.focusRequester(focus)) { nav.popBackStack() }
         TvInitialFocus(focus)
+        favoriteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        consumptionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (anime == null) {
             Text(if (state.status == ReiAnixDetailsLoadStatus.LOADING) "Carregando…" else state.error ?: "Anime indisponível.")
             return@Column
@@ -290,6 +307,7 @@ internal fun ReiAnixTvSettings(nav: NavHostController, vm: ReiAnixSettingsViewMo
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     val artwork by vm.artworkDownloadsAllowed.collectAsStateWithLifecycle()
     val resume by vm.continueWatchingEnabled.collectAsStateWithLifecycle()
+    val sharing by ReiAnixLibraryShareService.state.collectAsStateWithLifecycle()
     TvScaffold(nav, ReiAnixRoutes.SETTINGS) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { TvAction("Pastas da biblioteca", Modifier.fillMaxWidth()) { nav.navigate(ReiAnixRoutes.STORAGE) } }
@@ -297,6 +315,18 @@ internal fun ReiAnixTvSettings(nav: NavHostController, vm: ReiAnixSettingsViewMo
             item { TvAction("Tema: $theme", Modifier.fillMaxWidth()) { vm.setSetting("appearance.theme", if (theme == "dark") "light" else "dark") } }
             item { TvAction("Baixar capas: " + if (artwork) "Sim" else "Não", Modifier.fillMaxWidth()) { vm.setSetting("artwork.enabled", (!artwork).toString()) } }
             item { TvAction("Continuar assistindo: " + if (resume) "Sim" else "Não", Modifier.fillMaxWidth()) { vm.setSetting("library.continue_watching", (!resume).toString()) } }
+            item { TvAction(if (sharing.enabled) "Parar compartilhamento com Roku" else "Compartilhar biblioteca com Roku", Modifier.fillMaxWidth()) {
+                if (sharing.enabled) ReiAnixLibraryShareService.stop(activity) else ReiAnixLibraryShareService.start(activity)
+            } }
+            if (sharing.enabled) {
+                items(sharing.devices, key = { it.address }) { device ->
+                    TvAction(device.name + if (sharing.connected == device.address) " • Conectado" else " • Conectar", Modifier.fillMaxWidth(), enabled = sharing.connected != device.address) {
+                        ReiAnixLibraryShareService.approve(activity, device.address)
+                    }
+                }
+                sharing.code?.let { code -> item { Text("Código de pareamento: " + code, style = MaterialTheme.typography.headlineSmall) } }
+            }
+            sharing.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
             item { TvAction("Mais configurações", Modifier.fillMaxWidth()) { nav.navigate(ReiAnixRoutes.SETTINGS_GENERAL) } }
         }
     }
@@ -311,7 +341,7 @@ internal fun ReiAnixTvFolders(nav: NavHostController, vm: ReiAnixLibraryViewMode
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Pastas da biblioteca", style = MaterialTheme.typography.headlineMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvAction("Voltar", Modifier.focusRequester(focus)) { nav.popBackStack() }
             TvAction("Adicionar pasta") { vm.selectSafTree() }
             TvAction("Permissão de vídeos") { activity.requestNativeStorageAction("request_media_access") }

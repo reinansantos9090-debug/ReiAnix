@@ -612,16 +612,16 @@ fun ReiAnixNavigationHost(
             },
         ) {
             reiAnixGuardedComposable(navController, ReiAnixRoutes.HOME) {
-                ReiAnixHybridDestination(ReiAnixRoutes.HOME) { home() }
+                if (television) home() else ReiAnixHybridDestination(ReiAnixRoutes.HOME) { home() }
             }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.LIBRARY) {
-                ReiAnixHybridDestination(ReiAnixRoutes.LIBRARY) { library() }
+                if (television) library() else ReiAnixHybridDestination(ReiAnixRoutes.LIBRARY) { library() }
             }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.MY_LIST) { myList() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.COLLECTIONS) { collections() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.ORGANIZE) { organize() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SEARCH) {
-                ReiAnixHybridDestination(ReiAnixRoutes.SEARCH) { search() }
+                if (television) search() else ReiAnixHybridDestination(ReiAnixRoutes.SEARCH) { search() }
             }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS) { settings() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS_GENERAL) { settingsGeneral() }
