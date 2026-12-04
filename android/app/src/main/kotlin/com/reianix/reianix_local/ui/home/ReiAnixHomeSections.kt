@@ -1,6 +1,8 @@
 package com.reianix.reianix_local.ui.home
 
 import androidx.compose.runtime.Immutable
+import com.reianix.reianix_local.data.anilist.AniListHomeRank
+import kotlin.math.ln1p
 import com.reianix.reianix_local.data.organize.ReiAnixGenreNames
 import com.reianix.reianix_local.data.organize.normalizeReiAnixGenre
 import com.reianix.reianix_local.ui.model.ReiAnixHomeAnimeUiModel
@@ -40,17 +42,11 @@ private val airingHomeStatuses = setOf(
     "RELEASING", "CURRENT", "AIRING", "CURRENTLY_AIRING", "EM_LANÇAMENTO", "EM_EXIBIÇÃO",
 )
 
-internal fun buildReiAnixHomeSections(animes: List<ReiAnixHomeAnimeUiModel>): ReiAnixHomeSections {
-    val heroIds = if (animes.isEmpty()) {
-        emptyList()
-    } else {
-        val featured = selectFeaturedAnime(animes)
-        listOf(featured.id) + animes.asSequence()
-            .filter { it.id != featured.id }
-            .take(5)
-            .map { it.id }
-            .toList()
-    }
+internal fun buildReiAnixHomeSections(
+    animes: List<ReiAnixHomeAnimeUiModel>,
+    ranks: Map<Int, AniListHomeRank> = emptyMap(),
+): ReiAnixHomeSections {
+    val heroIds = selectHomeHeroIds(animes, ranks)
     val now = System.currentTimeMillis() / 1000.0
     var nextNewEpisodeAt = Double.POSITIVE_INFINITY
     var nextNewEpisodeExpiry = Double.POSITIVE_INFINITY
@@ -94,7 +90,7 @@ internal fun buildReiAnixHomeSections(animes: List<ReiAnixHomeAnimeUiModel>): Re
         recentlyWatchedIds = buildRecentlyWatchedItems(animes).map { it.id },
         favoriteIds = animes.asSequence().filter { it.favorite }.map { it.id }.distinct().toList(),
         airingIds = animes.asSequence()
-            .filter { it.status?.trim()?.uppercase(Locale.ROOT)?.replace(' ', '_') in airingHomeStatuses }
+            .filter { it.isHomeAiring }
             .map { it.id }
             .distinct()
             .toList(),
@@ -128,18 +124,36 @@ internal fun ReiAnixHomeAnimeUiModel.sameHomeSectionInputs(other: ReiAnixHomeAni
         compareValues(addedAt, other.addedAt) == 0 &&
         compareValues(lastPlayedAt, other.lastPlayedAt) == 0 &&
         pinned == other.pinned &&
+        aniListId == other.aniListId &&
         status == other.status &&
         compareValues(latestUnwatchedEpisodeAt, other.latestUnwatchedEpisodeAt) == 0
 
-private fun selectFeaturedAnime(items: List<ReiAnixHomeAnimeUiModel>): ReiAnixHomeAnimeUiModel =
-    items.firstOrNull {
-        it.canFeaturePlayback
+private val ReiAnixHomeAnimeUiModel.isHomeAiring: Boolean
+    get() = status?.trim()?.uppercase(Locale.ROOT)?.replace(' ', '_') in airingHomeStatuses
+
+/** Rank local anime by actual remote interest, release status and rating, never addition date. */
+internal fun selectHomeHeroIds(
+    items: List<ReiAnixHomeAnimeUiModel>,
+    ranks: Map<Int, AniListHomeRank>,
+): List<Long> {
+    val animeItems = items.filter { it.mediaKind != ReiAnixMediaKind.VIDEO }
+    val candidates = animeItems.filter { it.availableContentCount > 0 }
+        .ifEmpty { animeItems.ifEmpty { items } }
+    fun rank(anime: ReiAnixHomeAnimeUiModel): Double {
+        val remote = anime.aniListId?.let(ranks::get)
+        val score = anime.score?.takeIf { it.isFinite() }?.coerceIn(0.0, 100.0) ?: 0.0
+        return 4.0 * ln1p((remote?.trending ?: 0).coerceAtLeast(0).toDouble()) +
+            2.0 * ln1p((remote?.popularity ?: 0).coerceAtLeast(0).toDouble()) +
+            (if (anime.isHomeAiring) 4.0 else 0.0) + score / 10.0
     }
-        ?: items.firstOrNull { it.isWatching }
-        ?: items.firstOrNull { it.favorite }
-        ?: items.firstOrNull { it.pinned }
-        ?: items.firstOrNull()
-        ?: error("Home hero requested without library data")
+    return topHomeItems(
+        candidates.asSequence().distinctBy { it.id },
+        compareByDescending<ReiAnixHomeAnimeUiModel> { rank(it) }
+            .thenBy { it.title.trim().lowercase(Locale.ROOT) }
+            .thenBy { it.id },
+        limit = 5,
+    ).map { it.id }
+}
 
 /**
  * Maintain only the twelve best cards rather than sorting a full large catalog.

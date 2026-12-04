@@ -777,7 +777,7 @@ private fun ColumnScope.HomeReadyContent(
     if (expandedSection != null) {
         val isContinue = expandedSection == "continue"
         ReiAnixTopBar(
-            title = stringResource(if (isContinue) R.string.ui_continue_watching else R.string.ui_new_episodes),
+            title = stringResource(if (isContinue) R.string.ui_continue_watching else R.string.flow_airing),
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
             onNavigationClick = { expandedSection = null },
         )
@@ -807,7 +807,7 @@ private fun ColumnScope.HomeReadyContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(sections.newEpisodeIds, key = { "anime:$it" }, contentType = { "home-media-anime" }) { animeId ->
+                    items(sections.airingIds, key = { "anime:$it" }, contentType = { "home-media-anime" }) { animeId ->
                         val anime = animesById.getValue(animeId)
                         HomeMediaCard(anime, posterCardWidth, Modifier.animateItem(fadeInSpec = null, placementSpec = com.reianix.reianix_local.ui.motion.reiAnixPlacementMotionSpec(), fadeOutSpec = null)) { onOpenDetails(anime.id) }
                     }
@@ -996,16 +996,12 @@ private fun ColumnScope.HomeReadyContent(
             }
         }
         homeMediaSection(
-            "new-episodes", R.string.ui_new_episodes, sections.newEpisodePreviewIds,
+            "airing", R.string.flow_airing, sections.airingIds.take(12),
             animesById, posterCardWidth, onOpenDetails,
-            onSeeAll = { expandedSection = "new" },
+            onSeeAll = { expandedSection = "airing" },
         )
         homeMediaSection(
             "recently-added", R.string.ui_recent_added, sections.recentlyAddedIds,
-            animesById, posterCardWidth, onOpenDetails,
-        )
-        homeMediaSection(
-            "available", R.string.ui_available, sections.availableIds,
             animesById, posterCardWidth, onOpenDetails,
         )
         homeMediaSection(
@@ -1016,10 +1012,6 @@ private fun ColumnScope.HomeReadyContent(
             "my-list", R.string.ui_my_list, sections.favoriteIds,
             animesById, posterCardWidth, onOpenDetails,
             contentDescriptionRes = R.string.a11y_home_my_list,
-        )
-        homeMediaSection(
-            "airing", R.string.flow_airing, sections.airingIds,
-            animesById, posterCardWidth, onOpenDetails,
         )
         homeMediaSection(
             "rated", R.string.flow_top_rated, sections.topRatedIds,

@@ -418,6 +418,7 @@ data class ReiAnixHomeAnimeUiModel(
     val studio: String? = null,
     val latestUnwatchedEpisodeAt: Double? = null,
     val localVideoDurationSeconds: Double? = null,
+    val aniListId: Int? = null,
 ) {
     val stableKey: String = "anime:" + id
 }

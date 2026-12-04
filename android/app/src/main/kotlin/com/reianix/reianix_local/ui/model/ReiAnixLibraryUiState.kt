@@ -113,6 +113,7 @@ data class ReiAnixHomeLibraryUiState(
                 playbackActionLabel = anime.playbackTargetEpisode?.playbackActionLabel ?: "Assistir",
                 isWatching = anime.isWatching,
                 score = anime.score,
+                aniListId = anime.aniListId,
                 addedAt = anime.addedAt,
                 lastPlayedAt = anime.lastPlayedAt,
                 pinned = anime.pinned,

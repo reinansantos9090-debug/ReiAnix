@@ -140,6 +140,35 @@ class ReiAnixAniListClient(
         }
     }
 
+    /** Query only public ranking counters for already identified local titles. */
+    internal suspend fun getHomeRanks(ids: List<Int>): AniListResult<Map<Int, AniListHomeRank>> {
+        require(ids.size in 1..50 && ids.all { it > 0 })
+        val gql = """
+            query HomeRanks(${'$'}ids: [Int], ${'$'}limit: Int) {
+              Page(page: 1, perPage: ${'$'}limit) {
+                media(id_in: ${'$'}ids, type: ANIME, isAdult: false) { id popularity trending }
+              }
+            }
+        """.trimIndent()
+        val requested = ids.toSet()
+        return execute(gql, JSONObject().put("ids", JSONArray(ids)).put("limit", requested.size)) { data ->
+            val media = data.objectOrNull("Page")?.arrayOrNull("media")
+                ?: return@execute AniListResult.Failure(AniListError.InvalidResponse("Missing home ranks"))
+            val ranks = buildMap<Int, AniListHomeRank> {
+                for (index in 0 until media.length()) {
+                    val item = media.optJSONObject(index) ?: continue
+                    val id = item.intOrNull("id") ?: continue
+                    if (id !in requested) continue
+                    put(id, AniListHomeRank(
+                        popularity = item.intOrNull("popularity")?.takeIf { it >= 0 },
+                        trending = item.intOrNull("trending")?.takeIf { it >= 0 },
+                    ))
+                }
+            }
+            AniListResult.Success(ranks)
+        }
+    }
+
     suspend fun getAnime(id: Int): AniListResult<AniListAnime?> {
         if (id <= 0) return AniListResult.Failure(AniListError.InvalidRequest("AniList ID must be positive"))
         val gql = """
