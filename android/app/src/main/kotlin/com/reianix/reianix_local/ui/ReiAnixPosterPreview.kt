@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image as ComposeImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import coil3.Image
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.asPainter
+import coil3.request.SuccessResult
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.size.Size
@@ -108,15 +114,56 @@ internal fun ReiAnixCharacterPreview(
     title: String,
     imageUrl: String?,
     largeImageUrl: String?,
+    initialImage: Image?,
     anchor: Rect?,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val allowRemote = LocalReiAnixRemoteArtworkAllowed.current
+    // Keep the exact decoded portrait from the row, even if Coil evicts its cache entry.
+    // The higher-resolution request never replaces this state with a loading or error value.
+    var displayedImage by remember(title, imageUrl) { mutableStateOf(initialImage) }
+    var displayedSource by remember(title, imageUrl) {
+        mutableStateOf(imageUrl.takeIf { initialImage != null })
+    }
+    var loading by remember(title, imageUrl) { mutableStateOf(initialImage == null) }
+    LaunchedEffect(context, title, imageUrl, largeImageUrl, allowRemote) {
+        val urls = listOfNotNull(largeImageUrl, imageUrl).distinct()
+        if (!allowRemote || urls.isEmpty()) {
+            loading = false
+            return@LaunchedEffect
+        }
+        // With a visible thumbnail, wait for the large URL rather than reloading the same thumbnail.
+        if (displayedImage != null && (largeImageUrl == null || largeImageUrl == displayedSource)) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = displayedImage == null
+        try {
+            for (url in urls) {
+                if (displayedImage != null && url == displayedSource) break
+                val request = ImageRequest.Builder(context)
+                    .data(url)
+                    .size(Size.ORIGINAL)
+                    .build()
+                val result = SingletonImageLoader.get(context).execute(request)
+                if (result is SuccessResult && result.image.width > 0 && result.image.height > 0) {
+                    // Swap only after a complete successful decode; never clear the current portrait.
+                    displayedImage = result.image
+                    displayedSource = url
+                    break
+                }
+            }
+        } finally {
+            loading = false
+        }
+    }
     PosterPreviewDialog(
         title = title, year = null, localPath = null, fallbackLocalPath = null,
-        externalUrl = largeImageUrl ?: imageUrl, favorite = false, anchor = anchor,
+        externalUrl = null, favorite = false, anchor = anchor,
         onDismiss = onDismiss, onList = {}, onToggleFavorite = null,
-        characterContent = content, fallbackRemoteUrl = imageUrl,
+        characterContent = content, characterImage = displayedImage, characterLoading = loading,
     )
 }
 
@@ -133,7 +180,8 @@ private fun PosterPreviewDialog(
     onList: () -> Unit,
     onToggleFavorite: (() -> Unit)?,
     characterContent: (@Composable () -> Unit)? = null,
-    fallbackRemoteUrl: String? = null,
+    characterImage: Image? = null,
+    characterLoading: Boolean = false,
 ) {
     val sourceView = LocalView.current
     val blurPx = with(LocalDensity.current) { 36.dp.toPx() }
@@ -153,7 +201,6 @@ private fun PosterPreviewDialog(
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf<Rect?>(null) }
-    var characterAspect by remember(title) { mutableStateOf<Float?>(null) }
     val dismiss by rememberUpdatedState(onDismiss)
     fun close(action: (() -> Unit)? = null) {
         if (closing) return
@@ -190,7 +237,9 @@ private fun PosterPreviewDialog(
             contentAlignment = Alignment.Center,
         ) {
             val aspect = if (characterContent != null) {
-                characterAspect ?: ReiAnixTokens.Dimensions.posterAspectRatio
+                characterImage?.let { image ->
+                    if (image.width > 0 && image.height > 0) image.width.toFloat() / image.height else null
+                } ?: ReiAnixTokens.Dimensions.posterAspectRatio
             } else ReiAnixTokens.Dimensions.posterAspectRatio
             val posterHeight = minOf(maxWidth * .60f / aspect, maxHeight * .44f)
             val posterWidth = posterHeight * aspect
@@ -207,9 +256,7 @@ private fun PosterPreviewDialog(
                     else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                OriginalPoster(
-                    title, localPath, fallbackLocalPath, externalUrl,
-                    Modifier.size(posterWidth, posterHeight)
+                val portraitModifier = Modifier.size(posterWidth, posterHeight)
                         .onGloballyPositioned { target = posterPreviewScreenBounds(it, view) }
                         .graphicsLayer {
                             val fraction = zoom.value.coerceIn(0f, 1f)
@@ -226,11 +273,27 @@ private fun PosterPreviewDialog(
                                 scaleX = .86f + .14f * fraction
                                 scaleY = scaleX
                             }
-                        },
-                    fallbackRemoteUrl = fallbackRemoteUrl,
-                    contentScale = if (characterContent != null) ContentScale.Fit else ContentScale.Crop,
-                    onImageAspect = if (characterContent != null) { ratio -> characterAspect = ratio } else null,
-                )
+                        }
+                if (characterContent != null) {
+                    Box(portraitModifier.clip(RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                        if (characterImage != null) {
+                            val context = LocalContext.current
+                            val painter = remember(characterImage, context) { characterImage.asPainter(context) }
+                            ComposeImage(
+                                painter = painter,
+                                contentDescription = title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                            )
+                        } else if (characterLoading) {
+                            CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White.copy(alpha = .4f), modifier = Modifier.size(48.dp))
+                        }
+                    }
+                } else {
+                    OriginalPoster(title, localPath, fallbackLocalPath, externalUrl, portraitModifier)
+                }
                 Spacer(Modifier.height(18.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth().graphicsLayer {
@@ -295,21 +358,15 @@ private fun PreviewAction(label: String, icon: ImageVector, enabled: Boolean, on
 }
 
 @Composable
-private fun OriginalPoster(
-    title: String, localPath: String?, fallback: String?, remote: String?, modifier: Modifier,
-    fallbackRemoteUrl: String? = null,
-    contentScale: ContentScale = ContentScale.Crop,
-    onImageAspect: ((Float) -> Unit)? = null,
-) {
+private fun OriginalPoster(title: String, localPath: String?, fallback: String?, remote: String?, modifier: Modifier) {
     val context = LocalContext.current
     val allowRemote = LocalReiAnixRemoteArtworkAllowed.current
-    val candidates = remember(localPath, fallback, remote, fallbackRemoteUrl, allowRemote) {
-        artworkCandidates(localPath, fallback, remote.takeIf { allowRemote }, fallbackRemoteUrl.takeIf { allowRemote })
+    val candidates = remember(localPath, fallback, remote, allowRemote) {
+        artworkCandidates(localPath, fallback, remote.takeIf { allowRemote }, null)
     }
     var index by remember(candidates) { mutableIntStateOf(0) }
     val source = candidates.getOrNull(index)
-    Box(modifier.clip(RoundedCornerShape(18.dp))
-        .then(if (onImageAspect == null || source == null) Modifier.background(MaterialTheme.colorScheme.surfaceVariant) else Modifier),
+    Box(modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center) {
         if (source == null) {
             Text(title, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
@@ -322,13 +379,7 @@ private fun OriginalPoster(
                     .build()
             }
             AsyncImage(model = request, contentDescription = title, modifier = Modifier.fillMaxSize(),
-                contentScale = contentScale,
-                onSuccess = { state ->
-                    val image = state.result.image
-                    if (image.width > 0 && image.height > 0) {
-                        onImageAspect?.invoke(image.width.toFloat() / image.height.toFloat())
-                    }
-                },
+                contentScale = ContentScale.Crop,
                 onError = { if (index < candidates.size) index++ })
         }
     }
