@@ -540,7 +540,7 @@ internal fun ReiAnixDetailsQuickAction(
     Row(
         modifier = modifier
             .detailsButtonInteraction(shape, enabled, onClick)
-            .background(neutral.copy(alpha = 0.07f), shape)
+            .background(neutral.copy(alpha = 0.025f), shape)
             .border(1.dp, neutral.copy(alpha = 0.12f), shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

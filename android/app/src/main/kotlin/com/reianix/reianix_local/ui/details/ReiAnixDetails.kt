@@ -1180,32 +1180,67 @@ private fun DetailsHero(
             navigationContentDescription = stringResource(R.string.ui_back),
             onNavigationClick = onBack,
             actions = {
-                if (onManualAniList != null) {
-                    DetailsManualAniListAction(onClick = onManualAniList)
-                    Spacer(Modifier.width(8.dp))
-                }
-                DetailsPinAction(
-                    pinned = anime.pinned,
-                    pinEnabled = !pinSaving,
-                    onTogglePinned = {
-                        if (!pinSaving) {
-                            pinSaving = true
-                            actionError = null
-                            actionScope.launch {
-                                try {
-                                    onTogglePinned(anime.id)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    actionError = failure.message?.takeIf(String::isNotBlank)
-                                        ?: context.getString(R.string.final_details_pin_error)
-                                } finally {
-                                    pinSaving = false
+                var expanded by rememberSaveable(anime.id) { mutableStateOf(false) }
+                val pinLabel = stringResource(if (anime.pinned) R.string.flow_unpin else R.string.flow_pin)
+                Box {
+                    ReiAnixIconActionButton(
+                        icon = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.ui_more_options),
+                        onClick = { expanded = true },
+                        modifier = Modifier.testTag("details-overflow"),
+                    )
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(pinLabel) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (anime.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = null,
+                                    tint = if (anime.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            enabled = !pinSaving,
+                            modifier = Modifier.testTag("details-pin").semantics {
+                                selected = anime.pinned
+                                stateDescription = pinLabel
+                            },
+                            onClick = {
+                                expanded = false
+                                if (!pinSaving) {
+                                    pinSaving = true
+                                    actionError = null
+                                    actionScope.launch {
+                                        try {
+                                            onTogglePinned(anime.id)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (failure: Exception) {
+                                            actionError = failure.message?.takeIf(String::isNotBlank)
+                                                ?: context.getString(R.string.final_details_pin_error)
+                                        } finally {
+                                            pinSaving = false
+                                        }
+                                    }
                                 }
-                            }
+                            },
+                        )
+                        if (onManualAniList != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.ui_link_anilist)) },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                modifier = Modifier.testTag("details-manual-anilist"),
+                                onClick = {
+                                    expanded = false
+                                    onManualAniList()
+                                },
+                            )
                         }
-                    },
-                )
+                    }
+                }
             },
         )
         // Measure the banner and information row together. The overlapping
