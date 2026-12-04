@@ -17,7 +17,7 @@ end function
 
 function rxNumber(value as Dynamic) as Double
     if value = invalid then return 0
-    if type(value) = "Integer" or type(value) = "LongInteger" or type(value) = "Float" or type(value) = "Double" or type(value) = "roInt" or type(value) = "roFloat" or type(value) = "roDouble" then return value
+    if type(value) = "Integer" or type(value) = "LongInteger" or type(value) = "Float" or type(value) = "Double" or type(value) = "roInt" or type(value) = "roInteger" or type(value) = "roLongInteger" or type(value) = "roFloat" or type(value) = "roDouble" then return value
     return 0
 end function
 
@@ -206,6 +206,31 @@ function rxHomeSections() as Object
     end for
     rated.SortBy("rating", "r")
     rxAddSection(sections, tr("Mais bem avaliados", "Top rated", "Mejor valorados"), rated)
+    airing = []
+    movies = []
+    genres = {}
+    for each group in m.groups
+        meta = m.saved.metadata[group.id]
+        if meta <> invalid
+            status = LCase(rxText(meta.status))
+            format = LCase(rxText(meta.format))
+            if status = "releasing" or status = "current" then airing.Push(group)
+            if format = "movie" then movies.Push(group)
+            for each name in rxText(meta.genres).Split(",")
+                clean = name.Trim()
+                if clean <> ""
+                    if not genres.DoesExist(clean) then genres[clean] = []
+                    genres[clean].Push(group)
+                end if
+            end for
+        end if
+    end for
+    rxAddSection(sections, tr("Em lançamento", "Airing", "En emisión"), airing)
+    rxAddSection(sections, tr("Filmes", "Movies", "Películas"), movies)
+    for each name in genres
+        if sections.Count() >= 15 then exit for
+        rxAddSection(sections, name, genres[name])
+    end for
     all = []
     all.Append(m.groups)
     all.SortBy("titleSort")

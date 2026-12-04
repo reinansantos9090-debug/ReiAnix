@@ -246,24 +246,28 @@ end function
 
 function lookupMetadata(title as String, provider as String) as Object
     clock = CreateObject("roDateTime")
+    candidates = []
     if provider = "AniList"
-        response = requestJson("https://graphql.anilist.co", {query: "query ($name: String) { Media(search: $name, type: ANIME) { id title { romaji } description(asHtml: false) coverImage { large } bannerImage genres averageScore seasonYear status format } }", variables: {name: title}})
+        response = requestJson("https://graphql.anilist.co", {query: "query ($name: String) { Page(page: 1, perPage: 6) { media(search: $name, type: ANIME) { id title { romaji } description(asHtml: false) coverImage { large } bannerImage genres averageScore seasonYear status format } } }", variables: {name: title}})
         if response <> invalid
             if response.data <> invalid
-                item = response.data.Media
-                if item <> invalid
-                    return {ok: true, title: cleanText(item.title.romaji, 160), description: cleanText(item.description, 1400), poster: cleanText(item.coverImage.large, 500), banner: cleanText(item.bannerImage, 500), genres: joinGenres(item.genres), score: item.averageScore, year: item.seasonYear, provider: provider, savedAt: clock.AsSeconds(), externalId: item.id, status: item.status, format: item.format}
+                if response.data.Page <> invalid
+                    if type(response.data.Page.media) = "roArray"
+                        for each item in response.data.Page.media
+                            candidates.Push({title: cleanText(item.title.romaji, 160), description: cleanText(item.description, 1400), poster: cleanText(item.coverImage.large, 500), banner: cleanText(item.bannerImage, 500), genres: joinGenres(item.genres), score: item.averageScore, year: item.seasonYear, provider: provider, savedAt: clock.AsSeconds(), externalId: item.id, status: item.status, format: item.format})
+                        end for
+                    end if
                 end if
             end if
         end if
     else
         transfer = CreateObject("roUrlTransfer")
-        url = "https://kitsu.io/api/edge/anime?page%5Blimit%5D=1&filter%5Btext%5D=" + transfer.Escape(title)
+        url = "https://kitsu.io/api/edge/anime?page%5Blimit%5D=6&filter%5Btext%5D=" + transfer.Escape(title)
         response = requestJson(url)
         if response <> invalid
             if type(response.data) = "roArray"
-                if response.data.Count() > 0
-                    item = response.data[0].attributes
+                for each entry in response.data
+                    item = entry.attributes
                     poster = ""
                     banner = ""
                     year = 0
@@ -272,10 +276,11 @@ function lookupMetadata(title as String, provider as String) as Object
                     if item.coverImage <> invalid then banner = cleanText(item.coverImage.large, 500)
                     if isText(item.startDate) then year = Val(Left(item.startDate, 4))
                     if isText(item.averageRating) then score = Val(item.averageRating)
-                    return {ok: true, title: cleanText(item.canonicalTitle, 160), description: cleanText(item.synopsis, 1400), poster: poster, banner: banner, genres: "", score: score, year: year, provider: provider, savedAt: clock.AsSeconds(), externalId: response.data[0].id, status: item.status, format: item.subtype}
-                end if
+                    candidates.Push({title: cleanText(item.canonicalTitle, 160), description: cleanText(item.synopsis, 1400), poster: poster, banner: banner, genres: "", score: score, year: year, provider: provider, savedAt: clock.AsSeconds(), externalId: entry.id, status: item.status, format: item.subtype})
+                end for
             end if
         end if
     end if
+    if candidates.Count() > 0 then return {ok: true, provider: provider, candidates: candidates}
     return {ok: false, error: "Metadados não encontrados em " + provider + "."}
 end function

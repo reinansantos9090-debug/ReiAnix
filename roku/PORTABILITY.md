@@ -8,14 +8,14 @@ do Android. As telas, persistência e player precisam de implementação própri
 
 | Área original (Android) | Implementação Roku 0.2 | Lacuna / restrição |
 |---|---|---|
-| ui/home/ReiAnixHomeSections.kt | Home com fileiras: continuar, adicionados, favoritos, histórico, nota, disponíveis | destaque cinematográfico e recomendações avançadas pendentes |
+| ui/home/ReiAnixHomeSections.kt | Home com fileiras: continuar, adicionados, favoritos, histórico, nota, disponíveis | fileiras adicionais de gêneros, filmes e em lançamento; destaque cinematográfico e recomendações avançadas pendentes |
 | ui/library/ReiAnixLibraryFilters.kt | grade, busca local, estados, ordenação A–Z/nota/recentes/episódios, fixados | filtros compostos, paginação fina e busca remota pendentes |
 | data/media/MediaFilenameParser.kt | pastas, temporada, SxxExx e episódios numéricos, ordenação natural | heurísticas avançadas, especiais, filmes e identificação manual ainda parciais |
 | ui/details/ReiAnixDetails.kt | detalhes, capa/banner, nota, sinopse, gêneros, temporadas, episódio, favorito, pin, tags, notas | personagens, recomendações, identificação/edição avançada e extras pendentes |
 | ui/collections | listas próprias, adicionar/remover, exclusão confirmada, estados | ordenar, renomear e sincronizar listas pendentes |
 | ui/profile | resumo de biblioteca e assistidos | avatar, molduras, papel de parede e jornada do colecionador pendentes |
 | data/artwork | capas/banners de arquivos locais, consulta manual, cache de referências persistentes | download de arte em disco e cache persistente de imagens não implementados |
-| data/anilist + Kitsu | busca manual com capa, banner e sinopse; ano/nota e gêneros AniList | confirmação de correspondência, tradução automática, conta e integração remota pendentes |
+| data/anilist + Kitsu | busca manual com capa, banner e sinopse; ano/nota e gêneros AniList | seleção manual entre candidatos implementada; tradução automática, conta e integração remota pendentes |
 | data/sqlite | estado local compacto no Registry | SQLite não está disponível; histórico/cache antigos podem ser descartados para respeitar o limite do Roku |
 | player + libmpv/Media3 | Video nativo, controles de reprodução, retomada, maratona, legendas SRT HTTP | sem motores Android, ASS avançado, PIP, velocidade arbitrária, captura/preview próprios |
 | ui/settings | fontes, tema, tamanho de pôster, idiomas PT/EN/ES, limpeza, preferências do player | demais idiomas, backup/importação, paletas avançadas, diagnósticos e acessibilidade específica pendentes |

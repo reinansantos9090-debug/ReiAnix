@@ -173,6 +173,16 @@ sub rxShow(page as String)
         rxAction(tr("Reproduzir do início", "Play from beginning", "Reproducir desde inicio"), "restart", ep.id)
         rxAction(tr("Marcar como assistido", "Mark watched", "Marcar visto"), "episodeComplete", ep.id)
         rxAction(tr("Marcar como não assistido", "Mark unwatched", "Marcar no visto"), "episodeReset", ep.id)
+    else if page = "metadataResults"
+        m.heading.text = tr("Escolher associação", "Choose match", "Elegir coincidencia")
+        m.status.text = tr("Confirme o anime correto antes de salvar.", "Confirm the correct anime before saving.", "Confirma el anime correcto.")
+        for i = 0 to m.metadataCandidates.Count() - 1
+            candidate = m.metadataCandidates[i]
+            label = candidate.title
+            if rxNumber(candidate.year) > 0 then label = label + " (" + rxStringNumber(candidate.year) + ")"
+            rxAction(label, "acceptMetadata", i)
+        end for
+        rxAction(tr("Cancelar", "Cancel", "Cancelar"), "metadataPage")
     else if page = "organize"
         m.heading.text = tr("Organizar", "Organize", "Organizar")
         rxAction(tr("Ordenação", "Sort", "Orden"), "sort")

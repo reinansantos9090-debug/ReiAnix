@@ -1,4 +1,4 @@
-# ReiAnix TV — Roku (experimental 0.1)
+# ReiAnix TV — Roku (experimental 0.2)
 
 Aplicativo independente em BrightScript e SceneGraph. Não instala nem modifica
 o ReiAnix Android. Requer uma Roku com modo desenvolvedor. A interface é
@@ -19,18 +19,35 @@ controlada pelo direcional e OK; Voltar fecha a reprodução ou retorna ao menu.
 
 Referência oficial: https://developer.roku.com/dev/docs/developer-setup
 
-## Biblioteca
+## Biblioteca e interface
 
-- Pendrive/HD: coloque os episódios em pastas por anime. Em Início, escolha
-  Atualizar pendrive / HD. Só modelos com armazenamento USB podem usar esta fonte.
-- Wi-Fi: compartilhe apenas uma pasta de animes, usando o utilitário abaixo.
-- Detalhes: selecionar anime, adicionar favorito, consultar metadados e escolher
-  episódio. As consultas a Kitsu ou AniList são manuais e enviam apenas o nome
-  selecionado; não enviam arquivos ou caminhos. Conferir termos e autorização
-  dos provedores antes de publicar. As capas consultadas são temporárias.
-- Favoritos, posição de reprodução e tema ficam no registro local da Roku.
-  A biblioteca precisa ser carregada novamente após abrir o aplicativo.
-  A seção Continuar é reconstruída a partir dos vídeos atualmente disponíveis.
+- Home por fileiras, biblioteca em grade, navegação pelo controle remoto.
+- Pesquisa local por nome, metadados, tags e notas; Organizar por estado,
+  gênero e ordenação; listas próprias; Perfil com estatísticas locais.
+- USB e Wi-Fi podem coexistir. Reabra a fonte para atualizar a varredura;
+  remover a fonte não exclui mídia. A recuperação automática é feita
+  quando a fonte anterior está disponível.
+- Pastas por anime e subpastas por temporada (por exemplo, `Season 2`).
+  Nomes com S02E03 ou E03 são reconhecidos e ordenados.
+- Capas locais: `poster.jpg`, `poster.png`, `cover.jpg`, `cover.png`,
+  `folder.jpg`. Banner: `banner.jpg`, `banner.png`, `fanart.jpg` ou
+  `background.jpg`, na pasta de cada anime.
+- Em Detalhes, escolha Kitsu ou AniList e confirme o título retornado.
+  A busca envia apenas o nome, nunca os arquivos. Verificar termos dos
+  provedores antes de distribuição.
+- Favoritos, pin, listas, notas, tags, estados, progresso e metadados
+  persistem no registro local. Cache de metadados e histórico mais antigo
+  podem ser descartados quando o registro atinge o limite. Os pôsteres
+  remotos são carregados sob demanda, sem cache de imagem permanente.
+- Idiomas PT-BR, inglês e espanhol, tema claro/escuro e tamanho de pôster.
+- Player nativo com retomada, marcação assistido, sequência automática
+  opcional e controles Roku. Para legendas SRT via Wi-Fi, use o mesmo nome
+  do vídeo com extensão .srt. A seleção de áudio/legenda depende do aparelho.
+- O botão * abre opções de contexto (pesquisa, biblioteca, exclusão de
+  lista) e, durante o vídeo, os controles de opções do player nativo.
+
+Consulte [PORTABILITY.md](PORTABILITY.md) para o inventário de equivalência
+com Android e lacunas. Esta versão ainda não representa paridade total.
 
 ## Compartilhar do Android sem alterar o ReiAnix
 
@@ -59,14 +76,14 @@ Não use em Wi-Fi público, não encaminhe a porta no roteador. O HTTP local
 não é criptografado; o código de acesso restringe as requisições mas não
 protege contra interceptação por terceiros na rede. A ferramenta não permite
 upload, exclusão, comandos remotos nem navegação fora da pasta selecionada.
-Arquivos são lidos em partes, com suporte a Range/HEAD para busca de vídeo.
+Arquivos e sidecars autorizados são lidos em partes, com suporte a Range/HEAD para busca de vídeo.
 
 ## Limitações e testes
 
 - MP4/M4V/MOV/MKV são candidatos a reprodução; codecs dependem do hardware.
   Sem libmpv, FFmpeg, transcodificação ou renderização ASS avançada.
 - Varredura limitada a 2.000 vídeos e USB a 12 níveis de profundidade.
-- Metadados são resultados de busca, não identificação garantida de títulos.
+- Metadados são resultados de busca manual com confirmação; não há tradução automática de sinopses.
 - A compatibilidade real com USB, codecs, rede e controle remoto deve ser
   validada num Roku físico. O compilador estático e os testes Python não
   substituem esse teste.

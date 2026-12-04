@@ -28,7 +28,11 @@ sub init()
     m.playing = invalid
     m.busy = false
     m.saveDirty = false
+    m.restoreWifi = false
     m.saveJob = invalid
+    m.metadataCandidates = []
+    m.returnGridIndex = -1
+    m.returnRailIndex = invalid
     m.menu.ObserveField("itemSelected", "onMenu")
     m.list.ObserveField("itemSelected", "onSelect")
     m.grid.ObserveField("itemSelected", "onGridSelect")
@@ -90,13 +94,10 @@ sub onJob(event as Object)
     else if op = "metadata"
         key = input.groupId
         if m.byId.DoesExist(key)
-            m.saved.metadata[key] = result
-            rxRefreshSummaries()
-            saveState()
-            if m.selected <> invalid
-                if m.selected.id = key then rxShow("detail")
-            end if
-            m.status.text = tr("Metadados atualizados: ", "Metadata updated: ", "Datos actualizados: ") + result.provider
+            m.metadataCandidates = rxArray(result.candidates)
+            m.metadataGroupId = key
+            rxShow("metadataResults")
+            rxFocusContent()
         end if
     else if op = "device"
         m.status.text = result.text
@@ -147,7 +148,10 @@ end sub
 sub onGridSelect()
     if m.busy or not m.grid.visible then return
     index = m.grid.itemSelected
-    if index >= 0 and index < m.visibleRows.Count() then rxOpenGroup(m.visibleRows[index])
+    if index >= 0 and index < m.visibleRows.Count()
+        m.returnGridIndex = index
+        rxOpenGroup(m.visibleRows[index])
+    end if
 end sub
 
 sub onRailSelect()
@@ -156,7 +160,10 @@ sub onRailSelect()
     if index.Count() < 2 then return
     if index[0] < 0 or index[0] >= m.sections.Count() then return
     groups = m.sections[index[0]].groups
-    if index[1] >= 0 and index[1] < groups.Count() then rxOpenGroup(groups[index[1]])
+    if index[1] >= 0 and index[1] < groups.Count()
+        m.returnRailIndex = index
+        rxOpenGroup(groups[index[1]])
+    end if
 end sub
 
 sub onSelect()
@@ -249,6 +256,16 @@ sub rxDispatch(action as String, value as Dynamic)
         m.status.text = tr("Buscando metadados...", "Searching metadata...", "Buscando datos...")
         startJob("metadata", {title: m.selected.title, provider: value, groupId: m.selected.id})
         return
+    else if action = "acceptMetadata"
+        if value >= 0 and value < m.metadataCandidates.Count()
+            candidate = m.metadataCandidates[value]
+            if m.byId.DoesExist(m.metadataGroupId)
+                m.saved.metadata[m.metadataGroupId] = candidate
+                rxRefreshSummaries()
+                saveState()
+            end if
+        end if
+        rxShow("detail")
     else if action = "clearMetadata"
         m.saved.metadata.Delete(m.selected.id)
         rxRefreshSummaries()
@@ -467,6 +484,18 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         if m.busy then return true
         if m.page = "detail"
             rxShow(m.returnPage)
+            if m.grid.visible and m.returnGridIndex >= 0
+                if m.returnGridIndex < m.visibleRows.Count() then m.grid.jumpToItem = m.returnGridIndex
+            end if
+            if m.rails.visible and m.returnRailIndex <> invalid
+                pair = m.returnRailIndex
+                if pair[0] < m.sections.Count()
+                    if pair[1] < m.sections[pair[0]].groups.Count() then m.rails.jumpToRowItem = pair
+                end if
+            end if
+            rxFocusContent()
+        else if m.page = "metadataResults"
+            rxShow("metadataPage")
             rxFocusContent()
         else if m.page = "episode"
             rxShow("episodes")

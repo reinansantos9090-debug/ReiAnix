@@ -112,6 +112,6 @@ sub rxBuildSettings(page as String)
         rxAction(tr("Buscar no Kitsu", "Search Kitsu", "Buscar en Kitsu"), "lookup", "Kitsu")
         rxAction(tr("Buscar no AniList", "Search AniList", "Buscar en AniList"), "lookup", "AniList")
         rxAction(tr("Remover associação local", "Remove local association", "Quitar asociación local"), "clearMetadata")
-        m.status.text = tr("Busca manual; os resultados podem precisar de correção.", "Manual lookup; results may require correction.", "Búsqueda manual; puede requerir corrección.")
+        m.status.text = tr("Busca manual; selecione a associação correta.", "Manual lookup; results may require correction.", "Búsqueda manual; puede requerir corrección.")
     end if
 end sub
