@@ -111,6 +111,7 @@ sub onJob(event as Object)
         rxFocusContent()
     else if op = "usb" or op = "wifi" or op = "pairPhone"
         if op = "pairPhone" or op = "wifi"
+            if op = "pairPhone" then m.phoneQueue = []
             m.phoneConnected = result.native = true
             if m.phoneConnected then rxImportPhone(result)
             rxMergeSource("wifi", rxArray(result.rows))
@@ -940,6 +941,7 @@ sub rxImportPhone(result as Object)
                 else
                     m.saved.history.Delete(ep.id)
                     m.saved.progress.Delete(ep.id)
+                    m.saved.recent.Delete(ep.id)
                 end if
             end if
         end if

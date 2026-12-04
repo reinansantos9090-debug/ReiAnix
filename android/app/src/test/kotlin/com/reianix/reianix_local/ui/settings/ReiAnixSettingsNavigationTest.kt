@@ -12,7 +12,7 @@ class ReiAnixSettingsNavigationTest {
         assertEquals(
             listOf(
                 "Geral", "Player", "Metadados e Capas", "Dados e Backup",
-                "Contas e Avançado", "Pastas", "Sobre",
+                "Contas e Avançado", "Pastas", "Compartilhamento com TV", "Sobre",
             ),
             SettingsRootCategories.map { it.label },
         )

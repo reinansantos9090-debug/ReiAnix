@@ -1,7 +1,6 @@
-# ReiAnix TV — Roku (experimental 0.6)
+# ReiAnix TV — Roku (experimental 0.7)
 
-Aplicativo independente em BrightScript e SceneGraph. Não instala nem modifica
-o ReiAnix Android. Requer uma Roku com modo desenvolvedor. A interface é
+Aplicativo independente em BrightScript e SceneGraph. É distribuído separadamente do APK Android. Requer uma Roku com modo desenvolvedor. A interface é
 controlada pelo direcional e OK; Voltar fecha a reprodução ou retorna ao menu.
 
 ## Instalar na TV usando o celular
@@ -48,7 +47,27 @@ Referência oficial: https://developer.roku.com/dev/docs/developer-setup
 Consulte [PORTABILITY.md](PORTABILITY.md) para o inventário de equivalência
 com Android e lacunas. Esta versão ainda não representa paridade total.
 
-## Compartilhar do Android sem alterar o ReiAnix
+## Conexão nativa com ReiAnix Android (0.7)
+
+1. Instale o APK Android e o ZIP Roku desta PR.
+2. No celular: Configurações > Compartilhamento com TV; ative.
+3. Na Roku: Início ou Pastas e fontes > Conectar celular.
+4. No celular: Conectar ao lado da Roku encontrada.
+5. Na TV: selecione ReiAnix Android e digite os seis números exibidos no celular.
+
+O servidor fica ativo com notificação e bloqueio de suspensão enquanto habilitado.
+Não requer Termux. A sessão usa IP local aprovado e código de uso único com
+validade de dois minutos. O HTTP local não é criptografado; use apenas rede
+privada confiável. Ao desligar o compartilhamento, a sessão é revogada.
+Até 2.000 vídeos locais em formatos suportados, capas/banners do cache do app,
+metadados do SQLite, favoritos, histórico e progresso. A TV consulta o estado
+a cada 30 segundos quando o player está fechado e envia alterações durante
+a reprodução. Para novos arquivos, use Atualizar biblioteca do celular.
+Não inclui transcodificação, sincronização de listas personalizadas, notas
+ou legendas externas do Android. Teste real de descoberta, reprodução e
+sincronização ainda é necessário nos dois aparelhos.
+
+## Compartilhador manual alternativo (Termux)
 
 Nesta versão, o compartilhador é um utilitário Python independente, não um
 serviço embutido no APK. No Android, instale o Termux de fonte oficial
@@ -104,7 +123,7 @@ manual de sinopse, destaque na Home, paginação de 120 itens, filtros combinado
 - A compatibilidade real com USB, codecs, rede e controle remoto deve ser
   validada num Roku físico. O compilador estático e os testes Python não
   substituem esse teste.
-- Sem sincronização do banco de dados do Android ou da conta AniList.
+- Sincronização local de progresso, assistidos e favoritos via servidor Android; sem sincronização de conta AniList.
 - Não há publicação automática na loja.
 
 ## Compilar

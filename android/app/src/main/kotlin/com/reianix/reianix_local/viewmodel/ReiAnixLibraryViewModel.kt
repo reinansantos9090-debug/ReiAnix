@@ -2380,6 +2380,20 @@ class ReiAnixLibraryViewModel(
             }
         }
 
+        // Local TV writes use the same scoped projection as other SQLite mutations.
+        if (appDependencies != null) {
+            viewModelScope.launch {
+                initialCatalogLoadFinished.await()
+                val affected = linkedSetOf<Long>()
+                com.reianix.reianix_local.player.tv.ReiAnixLibraryShareUpdates.changes
+                    .onEach { affected += it }.conflate().collect {
+                        val ids = affected.toSet()
+                        affected.clear()
+                        refreshNativeCatalog(ids, committedPlayback = true)
+                    }
+            }
+        }
+
         // Cover presentation is independent of episode thumbnails and Trace.moe.
         // Both coroutines mutate the pending sets only on viewModelScope/Main.
         appDependencies?.artworkService?.publishedArtworks?.let { publications ->

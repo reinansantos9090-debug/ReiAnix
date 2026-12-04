@@ -6,7 +6,7 @@ Não é uma cópia do Kotlin. O Roku usa BrightScript/SceneGraph e Video nativo.
 O port mantém o domínio de mídia local, o menu e as prioridades de navegação
 do Android. As telas, persistência e player precisam de implementação própria.
 
-| Área original (Android) | Implementação Roku 0.6 | Lacuna / restrição |
+| Área original (Android) | Implementação Roku 0.7 | Lacuna / restrição |
 |---|---|---|
 | ui/home/ReiAnixHomeSections.kt | Home com fileiras: continuar, adicionados, favoritos, histórico, nota, disponíveis | fileiras adicionais de gêneros, filmes e em lançamento; recomendações locais por gênero; destaque com banner e descrição conforme o item focado |
 | ui/library/ReiAnixLibraryFilters.kt | grade, busca local, estados, ordenação A–Z/nota/recentes/episódios, fixados | filtros compostos e paginação de 120; busca de metadados por associação, não catálogo remoto |
@@ -19,7 +19,7 @@ do Android. As telas, persistência e player precisam de implementação própri
 | data/sqlite | estado local compacto no Registry | SQLite não está disponível; histórico/cache antigos podem ser descartados para respeitar o limite do Roku |
 | player + libmpv/Media3 | Video nativo, controles de reprodução, retomada, maratona, legendas SRT HTTP | marcadores de cenas por tempo (sem captura), SRT externo USB/Wi-Fi; sem motores Android, ASS avançado, PIP, velocidade arbitrária ou captura/preview próprios |
 | ui/settings | fontes, tema, tamanho de pôster, interface PT-BR, limpeza, preferências do player | backup/importação via servidor local opt-in e quatro cores de destaque adicionados; sem configuração de idiomas na Roku por decisão do usuário; diagnóstico de catálogo |
-| player/tv/ReiAnixTvMediaServer.kt | utilitário separado compartilhando pasta via HTTP privado com Range | servidor de episódio já existente no Android não exporta a biblioteca; integração nativa do catálogo não feita |
+| player/tv/ReiAnixTvMediaServer.kt | utilitário separado compartilhando pasta via HTTP privado com Range | servidor de biblioteca Android separado, descoberta UDP, pareamento e catálogo SQLite; progresso e favoritos sincronizados; Termux opcional |
 | SAF/MediaStore | USB e catálogo HTTP local somados | SAF, permissões Android e exclusão de mídia USB não disponíveis no Roku |
 
 ## Arquitetura

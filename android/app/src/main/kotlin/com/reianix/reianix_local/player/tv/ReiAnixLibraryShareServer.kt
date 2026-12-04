@@ -5,7 +5,10 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import com.reianix.reianix_local.ReiAnixAppDependencies
+import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
 import com.reianix.reianix_local.data.sqlite.ReiAnixPlaybackProgressUpdate
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService
 import com.reianix.reianix_local.data.sqlite.setEpisodeWatchedState
 import kotlinx.coroutines.runBlocking
@@ -36,7 +39,7 @@ internal class ReiAnixLibraryShareServer(
     private val publish: (ShareState) -> Unit,
 ) : Closeable {
     private val deps = ReiAnixAppDependencies.from(context)
-    private val network = context.getSystemService(ConnectivityManager::class.java)
+    private val network = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
     private val local = network.allNetworks.asSequence().filter {
         val caps = network.getNetworkCapabilities(it)
         caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
@@ -46,14 +49,18 @@ internal class ReiAnixLibraryShareServer(
         ?: error("Conecte o celular ao Wi-Fi.")
     private val host = local.address
     private val server = ServerSocket(0, 12, host)
-    private val udp = DatagramSocket(null).apply {
-        reuseAddress = true
-        bind(InetSocketAddress(45873))
-        soTimeout = 1000
-    }
+    private val udp = try {
+        DatagramSocket(null).apply {
+            try { bind(InetSocketAddress(45873)); soTimeout = 1000 }
+            catch (error: Exception) { close(); throw error }
+        }
+    } catch (error: Exception) { server.close(); throw error }
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private val slots = Semaphore(8)
     private val random = SecureRandom()
+    private val namespace = context.getSharedPreferences("roku_share", Context.MODE_PRIVATE).let { prefs ->
+        prefs.getString("namespace", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("namespace", it).apply() }
+    }
     private val devices = linkedMapOf<String, Pair<String, Long>>()
     @Volatile private var closed = false
     private var approved: String? = null
@@ -159,7 +166,7 @@ internal class ReiAnixLibraryShareServer(
     @Synchronized private fun authorized(address: String, supplied: String): Boolean =
         !closed && connected == address && token.isNotEmpty() && MessageDigest.isEqual(token.toByteArray(), supplied.toByteArray())
 
-    private fun id(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+    private fun id(value: String): String = MessageDigest.getInstance("SHA-256").digest((namespace + ":" + value).toByteArray())
         .take(16).joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun mediaUri(path: String): Uri? {
         val uri = if (path.startsWith("/")) Uri.fromFile(File(path)) else Uri.parse(path)
@@ -187,8 +194,7 @@ internal class ReiAnixLibraryShareServer(
             val aid = id("anime:"+anime.id)
             val genres = row.genres.map { it.name }
             // Do not bypass the Android artwork policy when sharing the catalog.
-            val restricted = genres.any { it.equals("hentai",true) || it.equals("adult",true) } ||
-                anime.genresJson.orEmpty().contains("hentai",true)
+            val restricted = ReiAnixAdultArtworkPolicy.blocked(genres) || ReiAnixAdultArtworkPolicy.blockedJson(anime.genresJson)
             val art = if (restricted) emptyList() else row.animeArtwork
             val poster = if (restricted) null else image(anime.coverCache) ?: art.filterNot { it.artworkType in setOf("banner","backdrop") }.firstNotNullOfOrNull { image(it.localPath) }
             val banner = art.filter { it.artworkType in setOf("banner","backdrop") }.firstNotNullOfOrNull { image(it.localPath) }
@@ -296,7 +302,7 @@ internal class ReiAnixLibraryShareServer(
             if (type == "favorite") {
                 val animeId = snap.animeIds[key] ?: return@runBlocking false
                 val result = if(obj.getBoolean("value")) deps.personalListService.add(animeId) else deps.personalListService.remove(animeId)
-                result is ReiAnixPersonalListService.Result.Success
+                (result is ReiAnixPersonalListService.Result.Success).also { if(it) ReiAnixLibraryShareUpdates.committed(animeId) }
             } else {
                 val entry = snap.entries[key] ?: return@runBlocking false
                 val time = obj.optDouble("time")
@@ -304,12 +310,14 @@ internal class ReiAnixLibraryShareServer(
                 if (!time.isFinite() || time <= 0 || time > now + 120) return@runBlocking false
                 if (type == "watched") {
                     deps.sqliteLibraryRepository.setEpisodeWatchedState(entry.episodeId,obj.getBoolean("value"),time)
+                    ReiAnixLibraryShareUpdates.committed(entry.animeId)
                     true
                 } else if (type == "progress") {
                     val pos = obj.optDouble("position")
                     val duration = obj.optDouble("duration").takeIf { it.isFinite() && it > 0 }
                     if (!pos.isFinite() || pos < 0) return@runBlocking false
-                    deps.sqliteLibraryRepository.updatePlaybackProgress(ReiAnixPlaybackProgressUpdate(entry.episodeId,pos,duration,false,time))
+                    deps.sqliteLibraryRepository.updatePlaybackProgress(ReiAnixPlaybackProgressUpdate(entry.episodeId,pos,duration,null,time))
+                    ReiAnixLibraryShareUpdates.committed(entry.animeId)
                     true
                 } else false
             }
@@ -317,6 +325,10 @@ internal class ReiAnixLibraryShareServer(
     }.getOrDefault(false)
 
     private fun video(out: OutputStream, entry: Entry, range: String?, head: Boolean) {
+        val episode = runBlocking { deps.sqliteLibraryRepository.getEpisode(entry.episodeId) }
+        if (episode == null || episode.missing == true || (!episode.availabilityState.isNullOrBlank() && episode.availabilityState != "available") || mediaUri(episode.path) != entry.uri) {
+            response(out,404,"text/plain",0); return
+        }
         context.contentResolver.openAssetFileDescriptor(entry.uri,"r")?.use { afd ->
             val size = afd.length
             if (size <= 0) { response(out,404,"text/plain",0); return }
@@ -363,4 +375,11 @@ internal class ReiAnixLibraryShareServer(
         clients.forEach { runCatching { it.close() } }
         publish(ShareState())
     }
+}
+
+/** Canonical per-anime refresh after a successful Roku write. */
+internal object ReiAnixLibraryShareUpdates {
+    private val mutable = MutableSharedFlow<Long>(extraBufferCapacity = 32)
+    val changes = mutable.asSharedFlow()
+    suspend fun committed(animeId: Long) { mutable.emit(animeId) }
 }
