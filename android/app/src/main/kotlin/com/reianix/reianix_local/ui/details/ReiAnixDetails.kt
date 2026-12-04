@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -1174,12 +1173,48 @@ private fun DetailsHero(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
+        ReiAnixTopBar(
+            title = stringResource(R.string.ui_details),
+            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+            navigationContentDescription = stringResource(R.string.ui_back),
+            onNavigationClick = onBack,
+            actions = {
+                if (onManualAniList != null) {
+                    DetailsManualAniListAction(onClick = onManualAniList)
+                    Spacer(Modifier.width(8.dp))
+                }
+                DetailsPinAction(
+                    pinned = anime.pinned,
+                    pinEnabled = !pinSaving,
+                    onTogglePinned = {
+                        if (!pinSaving) {
+                            pinSaving = true
+                            actionError = null
+                            actionScope.launch {
+                                try {
+                                    onTogglePinned(anime.id)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    actionError = failure.message?.takeIf(String::isNotBlank)
+                                        ?: context.getString(R.string.final_details_pin_error)
+                                } finally {
+                                    pinSaving = false
+                                }
+                            }
+                        }
+                    },
+                )
+            },
+        )
         // Measure the banner and information row together. The overlapping
         // poster is inside the measured parent, never drawn outside its bounds.
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
-        Box(modifier = Modifier.fillMaxWidth().height(heroHeight)) {
+        Box(modifier = Modifier.fillMaxWidth().height(heroHeight)
+            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))) {
             // Clip the animated image to its original banner bounds.
             Box(Modifier.matchParentSize().clipToBounds()) {
             ReiAnixBackdrop(
@@ -1197,46 +1232,22 @@ private fun DetailsHero(
                 externalUrl = anime.artwork?.backdropExternalUrl,
                 fallbackExternalUrl = anime.artwork?.externalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                adaptiveBannerContrast = false,
             )
             }
-            ReiAnixTopBar(
-                title = stringResource(R.string.ui_details),
-                titleStyle = ReiAnixTokens.TypographyTokens.screenTitle.copy(shadow = null),
-                titleColor = Color.White,
-                modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .offset(y = if (responsive.isLandscape) 0.dp else (-12).dp),
-                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
-                navigationContentDescription = stringResource(R.string.ui_back),
-                onNavigationClick = onBack,
-                actions = {
-                    if (onManualAniList != null) {
-                        DetailsManualAniListAction(onClick = onManualAniList)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    DetailsPinAction(
-                        pinned = anime.pinned,
-                        pinEnabled = !pinSaving,
-                        onTogglePinned = {
-                            if (!pinSaving) {
-                                pinSaving = true
-                                actionError = null
-                                actionScope.launch {
-                                    try {
-                                        onTogglePinned(anime.id)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        actionError = failure.message?.takeIf(String::isNotBlank)
-                                            ?: context.getString(R.string.final_details_pin_error)
-                                    } finally {
-                                        pinSaving = false
-                                    }
-                                }
-                            }
-                        },
-                    )
-                },
+            // Restore the original bottom-only fade from the classic details banner.
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.06f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
+                            MaterialTheme.colorScheme.background,
+                        ),
+                    ),
+                ),
             )
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().reiAnixLandscapeSafeSides().padding(horizontal = responsive.horizontalPadding)) {
