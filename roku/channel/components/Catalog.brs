@@ -26,7 +26,7 @@ function rxStringNumber(value as Dynamic) as String
 end function
 
 function rxDefaults() as Object
-    return { version: 5, profileAvatar: "", profileWallpaper: "", artworkCache: true, userRatings: {}, bookmarks: {}, sourceFilter: "all", genreFilter: "", minRating: 0, heroEnabled: true, posterTitles: true, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
+    return { version: 6, profileAvatar: "", profileWallpaper: "", artworkCache: true, userRatings: {}, bookmarks: {}, sourceFilter: "all", genreFilter: "", minRating: 0, heroEnabled: true, posterTitles: true, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
 end function
 
 sub rxRestore(data as Dynamic)
@@ -41,9 +41,8 @@ sub rxRestore(data as Dynamic)
             end if
         end if
     end for
-    m.saved.version = 5
+    m.saved.version = 6
     if m.saved.theme <> "light" and m.saved.theme <> "dark" then m.saved.theme = "dark"
-    if not rxValidLanguage(rxText(m.saved.language)) then m.saved.language = "en"
     if not (type(m.saved.resume) = "Boolean" or type(m.saved.resume) = "roBoolean") then m.saved.resume = true
     if not (type(m.saved.autoplay) = "Boolean" or type(m.saved.autoplay) = "roBoolean") then m.saved.autoplay = false
     if not (type(m.saved.usb) = "Boolean" or type(m.saved.usb) = "roBoolean") then m.saved.usb = true
@@ -227,19 +226,19 @@ end function
 
 function rxHomeSections() as Object
     sections = []
-    rxAddSection(sections, rxTextLocale("Continuar assistindo", "Continue watching", "Seguir viendo"), rxSorted("continue"))
+    rxAddSection(sections, "Continuar assistindo", rxSorted("continue"))
     added = []
     added.Append(m.groups)
     added.SortBy("added", "r")
-    rxAddSection(sections, rxTextLocale("Adicionados recentemente", "Recently added", "Añadidos recientemente"), added)
-    rxAddSection(sections, rxTextLocale("Favoritos", "Favorites", "Favoritos"), rxSorted("favorites"))
-    rxAddSection(sections, rxTextLocale("Assistidos recentemente", "Recently watched", "Vistos recientemente"), rxSorted("history"))
+    rxAddSection(sections, "Adicionados recentemente", added)
+    rxAddSection(sections, "Favoritos", rxSorted("favorites"))
+    rxAddSection(sections, "Assistidos recentemente", rxSorted("history"))
     rated = []
     for each group in m.groups
         if group.rating > 0 then rated.Push(group)
     end for
     rated.SortBy("rating", "r")
-    rxAddSection(sections, rxTextLocale("Mais bem avaliados", "Top rated", "Mejor valorados"), rated)
+    rxAddSection(sections, "Mais bem avaliados", rated)
     airing = []
     movies = []
     genres = {}
@@ -259,8 +258,8 @@ function rxHomeSections() as Object
             end for
         end if
     end for
-    rxAddSection(sections, rxTextLocale("Em lançamento", "Airing", "En emisión"), airing)
-    rxAddSection(sections, rxTextLocale("Filmes", "Movies", "Películas"), movies)
+    rxAddSection(sections, "Em lançamento", airing)
+    rxAddSection(sections, "Filmes", movies)
     for each name in genres
         if sections.Count() >= 15 then exit for
         rxAddSection(sections, name, genres[name])
@@ -268,8 +267,8 @@ function rxHomeSections() as Object
     all = []
     all.Append(m.groups)
     all.SortBy("titleSort")
-    rxAddSection(sections, rxTextLocale("Recomendações da biblioteca", "Library recommendations", "Recomendaciones de biblioteca"), rxRecommendations(invalid))
-    rxAddSection(sections, rxTextLocale("Disponíveis", "Available", "Disponibles"), all)
+    rxAddSection(sections, "Recomendações da biblioteca", rxRecommendations(invalid))
+    rxAddSection(sections, "Disponíveis", all)
     return sections
 end function
 
@@ -391,22 +390,11 @@ end function
 
 function rxDescription(meta as Dynamic) as String
     if meta = invalid then return ""
-    if rxText(meta.translationLanguage) = m.saved.language
+    if rxText(meta.translationLanguage) = "pt"
         translated = rxText(meta.translation)
         if translated <> "" then return translated
     end if
     return rxText(meta.description)
-end function
-
-function rxLanguages() as Object
-    return [["pt","Português (Brasil)"],["en","English"],["es","Español"],["bg","Български"],["bn","বাংলা"],["cs","Čeština"],["da","Dansk"],["de","Deutsch"],["el","Ελληνικά"],["fi","Suomi"],["fil","Filipino"],["fr","Français"],["hi","हिन्दी"],["hu","Magyar"],["id","Bahasa Indonesia"],["it","Italiano"],["ja","日本語"],["ko","한국어"],["ms","Bahasa Melayu"],["nb","Norsk"],["nl","Nederlands"],["pl","Polski"],["ro","Română"],["ru","Русский"],["sv","Svenska"],["th","ไทย"],["tr","Türkçe"],["uk","Українська"],["vi","Tiếng Việt"],["zh","简体中文"]]
-end function
-
-function rxValidLanguage(code as String) as Boolean
-    for each language in rxLanguages()
-        if language[0] = code then return true
-    end for
-    return false
 end function
 
 function rxHasGenre(meta as Object, genre as String) as Boolean

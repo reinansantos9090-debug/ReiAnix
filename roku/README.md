@@ -1,4 +1,4 @@
-# ReiAnix TV — Roku (experimental 0.5)
+# ReiAnix TV — Roku (experimental 0.6)
 
 Aplicativo independente em BrightScript e SceneGraph. Não instala nem modifica
 o ReiAnix Android. Requer uma Roku com modo desenvolvedor. A interface é
@@ -38,7 +38,7 @@ Referência oficial: https://developer.roku.com/dev/docs/developer-setup
 - Favoritos, pin, listas, notas, tags, estados, progresso e metadados
   persistem no registro local. Cache de metadados e histórico mais antigo
   podem ser descartados quando o registro atinge o limite. Os pôsteres remotos são carregados sob demanda. Sidecars de imagem da biblioteca Wi-Fi podem ser armazenados no cachefs; a Roku pode descartar o cache a qualquer momento.
-- PT-BR, inglês e espanhol nativos; outros 27 idiomas reaproveitam as traduções Android compatíveis, com fallback inglês. Tema claro/escuro e tamanho de pôster.
+- Interface exclusivamente em português brasileiro, tema claro/escuro e tamanho de pôster. Os idiomas do Android não são alterados.
 - Player nativo com retomada, marcação assistido, sequência automática
   opcional e controles Roku. Para legendas SRT via USB/Wi-Fi, use o mesmo nome
   do vídeo com extensão .srt. A seleção de áudio/legenda depende do aparelho.
@@ -100,7 +100,7 @@ manual de sinopse, destaque na Home, paginação de 120 itens, filtros combinado
 - MP4/M4V/MOV/MKV são candidatos a reprodução; codecs dependem do hardware.
   Sem libmpv, FFmpeg, transcodificação ou renderização ASS avançada.
 - Varredura limitada a 2.000 vídeos e USB a 12 níveis de profundidade.
-- Metadados são resultados de busca manual com confirmação. Tradução de sinopses em inglês para PT/ES via MyMemory sob confirmação, sujeita à disponibilidade e cotas.
+- Metadados são resultados de busca manual com confirmação. Tradução de sinopses em inglês para português brasileiro via MyMemory sob confirmação, sujeita à disponibilidade e cotas.
 - A compatibilidade real com USB, codecs, rede e controle remoto deve ser
   validada num Roku físico. O compilador estático e os testes Python não
   substituem esse teste.

@@ -16,23 +16,14 @@ sub runJob()
         reg = CreateObject("roRegistrySection", "ReiAnixTV")
         saved = ParseJson(reg.Read("state"))
         if type(saved) <> "roAssociativeArray" then saved = {}
-        language = saved.language
-        if not isText(language)
-            info = CreateObject("roDeviceInfo")
-            language = LCase(Left(info.GetCurrentLocale(), 2))
-            if language = "pt" then language = "pt"
-            if language = "" then language = "en"
-            saved.language = language
-        end if
-        result = {ok: true, saved: saved, locale: loadLocale(language)}
+        saved.Delete("language")
+        result = {ok: true, saved: saved}
     else if op = "artwork"
         result = cacheLocalArtwork(data.urls)
     else if op = "clearArtwork"
         fs = CreateObject("roFileSystem")
         if fs.Exists("cachefs:/reianix-tv-artwork") then fs.Delete("cachefs:/reianix-tv-artwork")
         result = {ok: true}
-    else if op = "locale"
-        result = {ok: true, locale: loadLocale(data.language), language: data.language}
     else if op = "save"
         result = persistState(data)
     else if op = "backupExport"
@@ -40,7 +31,7 @@ sub runJob()
     else if op = "backupImport"
         result = importBackup(data.base)
     else if op = "translate"
-        result = translateSynopsis(data.description, data.language)
+        result = translateSynopsis(data.description)
     else if op = "characters"
         result = lookupCharacters(data.id)
     else if op = "device"
@@ -366,9 +357,8 @@ function importBackup(base as String) as Object
     if type(result) = "roAssociativeArray"
         if result.format = "reianix-roku" and result.version = 1
             if type(result.state) = "roAssociativeArray"
-                language = result.state.language
-                if not isText(language) then language = "en"
-                return {ok: true, saved: result.state, locale: loadLocale(language)}
+                result.state.Delete("language")
+                return {ok: true, saved: result.state}
             end if
         end if
     end if
@@ -377,8 +367,7 @@ end function
 
 ' MyMemory GET only: send public English synopsis in bounded UTF-8 segments.
 ' Never submit user notes or files. Preserve original when any segment fails.
-function translateSynopsis(description as String, language as String) as Object
-    if language <> "pt" and language <> "es" then return {ok: false, error: "Idioma de tradução indisponível."}
+function translateSynopsis(description as String) as Object
     if description = "" then return {ok: false, error: "Sinopse indisponível."}
     transfer = CreateObject("roUrlTransfer")
     text = ""
@@ -401,7 +390,7 @@ function translateSynopsis(description as String, language as String) as Object
     if part <> "" then segments.Push(part)
     if segments.Count() > 16 then return {ok: false, error: "Sinopse longa demais para o serviço."}
     for each segment in segments
-        url = "https://api.mymemory.translated.net/get?q=" + transfer.Escape(segment) + "&langpair=en%7C" + language
+        url = "https://api.mymemory.translated.net/get?q=" + transfer.Escape(segment) + "&langpair=en%7Cpt"
         response = requestJson(url)
         if response = invalid then return {ok: false, error: "Tradução temporariamente indisponível."}
         if response.responseStatus <> 200 then return {ok: false, error: "Limite do serviço de tradução ou erro de conexão."}
@@ -411,17 +400,7 @@ function translateSynopsis(description as String, language as String) as Object
         if text <> "" then text = text + " "
         text = text + translated
     end for
-    return {ok: true, text: Left(text, 2800), language: language}
-end function
-
-function loadLocale(language as String) as Object
-    rx = CreateObject("roRegex", "^[a-z]{2,3}$", "")
-    if not rx.IsMatch(language) then return {}
-    raw = ReadAsciiFile("pkg:/locales/" + language + ".json")
-    if raw = invalid or raw = "" then return {}
-    data = ParseJson(raw)
-    if type(data) = "roAssociativeArray" then return data
-    return {}
+    return {ok: true, text: Left(text, 2800)}
 end function
 
 function genericFolder(name as String) as Boolean

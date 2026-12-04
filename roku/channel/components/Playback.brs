@@ -72,7 +72,7 @@ sub onVideoState()
         end if
     else if m.video.state = "error"
         rxCloseVideo(false)
-        m.status.text = rxTextLocale("Arquivo indisponível ou codec incompatível com esta Roku.", "File unavailable or codec unsupported by this Roku.", "Archivo no disponible o códec incompatible.")
+        m.status.text = "Arquivo indisponível ou codec incompatível com esta Roku."
     else if m.video.state = "paused"
         onPosition()
     end if

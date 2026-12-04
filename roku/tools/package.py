@@ -4,7 +4,6 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import io
 import argparse
 from PIL import Image, ImageOps
-from locales import dictionaries
 
 ROOT = Path(__file__).resolve().parents[2]
 CHANNEL = ROOT / "roku/channel"
@@ -19,8 +18,6 @@ def build(output: Path) -> None:
         "splash-fhd.png": (1920, 1080),
     }
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
-        for code, data in dictionaries():
-            archive.writestr(f"locales/{code}.json", data)
         placeholder = Image.new("RGB", (228, 342), "#252e40")
         logo = ImageOps.contain(art, (180, 180))
         placeholder.paste(logo, ((228 - logo.width) // 2, (342 - logo.height) // 2), logo)
@@ -41,6 +38,7 @@ def build(output: Path) -> None:
         assert archive.testzip() is None
         assert "manifest" in archive.namelist()
         assert "source/main.brs" in archive.namelist()
+        assert not any(name.startswith("locales/") for name in archive.namelist())
         for line in (CHANNEL / "manifest").read_text().splitlines():
             if "=pkg:/" in line:
                 assert line.split("=pkg:/", 1)[1] in archive.namelist()
