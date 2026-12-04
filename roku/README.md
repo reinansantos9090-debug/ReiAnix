@@ -1,4 +1,4 @@
-# ReiAnix TV — Roku (experimental 0.4)
+# ReiAnix TV — Roku (experimental 0.5)
 
 Aplicativo independente em BrightScript e SceneGraph. Não instala nem modifica
 o ReiAnix Android. Requer uma Roku com modo desenvolvedor. A interface é
@@ -37,8 +37,7 @@ Referência oficial: https://developer.roku.com/dev/docs/developer-setup
   provedores antes de distribuição.
 - Favoritos, pin, listas, notas, tags, estados, progresso e metadados
   persistem no registro local. Cache de metadados e histórico mais antigo
-  podem ser descartados quando o registro atinge o limite. Os pôsteres
-  remotos são carregados sob demanda, sem cache de imagem permanente.
+  podem ser descartados quando o registro atinge o limite. Os pôsteres remotos são carregados sob demanda. Sidecars de imagem da biblioteca Wi-Fi podem ser armazenados no cachefs; a Roku pode descartar o cache a qualquer momento.
 - PT-BR, inglês e espanhol nativos; outros 27 idiomas reaproveitam as traduções Android compatíveis, com fallback inglês. Tema claro/escuro e tamanho de pôster.
 - Player nativo com retomada, marcação assistido, sequência automática
   opcional e controles Roku. Para legendas SRT via USB/Wi-Fi, use o mesmo nome
@@ -91,10 +90,10 @@ os vídeos nem o código de conexão. Restaurar substitui o estado atual após
 confirmação. O arquivo pode ser copiado manualmente para outro celular.
 A pasta USB não é gravável pelo Roku.
 
-Novidades 0.3 e 0.4: recomendações de animes locais, personagens AniList,
+Novidades 0.3–0.5: recomendações de animes locais, personagens AniList,
 identificação editável de episódios, renomeação/ordenação de listas,
 perfil com jornada do colecionador, quatro cores de destaque e tradução
-manual de sinopse, destaque na Home, paginação de 120 itens, filtros combinados, nota pessoal, marcadores de cenas por posição e diagnóstico. Não inclui sincronização de conta AniList.
+manual de sinopse, destaque na Home, paginação de 120 itens, filtros combinados, nota pessoal, marcadores de cenas por posição, diagnóstico, avatar e papel de parede escolhidos da biblioteca, molduras e cache local de capas e banners. Não inclui sincronização de conta AniList.
 
 ## Limitações e testes
 

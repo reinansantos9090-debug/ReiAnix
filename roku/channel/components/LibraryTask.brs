@@ -25,6 +25,12 @@ sub runJob()
             saved.language = language
         end if
         result = {ok: true, saved: saved, locale: loadLocale(language)}
+    else if op = "artwork"
+        result = cacheLocalArtwork(data.urls)
+    else if op = "clearArtwork"
+        fs = CreateObject("roFileSystem")
+        if fs.Exists("cachefs:/reianix-tv-artwork") then fs.Delete("cachefs:/reianix-tv-artwork")
+        result = {ok: true}
     else if op = "locale"
         result = {ok: true, locale: loadLocale(data.language), language: data.language}
     else if op = "save"
@@ -443,4 +449,74 @@ function isAlbumFolder(fs as Object, path as String) as Boolean
         if mediaFormat(entry) <> "" or season.IsMatch(entry) then return true
     end for
     return false
+end function
+
+' Cache only user-owned local sidecars, not a bulk copy of metadata-provider artwork.
+' cachefs may be evicted by Roku; all entries are revalidated before use.
+function cacheLocalArtwork(urls as Object) as Object
+    fs = CreateObject("roFileSystem")
+    root = "cachefs:/reianix-tv-artwork"
+    if not fs.Exists(root)
+        if not fs.CreateDirectory(root) then return {ok: true, cached: {}}
+    end if
+    pattern = CreateObject("roRegex", "^http://(192[.]168[.][0-9]{1,3}[.][0-9]{1,3}|10[.][0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}|172[.](1[6-9]|2[0-9]|3[01])[.][0-9]{1,3}[.][0-9]{1,3}):[0-9]{1,5}/[a-zA-Z0-9_-]{16,64}/(poster|banner)/[a-f0-9]{32}$", "")
+    cached = {}
+    entries = fs.GetDirectoryListing(root)
+    if entries <> invalid
+        count = 0
+        total = 0
+        for each name in entries
+            stat = fs.Stat(root + "/" + name)
+            if stat <> invalid
+                if stat.type = "file"
+                    count = count + 1
+                    total = total + stat.size
+                end if
+            end if
+        end for
+        ' Do not let a large catalog fill the cache or keep stale tokens forever.
+        if count >= 80 or total > 48 * 1024 * 1024
+            fs.Delete(root)
+            if not fs.CreateDirectory(root) then return {ok: true, cached: {}}
+            cleared = true
+        else
+            cleared = false
+        end if
+    else
+        cleared = false
+    end if
+    for each url in urls
+        if isText(url)
+            if pattern.IsMatch(url)
+                parts = url.Split("/")
+                file = root + "/" + parts[3] + "-" + parts[4] + "-" + parts[5]
+                if not fs.Exists(file)
+                    transfer = CreateObject("roUrlTransfer")
+                    transfer.SetUrl(url)
+                    port = CreateObject("roMessagePort")
+                    transfer.SetMessagePort(port)
+                    if transfer.AsyncGetToFile(file)
+                        event = wait(6000, port)
+                        if type(event) = "roUrlEvent"
+                            if event.GetResponseCode() <> 200 then fs.Delete(file)
+                        else
+                            transfer.AsyncCancel()
+                            if fs.Exists(file) then fs.Delete(file)
+                        end if
+                    end if
+                end if
+                if fs.Exists(file)
+                    stat = fs.Stat(file)
+                    if stat <> invalid
+                        if stat.size > 0 and stat.size <= 12 * 1024 * 1024
+                            cached[url] = file
+                        else
+                            fs.Delete(file)
+                        end if
+                    end if
+                end if
+            end if
+        end if
+    end for
+    return {ok: true, cached: cached, cleared: cleared}
 end function

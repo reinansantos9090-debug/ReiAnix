@@ -9,6 +9,8 @@ sub init()
     m.heroTitle = m.top.FindNode("heroTitle")
     m.heroText = m.top.FindNode("heroText")
     m.localStrings = {}
+    m.cachedArtwork = {}
+    m.artworkJob = invalid
     m.gridOffset = 0
     m.returnGridOffset = 0
     m.listPanel = m.top.FindNode("listPanel")
@@ -90,6 +92,10 @@ sub onJob(event as Object)
         else if m.restoreWifi
             rxRestoreWifi()
         end if
+    else if op = "clearArtwork"
+        m.cachedArtwork = {}
+        rxShow("dataSettings")
+        rxFocusContent()
     else if op = "locale"
         m.saved.language = result.language
         m.localStrings = rxMap(result.locale)
@@ -372,6 +378,25 @@ sub rxDispatch(action as String, value as Dynamic)
     else if action = "characterInfo"
         rxMessage(value.name, value.role + Chr(10) + rxText(value.description))
         return
+    else if action = "profileAvatar" or action = "profileWallpaper"
+        m.profilePick = action
+        rxShow("profileArtwork")
+    else if action = "profileArtworkSet"
+        m.saved[m.profilePick] = value
+        saveState()
+        rxShow("editProfile")
+    else if action = "profileFrame"
+        m.saved.profileFrame = value
+        saveState()
+        rxShow("editProfile")
+    else if action = "cacheToggle"
+        m.saved.artworkCache = not m.saved.artworkCache
+        m.cachedArtwork = {}
+        saveState()
+        rxShow("dataSettings")
+    else if action = "clearArtwork"
+        rxConfirm("clearArtwork", rxTextLocale("Limpar cache de imagens locais?", "Clear local image cache?", "¿Borrar caché de imágenes locales?"))
+        return
     else if action = "profileName"
         rxKeyboard("profileName", rxTextLocale("Nome do perfil", "Profile name", "Nombre del perfil"), m.saved.profileName)
         return
@@ -611,6 +636,13 @@ sub onConfirm(event as Object)
         meta = m.saved.metadata[m.selected.id]
         startJob("translate", {description: meta.description, language: m.saved.language, groupId: m.selected.id})
         return
+    else if m.confirmKind = "clearArtwork"
+        if m.artworkJob <> invalid
+            m.status.text = rxTextLocale("O cache está sendo atualizado.", "Image cache is being updated.", "Se actualiza la caché.")
+            return
+        end if
+        startJob("clearArtwork", {})
+        return
     else if m.confirmKind = "bookmarkClear"
         m.saved.bookmarks.Delete(m.episodeId)
         saveState()
@@ -734,6 +766,9 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         else if m.page = "reorderCollection"
             rxShow("collectionOptions")
             rxFocusContent()
+        else if m.page = "profileArtwork" or m.page = "profileFrames"
+            rxShow("editProfile")
+            rxFocusContent()
         else if m.page = "editProfile" or m.page = "journey"
             rxShow("profile")
             rxFocusContent()
@@ -793,4 +828,30 @@ sub rxAddBookmark(seconds as Integer)
     marks.SortBy("seconds")
     m.saved.bookmarks[m.episodeId] = marks
     saveState()
+end sub
+
+sub rxPrepareArtwork(group as Object)
+    if not m.saved.artworkCache or m.artworkJob <> invalid then return
+    urls = []
+    if Left(group.poster, 7) = "http://" then urls.Push(group.poster)
+    if Left(group.banner, 7) = "http://" then urls.Push(group.banner)
+    if urls.Count() = 0 then return
+    m.artworkJob = CreateObject("roSGNode", "LibraryTask")
+    m.artworkJob.operation = "artwork"
+    m.artworkJob.input = {urls: urls, groupId: group.id}
+    m.artworkJob.ObserveField("result", "onArtwork")
+    m.artworkJob.control = "RUN"
+end sub
+
+sub onArtwork(event as Object)
+    result = event.GetData()
+    groupId = m.artworkJob.input.groupId
+    m.artworkJob.UnobserveField("result")
+    m.artworkJob = invalid
+    if result.ok <> true then return
+    if result.cleared = true then m.cachedArtwork = {}
+    m.cachedArtwork.Append(rxMap(result.cached))
+    if m.page = "detail" and m.selected <> invalid
+        if m.selected.id = groupId then rxPreview(m.selected)
+    end if
 end sub

@@ -26,7 +26,7 @@ function rxStringNumber(value as Dynamic) as String
 end function
 
 function rxDefaults() as Object
-    return { version: 4, userRatings: {}, bookmarks: {}, sourceFilter: "all", genreFilter: "", minRating: 0, heroEnabled: true, posterTitles: true, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
+    return { version: 5, profileAvatar: "", profileWallpaper: "", artworkCache: true, userRatings: {}, bookmarks: {}, sourceFilter: "all", genreFilter: "", minRating: 0, heroEnabled: true, posterTitles: true, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
 end function
 
 sub rxRestore(data as Dynamic)
@@ -41,12 +41,14 @@ sub rxRestore(data as Dynamic)
             end if
         end if
     end for
-    m.saved.version = 4
+    m.saved.version = 5
     if m.saved.theme <> "light" and m.saved.theme <> "dark" then m.saved.theme = "dark"
     if not rxValidLanguage(rxText(m.saved.language)) then m.saved.language = "en"
     if not (type(m.saved.resume) = "Boolean" or type(m.saved.resume) = "roBoolean") then m.saved.resume = true
     if not (type(m.saved.autoplay) = "Boolean" or type(m.saved.autoplay) = "roBoolean") then m.saved.autoplay = false
     if not (type(m.saved.usb) = "Boolean" or type(m.saved.usb) = "roBoolean") then m.saved.usb = true
+    if not (type(m.saved.artworkCache) = "Boolean" or type(m.saved.artworkCache) = "roBoolean") then m.saved.artworkCache = true
+    if not (type(m.saved.heroEnabled) = "Boolean" or type(m.saved.heroEnabled) = "roBoolean") then m.saved.heroEnabled = true
 end sub
 
 function rxNow() as Dynamic
@@ -284,11 +286,11 @@ end sub
 function rxCover(group as Object, banner = false as Boolean) as String
     meta = m.saved.metadata[group.id]
     if banner
-        if group.banner <> "" then return group.banner
+        if group.banner <> "" then return rxCachedArtwork(group.banner)
         if meta <> invalid then return rxText(meta.banner)
         return ""
     end if
-    if group.poster <> "" then return group.poster
+    if group.poster <> "" then return rxCachedArtwork(group.poster)
     if meta <> invalid
         if rxText(meta.poster) <> "" then return meta.poster
     end if
@@ -431,4 +433,11 @@ function rxGenreNames() as Object
     end for
     names.Sort("i")
     return names
+end function
+
+function rxCachedArtwork(uri as String) as String
+    if not m.saved.artworkCache then return uri
+    cache = m.cachedArtwork[uri]
+    if cache <> invalid then return cache
+    return uri
 end function

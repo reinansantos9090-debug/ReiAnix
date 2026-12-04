@@ -44,6 +44,8 @@ sub rxBuildSettings(page as String)
         m.heading.text = rxTextLocale("Dados locais", "Local data", "Datos locales")
         rxAction(rxTextLocale("Exportar backup Wi-Fi", "Export Wi-Fi backup", "Exportar copia Wi-Fi"), "backupExport")
         rxAction(rxTextLocale("Restaurar backup Wi-Fi", "Restore Wi-Fi backup", "Restaurar copia Wi-Fi"), "backupImport")
+        rxAction(rxFlag(m.saved.artworkCache) + rxTextLocale("Cache de imagens locais", "Local image cache", "Caché de imágenes locales"), "cacheToggle")
+        rxAction(rxTextLocale("Limpar cache de imagens", "Clear image cache", "Borrar caché de imágenes"), "clearArtwork")
         rxAction(rxTextLocale("Limpar cache de metadados", "Clear metadata cache", "Borrar metadatos"), "clearCache")
         rxAction(rxTextLocale("Limpar histórico e progresso", "Clear history and progress", "Borrar historial y progreso"), "clearHistory")
         m.status.text = rxTextLocale("Os arquivos de vídeo nunca são excluídos.", "Video files are never deleted.", "Los vídeos nunca se eliminan.")
@@ -59,7 +61,7 @@ sub rxBuildSettings(page as String)
         m.info.text = rxTextLocale("As fontes são somadas. Remover uma fonte não apaga arquivos nem o progresso.", "Sources are combined. Removing a source does not delete files or history.", "Las fuentes se combinan. No se eliminan archivos ni historial.")
     else if page = "about"
         m.heading.text = "ReiAnix TV"
-        m.status.text = "0.4 • Roku OS"
+        m.status.text = "0.5 • Roku OS"
         rxAction(rxTextLocale("Informações do dispositivo", "Device information", "Información del dispositivo"), "device")
         rxAction(rxTextLocale("Diagnóstico da biblioteca", "Library diagnostics", "Diagnóstico de biblioteca"), "diagnostics")
         m.info.text = rxTextLocale("Organizador e reprodutor de mídia local. Sem catálogo de streaming. Player nativo Roku. Metadados opcionais AniList e Kitsu.", "Local media organizer and player. No streaming catalog. Roku native player. Optional AniList and Kitsu metadata.", "Organizador y reproductor local. Sin catálogo de streaming.")

@@ -1,7 +1,7 @@
 title=ReiAnix TV
 major_version=0
-minor_version=4
-build_version=00004
+minor_version=5
+build_version=00005
 ui_resolutions=fhd
 network_not_required=1
 mm_icon_focus_fhd=pkg:/images/icon-fhd.png

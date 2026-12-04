@@ -120,6 +120,7 @@ sub rxShow(page as String)
     m.sections = []
     m.poster.uri = ""
     m.banner.uri = ""
+    m.top.FindNode("profileBorder").visible = false
     m.meta.text = ""
     m.info.text = ""
     m.status.text = ""
@@ -282,6 +283,7 @@ sub rxShow(page as String)
         end for
     else if page = "profile"
         m.heading.text = m.saved.profileName
+        rxProfileArtwork()
         rxAction(rxTextLocale("Editar perfil", "Edit profile", "Editar perfil"), "editProfile")
         rxAction(rxTextLocale("Jornada do colecionador", "Collector journey", "Viaje del coleccionista"), "journey")
         complete = 0
@@ -296,8 +298,27 @@ sub rxShow(page as String)
         rxAction(rxTextLocale("Minhas listas", "My lists", "Mis listas"), "collections")
     else if page = "editProfile"
         m.heading.text = rxTextLocale("Personalizar perfil", "Customize profile", "Personalizar perfil")
+        rxProfileArtwork()
         rxAction(rxTextLocale("Nome", "Name", "Nombre") + ": " + m.saved.profileName, "profileName")
+        rxAction(rxTextLocale("Avatar", "Avatar", "Avatar"), "profileAvatar")
+        rxAction(rxTextLocale("Papel de parede", "Wallpaper", "Fondo de pantalla"), "profileWallpaper")
+        rxAction(rxTextLocale("Moldura do perfil", "Profile frame", "Marco de perfil"), "profileFrames")
         rxAction(rxTextLocale("Cor de destaque", "Accent color", "Color de acento"), "accent")
+    else if page = "profileFrames"
+        m.heading.text = rxTextLocale("Moldura do perfil", "Profile frame", "Marco de perfil")
+        rxProfileArtwork()
+        rxAction(rxFlag(m.saved.profileFrame = "classic") + rxTextLocale("Clássica", "Classic", "Clásico"), "profileFrame", "classic")
+        rxAction(rxFlag(m.saved.profileFrame = "gold") + rxTextLocale("Dourada", "Gold", "Dorado"), "profileFrame", "gold")
+        rxAction(rxFlag(m.saved.profileFrame = "purple") + rxTextLocale("Roxa", "Purple", "Morado"), "profileFrame", "purple")
+        rxAction(rxFlag(m.saved.profileFrame = "none") + rxTextLocale("Sem moldura", "No frame", "Sin marco"), "profileFrame", "none")
+    else if page = "profileArtwork"
+        m.heading.text = rxTextLocale("Selecionar arte da biblioteca", "Choose library artwork", "Seleccionar arte de biblioteca")
+        rxAction(rxTextLocale("Padrão ReiAnix", "ReiAnix default", "Predeterminado ReiAnix"), "profileArtworkSet", "")
+        choices = rxSorted("all")
+        for each group in choices
+            if m.actions.Count() >= 201 then exit for
+            rxAction(group.title, "profileArtworkSet", group.id)
+        end for
     else if page = "journey"
         m.heading.text = rxTextLocale("Jornada do colecionador", "Collector journey", "Viaje del coleccionista")
         watched = 0
@@ -370,6 +391,7 @@ sub rxOpenGroup(group as Object)
     m.selected = group
     rxShow("detail")
     rxFocusContent()
+    rxPrepareArtwork(group)
 end sub
 
 sub rxBuildGrid()
@@ -407,4 +429,23 @@ sub onHeroFocus()
     if pair[0] < 0 or pair[0] >= m.sections.Count() then return
     groups = m.sections[pair[0]].groups
     if pair[1] >= 0 and pair[1] < groups.Count() then rxHero(groups[pair[1]])
+end sub
+
+sub rxProfileArtwork()
+    m.poster.uri = "pkg:/images/icon-hd.png"
+    avatar = m.byId[m.saved.profileAvatar]
+    if avatar <> invalid then m.poster.uri = rxCover(avatar)
+    wallpaper = m.byId[m.saved.profileWallpaper]
+    if wallpaper <> invalid
+        m.banner.uri = rxCover(wallpaper, true)
+        if m.banner.uri = "" then m.banner.uri = rxCover(wallpaper)
+    else
+        m.banner.uri = "pkg:/images/splash-hd.png"
+    end if
+    border = m.top.FindNode("profileBorder")
+    border.visible = m.saved.profileFrame <> "none"
+    color = "0x579CFFFF"
+    if m.saved.profileFrame = "gold" then color = "0xFFCD77FF"
+    if m.saved.profileFrame = "purple" then color = "0xA68BFFFF"
+    border.color = color
 end sub
