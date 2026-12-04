@@ -27,6 +27,8 @@ import com.reianix.reianix_local.data.library.ReiAnixNativeLibraryCatalogProject
 import com.reianix.reianix_local.data.library.differsOnlyInArtworkFrom
 import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryCatalogRow
 import com.reianix.reianix_local.ui.home.buildReiAnixHomeSections
+import com.reianix.reianix_local.data.anilist.AniListHomeRank
+import com.reianix.reianix_local.data.anilist.ReiAnixHomeRankCache
 import com.reianix.reianix_local.ui.home.sameHomeSectionInputs
 import com.reianix.reianix_local.ui.model.ReiAnixAnimeUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryGridContent
@@ -899,14 +901,35 @@ class ReiAnixLibraryViewModel(
     // Keep lightweight Home data prepared even before the route is mounted.
     // Section membership remains independent of visual changes (covers and badges).
     private var previousHomeContent = ReiAnixHomeLibraryUiState()
-    private val homeContent = nativeCatalogState.map { it.catalog }.distinctUntilChanged()
-        .map { catalog ->
+    private var previousHomeRanks: Map<Int, AniListHomeRank> = emptyMap()
+    private val homeRankCache = ReiAnixHomeRankCache(appContext)
+    private val homeRanks = nativeCatalogState.map { state ->
+        state.catalog.entries.asSequence()
+            .filter { it.home.availableContentCount > 0 && it.home.mediaKind != com.reianix.reianix_local.ui.model.ReiAnixMediaKind.VIDEO }
+            .mapNotNull { it.home.aniListId?.takeIf { id -> id > 0 } }
+            .toSet()
+    }.distinctUntilChanged().transformLatest { ids ->
+        if (ids.isEmpty()) {
+            emit(emptyMap<Int, AniListHomeRank>())
+            return@transformLatest
+        }
+        emit(homeRankCache.read(ids))
+        val service = appDependencies?.aniListIntegrationService ?: return@transformLatest
+        delay(2_500L)
+        while (true) {
+            emit(homeRankCache.refresh(ids, service))
+            delay(24 * 60 * 60 * 1000L)
+        }
+    }.stateIn(projectionScope, SharingStarted.Eagerly, emptyMap<Int, AniListHomeRank>())
+
+    private val homeContent = combine(nativeCatalogState.map { it.catalog }.distinctUntilChanged(), homeRanks) { catalog, ranks ->
             val previous = previousHomeContent
             val entries = catalog.entries
-            val sectionsCurrent = previous.sections?.hasCurrentNewEpisodes() == true
+            val sectionsCurrent = previousHomeRanks == ranks && previous.sections?.hasCurrentNewEpisodes() == true
+            previousHomeRanks = ranks
             if (sectionsCurrent && entries.size == previous.animes.size &&
                 entries.indices.all { entries[it].home === previous.animes[it] }
-            ) return@map previous
+            ) return@combine previous
 
             val animes = entries.map { it.home }
             val sameSections = sectionsCurrent && animes.size == previous.animes.size &&
@@ -917,7 +940,7 @@ class ReiAnixLibraryViewModel(
                 }
             ReiAnixHomeLibraryUiState(
                 animes = animes,
-                sections = if (sameSections) previous.sections else buildReiAnixHomeSections(animes),
+                sections = if (sameSections) previous.sections else buildReiAnixHomeSections(animes, ranks),
                 animesById = animes.associateBy { it.id },
             ).also { previousHomeContent = it }
         }.distinctUntilChanged()
