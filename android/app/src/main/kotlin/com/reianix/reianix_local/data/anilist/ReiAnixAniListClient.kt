@@ -211,6 +211,64 @@ class ReiAnixAniListClient(
         }
     }
 
+    /** Optional cast metadata, requested only when a character preview is opened. */
+    suspend fun getCharacterVoiceCast(id: Int, limit: Int = 18): AniListResult<Map<Int, ReiAnixCharacterVoiceCast>> {
+        if (id <= 0 || limit !in 1..25) {
+            return AniListResult.Failure(AniListError.InvalidRequest("Invalid character cast request"))
+        }
+        val gql = """
+            query CharacterVoiceCast(${'$'}id: Int, ${'$'}limit: Int) {
+              Media(id: ${'$'}id, type: ANIME, isAdult: false) {
+                isAdult
+                characters(perPage: ${'$'}limit, sort: [ROLE, FAVOURITES_DESC]) {
+                  edges {
+                    node { id image { large } }
+                    voiceActorRoles(language: null) {
+                      voiceActor { id name { full } image { medium } languageV2 }
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", id).put("limit", limit)) { data ->
+            val media = data.optJSONObject("Media")
+                ?: return@execute AniListResult.Success(emptyMap())
+            if (media.optBoolean("isAdult", false)) return@execute AniListResult.Success(emptyMap())
+            val edges = media.optJSONObject("characters")?.optJSONArray("edges")
+                ?: return@execute AniListResult.Success(emptyMap())
+            val cast = buildMap<Int, ReiAnixCharacterVoiceCast> {
+                for (i in 0 until edges.length()) {
+                    val edge = edges.optJSONObject(i) ?: continue
+                    val node = edge.optJSONObject("node") ?: continue
+                    val characterId = node.optInt("id").takeIf { it > 0 } ?: continue
+                    val roles = edge.optJSONArray("voiceActorRoles")
+                    val actors = buildList<ReiAnixVoiceActor> {
+                        for (j in 0 until (roles?.length() ?: 0)) {
+                            val actor = roles?.optJSONObject(j)?.optJSONObject("voiceActor") ?: continue
+                            val actorId = actor.optInt("id").takeIf { it > 0 } ?: continue
+                            val name = actor.optJSONObject("name")?.stringOrNull("full")
+                                ?.takeIf { it.isNotBlank() } ?: continue
+                            val language = actor.stringOrNull("languageV2")?.trim()?.takeIf { it.isNotEmpty() }
+                            add(ReiAnixVoiceActor(actorId, name, language,
+                                validReiAnixArtworkHttpUrl(actor.optJSONObject("image")?.stringOrNull("medium"))))
+                        }
+                    }.distinctBy { it.id }.sortedBy {
+                        when (it.language?.lowercase(Locale.ROOT)) {
+                            "portuguese", "brazilian portuguese", "portuguese (brazil)" -> 0
+                            "japanese" -> 1
+                            else -> 2
+                        }
+                    }
+                    put(characterId, ReiAnixCharacterVoiceCast(
+                        validReiAnixArtworkHttpUrl(node.optJSONObject("image")?.stringOrNull("large")), actors,
+                    ))
+                }
+            }
+            AniListResult.Success(cast)
+        }
+    }
+
     /** Bounded batch lookup of recent airings for the opt-in release notifier only. */
     suspend fun getRecentAirings(
         ids: List<Int>, fromEpoch: Int, toEpoch: Int, page: Int = 1,
@@ -458,6 +516,18 @@ data class ReiAnixAnimeCharacter(
     val name: String,
     val role: String,
     val imageUrl: String?,
+)
+
+data class ReiAnixVoiceActor(
+    val id: Int,
+    val name: String,
+    val language: String?,
+    val imageUrl: String?,
+)
+
+data class ReiAnixCharacterVoiceCast(
+    val largeImageUrl: String?,
+    val actors: List<ReiAnixVoiceActor>,
 )
 
 data class ReiAnixOfficialLink(val site: String, val url: String)

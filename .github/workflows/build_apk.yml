@@ -49,6 +49,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+          cache-cleanup: never
           cache-read-only: ${{ github.ref != 'refs/heads/main' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) }}
 
       - name: Validate canonical SQLite v29 runtime contract
@@ -86,7 +87,7 @@ jobs:
             {
               printf '%s\n' "${ImageOS:-unknown}"
               # Cache write policy does not affect the native toolchain or libraries.
-              sed -n '/^      - name: Set up Java$/,/^      - name: Validate canonical SQLite/p' .github/workflows/build_apk.yml | sed '/^[[:space:]]*cache-read-only:/d'
+              sed -n '/^      - name: Set up Java$/,/^      - name: Validate canonical SQLite/p' .github/workflows/build_apk.yml | sed -e '/^[[:space:]]*cache-read-only:/d' -e '/^[[:space:]]*cache-cleanup:/d'
               sed -n '/^      - name: Install native compiler tools$/,/^      - name: Prepare native license notices$/p' .github/workflows/build_apk.yml
               grep -E '^[[:space:]]*(compileSdk|ndkVersion)[[:space:]]*=|androidx\.media3:' android/app/build.gradle.kts
               sha256sum tools/build-mpv-lgpl.sh tools/build-ass-native.sh tools/native-player-cache.sh tools/ass-runtime-lifecycle.patch
@@ -437,28 +438,43 @@ jobs:
             }' > build/reianix-build-identity.json
           test -s build/reianix-build-identity.json
 
-      - name: Select Gradle workers for available runner resources
+      - name: Select Gradle workers and heap for available runner resources
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
-          # Gradle and Kotlin daemons share runner RAM with R8 and unit tests.
-          # Keep the existing limit on smaller runners; use four only with headroom.
           available_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
           cpu_count="$(nproc)"
           workers=2
-          if [[ "$available_kib" =~ ^[0-9]+$ ]] && (( available_kib >= 10 * 1024 * 1024 && cpu_count >= 4 )); then
-            workers=4
+          heap=3g
+          # Account for a cgroup memory limit when one is present.
+          if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
+            limit="$(cat /sys/fs/cgroup/memory.max)"
+            used="$(cat /sys/fs/cgroup/memory.current)"
+            if [[ "$limit" =~ ^[0-9]+$ && "$used" =~ ^[0-9]+$ ]]; then
+              remaining=$(( (limit - used) / 1024 ))
+              if (( remaining < available_kib )); then available_kib=$remaining; fi
+            fi
           fi
+          if (( available_kib >= 7 * 1024 * 1024 )); then
+            heap=4g
+            if (( cpu_count >= 3 )); then workers=3; fi
+          fi
+          if (( available_kib >= 9 * 1024 * 1024 && cpu_count >= 4 )); then
+            workers=4
+            heap=5g
+          fi
+          if (( cpu_count < workers )); then workers=$cpu_count; fi
           echo "REIANIX_GRADLE_WORKERS=$workers" >> "$GITHUB_ENV"
-          echo "Gradle workers: $workers (available memory: ${available_kib:-unknown} KiB; CPUs: $cpu_count)" >> "$GITHUB_STEP_SUMMARY"
+          echo "REIANIX_GRADLE_JVM_ARGS=-Xmx$heap -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> "$GITHUB_ENV"
+          echo "Gradle: $workers workers, $heap heap, $available_kib KiB available, $cpu_count CPUs" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build native Android release APK
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --stacktrace \
+          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --profile -Dorg.gradle.jvmargs="$REIANIX_GRADLE_JVM_ARGS" --stacktrace \
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
             -PreianixEnableR8=true \
             -PreianixBuildVersion="0.2.1" \
@@ -469,7 +485,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain \
+          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --profile -Dorg.gradle.jvmargs="$REIANIX_GRADLE_JVM_ARGS" \
             :app:testDebugUnitTest --tests com.reianix.reianix_local.player.ExternalVideoChooserTest \
             --tests com.reianix.reianix_local.player.SeekPreviewPolicyTest \
             --tests com.reianix.reianix_local.player.PlayerEnhancementPolicyTest \
@@ -638,7 +654,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$REIANIX_SIGNING_MODE" = stable
-          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --stacktrace \
+          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --profile -Dorg.gradle.jvmargs="$REIANIX_GRADLE_JVM_ARGS" --stacktrace \
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
             -PreianixEnableR8=true \
             -PreianixBuildVersion="0.2.1" \
@@ -712,6 +728,16 @@ jobs:
           path: build/reianix-r8-mapping.txt
           retention-days: 7
           if-no-files-found: error
+
+      - name: Upload Gradle task timing reports
+        if: always() && (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: gradle-task-timings
+          path: android/build/reports/profile/
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Final Git integrity check
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (always())

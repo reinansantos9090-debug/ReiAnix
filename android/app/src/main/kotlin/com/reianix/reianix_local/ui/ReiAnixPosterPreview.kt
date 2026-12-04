@@ -7,14 +7,20 @@ import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image as ComposeImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,7 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import coil3.Image
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.asPainter
+import coil3.request.SuccessResult
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.size.Size
@@ -98,6 +108,65 @@ internal fun ReiAnixPosterPreviewHost(
     }
 }
 
+/** Character preview shares poster animation, blur and dismissal. */
+@Composable
+internal fun ReiAnixCharacterPreview(
+    title: String,
+    imageUrl: String?,
+    largeImageUrl: String?,
+    initialImage: Image?,
+    anchor: Rect?,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val allowRemote = LocalReiAnixRemoteArtworkAllowed.current
+    // Keep the exact decoded portrait from the row, even if Coil evicts its cache entry.
+    // The higher-resolution request never replaces this state with a loading or error value.
+    var displayedImage by remember(title, imageUrl) { mutableStateOf(initialImage) }
+    var displayedSource by remember(title, imageUrl) {
+        mutableStateOf(imageUrl.takeIf { initialImage != null })
+    }
+    var loading by remember(title, imageUrl) { mutableStateOf(initialImage == null) }
+    LaunchedEffect(context, title, imageUrl, largeImageUrl, allowRemote) {
+        val urls = listOfNotNull(largeImageUrl, imageUrl).distinct()
+        if (!allowRemote || urls.isEmpty()) {
+            loading = false
+            return@LaunchedEffect
+        }
+        // With a visible thumbnail, wait for the large URL rather than reloading the same thumbnail.
+        if (displayedImage != null && (largeImageUrl == null || largeImageUrl == displayedSource)) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = displayedImage == null
+        try {
+            for (url in urls) {
+                if (displayedImage != null && url == displayedSource) break
+                val request = ImageRequest.Builder(context)
+                    .data(url)
+                    .size(Size.ORIGINAL)
+                    .build()
+                val result = SingletonImageLoader.get(context).execute(request)
+                if (result is SuccessResult && result.image.width > 0 && result.image.height > 0) {
+                    // Swap only after a complete successful decode; never clear the current portrait.
+                    displayedImage = result.image
+                    displayedSource = url
+                    break
+                }
+            }
+        } finally {
+            loading = false
+        }
+    }
+    PosterPreviewDialog(
+        title = title, year = null, localPath = null, fallbackLocalPath = null,
+        externalUrl = null, favorite = false, anchor = anchor,
+        onDismiss = onDismiss, onList = {}, onToggleFavorite = null,
+        characterContent = content, characterImage = displayedImage, characterLoading = loading,
+    )
+}
+
 @Composable
 private fun PosterPreviewDialog(
     title: String,
@@ -110,6 +179,9 @@ private fun PosterPreviewDialog(
     onDismiss: () -> Unit,
     onList: () -> Unit,
     onToggleFavorite: (() -> Unit)?,
+    characterContent: (@Composable () -> Unit)? = null,
+    characterImage: Image? = null,
+    characterLoading: Boolean = false,
 ) {
     val sourceView = LocalView.current
     val blurPx = with(LocalDensity.current) { 36.dp.toPx() }
@@ -164,17 +236,27 @@ private fun PosterPreviewDialog(
             modifier = Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { close() },
             contentAlignment = Alignment.Center,
         ) {
-            val aspect = ReiAnixTokens.Dimensions.posterAspectRatio
+            val aspect = if (characterContent != null) {
+                characterImage?.let { image ->
+                    if (image.width > 0 && image.height > 0) image.width.toFloat() / image.height else null
+                } ?: ReiAnixTokens.Dimensions.posterAspectRatio
+            } else ReiAnixTokens.Dimensions.posterAspectRatio
             val posterHeight = minOf(maxWidth * .60f / aspect, maxHeight * .44f)
             val posterWidth = posterHeight * aspect
-            val menuWidth = minOf(280.dp, (maxWidth - 48.dp).coerceAtLeast(1.dp))
+            val menuWidth = minOf(
+                if (characterContent != null) 380.dp else 280.dp,
+                (maxWidth - 48.dp).coerceAtLeast(1.dp),
+            )
             Column(
-                modifier = Modifier.width(maxOf(posterWidth, menuWidth)),
+                modifier = Modifier.width(maxOf(posterWidth, menuWidth))
+                    .then(if (characterContent != null) Modifier
+                        .heightIn(max = maxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .pointerInput(Unit) { detectTapGestures(onTap = {}) }
+                    else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                OriginalPoster(
-                    title, localPath, fallbackLocalPath, externalUrl,
-                    Modifier.size(posterWidth, posterHeight)
+                val portraitModifier = Modifier.size(posterWidth, posterHeight)
                         .onGloballyPositioned { target = posterPreviewScreenBounds(it, view) }
                         .graphicsLayer {
                             val fraction = zoom.value.coerceIn(0f, 1f)
@@ -191,8 +273,27 @@ private fun PosterPreviewDialog(
                                 scaleX = .86f + .14f * fraction
                                 scaleY = scaleX
                             }
-                        },
-                )
+                        }
+                if (characterContent != null) {
+                    Box(portraitModifier.clip(RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                        if (characterImage != null) {
+                            val context = LocalContext.current
+                            val painter = remember(characterImage, context) { characterImage.asPainter(context) }
+                            ComposeImage(
+                                painter = painter,
+                                contentDescription = title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                            )
+                        } else if (characterLoading) {
+                            CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White.copy(alpha = .4f), modifier = Modifier.size(48.dp))
+                        }
+                    }
+                } else {
+                    OriginalPoster(title, localPath, fallbackLocalPath, externalUrl, portraitModifier)
+                }
                 Spacer(Modifier.height(18.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth().graphicsLayer {
@@ -211,7 +312,15 @@ private fun PosterPreviewDialog(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Column(
+                if (characterContent != null) {
+                    Column(
+                        modifier = Modifier.width(menuWidth).graphicsLayer {
+                            alpha = menu.value.coerceIn(0f, 1f)
+                            translationY = (1f - menu.value) * 10.dp.toPx()
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { characterContent() }
+                } else Column(
                     modifier = Modifier.width(menuWidth).graphicsLayer {
                         val progress = menu.value.coerceIn(0f, 1f)
                         alpha = progress

@@ -9,7 +9,7 @@ A aplicação usa Kotlin, Jetpack Compose, SQLite, SAF/MediaStore e Media3. O bu
 | Componente | Versão |
 | --- | --- |
 | JDK | 17 |
-| Android Gradle Plugin | 8.9.1 |
+| Android Gradle Plugin | 8.10.1 |
 | Kotlin / Compose Compiler | 2.2.10 |
 | Gradle | 8.11.1 |
 | Android compileSdk / targetSdk | 36 / 36 |

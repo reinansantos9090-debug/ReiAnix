@@ -1296,4 +1296,5 @@
     <string name="library_filter_unwatched">Unwatched</string>
     <string name="library_filter_pinned">Pinned</string>
     <string name="details_characters_title">Characters</string>
+    <string name="details_voice_actors_title">Voice actors</string>
 </resources>
