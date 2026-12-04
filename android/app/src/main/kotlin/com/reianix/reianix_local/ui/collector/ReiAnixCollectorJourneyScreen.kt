@@ -51,6 +51,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -439,21 +440,37 @@ internal fun ReiAnixCollectorJourneyScreen(
                     }
                     else -> {
             item {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                    containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .35f)),
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(
+                    containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface),
                     contentColor = MaterialTheme.colorScheme.onSurface)) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
-                        Text(stringResource(R.string.finish_journey_level, journey.level.toString()), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(stringResource(R.string.finish_journey_xp, journey.xp.toString()), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        LinearProgressIndicator(progress = { journey.levelProgress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(stringResource(R.string.finish_journey_level, journey.level.toString()),
+                                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.finish_journey_xp, journey.xp.toString()), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        LinearProgressIndicator(progress = { journey.levelProgress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)), drawStopIndicator = {})
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(journey.xpIntoLevel.toString() + " / " + (journey.xpIntoLevel + journey.xpToNext) + " XP", style = MaterialTheme.typography.labelSmall)
                             Text(stringResource(R.string.more_next_level), style = MaterialTheme.typography.labelSmall)
                         }
-                        Text(stringResource(R.string.finish_journey_title_value, journey.activeTitleLabel?.let { localizedJourneyTitle(journey.activeTitle ?: "", it) } ?: stringResource(R.string.finish_journey_no_title)),
-                            style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.MilitaryTech, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(stringResource(R.string.finish_journey_title_value,
+                                    journey.activeTitleLabel?.let { localizedJourneyTitle(journey.activeTitle ?: "", it) }
+                                        ?: stringResource(R.string.finish_journey_no_title)),
+                                    style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
             }
@@ -466,6 +483,8 @@ internal fun ReiAnixCollectorJourneyScreen(
                 }
             }
             item {
+                Text(stringResource(R.string.collector_journey_title), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                 JourneyCategory(Icons.Outlined.BarChart, stringResource(R.string.finish_journey_stats), stringResource(R.string.finish_journey_evolution)) { openPage("stats") }
                 JourneyCategory(Icons.Outlined.ShowChart, stringResource(R.string.finish_journey_my_activity), stringResource(R.string.more_journey_activity)) { openPage("activity") }
                 JourneyCategory(Icons.Outlined.MilitaryTech, stringResource(R.string.more_journey_titles), stringResource(R.string.finish_journey_equip)) { openPage("titles") }
@@ -564,7 +583,11 @@ private fun ActivityChart(months: List<ReiAnixMonthlyActivity>) {
     }
 }
 
-private fun journeyTitleIcon(id: String): ImageVector = when (id) {
+private fun journeyTitleIcon(id: String): ImageVector = when {
+    id.startsWith("extra_episodes_") || id.startsWith("extra_animes_") -> Icons.Outlined.WorkspacePremium
+    id.startsWith("extra_specialization_") -> Icons.Outlined.Explore
+    id.startsWith("extra_") -> achievementIcon(id)
+    else -> when (id) {
     "collector_beginner" -> Icons.Outlined.Shield
     "collector" -> Icons.Outlined.MilitaryTech
     "temporal_explorer" -> Icons.Outlined.History
@@ -573,18 +596,24 @@ private fun journeyTitleIcon(id: String): ImageVector = when (id) {
     "veteran" -> Icons.Outlined.EmojiEvents
     "master" -> Icons.Outlined.WorkspacePremium
     else -> Icons.Outlined.Explore
+    }
 }
 
-private fun achievementFamily(id: String): Int = when {
+private fun achievementFamily(rawId: String): Int {
+    val id = rawId.removePrefix("extra_")
+    return when {
     id.startsWith("library_") -> 0
     id.startsWith("anime_") -> 1
     id == "first_episode" || id.startsWith("episodes_") -> 2
     id.startsWith("content_") -> 3
     id.startsWith("active_") -> 4
     else -> 5
+    }
 }
 
-private fun achievementIcon(id: String): ImageVector = when {
+private fun achievementIcon(rawId: String): ImageVector {
+    val id = rawId.removePrefix("extra_")
+    return when {
     id.startsWith("library_") -> Icons.Outlined.CollectionsBookmark
     id.startsWith("anime_") -> Icons.Outlined.Tv
     id == "first_episode" || id.startsWith("episodes_") -> Icons.Outlined.PlayCircleOutline
@@ -592,7 +621,16 @@ private fun achievementIcon(id: String): ImageVector = when {
     id.startsWith("active_") -> Icons.Outlined.CalendarToday
     id.startsWith("marathon_") -> Icons.Outlined.LocalFireDepartment
     id.startsWith("decade") -> Icons.Outlined.History
+    id.startsWith("films_") || id.startsWith("ova_") || id.startsWith("ona_") || id.startsWith("specials_") -> Icons.Outlined.Movie
+    id.startsWith("roulette_") -> Icons.Outlined.Shuffle
+    id.startsWith("notes_") -> Icons.Outlined.Edit
+    id.startsWith("ratings_") -> Icons.Outlined.Star
+    id.startsWith("tags_") -> Icons.Outlined.LocalOffer
+    id.startsWith("scenes_") -> Icons.Outlined.Movie
+    id.startsWith("folders_") -> Icons.Outlined.Folder
+    id.startsWith("streak_") -> Icons.Outlined.CalendarToday
     else -> Icons.Outlined.Explore
+    }
 }
 
 @Composable
@@ -600,7 +638,7 @@ private fun AchievementCard(achievement: ReiAnixCollectorAchievement) {
     val fraction = (achievement.progress.toDouble() / achievement.target.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f)
     val tint = if (achievement.unlocked || fraction > 0f) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant
-    val progressLabel = if (achievement.id.startsWith("content_")) {
+    val progressLabel = if (achievement.id.removePrefix("extra_").startsWith("content_")) {
         val format = java.text.NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0]).apply {
             maximumFractionDigits = 1
         }
@@ -633,7 +671,10 @@ private fun AchievementCard(achievement: ReiAnixCollectorAchievement) {
 private fun JourneyCategory(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(icon, null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -647,7 +688,7 @@ private fun JourneySummaryCard(icon: ImageVector, value: String, label: String, 
     Card(modifier.clickable(onClick = onClick), colors = CardDefaults.cardColors(
         containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surfaceContainer),
         contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        Column(Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

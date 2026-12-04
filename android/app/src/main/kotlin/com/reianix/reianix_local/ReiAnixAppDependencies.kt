@@ -120,6 +120,11 @@ class ReiAnixAppDependencies(context: Context) {
         ReiAnixCollectorJourneyService(
             library = sqliteLibraryRepository,
             settings = sqliteSettingsRepository,
+            countSavedScenes = {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.reianix.reianix_local.player.PlayerLocalMetadataStore(appContext).favoriteScenes().size
+                }
+            },
         )
     }
 

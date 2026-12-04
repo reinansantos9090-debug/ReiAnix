@@ -112,6 +112,12 @@ data class ReiAnixCollectorEpisodeRow(
     val genresJson: String?,
     val format: String?,
     val mediaKind: String?,
+    val studio: String? = null,
+    val publicScore: Int? = null,
+    val seasonNumber: Int? = null,
+    val personalNote: String? = null,
+    val userTagsJson: String? = null,
+    val aniListId: Long? = null,
 )
 
 /** Minimal canonical SQLite projection consumed by native discovery calculations. */

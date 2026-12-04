@@ -700,7 +700,13 @@ class ReiAnixSqliteLibraryRepository(
                         a.year,
                         a.genres,
                         a.format,
-                        a.media_kind
+                        a.media_kind,
+                        a.studio,
+                        a.score,
+                        e.season AS season_number,
+                        a.personal_note,
+                        a.user_tags,
+                        a.anilist_id
                     FROM episodes e
                     JOIN anime a ON a.id = e.anime_id
                     -- Keep missing rows so collection counts preserve legacy semantics.
@@ -725,6 +731,12 @@ class ReiAnixSqliteLibraryRepository(
                                     genresJson = cursor.optionalString("genres"),
                                     format = cursor.optionalString("format"),
                                     mediaKind = cursor.optionalString("media_kind"),
+                                    studio = cursor.optionalString("studio"),
+                                    publicScore = cursor.optionalInt("score"),
+                                    seasonNumber = cursor.optionalInt("season_number"),
+                                    personalNote = cursor.optionalString("personal_note"),
+                                    userTagsJson = cursor.optionalString("user_tags"),
+                                    aniListId = cursor.optionalLong("anilist_id"),
                                 ),
                             )
                         }
@@ -1457,10 +1469,12 @@ class ReiAnixSqliteLibraryRepository(
                 "id = ?",
                 arrayOf(update.episodeId.toString()),
             )
-            queryEpisode(connection, update.episodeId)
+            val saved = queryEpisode(connection, update.episodeId)
                 ?: throw IllegalStateException(
                     "Episode disappeared after saving playback progress.",
                 )
+            recordCollectorProgress(connection, current, saved)
+            saved
         }
     }
 
