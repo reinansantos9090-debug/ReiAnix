@@ -167,9 +167,11 @@ sub scanDirectory(fs as Object, path as String, folder as String, animeRoot as S
                 if stat.type = "directory"
                     group = folder
                     root = animeRoot
-                    if group = "" and not genericFolder(name)
-                        group = name
-                        root = full + "/"
+                    if group = ""
+                        if not genericFolder(name) or isAlbumFolder(fs, full + "/")
+                            group = name
+                            root = full + "/"
+                        end if
                     end if
                     scanDirectory(fs, full + "/", group, root, seasonFolder(name, season), rows, depth + 1)
                 else if stat.type = "file"
@@ -431,4 +433,14 @@ function mediaTitle(filename as String) as String
     title = title.Trim()
     if title = "" then return filename
     return title
+end function
+
+function isAlbumFolder(fs as Object, path as String) as Boolean
+    entries = fs.GetDirectoryListing(path)
+    if entries = invalid then return false
+    season = CreateObject("roRegex", "^(season|temporada|s)[ _.-]*[0-9]{1,3}$", "i")
+    for each entry in entries
+        if mediaFormat(entry) <> "" or season.IsMatch(entry) then return true
+    end for
+    return false
 end function

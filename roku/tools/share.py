@@ -32,9 +32,19 @@ GENERIC = {"anime", "animes", "videos", "video", "media", "library", "biblioteca
 
 def anime_folder(root, rel):
     folder = root
-    for part in rel.parts[:-1]:
+    parts = rel.parts[:-1]
+    for index, part in enumerate(parts):
         folder = folder / part
+        is_season = re.fullmatch(r"(?:season|temporada|s)[ _.-]*\d{1,3}", part, re.I)
+        if is_season:
+            return root.name, root
         if part.strip().lower() not in GENERIC:
+            return part, folder
+        # A generic folder can also be a legitimate album name. Preserve it
+        # when it directly owns videos or a season, instead of treating that
+        # season as an anime title.
+        next_part = parts[index + 1] if index + 1 < len(parts) else ""
+        if not next_part or re.fullmatch(r"(?:season|temporada|s)[ _.-]*\d{1,3}", next_part, re.I):
             return part, folder
     stem = Path(rel.name).stem
     stem = re.sub(r"^\[[^]]+\][ ._-]*", "", stem)
