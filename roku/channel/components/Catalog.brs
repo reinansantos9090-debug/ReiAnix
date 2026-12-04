@@ -42,6 +42,11 @@ sub rxRestore(data as Dynamic)
         end if
     end for
     m.saved.version = 3
+    if m.saved.theme <> "light" and m.saved.theme <> "dark" then m.saved.theme = "dark"
+    if m.saved.language <> "pt" and m.saved.language <> "en" and m.saved.language <> "es" then m.saved.language = "pt"
+    if not (type(m.saved.resume) = "Boolean" or type(m.saved.resume) = "roBoolean") then m.saved.resume = true
+    if not (type(m.saved.autoplay) = "Boolean" or type(m.saved.autoplay) = "roBoolean") then m.saved.autoplay = false
+    if not (type(m.saved.usb) = "Boolean" or type(m.saved.usb) = "roBoolean") then m.saved.usb = true
 end sub
 
 function rxNow() as Dynamic
@@ -363,4 +368,13 @@ function rxOrderedCollection(groups as Object) as Object
         if byKey.DoesExist(group.id) then result.Push(group)
     end for
     return result
+end function
+
+function rxDescription(meta as Dynamic) as String
+    if meta = invalid then return ""
+    if rxText(meta.translationLanguage) = m.saved.language
+        translated = rxText(meta.translation)
+        if translated <> "" then return translated
+    end if
+    return rxText(meta.description)
 end function

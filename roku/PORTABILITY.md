@@ -6,19 +6,19 @@ Não é uma cópia do Kotlin. O Roku usa BrightScript/SceneGraph e Video nativo.
 O port mantém o domínio de mídia local, o menu e as prioridades de navegação
 do Android. As telas, persistência e player precisam de implementação própria.
 
-| Área original (Android) | Implementação Roku 0.2 | Lacuna / restrição |
+| Área original (Android) | Implementação Roku 0.3 | Lacuna / restrição |
 |---|---|---|
-| ui/home/ReiAnixHomeSections.kt | Home com fileiras: continuar, adicionados, favoritos, histórico, nota, disponíveis | fileiras adicionais de gêneros, filmes e em lançamento; destaque cinematográfico e recomendações avançadas pendentes |
+| ui/home/ReiAnixHomeSections.kt | Home com fileiras: continuar, adicionados, favoritos, histórico, nota, disponíveis | fileiras adicionais de gêneros, filmes e em lançamento; recomendações locais por gênero; destaque cinematográfico ainda pendente |
 | ui/library/ReiAnixLibraryFilters.kt | grade, busca local, estados, ordenação A–Z/nota/recentes/episódios, fixados | filtros compostos, paginação fina e busca remota pendentes |
-| data/media/MediaFilenameParser.kt | pastas, temporada, SxxExx e episódios numéricos, ordenação natural | heurísticas avançadas, especiais, filmes e identificação manual ainda parciais |
-| ui/details/ReiAnixDetails.kt | detalhes, capa/banner, nota, sinopse, gêneros, temporadas, episódio, favorito, pin, tags, notas | personagens, recomendações, identificação/edição avançada e extras pendentes |
-| ui/collections | listas próprias, adicionar/remover, exclusão confirmada, estados | ordenar, renomear e sincronizar listas pendentes |
-| ui/profile | resumo de biblioteca e assistidos | avatar, molduras, papel de parede e jornada do colecionador pendentes |
+| data/media/MediaFilenameParser.kt | pastas, temporada, SxxExx e episódios numéricos, ordenação natural | heurísticas avançadas, especiais, filmes e identificação editável; heurísticas avançadas ainda parciais |
+| ui/details/ReiAnixDetails.kt | detalhes, capa/banner, nota, sinopse, gêneros, temporadas, episódio, favorito, pin, tags, notas | personagens AniList, recomendações locais e edição de episódios adicionados; extras pendentes |
+| ui/collections | listas próprias, adicionar/remover, exclusão confirmada, estados | ordenação e renomeação implementadas; sincronização pendente |
+| ui/profile | resumo de biblioteca e assistidos | nome e jornada simplificada adicionados; avatar, molduras, papel de parede pendentes |
 | data/artwork | capas/banners de arquivos locais, consulta manual, cache de referências persistentes | download de arte em disco e cache persistente de imagens não implementados |
-| data/anilist + Kitsu | busca manual com capa, banner e sinopse; ano/nota e gêneros AniList | seleção manual entre candidatos implementada; tradução automática, conta e integração remota pendentes |
+| data/anilist + Kitsu | busca manual com capa, banner e sinopse; ano/nota e gêneros AniList | seleção manual entre candidatos implementada; tradução de sinopse sob confirmação via MyMemory; conta e integração remota pendentes |
 | data/sqlite | estado local compacto no Registry | SQLite não está disponível; histórico/cache antigos podem ser descartados para respeitar o limite do Roku |
 | player + libmpv/Media3 | Video nativo, controles de reprodução, retomada, maratona, legendas SRT HTTP | sem motores Android, ASS avançado, PIP, velocidade arbitrária, captura/preview próprios |
-| ui/settings | fontes, tema, tamanho de pôster, idiomas PT/EN/ES, limpeza, preferências do player | demais idiomas, backup/importação, paletas avançadas, diagnósticos e acessibilidade específica pendentes |
+| ui/settings | fontes, tema, tamanho de pôster, idiomas PT/EN/ES, limpeza, preferências do player | backup/importação via servidor local opt-in e quatro cores de destaque adicionados; demais idiomas e diagnósticos específicos pendentes |
 | player/tv/ReiAnixTvMediaServer.kt | utilitário separado compartilhando pasta via HTTP privado com Range | servidor de episódio já existente no Android não exporta a biblioteca; integração nativa do catálogo não feita |
 | SAF/MediaStore | USB e catálogo HTTP local somados | SAF, permissões Android e exclusão de mídia USB não disponíveis no Roku |
 

@@ -98,7 +98,8 @@ sub rxPreview(group as Object)
         if rxNumber(meta.year) > 0 then details = details + Chr(10) + rxStringNumber(meta.year)
         if rxNumber(meta.score) > 0 then details = details + "  ★ " + rxStringNumber(meta.score) + "/100"
         if rxText(meta.genres) <> "" then details = details + Chr(10) + meta.genres
-        if rxText(meta.description) <> "" then m.info.text = meta.description
+        description = rxDescription(meta)
+        if description <> "" then m.info.text = description
     end if
     m.meta.text = details
 end sub
@@ -158,6 +159,7 @@ sub rxShow(page as String)
         rxAction(rxTextLocale("Notas e tags", "Notes and tags", "Notas y etiquetas"), "notes")
         rxAction(rxTextLocale("Buscar capas e metadados", "Find artwork and metadata", "Buscar carátulas y datos"), "metadataPage")
         rxAction(rxTextLocale("Ler sinopse", "Read synopsis", "Leer sinopsis"), "synopsis")
+        if m.saved.language <> "en" then rxAction(rxTextLocale("Traduzir sinopse", "Translate synopsis", "Traducir sinopsis"), "translate")
         rxAction(rxTextLocale("Personagens", "Characters", "Personajes"), "characters")
         rxAction(rxTextLocale("Recomendações locais", "Local recommendations", "Recomendaciones locales"), "recommendations")
         rxAction(rxTextLocale("Marcar anime como assistido", "Mark anime watched", "Marcar anime visto"), "complete")
@@ -193,8 +195,8 @@ sub rxShow(page as String)
         m.heading.text = rxTextLocale("Personagens", "Characters", "Personajes")
         rxPreview(m.selected)
         meta = m.saved.metadata[m.selected.id]
-        if meta <> invalid and meta.provider = "AniList"
-            rxAction(rxTextLocale("Carregar personagens", "Load characters", "Cargar personajes"), "loadCharacters")
+        if meta <> invalid
+            if meta.provider = "AniList" then rxAction(rxTextLocale("Carregar personagens", "Load characters", "Cargar personajes"), "loadCharacters")
         end if
         if m.charactersGroup = m.selected.id
             for each character in m.characters

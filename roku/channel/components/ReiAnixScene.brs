@@ -101,6 +101,32 @@ sub onJob(event as Object)
             rxShow("metadataResults")
             rxFocusContent()
         end if
+    else if op = "backupExport"
+        rxShow("dataSettings")
+        m.status.text = rxTextLocale("Backup salvo no celular.", "Backup saved to phone.", "Copia guardada en el móvil.")
+        rxFocusContent()
+    else if op = "backupImport"
+        address = m.saved.base
+        usb = m.saved.usb
+        rxRestore(result.saved)
+        m.saved.base = address
+        m.saved.usb = usb
+        rxMergeSource("restoreRefresh", [])
+        rxTheme()
+        rxRefreshMenu()
+        saveState()
+        rxShow("dataSettings")
+        m.status.text = rxTextLocale("Backup restaurado.", "Backup restored.", "Copia restaurada.")
+        rxFocusContent()
+    else if op = "translate"
+        meta = m.saved.metadata[input.groupId]
+        if meta <> invalid
+            meta.translation = result.text
+            meta.translationLanguage = result.language
+            saveState()
+            rxShow("detail")
+            rxFocusContent()
+        end if
     else if op = "characters"
         m.characters = rxArray(result.characters)
         m.charactersGroup = input.groupId
@@ -320,8 +346,26 @@ sub rxDispatch(action as String, value as Dynamic)
     else if action = "synopsis"
         meta = m.saved.metadata[m.selected.id]
         description = rxTextLocale("Sinopse indisponível.", "Synopsis unavailable.", "Sinopsis no disponible.")
-        if meta <> invalid then description = rxText(meta.description, description)
+        if meta <> invalid
+            value = rxDescription(meta)
+            if value <> "" then description = value
+        end if
         rxMessage(m.selected.title, description)
+        return
+    else if action = "translate"
+        meta = m.saved.metadata[m.selected.id]
+        if meta = invalid then return
+        if rxText(meta.description) = "" then return
+        rxConfirm("translate", rxTextLocale("Enviar somente a sinopse pública em inglês ao serviço de tradução?", "Send only the public English synopsis to translation service?", "¿Enviar solo la sinopsis pública en inglés al traductor?"))
+        return
+    else if action = "backupExport" or action = "backupImport"
+        if m.saved.base = ""
+            m.status.text = rxTextLocale("Conecte o celular primeiro.", "Connect the phone first.", "Conecta el móvil primero.")
+            return
+        end if
+        message = rxTextLocale("Salvar backup no compartilhador conectado? Não inclui arquivos nem código de conexão.", "Save backup to connected share? Excludes videos and access code.", "¿Guardar copia en el servidor? No incluye vídeos ni código.")
+        if action = "backupImport" then message = rxTextLocale("Restaurar backup substitui favoritos, listas, notas e histórico atuais.", "Restoring replaces current favorites, lists, notes and history.", "Restaurar reemplaza favoritos, listas, notas e historial.")
+        rxConfirm(action, message)
         return
     else if action = "openGenre"
         m.genre = value
@@ -490,7 +534,17 @@ end sub
 sub onConfirm(event as Object)
     if m.top.dialog <> invalid then m.top.dialog.close = true
     if event.GetData() <> 0 then return
-    if m.confirmKind = "clearHistory"
+    if m.confirmKind = "backupExport"
+        startJob("backupExport", {base: m.saved.base, state: m.saved})
+        return
+    else if m.confirmKind = "backupImport"
+        startJob("backupImport", {base: m.saved.base})
+        return
+    else if m.confirmKind = "translate"
+        meta = m.saved.metadata[m.selected.id]
+        startJob("translate", {description: meta.description, language: m.saved.language, groupId: m.selected.id})
+        return
+    else if m.confirmKind = "clearHistory"
         m.saved.progress = {}
         m.saved.history = {}
         m.saved.recent = {}

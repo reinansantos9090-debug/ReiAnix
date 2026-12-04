@@ -1,4 +1,5 @@
 import tempfile
+import json
 import threading
 import unittest
 from pathlib import Path
@@ -51,6 +52,31 @@ class ShareTest(unittest.TestCase):
                 server.server_close()
                 thread.join()
 
+    def test_backup_opt_in_and_token(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "anime"
+            root.mkdir()
+            backup = Path(directory) / "backup"
+            backup.mkdir()
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(root, "secret", [], {}, backup))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_port}"
+                body = json.dumps({"format": "reianix-roku", "version": 1, "state": {"favorites": {"a": True}, "base": "secret"}}).encode()
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(Request(base + "/wrong/backup", data=body, method="POST"))
+                self.assertEqual(error.exception.code, 404)
+                with urlopen(Request(base + "/secret/backup", data=body, method="POST")) as response:
+                    self.assertEqual(response.status, 200)
+                with urlopen(base + "/secret/backup") as response:
+                    restored = json.load(response)
+                self.assertEqual(restored["state"], {"favorites": {"a": True}})
+                self.assertTrue((backup / "ReiAnix-TV-backup.json").exists())
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
     def test_http_and_scope(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

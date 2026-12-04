@@ -19,6 +19,12 @@ sub runJob()
         result = {ok: true, saved: saved}
     else if op = "save"
         result = persistState(data)
+    else if op = "backupExport"
+        result = exportBackup(data.base, data.state)
+    else if op = "backupImport"
+        result = importBackup(data.base)
+    else if op = "translate"
+        result = translateSynopsis(data.description, data.language)
     else if op = "characters"
         result = lookupCharacters(data.id)
     else if op = "device"
@@ -214,9 +220,13 @@ function joinGenres(value as Dynamic) as String
     return Left(text, 240)
 end function
 
-function loadWifi(base as String) as Object
+function validWifiBase(base as String) as Boolean
     rx = CreateObject("roRegex", "^http://(192[.]168[.][0-9]{1,3}[.][0-9]{1,3}|10[.][0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}|172[.](1[6-9]|2[0-9]|3[01])[.][0-9]{1,3}[.][0-9]{1,3}):[0-9]{1,5}/[a-zA-Z0-9_-]{16,64}$", "")
-    if not rx.IsMatch(base) then return {ok: false, error: "Informe o endereço local completo exibido no celular."}
+    return rx.IsMatch(base)
+end function
+
+function loadWifi(base as String) as Object
+    if not validWifiBase(base) then return {ok: false, error: "Informe o endereço local completo exibido no celular."}
     data = requestJson(base + "/catalog")
     if type(data) <> "roAssociativeArray" then return {ok: false, error: "Não foi possível conectar. Confira o Wi-Fi e o compartilhador."}
     if type(data.items) <> "roArray" then return {ok: false, error: "Catálogo inválido."}
@@ -306,4 +316,67 @@ function lookupCharacters(id as Dynamic) as Object
     end if
     if rows.Count() = 0 then return {ok: false, error: "Personagens indisponíveis."}
     return {ok: true, characters: rows}
+end function
+
+function exportBackup(base as String, state as Object) as Object
+    if not validWifiBase(base) then return {ok: false, error: "Conecte o compartilhador local."}
+    ' Do not export the network address/token, or device-specific source preferences.
+    state.Delete("base")
+    state.Delete("source")
+    state.Delete("usb")
+    result = requestJson(base + "/backup", {format: "reianix-roku", version: 1, state: state})
+    if type(result) = "roAssociativeArray"
+        if result.ok = true then return {ok: true}
+    end if
+    return {ok: false, error: "Backup indisponível. Inicie o compartilhador com --backup-dir."}
+end function
+
+function importBackup(base as String) as Object
+    if not validWifiBase(base) then return {ok: false, error: "Conecte o compartilhador local."}
+    result = requestJson(base + "/backup")
+    if type(result) = "roAssociativeArray"
+        if result.format = "reianix-roku" and result.version = 1
+            if type(result.state) = "roAssociativeArray" then return {ok: true, saved: result.state}
+        end if
+    end if
+    return {ok: false, error: "Nenhum backup válido disponível no compartilhador."}
+end function
+
+' MyMemory GET only: send public English synopsis in bounded UTF-8 segments.
+' Never submit user notes or files. Preserve original when any segment fails.
+function translateSynopsis(description as String, language as String) as Object
+    if language <> "pt" and language <> "es" then return {ok: false, error: "Idioma de tradução indisponível."}
+    if description = "" then return {ok: false, error: "Sinopse indisponível."}
+    transfer = CreateObject("roUrlTransfer")
+    text = ""
+    part = ""
+    words = description.Split(" ")
+    segments = []
+    for each word in words
+        candidate = word
+        if part <> "" then candidate = part + " " + word
+        ' Escape length is a conservative upper bound of the UTF-8 byte length.
+        if Len(transfer.Escape(candidate)) > 470
+            if part = "" then return {ok: false, error: "Trecho longo demais para tradução."}
+            segments.Push(part)
+            part = word
+            if Len(transfer.Escape(part)) > 470 then return {ok: false, error: "Trecho longo demais para tradução."}
+        else
+            part = candidate
+        end if
+    end for
+    if part <> "" then segments.Push(part)
+    if segments.Count() > 16 then return {ok: false, error: "Sinopse longa demais para o serviço."}
+    for each segment in segments
+        url = "https://api.mymemory.translated.net/get?q=" + transfer.Escape(segment) + "&langpair=en%7C" + language
+        response = requestJson(url)
+        if response = invalid then return {ok: false, error: "Tradução temporariamente indisponível."}
+        if response.responseStatus <> 200 then return {ok: false, error: "Limite do serviço de tradução ou erro de conexão."}
+        if response.responseData = invalid then return {ok: false, error: "Tradução indisponível."}
+        translated = cleanText(response.responseData.translatedText, 700)
+        if translated = "" then return {ok: false, error: "Tradução incompleta."}
+        if text <> "" then text = text + " "
+        text = text + translated
+    end for
+    return {ok: true, text: Left(text, 2800), language: language}
 end function

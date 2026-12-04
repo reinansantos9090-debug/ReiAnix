@@ -1,4 +1,4 @@
-# ReiAnix TV — Roku (experimental 0.2)
+# ReiAnix TV — Roku (experimental 0.3)
 
 Aplicativo independente em BrightScript e SceneGraph. Não instala nem modifica
 o ReiAnix Android. Requer uma Roku com modo desenvolvedor. A interface é
@@ -74,16 +74,34 @@ Ctrl+C encerra o compartilhamento. O código aleatório muda a cada início.
 
 Não use em Wi-Fi público, não encaminhe a porta no roteador. O HTTP local
 não é criptografado; o código de acesso restringe as requisições mas não
-protege contra interceptação por terceiros na rede. A ferramenta não permite
-upload, exclusão, comandos remotos nem navegação fora da pasta selecionada.
+protege contra interceptação por terceiros na rede. A ferramenta não permite alteração dos vídeos, exclusão, comandos remotos nem navegação fora da pasta selecionada. Backup é opcional e usa uma pasta separada.
 Arquivos e sidecars autorizados são lidos em partes, com suporte a Range/HEAD para busca de vídeo.
+
+## Backup e restauração Wi-Fi
+
+Inicie o compartilhador com uma pasta de backup diferente da biblioteca:
+
+```sh
+python ~/storage/downloads/share.py ~/storage/shared/Animes --backup-dir ~/storage/shared/ReiAnixBackups
+```
+
+Conecte a TV e use Configurações > Dados locais > Exportar backup Wi-Fi.
+O arquivo ReiAnix-TV-backup.json guarda configurações e registros locais, não
+os vídeos nem o código de conexão. Restaurar substitui o estado atual após
+confirmação. O arquivo pode ser copiado manualmente para outro celular.
+A pasta USB não é gravável pelo Roku.
+
+Novidades 0.3: recomendações de animes locais, personagens AniList,
+identificação editável de episódios, renomeação/ordenação de listas,
+perfil com jornada do colecionador, quatro cores de destaque e tradução
+manual de sinopse. Não inclui sincronização de conta AniList.
 
 ## Limitações e testes
 
 - MP4/M4V/MOV/MKV são candidatos a reprodução; codecs dependem do hardware.
   Sem libmpv, FFmpeg, transcodificação ou renderização ASS avançada.
 - Varredura limitada a 2.000 vídeos e USB a 12 níveis de profundidade.
-- Metadados são resultados de busca manual com confirmação; não há tradução automática de sinopses.
+- Metadados são resultados de busca manual com confirmação. Tradução de sinopses em inglês para PT/ES via MyMemory sob confirmação, sujeita à disponibilidade e cotas.
 - A compatibilidade real com USB, codecs, rede e controle remoto deve ser
   validada num Roku físico. O compilador estático e os testes Python não
   substituem esse teste.

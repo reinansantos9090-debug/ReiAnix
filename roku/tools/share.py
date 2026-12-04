@@ -1,8 +1,10 @@
-"""Read-only, explicitly started LAN share for one chosen folder (Termux or desktop)."""
+"""LAN media share; optional backup endpoint explicitly enabled by --backup-dir."""
 import argparse
 import hashlib
 import ipaddress
 import json
+import os
+import tempfile
 import re
 import secrets
 import socket
@@ -75,7 +77,7 @@ def byte_range(header, size):
         raise ValueError("unsatisfiable range")
     return start, end, True
 
-def handler_for(root, token, entries, lookup):
+def handler_for(root, token, entries, lookup, backup_dir=None):
     payload = json.dumps({"version": 2, "items": entries}, ensure_ascii=False).encode()
     prefix = "/" + token + "/"
 
@@ -87,12 +89,64 @@ def handler_for(root, token, entries, lookup):
             self.serve(False)
         def do_HEAD(self):
             self.serve(True)
+        def send_json(self, body, head=False):
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if not head:
+                self.wfile.write(data)
+        def do_POST(self):
+            if backup_dir is None or urlsplit(self.path).path != prefix + "backup":
+                self.send_error(404)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= length <= 512 * 1024:
+                    raise ValueError("invalid length")
+                document = json.loads(self.rfile.read(length))
+                if not isinstance(document, dict) or document.get("format") != "reianix-roku" or document.get("version") != 1:
+                    raise ValueError("invalid backup")
+                state = document.get("state")
+                if not isinstance(state, dict):
+                    raise ValueError("invalid state")
+                # Exclude credentials and source-specific paths from top-level state.
+                for key in ("base", "source", "usb"):
+                    state.pop(key, None)
+                dest = backup_dir / "ReiAnix-TV-backup.json"
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=backup_dir, delete=False) as output:
+                    temp = Path(output.name)
+                    json.dump(document, output, ensure_ascii=False, separators=(",", ":"))
+                try:
+                    os.replace(temp, dest)
+                finally:
+                    temp.unlink(missing_ok=True)
+            except (ValueError, OSError, UnicodeError):
+                self.send_error(400)
+                return
+            self.send_json({"ok": True})
         def serve(self, head):
             path = urlsplit(self.path).path
             if not path.startswith(prefix):
                 self.send_error(404)
                 return
             action = path[len(prefix):]
+            if action == "backup":
+                if backup_dir is None:
+                    self.send_error(404)
+                    return
+                path = backup_dir / "ReiAnix-TV-backup.json"
+                try:
+                    if path.is_symlink() or path.stat().st_size > 512 * 1024:
+                        raise OSError("invalid backup")
+                    document = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    self.send_error(404)
+                    return
+                self.send_json(document, head)
+                return
             if action == "catalog":
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -102,7 +156,7 @@ def handler_for(root, token, entries, lookup):
                 if not head:
                     self.wfile.write(payload)
                 return
-            if action.startswith("media/"):
+            if re.fullmatch(r"media/[a-f0-9]{32}", action):
                 file = lookup.get(action[6:])
             elif action.startswith(("poster/", "banner/", "subtitle/")):
                 key = action.removesuffix(".srt") if action.startswith("subtitle/") else action
@@ -163,6 +217,7 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--ip", help="Endereço IPv4 do celular na rede Wi-Fi")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--backup-dir", type=Path, help="Habilitar backup em uma pasta separada")
     args = parser.parse_args()
     root = args.folder.expanduser().resolve(strict=True)
     if not root.is_dir():
@@ -173,7 +228,13 @@ def main():
         parser.error("Use somente um IP privado da rede Wi-Fi")
     token = secrets.token_hex(12)
     entries, lookup = catalog(root)
-    with ThreadingHTTPServer((address, args.port), handler_for(root, token, entries, lookup)) as server:
+    backup_dir = None
+    if args.backup_dir is not None:
+        backup_dir = args.backup_dir.expanduser().resolve()
+        if backup_dir.is_relative_to(root) or root.is_relative_to(backup_dir):
+            parser.error("Selecione uma pasta de backup separada da biblioteca")
+        backup_dir.mkdir(parents=True, exist_ok=True)
+    with ThreadingHTTPServer((address, args.port), handler_for(root, token, entries, lookup, backup_dir)) as server:
         print(f"{len(entries)} vídeos disponíveis. Digite na Roku:", flush=True)
         print(f"http://{address}:{args.port}/{token}", flush=True)
         print("Mantenha aberto. Ctrl+C encerra o compartilhamento.", flush=True)
