@@ -708,7 +708,7 @@ suspend fun ReiAnixSqliteLibraryRepository.setEpisodeWatchedState(
             if (!cursor.moveToFirst()) throw IllegalStateException("Episode vanished after watched-state update.")
             cursor.toEpisodeRecord()
         }
-        recordCollectorProgress(connection, existing, saved)
+        recordCollectorProgress(connection, existing, saved, playbackCheckpoint = false)
         saved
     }
 }

@@ -40,16 +40,17 @@ internal fun extendCollectorJourney(
     val titleNames = titles.mapTo(hashSetOf()) { it.title.lowercase(Locale.ROOT) }
     fun achievement(id: String, name: String, desc: String, category: String, target: Long, value: Long, icon: String = "CHECK_CIRCLE", dynamic: Boolean = false) {
         val stable = "extra_" + id
-        check(achievements.none { it.id == stable }) { "Duplicate collector achievement ID" }
-        check(achievementNames.add(name.lowercase(Locale.ROOT))) { "Duplicate collector achievement name: " + name }
+        if (achievements.any { it.id == stable }) return
+        val display = if (achievementNames.add(name.lowercase(Locale.ROOT))) name
+            else name + " (" + target + ")"
+        achievementNames.add(display.lowercase(Locale.ROOT))
         val safe = value.coerceAtLeast(0L)
-        achievements += ReiAnixCollectorAchievement(stable, name, desc, category, target, safe.coerceAtMost(target), safe, safe >= target, icon)
+        achievements += ReiAnixCollectorAchievement(stable, display, desc, category, target, safe.coerceAtMost(target), safe, safe >= target, icon)
         if (!dynamic) fixedIds.add(stable)
     }
     fun title(id: String, name: String, condition: String, unlocked: Boolean) {
         val stable = "extra_" + id
-        check(titles.none { it.id == stable }) { "Duplicate collector title ID" }
-        check(titleNames.add(name.lowercase(Locale.ROOT))) { "Duplicate collector title name: " + name }
+        if (titles.any { it.id == stable } || !titleNames.add(name.lowercase(Locale.ROOT))) return
         titles += ReiAnixCollectorTitle(stable, name, condition, unlocked)
     }
     fun n(value: Int) = value.toLong()
@@ -71,6 +72,11 @@ internal fun extendCollectorJourney(
     val remoteIds = complete.mapNotNull { it.aniListId?.takeIf { id -> id in 1L..Int.MAX_VALUE.toLong() }?.toInt() }.toSet()
     val hiddenGems = n(remoteIds.count { id -> (extras.catalogFacts[id]?.popularity ?: 0) in 1..10_000 })
     val franchises = n(completedCollectorFranchises(remoteIds, extras.catalogFacts))
+    val rewatches = n(completed.keys.count { id ->
+        library[id].orEmpty().filter { it.missing != true }.let { episodes ->
+            episodes.isNotEmpty() && episodes.all { extras.preferences[ReiAnixCollectorHistory.REPLAY_PREFIX + it.id] == "done" }
+        }
+    })
     val notes = n(catalog.count { !it.personalNote.isNullOrBlank() })
     val tagged = n(catalog.count { decodeGenres(it.userTagsJson).isNotEmpty() })
     val ratings = n(library.keys.count { (extras.preferences["reianix.personal.rating." + it]?.toIntOrNull() ?: -1) in 0..100 })
@@ -216,19 +222,21 @@ internal fun extendCollectorJourney(
     title("alphabet", "Mestre do Alfabeto", "Complete o desafio A–Z.", alphabet == 26)
     title("relics", "Caçador de Relíquias", "Conclua 20 animes anteriores a 1980.", years.count { it < 1980 } >= 20)
     title("hidden_gems", "Caçador de Joias", "Conclua 10 animes com até 10.000 usuários no AniList.", hiddenGems >= 10)
+    title("rewatches_20", "Eterno Nostálgico", "Reassista 20 animes completos.", rewatches >= 20)
     title("franchises_10", "Mestre das Franquias", "Conclua 10 franquias principais completas.", franchises >= 10)
     title("ghibli", "Espírito Ghibli", "Conclua 10 animes do Studio Ghibli.", complete.count {
         it.studio.orEmpty().split(',').any { studio -> studio.trim().equals("Studio Ghibli", true) }
     } >= 10)
     // The card is a complete 3x3 challenge, not a random or time-based unlock.
-    val bingoIds = listOf("first_episode", "anime_1", "extra_library_1", "extra_content_1h",
-        "extra_active_1", "extra_films_1", "extra_notes_1", "extra_ratings_1", "extra_scenes_1")
-    val bingoCompleted = achievements.count { it.id in bingoIds && it.unlocked }.toLong()
+    val bingoCompleted = achievements.count { it.id in COLLECTOR_BINGO_IDS && it.unlocked }.toLong()
     achievement("bingo", "Bingo de animes", "Complete as 9 metas: primeiro episódio, anime, acervo, hora, dia, filme, nota, avaliação e cena.", "Exploração", 9, bingoCompleted)
     title("achievements_100", "Mestre das Conquistas", "Desbloqueie 100 conquistas.", achievements.count { it.unlocked } >= 100)
     title("all_fixed", "Lenda das Animações", "Desbloqueie todas as conquistas fixas.",
         achievements.filter { it.id in fixedIds }.all { it.unlocked })
 }
+
+internal val COLLECTOR_BINGO_IDS = listOf("first_episode", "anime_1", "extra_library_1", "extra_content_1h",
+    "extra_active_1", "extra_films_1", "extra_notes_1", "extra_ratings_1", "extra_scenes_1")
 
 /** Longest recorded run; calendar arithmetic avoids 23/25-hour DST errors. */
 internal fun longestCollectorStreak(days: Set<String>): Int {

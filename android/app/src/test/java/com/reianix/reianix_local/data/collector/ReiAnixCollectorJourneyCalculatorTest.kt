@@ -132,6 +132,25 @@ class ReiAnixCollectorJourneyCalculatorTest {
         assertFalse(result.achievements.first { it.id == "extra_roulette_1" }.unlocked)
     }
 
+    @Test
+    fun completeFranchiseCountsOnlyFullyKnownConnectedTitles() {
+        val facts = mapOf(1 to CollectorCatalogFact(1_000, "FINISHED", setOf(2)),
+            2 to CollectorCatalogFact(1_000, "FINISHED", setOf(1, 3)),
+            3 to CollectorCatalogFact(1_000, "FINISHED", setOf(2)))
+        assertEquals(0, completedCollectorFranchises(setOf(1, 2), facts))
+        assertEquals(1, completedCollectorFranchises(setOf(1, 2, 3), facts))
+        assertEquals(0, completedCollectorFranchises(setOf(1, 2, 3), facts - 3))
+    }
+
+    @Test
+    fun selectedFixedGoalsAndTitlesArePresentEvenWithEmptyLibrary() {
+        val result = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
+        assertEquals(96, result.achievements.size)
+        assertEquals(60, result.titles.size)
+        assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
+        assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
+    }
+
     private fun row(
         id: Long,
         animeId: Long,
