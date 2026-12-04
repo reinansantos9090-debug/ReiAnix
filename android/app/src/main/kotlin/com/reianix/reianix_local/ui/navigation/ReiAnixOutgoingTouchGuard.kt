@@ -2,6 +2,8 @@
 
 package com.reianix.reianix_local.ui.navigation
 
+import com.reianix.reianix_local.ui.theme.reiAnixLandscapeSafeSides
+
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
@@ -85,6 +87,10 @@ internal fun NavGraphBuilder.reiAnixGuardedComposable(
             Modifier
                 .fillMaxSize()
                 .then(touchPlacement)
+                .then(
+                    if (route == ReiAnixRoutes.HOME || route == ReiAnixRoutes.DETAILS) Modifier
+                    else Modifier.reiAnixLandscapeSafeSides(),
+                )
                 .then(if (benchmarkTag != null) Modifier.testTag(benchmarkTag) else Modifier)
                 .blockOutgoingDestinationTouches(navController, entry.id),
         ) {

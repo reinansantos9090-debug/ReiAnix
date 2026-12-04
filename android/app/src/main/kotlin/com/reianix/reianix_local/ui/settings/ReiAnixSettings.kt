@@ -91,9 +91,9 @@ import com.reianix.reianix_local.viewmodel.ReiAnixSettingsViewModel
 import com.reianix.reianix_local.data.settings.ReiAnixPalette
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
-import androidx.compose.foundation.layout.widthIn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixPalette
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixScreenWidth
 
 data class ReiAnixSettingsCategoryUiModel(
     val label: String,
@@ -357,7 +357,7 @@ fun ReiAnixSettingsScreen(
         ) {
             LazyColumn(
                 modifier = Modifier
-                    .widthIn(max = LocalReiAnixResponsiveMetrics.current.settingsMaxWidth)
+                    .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current, settings = true)
                     .fillMaxSize(),
                 state = listState,
                 contentPadding = PaddingValues(
@@ -587,7 +587,7 @@ private fun ReiAnixComposeSettingsCategoryScreen(
         LazyColumn(
             state = rememberSaveable(category, initialItemIndex, saver = LazyListState.Saver) { LazyListState(initialItemIndex) },
             modifier = Modifier
-                .widthIn(max = LocalReiAnixResponsiveMetrics.current.settingsMaxWidth)
+                .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current, settings = true)
                 .fillMaxWidth(),
             contentPadding = PaddingValues(
                 horizontal = 0.dp,

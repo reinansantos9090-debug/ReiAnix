@@ -74,13 +74,13 @@ import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.navigation.navigateToTopLevel
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixScreenWidth
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 
@@ -256,7 +256,7 @@ private fun ReiAnixMyListReadyContent(
 
     PullToRefreshBox(
         modifier = modifier
-            .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
+            .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current)
             .fillMaxWidth(),
         state = refreshState,
         isRefreshing = isRefreshing,
@@ -279,7 +279,7 @@ private fun ReiAnixMyListReadyContent(
             ),
             state = listState,
             modifier = Modifier
-                .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
+                .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current)
                 .fillMaxWidth(),
             contentPadding = PaddingValues(
                 start = LocalReiAnixResponsiveMetrics.current.horizontalPadding,

@@ -16,6 +16,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -108,6 +110,7 @@ import com.reianix.reianix_local.R
 import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
+import com.reianix.reianix_local.ui.theme.reiAnixLandscapeSafeSides
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -165,6 +168,7 @@ fun ReiAnixAppShell(
     flatCards: Boolean = false,
     hideBarForComparison: Boolean = false,
 ) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
     val capsules = visible && navigationStyle == "capsules"
     val floating = visible && navigationStyle != "classic" && !capsules
@@ -201,8 +205,11 @@ fun ReiAnixAppShell(
                     Box(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp))
                 }
             },
+            // Landscape artwork may reach the physical short edges. The
+            // destination guard and individual hero controls own side safety.
             contentWindowInsets = WindowInsets.safeDrawing.only(
-                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                if (landscape) WindowInsetsSides.Bottom
+                else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
             ),
         ) { innerPadding ->
             CompositionLocalProvider(
@@ -220,7 +227,7 @@ fun ReiAnixAppShell(
                 backdrop = if (canBlur) backdrop else null,
                 lightweight = lightweightBar,
                 onDestinationClick = onBottomDestinationClick,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).reiAnixLandscapeSafeSides().navigationBarsPadding().padding(bottom = 14.dp),
             )
         }
         androidx.activity.compose.BackHandler(enabled = visible && hideBarForComparison) {
@@ -346,6 +353,7 @@ private fun ClassicBottomNavigation(
     Row(
         modifier = Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
+            .reiAnixLandscapeSafeSides()
             .navigationBarsPadding()
             .height(64.dp)
             .selectableGroup(),

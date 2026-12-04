@@ -2,13 +2,21 @@ package com.reianix.reianix_local.ui.theme
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -52,6 +60,11 @@ data class ReiAnixResponsiveMetrics(
     val settingsMaxWidth: Dp,
     val textMaxWidth: Dp,
 ) {
+    // A wider phone should fit more posters, not automatically enlarge them.
+    // Use the short edge in landscape and keep the existing portrait scale.
+    private val cardWidthClass: ReiAnixWindowWidthClass
+        get() = if (isLandscape) responsiveWidthClass(minOf(maxWidth, maxHeight)) else widthClass
+
     private fun preferredCardWidth(preference: String): Dp =
         when (preference.trim().lowercase()) {
             "small" -> ReiAnixTokens.Dimensions.cardWidthSmall
@@ -66,11 +79,11 @@ data class ReiAnixResponsiveMetrics(
             "large" -> ReiAnixTokens.Dimensions.gridMinWidthLarge
             else -> ReiAnixTokens.Dimensions.gridMinWidthMedium
         }
-        if (widthClass == ReiAnixWindowWidthClass.COMPACT) return compactBase
+        if (cardWidthClass == ReiAnixWindowWidthClass.COMPACT) return compactBase
 
         // Preserve distinct card sizes on tablets, where the previous
         // minimum-width clamp collapsed small/medium/large into one value.
-        val mediumBase = when (widthClass) {
+        val mediumBase = when (cardWidthClass) {
             ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumLibraryGridMinWidth
             ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedLibraryGridMinWidth
             ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Dimensions.gridMinWidthMedium
@@ -81,7 +94,7 @@ data class ReiAnixResponsiveMetrics(
 
     fun homeCardWidth(preference: String): Dp {
         val base = preferredCardWidth(preference)
-        return when (widthClass) {
+        return when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> base
             ReiAnixWindowWidthClass.MEDIUM -> maxOf(base, ReiAnixTokens.Responsive.mediumHomeCardWidth)
             ReiAnixWindowWidthClass.EXPANDED -> maxOf(base, ReiAnixTokens.Responsive.expandedHomeCardWidth)
@@ -91,12 +104,12 @@ data class ReiAnixResponsiveMetrics(
     /** Shared poster scale for Home and Library, from compact to expanded. */
     fun posterCardWidth(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 54.dp
             ReiAnixWindowWidthClass.MEDIUM -> 68.dp
             ReiAnixWindowWidthClass.EXPANDED -> 84.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 172.dp
             ReiAnixWindowWidthClass.MEDIUM -> 184.dp
             ReiAnixWindowWidthClass.EXPANDED -> 184.dp
@@ -106,12 +119,12 @@ data class ReiAnixResponsiveMetrics(
 
     fun posterRailPadding(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 4.dp
             ReiAnixWindowWidthClass.MEDIUM -> 12.dp
             ReiAnixWindowWidthClass.EXPANDED -> 16.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 16.dp
             ReiAnixWindowWidthClass.MEDIUM -> 24.dp
             ReiAnixWindowWidthClass.EXPANDED -> 32.dp
@@ -121,12 +134,12 @@ data class ReiAnixResponsiveMetrics(
 
     fun posterRailSpacing(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 3.dp
             ReiAnixWindowWidthClass.MEDIUM -> 6.dp
             ReiAnixWindowWidthClass.EXPANDED -> 8.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 12.dp
             ReiAnixWindowWidthClass.MEDIUM -> 14.dp
             ReiAnixWindowWidthClass.EXPANDED -> 16.dp
@@ -136,12 +149,12 @@ data class ReiAnixResponsiveMetrics(
 
     fun posterGridSpacing(size: Int): Dp {
         val fraction = size.coerceIn(0, 16) / 16f
-        val minimum = when (widthClass) {
+        val minimum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 3.dp
             ReiAnixWindowWidthClass.MEDIUM -> 6.dp
             ReiAnixWindowWidthClass.EXPANDED -> 8.dp
         }
-        val maximum = when (widthClass) {
+        val maximum = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> 10.dp
             ReiAnixWindowWidthClass.MEDIUM -> 12.dp
             ReiAnixWindowWidthClass.EXPANDED -> 14.dp
@@ -150,14 +163,14 @@ data class ReiAnixResponsiveMetrics(
     }
 
     val homeContinueCardWidth: Dp
-        get() = when (widthClass) {
+        get() = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Responsive.compactContinueCardWidth
             ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumContinueCardWidth
             ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedContinueCardWidth
         }
 
     val searchGridMinWidth: Dp
-        get() = when (widthClass) {
+        get() = when (cardWidthClass) {
             ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Responsive.compactSearchGridMinWidth
             ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumSearchGridMinWidth
             ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedSearchGridMinWidth
@@ -237,7 +250,15 @@ fun ReiAnixResponsiveRoot(
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
-        val metrics = reiAnixResponsiveMetrics(maxWidth, maxHeight)
+        // The keyboard can shorten a portrait viewport. Do not treat that
+        // as a rotation. Configuration describes the app window orientation.
+        val orientation = LocalConfiguration.current.orientation
+        val landscape = when (orientation) {
+            Configuration.ORIENTATION_LANDSCAPE -> true
+            Configuration.ORIENTATION_PORTRAIT -> false
+            else -> maxHeight.value.isFinite() && maxWidth > maxHeight
+        }
+        val metrics = reiAnixResponsiveMetrics(maxWidth, maxHeight, landscape)
 
         CompositionLocalProvider(
             LocalReiAnixResponsiveMetrics provides metrics,
@@ -252,14 +273,43 @@ fun ReiAnixResponsiveRoot(
     }
 }
 
-internal fun reiAnixResponsiveMetrics(maxWidth: Dp, maxHeight: Dp): ReiAnixResponsiveMetrics {
-    val widthClass = when {
-        maxWidth >= ReiAnixResponsiveBreakpoints.expandedWidth ->
-            ReiAnixWindowWidthClass.EXPANDED
-        maxWidth >= ReiAnixResponsiveBreakpoints.mediumWidth ->
-            ReiAnixWindowWidthClass.MEDIUM
-        else -> ReiAnixWindowWidthClass.COMPACT
+/**
+ * Leave the incoming constraints untouched in landscape, even if a nested
+ * poster scope uses a different density. The app shell already applies the
+ * Android safe drawing insets; no additional screen-wide cap is needed.
+ * Portrait retains the original widthIn behavior.
+ */
+internal fun Modifier.reiAnixScreenWidth(
+    metrics: ReiAnixResponsiveMetrics,
+    settings: Boolean = false,
+): Modifier = if (metrics.isLandscape) this else widthIn(
+    max = if (settings) metrics.settingsMaxWidth else metrics.contentMaxWidth,
+)
+
+/** Protect interactive content, not the full-bleed artwork behind it.
+ * windowInsetsPadding consumes the applied sides for descendants, so nested
+ * controls never receive duplicate cutout margins.
+ */
+@Composable
+internal fun Modifier.reiAnixLandscapeSafeSides(): Modifier =
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+    } else {
+        this
     }
+
+private fun responsiveWidthClass(width: Dp): ReiAnixWindowWidthClass = when {
+    width >= ReiAnixResponsiveBreakpoints.expandedWidth -> ReiAnixWindowWidthClass.EXPANDED
+    width >= ReiAnixResponsiveBreakpoints.mediumWidth -> ReiAnixWindowWidthClass.MEDIUM
+    else -> ReiAnixWindowWidthClass.COMPACT
+}
+
+internal fun reiAnixResponsiveMetrics(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    isLandscape: Boolean = maxHeight.value.isFinite() && maxWidth > maxHeight,
+): ReiAnixResponsiveMetrics {
+    val widthClass = responsiveWidthClass(maxWidth)
     val heightClass = when {
         maxHeight >= ReiAnixResponsiveBreakpoints.expandedHeight ->
             ReiAnixWindowHeightClass.EXPANDED
@@ -268,25 +318,25 @@ internal fun reiAnixResponsiveMetrics(maxWidth: Dp, maxHeight: Dp): ReiAnixRespo
         else -> ReiAnixWindowHeightClass.COMPACT
     }
 
-    val horizontalPadding = when (widthClass) {
+    val horizontalPadding = if (isLandscape) ReiAnixTokens.Dimensions.screenHorizontalPadding else when (widthClass) {
         ReiAnixWindowWidthClass.COMPACT -> ReiAnixTokens.Dimensions.screenHorizontalPadding
         ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumHorizontalPadding
         ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedHorizontalPadding
     }
 
-    val contentMaxWidth = when (widthClass) {
+    val contentMaxWidth = if (isLandscape) maxWidth else when (widthClass) {
         ReiAnixWindowWidthClass.COMPACT -> maxWidth
         ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumContentMaxWidth
         ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedContentMaxWidth
     }
 
-    val settingsMaxWidth = when (widthClass) {
+    val settingsMaxWidth = if (isLandscape) maxWidth else when (widthClass) {
         ReiAnixWindowWidthClass.COMPACT -> maxWidth
         ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumSettingsMaxWidth
         ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedSettingsMaxWidth
     }
 
-    val textMaxWidth = when (widthClass) {
+    val textMaxWidth = if (isLandscape) maxWidth else when (widthClass) {
         ReiAnixWindowWidthClass.COMPACT -> maxWidth
         ReiAnixWindowWidthClass.MEDIUM -> ReiAnixTokens.Responsive.mediumTextMaxWidth
         ReiAnixWindowWidthClass.EXPANDED -> ReiAnixTokens.Responsive.expandedTextMaxWidth
@@ -297,7 +347,7 @@ internal fun reiAnixResponsiveMetrics(maxWidth: Dp, maxHeight: Dp): ReiAnixRespo
         maxHeight = maxHeight,
         widthClass = widthClass,
         heightClass = heightClass,
-        isLandscape = maxHeight.value.isFinite() && maxWidth > maxHeight,
+        isLandscape = isLandscape,
         horizontalPadding = horizontalPadding,
         contentMaxWidth = contentMaxWidth,
         settingsMaxWidth = settingsMaxWidth,

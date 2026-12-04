@@ -93,8 +93,8 @@ import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.widthIn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixScreenWidth
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 import com.reianix.reianix_local.ui.storage.ReiAnixSafFileManagerRoute
@@ -953,7 +953,7 @@ private fun OrganizeCollectionContent(
         columns = GridCells.Adaptive(minSize = LocalReiAnixResponsiveMetrics.current.libraryGridMinWidth("medium")),
         state = gridState,
         modifier = modifier
-            .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
+            .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current)
             .fillMaxWidth()
             .imePadding(),
         contentPadding = PaddingValues(

@@ -148,6 +148,7 @@ import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.navigation.navigateToTopLevel
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixScreenWidth
 import com.reianix.reianix_local.ui.theme.LocalReiAnixPosterSize
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
@@ -930,7 +931,7 @@ private fun ColumnScope.LibraryReadyContent(
 
     PullToRefreshBox(
         modifier = modifier
-            .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
+            .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current)
             .fillMaxWidth(),
         state = refreshState,
         isRefreshing = isRefreshing,
@@ -1360,7 +1361,7 @@ private fun LibraryLoadingGrid(
             minSize = LocalReiAnixResponsiveMetrics.current.libraryGridMinWidth("medium"),
         ),
         modifier = modifier
-            .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
+            .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current)
             .fillMaxWidth(),
         userScrollEnabled = false,
         contentPadding = PaddingValues(
