@@ -139,10 +139,11 @@ class ReiAnixDetailsInstrumentedTest {
     }
 
     @Test
-    fun headerPinChangesDirectlyAndAniListRemainsIndependent() {
+    fun headerOverflowTogglesPinAndManualAssociationRemainsIndependent() {
         val state = mutableStateOf(detailsStateWithEpisodes(1))
         var pinCalls = 0
         var managed = 0
+        var manual = 0
         var refreshed = 0
         composeRule.setContent {
             ReiAnixComposeRoot {
@@ -153,6 +154,7 @@ class ReiAnixDetailsInstrumentedTest {
                     onWatch = {},
                     onToggleFavorite = {},
                     onManageAniList = { managed++ },
+                    onManualAniList = { manual++ },
                     onTogglePinned = { id ->
                         assertEquals(700L, id)
                         val current = requireNotNull(state.value.anime)
@@ -164,14 +166,19 @@ class ReiAnixDetailsInstrumentedTest {
                 )
             }
         }
+        val overflow = composeRule.onNodeWithTag("details-overflow")
         val pin = composeRule.onNodeWithTag("details-pin")
-        composeRule.onNodeWithTag("details-overflow").assertDoesNotExist()
-        pin.assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Fixar").assertExists()
+        overflow.assertIsDisplayed()
+        pin.assertDoesNotExist()
+        overflow.performClick()
+        composeRule.onNodeWithText("Fixar").assertIsDisplayed()
         pin.performClick()
-        composeRule.onNodeWithContentDescription("Desafixar").assertExists()
+        overflow.performClick()
+        composeRule.onNodeWithText("Desafixar").assertIsDisplayed()
         pin.performClick()
-        composeRule.onNodeWithContentDescription("Fixar").assertExists()
+        overflow.performClick()
+        composeRule.onNodeWithText("Fixar").assertIsDisplayed()
+        composeRule.onNodeWithTag("details-manual-anilist").performClick()
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-quick-actions"))
         composeRule.onNodeWithTag("details-quick-anilist").performClick()
@@ -180,6 +187,7 @@ class ReiAnixDetailsInstrumentedTest {
         composeRule.runOnIdle {
             assertEquals(2, pinCalls)
             assertEquals(1, managed)
+            assertEquals(1, manual)
             assertEquals(0, refreshed)
         }
     }
