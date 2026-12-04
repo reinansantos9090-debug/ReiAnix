@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tv
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 
 internal data class SettingsEntry(val key: String, val title: String, val keywords: String = "")
@@ -26,6 +27,7 @@ internal val SettingsRootCategories = listOf(
     ReiAnixSettingsCategoryUiModel("Dados e Backup", "Configurações locais, backup e cache", Icons.Filled.Backup),
     ReiAnixSettingsCategoryUiModel("Contas e Avançado", "AniList", Icons.Filled.Settings),
     ReiAnixSettingsCategoryUiModel("Pastas", "Pastas locais da biblioteca", Icons.Filled.LibraryBooks),
+    ReiAnixSettingsCategoryUiModel("Compartilhamento com TV", "Compartilhar biblioteca pela rede Wi-Fi", Icons.Filled.Tv),
     ReiAnixSettingsCategoryUiModel("Sobre", "Versão, informações e licenças", Icons.Filled.Info),
 )
 

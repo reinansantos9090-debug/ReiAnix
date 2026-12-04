@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ReiAnixScene" extends="Scene">
+    <script type="text/brightscript" uri="pkg:/components/ReiAnixScene.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Catalog.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Presentation.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Settings.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Playback.brs" />
+    <children>
+        <Rectangle id="background" width="1920" height="1080" color="0x10131BFF" />
+        <Group id="browser">
+            <Rectangle id="sidebar" width="320" height="1080" color="0x191E2AFF" />
+            <Label id="brand" translation="[48,54]" width="250" height="76" text="ReiAnix TV" font="font:LargeBoldSystemFont" color="0x74A8FFFF" />
+            <LabelList id="menu" translation="[46,165]" itemSize="[240,78]" numRows="10" color="0xFFFFFFFF" />
+            <Label id="heading" translation="[365,50]" width="1450" height="70" font="font:LargeBoldSystemFont" />
+            <Label id="status" translation="[370,125]" width="1450" height="68" wrap="true" font="font:SmallSystemFont" />
+            <Group id="catalogPanel">
+                <Group id="hero" visible="false">
+                    <Rectangle translation="[390,205]" width="1430" height="310" color="0x202A3AFF" />
+                    <Poster id="heroPoster" translation="[1130,205]" width="690" height="310" loadWidth="690" loadHeight="310" loadDisplayMode="scaleToZoom" />
+                    <Label id="heroTitle" translation="[425,230]" width="685" height="68" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+                    <Label id="heroText" translation="[425,312]" width="680" height="180" wrap="true" maxLines="5" font="font:SmallSystemFont" color="0xFFFFFFFF" />
+                </Group>
+                <PosterGrid id="grid" translation="[385,225]" basePosterSize="[228,342]" itemSpacing="[26,30]" numColumns="5" numRows="2" posterDisplayMode="scaleToZoom" failedBitmapUri="pkg:/images/poster-placeholder.png" caption1NumLines="2" caption1Color="0xFFFFFFFF" focusBitmapBlendColor="0x579CFFFF" />
+                <RowList id="rails" translation="[390,225]" itemSize="[1440,395]" itemSpacing="[0,40]" rowItemSize="[[220,350]]" rowItemSpacing="[[24,0]]" showRowLabel="[true]" rowLabelOffset="[[0,4]]" numRows="2" itemComponentName="AnimeCard" />
+            </Group>
+            <Group id="listPanel" visible="false">
+                <LabelList id="list" translation="[385,220]" itemSize="[830,65]" numRows="11" />
+                <Poster id="banner" translation="[1240,225]" width="600" height="240" loadWidth="600" loadHeight="240" loadDisplayMode="limitSize" />
+                <Rectangle id="profileBorder" translation="[1254,389]" width="222" height="327" color="0x579CFFFF" visible="false" />
+                <Rectangle id="posterBg" translation="[1260,395]" width="210" height="315" color="0x303848FF" />
+                <Poster id="poster" translation="[1260,395]" width="210" height="315" loadWidth="210" loadHeight="315" loadDisplayMode="limitSize" failedBitmapUri="pkg:/images/poster-placeholder.png" />
+                <Label id="meta" translation="[1490,470]" width="350" height="245" wrap="true" maxLines="6" font="font:SmallSystemFont" />
+                <Label id="info" translation="[1240,735]" width="600" height="235" wrap="true" maxLines="6" font="font:SmallSystemFont" />
+            </Group>
+            <Label id="hint" translation="[370,1012]" width="1460" height="40" font="font:SmallSystemFont" />
+        </Group>
+        <Timer id="phoneTimer" duration="30" repeat="true" />
+        <Video id="video" visible="false" width="1920" height="1080" enableUI="true" />
+    </children>
+</component>
