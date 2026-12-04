@@ -365,10 +365,12 @@ fun ReiAnixNavigationHost(
     showBottomNavigation: Boolean = true,
     onOpenCollector: () -> Unit = {},
     settingsGeneral: @Composable () -> Unit = settings,
+    television: Boolean = false,
 ) {
     ReiAnixNavigationHost(
         home = {
-            ReiAnixHomeRoute(
+            if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvHome(navController, homeViewModel, continueWatchingEnabled, continueWatchingLimit)
+            else ReiAnixHomeRoute(
                 navController = navController,
                 viewModel = homeViewModel,
                 cardSize = appearanceCardSize,
@@ -379,7 +381,8 @@ fun ReiAnixNavigationHost(
             )
         },
         library = {
-            ReiAnixLibraryRoute(
+            if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvLibrary(navController, homeViewModel, false)
+            else ReiAnixLibraryRoute(
                 navController = navController,
                 viewModel = homeViewModel,
                 cardSize = appearanceCardSize,
@@ -387,7 +390,7 @@ fun ReiAnixNavigationHost(
                 defaultSortKey = librarySortDefault,
             )
         },
-        myList = myList,
+        myList = { if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvLibrary(navController, homeViewModel, true) else myList() },
         collections = {
             ReiAnixCollectionsRoute(
                 navController = navController,
@@ -404,7 +407,8 @@ fun ReiAnixNavigationHost(
             )
         },
         search = {
-            ReiAnixSearchRoute(
+            if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvSearch(navController, homeViewModel)
+            else ReiAnixSearchRoute(
                 navController = navController,
                 viewModel = homeViewModel,
                 cardSize = appearanceCardSize,
@@ -419,7 +423,8 @@ fun ReiAnixNavigationHost(
         storage = storage,
         recovery = recovery,
         details = { args ->
-            ReiAnixDetailsRoute(
+            if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvDetails(navController, homeViewModel, args.animeId)
+            else ReiAnixDetailsRoute(
                 navController = navController,
                 viewModel = homeViewModel,
                 animeId = args.animeId,
@@ -431,7 +436,8 @@ fun ReiAnixNavigationHost(
         modifier = modifier,
         navController = navController,
         startDestination = startDestination,
-        showBottomNavigation = showBottomNavigation,
+        showBottomNavigation = showBottomNavigation && !television,
+        television = television,
         onOpenCollector = onOpenCollector,
     )
 }
@@ -461,6 +467,7 @@ fun ReiAnixNavigationHost(
     onOpenCollector: () -> Unit = {},
     settingsGeneral: @Composable () -> Unit = settings,
     profile: @Composable () -> Unit = {},
+    television: Boolean = false,
 ) {
     val effectiveStartDestination = ReiAnixRoutes.normalizeStartDestination(startDestination)
     LaunchedEffect(startDestination, effectiveStartDestination) {
@@ -541,7 +548,7 @@ fun ReiAnixNavigationHost(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding),
             enterTransition = {
-                when (reiAnixRouteAnimation(
+                if (television) EnterTransition.None else when (reiAnixRouteAnimation(
                     initialState.destination.route, targetState.destination.route,
                     initialState.id == targetState.id,
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
@@ -554,6 +561,7 @@ fun ReiAnixNavigationHost(
                 }
             },
             exitTransition = exit@{
+                if (television) return@exit ExitTransition.None
                 val fromRoute = initialState.destination.route
                 val fromBottomDestination = fromRoute == ReiAnixRoutes.MY_LIST ||
                     topLevelDestinations.any { it.route == fromRoute }
@@ -577,7 +585,7 @@ fun ReiAnixNavigationHost(
                 }
             },
             popEnterTransition = {
-                when (reiAnixRouteAnimation(
+                if (television) EnterTransition.None else when (reiAnixRouteAnimation(
                     initialState.destination.route, targetState.destination.route,
                     initialState.id == targetState.id,
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),
@@ -590,7 +598,7 @@ fun ReiAnixNavigationHost(
                 }
             },
             popExitTransition = {
-                when (reiAnixRouteAnimation(
+                if (television) ExitTransition.None else when (reiAnixRouteAnimation(
                     initialState.destination.route, targetState.destination.route,
                     initialState.id == targetState.id,
                     ReiAnixMotionPolicy.systemAnimationsEnabled(),

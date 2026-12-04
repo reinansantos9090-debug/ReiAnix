@@ -114,6 +114,7 @@ class ReiAnixComposeLibraryHost(
         if (view.tag != CONTENT_TAG) {
             view.tag = CONTENT_TAG
             view.setContent {
+            val television = remember(activity) { com.reianix.reianix_local.player.DeviceInteractionProfile.detect(activity).isTelevision }
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
             val appearancePalette by settingsViewModel.appearancePalette.collectAsStateWithLifecycle()
             val navigationStyle by settingsViewModel.navigationStyle.collectAsStateWithLifecycle()
@@ -498,7 +499,8 @@ class ReiAnixComposeLibraryHost(
                         continueWatchingEnabled = continueWatchingEnabled,
                         continueWatchingLimit = continueWatchingLimit,
                         settings = {
-                            ReiAnixSettingsRoute(
+                            if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvSettings(navController, settingsViewModel, activity)
+                            else ReiAnixSettingsRoute(
                                 viewModel = settingsViewModel,
                                 onBack = {
                                     if (!navController.popBackStack()) {
@@ -581,7 +583,8 @@ class ReiAnixComposeLibraryHost(
                             )
                         },
                         storage = {
-                            ReiAnixStorageRoute(
+                            if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvFolders(navController, libraryViewModel, activity)
+                            else ReiAnixStorageRoute(
                                 viewModel = libraryViewModel,
                                 title = androidx.compose.ui.res.stringResource(com.reianix.reianix_local.R.string.storage_library_folder),
                                 onBack = {
@@ -598,12 +601,18 @@ class ReiAnixComposeLibraryHost(
                         },
                         startDestination = startDestination,
                         showBottomNavigation = true,
+                        television = television,
                         onOpenCollector = {
                             navController.navigateToCollector()
                         },
                     )
                     if (onboardingAllowed && welcomeRequired == true) {
-                        ReiAnixLibraryFolderOnboarding(
+                        if (television) com.reianix.reianix_local.ui.tv.ReiAnixTvWelcome(
+                            selectedFolder = welcomeFolderPaths.selectedFolder,
+                            onSelect = { activity.requestNativeStorageAction("select_tree") },
+                            onMedia = { activity.requestNativeStorageAction("request_media_access") },
+                            onContinue = activity::completeReiAnixWelcome,
+                        ) else ReiAnixLibraryFolderOnboarding(
                             state = nativeOnboarding.phase,
                             error = nativeOnboarding.error,
                             selectedFolderPath = welcomeFolderPaths.selectedFolder,
