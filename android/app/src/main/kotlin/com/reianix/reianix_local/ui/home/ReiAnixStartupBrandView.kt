@@ -16,6 +16,14 @@ import com.reianix.reianix_local.ui.motion.ReiAnixMotionPolicy
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** Shared brand palette for the startup and Home wordmarks. */
+internal object ReiAnixWordmarkColors {
+    const val white = Color.WHITE
+    val lightBlue = Color.rgb(144, 182, 242)
+    val blue = Color.rgb(37, 121, 255)
+    const val middleStop = 0.52f
+}
+
 /**
  * One-shot startup wordmark: the original launcher icon, beside bold ReiAnix
  * lettering with the approved white-to-blue gradient. No image requests or
@@ -66,8 +74,8 @@ internal class ReiAnixStartupBrandView(context: Context) : View(context) {
         baseline = h / 2f - (metrics.ascent + metrics.descent) / 2f
         gradient = LinearGradient(
             textX, 0f, textX + textWidth.coerceAtLeast(1f), 0f,
-            intArrayOf(Color.WHITE, Color.rgb(144, 182, 242), Color.rgb(37, 121, 255)),
-            floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP,
+            intArrayOf(ReiAnixWordmarkColors.white, ReiAnixWordmarkColors.lightBlue, ReiAnixWordmarkColors.blue),
+            floatArrayOf(0f, ReiAnixWordmarkColors.middleStop, 1f), Shader.TileMode.CLAMP,
         )
         textPaint.shader = gradient
     }

@@ -29,6 +29,7 @@ import com.reianix.reianix_local.ui.theme.LocalReiAnixWallpaperVisible
 
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -107,6 +108,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import com.reianix.reianix_local.ui.theme.reiAnixDarkPaletteScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -653,14 +658,30 @@ internal fun HomeHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = "ReiAnix",
-            style = ReiAnixTokens.TypographyTokens.brandTitle.copy(fontSize = 22.sp, lineHeight = 26.sp, shadow = null),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
+        Box(modifier = Modifier.weight(1f)) {
+            // Keep the logo independent of the user-selected app typeface.
+            // Its natural text width (not the weighted header slot) sizes the gradient.
+            BasicText(
+                text = "ReiAnix",
+                style = TextStyle(
+                    brush = remember {
+                        Brush.horizontalGradient(
+                            0f to Color(ReiAnixWordmarkColors.white),
+                            ReiAnixWordmarkColors.middleStop to Color(ReiAnixWordmarkColors.lightBlue),
+                            1f to Color(ReiAnixWordmarkColors.blue),
+                        )
+                    },
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    lineHeight = 26.sp,
+                    letterSpacing = 0.sp,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
         if (onOpenTimeline != null) {
             HomeHeaderIcon(Icons.Filled.History, stringResource(R.string.more_timeline), onOpenTimeline)
         }
