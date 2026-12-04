@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,6 +72,8 @@ fun ReiAnixTimelineHubRoute(
         mutableStateOf(initialSection.takeIf(allowedSections::contains) ?: "animes")
     }
 
+    var collectorPage by rememberSaveable { mutableStateOf("menu") }
+
     var groups by remember(viewModel) {
         mutableStateOf<List<ReiAnixLibraryDiscovery.TimelineGroup>?>(null)
     }
@@ -103,6 +106,8 @@ fun ReiAnixTimelineHubRoute(
         Column(
             modifier = Modifier.fillMaxSize().background(reiAnixScreenBackground()),
         ) {
+            val collectorSubpage = selectedTab == "colecionador" && collectorPage != "menu"
+            if (!collectorSubpage) {
             ReiAnixTopBar(
                 title = stringResource(R.string.more_timeline),
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -124,10 +129,15 @@ fun ReiAnixTimelineHubRoute(
                         selected = selectedTab == section,
                         onClick = { selectedTab = section },
                         label = { Text(label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                     )
                 }
             }
             Spacer(Modifier.height(8.dp))
+            }
             Box(modifier = Modifier.fillMaxWidth().weight(1f).reiAnixScreenFade(selectedTab)) {
                 when (selectedTab) {
                     "animes" -> {
@@ -185,6 +195,8 @@ fun ReiAnixTimelineHubRoute(
                     }
                     "colecionador" -> ReiAnixCollectorJourneyTab(
                         libraryViewModel = viewModel,
+                        page = collectorPage,
+                        onPageChange = { collectorPage = it },
                     )
                 }
             }

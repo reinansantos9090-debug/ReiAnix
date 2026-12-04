@@ -25,6 +25,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Switch
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -822,50 +830,30 @@ private fun ReiAnixRouletteContent(
 
     val rouletteBody: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    stringResource(R.string.more_roulette_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column {
-                        TextButton(onClick = { genreExpanded = true }) {
-                            Text(
-                                stringResource(R.string.roulette_genre, genre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.more_all_m)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = genreExpanded,
-                            onDismissRequest = { genreExpanded = false },
-                        ) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.more_all_m)) }, onClick = {
-                                genre = null; selectedId = null; genreExpanded = false
+                if (!embedded) Text(stringResource(R.string.more_roulette_hint), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.ui_filters), style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+                Box(Modifier.fillMaxWidth()) {
+                    RouletteFilterRow(Icons.Outlined.Category, stringResource(R.string.common_genre),
+                        genre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.more_all_m)) { genreExpanded = true }
+                    DropdownMenu(expanded = genreExpanded, onDismissRequest = { genreExpanded = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.more_all_m)) }, onClick = {
+                            genre = null; selectedId = null; genreExpanded = false
+                        })
+                        genres.forEach { option ->
+                            DropdownMenuItem(text = { Text(localizedGenreLabel(option)) }, onClick = {
+                                genre = option; selectedId = null; genreExpanded = false
                             })
-                            genres.forEach { option ->
-                                DropdownMenuItem(text = { Text(localizedGenreLabel(option)) }, onClick = {
-                                    genre = option; selectedId = null; genreExpanded = false
-                                })
-                            }
                         }
                     }
                 }
-                Column {
-                    TextButton(onClick = { collectionExpanded = true }) {
-                        Text(
-                            stringResource(
-                                R.string.roulette_collection,
-                                collections.firstOrNull { it.id == collectionId }?.name
-                                    ?: stringResource(R.string.more_all_f),
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+                Box(Modifier.fillMaxWidth()) {
+                    RouletteFilterRow(Icons.Outlined.Folder, stringResource(R.string.journey_category_1),
+                        collections.firstOrNull { it.id == collectionId }?.name ?: stringResource(R.string.more_all_f)) {
+                        collectionExpanded = true
                     }
-                    DropdownMenu(
-                        expanded = collectionExpanded,
-                        onDismissRequest = { collectionExpanded = false },
-                    ) {
+                    DropdownMenu(expanded = collectionExpanded, onDismissRequest = { collectionExpanded = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.more_all_f)) }, onClick = {
                             collectionId = null; selectedId = null; collectionExpanded = false
                         })
@@ -879,22 +867,18 @@ private fun ReiAnixRouletteContent(
                 collectionsError?.let {
                     Text(stringResource(R.string.finish_collection_unavailable, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = onlyUnwatched,
-                        onCheckedChange = { onlyUnwatched = it; selectedId = null },
-                    )
-                    Text(
-                        stringResource(R.string.more_unwatched_only),
-                        modifier = Modifier.clickable { onlyUnwatched = !onlyUnwatched; selectedId = null },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+                Row(Modifier.fillMaxWidth().toggleable(value = onlyUnwatched, role = Role.Switch,
+                    onValueChange = { onlyUnwatched = it; selectedId = null }).padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Outlined.VisibilityOff, null, modifier = Modifier.size(24.dp))
+                    Text(stringResource(R.string.more_unwatched_only), modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = onlyUnwatched, onCheckedChange = null)
                 }
-                Text(
-                    stringResource(R.string.finish_roulette_count, candidates.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(stringResource(R.string.finish_roulette_count, candidates.size),
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (selectedAnime != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CollectionPoster(selectedAnime, modifier = Modifier.size(76.dp, 106.dp))
@@ -911,7 +895,7 @@ private fun ReiAnixRouletteContent(
                     }
                 } else if (candidates.isEmpty()) {
                     Text(stringResource(R.string.more_roulette_no_match))
-                } else {
+                } else if (!embedded) {
                     Text(stringResource(R.string.more_roulette_start))
                 }
             }
@@ -926,13 +910,25 @@ private fun ReiAnixRouletteContent(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text(stringResource(R.string.more_roulette), style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Shuffle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                Text(stringResource(R.string.more_roulette), style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.more_roulette_hint), style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             rouletteBody()
             Button(
                 enabled = candidates.isNotEmpty(),
                 onClick = onSort,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(if (selectedAnime == null) R.string.roulette_pick else R.string.roulette_pick_again)) }
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.Outlined.Shuffle, null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(if (selectedAnime == null) R.string.roulette_pick else R.string.roulette_pick_again),
+                    fontWeight = FontWeight.SemiBold)
+            }
         }
     } else {
         AlertDialog(
@@ -948,5 +944,18 @@ private fun ReiAnixRouletteContent(
             dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         )
+    }
+}
+
+@Composable
+private fun RouletteFilterRow(icon: ImageVector, label: String, value: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
