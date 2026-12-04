@@ -16,7 +16,17 @@ sub runJob()
         reg = CreateObject("roRegistrySection", "ReiAnixTV")
         saved = ParseJson(reg.Read("state"))
         if type(saved) <> "roAssociativeArray" then saved = {}
-        result = {ok: true, saved: saved}
+        language = saved.language
+        if not isText(language)
+            info = CreateObject("roDeviceInfo")
+            language = LCase(Left(info.GetCurrentLocale(), 2))
+            if language = "pt" then language = "pt"
+            if language = "" then language = "en"
+            saved.language = language
+        end if
+        result = {ok: true, saved: saved, locale: loadLocale(language)}
+    else if op = "locale"
+        result = {ok: true, locale: loadLocale(data.language), language: data.language}
     else if op = "save"
         result = persistState(data)
     else if op = "backupExport"
@@ -379,4 +389,14 @@ function translateSynopsis(description as String, language as String) as Object
         text = text + translated
     end for
     return {ok: true, text: Left(text, 2800), language: language}
+end function
+
+function loadLocale(language as String) as Object
+    rx = CreateObject("roRegex", "^[a-z]{2,3}$", "")
+    if not rx.IsMatch(language) then return {}
+    raw = ReadAsciiFile("pkg:/locales/" + language + ".json")
+    if raw = invalid or raw = "" then return {}
+    data = ParseJson(raw)
+    if type(data) = "roAssociativeArray" then return data
+    return {}
 end function

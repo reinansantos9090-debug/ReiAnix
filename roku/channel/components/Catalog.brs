@@ -26,7 +26,7 @@ function rxStringNumber(value as Dynamic) as String
 end function
 
 function rxDefaults() as Object
-    return { version: 3, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
+    return { version: 4, sourceFilter: "all", genreFilter: "", minRating: 0, heroEnabled: true, posterTitles: true, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
 end function
 
 sub rxRestore(data as Dynamic)
@@ -41,9 +41,9 @@ sub rxRestore(data as Dynamic)
             end if
         end if
     end for
-    m.saved.version = 3
+    m.saved.version = 4
     if m.saved.theme <> "light" and m.saved.theme <> "dark" then m.saved.theme = "dark"
-    if m.saved.language <> "pt" and m.saved.language <> "en" and m.saved.language <> "es" then m.saved.language = "pt"
+    if not rxValidLanguage(rxText(m.saved.language)) then m.saved.language = "en"
     if not (type(m.saved.resume) = "Boolean" or type(m.saved.resume) = "roBoolean") then m.saved.resume = true
     if not (type(m.saved.autoplay) = "Boolean" or type(m.saved.autoplay) = "roBoolean") then m.saved.autoplay = false
     if not (type(m.saved.usb) = "Boolean" or type(m.saved.usb) = "roBoolean") then m.saved.usb = true
@@ -62,6 +62,7 @@ sub rxMergeSource(kind as String, rows as Object)
             if m.rows.Count() >= 4000 then exit for
             copy = {}
             copy.Append(row)
+            copy.sourceKind = key
             m.rows.Push(copy)
         end for
     end for
@@ -126,6 +127,12 @@ sub rxRefreshSummaries()
             stamp = rxNumber(m.saved.recent[ep.id])
             if stamp > group.recent then group.recent = stamp
         end for
+        group.hasUsb = false
+        group.hasWifi = false
+        for each episode in group.episodes
+            if episode.sourceKind = "usb" then group.hasUsb = true
+            if episode.sourceKind = "wifi" then group.hasWifi = true
+        end for
         group.unwatched = group.episodes.Count() - group.completed
         group.total = group.episodes.Count()
     end for
@@ -158,6 +165,14 @@ function rxMatches(group as Object, page as String) as Boolean
         end if
     end if
     if page = "library" or page = "search"
+        if m.saved.sourceFilter = "usb" and not group.hasUsb then return false
+        if m.saved.sourceFilter = "wifi" and not group.hasWifi then return false
+        if group.rating < rxNumber(m.saved.minRating) then return false
+        if m.saved.genreFilter <> ""
+            meta = m.saved.metadata[group.id]
+            if meta = invalid then return false
+            if not rxHasGenre(meta, m.saved.genreFilter) then return false
+        end if
         filter = m.saved.filter
         if filter = "unwatched" and group.unwatched = 0 then return false
         if filter = "pinned" and not m.saved.pinned.DoesExist(group.id) then return false
@@ -168,7 +183,7 @@ function rxMatches(group as Object, page as String) as Boolean
     if page = "genre"
         meta = m.saved.metadata[group.id]
         if meta = invalid then return false
-        if Instr(1, LCase(rxText(meta.genres)), LCase(m.genre)) = 0 then return false
+        if not rxHasGenre(meta, m.genre) then return false
     end if
     return true
 end function
@@ -377,4 +392,41 @@ function rxDescription(meta as Dynamic) as String
         if translated <> "" then return translated
     end if
     return rxText(meta.description)
+end function
+
+function rxLanguages() as Object
+    return [["pt","Português (Brasil)"],["en","English"],["es","Español"],["bg","Български"],["bn","বাংলা"],["cs","Čeština"],["da","Dansk"],["de","Deutsch"],["el","Ελληνικά"],["fi","Suomi"],["fil","Filipino"],["fr","Français"],["hi","हिन्दी"],["hu","Magyar"],["id","Bahasa Indonesia"],["it","Italiano"],["ja","日本語"],["ko","한국어"],["ms","Bahasa Melayu"],["nb","Norsk"],["nl","Nederlands"],["pl","Polski"],["ro","Română"],["ru","Русский"],["sv","Svenska"],["th","ไทย"],["tr","Türkçe"],["uk","Українська"],["vi","Tiếng Việt"],["zh","简体中文"]]
+end function
+
+function rxValidLanguage(code as String) as Boolean
+    for each language in rxLanguages()
+        if language[0] = code then return true
+    end for
+    return false
+end function
+
+function rxHasGenre(meta as Object, genre as String) as Boolean
+    for each name in rxText(meta.genres).Split(",")
+        if LCase(name.Trim()) = LCase(genre) then return true
+    end for
+    return false
+end function
+
+function rxGenreNames() as Object
+    seen = {}
+    names = []
+    for each group in m.groups
+        meta = m.saved.metadata[group.id]
+        if meta <> invalid
+            for each name in rxText(meta.genres).Split(",")
+                clean = name.Trim()
+                if clean <> "" and not seen.DoesExist(LCase(clean))
+                    seen[LCase(clean)] = true
+                    names.Push(clean)
+                end if
+            end for
+        end if
+    end for
+    names.Sort("i")
+    return names
 end function

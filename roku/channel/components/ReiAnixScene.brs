@@ -4,6 +4,13 @@ sub init()
     m.grid = m.top.FindNode("grid")
     m.rails = m.top.FindNode("rails")
     m.catalogPanel = m.top.FindNode("catalogPanel")
+    m.hero = m.top.FindNode("hero")
+    m.heroPoster = m.top.FindNode("heroPoster")
+    m.heroTitle = m.top.FindNode("heroTitle")
+    m.heroText = m.top.FindNode("heroText")
+    m.localStrings = {}
+    m.gridOffset = 0
+    m.returnGridOffset = 0
     m.listPanel = m.top.FindNode("listPanel")
     m.video = m.top.FindNode("video")
     m.browser = m.top.FindNode("browser")
@@ -39,6 +46,7 @@ sub init()
     m.list.ObserveField("itemSelected", "onSelect")
     m.grid.ObserveField("itemSelected", "onGridSelect")
     m.rails.ObserveField("rowItemSelected", "onRailSelect")
+    m.rails.ObserveField("rowItemFocused", "onHeroFocus")
     m.video.ObserveField("state", "onVideoState")
     m.video.notificationInterval = 15
     m.video.ObserveField("position", "onPosition")
@@ -72,6 +80,7 @@ sub onJob(event as Object)
     end if
     if op = "load"
         rxRestore(result.saved)
+        m.localStrings = rxMap(result.locale)
         rxRefreshMenu()
         rxTheme()
         rxShow("home")
@@ -81,6 +90,13 @@ sub onJob(event as Object)
         else if m.restoreWifi
             rxRestoreWifi()
         end if
+    else if op = "locale"
+        m.saved.language = result.language
+        m.localStrings = rxMap(result.locale)
+        rxRefreshMenu()
+        saveState()
+        rxShow("general")
+        rxFocusContent()
     else if op = "usb" or op = "wifi"
         rxMergeSource(op, rxArray(result.rows))
         if op = "wifi"
@@ -183,7 +199,9 @@ sub onGridSelect()
     index = m.grid.itemSelected
     if index >= 0 and index < m.visibleRows.Count()
         m.returnGridIndex = index
-        rxOpenGroup(m.visibleRows[index])
+        m.returnGridOffset = m.gridOffset
+        actual = m.gridOffset + index
+        if actual < m.visibleRows.Count() then rxOpenGroup(m.visibleRows[actual])
     end if
 end sub
 
@@ -388,10 +406,31 @@ sub rxDispatch(action as String, value as Dynamic)
         saveState()
         rxShow("general")
     else if action = "languageSet"
-        m.saved.language = value
-        rxRefreshMenu()
+        startJob("locale", {language: value})
+        return
+    else if action = "heroToggle"
+        m.saved.heroEnabled = not m.saved.heroEnabled
         saveState()
         rxShow("general")
+    else if action = "sourceFilter"
+        m.saved.sourceFilter = value
+        saveState()
+        rxShow("advancedFilters")
+    else if action = "ratingFilter"
+        m.saved.minRating = value
+        saveState()
+        rxShow("advancedFilters")
+    else if action = "genreFilter"
+        m.saved.genreFilter = value
+        saveState()
+        rxShow("advancedFilters")
+    else if action = "clearFilters"
+        m.saved.sourceFilter = "all"
+        m.saved.genreFilter = ""
+        m.saved.minRating = 0
+        m.saved.filter = "all"
+        saveState()
+        rxShow("library")
     else if action = "densityToggle"
         if m.saved.density = "normal"
             m.saved.density = "large"
@@ -588,6 +627,18 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         end if
         return true
     end if
+    if m.grid.visible and m.grid.HasFocus()
+        if key = "fastforward" or key = "rewind"
+            offset = m.gridOffset
+            if key = "fastforward" then offset = offset + 120
+            if key = "rewind" then offset = offset - 120
+            if offset >= 0 and offset < m.visibleRows.Count()
+                m.gridOffset = offset
+                rxBuildGrid()
+            end if
+            return true
+        end if
+    end if
     if key = "right" and m.menu.HasFocus()
         rxFocusContent()
         return true
@@ -618,7 +669,11 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         if m.page = "detail"
             rxShow(m.returnPage)
             if m.grid.visible and m.returnGridIndex >= 0
-                if m.returnGridIndex < m.visibleRows.Count() then m.grid.jumpToItem = m.returnGridIndex
+                if m.returnGridOffset < m.visibleRows.Count()
+                    m.gridOffset = m.returnGridOffset
+                    rxBuildGrid()
+                    if m.returnGridOffset + m.returnGridIndex < m.visibleRows.Count() then m.grid.jumpToItem = m.returnGridIndex
+                end if
             end if
             if m.rails.visible and m.returnRailIndex <> invalid
                 pair = m.returnRailIndex
@@ -654,7 +709,10 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         else if m.page = "collection"
             rxShow("collections")
             rxFocusContent()
-        else if m.page = "genre" or m.page = "genres" or m.page = "sort" or m.page = "filter"
+        else if m.page = "genreFilterPage"
+            rxShow("advancedFilters")
+            rxFocusContent()
+        else if m.page = "genre" or m.page = "genres" or m.page = "sort" or m.page = "filter" or m.page = "advancedFilters"
             rxShow("organize")
             rxFocusContent()
         else if m.page = "language"

@@ -14,6 +14,12 @@
             <Label id="heading" translation="[365,50]" width="1450" height="70" font="font:LargeBoldSystemFont" />
             <Label id="status" translation="[370,125]" width="1450" height="68" wrap="true" font="font:SmallSystemFont" />
             <Group id="catalogPanel">
+                <Group id="hero" visible="false">
+                    <Rectangle translation="[390,205]" width="1430" height="310" color="0x202A3AFF" />
+                    <Poster id="heroPoster" translation="[1130,205]" width="690" height="310" loadWidth="690" loadHeight="310" loadDisplayMode="scaleToZoom" />
+                    <Label id="heroTitle" translation="[425,230]" width="685" height="68" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+                    <Label id="heroText" translation="[425,312]" width="680" height="180" wrap="true" maxLines="5" font="font:SmallSystemFont" color="0xFFFFFFFF" />
+                </Group>
                 <PosterGrid id="grid" translation="[385,225]" basePosterSize="[228,342]" itemSpacing="[26,30]" numColumns="5" numRows="2" posterDisplayMode="scaleToZoom" failedBitmapUri="pkg:/images/poster-placeholder.png" caption1NumLines="2" caption1Color="0xFFFFFFFF" focusBitmapBlendColor="0x579CFFFF" />
                 <RowList id="rails" translation="[390,225]" itemSize="[1440,395]" itemSpacing="[0,40]" rowItemSize="[[220,350]]" rowItemSpacing="[[24,0]]" showRowLabel="[true]" rowLabelOffset="[[0,4]]" numRows="2" itemComponentName="AnimeCard" />
             </Group>

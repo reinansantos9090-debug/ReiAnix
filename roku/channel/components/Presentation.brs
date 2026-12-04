@@ -1,7 +1,14 @@
 function rxTextLocale(pt as String, en as String, es as String) as String
     if m.saved.language = "en" then return en
     if m.saved.language = "es" then return es
-    return pt
+    if m.saved.language = "pt" then return pt
+    translated = m.localStrings[pt.Trim()]
+    if translated <> invalid
+        suffix = ""
+        if Right(pt, 1) = " " then suffix = " "
+        return translated + suffix
+    end if
+    return en
 end function
 
 function rxLabels(titles as Object) as Object
@@ -32,6 +39,7 @@ sub rxCard(parent as Object, group as Object)
     if m.saved.pinned.DoesExist(group.id) then title = "★ " + title
     item.title = title
     item.shortDescriptionLine1 = title
+    if not m.saved.posterTitles then item.shortDescriptionLine1 = ""
     item.HDPosterUrl = rxCover(group)
     item.HDGridPosterUrl = item.HDPosterUrl
 end sub
@@ -106,6 +114,7 @@ end sub
 
 sub rxShow(page as String)
     m.page = page
+    m.gridOffset = 0
     m.actions = []
     m.visibleRows = []
     m.sections = []
@@ -114,6 +123,7 @@ sub rxShow(page as String)
     m.meta.text = ""
     m.info.text = ""
     m.status.text = ""
+    m.hero.visible = false
     m.grid.visible = false
     m.rails.visible = false
     m.catalogPanel.visible = false
@@ -129,6 +139,15 @@ sub rxShow(page as String)
             m.listPanel.visible = false
             m.catalogPanel.visible = true
             m.rails.visible = true
+            m.hero.visible = m.saved.heroEnabled
+            if m.saved.heroEnabled
+                m.rails.translation = [390, 540]
+                m.rails.numRows = 1
+                rxHero(m.sections[0].groups[0])
+            else
+                m.rails.translation = [390, 225]
+                m.rails.numRows = 2
+            end if
             root = CreateObject("roSGNode", "ContentNode")
             for each section in m.sections
                 row = root.CreateChild("ContentNode")
@@ -159,7 +178,7 @@ sub rxShow(page as String)
         rxAction(rxTextLocale("Notas e tags", "Notes and tags", "Notas y etiquetas"), "notes")
         rxAction(rxTextLocale("Buscar capas e metadados", "Find artwork and metadata", "Buscar carátulas y datos"), "metadataPage")
         rxAction(rxTextLocale("Ler sinopse", "Read synopsis", "Leer sinopsis"), "synopsis")
-        if m.saved.language <> "en" then rxAction(rxTextLocale("Traduzir sinopse", "Translate synopsis", "Traducir sinopsis"), "translate")
+        if m.saved.language = "pt" or m.saved.language = "es" then rxAction(rxTextLocale("Traduzir sinopse", "Translate synopsis", "Traducir sinopsis"), "translate")
         rxAction(rxTextLocale("Personagens", "Characters", "Personajes"), "characters")
         rxAction(rxTextLocale("Recomendações locais", "Local recommendations", "Recomendaciones locales"), "recommendations")
         rxAction(rxTextLocale("Marcar anime como assistido", "Mark anime watched", "Marcar anime visto"), "complete")
@@ -228,6 +247,7 @@ sub rxShow(page as String)
         m.heading.text = rxTextLocale("Organizar", "Organize", "Organizar")
         rxAction(rxTextLocale("Ordenação", "Sort", "Orden"), "sort")
         rxAction(rxTextLocale("Filtrar biblioteca", "Filter library", "Filtrar biblioteca"), "filter")
+        rxAction(rxTextLocale("Filtros avançados", "Advanced filters", "Filtros avanzados"), "advancedFilters")
         rxAction(rxTextLocale("Gêneros", "Genres", "Géneros"), "genres")
         rxAction(rxTextLocale("Listas personalizadas", "Custom lists", "Listas personalizadas"), "collections")
         rxAction(rxTextLocale("Pastas e fontes", "Folders and sources", "Carpetas y fuentes"), "sources")
@@ -294,11 +314,7 @@ sub rxShow(page as String)
                 m.grid.basePosterSize = [228, 342]
                 m.grid.numRows = 2
             end if
-            root = CreateObject("roSGNode", "ContentNode")
-            for each group in m.visibleRows
-                rxCard(root, group)
-            end for
-            m.grid.content = root
+            rxBuildGrid()
         end if
     end if
     if m.listPanel.visible then rxSetActions()
@@ -331,4 +347,41 @@ sub rxOpenGroup(group as Object)
     m.selected = group
     rxShow("detail")
     rxFocusContent()
+end sub
+
+sub rxBuildGrid()
+    root = CreateObject("roSGNode", "ContentNode")
+    last = m.gridOffset + 119
+    if last >= m.visibleRows.Count() then last = m.visibleRows.Count() - 1
+    if last < m.gridOffset then return
+    for i = m.gridOffset to last
+        rxCard(root, m.visibleRows[i])
+    end for
+    m.grid.content = root
+    m.grid.jumpToItem = 0
+    m.status.text = rxStringNumber(m.gridOffset + 1) + "–" + rxStringNumber(last + 1) + " / " + rxStringNumber(m.visibleRows.Count())
+    if m.visibleRows.Count() > 120 then m.status.text = m.status.text + "  •  << / >>"
+end sub
+
+sub rxHero(group as Object)
+    m.heroPoster.uri = rxCover(group, true)
+    if m.heroPoster.uri = "" then m.heroPoster.uri = rxCover(group)
+    m.heroTitle.text = group.title
+    text = rxStringNumber(group.episodes.Count()) + " " + rxTextLocale("episódios", "episodes", "episodios")
+    if group.rating > 0 then text = text + "  •  ★ " + rxStringNumber(group.rating) + "/100"
+    meta = m.saved.metadata[group.id]
+    if meta <> invalid
+        description = rxDescription(meta)
+        if description <> "" then text = text + Chr(10) + description
+    end if
+    m.heroText.text = text
+end sub
+
+sub onHeroFocus()
+    if m.page <> "home" or not m.hero.visible then return
+    pair = m.rails.rowItemFocused
+    if pair.Count() < 2 then return
+    if pair[0] < 0 or pair[0] >= m.sections.Count() then return
+    groups = m.sections[pair[0]].groups
+    if pair[1] >= 0 and pair[1] < groups.Count() then rxHero(groups[pair[1]])
 end sub

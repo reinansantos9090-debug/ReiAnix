@@ -1,5 +1,5 @@
 function rxSettingsPage(page as String) as Boolean
-    return page = "accent" or page = "settings" or page = "general" or page = "playerSettings" or page = "dataSettings" or page = "sources" or page = "about" or page = "language" or page = "sort" or page = "filter" or page = "genres" or page = "tracking" or page = "assign" or page = "notes" or page = "metadataPage"
+    return page = "advancedFilters" or page = "genreFilterPage" or page = "accent" or page = "settings" or page = "general" or page = "playerSettings" or page = "dataSettings" or page = "sources" or page = "about" or page = "language" or page = "sort" or page = "filter" or page = "genres" or page = "tracking" or page = "assign" or page = "notes" or page = "metadataPage"
 end function
 
 function rxFlag(value as Boolean) as String
@@ -22,6 +22,7 @@ sub rxBuildSettings(page as String)
         rxAction(rxTextLocale("Cor de destaque", "Accent color", "Color de acento"), "accent")
         rxAction(rxTextLocale("Tamanho dos pôsteres: ", "Poster size: ", "Tamaño de carátula: ") + m.saved.density, "densityToggle")
         rxAction(rxTextLocale("Ordenação padrão", "Default sort", "Orden predeterminado"), "sort")
+        rxAction(rxFlag(m.saved.heroEnabled) + rxTextLocale("Destaque na Home", "Featured home banner", "Destacado en inicio"), "heroToggle")
     else if page = "accent"
         m.heading.text = rxTextLocale("Cor de destaque", "Accent color", "Color de acento")
         rxAction(rxFlag(m.saved.accent = "blue") + rxTextLocale("Azul", "Blue", "Azul"), "setAccent", "blue")
@@ -30,9 +31,10 @@ sub rxBuildSettings(page as String)
         rxAction(rxFlag(m.saved.accent = "orange") + rxTextLocale("Laranja", "Orange", "Naranja"), "setAccent", "orange")
     else if page = "language"
         m.heading.text = rxTextLocale("Idioma", "Language", "Idioma")
-        rxAction(rxFlag(m.saved.language = "pt") + "Português (Brasil)", "languageSet", "pt")
-        rxAction(rxFlag(m.saved.language = "en") + "English", "languageSet", "en")
-        rxAction(rxFlag(m.saved.language = "es") + "Español", "languageSet", "es")
+        for each language in rxLanguages()
+            rxAction(rxFlag(m.saved.language = language[0]) + language[1], "languageSet", language[0])
+        end for
+        m.info.text = rxTextLocale("Traduções Android reaproveitadas quando disponíveis; demais textos em inglês.", "Android translations reused where available; unmatched text falls back to English.", "Traducciones Android reutilizadas; el resto aparece en inglés.")
     else if page = "playerSettings"
         m.heading.text = rxTextLocale("Player", "Player", "Reproductor")
         rxAction(rxFlag(m.saved.autoplay) + rxTextLocale("Maratona: próximo episódio automático", "Autoplay next episode", "Reproducir siguiente automáticamente"), "autoToggle")
@@ -57,7 +59,7 @@ sub rxBuildSettings(page as String)
         m.info.text = rxTextLocale("As fontes são somadas. Remover uma fonte não apaga arquivos nem o progresso.", "Sources are combined. Removing a source does not delete files or history.", "Las fuentes se combinan. No se eliminan archivos ni historial.")
     else if page = "about"
         m.heading.text = "ReiAnix TV"
-        m.status.text = "0.3 • Roku OS"
+        m.status.text = "0.4 • Roku OS"
         rxAction(rxTextLocale("Informações do dispositivo", "Device information", "Información del dispositivo"), "device")
         m.info.text = rxTextLocale("Organizador e reprodutor de mídia local. Sem catálogo de streaming. Player nativo Roku. Metadados opcionais AniList e Kitsu.", "Local media organizer and player. No streaming catalog. Roku native player. Optional AniList and Kitsu metadata.", "Organizador y reproductor local. Sin catálogo de streaming.")
     else if page = "sort"
@@ -86,6 +88,24 @@ sub rxBuildSettings(page as String)
                 selected = rxTracking(m.selected) = states[i]
             end if
             rxAction(rxFlag(selected) + titles[i], action, states[i])
+        end for
+    else if page = "advancedFilters"
+        m.heading.text = rxTextLocale("Filtros avançados", "Advanced filters", "Filtros avanzados")
+        rxAction(rxTextLocale("Estado de acompanhamento", "Watch status", "Estado de seguimiento"), "filter")
+        rxAction(rxFlag(m.saved.sourceFilter = "all") + rxTextLocale("Todas as fontes", "All sources", "Todas las fuentes"), "sourceFilter", "all")
+        rxAction(rxFlag(m.saved.sourceFilter = "usb") + "USB", "sourceFilter", "usb")
+        rxAction(rxFlag(m.saved.sourceFilter = "wifi") + "Wi-Fi", "sourceFilter", "wifi")
+        rxAction(rxFlag(m.saved.minRating = 0) + rxTextLocale("Qualquer nota", "Any rating", "Cualquier nota"), "ratingFilter", 0)
+        rxAction(rxFlag(m.saved.minRating = 70) + "★ 70+", "ratingFilter", 70)
+        rxAction(rxFlag(m.saved.minRating = 80) + "★ 80+", "ratingFilter", 80)
+        rxAction(rxTextLocale("Gênero", "Genre", "Género") + ": " + m.saved.genreFilter, "genreFilterPage")
+        rxAction(rxTextLocale("Limpar filtros", "Clear filters", "Borrar filtros"), "clearFilters")
+        rxAction(rxTextLocale("Abrir biblioteca", "Open library", "Abrir biblioteca"), "library")
+    else if page = "genreFilterPage"
+        m.heading.text = rxTextLocale("Gêneros", "Genres", "Géneros")
+        rxAction(rxFlag(m.saved.genreFilter = "") + rxTextLocale("Todos os gêneros", "All genres", "Todos los géneros"), "genreFilter", "")
+        for each genre in rxGenreNames()
+            rxAction(rxFlag(m.saved.genreFilter = genre) + genre, "genreFilter", genre)
         end for
     else if page = "genres"
         m.heading.text = rxTextLocale("Gêneros", "Genres", "Géneros")
