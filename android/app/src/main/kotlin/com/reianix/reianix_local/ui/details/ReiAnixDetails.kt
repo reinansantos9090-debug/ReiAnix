@@ -1233,7 +1233,7 @@ private fun DetailsHero(
                 titleColor = Color.White,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .offset(y = (-12).dp),
+                    .offset(y = if (responsive.isLandscape) 0.dp else (-12).dp),
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 navigationContentDescription = stringResource(R.string.ui_back),
                 onNavigationClick = onBack,
