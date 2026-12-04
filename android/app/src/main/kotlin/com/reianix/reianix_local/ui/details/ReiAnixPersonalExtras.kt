@@ -6,7 +6,9 @@ import com.reianix.reianix_local.R
 
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -21,6 +23,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.outlined.LocalOffer
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -66,25 +74,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
-import androidx.compose.runtime.staticCompositionLocalOf
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
 import coil3.compose.AsyncImage
 import com.reianix.reianix_local.ReiAnixAppDependencies
@@ -475,133 +485,44 @@ internal fun ReiAnixPersonalNoteDialog(
 }
 
 
-/**
- * Consistent outline silhouettes based on the Details shortcut reference.
- * Each vector shares a 24-unit viewport, round caps/joins and a 2-unit stroke.
- */
+/** Material icons share the reference button's 24-unit icon viewport. */
 internal object ReiAnixDetailsShortcutIcons {
-    private fun outline(name: String, draw: PathBuilder.() -> Unit): ImageVector =
-        ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp,
-            viewportWidth = 24f, viewportHeight = 24f).apply {
-            path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
-                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
-                pathBuilder = draw)
-        }.build()
+    val AniList get() = Icons.Filled.Link
+    val Favorite get() = Icons.Filled.FavoriteBorder
+    val Note get() = Icons.Filled.EditNote
+    val Tag get() = Icons.Outlined.LocalOffer
+    val TraceMoe get() = Icons.Filled.CenterFocusWeak
+    val Bookmark get() = Icons.Filled.BookmarkBorder
+}
 
-    // Diagonal link fills the same optical area as the heart, note and tag.
-    // Use the shared 24 dp viewport and rounded 2-unit stroke, not Material's
-    // shorter horizontal chain silhouette.
-    val AniList = outline("DetailsAniListLink") {
-        moveTo(10f, 13f)
-        curveTo(11.9f, 15.5f, 15.3f, 15.7f, 17.5f, 13.5f)
-        lineTo(20.5f, 10.5f)
-        curveTo(22.5f, 8.5f, 22.5f, 5.5f, 20.5f, 3.5f)
-        curveTo(18.5f, 1.5f, 15.5f, 1.5f, 13.5f, 3.5f)
-        lineTo(11.8f, 5.2f)
-        moveTo(14f, 11f)
-        curveTo(12.1f, 8.5f, 8.7f, 8.3f, 6.5f, 10.5f)
-        lineTo(3.5f, 13.5f)
-        curveTo(1.5f, 15.5f, 1.5f, 18.5f, 3.5f, 20.5f)
-        curveTo(5.5f, 22.5f, 8.5f, 22.5f, 10.5f, 20.5f)
-        lineTo(12.2f, 18.8f)
-    }
+/** Use the exact reference typeface here, independently of the application's global font. */
+internal val DetailsButtonTextStyle = TextStyle(
+    fontFamily = FontFamily(Font(R.font.reianix_details_inter_semibold, FontWeight.SemiBold)),
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 15.sp,
+)
 
-    val Favorite = outline("DetailsHeart") {
-        moveTo(20.8f, 4.6f)
-        curveTo(18.7f, 2.4f, 15.2f, 2.4f, 13.0f, 4.6f)
-        lineTo(12f, 5.7f)
-        lineTo(10.9f, 4.6f)
-        curveTo(8.8f, 2.4f, 5.3f, 2.4f, 3.2f, 4.6f)
-        curveTo(1f, 6.8f, 1f, 10.3f, 3.2f, 12.5f)
-        lineTo(12f, 21f)
-        lineTo(20.8f, 12.5f)
-        curveTo(23f, 10.3f, 23f, 6.8f, 20.8f, 4.6f)
-        close()
-    }
-    val Note = outline("DetailsNotebookPen") {
-        moveTo(12f, 21f)
-        lineTo(6f, 21f)
-        curveTo(4.9f, 21f, 4f, 20.1f, 4f, 19f)
-        lineTo(4f, 5f)
-        curveTo(4f, 3.9f, 4.9f, 3f, 6f, 3f)
-        lineTo(17f, 3f)
-        curveTo(18.1f, 3f, 19f, 3.9f, 19f, 5f)
-        lineTo(19f, 9f)
-        moveTo(8f, 2f); lineTo(8f, 5f)
-        moveTo(12f, 2f); lineTo(12f, 5f)
-        moveTo(16f, 2f); lineTo(16f, 5f)
-        moveTo(8f, 9f); lineTo(15f, 9f)
-        moveTo(8f, 13f); lineTo(12f, 13f)
-        moveTo(14f, 17.5f)
-        lineTo(19.5f, 12f)
-        curveTo(20.1f, 11.4f, 21f, 11.4f, 21.6f, 12f)
-        lineTo(22f, 12.4f)
-        curveTo(22.6f, 13f, 22.6f, 13.9f, 22f, 14.5f)
-        lineTo(16.5f, 20f)
-        lineTo(13f, 21f)
-        close()
-    }
-    val Tag = outline("DetailsTag") {
-        moveTo(3f, 3f)
-        lineTo(10.5f, 3f)
-        curveTo(11f, 3f, 11.5f, 3.3f, 12f, 3.8f)
-        lineTo(21f, 12.8f)
-        curveTo(21.8f, 13.6f, 21.8f, 14.9f, 21f, 15.7f)
-        lineTo(15.7f, 21f)
-        curveTo(14.9f, 21.8f, 13.6f, 21.8f, 12.8f, 21f)
-        lineTo(3.8f, 12f)
-        curveTo(3.3f, 11.5f, 3f, 11f, 3f, 10.5f)
-        lineTo(3f, 3f)
-        close()
-        moveTo(9.5f, 8f)
-        curveTo(9.5f, 10f, 6.5f, 10f, 6.5f, 8f)
-        curveTo(6.5f, 6f, 9.5f, 6f, 9.5f, 8f)
-        close()
-    }
-    val Play = outline("DetailsCirclePlay") {
-        moveTo(12f, 2.5f)
-        curveTo(17.25f, 2.5f, 21.5f, 6.75f, 21.5f, 12f)
-        curveTo(21.5f, 17.25f, 17.25f, 21.5f, 12f, 21.5f)
-        curveTo(6.75f, 21.5f, 2.5f, 17.25f, 2.5f, 12f)
-        curveTo(2.5f, 6.75f, 6.75f, 2.5f, 12f, 2.5f)
-        close()
-        moveTo(10f, 8f); lineTo(16f, 12f); lineTo(10f, 16f); close()
-    }
-
-    val TraceMoe = outline("DetailsTraceScan") {
-        moveTo(3f, 8f); lineTo(3f, 4f); lineTo(8f, 4f)
-        moveTo(16f, 4f); lineTo(21f, 4f); lineTo(21f, 8f)
-        moveTo(21f, 16f); lineTo(21f, 20f); lineTo(16f, 20f)
-        moveTo(8f, 20f); lineTo(3f, 20f); lineTo(3f, 16f)
-        moveTo(15f, 11f)
-        curveTo(15f, 13.2f, 13.2f, 15f, 11f, 15f)
-        curveTo(8.8f, 15f, 7f, 13.2f, 7f, 11f)
-        curveTo(7f, 8.8f, 8.8f, 7f, 11f, 7f)
-        curveTo(13.2f, 7f, 15f, 8.8f, 15f, 11f)
-        close()
-        moveTo(14f, 14f); lineTo(17f, 17f)
-    }
-
-    val Bookmark = outline("DetailsBookmark") {
-        moveTo(6f, 3f)
-        lineTo(18f, 3f)
-        curveTo(19.1f, 3f, 20f, 3.9f, 20f, 5f)
-        lineTo(20f, 21f)
-        lineTo(12f, 16f)
-        lineTo(4f, 21f)
-        lineTo(4f, 5f)
-        curveTo(4f, 3.9f, 4.9f, 3f, 6f, 3f)
-        close()
-    }
+@Composable
+internal fun Modifier.detailsButtonInteraction(
+    shape: Shape,
+    enabled: Boolean,
+    onClick: () -> Unit,
+): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused && enabled) 1.04f else 1f, label = "detailsButtonFocus")
+    return this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .onFocusChanged { focused = it.isFocused }
+        .then(if (focused && enabled) Modifier.border(3.dp, Color.White, shape) else Modifier)
+        .clip(shape)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
 }
 
 /** Reference screenshot proportions, bounded for larger screens and accessibility. */
 internal fun detailsReferenceScale(contentWidth: Dp): Float =
     (contentWidth.value / 568f).coerceIn(1f, 1.18f)
 
-internal val LocalDetailsActionScale = staticCompositionLocalOf { 1f }
-
-/** Equal shortcut with a transparent background and an accessible label. */
+/** Compact, content-sized shortcut with the label next to its icon. */
 @Composable
 internal fun ReiAnixDetailsQuickAction(
     label: String,
@@ -611,30 +532,29 @@ internal fun ReiAnixDetailsQuickAction(
     enabled: Boolean = true,
     active: Boolean = false,
 ) {
-    val visualScale = LocalDetailsActionScale.current
-    val color = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val shape = RoundedCornerShape(10.dp)
+    val neutral = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
+    val iconColor = when {
+        !enabled -> neutral.copy(alpha = 0.5f)
         active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> neutral
     }
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
+    Row(
+        modifier = modifier
+            .detailsButtonInteraction(shape, enabled, onClick)
+            .background(neutral.copy(alpha = 0.07f), shape)
+            .border(1.dp, neutral.copy(alpha = 0.12f), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp * visualScale)
-                .clip(CircleShape)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(24.dp * visualScale),
-                tint = color,
-            )
-        }
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = iconColor)
+        Text(
+            text = label,
+            style = DetailsButtonTextStyle,
+            color = if (enabled) neutral else neutral.copy(alpha = 0.5f),
+            maxLines = 1,
+        )
     }
 }
 
@@ -686,16 +606,14 @@ fun ReiAnixPersonalListButton(animeId: Long, modifier: Modifier = Modifier) {
     }
 
     val listDescription = selected?.let { localizedUiLabel(it.label) } ?: stringResource(R.string.profile_list_outside)
-    Box(modifier = modifier.semantics {
-        stateDescription = listDescription
-    }) {
+    Box {
         ReiAnixDetailsQuickAction(
             label = stringResource(R.string.details_shortcut_lists),
             icon = ReiAnixDetailsShortcutIcons.Bookmark,
             onClick = { expanded = true },
             enabled = !loading && !saving,
             active = selected != null,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.semantics { stateDescription = listDescription },
         )
         DropdownMenu(
             expanded = expanded,

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.reianix.reianix_local.ui.ReiAnixComposeRoot
 import androidx.compose.runtime.mutableStateOf
@@ -111,41 +112,29 @@ class ReiAnixDetailsInstrumentedTest {
         }
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-playback-actions"))
-        val shortcutBounds = listOf(
+        val shortcutTags = listOf(
             "details-quick-anilist", "details-quick-favorite", "details-quick-note",
             "details-quick-tags", "details-quick-list", "details-tracemoe-identify-button",
-        ).map { tag ->
-            composeRule.onNodeWithTag(tag).assertExists().fetchSemanticsNode().boundsInRoot
-        }
+        )
         val playBounds = composeRule.onNodeWithTag("details-play-action").fetchSemanticsNode().boundsInRoot
-        val first = shortcutBounds.first()
-        shortcutBounds.forEach { bounds ->
-            org.junit.Assert.assertEquals(first.width, bounds.width, 2f)
-            org.junit.Assert.assertEquals(first.center.y, bounds.center.y, 2f)
-        }
+        val first = composeRule.onNodeWithTag(shortcutTags.first())
+            .performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue(playBounds.bottom < first.top)
-        org.junit.Assert.assertTrue(playBounds.left <= first.left + 2f)
-        org.junit.Assert.assertTrue(playBounds.right >= shortcutBounds.last().right - 2f)
-        org.junit.Assert.assertEquals(
-            (first.center.x + shortcutBounds.last().center.x) / 2f, playBounds.center.x, 2f,
-        )
-        org.junit.Assert.assertEquals(
-            first.left - playBounds.left,
-            playBounds.right - shortcutBounds.last().right,
-            2f,
-        )
-        val centerSpacing = shortcutBounds[1].center.x - first.center.x
-        shortcutBounds.zipWithNext().forEach { (left, right) ->
-            org.junit.Assert.assertEquals(centerSpacing, right.center.x - left.center.x, 2f)
+        org.junit.Assert.assertEquals(playBounds.left, first.left, 2f)
+        shortcutTags.forEach { tag ->
+            val bounds = composeRule.onNodeWithTag(tag)
+                .performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertEquals(first.center.y, bounds.center.y, 2f)
+            org.junit.Assert.assertTrue(bounds.width > bounds.height)
         }
-        composeRule.onNodeWithTag("details-quick-favorite").performClick()
+        composeRule.onNodeWithTag("details-quick-favorite").performScrollTo().performClick()
         assertEquals(700L, favoriteAnimeId)
-        composeRule.onNodeWithTag("details-quick-note").performClick()
+        composeRule.onNodeWithTag("details-quick-note").performScrollTo().performClick()
         composeRule.onNodeWithText("Nota privada").assertIsDisplayed()
         composeRule.onNodeWithText("Minha avaliação").assertExists()
         composeRule.onNodeWithText("Ver recomendações").assertDoesNotExist()
         composeRule.onNodeWithText("Cancelar").performClick()
-        composeRule.onNodeWithTag("details-quick-tags").performClick()
+        composeRule.onNodeWithTag("details-quick-tags").performScrollTo().performClick()
         composeRule.onNodeWithText("Tags pessoais").assertIsDisplayed()
     }
 
@@ -360,7 +349,7 @@ class ReiAnixDetailsInstrumentedTest {
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-quick-actions"))
         val identifyButton = composeRule.onNodeWithTag("details-tracemoe-identify-button")
-        identifyButton.assertExists().performClick()
+        identifyButton.assertExists().performScrollTo().performClick()
         identifyButton.assertExists()
         assertEquals(700L, requestedAnimeId)
     }
@@ -427,7 +416,7 @@ class ReiAnixDetailsInstrumentedTest {
 
         composeRule.onNodeWithTag("details-episode-list")
             .performScrollToNode(hasTestTag("details-quick-actions"))
-        composeRule.onNodeWithTag("details-tracemoe-identify-button").assertExists().performClick()
+        composeRule.onNodeWithTag("details-tracemoe-identify-button").assertExists().performScrollTo().performClick()
         assertEquals(700L, cancelledAnimeId)
     }
 

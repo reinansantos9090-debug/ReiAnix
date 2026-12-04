@@ -50,12 +50,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
@@ -72,8 +74,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -117,6 +117,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -999,6 +1001,22 @@ internal fun DetailsAniListAction(
     )
 }
 
+/** Keep at least 10 dp between shortcuts, distributing spare width evenly when they fit. */
+private object DetailsShortcutArrangement : Arrangement.Horizontal {
+    override val spacing: Dp = 10.dp
+
+    override fun Density.arrange(
+        totalSize: Int,
+        sizes: IntArray,
+        layoutDirection: LayoutDirection,
+        outPositions: IntArray,
+    ) {
+        with(Arrangement.SpaceBetween) {
+            arrange(totalSize, sizes, layoutDirection, outPositions)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailsHero(
@@ -1064,138 +1082,92 @@ private fun DetailsHero(
     val playbackLabel = if (target?.isPlayable == true) localizedUiLabel(target.playbackActionLabel)
         else stringResource(R.string.flow_playback_unavailable)
     val playbackActions: @Composable () -> Unit = {
+        val playable = target?.isPlayable == true
         Column(
             modifier = Modifier.fillMaxWidth().testTag("details-playback-actions"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-                        Button(
-                            onClick = { target?.takeIf { it.isPlayable }?.let { onWatch(it.id) } },
-                            enabled = target?.isPlayable == true,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("details-play-action"),
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = reiAnixPrimaryButtonColor(),
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                disabledContainerColor = reiAnixPrimaryButtonColor(enabled = false),
-                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
-                                Text(playbackLabel, style = MaterialTheme.typography.titleMedium,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val minimumWidth = 308.dp * fontScale
-                // Symmetric insets and six equal-width slots keep the visual
-                // midpoint aligned with the full-width playback button.
-                val sideInset = ((maxWidth - minimumWidth) / 2f).coerceIn(0.dp, 8.dp)
-                val rowWidth = (maxWidth - sideInset * 2f).coerceAtLeast(minimumWidth)
-                val scrollModifier = if (maxWidth < rowWidth) {
-                    Modifier.horizontalScroll(rememberScrollState())
-                } else {
-                    Modifier
-                }
-                androidx.compose.runtime.CompositionLocalProvider(
-                    LocalDetailsActionScale provides 1f,
-                ) {
-                    Row(
-                        modifier = scrollModifier.width(rowWidth).testTag("details-quick-actions"),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
-                            DetailsShortcutSlot(
-                                label = if (aniListRepairRunning) stringResource(R.string.flow_checking) else "AniList",
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                DetailsAniListAction(
-                                    running = aniListRepairRunning,
-                                    onRepair = onManageAniList,
-                                    modifier = Modifier.fillMaxWidth().testTag("details-quick-anilist"),
-                                )
-                            }
-                        } else {
-                            Spacer(Modifier.weight(1f))
-                        }
-                        DetailsShortcutSlot(
-                            label = stringResource(R.string.ui_favorites),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixDetailsQuickAction(
-                                label = stringResource(R.string.ui_favorites),
-                                icon = ReiAnixDetailsShortcutIcons.Favorite,
-                                onClick = { onToggleFavorite(anime.id) },
-                                active = anime.favorite,
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-favorite").semantics {
-                                    stateDescription = favoriteStateLabel
-                                },
-                            )
-                        }
-                        DetailsShortcutSlot(
-                            label = stringResource(R.string.details_shortcut_notes),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixDetailsQuickAction(
-                                label = stringResource(R.string.details_shortcut_notes),
-                                icon = ReiAnixDetailsShortcutIcons.Note,
-                                onClick = { showNoteEditor = true },
-                                active = !anime.personalNote.isNullOrBlank(),
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-note"),
-                            )
-                        }
-                        DetailsShortcutSlot(
-                            label = stringResource(R.string.details_shortcut_tags),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixDetailsQuickAction(
-                                label = stringResource(R.string.details_shortcut_tags),
-                                icon = ReiAnixDetailsShortcutIcons.Tag,
-                                onClick = {
-                                    tagsDraft = anime.userTags.joinToString(", ")
-                                    tagsError = null
-                                    showTagsEditor = true
-                                },
-                                active = anime.userTags.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-tags"),
-                            )
-                        }
-                        DetailsShortcutSlot(
-                            label = stringResource(R.string.details_shortcut_lists),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixPersonalListButton(
-                                animeId = anime.id,
-                                modifier = Modifier.fillMaxWidth().testTag("details-quick-list"),
-                            )
-                        }
-                        DetailsShortcutSlot(
-                            label = "trace.moe",
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            ReiAnixDetailsQuickAction(
-                                label = "trace.moe",
-                                icon = if (traceRunning) Icons.Filled.Close else ReiAnixDetailsShortcutIcons.TraceMoe,
-                                onClick = {
-                                    if (traceRunning) onCancelTraceMoe(anime.id) else onIdentifyWithTraceMoe(anime.id)
-                                },
-                                active = traceRunning,
-                                modifier = Modifier.fillMaxWidth().testTag("details-tracemoe-identify-button").semantics {
-                                    contentDescription = traceDescription
-                                },
-                            )
-                        }
+            val playShape = RoundedCornerShape(10.dp)
+            val playContentColor = if (playable) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("details-play-action")
+                    .detailsButtonInteraction(playShape, playable) {
+                        target?.takeIf { it.isPlayable }?.let { onWatch(it.id) }
                     }
+                    .background(reiAnixPrimaryButtonColor(enabled = playable), playShape)
+                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp), tint = playContentColor)
+                Text(
+                    playbackLabel,
+                    style = DetailsButtonTextStyle,
+                    color = playContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().testTag("details-quick-actions")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .widthIn(min = maxWidth),
+                    horizontalArrangement = DetailsShortcutArrangement,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (anime.mediaKind != ReiAnixMediaKind.VIDEO) {
+                        DetailsAniListAction(
+                            running = aniListRepairRunning,
+                            onRepair = onManageAniList,
+                            modifier = Modifier.testTag("details-quick-anilist"),
+                        )
+                    }
+                    ReiAnixDetailsQuickAction(
+                        label = stringResource(R.string.ui_favorites),
+                        icon = ReiAnixDetailsShortcutIcons.Favorite,
+                        onClick = { onToggleFavorite(anime.id) },
+                        active = anime.favorite,
+                        modifier = Modifier.testTag("details-quick-favorite").semantics {
+                            stateDescription = favoriteStateLabel
+                        },
+                    )
+                    ReiAnixDetailsQuickAction(
+                        label = stringResource(R.string.details_shortcut_notes),
+                        icon = ReiAnixDetailsShortcutIcons.Note,
+                        onClick = { showNoteEditor = true },
+                        active = !anime.personalNote.isNullOrBlank(),
+                        modifier = Modifier.testTag("details-quick-note"),
+                    )
+                    ReiAnixDetailsQuickAction(
+                        label = stringResource(R.string.details_shortcut_tags),
+                        icon = ReiAnixDetailsShortcutIcons.Tag,
+                        onClick = {
+                            tagsDraft = anime.userTags.joinToString(", ")
+                            tagsError = null
+                            showTagsEditor = true
+                        },
+                        active = anime.userTags.isNotEmpty(),
+                        modifier = Modifier.testTag("details-quick-tags"),
+                    )
+                    ReiAnixPersonalListButton(
+                        animeId = anime.id,
+                        modifier = Modifier.testTag("details-quick-list"),
+                    )
+                    ReiAnixDetailsQuickAction(
+                        label = "trace.moe",
+                        icon = if (traceRunning) Icons.Filled.Close else ReiAnixDetailsShortcutIcons.TraceMoe,
+                        onClick = {
+                            if (traceRunning) onCancelTraceMoe(anime.id) else onIdentifyWithTraceMoe(anime.id)
+                        },
+                        active = traceRunning,
+                        modifier = Modifier.testTag("details-tracemoe-identify-button").semantics {
+                            contentDescription = traceDescription
+                        },
+                    )
                 }
             }
         }
@@ -1576,40 +1548,6 @@ private fun DetailsHero(
             )
         }
     }
-}
-
-/** The icon and caption share one centered, equal-width layout slot. */
-@Composable
-private fun DetailsShortcutSlot(
-    label: String,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        content()
-        DetailsShortcutCaption(label = label, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-/** Visual caption only; the existing button already exposes its accessible label. */
-@Composable
-private fun DetailsShortcutCaption(label: String, modifier: Modifier = Modifier) {
-    Text(
-        text = label,
-        modifier = modifier.clearAndSetSemantics {},
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 11.sp * LocalDetailsActionScale.current,
-            lineHeight = 14.sp * LocalDetailsActionScale.current,
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 @Composable
