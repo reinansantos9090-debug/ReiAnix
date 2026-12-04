@@ -1313,4 +1313,5 @@
     <string name="library_filter_unwatched">Não assistidos</string>
     <string name="library_filter_pinned">Fixados</string>
     <string name="details_characters_title">Personagens</string>
+    <string name="details_voice_actors_title">Dubladores</string>
 </resources>
