@@ -1,43 +1,47 @@
 sub init()
     m.menu = m.top.FindNode("menu")
     m.list = m.top.FindNode("list")
+    m.grid = m.top.FindNode("grid")
+    m.rails = m.top.FindNode("rails")
+    m.catalogPanel = m.top.FindNode("catalogPanel")
+    m.listPanel = m.top.FindNode("listPanel")
     m.video = m.top.FindNode("video")
     m.browser = m.top.FindNode("browser")
     m.heading = m.top.FindNode("heading")
     m.status = m.top.FindNode("status")
     m.poster = m.top.FindNode("poster")
+    m.banner = m.top.FindNode("banner")
     m.info = m.top.FindNode("info")
+    m.meta = m.top.FindNode("meta")
+    m.sources = {}
     m.rows = []
     m.groups = []
-    m.visibleRows = []
-    m.saved = { favorites: {}, progress: {}, history: {}, theme: "dark", base: "", source: "" }
-    m.metadata = {}
+    m.byId = {}
+    m.episodesById = {}
+    m.saved = rxDefaults()
     m.page = "home"
+    m.query = ""
+    m.genre = ""
+    m.collectionName = ""
+    m.returnPage = "home"
     m.selected = invalid
     m.playing = invalid
     m.busy = false
     m.saveDirty = false
     m.saveJob = invalid
-    m.menu.content = labels(["Início", "Biblioteca", "Favoritos", "Continuar", "Histórico", "Configurações"])
     m.menu.ObserveField("itemSelected", "onMenu")
     m.list.ObserveField("itemSelected", "onSelect")
-    m.list.ObserveField("itemFocused", "onFocus")
+    m.grid.ObserveField("itemSelected", "onGridSelect")
+    m.rails.ObserveField("rowItemSelected", "onRailSelect")
     m.video.ObserveField("state", "onVideoState")
     m.video.notificationInterval = 15
     m.video.ObserveField("position", "onPosition")
-    showPage("home")
+    rxRefreshMenu()
+    rxTheme()
+    rxShow("home")
     m.menu.SetFocus(true)
     startJob("load", {})
 end sub
-
-function labels(titles as Object) as Object
-    root = CreateObject("roSGNode", "ContentNode")
-    for each title in titles
-        child = root.CreateChild("ContentNode")
-        child.title = title
-    end for
-    return root
-end function
 
 sub startJob(op as String, data as Object)
     if m.busy then return
@@ -52,42 +56,63 @@ end sub
 sub onJob(event as Object)
     result = event.GetData()
     op = m.job.operation
+    input = m.job.input
     m.job.UnobserveField("result")
     m.busy = false
     if result.ok <> true
-        m.status.text = result.error
-        if op = "wifi" then m.list.SetFocus(true)
+        m.status.text = rxText(result.error, tr("Operação indisponível", "Operation unavailable", "Operación no disponible"))
+        if op = "usb" and m.restoreWifi then rxRestoreWifi()
         return
     end if
     if op = "load"
-        for each key in result.saved
-            m.saved[key] = result.saved[key]
-        end for
-        applyTheme()
-        showPage("home")
-        if m.saved.source = "usb"
+        rxRestore(result.saved)
+        rxRefreshMenu()
+        rxTheme()
+        rxShow("home")
+        m.restoreWifi = m.saved.base <> ""
+        if m.saved.usb
             refreshUsb()
-        else if m.saved.source = "wifi" and m.saved.base <> ""
-            m.status.text = "Reconectando à biblioteca do celular..."
-            startJob("wifi", { base: m.saved.base })
+        else if m.restoreWifi
+            rxRestoreWifi()
         end if
     else if op = "usb" or op = "wifi"
-        m.rows = result.rows
-        buildGroups()
-        m.saved.source = op
-        saveState()
-        showPage("library")
-        m.list.SetFocus(true)
-        if m.rows.Count() = 0 then m.status.text = "Nenhum vídeo compatível encontrado."
-    else if op = "metadata"
-        if m.selected <> invalid and m.page = "detail"
-            if m.selected.title = m.job.input.title
-                m.metadata[m.selected.id] = result
-                updatePreview(m.selected)
-                m.status.text = "Metadados: " + result.provider
-            end if
+        rxMergeSource(op, rxArray(result.rows))
+        if op = "wifi"
+            m.saved.base = input.base
+        else
+            m.saved.usb = true
         end if
+        saveState()
+        rxShow("home")
+        rxFocusContent()
+        if m.rows.Count() = 0 then m.status.text = tr("Nenhum vídeo compatível encontrado.", "No compatible videos found.", "No hay vídeos compatibles.")
+        if op = "usb" and m.restoreWifi then rxRestoreWifi()
+    else if op = "metadata"
+        key = input.groupId
+        if m.byId.DoesExist(key)
+            m.saved.metadata[key] = result
+            rxRefreshSummaries()
+            saveState()
+            if m.selected <> invalid
+                if m.selected.id = key then rxShow("detail")
+            end if
+            m.status.text = tr("Metadados atualizados: ", "Metadata updated: ", "Datos actualizados: ") + result.provider
+        end if
+    else if op = "device"
+        m.status.text = result.text
     end if
+end sub
+
+sub rxRestoreWifi()
+    m.restoreWifi = false
+    if m.saved.base = "" then return
+    m.status.text = tr("Reconectando ao celular...", "Reconnecting to phone...", "Reconectando al móvil...")
+    startJob("wifi", {base: m.saved.base})
+end sub
+
+sub refreshUsb()
+    m.status.text = tr("Lendo dispositivos USB...", "Scanning USB devices...", "Leyendo dispositivos USB...")
+    startJob("usb", {})
 end sub
 
 sub saveState()
@@ -104,318 +129,372 @@ end sub
 sub onSaved(event as Object)
     m.saveJob.UnobserveField("result")
     m.saveJob = invalid
-    if event.GetData().ok <> true then m.status.text = "Não foi possível salvar o histórico."
+    if event.GetData().ok <> true then m.status.text = tr("Armazenamento local cheio ou indisponível.", "Local storage full or unavailable.", "Almacenamiento lleno o no disponible.")
     if m.saveDirty then saveState()
 end sub
 
-sub buildGroups()
-    m.groups = []
-    byTitle = {}
-    for each row in m.rows
-        key = LCase(row.title)
-        if not byTitle.DoesExist(key)
-            group = { id: key, title: row.title, episodes: [] }
-            byTitle[key] = group
-            m.groups.Push(group)
-        end if
-        byTitle[key].episodes.Push(row)
-    end for
-end sub
-
-sub applyTheme()
-    bg = m.top.FindNode("background")
-    side = m.top.FindNode("sidebar")
-    if m.saved.theme = "light"
-        bg.color = "0xF0F3F9FF"
-        side.color = "0xD8E1F1FF"
-        fg = "0x142033FF"
-    else
-        bg.color = "0x10131BFF"
-        side.color = "0x191E2AFF"
-        fg = "0xFFFFFFFF"
-    end if
-    m.heading.color = fg
-    m.status.color = fg
-    m.info.color = fg
-    m.top.FindNode("hint").color = fg
-    m.menu.color = fg
-    m.list.color = fg
-end sub
-
-sub showPage(page as String)
-    m.page = page
-    m.poster.uri = ""
-    m.info.text = ""
-    m.visibleRows = []
-    m.status.text = ""
-    titles = []
-    if page = "home" or page = "settings"
-        if page = "home"
-            m.heading.text = "Início"
-            m.status.text = "Escolha de onde carregar seus animes."
-            titles = ["Atualizar pendrive / HD", "Conectar celular pelo Wi-Fi", "Abrir biblioteca"]
-        else
-            m.heading.text = "Configurações"
-            m.status.text = "ReiAnix TV 0.1 • Reprodução local"
-            titles = ["Alternar tema claro / escuro", "Atualizar pendrive / HD", "Conectar celular pelo Wi-Fi", "Desconectar Wi-Fi"]
-        end if
-    else if page = "detail"
-        m.heading.text = m.selected.title
-        updatePreview(m.selected)
-        if m.saved.favorites.DoesExist(m.selected.id)
-            titles = ["Remover dos favoritos"]
-        else
-            titles = ["Adicionar aos favoritos"]
-        end if
-        titles.Push("Buscar metadados no Kitsu")
-        titles.Push("Buscar metadados no AniList")
-        for each episode in m.selected.episodes
-            title = episode.episode
-            if m.saved.progress.DoesExist(episode.id)
-                seconds = m.saved.progress[episode.id]
-                if seconds > 0 then title = "Continuar • " + title
-            end if
-            if m.saved.history.DoesExist(episode.id)
-                if m.saved.history[episode.id] = "completed" then title = "Assistido • " + episode.episode
-            end if
-            titles.Push(title)
-        end for
-    else
-        if page = "library" then m.heading.text = "Biblioteca"
-        if page = "favorites" then m.heading.text = "Favoritos"
-        if page = "continue" then m.heading.text = "Continuar assistindo"
-        if page = "history" then m.heading.text = "Histórico"
-        for each group in m.groups
-            include = page = "library"
-            if page = "favorites" then include = m.saved.favorites.DoesExist(group.id)
-            if page = "continue"
-                for each episode in group.episodes
-                    if m.saved.progress.DoesExist(episode.id)
-                        if m.saved.progress[episode.id] > 0 then include = true
-                    end if
-                end for
-            end if
-            if page = "history"
-                for each episode in group.episodes
-                    if m.saved.history.DoesExist(episode.id) then include = true
-                end for
-            end if
-            if include
-                m.visibleRows.Push(group)
-                titles.Push(group.title + "  •  " + group.episodes.Count().ToStr() + " vídeo(s)")
-            end if
-        end for
-        if titles.Count() = 0 then m.status.text = "Nenhum item. Carregue uma fonte em Início."
-    end if
-    m.list.content = labels(titles)
-    if titles.Count() > 0 then m.list.jumpToItem = 0
-end sub
-
 sub onMenu()
-    pages = ["home", "library", "favorites", "continue", "history", "settings"]
+    if m.busy then return
+    pages = ["home", "library", "search", "organize", "collections", "favorites", "continue", "history", "profile", "settings"]
     index = m.menu.itemSelected
     if index < 0 or index >= pages.Count() then return
-    showPage(pages[index])
-    m.list.SetFocus(true)
+    page = pages[index]
+    rxShow(page)
+    rxFocusContent()
+    if page = "search" then rxKeyboard("search", tr("Pesquisar animes", "Search anime", "Buscar anime"), m.query)
 end sub
 
-sub onFocus()
-    if m.page = "library" or m.page = "favorites" or m.page = "continue" or m.page = "history"
-        index = m.list.itemFocused
-        if index >= 0 and index < m.visibleRows.Count() then updatePreview(m.visibleRows[index])
-    end if
+sub onGridSelect()
+    if m.busy or not m.grid.visible then return
+    index = m.grid.itemSelected
+    if index >= 0 and index < m.visibleRows.Count() then rxOpenGroup(m.visibleRows[index])
 end sub
 
-sub updatePreview(group as Object)
-    m.poster.uri = ""
-    m.info.text = group.title + Chr(10) + group.episodes.Count().ToStr() + " vídeo(s)"
-    if m.metadata.DoesExist(group.id)
-        meta = m.metadata[group.id]
-        if meta.poster <> invalid then m.poster.uri = meta.poster
-        if meta.description <> invalid then m.info.text = meta.description
-    end if
+sub onRailSelect()
+    if m.busy or not m.rails.visible then return
+    index = m.rails.rowItemSelected
+    if index.Count() < 2 then return
+    if index[0] < 0 or index[0] >= m.sections.Count() then return
+    groups = m.sections[index[0]].groups
+    if index[1] >= 0 and index[1] < groups.Count() then rxOpenGroup(groups[index[1]])
 end sub
 
 sub onSelect()
-    if m.busy then return
+    if m.busy or not m.listPanel.visible then return
     index = m.list.itemSelected
-    if index < 0 then return
-    if m.page = "home"
-        if index = 0 then refreshUsb()
-        if index = 1 then showWifiDialog()
-        if index = 2 then showPage("library")
-    else if m.page = "settings"
-        if index = 0
-            if m.saved.theme = "dark"
-                m.saved.theme = "light"
-            else
-                m.saved.theme = "dark"
-            end if
-            applyTheme()
-            saveState()
-        else if index = 1
-            refreshUsb()
-        else if index = 2
-            showWifiDialog()
-        else if index = 3
-            m.saved.base = ""
-            m.saved.source = ""
-            m.rows = []
-            buildGroups()
-            saveState()
-            showPage("home")
-        end if
-    else if m.page = "detail"
-        if index = 0
-            if m.saved.favorites.DoesExist(m.selected.id)
-                m.saved.favorites.Delete(m.selected.id)
-            else
-                m.saved.favorites[m.selected.id] = true
-            end if
-            saveState()
-            showPage("detail")
-        else if index = 1 or index = 2
-            provider = "Kitsu"
-            if index = 2 then provider = "AniList"
-            m.status.text = "Buscando metadados..."
-            startJob("metadata", { title: m.selected.title, provider: provider })
-        else if index - 3 < m.selected.episodes.Count()
-            playEpisode(m.selected.episodes[index - 3])
-        end if
-    else if index < m.visibleRows.Count()
-        m.returnPage = m.page
-        m.selected = m.visibleRows[index]
-        showPage("detail")
+    if index < 0 or index >= m.actions.Count() then return
+    action = m.actions[index]
+    rxDispatch(action.action, action.value)
+end sub
+
+sub rxToggleMap(values as Object, key as String)
+    if values.DoesExist(key)
+        values.Delete(key)
+    else
+        values[key] = true
     end if
 end sub
 
-sub refreshUsb()
-    m.status.text = "Lendo dispositivos USB..."
-    startJob("usb", {})
+sub rxDispatch(action as String, value as Dynamic)
+    if action = "noop" then return
+    if action = "usb"
+        refreshUsb()
+        return
+    else if action = "wifi"
+        rxKeyboard("wifi", tr("Endereço Wi-Fi do celular", "Phone Wi-Fi address", "Dirección Wi-Fi del móvil"), m.saved.base)
+        return
+    else if action = "search"
+        rxKeyboard("search", tr("Pesquisar animes", "Search anime", "Buscar anime"), m.query)
+        return
+    else if action = "play" or action = "restart"
+        ep = m.episodesById[value]
+        if ep <> invalid then rxPlay(ep, action = "restart")
+        return
+    else if action = "episode"
+        m.episodeId = value
+        rxShow("episode")
+    else if action = "episodeComplete" or action = "episodeReset"
+        if action = "episodeComplete"
+            m.saved.history[value] = "completed"
+            m.saved.recent[value] = rxNow()
+        else
+            m.saved.history.Delete(value)
+            m.saved.recent.Delete(value)
+        end if
+        m.saved.progress.Delete(value)
+        rxRefreshSummaries()
+        saveState()
+        rxShow("episode")
+    else if action = "favorite" or action = "pin"
+        if action = "favorite"
+            rxToggleMap(m.saved.favorites, m.selected.id)
+        else
+            rxToggleMap(m.saved.pinned, m.selected.id)
+        end if
+        saveState()
+        rxShow("detail")
+    else if action = "complete"
+        for each ep in m.selected.episodes
+            m.saved.history[ep.id] = "completed"
+            m.saved.recent[ep.id] = rxNow()
+            m.saved.progress.Delete(ep.id)
+        end for
+        m.saved.tracking[m.selected.id] = "completed"
+        rxRefreshSummaries()
+        saveState()
+        rxShow("detail")
+    else if action = "setTracking"
+        m.saved.tracking[m.selected.id] = value
+        saveState()
+        rxShow("detail")
+    else if action = "newCollection"
+        rxKeyboard("newCollection", tr("Nome da lista", "List name", "Nombre de lista"), "")
+        return
+    else if action = "openCollection"
+        m.collectionName = value
+        rxShow("collection")
+    else if action = "assignCollection"
+        rxToggleMap(m.saved.collections[value], m.selected.id)
+        saveState()
+        rxShow("assign")
+    else if action = "deleteCollection"
+        rxConfirm("deleteCollection", tr("Excluir a lista selecionada?", "Delete selected list?", "¿Eliminar lista?"))
+        return
+    else if action = "note" or action = "tag"
+        initial = rxText(m.saved.notes[m.selected.id])
+        if action = "tag" then initial = rxText(m.saved.tags[m.selected.id])
+        rxKeyboard(action, tr("Editar texto", "Edit text", "Editar texto"), initial)
+        return
+    else if action = "lookup"
+        m.status.text = tr("Buscando metadados...", "Searching metadata...", "Buscando datos...")
+        startJob("metadata", {title: m.selected.title, provider: value, groupId: m.selected.id})
+        return
+    else if action = "clearMetadata"
+        m.saved.metadata.Delete(m.selected.id)
+        rxRefreshSummaries()
+        saveState()
+        rxShow("detail")
+    else if action = "synopsis"
+        meta = m.saved.metadata[m.selected.id]
+        description = tr("Sinopse indisponível.", "Synopsis unavailable.", "Sinopsis no disponible.")
+        if meta <> invalid then description = rxText(meta.description, description)
+        rxMessage(m.selected.title, description)
+        return
+    else if action = "openGenre"
+        m.genre = value
+        rxShow("genre")
+    else if action = "setSort"
+        m.saved.sort = value
+        saveState()
+        rxShow("sort")
+    else if action = "setFilter"
+        m.saved.filter = value
+        saveState()
+        rxShow("library")
+    else if action = "toggleTheme"
+        if m.saved.theme = "dark"
+            m.saved.theme = "light"
+        else
+            m.saved.theme = "dark"
+        end if
+        rxTheme()
+        saveState()
+        rxShow("general")
+    else if action = "languageSet"
+        m.saved.language = value
+        rxRefreshMenu()
+        saveState()
+        rxShow("general")
+    else if action = "densityToggle"
+        if m.saved.density = "normal"
+            m.saved.density = "large"
+        else
+            m.saved.density = "normal"
+        end if
+        saveState()
+        rxShow("general")
+    else if action = "autoToggle"
+        m.saved.autoplay = not m.saved.autoplay
+        saveState()
+        rxShow("playerSettings")
+    else if action = "resumeToggle"
+        m.saved.resume = not m.saved.resume
+        saveState()
+        rxShow("playerSettings")
+    else if action = "disconnectWifi"
+        m.sources.Delete("wifi")
+        m.saved.base = ""
+        rxMergeSource("wifi", [])
+        saveState()
+        rxShow("sources")
+    else if action = "removeUsb"
+        m.saved.usb = false
+        rxMergeSource("usb", [])
+        saveState()
+        rxShow("sources")
+    else if action = "clearHistory" or action = "clearCache"
+        rxConfirm(action, tr("Confirma limpar os dados selecionados?", "Clear the selected data?", "¿Borrar los datos seleccionados?"))
+        return
+    else if action = "device"
+        startJob("device", {})
+        return
+    else
+        rxShow(action)
+    end if
+    rxFocusContent()
 end sub
 
-sub showWifiDialog()
+sub rxKeyboard(kind as String, title as String, initial as String)
+    m.dialogKind = kind
     dialog = CreateObject("roSGNode", "KeyboardDialog")
-    dialog.title = "Endereço do compartilhador Wi-Fi"
-    dialog.text = m.saved.base
-    dialog.buttons = ["Conectar", "Cancelar"]
-    dialog.ObserveField("buttonSelected", "onWifiDialog")
+    dialog.title = title
+    dialog.text = initial
+    dialog.buttons = [tr("Confirmar", "Confirm", "Confirmar"), tr("Cancelar", "Cancel", "Cancelar")]
+    dialog.ObserveField("buttonSelected", "onKeyboard")
     m.top.dialog = dialog
 end sub
 
-sub onWifiDialog(event as Object)
+sub onKeyboard(event as Object)
     dialog = m.top.dialog
     if dialog = invalid then return
     selected = event.GetData()
-    base = dialog.text.Trim()
+    entered = dialog.text.Trim()
     dialog.close = true
-    if selected = 0
-        if Right(base, 1) = "/" then base = Left(base, Len(base) - 1)
-        m.saved.base = base
-        m.status.text = "Conectando..."
-        startJob("wifi", { base: base })
-    end if
-end sub
-
-sub playEpisode(episode as Object)
-    m.playing = episode
-    content = CreateObject("roSGNode", "ContentNode")
-    content.title = episode.episode
-    content.url = episode.url
-    content.streamFormat = episode.format
-    if m.saved.progress.DoesExist(episode.id)
-        content.playStart = m.saved.progress[episode.id]
-    end if
-    m.video.content = content
-    m.browser.visible = false
-    m.video.visible = true
-    m.video.SetFocus(true)
-    m.video.control = "play"
-end sub
-
-sub onPosition()
-    if m.playing = invalid then return
-    if m.video.position >= 5
-        m.saved.progress[m.playing.id] = Int(m.video.position)
-        recordHistory("started")
-        ' Limit registry usage; this is a local resume history, not a cloud database.
-        if m.saved.progress.Count() > 150
-            for each key in m.saved.progress
-                if key <> m.playing.id
-                    m.saved.progress.Delete(key)
-                    exit for
-                end if
-            end for
+    if selected <> 0 then return
+    kind = m.dialogKind
+    if kind = "wifi"
+        if Right(entered, 1) = "/" then entered = Left(entered, Len(entered) - 1)
+        m.status.text = tr("Conectando...", "Connecting...", "Conectando...")
+        startJob("wifi", {base: entered})
+        return
+    else if kind = "search"
+        m.query = entered
+        rxShow("search")
+    else if kind = "newCollection"
+        entered = Left(entered, 60)
+        if entered <> "" and m.saved.collections.Count() < 20
+            if not m.saved.collections.DoesExist(entered) then m.saved.collections[entered] = {}
+            saveState()
+        end if
+        rxShow("collections")
+    else if kind = "note" or kind = "tag"
+        if m.selected = invalid then return
+        if kind = "note"
+            m.saved.notes[m.selected.id] = Left(entered, 300)
+        else
+            m.saved.tags[m.selected.id] = Left(entered, 120)
         end if
         saveState()
+        rxShow("notes")
     end if
+    rxFocusContent()
 end sub
 
-sub recordHistory(status as String)
-    if m.playing = invalid then return
-    m.saved.history[m.playing.id] = status
-    if m.saved.history.Count() > 100
-        for each key in m.saved.history
-            if key <> m.playing.id
-                m.saved.history.Delete(key)
-                exit for
-            end if
-        end for
-    end if
+sub rxMessage(title as String, message as String)
+    dialog = CreateObject("roSGNode", "Dialog")
+    dialog.title = title
+    dialog.message = message
+    dialog.buttons = ["OK"]
+    dialog.ObserveField("buttonSelected", "onMessage")
+    m.top.dialog = dialog
 end sub
 
-sub onVideoState()
-    if m.playing = invalid then return
-    if m.video.state = "finished"
-        recordHistory("completed")
-        m.saved.progress.Delete(m.playing.id)
-        saveState()
-        closeVideo(false)
-    else if m.video.state = "error"
-        closeVideo(false)
-        m.status.text = "Arquivo incompatível ou indisponível. Confira o codec e a fonte."
-    end if
+sub onMessage()
+    if m.top.dialog <> invalid then m.top.dialog.close = true
 end sub
 
-sub closeVideo(rememberPosition as Boolean)
-    if rememberPosition then onPosition()
-    m.playing = invalid
-    m.video.control = "stop"
-    m.video.visible = false
-    m.browser.visible = true
-    showPage("detail")
-    m.list.SetFocus(true)
+sub rxConfirm(kind as String, message as String)
+    m.confirmKind = kind
+    dialog = CreateObject("roSGNode", "Dialog")
+    dialog.title = "ReiAnix TV"
+    dialog.message = message
+    dialog.buttons = [tr("Confirmar", "Confirm", "Confirmar"), tr("Cancelar", "Cancel", "Cancelar")]
+    dialog.ObserveField("buttonSelected", "onConfirm")
+    m.top.dialog = dialog
+end sub
+
+sub onConfirm(event as Object)
+    if m.top.dialog <> invalid then m.top.dialog.close = true
+    if event.GetData() <> 0 then return
+    if m.confirmKind = "clearHistory"
+        m.saved.progress = {}
+        m.saved.history = {}
+        m.saved.recent = {}
+    else if m.confirmKind = "clearCache"
+        m.saved.metadata = {}
+    else if m.confirmKind = "deleteCollection"
+        m.saved.collections.Delete(m.collectionName)
+        rxShow("collections")
+    end if
+    rxRefreshSummaries()
+    saveState()
+    if m.confirmKind <> "deleteCollection" then rxShow("dataSettings")
+    rxFocusContent()
 end sub
 
 function onKeyEvent(key as String, press as Boolean) as Boolean
     if not press then return false
     if m.video.visible
         if key = "back"
-            closeVideo(true)
+            rxCloseVideo(true)
             return true
         end if
         return false
     end if
-    if key = "left" and m.list.HasFocus()
-        m.menu.SetFocus(true)
+    if m.top.dialog <> invalid
+        if m.top.dialog.IsInFocusChain() then return false
+    end if
+    if key = "options" and not m.busy
+        if m.page = "search"
+            rxDispatch("search", invalid)
+        else if m.page = "collection"
+            rxDispatch("deleteCollection", invalid)
+        else if m.page = "library"
+            rxShow("organize")
+            rxFocusContent()
+        else
+            rxShow("settings")
+            rxFocusContent()
+        end if
         return true
-    else if key = "right" and m.menu.HasFocus()
-        m.list.SetFocus(true)
+    end if
+    if key = "right" and m.menu.HasFocus()
+        rxFocusContent()
         return true
-    else if key = "back"
-        if m.busy then return true
-        if m.page = "detail"
-            showPage(m.returnPage)
-            m.list.SetFocus(true)
-            return true
-        else if not m.menu.HasFocus()
-            m.menu.SetFocus(true)
-            return true
-        else if m.page <> "home"
-            showPage("home")
+    end if
+    if key = "left"
+        if m.list.HasFocus()
             m.menu.SetFocus(true)
             return true
         end if
+        if m.grid.HasFocus()
+            if m.grid.itemFocused mod m.grid.numColumns = 0
+                m.menu.SetFocus(true)
+                return true
+            end if
+        end if
+        if m.rails.HasFocus()
+            focused = m.rails.rowItemFocused
+            if focused.Count() > 1
+                if focused[1] = 0
+                    m.menu.SetFocus(true)
+                    return true
+                end if
+            end if
+        end if
+    end if
+    if key = "back"
+        if m.busy then return true
+        if m.page = "detail"
+            rxShow(m.returnPage)
+            rxFocusContent()
+        else if m.page = "episode"
+            rxShow("episodes")
+            rxFocusContent()
+        else if m.page = "episodes" or m.page = "assign" or m.page = "tracking" or m.page = "notes" or m.page = "metadataPage"
+            rxShow("detail")
+            rxFocusContent()
+        else if m.page = "collection"
+            rxShow("collections")
+            rxFocusContent()
+        else if m.page = "genre" or m.page = "genres" or m.page = "sort" or m.page = "filter"
+            rxShow("organize")
+            rxFocusContent()
+        else if m.page = "language"
+            rxShow("general")
+            rxFocusContent()
+        else if rxSettingsPage(m.page) and m.page <> "settings"
+            rxShow("settings")
+            rxFocusContent()
+        else if not m.menu.HasFocus()
+            m.menu.SetFocus(true)
+        else if m.page <> "home"
+            rxShow("home")
+            m.menu.SetFocus(true)
+        else
+            return false
+        end if
+        return true
     end if
     return false
 end function

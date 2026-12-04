@@ -18,6 +18,12 @@ def build(output: Path) -> None:
         "splash-fhd.png": (1920, 1080),
     }
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+        placeholder = Image.new("RGB", (228, 342), "#252e40")
+        logo = ImageOps.contain(art, (180, 180))
+        placeholder.paste(logo, ((228 - logo.width) // 2, (342 - logo.height) // 2), logo)
+        data = io.BytesIO()
+        placeholder.save(data, format="PNG")
+        archive.writestr("images/poster-placeholder.png", data.getvalue())
         for path in sorted(CHANNEL.rglob("*")):
             if path.is_file():
                 archive.write(path, path.relative_to(CHANNEL).as_posix())

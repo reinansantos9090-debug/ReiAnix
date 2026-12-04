@@ -12,6 +12,19 @@ from urllib.parse import urlsplit
 
 FORMATS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".mkv": "video/x-matroska"}
 MAX_FILES = 2000
+ASSETS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".srt": "application/x-subrip"}
+MIMES = {**FORMATS, **ASSETS}
+
+def safe_asset(root, directory, names):
+    for name in names:
+        candidate = directory / name
+        if candidate.is_symlink() or not candidate.is_file():
+            continue
+        resolved = candidate.resolve()
+        if resolved.is_relative_to(root) and resolved.stat().st_size <= 12 * 1024 * 1024:
+            return resolved
+    return None
+
 
 def catalog(root):
     entries = []
@@ -29,8 +42,19 @@ def catalog(root):
             continue
         key = hashlib.sha256(rel.as_posix().encode()).hexdigest()[:32]
         title = rel.parts[0] if len(rel.parts) > 1 else real.stem
-        entries.append({"id": key, "title": title, "episode": rel.name})
+        album = root / rel.parts[0] if len(rel.parts) > 1 else root
+        poster = safe_asset(root, album, ("poster.jpg", "poster.png", "cover.jpg", "cover.png", "folder.jpg"))
+        banner = safe_asset(root, album, ("banner.jpg", "banner.png", "fanart.jpg", "background.jpg"))
+        subtitle = safe_asset(root, real.parent, (real.stem + ".srt",))
+        entries.append({"id": key, "title": title, "episode": rel.name,
+                        "seasonFolder": rel.parts[-2] if len(rel.parts) > 2 else "",
+                        "added": int(real.stat().st_mtime),
+                        "poster": poster is not None, "banner": banner is not None,
+                        "subtitle": subtitle is not None})
         lookup[key] = real
+        for kind, asset in (("poster", poster), ("banner", banner), ("subtitle", subtitle)):
+            if asset is not None:
+                lookup[kind + "/" + key] = asset
     return entries, lookup
 
 def byte_range(header, size):
@@ -52,7 +76,7 @@ def byte_range(header, size):
     return start, end, True
 
 def handler_for(root, token, entries, lookup):
-    payload = json.dumps({"version": 1, "items": entries}, ensure_ascii=False).encode()
+    payload = json.dumps({"version": 2, "items": entries}, ensure_ascii=False).encode()
     prefix = "/" + token + "/"
 
     class Handler(BaseHTTPRequestHandler):
@@ -78,10 +102,14 @@ def handler_for(root, token, entries, lookup):
                 if not head:
                     self.wfile.write(payload)
                 return
-            if not action.startswith("media/"):
+            if action.startswith("media/"):
+                file = lookup.get(action[6:])
+            elif action.startswith(("poster/", "banner/", "subtitle/")):
+                key = action.removesuffix(".srt") if action.startswith("subtitle/") else action
+                file = lookup.get(key)
+            else:
                 self.send_error(404)
                 return
-            file = lookup.get(action[6:])
             if file is None or file.is_symlink() or not file.resolve().is_relative_to(root):
                 self.send_error(404)
                 return
@@ -91,7 +119,8 @@ def handler_for(root, token, entries, lookup):
                 self.send_error(404)
                 return
             with stream:
-                size = file.stat().st_size
+                import os
+                size = os.fstat(stream.fileno()).st_size
                 try:
                     start, end, partial = byte_range(self.headers.get("Range"), size)
                 except ValueError:
@@ -102,7 +131,7 @@ def handler_for(root, token, entries, lookup):
                     return
                 count = max(0, end - start + 1)
                 self.send_response(206 if partial else 200)
-                self.send_header("Content-Type", FORMATS[file.suffix.lower()])
+                self.send_header("Content-Type", MIMES[file.suffix.lower()])
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(count))
                 self.send_header("Cache-Control", "no-store")
