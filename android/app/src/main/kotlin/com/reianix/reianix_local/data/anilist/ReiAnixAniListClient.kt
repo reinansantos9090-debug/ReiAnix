@@ -147,7 +147,7 @@ class ReiAnixAniListClient(
             query CollectorFacts(${'$'}ids: [Int], ${'$'}limit: Int) {
               Page(page: 1, perPage: ${'$'}limit) {
                 media(id_in: ${'$'}ids, type: ANIME, isAdult: false) {
-                  id popularity status
+                  id popularity status averageScore episodes
                   relations { edges { relationType(version: 2) node { id type format } } }
                 }
               }
@@ -176,6 +176,8 @@ class ReiAnixAniListClient(
                     put(id, com.reianix.reianix_local.data.collector.CollectorCatalogFact(
                         popularity = item.intOrNull("popularity")?.takeIf { it > 0 },
                         status = item.stringOrNull("status"), related = related,
+                        averageScore = item.intOrNull("averageScore")?.takeIf { it in 1..100 },
+                        episodes = item.intOrNull("episodes")?.takeIf { it > 0 },
                     ))
                 }
             }

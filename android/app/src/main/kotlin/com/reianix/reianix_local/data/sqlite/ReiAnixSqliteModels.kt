@@ -118,6 +118,9 @@ data class ReiAnixCollectorEpisodeRow(
     val personalNote: String? = null,
     val userTagsJson: String? = null,
     val aniListId: Long? = null,
+    val metadataSource: String? = null,
+    val metadataManualFieldsJson: String? = null,
+    val episodeNumber: Double? = null,
 )
 
 /** Minimal canonical SQLite projection consumed by native discovery calculations. */

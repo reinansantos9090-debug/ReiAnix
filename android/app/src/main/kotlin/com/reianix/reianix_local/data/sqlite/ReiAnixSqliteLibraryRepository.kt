@@ -706,7 +706,10 @@ class ReiAnixSqliteLibraryRepository(
                         e.season AS season_number,
                         a.personal_note,
                         a.user_tags,
-                        a.anilist_id
+                        a.anilist_id,
+                        a.metadata_source,
+                        a.metadata_manual_fields,
+                        e.number AS episode_number
                     FROM episodes e
                     JOIN anime a ON a.id = e.anime_id
                     -- Keep missing rows so collection counts preserve legacy semantics.
@@ -737,6 +740,9 @@ class ReiAnixSqliteLibraryRepository(
                                     personalNote = cursor.optionalString("personal_note"),
                                     userTagsJson = cursor.optionalString("user_tags"),
                                     aniListId = cursor.optionalLong("anilist_id"),
+                                    metadataSource = cursor.optionalString("metadata_source"),
+                                    metadataManualFieldsJson = cursor.optionalString("metadata_manual_fields"),
+                                    episodeNumber = cursor.optionalDouble("episode_number"),
                                 ),
                             )
                         }

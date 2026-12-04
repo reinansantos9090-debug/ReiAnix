@@ -745,6 +745,7 @@ private fun localizedAchievementTitle(id: String, original: String): String = wh
     "active_14" -> stringResource(R.string.journey_achievement_active_14)
     "marathon_10" -> stringResource(R.string.journey_achievement_marathon_10)
     else -> when {
+        id.startsWith("extra_") -> localizedCollectorExpansion(id, original, title = false, description = false)
         id.startsWith("episodes_") -> stringResource(R.string.journey_number_episodes, id.removePrefix("episodes_"))
         id.startsWith("anime_") -> stringResource(R.string.journey_number_animes, id.removePrefix("anime_"))
         id.startsWith("content_") -> stringResource(R.string.journey_number_hours, id.removePrefix("content_").removeSuffix("h"))
@@ -768,6 +769,7 @@ private fun localizedAchievementDescription(id: String, originalTitle: String, o
     "active_14" -> stringResource(R.string.journey_achievement_active_14_desc)
     "marathon_10" -> stringResource(R.string.journey_achievement_marathon_10_desc)
     else -> when {
+        id.startsWith("extra_") -> localizedCollectorExpansion(id, original, title = false, description = true)
         id.startsWith("episodes_") -> stringResource(R.string.journey_number_episodes_desc, id.removePrefix("episodes_"))
         id.startsWith("anime_") -> stringResource(R.string.journey_number_animes_desc, id.removePrefix("anime_"))
         id.startsWith("content_") -> stringResource(R.string.journey_number_hours_desc, id.removePrefix("content_").removeSuffix("h"))
@@ -786,7 +788,8 @@ private fun localizedJourneyTitle(id: String, original: String): String = when (
     "marathon_local" -> stringResource(R.string.journey_title_marathon)
     "veteran" -> stringResource(R.string.journey_title_veteran)
     "master" -> stringResource(R.string.journey_title_master)
-    else -> if (id.startsWith("genre_")) stringResource(R.string.journey_genre_explorer, localizedGenreLabel(original.removePrefix("Explorador de "))) else original
+    else -> if (id.startsWith("extra_")) localizedCollectorExpansion(id, original, title = true, description = false)
+        else if (id.startsWith("genre_")) stringResource(R.string.journey_genre_explorer, localizedGenreLabel(original.removePrefix("Explorador de "))) else original
 }
 
 @Composable
@@ -798,7 +801,8 @@ private fun localizedJourneyCondition(id: String, title: String, original: Strin
     "marathon_local" -> stringResource(R.string.journey_achievement_marathon_10_desc)
     "veteran" -> stringResource(R.string.journey_episode_done, "100")
     "master" -> stringResource(R.string.journey_episode_done, "300")
-    else -> if (id.startsWith("genre_")) stringResource(R.string.journey_genre_explorer_desc, localizedGenreLabel(title.removePrefix("Explorador de "))) else original
+    else -> if (id.startsWith("extra_")) localizedCollectorExpansion(id, original, title = true, description = true)
+        else if (id.startsWith("genre_")) stringResource(R.string.journey_genre_explorer_desc, localizedGenreLabel(title.removePrefix("Explorador de "))) else original
 }
 
 @Composable

@@ -335,7 +335,6 @@ internal object ReiAnixCollectorJourneyCalculator {
             completedRows = completedRows,
             activeDays = activeDays,
             completedDurationSeconds = completedDurationSeconds,
-            maxCompletedInOneAnime = maxCompletedInOneAnime,
             extras = extras,
             achievements = achievements,
             titles = titles,

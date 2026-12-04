@@ -17,6 +17,8 @@ data class CollectorCatalogFact(
     val status: String?,
     // Null means unknown; empty means a known standalone title.
     val related: Set<Int>?,
+    val averageScore: Int? = null,
+    val episodes: Int? = null,
 )
 
 internal fun completedCollectorAniListIds(rows: List<ReiAnixCollectorEpisodeRow>): Set<Int> =
@@ -66,7 +68,7 @@ internal fun completedCollectorFranchises(completed: Set<Int>, facts: Map<Int, C
 
 /** Only completed local IDs; at most two requests per refresh. */
 internal class ReiAnixCollectorCatalogFactsCache(context: Context) {
-    private val prefs by lazy { context.applicationContext.getSharedPreferences("collector_catalog_facts_v1", Context.MODE_PRIVATE) }
+    private val prefs by lazy { context.applicationContext.getSharedPreferences("collector_catalog_facts_v2", Context.MODE_PRIVATE) }
     private val mutex = Mutex()
 
     suspend fun read(ids: Set<Int>): Map<Int, CollectorCatalogFact> = withContext(Dispatchers.IO) { readCached(ids) }
@@ -81,7 +83,9 @@ internal class ReiAnixCollectorCatalogFactsCache(context: Context) {
                 }
             }
             put(id, CollectorCatalogFact(obj.optInt("popularity", -1).takeIf { it > 0 },
-                obj.optString("status").takeIf { it.isNotBlank() }, related))
+                obj.optString("status").takeIf { it.isNotBlank() }, related,
+                obj.optInt("averageScore", -1).takeIf { it in 1..100 },
+                obj.optInt("episodes", -1).takeIf { it > 0 }))
         }
     }
 
@@ -105,6 +109,8 @@ internal class ReiAnixCollectorCatalogFactsCache(context: Context) {
                         else editor.putString(id.toString(), JSONObject()
                             .put("popularity", fact.popularity ?: -1)
                             .put("status", fact.status.orEmpty())
+                            .put("averageScore", fact.averageScore ?: -1)
+                            .put("episodes", fact.episodes ?: -1)
                             .put("related", fact.related?.let { JSONArray(it.sorted()) } ?: JSONObject.NULL).toString())
                         editor.putLong("stamp_" + id, now)
                     }

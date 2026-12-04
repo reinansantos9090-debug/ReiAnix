@@ -24,7 +24,6 @@ internal fun extendCollectorJourney(
     completedRows: List<ReiAnixCollectorEpisodeRow>,
     activeDays: Set<String>,
     completedDurationSeconds: Long,
-    maxCompletedInOneAnime: Int,
     extras: CollectorExtras,
     achievements: MutableList<ReiAnixCollectorAchievement>,
     titles: MutableList<ReiAnixCollectorTitle>,
@@ -55,7 +54,9 @@ internal fun extendCollectorJourney(
     }
     fun n(value: Int) = value.toLong()
     val libraryCount = n(library.size)
-    val episodeCount = n(completedRows.size)
+    val animeEpisodes = completedRows.filter { it.animeId in library }
+    val episodeCount = n(animeEpisodes.size)
+    val animeMarathon = animeEpisodes.groupingBy { it.animeId }.eachCount().values.maxOrNull() ?: 0
     val animeCount = n(complete.size)
     val genres = complete.flatMap { row -> decodeGenres(row.genresJson).map(ReiAnixGenreNames::key).distinct() }
         .groupingBy { it }.eachCount()
@@ -71,7 +72,21 @@ internal fun extendCollectorJourney(
     val films = formatCount("MOVIE", "FILM")
     val remoteIds = complete.mapNotNull { it.aniListId?.takeIf { id -> id in 1L..Int.MAX_VALUE.toLong() }?.toInt() }.toSet()
     val hiddenGems = n(remoteIds.count { id -> (extras.catalogFacts[id]?.popularity ?: 0) in 1..10_000 })
-    val franchises = n(completedCollectorFranchises(remoteIds, extras.catalogFacts))
+    // Franchise completion is stricter than "all currently available local files":
+    // the provider's announced episode count must be known and present in the library.
+    val fullRemoteIds = complete.mapNotNull { row ->
+        val id = row.aniListId?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt() ?: return@mapNotNull null
+        val expected = extras.catalogFacts[id]?.episodes ?: return@mapNotNull null
+        val local = library[row.animeId].orEmpty().filter {
+            it.missing != true && it.episodeType?.lowercase(Locale.ROOT) !in setOf("special", "ova", "oad", "extra")
+        }
+        val uniqueEpisodes = local.map {
+            if (it.episodeNumber != null) (it.seasonNumber ?: 0).toString() + ":" + it.episodeNumber
+            else "id:" + it.id
+        }.distinct().size
+        id.takeIf { uniqueEpisodes >= expected && local.all(isCompleted) }
+    }.toSet()
+    val franchises = n(completedCollectorFranchises(fullRemoteIds, extras.catalogFacts))
     val rewatches = n(completed.keys.count { id ->
         library[id].orEmpty().filter { it.missing != true }.let { episodes ->
             episodes.isNotEmpty() && episodes.all { extras.preferences[ReiAnixCollectorHistory.REPLAY_PREFIX + it.id] == "done" }
@@ -99,7 +114,13 @@ internal fun extendCollectorJourney(
     }.toSet().size
     val numeric = n(complete.count { it.animeTitle.orEmpty().trim().firstOrNull()?.isDigit() == true })
     val noDropped = library.keys.none { extras.preferences["reianix.personal.status." + it] == "DROPPED" }
-    val highScore = n(complete.count { (it.publicScore ?: 0) >= 90 })
+    val highScore = n(complete.count { row ->
+        val fact = row.aniListId?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()?.let { extras.catalogFacts[it] }
+        val isPublic = row.metadataSource.orEmpty().lowercase(Locale.ROOT) in setOf("anilist", "kitsu", "kitsu_candidate") &&
+            decodeGenres(row.metadataManualFieldsJson).none { it.equals("score", true) }
+        val score = fact?.averageScore ?: row.publicScore?.takeIf { isPublic }
+        (score ?: 0) >= 90
+    })
     val maxStreak = longestCollectorStreak(activeDays)
     val shortTitles = n(completed.keys.count { id ->
         library[id].orEmpty().filter { it.missing != true }.let { episodes ->
@@ -129,7 +150,7 @@ internal fun extendCollectorJourney(
     }
     listOf(25, 50, 100, 200, 500).forEach { target ->
         achievement("marathon_" + target, "Maratona de " + target, "Conclua " + target + " episódios de um mesmo anime.",
-            "Consumo", n(target), n(maxCompletedInOneAnime), "SCHEDULE_OUTLINED")
+            "Consumo", n(target), n(animeMarathon), "SCHEDULE_OUTLINED")
     }
     achievement("short", "Histórias curtas", "Conclua 10 animes com episódios inferiores a 15 minutos.", "Consumo", 10, shortTitles)
     achievement("season", "Temporada completa", "Conclua todos os episódios locais de uma temporada, sem arquivos ausentes.", "Consumo", 1, fullSeasons)
@@ -137,7 +158,7 @@ internal fun extendCollectorJourney(
     listOf(10 to "Diversidade", 15 to "Multigênero", 20 to "Explorador supremo").forEach { (target, name) ->
         achievement("genres_" + target, name, "Conclua animes de " + target + " gêneros.", "Exploração", n(target), n(genres.size))
     }
-    catalogGenres.forEach { key ->
+    catalogGenres.distinctBy { ReiAnixGenreNames.label(it.removePrefix(ReiAnixGenreNames.PREFIX)).lowercase(Locale.ROOT) }.forEach { key ->
         val label = ReiAnixGenreNames.label(key.removePrefix(ReiAnixGenreNames.PREFIX))
         val value = n(genres[key] ?: 0)
         listOf(10 to "Especialista", 25 to "Mestre", 50 to "Lenda").forEach { (target, name) ->
@@ -157,8 +178,8 @@ internal fun extendCollectorJourney(
     listOf(1 to "Sessão de cinema", 10 to "Cinéfilo", 25 to "Festival de cinema", 50 to "Mestre do cinema").forEach { (target, name) ->
         achievement("films_" + target, name, "Conclua " + target + " filmes.", "Consumo", n(target), films, "MOVIE_OUTLINED")
     }
-    achievement("ova_1", "Primeiro OVA", "Conclua o primeiro OVA.", "Consumo", 1, formatCount("OVA", "OAD"))
-    achievement("ova_10", "Colecionador de OVAs", "Conclua 10 OVAs.", "Consumo", 10, formatCount("OVA", "OAD"))
+    achievement("ova_1", "Primeiro OVA", "Conclua o primeiro OVA.", "Consumo", 1, formatCount("OVA"))
+    achievement("ova_10", "Colecionador de OVAs", "Conclua 10 OVAs.", "Consumo", 10, formatCount("OVA"))
     achievement("ona_10", "Explorador de ONAs", "Conclua 10 ONAs.", "Consumo", 10, formatCount("ONA"))
     achievement("specials_10", "Episódios especiais", "Conclua 10 especiais.", "Consumo", 10,
         n(completedRows.count { it.episodeType.equals("special", true) || format(it) == "SPECIAL" }))
@@ -194,7 +215,7 @@ internal fun extendCollectorJourney(
     title("decades_5", "Viajante do Tempo", "5 décadas exploradas.", decades >= 5)
     title("decades_7", "Cronomestre das Décadas", "7 décadas exploradas.", decades >= 7)
     title("films_25", "Cinéfilo de Elite", "25 filmes concluídos.", films >= 25)
-    title("marathon_100", "Mestre das Maratonas", "100 episódios de um mesmo anime.", maxCompletedInOneAnime >= 100)
+    title("marathon_100", "Mestre das Maratonas", "100 episódios de um mesmo anime.", animeMarathon >= 100)
     title("genres_15", "Explorador de Mundos", "15 gêneros explorados.", genres.size >= 15)
     title("studios_25", "Mestre dos Estúdios", "25 estúdios explorados.", studios.size >= 25)
     title("days_365", "Jornada Eterna", "365 dias ativos.", activeDays.size >= 365)
