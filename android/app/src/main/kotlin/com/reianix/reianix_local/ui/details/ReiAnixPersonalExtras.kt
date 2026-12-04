@@ -88,8 +88,6 @@ import androidx.compose.ui.semantics.stateDescription
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -495,12 +493,12 @@ internal object ReiAnixDetailsShortcutIcons {
     val Bookmark get() = Icons.Filled.BookmarkBorder
 }
 
-/** Use the exact reference typeface here, independently of the application's global font. */
-internal val DetailsButtonTextStyle = TextStyle(
-    fontFamily = FontFamily(Font(R.font.reianix_details_inter_semibold, FontWeight.SemiBold)),
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 15.sp,
-)
+/** Follow the application's system-aware typography, retaining the button's size and weight. */
+internal val DetailsButtonTextStyle: TextStyle
+    @Composable get() = MaterialTheme.typography.labelLarge.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+    )
 
 @Composable
 internal fun Modifier.detailsButtonInteraction(
