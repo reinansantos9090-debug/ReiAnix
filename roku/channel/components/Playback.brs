@@ -1,5 +1,13 @@
 ' Roku Video owns playback, decoding, native seek UI and supported track selection.
 sub rxPlay(episode as Object, restart as Boolean)
+    rxPlayInternal(episode, restart, -1)
+end sub
+
+sub rxPlayAt(episode as Object, position as Integer)
+    rxPlayInternal(episode, true, position)
+end sub
+
+sub rxPlayInternal(episode as Object, restart as Boolean, forcedPosition as Integer)
     m.playing = episode
     m.playPage = m.page
     m.lastPosition = -1
@@ -7,14 +15,15 @@ sub rxPlay(episode as Object, restart as Boolean)
     content.title = episode.episode
     content.url = episode.url
     content.streamFormat = episode.format
-    if not restart and m.saved.resume
+    if forcedPosition >= 0
+        content.playStart = forcedPosition
+    else if not restart and m.saved.resume
         position = rxNumber(m.saved.progress[episode.id])
         if position > 0 then content.playStart = position
     end if
     subtitle = rxText(episode.subtitle)
     if subtitle <> ""
-        content.subtitleUrl = subtitle
-        content.subtitleConfig = {TrackName: subtitle}
+        content.subtitleTracks = [{Language: "por", Description: "SRT", TrackName: subtitle}]
     end if
     m.video.content = content
     m.browser.visible = false

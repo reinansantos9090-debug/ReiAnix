@@ -26,7 +26,7 @@ function rxStringNumber(value as Dynamic) as String
 end function
 
 function rxDefaults() as Object
-    return { version: 4, sourceFilter: "all", genreFilter: "", minRating: 0, heroEnabled: true, posterTitles: true, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
+    return { version: 4, userRatings: {}, bookmarks: {}, sourceFilter: "all", genreFilter: "", minRating: 0, heroEnabled: true, posterTitles: true, episodeEdits: {}, collectionOrder: {}, accent: "blue", profileName: "ReiAnix", profileFrame: "classic", favorites: {}, progress: {}, history: {}, recent: {}, pinned: {}, notes: {}, tags: {}, tracking: {}, collections: {}, metadata: {}, theme: "dark", language: "pt", sort: "title", filter: "all", density: "normal", autoplay: false, resume: true, base: "", source: "", usb: true }
 end function
 
 sub rxRestore(data as Dynamic)
@@ -121,6 +121,7 @@ sub rxRefreshSummaries()
         group.rating = 0
         meta = m.saved.metadata[group.id]
         if meta <> invalid then group.rating = rxNumber(meta.score)
+        if m.saved.userRatings.DoesExist(group.id) then group.rating = rxNumber(m.saved.userRatings[group.id])
         for each ep in group.episodes
             if rxNumber(m.saved.progress[ep.id]) > 0 then group.inProgress = true
             if m.saved.history[ep.id] = "completed" then group.completed = group.completed + 1
@@ -296,6 +297,7 @@ end function
 
 function rxEpisodeLabel(ep as Object) as String
     label = ep.episode
+    if rxText(ep.kind) = "special" then label = "★ " + label
     if rxNumber(ep.number) > 0
         label = "S" + rxStringNumber(ep.season) + " • E" + rxStringNumber(ep.number) + "  " + ep.episode
     end if

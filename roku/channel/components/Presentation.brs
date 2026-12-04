@@ -181,6 +181,7 @@ sub rxShow(page as String)
         if m.saved.language = "pt" or m.saved.language = "es" then rxAction(rxTextLocale("Traduzir sinopse", "Translate synopsis", "Traducir sinopsis"), "translate")
         rxAction(rxTextLocale("Personagens", "Characters", "Personajes"), "characters")
         rxAction(rxTextLocale("Recomendações locais", "Local recommendations", "Recomendaciones locales"), "recommendations")
+        rxAction(rxTextLocale("Minha nota", "My rating", "Mi nota"), "ratingPage")
         rxAction(rxTextLocale("Marcar anime como assistido", "Mark anime watched", "Marcar anime visto"), "complete")
     else if page = "episodes"
         m.heading.text = m.selected.title
@@ -190,7 +191,11 @@ sub rxShow(page as String)
             current = Int(rxNumber(ep.season))
             if current <> season
                 season = current
-                rxAction("── " + rxTextLocale("Temporada", "Season", "Temporada") + " " + rxStringNumber(season) + " ──", "noop")
+                if season = 0
+                    rxAction("── " + rxTextLocale("Especiais", "Specials", "Especiales") + " ──", "noop")
+                else
+                    rxAction("── " + rxTextLocale("Temporada", "Season", "Temporada") + " " + rxStringNumber(season) + " ──", "noop")
+                end if
             end if
             rxAction(rxEpisodeLabel(ep), "episode", ep.id)
         end for
@@ -203,6 +208,24 @@ sub rxShow(page as String)
         rxAction(rxTextLocale("Marcar como assistido", "Mark watched", "Marcar visto"), "episodeComplete", ep.id)
         rxAction(rxTextLocale("Marcar como não assistido", "Mark unwatched", "Marcar no visto"), "episodeReset", ep.id)
         rxAction(rxTextLocale("Corrigir título, temporada e episódio", "Edit title, season and episode", "Corregir título, temporada y episodio"), "editEpisode")
+        rxAction(rxTextLocale("Cenas favoritas", "Favorite scenes", "Escenas favoritas"), "bookmarks")
+        rxAction(rxTextLocale("Salvar posição atual como cena", "Save resume position as scene", "Guardar posición como escena"), "bookmarkAdd")
+    else if page = "ratingPage"
+        m.heading.text = rxTextLocale("Minha nota", "My rating", "Mi nota")
+        for i = 1 to 10
+            rxAction(rxFlag(m.saved.userRatings[m.selected.id] = i * 10) + rxStringNumber(i) + "/10", "setUserRating", i * 10)
+        end for
+        rxAction(rxTextLocale("Remover nota pessoal", "Remove personal rating", "Quitar nota personal"), "clearUserRating")
+    else if page = "bookmarks"
+        ep = m.episodesById[m.episodeId]
+        m.heading.text = rxTextLocale("Cenas favoritas", "Favorite scenes", "Escenas favoritas")
+        marks = rxArray(m.saved.bookmarks[ep.id])
+        for i = 0 to marks.Count() - 1
+            mark = marks[i]
+            rxAction(rxStringNumber(mark.seconds) + "s  •  " + rxText(mark.title), "bookmarkPlay", mark.seconds)
+        end for
+        rxAction(rxTextLocale("Adicionar posição manualmente", "Add position manually", "Añadir posición manualmente"), "bookmarkManual")
+        if marks.Count() > 0 then rxAction(rxTextLocale("Remover cenas deste episódio", "Remove scenes from this episode", "Eliminar escenas del episodio"), "bookmarkClear")
     else if page = "editEpisode"
         ep = m.episodesById[m.episodeId]
         m.heading.text = ep.episode

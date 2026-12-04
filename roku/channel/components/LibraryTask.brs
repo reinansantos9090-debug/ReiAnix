@@ -112,7 +112,16 @@ function episodeIdentity(name as String, folderSeason as Integer) as Object
         ' Avoid treating release years and common resolutions as episode numbers.
         if number >= 1900 or number = 720 or number = 1080 or number = 480 then number = 0
     end if
-    return {season: season, number: number, sortKey: Right("000" + StrI(season).Trim(), 3) + ":" + Right("00000" + StrI(number).Trim(), 5) + ":" + LCase(name)}
+    kind = "episode"
+    special = CreateObject("roRegex", "(^|[ ._(-])(ova|oad|ona|special|extra|sp)([ ._)-]|$)", "i")
+    movie = CreateObject("roRegex", "(^|[ ._(-])(movie|filme)([ ._)-]|$)", "i")
+    if special.IsMatch(name)
+        kind = "special"
+        season = 0
+    else if movie.IsMatch(name)
+        kind = "movie"
+    end if
+    return {season: season, number: number, kind: kind, sortKey: Right("000" + StrI(season).Trim(), 3) + ":" + Right("00000" + StrI(number).Trim(), 5) + ":" + LCase(name)}
 end function
 
 function seasonFolder(name as String, defaultSeason as Integer) as Integer
@@ -158,7 +167,7 @@ sub scanDirectory(fs as Object, path as String, folder as String, animeRoot as S
                 if stat.type = "directory"
                     group = folder
                     root = animeRoot
-                    if group = ""
+                    if group = "" and not genericFolder(name)
                         group = name
                         root = full + "/"
                     end if
@@ -167,7 +176,7 @@ sub scanDirectory(fs as Object, path as String, folder as String, animeRoot as S
                     fmt = mediaFormat(name)
                     if fmt <> ""
                         title = folder
-                        if title = "" then title = Left(name, Len(name) - 4)
+                        if title = "" then title = mediaTitle(name)
                         parsed = episodeIdentity(name, season)
                         cover = ""
                         banner = ""
@@ -175,7 +184,9 @@ sub scanDirectory(fs as Object, path as String, folder as String, animeRoot as S
                             cover = artworkAt(fs, animeRoot, ["poster.jpg", "poster.png", "cover.jpg", "cover.png", "folder.jpg"])
                             banner = artworkAt(fs, animeRoot, ["banner.jpg", "banner.png", "fanart.jpg", "background.jpg"])
                         end if
-                        rows.Push({id: full, title: title, episode: name, url: full, format: fmt, season: parsed.season, number: parsed.number, sortKey: parsed.sortKey, poster: cover, banner: banner, added: 0})
+                        subtitle = path + Left(name, Len(name) - 4) + ".srt"
+                        if not fs.Exists(subtitle) then subtitle = ""
+                        rows.Push({id: full, title: title, episode: name, url: full, format: fmt, season: parsed.season, number: parsed.number, sortKey: parsed.sortKey, poster: cover, banner: banner, subtitle: subtitle, added: 0, kind: parsed.kind})
                     end if
                 end if
             end if
@@ -252,7 +263,7 @@ function loadWifi(base as String) as Object
                         season = 1
                         if isText(row.seasonFolder) then season = seasonFolder(row.seasonFolder, 1)
                         parsed = episodeIdentity(row.episode, season)
-                        item = {id: "wifi:" + row.id, title: Left(row.title, 250), episode: Left(row.episode, 250), url: base + "/media/" + row.id, format: fmt, season: parsed.season, number: parsed.number, sortKey: parsed.sortKey, poster: "", banner: "", subtitle: "", added: 0}
+                        item = {id: "wifi:" + row.id, title: Left(row.title, 250), episode: Left(row.episode, 250), url: base + "/media/" + row.id, format: fmt, season: parsed.season, number: parsed.number, kind: parsed.kind, sortKey: parsed.sortKey, poster: "", banner: "", subtitle: "", added: 0}
                         if row.poster = true then item.poster = base + "/poster/" + row.id
                         if row.banner = true then item.banner = base + "/banner/" + row.id
                         if row.subtitle = true then item.subtitle = base + "/subtitle/" + row.id + ".srt"
@@ -346,7 +357,11 @@ function importBackup(base as String) as Object
     result = requestJson(base + "/backup")
     if type(result) = "roAssociativeArray"
         if result.format = "reianix-roku" and result.version = 1
-            if type(result.state) = "roAssociativeArray" then return {ok: true, saved: result.state}
+            if type(result.state) = "roAssociativeArray"
+                language = result.state.language
+                if not isText(language) then language = "en"
+                return {ok: true, saved: result.state, locale: loadLocale(language)}
+            end if
         end if
     end if
     return {ok: false, error: "Nenhum backup válido disponível no compartilhador."}
@@ -399,4 +414,21 @@ function loadLocale(language as String) as Object
     data = ParseJson(raw)
     if type(data) = "roAssociativeArray" then return data
     return {}
+end function
+
+function genericFolder(name as String) as Boolean
+    clean = LCase(name.Trim())
+    return clean = "anime" or clean = "animes" or clean = "videos" or clean = "video" or clean = "media" or clean = "library" or clean = "biblioteca" or clean = "downloads"
+end function
+
+function mediaTitle(filename as String) as String
+    title = filename
+    if Len(title) > 4 then title = Left(title, Len(title) - 4)
+    leadingGroup = CreateObject("roRegex", "^\\[[^]]+\\][ ._-]*", "")
+    title = leadingGroup.Replace(title, "")
+    episode = CreateObject("roRegex", "[ ._-]+(s[0-9]{1,3}[ ._-]*e[0-9]{1,4}|ep[ ._-]*[0-9]{1,4}|e[0-9]{1,4}|[0-9]{1,3})([ ._\\[(-].*|$)", "i")
+    title = episode.Replace(title, "")
+    title = title.Trim()
+    if title = "" then return filename
+    return title
 end function

@@ -28,6 +28,19 @@ def safe_asset(root, directory, names):
     return None
 
 
+GENERIC = {"anime", "animes", "videos", "video", "media", "library", "biblioteca", "downloads"}
+
+def anime_folder(root, rel):
+    folder = root
+    for part in rel.parts[:-1]:
+        folder = folder / part
+        if part.strip().lower() not in GENERIC:
+            return part, folder
+    stem = Path(rel.name).stem
+    stem = re.sub(r"^\[[^]]+\][ ._-]*", "", stem)
+    stem = re.split(r"[ ._-]+(?:s\d{1,3}[ ._-]*e\d{1,4}|ep[ ._-]*\d{1,4}|e\d{1,4}|\d{1,3})(?:[ ._\[(-]|$)", stem, maxsplit=1, flags=re.I)[0].strip()
+    return stem or Path(rel.name).stem, folder
+
 def catalog(root):
     entries = []
     lookup = {}
@@ -43,8 +56,7 @@ def catalog(root):
         if any(part.startswith(".") for part in rel.parts):
             continue
         key = hashlib.sha256(rel.as_posix().encode()).hexdigest()[:32]
-        title = rel.parts[0] if len(rel.parts) > 1 else real.stem
-        album = root / rel.parts[0] if len(rel.parts) > 1 else root
+        title, album = anime_folder(root, rel)
         poster = safe_asset(root, album, ("poster.jpg", "poster.png", "cover.jpg", "cover.png", "folder.jpg"))
         banner = safe_asset(root, album, ("banner.jpg", "banner.png", "fanart.jpg", "background.jpg"))
         subtitle = safe_asset(root, real.parent, (real.stem + ".srt",))

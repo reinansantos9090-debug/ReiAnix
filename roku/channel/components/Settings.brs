@@ -1,5 +1,5 @@
 function rxSettingsPage(page as String) as Boolean
-    return page = "advancedFilters" or page = "genreFilterPage" or page = "accent" or page = "settings" or page = "general" or page = "playerSettings" or page = "dataSettings" or page = "sources" or page = "about" or page = "language" or page = "sort" or page = "filter" or page = "genres" or page = "tracking" or page = "assign" or page = "notes" or page = "metadataPage"
+    return page = "diagnostics" or page = "advancedFilters" or page = "genreFilterPage" or page = "accent" or page = "settings" or page = "general" or page = "playerSettings" or page = "dataSettings" or page = "sources" or page = "about" or page = "language" or page = "sort" or page = "filter" or page = "genres" or page = "tracking" or page = "assign" or page = "notes" or page = "metadataPage"
 end function
 
 function rxFlag(value as Boolean) as String
@@ -61,7 +61,16 @@ sub rxBuildSettings(page as String)
         m.heading.text = "ReiAnix TV"
         m.status.text = "0.4 • Roku OS"
         rxAction(rxTextLocale("Informações do dispositivo", "Device information", "Información del dispositivo"), "device")
+        rxAction(rxTextLocale("Diagnóstico da biblioteca", "Library diagnostics", "Diagnóstico de biblioteca"), "diagnostics")
         m.info.text = rxTextLocale("Organizador e reprodutor de mídia local. Sem catálogo de streaming. Player nativo Roku. Metadados opcionais AniList e Kitsu.", "Local media organizer and player. No streaming catalog. Roku native player. Optional AniList and Kitsu metadata.", "Organizador y reproductor local. Sin catálogo de streaming.")
+    else if page = "diagnostics"
+        m.heading.text = rxTextLocale("Diagnóstico", "Diagnostics", "Diagnóstico")
+        rxAction("USB: " + rxStringNumber(rxArray(m.sources.usb).Count()), "sources")
+        rxAction("Wi-Fi: " + rxStringNumber(rxArray(m.sources.wifi).Count()), "sources")
+        rxAction(rxTextLocale("Animes", "Anime", "Anime") + ": " + rxStringNumber(m.groups.Count()), "library")
+        rxAction(rxTextLocale("Registros de metadados", "Metadata records", "Registros de metadatos") + ": " + rxStringNumber(m.saved.metadata.Count()), "dataSettings")
+        rxAction(rxTextLocale("Tamanho do estado JSON", "JSON state size", "Tamaño de estado JSON") + ": " + rxStringNumber(Len(FormatJson(m.saved))) + " B", "dataSettings")
+        rxAction(rxTextLocale("Informações do dispositivo", "Device information", "Información del dispositivo"), "device")
     else if page = "sort"
         m.heading.text = rxTextLocale("Ordenação", "Sort", "Orden")
         rxAction(rxFlag(m.saved.sort = "title") + "A–Z", "setSort", "title")

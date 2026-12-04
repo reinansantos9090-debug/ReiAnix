@@ -125,6 +125,7 @@ sub onJob(event as Object)
         address = m.saved.base
         usb = m.saved.usb
         rxRestore(result.saved)
+        m.localStrings = rxMap(result.locale)
         m.saved.base = address
         m.saved.usb = usb
         rxMergeSource("restoreRefresh", [])
@@ -262,6 +263,29 @@ sub rxDispatch(action as String, value as Dynamic)
         m.saved.episodeEdits.Delete(m.episodeId)
         rxRebuildEdited()
         rxShow("episode")
+    else if action = "setUserRating" or action = "clearUserRating"
+        if action = "setUserRating"
+            m.saved.userRatings[m.selected.id] = value
+        else
+            m.saved.userRatings.Delete(m.selected.id)
+        end if
+        rxRefreshSummaries()
+        saveState()
+        rxShow("detail")
+    else if action = "bookmarkAdd"
+        seconds = rxNumber(m.saved.progress[m.episodeId])
+        if seconds > 0 then rxAddBookmark(seconds)
+        rxShow("bookmarks")
+    else if action = "bookmarkManual"
+        rxKeyboard("bookmarkManual", rxTextLocale("Posição em segundos", "Position in seconds", "Posición en segundos"), "")
+        return
+    else if action = "bookmarkPlay"
+        ep = m.episodesById[m.episodeId]
+        if ep <> invalid then rxPlayAt(ep, value)
+        return
+    else if action = "bookmarkClear"
+        rxConfirm("bookmarkClear", rxTextLocale("Remover as cenas salvas deste episódio?", "Remove saved scenes for this episode?", "¿Eliminar escenas guardadas?"))
+        return
     else if action = "episodeComplete" or action = "episodeReset"
         if action = "episodeComplete"
             m.saved.history[value] = "completed"
@@ -519,6 +543,10 @@ sub onKeyboard(event as Object)
         if entered <> "" then m.saved.profileName = Left(entered, 50)
         saveState()
         rxShow("editProfile")
+    else if kind = "bookmarkManual"
+        rx = CreateObject("roRegex", "^[0-9]{1,6}$", "")
+        if rx.IsMatch(entered) then rxAddBookmark(Int(Val(entered)))
+        rxShow("bookmarks")
     else if kind = "editTitle" or kind = "editSeason" or kind = "editNumber"
         ep = m.episodesById[m.episodeId]
         edit = {title: ep.episode, season: rxNumber(ep.season), number: rxNumber(ep.number)}
@@ -582,6 +610,12 @@ sub onConfirm(event as Object)
     else if m.confirmKind = "translate"
         meta = m.saved.metadata[m.selected.id]
         startJob("translate", {description: meta.description, language: m.saved.language, groupId: m.selected.id})
+        return
+    else if m.confirmKind = "bookmarkClear"
+        m.saved.bookmarks.Delete(m.episodeId)
+        saveState()
+        rxShow("bookmarks")
+        rxFocusContent()
         return
     else if m.confirmKind = "clearHistory"
         m.saved.progress = {}
@@ -682,6 +716,12 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
                 end if
             end if
             rxFocusContent()
+        else if m.page = "ratingPage"
+            rxShow("detail")
+            rxFocusContent()
+        else if m.page = "bookmarks"
+            rxShow("episode")
+            rxFocusContent()
         else if m.page = "editEpisode"
             rxShow("episode")
             rxFocusContent()
@@ -739,5 +779,18 @@ sub rxRebuildEdited()
     ' Rebuild from source copies, preserving original file identity and paths.
     rxMergeSource("editRefresh", [])
     m.selected = m.byId[key]
+    saveState()
+end sub
+
+sub rxAddBookmark(seconds as Integer)
+    if seconds < 0 then return
+    marks = rxArray(m.saved.bookmarks[m.episodeId])
+    if marks.Count() >= 20 then return
+    for each mark in marks
+        if mark.seconds = seconds then return
+    end for
+    marks.Push({seconds: seconds, title: rxTextLocale("Cena", "Scene", "Escena")})
+    marks.SortBy("seconds")
+    m.saved.bookmarks[m.episodeId] = marks
     saveState()
 end sub

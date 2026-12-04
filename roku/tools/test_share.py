@@ -15,6 +15,17 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(byte_range("bytes=8-", 10), (8,9,True))
         with self.assertRaises(ValueError):
             byte_range("bytes=10-", 10)
+    def test_generic_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            album = root / "Animes" / "Serie A" / "Season 2"
+            album.mkdir(parents=True)
+            (album / "Serie A S02E01.mp4").write_bytes(b"x")
+            (album.parent / "poster.png").write_bytes(b"poster")
+            rows, _ = catalog(root)
+            self.assertEqual(rows[0]["title"], "Serie A")
+            self.assertTrue(rows[0]["poster"])
+            self.assertEqual(rows[0]["seasonFolder"], "Season 2")
     def test_sidecars_and_seasons(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
