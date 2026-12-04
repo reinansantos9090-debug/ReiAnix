@@ -158,8 +158,8 @@ import com.reianix.reianix_local.ui.navigation.navigateToDetails
 import com.reianix.reianix_local.ui.theme.reiAnixBaseColorScheme
 import com.reianix.reianix_local.ui.theme.reiAnixPrimaryButtonColor
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
-import androidx.compose.foundation.layout.widthIn
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixScreenWidth
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 import com.reianix.reianix_local.viewmodel.ReiAnixTraceMoeIdentificationStatus
@@ -730,7 +730,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
     LazyColumn(
         state = listState,
         modifier = Modifier
-            .widthIn(max = LocalReiAnixResponsiveMetrics.current.contentMaxWidth)
+            .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current)
             .fillMaxWidth()
             .testTag("details-episode-list"),
         contentPadding = PaddingValues(bottom = ReiAnixTokens.Spacing.xxxl),

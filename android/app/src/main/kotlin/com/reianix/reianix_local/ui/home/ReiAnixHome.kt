@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -151,6 +150,7 @@ import com.reianix.reianix_local.ui.player.rememberEpisodeLauncher
 import com.reianix.reianix_local.ui.navigation.navigateToTopLevel
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import com.reianix.reianix_local.ui.theme.LocalReiAnixResponsiveMetrics
+import com.reianix.reianix_local.ui.theme.reiAnixScreenWidth
 import com.reianix.reianix_local.ui.theme.LocalReiAnixPosterSize
 import com.reianix.reianix_local.ui.theme.ReiAnixResponsiveRoot
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
@@ -857,7 +857,7 @@ private fun ColumnScope.HomeReadyContent(
                 }
             }
             .weight(1f)
-            .widthIn(max = responsive.contentMaxWidth)
+            .reiAnixScreenWidth(responsive)
             .fillMaxWidth()
             .testTag("reianix-benchmark-home-list"),
         state = listState,

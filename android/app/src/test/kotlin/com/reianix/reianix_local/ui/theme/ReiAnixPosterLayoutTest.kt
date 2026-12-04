@@ -55,6 +55,47 @@ class ReiAnixPosterLayoutTest {
     }
 
     @Test
+    fun landscapeUsesAllAvailableWidthInsteadOfPortraitCaps() {
+        for (width in listOf(480, 800, 1200, 1500, 1920)) {
+            val metrics = reiAnixResponsiveMetrics(width.dp, 360.dp)
+            assertTrue(metrics.isLandscape)
+            assertEquals(width.dp, metrics.contentMaxWidth)
+            assertEquals(width.dp, metrics.settingsMaxWidth)
+            assertEquals(width.dp, metrics.textMaxWidth)
+            assertEquals(ReiAnixTokens.Dimensions.screenHorizontalPadding, metrics.horizontalPadding)
+            val modifier = androidx.compose.ui.Modifier
+            assertTrue(modifier === modifier.reiAnixScreenWidth(metrics))
+            assertTrue(modifier === modifier.reiAnixScreenWidth(metrics, settings = true))
+        }
+    }
+
+    @Test
+    fun landscapeFitsMorePostersInsteadOfEnlargingTheSelectedSize() {
+        for (shortEdge in listOf(360, 640, 900)) {
+            val portrait = reiAnixResponsiveMetrics(shortEdge.dp, 1500.dp)
+            val landscape = reiAnixResponsiveMetrics(1500.dp, shortEdge.dp)
+            for (size in 0..16) {
+                assertEquals(portrait.posterCardWidth(size), landscape.posterCardWidth(size))
+                assertEquals(portrait.posterRailPadding(size), landscape.posterRailPadding(size))
+                assertEquals(portrait.posterGridSpacing(size), landscape.posterGridSpacing(size))
+            }
+            assertEquals(portrait.libraryGridMinWidth("medium"), landscape.libraryGridMinWidth("medium"))
+        }
+    }
+
+    @Test
+    fun portraitKeepsPreviousCapsEvenWithShortKeyboardViewport() {
+        val portrait = reiAnixResponsiveMetrics(900.dp, 400.dp, isLandscape = false)
+        assertTrue(!portrait.isLandscape)
+        assertEquals(ReiAnixTokens.Responsive.expandedContentMaxWidth, portrait.contentMaxWidth)
+        assertEquals(ReiAnixTokens.Responsive.expandedSettingsMaxWidth, portrait.settingsMaxWidth)
+        assertEquals(ReiAnixTokens.Responsive.expandedHorizontalPadding, portrait.horizontalPadding)
+        val compactPortrait = reiAnixResponsiveMetrics(360.dp, 720.dp)
+        assertEquals(360.dp, compactPortrait.contentMaxWidth)
+        assertEquals(compact.posterCardWidth(3), compactPortrait.posterCardWidth(3))
+    }
+
+    @Test
     fun detailArtworkGeometryPreservesReferenceAndScalesForNarrowWindows() {
         val reference = compact.copy(maxWidth = 640.dp, horizontalPadding = 16.dp)
         assertEquals(300f, reference.detailsHeroHeight().value, 0.001f)
