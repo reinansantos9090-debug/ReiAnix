@@ -122,7 +122,8 @@ sub rxShow(page as String)
         if m.sections.Count() = 0
             m.status.text = "Adicione uma fonte de animes locais."
             rxAction("Atualizar pendrive / HD", "usb")
-            rxAction("Conectar celular pelo Wi-Fi", "wifi")
+            rxAction("Conectar celular", "phoneDiscover")
+            rxAction("Servidor local manual", "wifi")
         else
             m.listPanel.visible = false
             m.catalogPanel.visible = true
@@ -145,8 +146,18 @@ sub rxShow(page as String)
                 end for
             end for
             m.rails.content = root
-            m.status.text = rxStringNumber(m.groups.Count()) + " " + "animes na biblioteca"
+            m.status.text = rxStringNumber(m.groups.Count()) + " animes na biblioteca"
+            if m.phoneConnected then m.status.text = m.status.text + " • Biblioteca do celular conectada"
         end if
+    else if page = "phoneDevices"
+        m.heading.text = "Conectar celular"
+        m.status.text = "No celular: Configurações > Compartilhamento com TV. Ative e aperte Conectar na sua Roku."
+        for each device in m.phoneDevices
+            rxAction(device.name + " • " + device.origin.Split("/")[2], "phoneSelect", device.origin)
+        end for
+        if m.phoneDevices.Count() = 0 then m.info.text = "Nenhum celular encontrado. Confira se ambos estão na mesma rede Wi-Fi."
+        rxAction("Procurar novamente", "phoneDiscover")
+        rxAction("Servidor local manual", "wifi")
     else if page = "detail"
         group = m.selected
         if group = invalid then return

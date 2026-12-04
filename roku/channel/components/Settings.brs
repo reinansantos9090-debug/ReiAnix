@@ -52,13 +52,15 @@ sub rxBuildSettings(page as String)
         usb = rxArray(m.sources.usb)
         wifi = rxArray(m.sources.wifi)
         rxAction("Atualizar USB / HD" + " (" + rxStringNumber(usb.Count()) + ")", "usb")
-        rxAction("Conectar celular / servidor local", "wifi")
+        rxAction("Conectar celular", "phoneDiscover")
+        if m.phoneConnected then rxAction("Atualizar biblioteca do celular", "phoneRefresh")
+        rxAction("Servidor local manual", "wifi")
         if m.saved.base <> "" then rxAction("Desconectar Wi-Fi" + " (" + rxStringNumber(wifi.Count()) + ")", "disconnectWifi")
         if m.saved.usb then rxAction("Remover biblioteca USB", "removeUsb")
         m.info.text = "As fontes são somadas. Remover uma fonte não apaga arquivos nem o progresso."
     else if page = "about"
         m.heading.text = "ReiAnix TV"
-        m.status.text = "0.6 • Roku OS"
+        m.status.text = "0.7 • Roku OS"
         rxAction("Informações do dispositivo", "device")
         rxAction("Diagnóstico da biblioteca", "diagnostics")
         m.info.text = "Organizador e reprodutor de mídia local. Sem catálogo de streaming. Player nativo Roku. Metadados opcionais AniList e Kitsu."

@@ -34,6 +34,7 @@
             </Group>
             <Label id="hint" translation="[370,1012]" width="1460" height="40" font="font:SmallSystemFont" />
         </Group>
+        <Timer id="phoneTimer" duration="30" repeat="true" />
         <Video id="video" visible="false" width="1920" height="1080" enableUI="true" />
     </children>
 </component>

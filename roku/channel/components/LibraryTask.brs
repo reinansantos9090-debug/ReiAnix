@@ -10,6 +10,12 @@ sub runJob()
         result = scanUsb()
     else if op = "wifi"
         result = loadWifi(data.base)
+    else if op = "discoverPhone"
+        result = discoverPhone()
+    else if op = "pairPhone"
+        result = pairPhone(data.origin, data.code)
+    else if op = "syncPhone"
+        result = sendPhoneChanges(data.base, data.changes)
     else if op = "metadata"
         result = lookupMetadata(data.title, data.provider)
     else if op = "load"
@@ -267,13 +273,26 @@ function loadWifi(base as String) as Object
                         if row.banner = true then item.banner = base + "/banner/" + row.id
                         if row.subtitle = true then item.subtitle = base + "/subtitle/" + row.id + ".srt"
                         if type(row.added) = "Integer" or type(row.added) = "LongInteger" or type(row.added) = "Float" or type(row.added) = "Double" then item.added = row.added
+                        if data.native = true and isText(row.animeId)
+                            if idPattern.IsMatch(row.animeId)
+                                item.id = "phone:" + row.id
+                                item.phoneId = row.id
+                                item.phoneAnime = row.animeId
+                                item.season = row.season
+                                item.number = row.number
+                                item.sortKey = Right("000" + StrI(Int(row.season)).Trim(), 3) + ":" + Right("00000" + StrI(Int(row.number)).Trim(), 5) + ":" + LCase(item.episode)
+                                item.progress = row.progress
+                                item.watched = row.watched
+                                item.recent = row.recent
+                            end if
+                        end if
                         rows.Push(item)
                     end if
                 end if
             end if
         end if
     end for
-    return {ok: true, rows: rows}
+    return {ok: true, rows: rows, native: data.native = true, animes: data.animes}
 end function
 
 function lookupMetadata(title as String, provider as String) as Object
@@ -501,4 +520,79 @@ function cacheLocalArtwork(urls as Object) as Object
         end if
     end for
     return {ok: true, cached: cached, cleared: cleared}
+end function
+
+function discoverPhone() as Object
+    socket = CreateObject("roDatagramSocket")
+    port = CreateObject("roMessagePort")
+    socket.SetMessagePort(port)
+    socket.SetBroadcast(true)
+    bindAddress = CreateObject("roSocketAddress")
+    bindAddress.SetPort(0)
+    if not socket.SetAddress(bindAddress) then return {ok: false, error: "Rede local indisponível."}
+    address = CreateObject("roSocketAddress")
+    address.SetHostName("255.255.255.255")
+    address.SetPort(45873)
+    socket.SetSendToAddress(address)
+    socket.NotifyReadable(true)
+    info = CreateObject("roDeviceInfo")
+    message = FormatJson({type: "reianix-roku-discover-v1", name: info.GetFriendlyName()})
+    found = {}
+    clock = CreateObject("roTimespan")
+    clock.Mark()
+    socket.SendStr(message)
+    while clock.TotalMilliseconds() < 4500
+        event = wait(600, port)
+        if type(event) = "roSocketEvent"
+            if socket.IsReadable()
+                raw = socket.ReceiveStr(1024)
+                result = ParseJson(raw)
+                if type(result) = "roAssociativeArray"
+                    if result.type = "reianix-phone-v1" and isText(result.origin)
+                        if validWifiBase(result.origin + "/0000000000000000")
+                            source = socket.GetReceivedFromAddress()
+                            if source <> invalid
+                                host = result.origin.Split("/")[2].Split(":")[0]
+                                if source.GetHostName() = host then found[result.origin] = {origin: result.origin, name: "ReiAnix Android"}
+                            end if
+                        end if
+                    end if
+                end if
+            end if
+        else
+            socket.SendStr(message)
+        end if
+    end while
+    socket.Close()
+    devices = []
+    for each key in found
+        devices.Push(found[key])
+    end for
+    return {ok: true, devices: devices}
+end function
+
+function pairPhone(origin as String, code as String) as Object
+    if not validWifiBase(origin + "/0000000000000000") then return {ok: false, error: "Endereço inválido."}
+    pattern = CreateObject("roRegex", "^[0-9]{6}$", "")
+    if not pattern.IsMatch(code) then return {ok: false, error: "Digite os seis números do código."}
+    result = requestJson(origin + "/pair", {code: code})
+    if type(result) <> "roAssociativeArray" then return {ok: false, error: "Celular indisponível."}
+    if result.ok <> true or not isText(result.token) then return {ok: false, error: "Código inválido ou expirado. Aperte Conectar no celular novamente."}
+    base = origin + "/" + result.token
+    if not validWifiBase(base) then return {ok: false, error: "Sessão inválida."}
+    catalog = loadWifi(base)
+    if catalog.ok = true then catalog.base = base
+    return catalog
+end function
+
+function sendPhoneChanges(base as String, changes as Object) as Object
+    if not validWifiBase(base) then return {ok: false, sent: 0}
+    count = 0
+    for each change in changes
+        result = requestJson(base + "/sync", change)
+        if type(result) <> "roAssociativeArray" then exit for
+        if result.ok <> true then exit for
+        count = count + 1
+    end for
+    return {ok: count = changes.Count(), sent: count}
 end function

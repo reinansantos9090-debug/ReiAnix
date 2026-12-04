@@ -77,9 +77,10 @@ sub rxBuildGroups()
     for each row in m.rows
         title = rxText(row.title, row.episode)
         key = LCase(title.Trim())
+        if rxText(row.phoneAnime) <> "" then key = "phone:" + row.phoneAnime
         if key = "" then key = LCase(row.id)
         if not m.byId.DoesExist(key)
-            group = { id: key, title: title, episodes: [], poster: "", banner: "", added: 0, recent: 0, completed: 0, inProgress: false, seasonCount: 0 }
+            group = { id: key, phoneAnime: rxText(row.phoneAnime), title: title, episodes: [], poster: "", banner: "", added: 0, recent: 0, completed: 0, inProgress: false, seasonCount: 0 }
             m.byId[key] = group
             m.groups.Push(group)
         end if

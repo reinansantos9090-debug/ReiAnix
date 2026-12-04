@@ -8,6 +8,15 @@ sub init()
     m.heroPoster = m.top.FindNode("heroPoster")
     m.heroTitle = m.top.FindNode("heroTitle")
     m.heroText = m.top.FindNode("heroText")
+    m.phoneDevices = []
+    m.phoneOrigin = ""
+    m.phoneConnected = false
+    m.phoneQueue = []
+    m.phoneSyncJob = invalid
+    m.phonePullJob = invalid
+    m.phoneTimer = m.top.FindNode("phoneTimer")
+    m.phoneTimer.ObserveField("fire", "onPhoneTimer")
+    m.phoneTimer.control = "start"
     m.cachedArtwork = {}
     m.artworkJob = invalid
     m.gridOffset = 0
@@ -96,11 +105,22 @@ sub onJob(event as Object)
         m.cachedArtwork = {}
         rxShow("dataSettings")
         rxFocusContent()
-    else if op = "usb" or op = "wifi"
-        rxMergeSource(op, rxArray(result.rows))
-        if op = "wifi"
-            m.saved.base = input.base
+    else if op = "discoverPhone"
+        m.phoneDevices = rxArray(result.devices)
+        rxShow("phoneDevices")
+        rxFocusContent()
+    else if op = "usb" or op = "wifi" or op = "pairPhone"
+        if op = "pairPhone" or op = "wifi"
+            m.phoneConnected = result.native = true
+            if m.phoneConnected then rxImportPhone(result)
+            rxMergeSource("wifi", rxArray(result.rows))
+            if op = "pairPhone"
+                m.saved.base = result.base
+            else
+                m.saved.base = input.base
+            end if
         else
+            rxMergeSource("usb", rxArray(result.rows))
             m.saved.usb = true
         end if
         saveState()
@@ -237,8 +257,19 @@ sub rxDispatch(action as String, value as Dynamic)
     if action = "usb"
         refreshUsb()
         return
+    else if action = "phoneDiscover"
+        m.status.text = "Procurando celulares na rede..."
+        startJob("discoverPhone", {})
+        return
+    else if action = "phoneSelect"
+        m.phoneOrigin = value
+        rxKeyboard("phoneCode", "Digite o código exibido no ReiAnix Android", "")
+        return
+    else if action = "phoneRefresh"
+        if m.saved.base <> "" then startJob("wifi", {base: m.saved.base})
+        return
     else if action = "wifi"
-        rxKeyboard("wifi", "Endereço Wi-Fi do celular", m.saved.base)
+        rxKeyboard("wifi", "Endereço do servidor local", m.saved.base)
         return
     else if action = "search"
         rxKeyboard("search", "Pesquisar animes", m.query)
@@ -293,12 +324,17 @@ sub rxDispatch(action as String, value as Dynamic)
             m.saved.recent.Delete(value)
         end if
         m.saved.progress.Delete(value)
+        ep = m.episodesById[value]
+        if ep <> invalid then rxQueuePhone(ep, "watched", action = "episodeComplete", 0, 0)
         rxRefreshSummaries()
         saveState()
         rxShow("episode")
     else if action = "favorite" or action = "pin"
         if action = "favorite"
             rxToggleMap(m.saved.favorites, m.selected.id)
+            if rxText(m.selected.phoneAnime) <> "" and m.phoneConnected
+                rxQueueChange({kind: "favorite", id: m.selected.phoneAnime, value: m.saved.favorites.DoesExist(m.selected.id)})
+            end if
         else
             rxToggleMap(m.saved.pinned, m.selected.id)
         end if
@@ -309,6 +345,7 @@ sub rxDispatch(action as String, value as Dynamic)
             m.saved.history[ep.id] = "completed"
             m.saved.recent[ep.id] = rxNow()
             m.saved.progress.Delete(ep.id)
+            rxQueuePhone(ep, "watched", true, 0, 0)
         end for
         m.saved.tracking[m.selected.id] = "completed"
         rxRefreshSummaries()
@@ -486,6 +523,8 @@ sub rxDispatch(action as String, value as Dynamic)
         saveState()
         rxShow("playerSettings")
     else if action = "disconnectWifi"
+        m.phoneConnected = false
+        m.phoneQueue = []
         m.sources.Delete("wifi")
         m.saved.base = ""
         rxMergeSource("wifi", [])
@@ -526,7 +565,11 @@ sub onKeyboard(event as Object)
     dialog.close = true
     if selected <> 0 then return
     kind = m.dialogKind
-    if kind = "wifi"
+    if kind = "phoneCode"
+        m.status.text = "Conectando ao celular..."
+        startJob("pairPhone", {origin: m.phoneOrigin, code: entered})
+        return
+    else if kind = "wifi"
         if Right(entered, 1) = "/" then entered = Left(entered, Len(entered) - 1)
         m.status.text = "Conectando..."
         startJob("wifi", {base: entered})
@@ -773,6 +816,9 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         else if m.page = "collection"
             rxShow("collections")
             rxFocusContent()
+        else if m.page = "phoneDevices"
+            rxShow("sources")
+            rxFocusContent()
         else if m.page = "genreFilterPage"
             rxShow("advancedFilters")
             rxFocusContent()
@@ -857,5 +903,122 @@ sub onDetailImageStatus(event as Object)
     if original <> ""
         m.cachedArtwork.Delete(original)
         node.uri = original
+    end if
+end sub
+
+sub rxImportPhone(result as Object)
+    for each anime in rxArray(result.animes)
+        key = "phone:" + rxText(anime.id)
+        if key <> "phone:"
+            if anime.favorite = true
+                m.saved.favorites[key] = true
+            else
+                m.saved.favorites.Delete(key)
+            end if
+            old = m.saved.metadata[key]
+            meta = {title: rxText(anime.title), description: rxText(anime.description), genres: rxText(anime.genres), score: rxNumber(anime.score), year: rxNumber(anime.year), status: rxText(anime.status), format: rxText(anime.format), provider: "Celular", savedAt: rxNow()}
+            if old <> invalid
+                if old.description = meta.description
+                    meta.translation = old.translation
+                    meta.translationLanguage = old.translationLanguage
+                end if
+            end if
+            m.saved.metadata[key] = meta
+        end if
+    end for
+    for each ep in rxArray(result.rows)
+        if rxText(ep.phoneId) <> ""
+            stamp = rxNumber(ep.recent)
+            if stamp >= rxNumber(m.saved.recent[ep.id])
+                if stamp > 0 then m.saved.recent[ep.id] = stamp
+                if ep.watched = true
+                    m.saved.history[ep.id] = "completed"
+                    m.saved.progress.Delete(ep.id)
+                else if rxNumber(ep.progress) > 0
+                    m.saved.history[ep.id] = "started"
+                    m.saved.progress[ep.id] = rxNumber(ep.progress)
+                else
+                    m.saved.history.Delete(ep.id)
+                    m.saved.progress.Delete(ep.id)
+                end if
+            end if
+        end if
+    end for
+end sub
+
+sub rxQueuePhone(ep as Object, kind as String, value as Boolean, position as Double, duration as Double)
+    if not m.phoneConnected or rxText(ep.phoneId) = "" then return
+    rxQueueChange({kind: kind, id: ep.phoneId, value: value, position: position, duration: duration, time: rxNow()})
+end sub
+
+sub rxQueueChange(change as Object)
+    if not m.phoneConnected then return
+    pending = []
+    for each item in m.phoneQueue
+        if item.id <> change.id or item.kind <> change.kind then pending.Push(item)
+    end for
+    pending.Push(change)
+    m.phoneQueue = pending
+    rxFlushPhone()
+end sub
+
+sub rxFlushPhone()
+    if not m.phoneConnected or m.phoneSyncJob <> invalid or m.phoneQueue.Count() = 0 then return
+    batch = []
+    for i = 0 to 19
+        if m.phoneQueue.Count() = 0 then exit for
+        batch.Push(m.phoneQueue.Shift())
+    end for
+    m.phoneSyncJob = CreateObject("roSGNode", "LibraryTask")
+    m.phoneSyncJob.operation = "syncPhone"
+    m.phoneSyncJob.input = {base: m.saved.base, changes: batch}
+    m.phoneSyncJob.ObserveField("result", "onPhoneSync")
+    m.phoneSyncJob.control = "RUN"
+end sub
+
+sub onPhoneSync(event as Object)
+    result = event.GetData()
+    input = m.phoneSyncJob.input
+    m.phoneSyncJob.UnobserveField("result")
+    m.phoneSyncJob = invalid
+    if input.base <> m.saved.base or not m.phoneConnected then return
+    if result.ok <> true
+        pending = []
+        for i = Int(rxNumber(result.sent)) to input.changes.Count() - 1
+            pending.Push(input.changes[i])
+        end for
+        pending.Append(m.phoneQueue)
+        m.phoneQueue = pending
+        m.status.text = "Sincronização indisponível. Reconecte o celular se necessário."
+        return
+    end if
+    rxFlushPhone()
+end sub
+
+sub onPhoneTimer()
+    if not m.phoneConnected then return
+    rxFlushPhone()
+    if m.busy or m.phoneSyncJob <> invalid or m.phoneQueue.Count() > 0 or m.phonePullJob <> invalid or m.video.visible then return
+    m.phonePullJob = CreateObject("roSGNode", "LibraryTask")
+    m.phonePullJob.operation = "wifi"
+    m.phonePullJob.input = {base: m.saved.base}
+    m.phonePullJob.ObserveField("result", "onPhonePull")
+    m.phonePullJob.control = "RUN"
+end sub
+
+sub onPhonePull(event as Object)
+    result = event.GetData()
+    input = m.phonePullJob.input
+    m.phonePullJob.UnobserveField("result")
+    m.phonePullJob = invalid
+    if input.base <> m.saved.base or not m.phoneConnected or result.ok <> true or result.native <> true then return
+    if m.phoneSyncJob <> invalid or m.phoneQueue.Count() > 0 or m.video.visible or m.busy then return
+    before = FormatJson({favorites: m.saved.favorites, progress: m.saved.progress, history: m.saved.history, recent: m.saved.recent})
+    rxImportPhone(result)
+    after = FormatJson({favorites: m.saved.favorites, progress: m.saved.progress, history: m.saved.history, recent: m.saved.recent})
+    if before <> after
+        rxRefreshSummaries()
+        saveState()
+        if m.page = "detail" and m.selected <> invalid then rxPreview(m.selected)
     end if
 end sub

@@ -41,6 +41,7 @@ sub onPosition()
     m.saved.progress[id] = position
     m.saved.history[id] = "started"
     m.saved.recent[id] = rxNow()
+    rxQueuePhone(m.playing, "progress", false, position, rxNumber(m.video.duration))
     saveState()
 end sub
 
@@ -60,6 +61,7 @@ sub onVideoState()
         m.saved.history[episode.id] = "completed"
         m.saved.recent[episode.id] = rxNow()
         m.saved.progress.Delete(episode.id)
+        rxQueuePhone(episode, "watched", true, 0, 0)
         saveState()
         nextEpisode = rxFollowing(episode)
         if m.saved.autoplay and nextEpisode <> invalid
