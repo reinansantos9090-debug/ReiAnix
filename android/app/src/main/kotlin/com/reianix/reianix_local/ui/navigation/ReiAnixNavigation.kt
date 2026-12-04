@@ -75,6 +75,8 @@ object ReiAnixRoutes {
 
     const val SETTINGS = "settings"
     const val SETTINGS_GENERAL = "settings_general"
+    const val TV_PHONE_LIBRARY = "tv_phone_library"
+    const val TV_ADVANCED = "tv_advanced"
     const val PROFILE = "profile"
     const val STORAGE = "storage"
     const val ORGANIZE = "organize"
@@ -625,6 +627,12 @@ fun ReiAnixNavigationHost(
             }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS) { settings() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.SETTINGS_GENERAL) { settingsGeneral() }
+            if (television) {
+                reiAnixGuardedComposable(navController, ReiAnixRoutes.TV_PHONE_LIBRARY) {
+                    com.reianix.reianix_local.ui.tv.ReiAnixTvPhoneLibrary(navController)
+                }
+                reiAnixGuardedComposable(navController, ReiAnixRoutes.TV_ADVANCED) { settingsGeneral() }
+            }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.PROFILE) { profile() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.STORAGE) { storage() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.RECOVERY) { recovery() }

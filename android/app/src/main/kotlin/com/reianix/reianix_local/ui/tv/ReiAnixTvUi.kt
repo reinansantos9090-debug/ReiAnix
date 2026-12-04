@@ -50,7 +50,7 @@ private fun ReiAnixAnimeUiModel.tvPoster() = TvPoster(id, title, artwork, year?.
 private fun ReiAnixHomeAnimeUiModel.tvPoster() = TvPoster(id, title, artwork, year?.toString().orEmpty())
 
 @Composable
-private fun TvAction(label: String, modifier: Modifier = Modifier, selected: Boolean = false,
+internal fun TvAction(label: String, modifier: Modifier = Modifier, selected: Boolean = false,
                      enabled: Boolean = true, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -66,7 +66,7 @@ private fun TvAction(label: String, modifier: Modifier = Modifier, selected: Boo
 }
 
 @Composable
-private fun TvInitialFocus(requester: FocusRequester) {
+internal fun TvInitialFocus(requester: FocusRequester) {
     LaunchedEffect(requester) {
         withFrameNanos { }
         runCatching { requester.requestFocus() }
@@ -136,6 +136,7 @@ internal fun ReiAnixTvHome(nav: NavHostController, vm: ReiAnixLibraryViewModel, 
     val byId = home.animesById
     fun rail(ids: List<Long>?): List<TvPoster> = ids.orEmpty().mapNotNull { byId[it]?.tvPoster() }
     TvScaffold(nav, ReiAnixRoutes.HOME) {
+        TvAction("Biblioteca do celular", Modifier.fillMaxWidth()) { nav.navigate(ReiAnixRoutes.TV_PHONE_LIBRARY) }
         if (home.animes.isEmpty()) {
             Text(if (home.status == ReiAnixLibraryLoadStatus.LOADING) "Carregando biblioteca…" else "Sua biblioteca local está vazia.",
                 style = MaterialTheme.typography.titleLarge)
@@ -310,6 +311,7 @@ internal fun ReiAnixTvSettings(nav: NavHostController, vm: ReiAnixSettingsViewMo
     val sharing by ReiAnixLibraryShareService.state.collectAsStateWithLifecycle()
     TvScaffold(nav, ReiAnixRoutes.SETTINGS) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { TvAction("Receber biblioteca do celular", Modifier.fillMaxWidth()) { nav.navigate(ReiAnixRoutes.TV_PHONE_LIBRARY) } }
             item { TvAction("Pastas da biblioteca", Modifier.fillMaxWidth()) { nav.navigate(ReiAnixRoutes.STORAGE) } }
             item { TvAction("Atualizar biblioteca", Modifier.fillMaxWidth()) { activity.requestNativeStorageAction("scan_library") } }
             item { TvAction("Tema: $theme", Modifier.fillMaxWidth()) { vm.setSetting("appearance.theme", if (theme == "dark") "light" else "dark") } }
@@ -327,7 +329,7 @@ internal fun ReiAnixTvSettings(nav: NavHostController, vm: ReiAnixSettingsViewMo
                 sharing.code?.let { code -> item { Text("Código de pareamento: " + code, style = MaterialTheme.typography.headlineSmall) } }
             }
             sharing.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
-            item { TvAction("Mais configurações", Modifier.fillMaxWidth()) { nav.navigate(ReiAnixRoutes.SETTINGS_GENERAL) } }
+            item { TvAction("Configurações avançadas", Modifier.fillMaxWidth()) { nav.navigate(ReiAnixRoutes.TV_ADVANCED) } }
         }
     }
 }

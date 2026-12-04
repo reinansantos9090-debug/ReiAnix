@@ -32,3 +32,14 @@ the system file picker must be present for SAF selection.
 Initial TV-specific labels are Portuguese. Advanced screens are reused from
 mobile and have not yet received a separate TV layout. The device tests above
 are required before declaring complete compatibility.
+
+## Android TV receiver and advanced preferences
+The TV can discover the existing private-LAN sender, pair by six-digit PIN,
+read the shared catalog, display covers, browse seasons, play direct local
+files with the already packaged Media3 engine, and send favorite/watched/progress
+changes back to the phone. No file copy or additional database. The connection
+is kept in memory while the receiver route is open. For offline playback both
+screens must remain on the same local network and sharing must stay enabled.
+The remote receiver uses Media3, not libmpv; codec support depends on the TV.
+Advanced settings use all existing preference/action screens with TV-only focus
+outlines and wide margins, not individually redesigned account/backup dialogs.

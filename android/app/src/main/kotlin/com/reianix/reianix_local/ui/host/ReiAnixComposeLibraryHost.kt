@@ -540,7 +540,7 @@ class ReiAnixComposeLibraryHost(
                         settingsGeneral = {
                             ReiAnixSettingsRoute(
                                 viewModel = settingsViewModel,
-                                initialDestination = "Geral",
+                                initialDestination = if (television) null else "Geral",
                                 onBack = {
                                     if (!navController.popBackStack()) {
                                         handleBack()
