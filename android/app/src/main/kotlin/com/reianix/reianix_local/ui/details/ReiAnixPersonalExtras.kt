@@ -676,10 +676,14 @@ fun ReiAnixMetadataCharacters(
 
     var previewCharacter by remember(aniListId) { mutableStateOf<ReiAnixAnimeCharacter?>(null) }
     var previewAnchor by remember(aniListId) { mutableStateOf<Rect?>(null) }
+    var previewImage by remember(aniListId) { mutableStateOf<coil3.Image?>(null) }
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
     previewCharacter?.let { character ->
-        CharacterVoicePreview(aniListId, character, previewAnchor) { previewCharacter = null }
+        CharacterVoicePreview(aniListId, character, previewAnchor, previewImage) {
+            previewCharacter = null
+            previewImage = null
+        }
     }
 
     if (characters.isNotEmpty()) {
@@ -702,6 +706,7 @@ fun ReiAnixMetadataCharacters(
         ) {
             items(characters, key = { it.id }) { character ->
                 val coordinates = remember(character.id) { arrayOfNulls<LayoutCoordinates>(1) }
+                val loadedPortrait = remember(character.id, character.imageUrl) { arrayOfNulls<coil3.Image>(1) }
                 Column(
                     modifier = Modifier.width(cardWidth),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -709,6 +714,7 @@ fun ReiAnixMetadataCharacters(
                 ) {
                     AsyncImage(
                         model = character.imageUrl,
+                        onSuccess = { loadedPortrait[0] = it.result.image },
                         contentDescription = stringResource(R.string.a11y_character, character.name),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(portraitSize).clip(CircleShape)
@@ -720,6 +726,7 @@ fun ReiAnixMetadataCharacters(
                                         com.reianix.reianix_local.ui.posterPreviewScreenBounds(it, view)
                                     }
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    previewImage = loadedPortrait[0]
                                     previewCharacter = character
                                 },
                             ),
@@ -753,6 +760,7 @@ private fun CharacterVoicePreview(
     animeId: Int,
     character: ReiAnixAnimeCharacter,
     anchor: Rect?,
+    initialImage: coil3.Image?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -780,6 +788,7 @@ private fun CharacterVoicePreview(
         title = character.name,
         imageUrl = character.imageUrl,
         largeImageUrl = details?.largeImageUrl,
+        initialImage = initialImage,
         anchor = anchor,
         onDismiss = onDismiss,
     ) {
