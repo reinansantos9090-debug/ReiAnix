@@ -95,8 +95,8 @@ sub rxTheme()
 end sub
 
 sub rxPreview(group as Object)
-    m.poster.uri = rxCover(group)
-    m.banner.uri = rxCover(group, true)
+    m.poster.uri = rxCachedArtwork(rxCover(group))
+    m.banner.uri = rxCachedArtwork(rxCover(group, true))
     details = rxStringNumber(group.episodes.Count()) + " " + rxTextLocale("episódios", "episodes", "episodios")
     details = details + Chr(10) + rxStringNumber(group.completed) + " " + rxTextLocale("assistidos", "watched", "vistos")
     if group.seasonCount > 1 then details = details + Chr(10) + rxStringNumber(group.seasonCount) + " " + rxTextLocale("temporadas", "seasons", "temporadas")

@@ -20,6 +20,8 @@ sub init()
     m.status = m.top.FindNode("status")
     m.poster = m.top.FindNode("poster")
     m.banner = m.top.FindNode("banner")
+    m.poster.ObserveField("loadStatus", "onDetailImageStatus")
+    m.banner.ObserveField("loadStatus", "onDetailImageStatus")
     m.info = m.top.FindNode("info")
     m.meta = m.top.FindNode("meta")
     m.sources = {}
@@ -852,6 +854,24 @@ sub onArtwork(event as Object)
     if result.cleared = true then m.cachedArtwork = {}
     m.cachedArtwork.Append(rxMap(result.cached))
     if m.page = "detail" and m.selected <> invalid
-        if m.selected.id = groupId then rxPreview(m.selected)
+        if m.selected.id = groupId and m.saved.artworkCache then rxPreview(m.selected)
+    end if
+end sub
+
+sub onDetailImageStatus(event as Object)
+    if event.GetData() <> "failed" then return
+    node = event.GetRoSGNode()
+    uri = node.uri
+    if Left(uri, 8) <> "cachefs:" then return
+    original = ""
+    for each url in m.cachedArtwork
+        if m.cachedArtwork[url] = uri
+            original = url
+            exit for
+        end if
+    end for
+    if original <> ""
+        m.cachedArtwork.Delete(original)
+        node.uri = original
     end if
 end sub

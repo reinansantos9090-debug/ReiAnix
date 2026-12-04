@@ -488,8 +488,11 @@ function cacheLocalArtwork(urls as Object) as Object
     for each url in urls
         if isText(url)
             if pattern.IsMatch(url)
-                parts = url.Split("/")
-                file = root + "/" + parts[3] + "-" + parts[4] + "-" + parts[5]
+                bytes = CreateObject("roByteArray")
+                bytes.FromAsciiString(url)
+                digest = CreateObject("roEVPDigest")
+                digest.Setup("sha256")
+                file = root + "/" + digest.Process(bytes)
                 if not fs.Exists(file)
                     transfer = CreateObject("roUrlTransfer")
                     transfer.SetUrl(url)

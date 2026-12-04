@@ -286,11 +286,11 @@ end sub
 function rxCover(group as Object, banner = false as Boolean) as String
     meta = m.saved.metadata[group.id]
     if banner
-        if group.banner <> "" then return rxCachedArtwork(group.banner)
+        if group.banner <> "" then return group.banner
         if meta <> invalid then return rxText(meta.banner)
         return ""
     end if
-    if group.poster <> "" then return rxCachedArtwork(group.poster)
+    if group.poster <> "" then return group.poster
     if meta <> invalid
         if rxText(meta.poster) <> "" then return meta.poster
     end if
