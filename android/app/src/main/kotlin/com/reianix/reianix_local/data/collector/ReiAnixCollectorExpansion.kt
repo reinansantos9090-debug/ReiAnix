@@ -250,7 +250,7 @@ internal fun extendCollectorJourney(
     } >= 10)
     // The card is a complete 3x3 challenge, not a random or time-based unlock.
     val bingoCompleted = achievements.count { it.id in COLLECTOR_BINGO_IDS && it.unlocked }.toLong()
-    achievement("bingo", "Bingo de animes", "Complete as 9 metas: primeiro episódio, anime, acervo, hora, dia, filme, nota, avaliação e cena.", "Exploração", 9, bingoCompleted)
+    achievement("bingo", "Semana completa", "Complete as 9 missões semanais.", "Exploração", 9, bingoCompleted)
     title("achievements_100", "Mestre das Conquistas", "Desbloqueie 100 conquistas.", achievements.count { it.unlocked } >= 100)
     title("all_fixed", "Lenda das Animações", "Desbloqueie todas as conquistas fixas.",
         achievements.filter { it.id in fixedIds }.all { it.unlocked })

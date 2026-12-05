@@ -46,10 +46,16 @@ private fun goalName(goal:CollectorGoal):String = when(goal.kind) {
     "minutes"->stringResource(R.string.collector_goal_minutes,goal.target)
     "episodes"->stringResource(R.string.collector_goal_episodes,goal.target)
     "days"->stringResource(R.string.collector_goal_days,goal.target)
-    "rating"->stringResource(R.string.collector_goal_rating)
-    "note"->stringResource(R.string.collector_goal_note)
+    "rating"->stringResource(R.string.collector_mission_rating,goal.target)
+    "note"->stringResource(R.string.collector_mission_note,goal.target)
     "scene"->stringResource(R.string.collector_goal_scene)
-    else->stringResource(R.string.collector_goal_roulette)
+    "tags"->stringResource(R.string.collector_mission_tags,goal.target)
+    "status"->stringResource(R.string.collector_mission_status,goal.target)
+    "favorite"->stringResource(R.string.collector_mission_favorite,goal.target)
+    "pin"->stringResource(R.string.collector_mission_pin,goal.target)
+    "titles"->stringResource(R.string.collector_mission_titles,goal.target)
+    "finish_anime"->stringResource(R.string.collector_mission_finish_anime)
+    else->stringResource(R.string.collector_mission_roulette,goal.target)
 }
 private fun goalIcon(kind:String):ImageVector=when(kind) {
     "minutes"->Icons.Outlined.Schedule
@@ -58,6 +64,12 @@ private fun goalIcon(kind:String):ImageVector=when(kind) {
     "rating"->Icons.Outlined.Star
     "note"->Icons.Outlined.Edit
     "scene"->Icons.Outlined.Movie
+    "tags"->Icons.Outlined.Label
+    "status"->Icons.Outlined.CheckCircle
+    "favorite"->Icons.Outlined.FavoriteBorder
+    "pin"->Icons.Outlined.PushPin
+    "titles"->Icons.Outlined.Explore
+    "finish_anime"->Icons.Outlined.DoneAll
     else->Icons.Outlined.Shuffle
 }
 @Composable
@@ -73,62 +85,52 @@ private fun EmptyGoals() {
     Text(stringResource(R.string.collector_no_goals),color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 @Composable
-internal fun CollectorDailyPage(challenges:CollectorChallenges) {
+private fun MissionRow(goal:CollectorGoal) {
+    ChallengeCard {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Icon(if(goal.completed) Icons.Outlined.CheckCircle else goalIcon(goal.kind),null,
+                tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(28.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(goalName(goal),fontWeight=FontWeight.SemiBold,fontSize=16.sp,lineHeight=22.sp)
+                Text("${goal.progress}/${goal.target}",color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text((if(goal.completed) "✓ " else "")+"+${goal.xp} XP",color=Color(0xFFEAB308),fontWeight=FontWeight.SemiBold)
+        }
+        LinearProgressIndicator(progress={goal.progress.toFloat()/goal.target},modifier=Modifier.fillMaxWidth().height(5.dp),drawStopIndicator={})
+    }
+}
+@Composable
+private fun MissionPage(goals:List<CollectorGoal>,weekly:Boolean,bonus:Boolean) {
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.collector_daily_hint),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(challenges.daily.isEmpty()) EmptyGoals()
-        challenges.daily.forEach { goal ->
+        Text(stringResource(if(weekly) R.string.collector_missions_weekly_hint else R.string.collector_daily_hint),
+            style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(goals.isEmpty()) EmptyGoals() else {
+            ChallengeCard {
+                Text("${goals.count { it.completed }}/${goals.size}",fontSize=22.sp,fontWeight=FontWeight.Bold)
+                LinearProgressIndicator(progress={goals.count { it.completed }.toFloat()/goals.size},
+                    modifier=Modifier.fillMaxWidth().height(5.dp),drawStopIndicator={})
+            }
+            goals.forEach { MissionRow(it) }
             ChallengeCard {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Icon(if(goal.completed) Icons.Outlined.CheckCircle else goalIcon(goal.kind),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(28.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(goalName(goal),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-                        Text("${goal.progress}/${goal.target}",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(if(bonus) Icons.Outlined.CheckCircle else Icons.Outlined.CardGiftcard,null,tint=Color(0xFFEAB308))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(if(weekly) R.string.collector_missions_weekly_bonus else R.string.collector_daily_bonus),fontWeight=FontWeight.SemiBold)
+                        Text(stringResource(R.string.collector_missions_complete_all),style=MaterialTheme.typography.bodySmall)
                     }
-                    Text("+${goal.xp} XP",color=Color(0xFFEAB308),fontWeight=FontWeight.SemiBold)
+                    Text((if(bonus) "✓ " else "")+(if(weekly) "+10 XP" else "+2 XP"),color=Color(0xFFEAB308))
                 }
-                LinearProgressIndicator(progress={goal.progress.toFloat()/goal.target},modifier=Modifier.fillMaxWidth().height(5.dp),drawStopIndicator={})
-            }
-        }
-        if(challenges.daily.isNotEmpty()) ChallengeCard {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Icon(if(challenges.dailyBonus) Icons.Outlined.CheckCircle else Icons.Outlined.CardGiftcard,null,tint=Color(0xFFEAB308))
-                Column(Modifier.weight(1f)) { Text(stringResource(R.string.collector_daily_bonus),fontWeight=FontWeight.SemiBold);Text(stringResource(R.string.collector_complete_three),style=MaterialTheme.typography.bodySmall) }
-                Text("+2 XP",color=Color(0xFFEAB308))
             }
         }
     }
 }
 @Composable
-internal fun CollectorWeeklyPage(challenges:CollectorChallenges) {
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.collector_weekly_hint),color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(challenges.bingo.isEmpty()) EmptyGoals() else ChallengeCard {
-            Text("${challenges.bingo.count { it.completed }}/9",fontWeight=FontWeight.Bold,fontSize=22.sp)
-            challenges.bingo.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    row.forEach { goal ->
-                        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min=92.dp).clip(RoundedCornerShape(9.dp))
-                            .background(if(goal.completed) MaterialTheme.colorScheme.primary.copy(alpha=.18f) else MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
-                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterVertically)) {
-                            Icon(if(goal.completed) Icons.Outlined.CheckCircle else goalIcon(goal.kind),null,tint=if(goal.completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(goalName(goal),textAlign=TextAlign.Center,fontSize=12.sp,lineHeight=16.sp)
-                            Text("${goal.progress}/${goal.target}",style=MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(stringResource(R.string.collector_bingo_line),Modifier.weight(1f))
-                Text(if(challenges.bingoLine) "✓ +3 XP" else "+3 XP",color=Color(0xFFEAB308))
-            }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(stringResource(R.string.collector_bingo_full),Modifier.weight(1f))
-                Text(if(challenges.bingoFull) "✓ +10 XP" else "+10 XP",color=Color(0xFFEAB308))
-            }
-        }
-    }
-}
+internal fun CollectorDailyPage(challenges:CollectorChallenges) =
+    MissionPage(challenges.daily,false,challenges.dailyBonus)
+
+@Composable
+internal fun CollectorWeeklyPage(challenges:CollectorChallenges) =
+    MissionPage(challenges.weekly,true,challenges.weeklyBonus)
 
 @Composable
 private fun rewardName(reward:CollectorReward):String =

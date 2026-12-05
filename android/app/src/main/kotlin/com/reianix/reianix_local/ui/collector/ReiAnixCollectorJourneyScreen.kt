@@ -237,7 +237,7 @@ internal fun ReiAnixCollectorJourneyScreen(
                 Text(
                     text = when (page) {
                         "daily" -> stringResource(R.string.collector_daily)
-                        "weekly" -> stringResource(R.string.collector_weekly)
+                        "weekly" -> stringResource(R.string.collector_missions_weekly)
                         "rewards" -> stringResource(R.string.collector_rewards)
                         "stats" -> stringResource(R.string.finish_journey_stats)
                         "activity" -> stringResource(R.string.finish_journey_my_activity)
@@ -548,7 +548,7 @@ internal fun ReiAnixCollectorJourneyScreen(
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
                 JourneyCategory(Icons.Outlined.CalendarToday, stringResource(R.string.collector_daily), stringResource(R.string.collector_daily_hint)) { openPage("daily") }
                 HorizontalDivider(color = collectorDashboardDivider())
-                JourneyCategory(Icons.Outlined.GridOn, stringResource(R.string.collector_weekly), stringResource(R.string.collector_weekly_hint)) { openPage("weekly") }
+                JourneyCategory(Icons.Outlined.CalendarToday, stringResource(R.string.collector_missions_weekly), stringResource(R.string.collector_missions_weekly_hint)) { openPage("weekly") }
                 HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.CardGiftcard, stringResource(R.string.collector_rewards), stringResource(R.string.collector_rewards_hint)) { openPage("rewards") }
                 HorizontalDivider(color = collectorDashboardDivider())
@@ -833,7 +833,7 @@ private fun localizedAchievementTitle(id: String, original: String): String = wh
 
 @Composable
 private fun localizedAchievementDescription(id: String, originalTitle: String, original: String): String = when (id) {
-    "extra_bingo" -> stringResource(R.string.collector_bingo_full) + " · " + stringResource(R.string.collector_weekly)
+    "extra_bingo" -> stringResource(R.string.collector_missions_complete_all) + " · " + stringResource(R.string.collector_missions_weekly)
     "first_episode" -> stringResource(R.string.journey_achievement_first_episode_desc)
     "anime_1" -> stringResource(R.string.journey_achievement_anime_1_desc)
     "library_10" -> stringResource(R.string.journey_achievement_library_10_desc)

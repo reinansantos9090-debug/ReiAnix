@@ -153,7 +153,7 @@ internal fun localizedCollectorExpansion(id: String, original: String, title: Bo
         "extra_scenes_1" -> if (description) R.string.collector_ext_a_scenes_1_desc else R.string.collector_ext_a_scenes_1_name
         "extra_scenes_25" -> if (description) R.string.collector_ext_a_scenes_25_desc else R.string.collector_ext_a_scenes_25_name
         "extra_folders_5" -> if (description) R.string.collector_ext_a_folders_5_desc else R.string.collector_ext_a_folders_5_name
-        "extra_bingo" -> if (description) R.string.collector_ext_a_bingo_desc else R.string.collector_ext_a_bingo_name
+        "extra_bingo" -> if (description) R.string.collector_missions_complete_all else R.string.collector_missions_weekly_complete
         else -> null
     }
     return if (resource != null) stringResource(resource) else original
