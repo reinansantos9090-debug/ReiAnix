@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">주간 미션</string>
+    <string name="collector_missions_weekly_hint">매주 월요일 새 미션이 제공됩니다. 모두 선택 사항입니다.</string>
+    <string name="collector_missions_weekly_bonus">주간 보너스</string>
+    <string name="collector_missions_complete_all">모든 미션 완료</string>
+    <string name="collector_missions_weekly_complete">완벽한 한 주</string>
+    <string name="collector_mission_rating">애니메이션 %1$d개 평가하기</string>
+    <string name="collector_mission_note">애니메이션 %1$d개에 개인 메모 쓰기</string>
+    <string name="collector_mission_tags">애니메이션 %1$d개에 태그 추가</string>
+    <string name="collector_mission_status">애니메이션 %1$d개의 상태 변경</string>
+    <string name="collector_mission_favorite">애니메이션 %1$d개 즐겨찾기</string>
+    <string name="collector_mission_pin">애니메이션 %1$d개 고정하기</string>
+    <string name="collector_mission_titles">서로 다른 작품 %1$d개 시청</string>
+    <string name="collector_mission_finish_anime">애니메이션 한 작품 완주</string>
+    <string name="collector_mission_roulette">룰렛으로 서로 다른 애니메이션 %1$d개 선택</string>
+</resources>

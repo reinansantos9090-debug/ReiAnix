@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">साप्ताहिक मिशन</string>
+    <string name="collector_missions_weekly_hint">हर सोमवार नए मिशन। सभी वैकल्पिक हैं।</string>
+    <string name="collector_missions_weekly_bonus">साप्ताहिक बोनस</string>
+    <string name="collector_missions_complete_all">सभी मिशन पूरे करें</string>
+    <string name="collector_missions_weekly_complete">बेहतरीन सप्ताह</string>
+    <string name="collector_mission_rating">%1$d एनीमे को रेट करें</string>
+    <string name="collector_mission_note">%1$d एनीमे पर निजी नोट लिखें</string>
+    <string name="collector_mission_tags">%1$d एनीमे में टैग जोड़ें</string>
+    <string name="collector_mission_status">%1$d एनीमे की स्थिति बदलें</string>
+    <string name="collector_mission_favorite">%1$d एनीमे पसंदीदा बनाएं</string>
+    <string name="collector_mission_pin">%1$d एनीमे पिन करें</string>
+    <string name="collector_mission_titles">%1$d अलग शीर्षक देखें</string>
+    <string name="collector_mission_finish_anime">एक एनीमे पूरा करें</string>
+    <string name="collector_mission_roulette">%1$d अलग एनीमे के लिए रूलेट चलाएं</string>
+</resources>

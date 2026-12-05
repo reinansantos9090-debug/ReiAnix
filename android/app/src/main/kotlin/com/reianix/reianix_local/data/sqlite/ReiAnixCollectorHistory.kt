@@ -43,7 +43,10 @@ internal fun recordCollectorProgress(
         // An already-recorded local day incurs no additional write.
         recordOnce(ReiAnixCollectorHistory.DAY_PREFIX + day, "1")
     }
-    if (playbackCheckpoint) recordCollectorReplay(db, before, after, timestamp)
+    if (playbackCheckpoint) {
+        recordCollectorMissionPlayback(db, before, after, day, timestamp)
+        recordCollectorReplay(db, before, after, timestamp)
+    }
     else if (after.watched != true) {
         db.delete("preferences", "key = ? AND value <> ?", arrayOf(ReiAnixCollectorHistory.REPLAY_PREFIX + after.id, "done"))
     }
@@ -56,7 +59,10 @@ internal fun recordCollectorProgress(
             LIMIT 1""".trimIndent(),
         arrayOf(after.animeId.toString()),
     ).use { it.moveToFirst() }
-    if (!unfinished) recordOnce(ReiAnixCollectorHistory.COMPLETION_PREFIX + after.animeId, timestamp.toString())
+    if (!unfinished) {
+        recordOnce(ReiAnixCollectorHistory.COMPLETION_PREFIX + after.animeId, timestamp.toString())
+        if(playbackCheckpoint) recordCollectorAction(db,"finish_anime",after.animeId.toString(),timestamp)
+    }
 }
 
 /** Second pass must begin near zero and accrue plausible forward playback
@@ -94,4 +100,36 @@ private fun recordCollectorReplay(db: SQLiteDatabase, before: ReiAnixEpisodeReco
         values.put("key", key)
         db.insertWithOnConflict("preferences", null, values, SQLiteDatabase.CONFLICT_IGNORE)
     }
+}
+
+/** Only committed forward playback, not manual watched-state changes or large seeks. */
+private fun recordCollectorMissionPlayback(db: SQLiteDatabase, before: ReiAnixEpisodeRecord, after: ReiAnixEpisodeRecord, day: String, timestamp: Double) {
+    val previousTime = before.lastPlayedAt ?: return
+    val elapsed = timestamp - previousTime
+    val delta = (after.progress ?: return) - (before.progress ?: 0.0)
+    if (!elapsed.isFinite() || !delta.isFinite() || elapsed <= 0 || elapsed > 90 || delta <= 0 || delta > elapsed * 4 + 2) return
+    val seconds = minOf(delta,elapsed).toInt()
+    if (seconds <= 0) return
+    val prefix = "collector.event.v2." + day + "."
+    val key = prefix + "seconds"
+    // Same transaction as the player's progress write. Integer credit avoids seek inflation.
+    val old = db.rawQuery("SELECT value FROM preferences WHERE key = ?", arrayOf(key)).use {
+        if (it.moveToFirst()) it.getString(0).toIntOrNull() ?: 0 else 0
+    }
+    val value = (old + seconds).coerceAtMost(86400)
+    val data = ContentValues().apply { put("key",key);put("value",value.toString());put("updated_at",timestamp) }
+    db.insertWithOnConflict("preferences",null,data,SQLiteDatabase.CONFLICT_REPLACE)
+    recordCollectorAction(db,"titles",after.animeId.toString(),timestamp)
+    val duration = after.duration?.takeIf { it.isFinite() && it > 0 } ?: return
+    if ((before.progress ?: 0.0) < duration * .90 && (after.progress ?: 0.0) >= duration * .90) {
+        recordCollectorAction(db,"episodes",after.id.toString(),timestamp)
+    }
+}
+
+internal fun recordCollectorAction(db: SQLiteDatabase, kind: String, identity: String, timestamp: Double = System.currentTimeMillis()/1000.0) {
+    val date = ReiAnixCollectorHistory.day(timestamp) ?: return
+    val key = "collector.event.v2." + date + "." + kind + "." + identity
+    db.insertWithOnConflict("preferences",null,ContentValues().apply {
+        put("key",key);put("value","1");put("updated_at",timestamp)
+    },SQLiteDatabase.CONFLICT_IGNORE)
 }

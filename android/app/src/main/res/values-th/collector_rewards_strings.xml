@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">ภารกิจรายวัน</string>
+    <string name="collector_weekly">บิงโกรายสัปดาห์</string>
+    <string name="collector_rewards">รางวัล</string>
+    <string name="collector_daily_hint">ภารกิจใหม่ทุกวันตอนเที่ยงคืน</string>
+    <string name="collector_weekly_hint">การ์ดใหม่ทุกวันจันทร์ ภารกิจเป็นทางเลือก</string>
+    <string name="collector_rewards_hint">เพิ่มระดับเพื่อปลดล็อกไอเทมพิเศษ</string>
+    <string name="collector_no_goals">เพิ่มเนื้อหาที่เล่นได้เพื่อรับภารกิจ</string>
+    <string name="collector_daily_bonus">โบนัสรายวัน</string>
+    <string name="collector_complete_three">ทำภารกิจทั้งสามให้สำเร็จ</string>
+    <string name="collector_bingo_line">ทำให้ครบหนึ่งแนว</string>
+    <string name="collector_bingo_full">ทำให้ครบทั้งการ์ด</string>
+    <string name="collector_goal_minutes">ดู %1$d นาที</string>
+    <string name="collector_goal_episodes">ดูจบ %1$d ตอน</string>
+    <string name="collector_goal_days">มีกิจกรรม %1$d วัน</string>
+    <string name="collector_goal_rating">ให้คะแนนอนิเมะ</string>
+    <string name="collector_goal_note">เขียนบันทึกส่วนตัว</string>
+    <string name="collector_goal_scene">บันทึกฉาก</string>
+    <string name="collector_goal_roulette">ใช้วงล้อ</string>
+    <string name="collector_rarity_common">ทั่วไป</string>
+    <string name="collector_rarity_uncommon">ไม่ทั่วไป</string>
+    <string name="collector_rarity_rare">หายาก</string>
+    <string name="collector_rarity_epic">มหากาพย์</string>
+    <string name="collector_rarity_legend">ตำนาน</string>
+    <string name="collector_rarity_mythic">เทพนิยาย</string>
+    <string name="collector_reward_avatar">อวตารพิเศษ</string>
+    <string name="collector_reward_banner">แบนเนอร์พิเศษ</string>
+    <string name="collector_reward_frame">กรอบโปรไฟล์</string>
+    <string name="collector_reward_theme">ธีมพิเศษ</string>
+    <string name="collector_reward_legend_avatar">อวตารระดับตำนาน</string>
+    <string name="collector_reward_animated_banner">แบนเนอร์เคลื่อนไหว</string>
+    <string name="collector_reward_legend_theme">ธีมระดับตำนาน</string>
+    <string name="collector_reward_mythic_frame">กรอบระดับเทพนิยาย</string>
+    <string name="collector_reward_supreme">แพ็ก ReiAnix Supreme</string>
+    <string name="collector_equip">สวมใส่</string>
+    <string name="collector_unequip">ถอดออก</string>
+</resources>

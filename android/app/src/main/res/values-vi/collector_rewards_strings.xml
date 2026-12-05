@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Nhiệm vụ hằng ngày</string>
+    <string name="collector_weekly">Bingo hằng tuần</string>
+    <string name="collector_rewards">Phần thưởng</string>
+    <string name="collector_daily_hint">Nhiệm vụ mới mỗi ngày lúc nửa đêm.</string>
+    <string name="collector_weekly_hint">Thẻ mới mỗi thứ Hai. Thử thách là tùy chọn.</string>
+    <string name="collector_rewards_hint">Tăng cấp để mở khóa vật phẩm độc quyền.</string>
+    <string name="collector_no_goals">Thêm nội dung có thể phát để nhận thử thách.</string>
+    <string name="collector_daily_bonus">Thưởng hằng ngày</string>
+    <string name="collector_complete_three">Hoàn thành cả ba nhiệm vụ</string>
+    <string name="collector_bingo_line">Hoàn thành một hàng</string>
+    <string name="collector_bingo_full">Hoàn thành toàn bộ thẻ</string>
+    <string name="collector_goal_minutes">Xem %1$d phút</string>
+    <string name="collector_goal_episodes">Xem hết %1$d tập</string>
+    <string name="collector_goal_days">Hoạt động trong %1$d ngày</string>
+    <string name="collector_goal_rating">Đánh giá một anime</string>
+    <string name="collector_goal_note">Viết ghi chú cá nhân</string>
+    <string name="collector_goal_scene">Lưu một cảnh</string>
+    <string name="collector_goal_roulette">Dùng vòng quay</string>
+    <string name="collector_rarity_common">Thường</string>
+    <string name="collector_rarity_uncommon">Không phổ biến</string>
+    <string name="collector_rarity_rare">Hiếm</string>
+    <string name="collector_rarity_epic">Sử thi</string>
+    <string name="collector_rarity_legend">Huyền thoại</string>
+    <string name="collector_rarity_mythic">Thần thoại</string>
+    <string name="collector_reward_avatar">Ảnh đại diện độc quyền</string>
+    <string name="collector_reward_banner">Banner độc quyền</string>
+    <string name="collector_reward_frame">Khung hồ sơ</string>
+    <string name="collector_reward_theme">Giao diện độc quyền</string>
+    <string name="collector_reward_legend_avatar">Ảnh đại diện huyền thoại</string>
+    <string name="collector_reward_animated_banner">Banner động</string>
+    <string name="collector_reward_legend_theme">Giao diện huyền thoại</string>
+    <string name="collector_reward_mythic_frame">Khung thần thoại</string>
+    <string name="collector_reward_supreme">Gói ReiAnix Supreme</string>
+    <string name="collector_equip">Trang bị</string>
+    <string name="collector_unequip">Tháo</string>
+</resources>

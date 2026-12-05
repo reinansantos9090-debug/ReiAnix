@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Misiuni zilnice</string>
+    <string name="collector_weekly">Bingo săptămânal</string>
+    <string name="collector_rewards">Recompense</string>
+    <string name="collector_daily_hint">Misiuni noi zilnic la miezul nopții.</string>
+    <string name="collector_weekly_hint">Cartonaș nou în fiecare luni. Provocările sunt opționale.</string>
+    <string name="collector_rewards_hint">Crește în nivel pentru a debloca obiecte exclusive.</string>
+    <string name="collector_no_goals">Adaugă conținut redabil pentru a primi provocări.</string>
+    <string name="collector_daily_bonus">Bonus zilnic</string>
+    <string name="collector_complete_three">Finalizează toate cele trei misiuni</string>
+    <string name="collector_bingo_line">Completează o linie</string>
+    <string name="collector_bingo_full">Completează tot cartonașul</string>
+    <string name="collector_goal_minutes">Urmărește %1$d min</string>
+    <string name="collector_goal_episodes">Finalizează %1$d episod(oade)</string>
+    <string name="collector_goal_days">Fii activ în %1$d zile</string>
+    <string name="collector_goal_rating">Evaluează un anime</string>
+    <string name="collector_goal_note">Scrie o notă personală</string>
+    <string name="collector_goal_scene">Salvează o scenă</string>
+    <string name="collector_goal_roulette">Folosește ruleta</string>
+    <string name="collector_rarity_common">Comun</string>
+    <string name="collector_rarity_uncommon">Neobișnuit</string>
+    <string name="collector_rarity_rare">Rar</string>
+    <string name="collector_rarity_epic">Epic</string>
+    <string name="collector_rarity_legend">Legendar</string>
+    <string name="collector_rarity_mythic">Mitic</string>
+    <string name="collector_reward_avatar">Avatar exclusiv</string>
+    <string name="collector_reward_banner">Banner exclusiv</string>
+    <string name="collector_reward_frame">Ramă de profil</string>
+    <string name="collector_reward_theme">Temă exclusivă</string>
+    <string name="collector_reward_legend_avatar">Avatar legendar</string>
+    <string name="collector_reward_animated_banner">Banner animat</string>
+    <string name="collector_reward_legend_theme">Temă legendară</string>
+    <string name="collector_reward_mythic_frame">Ramă mitică</string>
+    <string name="collector_reward_supreme">Pachet ReiAnix Supreme</string>
+    <string name="collector_equip">Echipează</string>
+    <string name="collector_unequip">Dezechipează</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">특별 배경화면</string>
+    <string name="collector_reward_legend_wallpaper">전설 배경화면</string>
+    <string name="collector_reward_matching_colors">배경에 맞는 색상</string>
+</resources>

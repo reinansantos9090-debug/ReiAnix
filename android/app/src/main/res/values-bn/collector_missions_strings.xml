@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">সাপ্তাহিক মিশন</string>
+    <string name="collector_missions_weekly_hint">প্রতি সোমবার নতুন মিশন। সবই ঐচ্ছিক।</string>
+    <string name="collector_missions_weekly_bonus">সাপ্তাহিক বোনাস</string>
+    <string name="collector_missions_complete_all">সব মিশন সম্পূর্ণ করুন</string>
+    <string name="collector_missions_weekly_complete">নিখুঁত সপ্তাহ</string>
+    <string name="collector_mission_rating">%1$d অ্যানিমে রেট করুন</string>
+    <string name="collector_mission_note">%1$d অ্যানিমের ব্যক্তিগত নোট লিখুন</string>
+    <string name="collector_mission_tags">%1$d অ্যানিমেতে ট্যাগ যোগ করুন</string>
+    <string name="collector_mission_status">%1$d অ্যানিমের অবস্থা বদলান</string>
+    <string name="collector_mission_favorite">%1$d অ্যানিমে প্রিয়তে যোগ করুন</string>
+    <string name="collector_mission_pin">%1$d অ্যানিমে পিন করুন</string>
+    <string name="collector_mission_titles">%1$d ভিন্ন শিরোনাম দেখুন</string>
+    <string name="collector_mission_finish_anime">একটি অ্যানিমে শেষ করুন</string>
+    <string name="collector_mission_roulette">%1$d ভিন্ন অ্যানিমের জন্য রুলেট ব্যবহার করুন</string>
+</resources>

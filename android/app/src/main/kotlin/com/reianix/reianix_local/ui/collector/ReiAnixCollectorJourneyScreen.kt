@@ -19,7 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import com.reianix.reianix_local.data.collector.ReiAnixMonthlyActivity
 import com.reianix.reianix_local.data.collector.ReiAnixCollectorAchievement
-import com.reianix.reianix_local.data.collector.COLLECTOR_BINGO_IDS
+import com.reianix.reianix_local.data.collector.CollectorProgression
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.luminance
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -168,6 +169,17 @@ private fun CollectorJourneyObserved(
         }
     }
 
+    // Refresh only while this destination is composed, including midnight rollover.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel,lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.refresh()
+                kotlinx.coroutines.delay(60_000L)
+            }
+        }
+    }
+
     ReiAnixCollectorJourneyScreen(
         state = state,
         onBack = onBack,
@@ -224,6 +236,9 @@ internal fun ReiAnixCollectorJourneyScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when (page) {
+                        "daily" -> stringResource(R.string.collector_daily)
+                        "weekly" -> stringResource(R.string.collector_missions_weekly)
+                        "rewards" -> stringResource(R.string.collector_rewards)
                         "stats" -> stringResource(R.string.finish_journey_stats)
                         "activity" -> stringResource(R.string.finish_journey_my_activity)
                         "titles" -> stringResource(R.string.more_journey_titles)
@@ -291,6 +306,9 @@ internal fun ReiAnixCollectorJourneyScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (page) {
+                    "daily" -> item { CollectorDailyPage(journey.challenges) }
+                    "weekly" -> item { CollectorWeeklyPage(journey.challenges) }
+                    "rewards" -> item { CollectorRewardsPage(journey.level) }
                     "stats" -> {
             item {
                 MetricCard(
@@ -437,8 +455,7 @@ internal fun ReiAnixCollectorJourneyScreen(
                                 }
                                 items(entries.sortedWith(compareBy<ReiAnixCollectorAchievement> { achievementFamily(it.id) }
                                     .thenBy { it.target }.thenBy { it.id }), key = { it.id }) { achievement ->
-                                    AchievementCard(achievement, if (achievement.id == "extra_bingo")
-                                        journey.achievements.filter { it.id in COLLECTOR_BINGO_IDS } else emptyList())
+                                    AchievementCard(achievement)
                                 }
                             }
                         }
@@ -529,6 +546,12 @@ internal fun ReiAnixCollectorJourneyScreen(
                 Text(stringResource(R.string.collector_dashboard_journey), style = MaterialTheme.typography.titleSmall,
                     fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                JourneyCategory(Icons.Outlined.CalendarToday, stringResource(R.string.collector_daily), stringResource(R.string.collector_daily_hint)) { openPage("daily") }
+                HorizontalDivider(color = collectorDashboardDivider())
+                JourneyCategory(Icons.Outlined.CalendarToday, stringResource(R.string.collector_missions_weekly), stringResource(R.string.collector_missions_weekly_hint)) { openPage("weekly") }
+                HorizontalDivider(color = collectorDashboardDivider())
+                JourneyCategory(Icons.Outlined.CardGiftcard, stringResource(R.string.collector_rewards), stringResource(R.string.collector_rewards_hint)) { openPage("rewards") }
+                HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.BarChart, stringResource(R.string.finish_journey_stats), stringResource(R.string.finish_journey_evolution)) { openPage("stats") }
                 HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.ShowChart, stringResource(R.string.finish_journey_my_activity), stringResource(R.string.more_journey_activity)) { openPage("activity") }
@@ -685,7 +708,7 @@ private fun achievementIcon(rawId: String): ImageVector {
 }
 
 @Composable
-private fun AchievementCard(achievement: ReiAnixCollectorAchievement, bingo: List<ReiAnixCollectorAchievement> = emptyList()) {
+private fun AchievementCard(achievement: ReiAnixCollectorAchievement) {
     val fraction = (achievement.progress.toDouble() / achievement.target.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f)
     val tint = if (achievement.unlocked || fraction > 0f) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -712,30 +735,11 @@ private fun AchievementCard(achievement: ReiAnixCollectorAchievement, bingo: Lis
             }
             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(5.dp)
                 .clip(RoundedCornerShape(4.dp)), drawStopIndicator = {})
-            if (bingo.isNotEmpty()) {
-                COLLECTOR_BINGO_IDS.chunked(3).forEach { ids ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ids.forEach { id ->
-                            val goal = bingo.firstOrNull { it.id == id }
-                            val unlocked = goal?.unlocked == true
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                                .background(if (unlocked) MaterialTheme.colorScheme.primary.copy(alpha = .14f)
-                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = .06f)).padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(if (unlocked) Icons.Outlined.CheckCircle else achievementIcon(id), null,
-                                    tint = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp))
-                                if (goal != null) Text(localizedAchievementTitle(goal.id, goal.title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        }
-                    }
-                }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Text(stringResource(if (achievement.unlocked) R.string.journey_unlocked else R.string.journey_in_progress),
+                    style = MaterialTheme.typography.labelSmall, color = tint)
+                CollectorXpLabel(CollectorProgression.points(achievement))
             }
-            Text(stringResource(if (achievement.unlocked) R.string.journey_unlocked else R.string.journey_in_progress),
-                style = MaterialTheme.typography.labelSmall, color = tint)
         }
     }
 }
@@ -829,6 +833,7 @@ private fun localizedAchievementTitle(id: String, original: String): String = wh
 
 @Composable
 private fun localizedAchievementDescription(id: String, originalTitle: String, original: String): String = when (id) {
+    "extra_bingo" -> stringResource(R.string.collector_missions_complete_all) + " · " + stringResource(R.string.collector_missions_weekly)
     "first_episode" -> stringResource(R.string.journey_achievement_first_episode_desc)
     "anime_1" -> stringResource(R.string.journey_achievement_anime_1_desc)
     "library_10" -> stringResource(R.string.journey_achievement_library_10_desc)

@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Ексклюзивні шпалери</string>
+    <string name="collector_reward_legend_wallpaper">Легендарні шпалери</string>
+    <string name="collector_reward_matching_colors">Відповідні кольори</string>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Misi mingguan</string>
+    <string name="collector_missions_weekly_hint">Misi baru setiap Senin. Semua misi opsional.</string>
+    <string name="collector_missions_weekly_bonus">Bonus mingguan</string>
+    <string name="collector_missions_complete_all">Selesaikan semua misi</string>
+    <string name="collector_missions_weekly_complete">Minggu sempurna</string>
+    <string name="collector_mission_rating">Nilai %1$d anime</string>
+    <string name="collector_mission_note">Tulis catatan pribadi untuk %1$d anime</string>
+    <string name="collector_mission_tags">Tambahkan tag ke %1$d anime</string>
+    <string name="collector_mission_status">Perbarui status %1$d anime</string>
+    <string name="collector_mission_favorite">Favoritkan %1$d anime</string>
+    <string name="collector_mission_pin">Sematkan %1$d anime</string>
+    <string name="collector_mission_titles">Tonton %1$d judul berbeda</string>
+    <string name="collector_mission_finish_anime">Tamatkan satu anime</string>
+    <string name="collector_mission_roulette">Gunakan rolet untuk %1$d anime berbeda</string>
+</resources>

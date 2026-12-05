@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">ภารกิจรายสัปดาห์</string>
+    <string name="collector_missions_weekly_hint">ภารกิจใหม่ทุกวันจันทร์ ทุกภารกิจเป็นทางเลือก</string>
+    <string name="collector_missions_weekly_bonus">โบนัสรายสัปดาห์</string>
+    <string name="collector_missions_complete_all">ทำภารกิจทั้งหมดให้สำเร็จ</string>
+    <string name="collector_missions_weekly_complete">สัปดาห์สมบูรณ์แบบ</string>
+    <string name="collector_mission_rating">ให้คะแนนอนิเมะ %1$d เรื่อง</string>
+    <string name="collector_mission_note">เขียนบันทึกส่วนตัวให้อนิเมะ %1$d เรื่อง</string>
+    <string name="collector_mission_tags">เพิ่มแท็กให้อนิเมะ %1$d เรื่อง</string>
+    <string name="collector_mission_status">อัปเดตสถานะอนิเมะ %1$d เรื่อง</string>
+    <string name="collector_mission_favorite">เพิ่มอนิเมะ %1$d เรื่องเป็นรายการโปรด</string>
+    <string name="collector_mission_pin">ปักหมุดอนิเมะ %1$d เรื่อง</string>
+    <string name="collector_mission_titles">ดูผลงานที่ต่างกัน %1$d เรื่อง</string>
+    <string name="collector_mission_finish_anime">ดูอนิเมะจบหนึ่งเรื่อง</string>
+    <string name="collector_mission_roulette">ใช้วงล้อเลือกอนิเมะต่างกัน %1$d เรื่อง</string>
+</resources>

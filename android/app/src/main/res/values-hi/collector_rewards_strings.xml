@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">दैनिक मिशन</string>
+    <string name="collector_weekly">साप्ताहिक बिंगो</string>
+    <string name="collector_rewards">पुरस्कार</string>
+    <string name="collector_daily_hint">हर दिन आधी रात को नए मिशन।</string>
+    <string name="collector_weekly_hint">हर सोमवार नया कार्ड। चुनौतियाँ वैकल्पिक हैं।</string>
+    <string name="collector_rewards_hint">विशेष वस्तुएँ अनलॉक करने के लिए स्तर बढ़ाएँ।</string>
+    <string name="collector_no_goals">चुनौतियाँ पाने के लिए चलने योग्य सामग्री जोड़ें।</string>
+    <string name="collector_daily_bonus">दैनिक बोनस</string>
+    <string name="collector_complete_three">तीनों मिशन पूरे करें</string>
+    <string name="collector_bingo_line">एक पंक्ति पूरी करें</string>
+    <string name="collector_bingo_full">पूरा कार्ड भरें</string>
+    <string name="collector_goal_minutes">%1$d मिनट देखें</string>
+    <string name="collector_goal_episodes">%1$d एपिसोड पूरे करें</string>
+    <string name="collector_goal_days">%1$d दिन सक्रिय रहें</string>
+    <string name="collector_goal_rating">ऐनिमे को रेटिंग दें</string>
+    <string name="collector_goal_note">निजी नोट लिखें</string>
+    <string name="collector_goal_scene">एक दृश्य सहेजें</string>
+    <string name="collector_goal_roulette">रूलेट का उपयोग करें</string>
+    <string name="collector_rarity_common">सामान्य</string>
+    <string name="collector_rarity_uncommon">असामान्य</string>
+    <string name="collector_rarity_rare">दुर्लभ</string>
+    <string name="collector_rarity_epic">महाकाव्य</string>
+    <string name="collector_rarity_legend">पौराणिक</string>
+    <string name="collector_rarity_mythic">दैवीय</string>
+    <string name="collector_reward_avatar">विशेष अवतार</string>
+    <string name="collector_reward_banner">विशेष बैनर</string>
+    <string name="collector_reward_frame">प्रोफ़ाइल फ़्रेम</string>
+    <string name="collector_reward_theme">विशेष थीम</string>
+    <string name="collector_reward_legend_avatar">पौराणिक अवतार</string>
+    <string name="collector_reward_animated_banner">एनिमेटेड बैनर</string>
+    <string name="collector_reward_legend_theme">पौराणिक थीम</string>
+    <string name="collector_reward_mythic_frame">दैवीय फ़्रेम</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme पैक</string>
+    <string name="collector_equip">लगाएँ</string>
+    <string name="collector_unequip">हटाएँ</string>
+</resources>

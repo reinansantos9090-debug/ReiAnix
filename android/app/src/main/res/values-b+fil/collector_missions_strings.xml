@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Lingguhang misyon</string>
+    <string name="collector_missions_weekly_hint">Bagong misyon tuwing Lunes. Opsyonal ang lahat.</string>
+    <string name="collector_missions_weekly_bonus">Lingguhang bonus</string>
+    <string name="collector_missions_complete_all">Kumpletuhin ang lahat ng misyon</string>
+    <string name="collector_missions_weekly_complete">Perpektong linggo</string>
+    <string name="collector_mission_rating">I-rate ang %1$d anime</string>
+    <string name="collector_mission_note">Sumulat ng personal na tala sa %1$d anime</string>
+    <string name="collector_mission_tags">Lagyan ng tag ang %1$d anime</string>
+    <string name="collector_mission_status">I-update ang status ng %1$d anime</string>
+    <string name="collector_mission_favorite">I-favorite ang %1$d anime</string>
+    <string name="collector_mission_pin">I-pin ang %1$d anime</string>
+    <string name="collector_mission_titles">Manood ng %1$d magkakaibang pamagat</string>
+    <string name="collector_mission_finish_anime">Tapusin ang isang anime</string>
+    <string name="collector_mission_roulette">Gamitin ang roulette para sa %1$d magkakaibang anime</string>
+</resources>

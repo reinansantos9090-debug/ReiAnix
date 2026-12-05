@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Özel duvar kâğıdı</string>
+    <string name="collector_reward_legend_wallpaper">Efsanevi duvar kâğıdı</string>
+    <string name="collector_reward_matching_colors">Uyumlu renkler</string>
+</resources>

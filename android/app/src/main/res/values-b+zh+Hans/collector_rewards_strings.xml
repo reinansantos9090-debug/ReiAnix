@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">每日任务</string>
+    <string name="collector_weekly">每周宾果</string>
+    <string name="collector_rewards">奖励</string>
+    <string name="collector_daily_hint">每天午夜更新任务。</string>
+    <string name="collector_weekly_hint">每周一更新卡片。挑战为自愿参加。</string>
+    <string name="collector_rewards_hint">提升等级以解锁专属物品。</string>
+    <string name="collector_no_goals">添加可播放内容以获得挑战。</string>
+    <string name="collector_daily_bonus">每日奖励</string>
+    <string name="collector_complete_three">完成全部三项任务</string>
+    <string name="collector_bingo_line">完成一条连线</string>
+    <string name="collector_bingo_full">完成整张卡片</string>
+    <string name="collector_goal_minutes">观看 %1$d 分钟</string>
+    <string name="collector_goal_episodes">看完 %1$d 集</string>
+    <string name="collector_goal_days">在 %1$d 天内保持活跃</string>
+    <string name="collector_goal_rating">为动漫评分</string>
+    <string name="collector_goal_note">撰写个人笔记</string>
+    <string name="collector_goal_scene">保存场景</string>
+    <string name="collector_goal_roulette">使用转盘</string>
+    <string name="collector_rarity_common">普通</string>
+    <string name="collector_rarity_uncommon">优秀</string>
+    <string name="collector_rarity_rare">稀有</string>
+    <string name="collector_rarity_epic">史诗</string>
+    <string name="collector_rarity_legend">传说</string>
+    <string name="collector_rarity_mythic">神话</string>
+    <string name="collector_reward_avatar">专属头像</string>
+    <string name="collector_reward_banner">专属横幅</string>
+    <string name="collector_reward_frame">个人资料边框</string>
+    <string name="collector_reward_theme">专属主题</string>
+    <string name="collector_reward_legend_avatar">传说头像</string>
+    <string name="collector_reward_animated_banner">动态横幅</string>
+    <string name="collector_reward_legend_theme">传说主题</string>
+    <string name="collector_reward_mythic_frame">神话边框</string>
+    <string name="collector_reward_supreme">ReiAnix 至尊礼包</string>
+    <string name="collector_equip">装备</string>
+    <string name="collector_unequip">卸下</string>
+</resources>

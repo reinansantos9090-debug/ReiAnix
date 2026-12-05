@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">দৈনিক মিশন</string>
+    <string name="collector_weekly">সাপ্তাহিক বিঙ্গো</string>
+    <string name="collector_rewards">পুরস্কার</string>
+    <string name="collector_daily_hint">প্রতিদিন মধ্যরাতে নতুন মিশন।</string>
+    <string name="collector_weekly_hint">প্রতি সোমবার নতুন কার্ড। চ্যালেঞ্জ ঐচ্ছিক।</string>
+    <string name="collector_rewards_hint">বিশেষ আইটেম আনলক করতে লেভেল বাড়ান।</string>
+    <string name="collector_no_goals">চ্যালেঞ্জ পেতে চালানো যায় এমন কনটেন্ট যোগ করুন।</string>
+    <string name="collector_daily_bonus">দৈনিক বোনাস</string>
+    <string name="collector_complete_three">তিনটি মিশনই শেষ করুন</string>
+    <string name="collector_bingo_line">একটি লাইন পূরণ করুন</string>
+    <string name="collector_bingo_full">পুরো কার্ড পূরণ করুন</string>
+    <string name="collector_goal_minutes">%1$d মিনিট দেখুন</string>
+    <string name="collector_goal_episodes">%1$dটি পর্ব শেষ করুন</string>
+    <string name="collector_goal_days">%1$d দিন সক্রিয় থাকুন</string>
+    <string name="collector_goal_rating">একটি অ্যানিমেকে রেটিং দিন</string>
+    <string name="collector_goal_note">ব্যক্তিগত নোট লিখুন</string>
+    <string name="collector_goal_scene">একটি দৃশ্য সংরক্ষণ করুন</string>
+    <string name="collector_goal_roulette">রুলেট ব্যবহার করুন</string>
+    <string name="collector_rarity_common">সাধারণ</string>
+    <string name="collector_rarity_uncommon">অসাধারণ</string>
+    <string name="collector_rarity_rare">বিরল</string>
+    <string name="collector_rarity_epic">মহাকাব্যিক</string>
+    <string name="collector_rarity_legend">কিংবদন্তি</string>
+    <string name="collector_rarity_mythic">পৌরাণিক</string>
+    <string name="collector_reward_avatar">বিশেষ অবতার</string>
+    <string name="collector_reward_banner">বিশেষ ব্যানার</string>
+    <string name="collector_reward_frame">প্রোফাইল ফ্রেম</string>
+    <string name="collector_reward_theme">বিশেষ থিম</string>
+    <string name="collector_reward_legend_avatar">কিংবদন্তি অবতার</string>
+    <string name="collector_reward_animated_banner">অ্যানিমেটেড ব্যানার</string>
+    <string name="collector_reward_legend_theme">কিংবদন্তি থিম</string>
+    <string name="collector_reward_mythic_frame">পৌরাণিক ফ্রেম</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme প্যাক</string>
+    <string name="collector_equip">পরুন</string>
+    <string name="collector_unequip">খুলুন</string>
+</resources>

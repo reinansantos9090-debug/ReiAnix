@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Wekelijkse missies</string>
+    <string name="collector_missions_weekly_hint">Nieuwe missies elke maandag. Alles is optioneel.</string>
+    <string name="collector_missions_weekly_bonus">Weekbonus</string>
+    <string name="collector_missions_complete_all">Voltooi alle missies</string>
+    <string name="collector_missions_weekly_complete">Perfecte week</string>
+    <string name="collector_mission_rating">Beoordeel %1$d anime</string>
+    <string name="collector_mission_note">Schrijf persoonlijke notities bij %1$d anime</string>
+    <string name="collector_mission_tags">Tag %1$d anime</string>
+    <string name="collector_mission_status">Wijzig de status van %1$d anime</string>
+    <string name="collector_mission_favorite">Voeg %1$d anime toe aan favorieten</string>
+    <string name="collector_mission_pin">Zet %1$d anime vast</string>
+    <string name="collector_mission_titles">Bekijk %1$d verschillende titels</string>
+    <string name="collector_mission_finish_anime">Voltooi een anime</string>
+    <string name="collector_mission_roulette">Gebruik roulette voor %1$d verschillende anime</string>
+</resources>

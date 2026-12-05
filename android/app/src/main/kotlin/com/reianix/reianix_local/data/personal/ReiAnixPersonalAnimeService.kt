@@ -50,7 +50,10 @@ class ReiAnixPersonalAnimeService(
     suspend fun setStatus(animeId: Long, status: ReiAnixWatchStatus?): ReiAnixPersonalAnimeState {
         require(animeId > 0L)
         if (status == null) settings.removePreference(statusKey(animeId))
-        else settings.setPreference(statusKey(animeId), status.name)
+        else if(settings.getPreference(statusKey(animeId))?.value!=status.name) settings.setPreferencesAtomically(mapOf(
+            statusKey(animeId) to status.name,
+            "collector.event.v2."+com.reianix.reianix_local.data.collector.CollectorProgression.day()+".status."+animeId to "1",
+        ))
         return load(animeId)
     }
 
@@ -58,7 +61,10 @@ class ReiAnixPersonalAnimeService(
         require(animeId > 0L)
         require(ratingTenths == null || ratingTenths in 0..100)
         if (ratingTenths == null) settings.removePreference(ratingKey(animeId))
-        else settings.setPreference(ratingKey(animeId), ratingTenths.toString())
+        else if(settings.getPreference(ratingKey(animeId))?.value!=ratingTenths.toString()) settings.setPreferencesAtomically(mapOf(
+            ratingKey(animeId) to ratingTenths.toString(),
+            "collector.event.v2." + com.reianix.reianix_local.data.collector.CollectorProgression.day() + ".rating." + animeId to "1",
+        ))
         return load(animeId)
     }
 

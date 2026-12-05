@@ -116,6 +116,7 @@ class ReiAnixPersonalListService(
                         "UPDATE anime SET favorite = ? WHERE id = ?",
                         arrayOf(if (target) 1 else 0, animeId),
                     )
+                    if(target) recordCollectorAction(db,"favorite",animeId.toString())
                     target
                 }?.let { Result.Success(it) } ?: Result.NotFound
             } catch (error: CancellationException) {
@@ -152,6 +153,7 @@ class ReiAnixPersonalListService(
                         "UPDATE anime SET favorite = ? WHERE id = ?",
                         arrayOf(if (included) 1 else 0, animeId),
                     )
+                    if(included) recordCollectorAction(db,"favorite",animeId.toString())
                     included
                 }?.let { Result.Success(it) } ?: Result.NotFound
             } catch (error: CancellationException) {

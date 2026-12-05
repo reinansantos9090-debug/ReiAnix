@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">週間ミッション</string>
+    <string name="collector_missions_weekly_hint">毎週月曜日に新しいミッション。すべて任意です。</string>
+    <string name="collector_missions_weekly_bonus">週間ボーナス</string>
+    <string name="collector_missions_complete_all">すべてのミッションを達成</string>
+    <string name="collector_missions_weekly_complete">パーフェクトウィーク</string>
+    <string name="collector_mission_rating">アニメ%1$d作品を評価する</string>
+    <string name="collector_mission_note">アニメ%1$d作品にメモを書く</string>
+    <string name="collector_mission_tags">アニメ%1$d作品にタグを付ける</string>
+    <string name="collector_mission_status">アニメ%1$d作品の状態を更新する</string>
+    <string name="collector_mission_favorite">アニメ%1$d作品をお気に入りにする</string>
+    <string name="collector_mission_pin">アニメ%1$d作品を固定する</string>
+    <string name="collector_mission_titles">異なる%1$d作品を視聴する</string>
+    <string name="collector_mission_finish_anime">アニメを1作品完走する</string>
+    <string name="collector_mission_roulette">異なる%1$d作品をルーレットで選ぶ</string>
+</resources>

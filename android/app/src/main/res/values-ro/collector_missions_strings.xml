@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Misiuni săptămânale</string>
+    <string name="collector_missions_weekly_hint">Misiuni noi în fiecare luni. Toate sunt opționale.</string>
+    <string name="collector_missions_weekly_bonus">Bonus săptămânal</string>
+    <string name="collector_missions_complete_all">Finalizează toate misiunile</string>
+    <string name="collector_missions_weekly_complete">Săptămână perfectă</string>
+    <string name="collector_mission_rating">Evaluează %1$d anime</string>
+    <string name="collector_mission_note">Scrie note personale pentru %1$d anime</string>
+    <string name="collector_mission_tags">Adaugă etichete la %1$d anime</string>
+    <string name="collector_mission_status">Actualizează starea a %1$d anime</string>
+    <string name="collector_mission_favorite">Adaugă %1$d anime la favorite</string>
+    <string name="collector_mission_pin">Fixează %1$d anime</string>
+    <string name="collector_mission_titles">Urmărește %1$d titluri diferite</string>
+    <string name="collector_mission_finish_anime">Termină un anime</string>
+    <string name="collector_mission_roulette">Folosește ruleta pentru %1$d anime diferite</string>
+</resources>

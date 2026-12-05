@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Nhiệm vụ hằng tuần</string>
+    <string name="collector_missions_weekly_hint">Nhiệm vụ mới vào thứ Hai. Tất cả đều tùy chọn.</string>
+    <string name="collector_missions_weekly_bonus">Thưởng tuần</string>
+    <string name="collector_missions_complete_all">Hoàn thành mọi nhiệm vụ</string>
+    <string name="collector_missions_weekly_complete">Tuần hoàn hảo</string>
+    <string name="collector_mission_rating">Đánh giá %1$d anime</string>
+    <string name="collector_mission_note">Viết ghi chú cá nhân cho %1$d anime</string>
+    <string name="collector_mission_tags">Gắn thẻ %1$d anime</string>
+    <string name="collector_mission_status">Cập nhật trạng thái %1$d anime</string>
+    <string name="collector_mission_favorite">Yêu thích %1$d anime</string>
+    <string name="collector_mission_pin">Ghim %1$d anime</string>
+    <string name="collector_mission_titles">Xem %1$d tác phẩm khác nhau</string>
+    <string name="collector_mission_finish_anime">Xem hết một anime</string>
+    <string name="collector_mission_roulette">Dùng vòng quay cho %1$d anime khác nhau</string>
+</resources>

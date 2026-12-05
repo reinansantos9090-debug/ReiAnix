@@ -51,6 +51,11 @@ import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
+import com.reianix.reianix_local.ui.collector.rememberCollectorRewards
+import com.reianix.reianix_local.ui.collector.CollectorBannerArt
+import com.reianix.reianix_local.ui.collector.rememberCollectorRewardLevel
+import com.reianix.reianix_local.data.collector.CollectorRewardItem
+import com.reianix.reianix_local.data.collector.ReiAnixCollectorRewardStore
 import com.reianix.reianix_local.data.profile.DEFAULT_PROFILE_AVATAR_ID
 import com.reianix.reianix_local.data.profile.ReiAnixProfile
 import com.reianix.reianix_local.data.profile.ReiAnixProfileStore
@@ -91,28 +96,37 @@ private val presets = listOf(
     AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
     AvatarPreset("game", R.string.profile_avatar_playful, R.drawable.profile_avatar_festa_raposa),
 )
-private val defaultAvatarPreset = presets.first { it.id == DEFAULT_PROFILE_AVATAR_ID }
+private val defaultAvatarPreset = presets.first { it.id == "game" }
 
 private fun avatarPresetFor(id: String): AvatarPreset =
     presets.firstOrNull { it.id == id } ?: defaultAvatarPreset
 
+/** Shared renderer for actual profiles and reward previews. Preview mode never equips an item. */
 @Composable
-private fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, size: Dp, modifier: Modifier = Modifier) {
-    val preset = avatarPresetFor(profile.avatar)
-    val photo = store.image(profile.photo)
+internal fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, size: Dp, modifier: Modifier = Modifier, showRewards: Boolean = true) {
+    val display = if(showRewards) {
+        val reward = rememberCollectorRewards()
+        profile.copy(
+            avatar = reward.avatar.ifEmpty { profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game" },
+            photo = if(reward.avatar.isNotEmpty()) null else profile.photo,
+            frame = reward.frame.ifEmpty { profile.frame.takeIf { CollectorRewardItem.find("frame",it)==null } ?: "none" }
+        )
+    } else profile
+    val preset = avatarPresetFor(display.avatar)
+    val photo = store.image(display.photo)
     var photoFailed by remember(photo) { mutableStateOf(false) }
-    val animated = isAnimatedProfileFrame(profile.frame)
-    val ring = if (profile.frame == "white") Color.White else Color.Transparent
+    val animated = isAnimatedProfileFrame(display.frame)
+    val ring = if (display.frame == "white") Color.White else Color.Transparent
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         // The Royal crown is a top accessory, not a circular ring. Its illustration
         // is cropped and anchored to the upper edge of the portrait.
         // Keep an actual round photo (not an oval) and don't move other frame styles.
-        val topAccessory = topAccessoryGeometry(profile.frame)
+        val topAccessory = topAccessoryGeometry(display.frame)
         val portraitModifier = when {
             topAccessory != null -> Modifier
                 .size(size * topAccessory.portraitDiameter)
                 .offset(y = size * topAccessory.portraitOffsetY)
-            profile.frame == "neon" || profile.frame == "galaxy" ->
+            display.frame == "neon" || display.frame == "galaxy" ->
                 Modifier.fillMaxSize().padding(size * 0.11f)
             else -> Modifier.fillMaxSize().padding(if (animated) size * 0.11f else 0.dp)
         }
@@ -133,8 +147,8 @@ private fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, s
         }
         if (animated) {
             AnimatedProfileFrame(
-                frame = profile.frame,
-                modifier = Modifier.fillMaxSize().testTag("profile-frame-animation-" + profile.frame),
+                frame = display.frame,
+                modifier = Modifier.fillMaxSize().testTag("profile-frame-animation-" + display.frame),
             )
         }
     }
@@ -194,7 +208,8 @@ private fun ProfileBannerHeader(
     val banner by bannerStore.state.collectAsStateWithLifecycle()
     val imageLoad = retainedImage ?: rememberWallpaperImage(bannerStore, banner)
     val image = imageLoad.image
-    if (image == null && !imageLoad.loading) {
+    val exclusiveBanner=rememberCollectorRewards().banner
+    if (exclusiveBanner.isEmpty() && image == null && !imageLoad.loading) {
         if (showCamera) {
             EditableProfileAvatar(profile, store, enabled = enabled, onSelectPhoto = onEditPhoto)
         } else {
@@ -204,7 +219,8 @@ private fun ProfileBannerHeader(
         Box(Modifier.fillMaxWidth().padding(bottom = 58.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(3f).clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF202530))) {
-                image?.let { ReiAnixWallpaperLayer(it, banner, Modifier.matchParentSize(), editing = true) }
+                if(exclusiveBanner.isNotEmpty()) CollectorBannerArt(exclusiveBanner,Modifier.matchParentSize(),animate=true)
+                else image?.let { ReiAnixWallpaperLayer(it, banner, Modifier.matchParentSize(), editing = true) }
             }
             Box(Modifier.align(Alignment.BottomCenter).offset(y = 58.dp).size(116.dp)
                 .background(Color(0xFF101010), CircleShape)
@@ -545,6 +561,9 @@ internal fun ProfileCustomization(
     val profile by store.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf("menu") }
+    val rewards = rememberCollectorRewards()
+    val rewardLevel = rememberCollectorRewardLevel(refresh=page=="photo" || page=="frame")
+    val rewardStore = remember(context.applicationContext) { ReiAnixCollectorRewardStore.from(context) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // Keep the raw text while typing (the store trims surrounding whitespace).
@@ -598,16 +617,31 @@ internal fun ProfileCustomization(
         error = null
         if (page == "menu") leaveMenu(onBack) else page = "menu"
     }
-    fun saveChange(change: (ReiAnixProfile) -> ReiAnixProfile) {
+    fun saveChange(clearRewardSlot:String?=null,change: (ReiAnixProfile) -> ReiAnixProfile) {
         if (busy) return
         busy = true
         error = null
         scope.launch {
             try {
                 store.update(change)
+                if(clearRewardSlot!=null) rewardStore.clear(clearRewardSlot)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { error = context.getString(R.string.profile_customize_error) }
             finally { busy = false }
+        }
+    }
+    fun chooseCosmetic(slot:String,id:String,freeChange:(ReiAnixProfile)->ReiAnixProfile) {
+        val item=CollectorRewardItem.find(slot,id)
+        if(item==null) { saveChange(slot,freeChange);return }
+        if(busy || rewardLevel<item.level) return
+        busy=true;error=null
+        scope.launch {
+            try {
+                val confirmed=ReiAnixAppDependencies.from(context).collectorJourneyService.loadJourney()
+                rewardStore.equip(item,confirmed.level)
+            } catch(cancelled:CancellationException) { throw cancelled }
+            catch(_:Exception) { error=context.getString(R.string.profile_customize_error) }
+            finally { busy=false }
         }
     }
     var photoDraft by rememberSaveable { mutableStateOf<String?>(null) }
@@ -679,6 +713,7 @@ internal fun ProfileCustomization(
                             val result = store.importCroppedPhoto(draft, crop.left, crop.top, crop.size)
                             imported = result
                             store.update { it.copy(photo = result) }
+                            rewardStore.clear("avatar")
                             photoDraft = null
                             store.discardPhotoDraft(draft)
                         } catch (cancelled: CancellationException) { throw cancelled }
@@ -733,18 +768,29 @@ internal fun ProfileCustomization(
                             saveChange { it.copy(photo = null) }
                         }) { Text(stringResource(R.string.extra_profile_remove_photo)) }
                         Text(stringResource(R.string.extra_profile_avatar), style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
-                        val selectedAvatarId = avatarPresetFor(profile.avatar).id
+                        val selectedAvatarId = rewards.avatar.ifEmpty {
+                            avatarPresetFor(profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game").id
+                        }
                         presets.chunked(4).forEach { group ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 group.forEach { p ->
-                                    val selected = selectedAvatarId == p.id && profile.photo == null
+                                    val required = CollectorRewardItem.requiredLevel("avatar",p.id)
+                                    val locked = rewardLevel<required
+                                    val selected = selectedAvatarId == p.id && (profile.photo == null || rewards.avatar.isNotEmpty())
                                     Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.weight(1f).clickable(enabled = !busy) {
-                                            saveChange { it.copy(avatar = p.id, photo = null) }
+                                        modifier = Modifier.weight(1f).clickable(enabled = !busy && !locked) {
+                                            chooseCosmetic("avatar",p.id) { it.copy(avatar = p.id, photo = null) }
                                         }.padding(vertical = 8.dp)) {
-                                        ProfileAvatar(profile.copy(avatar = p.id, photo = null,
-                                            frame = "none"), store, 48.dp)
+                                        Box(contentAlignment=Alignment.Center) {
+                                            ProfileAvatar(profile.copy(avatar = p.id, photo = null,
+                                                frame = "none"), store, 48.dp, showRewards = false)
+                                            if(locked) Icon(Icons.Outlined.Lock,stringResource(R.string.more_locked),
+                                                modifier=Modifier.align(Alignment.BottomEnd).size(17.dp).background(MaterialTheme.colorScheme.surface,CircleShape))
+                                            else if(selected) Icon(Icons.Outlined.CheckCircle,null,
+                                                tint=MaterialTheme.colorScheme.primary,modifier=Modifier.align(Alignment.BottomEnd).size(17.dp))
+                                        }
                                         Text(stringResource(p.label), style = MaterialTheme.typography.labelSmall)
+                                        if(locked) Text(stringResource(R.string.finish_journey_level,required.toString()),style=MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -766,7 +812,11 @@ internal fun ProfileCustomization(
                         )
                         Spacer(Modifier.height(6.dp))
                         profileFrameOptions.forEach { option ->
-                            val selected = profile.frame == option.id
+                            val required=CollectorRewardItem.requiredLevel("frame",option.id)
+                            val locked=rewardLevel<required
+                            val selected = rewards.frame.ifEmpty {
+                                profile.frame.takeIf { CollectorRewardItem.find("frame",it)==null } ?: "none"
+                            } == option.id
                             val shape = RoundedCornerShape(18.dp)
                             Row(
                                 Modifier.fillMaxWidth()
@@ -777,14 +827,20 @@ internal fun ProfileCustomization(
                                         if (selected) Color(0xFF3E84FF) else Color.Transparent,
                                         shape,
                                     )
-                                    .clickable(enabled = !busy) { saveChange { it.copy(frame = option.id) } }
+                                    .clickable(enabled = !busy && !locked) {
+                                        chooseCosmetic("frame",option.id) { it.copy(frame = option.id) }
+                                    }
                                     .testTag("profile-frame-option-" + option.id)
                                     .heightIn(min = 76.dp)
                                     .padding(horizontal = 10.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                ProfileAvatar(profile.copy(frame = option.id), store, 58.dp)
+                                val previewAvatar=rewards.avatar.ifEmpty {
+                                    profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game"
+                                }
+                                ProfileAvatar(profile.copy(avatar=previewAvatar,photo=if(rewards.avatar.isNotEmpty()) null else profile.photo,
+                                    frame = option.id), store, 58.dp, showRewards = false)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(localizedFrameTitle(option), style = MaterialTheme.typography.bodyLarge)
                                     Text(
@@ -793,7 +849,10 @@ internal fun ProfileCustomization(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                RadioButton(selected = selected, onClick = null, enabled = !busy)
+                                if(locked) Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                    Icon(Icons.Outlined.Lock,stringResource(R.string.more_locked))
+                                    Text(stringResource(R.string.finish_journey_level,required.toString()),style=MaterialTheme.typography.labelSmall)
+                                } else RadioButton(selected = selected, onClick = null, enabled = !busy)
                             }
                         }
                     }

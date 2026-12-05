@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Ημερήσιες αποστολές</string>
+    <string name="collector_weekly">Εβδομαδιαίο μπίνγκο</string>
+    <string name="collector_rewards">Ανταμοιβές</string>
+    <string name="collector_daily_hint">Νέες αποστολές κάθε μέρα τα μεσάνυχτα.</string>
+    <string name="collector_weekly_hint">Νέα κάρτα κάθε Δευτέρα. Οι προκλήσεις είναι προαιρετικές.</string>
+    <string name="collector_rewards_hint">Ανέβα επίπεδο για να ξεκλειδώσεις αποκλειστικά αντικείμενα.</string>
+    <string name="collector_no_goals">Πρόσθεσε περιεχόμενο με δυνατότητα αναπαραγωγής για να λάβεις προκλήσεις.</string>
+    <string name="collector_daily_bonus">Ημερήσιο μπόνους</string>
+    <string name="collector_complete_three">Ολοκλήρωσε και τις τρεις αποστολές</string>
+    <string name="collector_bingo_line">Συμπλήρωσε μία γραμμή</string>
+    <string name="collector_bingo_full">Συμπλήρωσε ολόκληρη την κάρτα</string>
+    <string name="collector_goal_minutes">Παρακολούθησε %1$d λεπτά</string>
+    <string name="collector_goal_episodes">Ολοκλήρωσε %1$d επεισόδια</string>
+    <string name="collector_goal_days">Να είσαι ενεργός για %1$d ημέρες</string>
+    <string name="collector_goal_rating">Βαθμολόγησε ένα άνιμε</string>
+    <string name="collector_goal_note">Γράψε προσωπική σημείωση</string>
+    <string name="collector_goal_scene">Αποθήκευσε μια σκηνή</string>
+    <string name="collector_goal_roulette">Χρησιμοποίησε τη ρουλέτα</string>
+    <string name="collector_rarity_common">Κοινή</string>
+    <string name="collector_rarity_uncommon">Ασυνήθιστη</string>
+    <string name="collector_rarity_rare">Σπάνια</string>
+    <string name="collector_rarity_epic">Επική</string>
+    <string name="collector_rarity_legend">Θρυλική</string>
+    <string name="collector_rarity_mythic">Μυθική</string>
+    <string name="collector_reward_avatar">Αποκλειστικό άβαταρ</string>
+    <string name="collector_reward_banner">Αποκλειστικό banner</string>
+    <string name="collector_reward_frame">Πλαίσιο προφίλ</string>
+    <string name="collector_reward_theme">Αποκλειστικό θέμα</string>
+    <string name="collector_reward_legend_avatar">Θρυλικό άβαταρ</string>
+    <string name="collector_reward_animated_banner">Κινούμενο banner</string>
+    <string name="collector_reward_legend_theme">Θρυλικό θέμα</string>
+    <string name="collector_reward_mythic_frame">Μυθικό πλαίσιο</string>
+    <string name="collector_reward_supreme">Πακέτο ReiAnix Supreme</string>
+    <string name="collector_equip">Εξόπλισε</string>
+    <string name="collector_unequip">Αφαίρεσε</string>
+</resources>

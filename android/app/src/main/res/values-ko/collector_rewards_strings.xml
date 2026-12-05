@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">일일 미션</string>
+    <string name="collector_weekly">주간 빙고</string>
+    <string name="collector_rewards">보상</string>
+    <string name="collector_daily_hint">매일 자정에 새 미션이 제공됩니다.</string>
+    <string name="collector_weekly_hint">매주 월요일에 새 카드가 제공됩니다. 도전은 선택 사항입니다.</string>
+    <string name="collector_rewards_hint">레벨을 올려 특별 아이템을 잠금 해제하세요.</string>
+    <string name="collector_no_goals">재생 가능한 콘텐츠를 추가해 도전을 받으세요.</string>
+    <string name="collector_daily_bonus">일일 보너스</string>
+    <string name="collector_complete_three">미션 세 개 모두 완료</string>
+    <string name="collector_bingo_line">한 줄 완성</string>
+    <string name="collector_bingo_full">카드 전체 완성</string>
+    <string name="collector_goal_minutes">%1$d분 시청하기</string>
+    <string name="collector_goal_episodes">에피소드 %1$d화 완료하기</string>
+    <string name="collector_goal_days">%1$d일 활동하기</string>
+    <string name="collector_goal_rating">애니메이션 평가하기</string>
+    <string name="collector_goal_note">개인 메모 작성하기</string>
+    <string name="collector_goal_scene">장면 저장하기</string>
+    <string name="collector_goal_roulette">룰렛 사용하기</string>
+    <string name="collector_rarity_common">일반</string>
+    <string name="collector_rarity_uncommon">고급</string>
+    <string name="collector_rarity_rare">희귀</string>
+    <string name="collector_rarity_epic">영웅</string>
+    <string name="collector_rarity_legend">전설</string>
+    <string name="collector_rarity_mythic">신화</string>
+    <string name="collector_reward_avatar">특별 아바타</string>
+    <string name="collector_reward_banner">특별 배너</string>
+    <string name="collector_reward_frame">프로필 테두리</string>
+    <string name="collector_reward_theme">특별 테마</string>
+    <string name="collector_reward_legend_avatar">전설 아바타</string>
+    <string name="collector_reward_animated_banner">움직이는 배너</string>
+    <string name="collector_reward_legend_theme">전설 테마</string>
+    <string name="collector_reward_mythic_frame">신화 테두리</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme 패키지</string>
+    <string name="collector_equip">장착</string>
+    <string name="collector_unequip">해제</string>
+</resources>

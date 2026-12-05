@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">专属壁纸</string>
+    <string name="collector_reward_legend_wallpaper">传说壁纸</string>
+    <string name="collector_reward_matching_colors">配套配色</string>
+</resources>

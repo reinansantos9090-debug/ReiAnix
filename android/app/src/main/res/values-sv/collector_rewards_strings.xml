@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Dagliga uppdrag</string>
+    <string name="collector_weekly">Veckobingo</string>
+    <string name="collector_rewards">Belöningar</string>
+    <string name="collector_daily_hint">Nya uppdrag varje dag vid midnatt.</string>
+    <string name="collector_weekly_hint">Ny bricka varje måndag. Utmaningar är frivilliga.</string>
+    <string name="collector_rewards_hint">Gå upp i nivå för att låsa upp exklusiva föremål.</string>
+    <string name="collector_no_goals">Lägg till spelbart innehåll för att få utmaningar.</string>
+    <string name="collector_daily_bonus">Daglig bonus</string>
+    <string name="collector_complete_three">Slutför alla tre uppdrag</string>
+    <string name="collector_bingo_line">Slutför en linje</string>
+    <string name="collector_bingo_full">Slutför hela brickan</string>
+    <string name="collector_goal_minutes">Titta i %1$d min</string>
+    <string name="collector_goal_episodes">Slutför %1$d avsnitt</string>
+    <string name="collector_goal_days">Var aktiv i %1$d dagar</string>
+    <string name="collector_goal_rating">Betygsätt en anime</string>
+    <string name="collector_goal_note">Skriv en personlig anteckning</string>
+    <string name="collector_goal_scene">Spara en scen</string>
+    <string name="collector_goal_roulette">Använd rouletten</string>
+    <string name="collector_rarity_common">Vanlig</string>
+    <string name="collector_rarity_uncommon">Ovanlig</string>
+    <string name="collector_rarity_rare">Sällsynt</string>
+    <string name="collector_rarity_epic">Episk</string>
+    <string name="collector_rarity_legend">Legendarisk</string>
+    <string name="collector_rarity_mythic">Mytisk</string>
+    <string name="collector_reward_avatar">Exklusiv avatar</string>
+    <string name="collector_reward_banner">Exklusiv banner</string>
+    <string name="collector_reward_frame">Profilram</string>
+    <string name="collector_reward_theme">Exklusivt tema</string>
+    <string name="collector_reward_legend_avatar">Legendarisk avatar</string>
+    <string name="collector_reward_animated_banner">Animerad banner</string>
+    <string name="collector_reward_legend_theme">Legendariskt tema</string>
+    <string name="collector_reward_mythic_frame">Mytisk ram</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme-paket</string>
+    <string name="collector_equip">Utrusta</string>
+    <string name="collector_unequip">Ta av</string>
+</resources>

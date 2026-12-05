@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Týdenní mise</string>
+    <string name="collector_missions_weekly_hint">Nové mise každé pondělí. Všechny jsou volitelné.</string>
+    <string name="collector_missions_weekly_bonus">Týdenní bonus</string>
+    <string name="collector_missions_complete_all">Splň všechny mise</string>
+    <string name="collector_missions_weekly_complete">Dokonalý týden</string>
+    <string name="collector_mission_rating">Ohodnoť %1$d anime</string>
+    <string name="collector_mission_note">Napiš osobní poznámky k %1$d anime</string>
+    <string name="collector_mission_tags">Přidej štítky k %1$d anime</string>
+    <string name="collector_mission_status">Aktualizuj stav %1$d anime</string>
+    <string name="collector_mission_favorite">Přidej %1$d anime do oblíbených</string>
+    <string name="collector_mission_pin">Připni %1$d anime</string>
+    <string name="collector_mission_titles">Sleduj %1$d různých titulů</string>
+    <string name="collector_mission_finish_anime">Dokonči anime</string>
+    <string name="collector_mission_roulette">Použij ruletu pro %1$d různých anime</string>
+</resources>

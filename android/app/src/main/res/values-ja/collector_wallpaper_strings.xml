@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">限定壁紙</string>
+    <string name="collector_reward_legend_wallpaper">伝説の壁紙</string>
+    <string name="collector_reward_matching_colors">壁紙に合う配色</string>
+</resources>

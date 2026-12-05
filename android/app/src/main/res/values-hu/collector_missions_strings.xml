@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Heti küldetések</string>
+    <string name="collector_missions_weekly_hint">Új küldetések minden hétfőn. Mind opcionális.</string>
+    <string name="collector_missions_weekly_bonus">Heti bónusz</string>
+    <string name="collector_missions_complete_all">Teljesíts minden küldetést</string>
+    <string name="collector_missions_weekly_complete">Tökéletes hét</string>
+    <string name="collector_mission_rating">Értékelj %1$d animét</string>
+    <string name="collector_mission_note">Írj személyes jegyzetet %1$d animéhez</string>
+    <string name="collector_mission_tags">Címkézz fel %1$d animét</string>
+    <string name="collector_mission_status">Frissítsd %1$d anime állapotát</string>
+    <string name="collector_mission_favorite">Jelölj kedvencnek %1$d animét</string>
+    <string name="collector_mission_pin">Rögzíts %1$d animét</string>
+    <string name="collector_mission_titles">Nézz %1$d különböző címet</string>
+    <string name="collector_mission_finish_anime">Fejezz be egy animét</string>
+    <string name="collector_mission_roulette">Használd a rulettet %1$d különböző animéhez</string>
+</resources>

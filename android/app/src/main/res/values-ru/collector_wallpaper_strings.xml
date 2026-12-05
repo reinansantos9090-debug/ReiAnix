@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Эксклюзивные обои</string>
+    <string name="collector_reward_legend_wallpaper">Легендарные обои</string>
+    <string name="collector_reward_matching_colors">Подходящие цвета</string>
+</resources>

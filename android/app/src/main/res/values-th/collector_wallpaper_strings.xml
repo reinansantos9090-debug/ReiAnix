@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">วอลเปเปอร์พิเศษ</string>
+    <string name="collector_reward_legend_wallpaper">วอลเปเปอร์ระดับตำนาน</string>
+    <string name="collector_reward_matching_colors">สีที่เข้าชุดกัน</string>
+</resources>
