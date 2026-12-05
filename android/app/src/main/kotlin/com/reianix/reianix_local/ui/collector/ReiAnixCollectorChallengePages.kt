@@ -130,34 +130,57 @@ internal fun CollectorWeeklyPage(challenges:CollectorChallenges) {
 }
 
 @Composable
-private fun rewardName(reward:CollectorReward):String = stringResource(when(reward) {
-    CollectorReward.AVATAR->R.string.collector_reward_avatar
-    CollectorReward.BANNER->R.string.collector_reward_banner
-    CollectorReward.FRAME->R.string.collector_reward_frame
-    CollectorReward.THEME->R.string.collector_reward_wallpaper
-    CollectorReward.LEGEND_AVATAR->R.string.collector_reward_legend_avatar
-    CollectorReward.ANIMATED_BANNER->R.string.collector_reward_animated_banner
-    CollectorReward.LEGEND_THEME->R.string.collector_reward_legend_wallpaper
-    CollectorReward.MYTHIC_FRAME->R.string.collector_reward_mythic_frame
-    CollectorReward.SUPREME->R.string.collector_reward_supreme
-})
+private fun rewardName(reward:CollectorReward):String =
+    stringResource(if(reward.items.size>1) R.string.collector_reward_supreme else reward.items.single().label)
+
+/** Renders the same actual artwork as the profile selectors, not a separate drawing. */
 @Composable
-private fun RewardPreview(reward:CollectorReward) {
-    val shape=RoundedCornerShape(10.dp)
-    when(reward.slot) {
-        "avatar"->CollectorAvatarArt(reward.name,Modifier.size(62.dp).clip(shape))
-        "banner"->CollectorBannerArt(reward.name,Modifier.width(88.dp).height(46.dp).clip(shape))
-        "frame"->Box(Modifier.size(62.dp).clip(shape).background(Color(0xFF171728)),contentAlignment=Alignment.Center) {
-            Icon(Icons.Outlined.Person,null,tint=Color(0xFFA0A0B0),modifier=Modifier.size(32.dp))
-            CollectorFrameArt(reward.name,Modifier.fillMaxSize())
+internal fun CollectorRewardArt(item:CollectorRewardItem,modifier:Modifier=Modifier,animate:Boolean=false) {
+    val context=LocalContext.current
+    when(item.slot) {
+        "banner" -> CollectorBannerArt(item.id,modifier,animate)
+        "theme" -> {
+            val art=com.reianix.reianix_local.data.profile.ReiAnixArtPack.wallpapers.firstOrNull { it.id==item.id } ?: return
+            coil3.compose.AsyncImage(model=com.reianix.reianix_local.data.profile.ReiAnixArtPack.model(art),
+                contentDescription=null,modifier=modifier,contentScale=androidx.compose.ui.layout.ContentScale.Crop)
         }
-        "theme"->CollectorWallpaperArt(reward.name,Modifier.width(62.dp).height(88.dp).clip(shape))
-        else->Box(Modifier.size(62.dp).clip(shape)) {
-            CollectorAvatarArt(reward.name,Modifier.fillMaxSize())
-            CollectorFrameArt(reward.name,Modifier.fillMaxSize())
+        "avatar" -> {
+            val resource=when(item.id) {
+                "moon"->R.drawable.profile_avatar_raposa_curiosa
+                "bolt"->R.drawable.profile_avatar_abraco_raposa
+                else->R.drawable.profile_avatar_dragao_estiloso
+            }
+            coil3.compose.AsyncImage(model=resource,contentDescription=null,modifier=modifier,
+                contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        "frame" -> BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
+            val profileStore=remember(context.applicationContext) { com.reianix.reianix_local.data.profile.ReiAnixProfileStore.from(context) }
+            com.reianix.reianix_local.ui.profile.ProfileAvatar(
+                com.reianix.reianix_local.data.profile.ReiAnixProfile(avatar="game",frame=item.id),
+                profileStore,minOf(maxWidth,maxHeight),showRewards=false)
         }
     }
 }
+
+@Composable
+private fun RewardPreview(reward:CollectorReward) {
+    val shape=RoundedCornerShape(10.dp)
+    val item=reward.items.last()
+    if(reward.items.size>1) {
+        Box(Modifier.size(70.dp).clip(shape),contentAlignment=Alignment.Center) {
+            val context=LocalContext.current
+            val profileStore=remember(context.applicationContext) { com.reianix.reianix_local.data.profile.ReiAnixProfileStore.from(context) }
+            com.reianix.reianix_local.ui.profile.ProfileAvatar(
+                com.reianix.reianix_local.data.profile.ReiAnixProfile(avatar="fire",frame="gold"),
+                profileStore,70.dp,showRewards=false)
+        }
+    } else CollectorRewardArt(item,when(item.slot) {
+        "banner"->Modifier.width(88.dp).height(46.dp)
+        "theme"->Modifier.width(54.dp).height(84.dp)
+        else->Modifier.size(62.dp)
+    }.clip(shape))
+}
+
 @Composable
 internal fun CollectorRewardsPage(level:Int) {
     val context=LocalContext.current
@@ -167,32 +190,36 @@ internal fun CollectorRewardsPage(level:Int) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<CollectorReward?>(null) }
+    fun toggle(reward:CollectorReward) {
+        if(busy || level<reward.level) return
+        busy=true;error=false
+        scope.launch {
+            try {
+                val confirmed=ReiAnixAppDependencies.from(context).collectorJourneyService.loadJourney()
+                store.toggle(reward,confirmed.level)
+            } catch(cancelled:CancellationException){throw cancelled}
+            catch(_:Exception){error=true}
+            finally{busy=false}
+        }
+    }
     preview?.let { reward ->
         AlertDialog(
             onDismissRequest={preview=null},
             title={Text(rewardName(reward))},
             text={
-                Column(Modifier.fillMaxWidth().heightIn(max=460.dp).verticalScroll(rememberScrollState()),
+                Column(Modifier.fillMaxWidth().heightIn(max=480.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement=Arrangement.spacedBy(12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    val shape=RoundedCornerShape(14.dp)
-                    when(reward.slot) {
-                        "avatar" -> CollectorAvatarArt(reward.name,Modifier.size(200.dp).clip(shape))
-                        "frame" -> Box(Modifier.size(200.dp).clip(shape).background(Color(0xFF171728)),contentAlignment=Alignment.Center) {
-                            Icon(Icons.Outlined.Person,null,tint=Color(0xFF838397),modifier=Modifier.size(82.dp))
-                            CollectorFrameArt(reward.name,Modifier.fillMaxSize(),animate=true)
-                        }
-                        "banner" -> CollectorBannerArt(reward.name,Modifier.fillMaxWidth().aspectRatio(3f).clip(shape),animate=true)
-                        "theme" -> CollectorWallpaperArt(reward.name,Modifier.width(200.dp).aspectRatio(9f/16f).clip(shape))
-                        else -> {
-                            CollectorBannerArt(reward.name,Modifier.fillMaxWidth().aspectRatio(3f).clip(shape),animate=true)
-                            Box(Modifier.size(160.dp),contentAlignment=Alignment.Center) {
-                                CollectorAvatarArt(reward.name,Modifier.fillMaxSize().padding(19.dp).clip(androidx.compose.foundation.shape.CircleShape))
-                                CollectorFrameArt(reward.name,Modifier.fillMaxSize(),animate=true)
-                            }
-                            CollectorWallpaperArt(reward.name,Modifier.width(200.dp).aspectRatio(9f/16f).clip(shape))
+                    val shape=RoundedCornerShape(12.dp)
+                    Text(stringResource(R.string.finish_journey_level,reward.level.toString()),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Each of the three package items has its own full preview and name.
+                    reward.items.forEach { item ->
+                        if(reward.items.size>1) Text(stringResource(item.label),fontWeight=FontWeight.SemiBold)
+                        BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                            val width=minOf(maxWidth,if(item.slot=="banner") 360.dp else if(item.slot=="theme") 180.dp else 200.dp)
+                            val ratio=when(item.slot) { "banner"->3f; "theme"->9f/16f;else->1f }
+                            CollectorRewardArt(item,Modifier.size(width,width/ratio).clip(shape),animate=true)
                         }
                     }
-                    Text(stringResource(R.string.finish_journey_level,reward.level.toString()),color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton={TextButton(onClick={preview=null}) { Text(stringResource(R.string.ui_close)) }},
@@ -201,20 +228,6 @@ internal fun CollectorRewardsPage(level:Int) {
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.collector_rewards_hint),color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(error) Text(stringResource(R.string.more_journey_error),color=MaterialTheme.colorScheme.error)
-        if(selection.theme.isNotEmpty()) ChallengeCard {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(stringResource(R.string.collector_reward_matching_colors),Modifier.weight(1f))
-                Switch(checked=selection.matchColors,enabled=!busy,onCheckedChange={ enabled ->
-                    busy=true;error=false
-                    scope.launch {
-                        try { store.setMatchColors(enabled) }
-                        catch(cancelled:CancellationException) { throw cancelled }
-                        catch(_:Exception) { error=true }
-                        finally { busy=false }
-                    }
-                })
-            }
-        }
         CollectorReward.entries.forEach { reward ->
             val unlocked=level>=reward.level
             val selected=selection.selected(reward)
@@ -228,17 +241,7 @@ internal fun CollectorRewardsPage(level:Int) {
                     Icon(if(selected) Icons.Outlined.CheckCircle else if(unlocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,null,
                         tint=if(unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if(unlocked || selected) OutlinedButton(enabled=!busy,onClick={
-                    busy=true;error=false
-                    scope.launch {
-                        try {
-                            val confirmed=ReiAnixAppDependencies.from(context).collectorJourneyService.loadJourney()
-                            store.toggle(reward,confirmed.level)
-                        } catch(cancelled:CancellationException) { throw cancelled }
-                        catch(_:Exception) { error=true }
-                        finally { busy=false }
-                    }
-                },modifier=Modifier.fillMaxWidth()) {
+                if(unlocked) OutlinedButton(enabled=!busy,onClick={toggle(reward)},modifier=Modifier.fillMaxWidth()) {
                     Text(stringResource(if(selected) R.string.collector_unequip else R.string.collector_equip))
                 }
             }
