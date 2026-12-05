@@ -827,6 +827,7 @@ private fun ReiAnixRouletteContent(
         }
     }
     val selectedAnime = candidates.firstOrNull { it.id == selectedId }
+    val rouletteScope = rememberCoroutineScope()
 
     val rouletteBody: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -903,7 +904,23 @@ private fun ReiAnixRouletteContent(
     val onSort: () -> Unit = {
         val pool = if (candidates.size > 1) candidates.filterNot { it.id == selectedId }
         else candidates
-        if (pool.isNotEmpty()) selectedId = pool[Random.nextInt(pool.size)].id
+        if (pool.isNotEmpty()) {
+            val picked = pool[Random.nextInt(pool.size)]
+            selectedId = picked.id
+            // Count only a new selection of an unfinished local title, never a completed title.
+            if (picked.contentEpisodes.any { it.isPlayable && !it.isWatched }) {
+                rouletteScope.launch {
+                    try {
+                        val settings = com.reianix.reianix_local.ReiAnixAppDependencies.from(context).sqliteSettingsRepository
+                        val key = com.reianix.reianix_local.data.sqlite.ReiAnixCollectorHistory.ROULETTE_PREFIX + picked.id
+                        if (settings.getPreference(key) == null) {
+                            settings.setPreference(key, (System.currentTimeMillis() / 1000.0).toString())
+                        }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { android.util.Log.w("ReiAnixRoulette", "Unable to record roulette selection", failure) }
+                }
+            }
+        }
     }
     if (embedded) {
         Column(

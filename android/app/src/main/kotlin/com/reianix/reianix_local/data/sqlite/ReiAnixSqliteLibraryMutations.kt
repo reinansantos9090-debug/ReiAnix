@@ -701,13 +701,15 @@ suspend fun ReiAnixSqliteLibraryRepository.setEpisodeWatchedState(
             put("last_played_at", playedAtEpochSeconds)
         }
         connection.update("episodes", values, "id = ?", arrayOf(episodeId.toString()))
-        connection.rawQuery(
+        val saved = connection.rawQuery(
             "SELECT * FROM episodes WHERE id = ? LIMIT 1",
             arrayOf(episodeId.toString()),
         ).use { cursor ->
             if (!cursor.moveToFirst()) throw IllegalStateException("Episode vanished after watched-state update.")
             cursor.toEpisodeRecord()
         }
+        recordCollectorProgress(connection, existing, saved, playbackCheckpoint = false)
+        saved
     }
 }
 

@@ -105,6 +105,52 @@ class ReiAnixCollectorJourneyCalculatorTest {
         assertNotNull(result.activeTitleLabel)
     }
 
+    @Test
+    fun expansionPreservesUniqueIdsAndExistingTitle() {
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            (1L..25L).map { id -> row(id, id, watched = true) },
+            "collector",
+        )
+        assertEquals("collector", result.activeTitle)
+        assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
+        assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
+        assertTrue(result.achievements.first { it.id == "extra_library_25" }.unlocked)
+        assertTrue(result.titles.first { it.id == "extra_episodes_25" }.unlocked)
+        assertFalse(result.titles.first { it.id == "extra_episodes_50" }.unlocked)
+    }
+
+    @Test
+    fun consecutiveActivityRequiresAdjacentDates() {
+        assertEquals(3, longestCollectorStreak(setOf("2026-01-31", "2026-02-01", "2026-02-02", "2026-02-04")))
+        assertEquals(0, longestCollectorStreak(emptySet()))
+    }
+
+    @Test
+    fun rouletteDoesNotInventPastCompletion() {
+        val preferences = mapOf("collector.history.roulette.1" to "1700000000")
+        val result = ReiAnixCollectorJourneyCalculator.build(listOf(row(1, 1, watched = true)), null, CollectorExtras(preferences))
+        assertFalse(result.achievements.first { it.id == "extra_roulette_1" }.unlocked)
+    }
+
+    @Test
+    fun completeFranchiseCountsOnlyFullyKnownConnectedTitles() {
+        val facts = mapOf(1 to CollectorCatalogFact(1_000, "FINISHED", setOf(2)),
+            2 to CollectorCatalogFact(1_000, "FINISHED", setOf(1, 3)),
+            3 to CollectorCatalogFact(1_000, "FINISHED", setOf(2)))
+        assertEquals(0, completedCollectorFranchises(setOf(1, 2), facts))
+        assertEquals(1, completedCollectorFranchises(setOf(1, 2, 3), facts))
+        assertEquals(0, completedCollectorFranchises(setOf(1, 2, 3), facts - 3))
+    }
+
+    @Test
+    fun selectedFixedGoalsAndTitlesArePresentEvenWithEmptyLibrary() {
+        val result = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
+        assertEquals(96, result.achievements.size)
+        assertEquals(60, result.titles.size)
+        assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
+        assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
+    }
+
     private fun row(
         id: Long,
         animeId: Long,

@@ -4,6 +4,9 @@ import com.reianix.reianix_local.data.sqlite.ReiAnixCollectorEpisodeRow
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteLibraryRepository
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteSettingsRepository
 import java.util.Calendar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.reianix.reianix_local.data.sqlite.ReiAnixCollectorHistory
 import java.util.Locale
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,6 +67,9 @@ data class ReiAnixCollectorJourney(
 class ReiAnixCollectorJourneyService(
     private val library: ReiAnixSqliteLibraryRepository,
     private val settings: ReiAnixSqliteSettingsRepository,
+    private val countSavedScenes: suspend () -> Int = { 0 },
+    private val readCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
+    private val refreshCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
 ) {
     private val operationMutex = Mutex()
 
@@ -84,11 +90,28 @@ class ReiAnixCollectorJourneyService(
         rebuildAndReconcilePreference()
     }
 
+    /** Network never holds the title-selection/projection mutex. */
+    suspend fun refreshMissingCatalogFacts(): Boolean {
+        val ids = completedCollectorAniListIds(library.collectorSnapshot())
+        if (ids.isEmpty()) return false
+        val before = readCatalogFacts(ids)
+        return before != refreshCatalogFacts(ids)
+    }
+
     private suspend fun rebuildAndReconcilePreference(): ReiAnixCollectorJourney {
         // If either canonical read fails, propagate it rather than inventing an empty journey.
         val rows = library.collectorSnapshot()
-        val savedTitle = settings.getPreference(ACTIVE_TITLE_PREFERENCE)?.value
-        val journey = ReiAnixCollectorJourneyCalculator.build(rows, savedTitle)
+        val preferences = settings.allPreferences()
+        val savedTitle = preferences[ACTIVE_TITLE_PREFERENCE]
+        val extras = CollectorExtras(
+            preferences = preferences,
+            savedScenes = countSavedScenes(),
+            folderCount = library.listFolders().size,
+            catalogFacts = readCatalogFacts(completedCollectorAniListIds(rows)),
+        )
+        val journey = withContext(Dispatchers.Default) {
+            ReiAnixCollectorJourneyCalculator.build(rows, savedTitle, extras)
+        }
         if (savedTitle != journey.activeTitle) {
             val selected = journey.activeTitle
             if (selected == null) {
@@ -118,6 +141,7 @@ internal object ReiAnixCollectorJourneyCalculator {
     fun build(
         rows: List<ReiAnixCollectorEpisodeRow>,
         savedActiveTitle: String?,
+        extras: CollectorExtras = CollectorExtras(),
     ): ReiAnixCollectorJourney {
         val availableRows = rows.filter { it.missing != true }
         val completedRows = availableRows.filter(::isCompleted)
@@ -136,7 +160,12 @@ internal object ReiAnixCollectorJourneyCalculator {
         val completedGenres = linkedSetOf<String>()
         val completedDecades = linkedSetOf<Int>()
         val completedFormats = linkedSetOf<String>()
-        val activeDays = linkedSetOf<String>()
+        val activeDays = linkedSetOf<String>().apply {
+            addAll(extras.preferences.keys.asSequence()
+                .filter { it.startsWith(ReiAnixCollectorHistory.DAY_PREFIX) }
+                .map { it.removePrefix(ReiAnixCollectorHistory.DAY_PREFIX) }
+                .filter { it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) }.toList())
+        }
         var completedDuration = 0.0
         var maxCompletedInOneAnime = 0
 
@@ -299,6 +328,19 @@ internal object ReiAnixCollectorJourneyCalculator {
                     unlocked = true,
                 )
             }
+
+        extendCollectorJourney(
+            rows = rows,
+            completedTitles = completedTitles,
+            completedRows = completedRows,
+            activeDays = activeDays,
+            completedDurationSeconds = completedDurationSeconds,
+            extras = extras,
+            achievements = achievements,
+            titles = titles,
+            isCompleted = ::isCompleted,
+            decodeGenres = ::decodeGenres,
+        )
 
         val selectedTitle = titles.firstOrNull { it.id == savedActiveTitle && it.unlocked }
             ?: titles.firstOrNull { it.unlocked }
