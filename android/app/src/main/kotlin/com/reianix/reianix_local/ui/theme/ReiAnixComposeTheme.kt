@@ -282,7 +282,8 @@ fun ReiAnixComposeTheme(
         else -> true
     }
     val activePalette = palette ?: LocalReiAnixPalette.current ?: rememberSavedReiAnixPalette()
-    val exclusiveTheme = rememberCollectorRewards().theme
+    val rewardSelection = rememberCollectorRewards()
+    val exclusiveTheme = rewardSelection.theme.takeIf { rewardSelection.matchColors }.orEmpty()
     val scheme = remember(activePalette, darkTheme, exclusiveTheme) {
         val base = if (darkTheme) ReiAnixDarkColorScheme else ReiAnixLightColorScheme
         val ordinary = activePalette.applyAccentTo(base, darkTheme)
@@ -322,15 +323,16 @@ internal suspend fun readSavedReiAnixPalette(context: android.content.Context): 
 
 /** Reward palettes alter the complete surface family, not only a decorative swatch. */
 internal fun collectorExclusiveScheme(base:ColorScheme,dark:Boolean,id:String):ColorScheme {
-    val gold=id=="LEGEND_THEME" || id=="SUPREME"
+    val supreme=id=="SUPREME"
+    val gold=id=="LEGEND_THEME" || supreme
     val accent=if(dark) { if(gold) Color(0xFFFFD073) else Color(0xFFC6A0FF) }
         else { if(gold) Color(0xFF785000) else Color(0xFF6740A4) }
-    val bg=if(dark) { if(gold) Color(0xFF100D08) else Color(0xFF110B21) }
-        else { if(gold) Color(0xFFFFF9EB) else Color(0xFFF8F2FF) }
-    val surface=if(dark) { if(gold) Color(0xFF1C170E) else Color(0xFF201735) }
-        else { if(gold) Color(0xFFF4E8CD) else Color(0xFFEDE2FA) }
-    val raised=if(dark) { if(gold) Color(0xFF32281A) else Color(0xFF35254F) }
-        else { if(gold) Color(0xFFEAD9B2) else Color(0xFFE1D1F3) }
+    val bg=if(dark) { if(supreme) Color(0xFF10091D) else if(gold) Color(0xFF100D08) else Color(0xFF110B21) }
+        else { if(supreme) Color(0xFFFAF3FF) else if(gold) Color(0xFFFFF9EB) else Color(0xFFF8F2FF) }
+    val surface=if(dark) { if(supreme) Color(0xFF251635) else if(gold) Color(0xFF1C170E) else Color(0xFF201735) }
+        else { if(supreme) Color(0xFFF3E4F9) else if(gold) Color(0xFFF4E8CD) else Color(0xFFEDE2FA) }
+    val raised=if(dark) { if(supreme) Color(0xFF46315C) else if(gold) Color(0xFF32281A) else Color(0xFF35254F) }
+        else { if(supreme) Color(0xFFE4D0EF) else if(gold) Color(0xFFEAD9B2) else Color(0xFFE1D1F3) }
     return base.copy(primary=accent,onPrimary=if(dark) Color.Black else Color.White,
         primaryContainer=raised,onPrimaryContainer=base.onSurface,
         secondary=accent,tertiary=accent,background=bg,surface=surface,surfaceVariant=raised,

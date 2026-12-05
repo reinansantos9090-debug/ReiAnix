@@ -1,6 +1,9 @@
 package com.reianix.reianix_local.ui.theme
 
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import com.reianix.reianix_local.ui.collector.collectorWallpaperResource
+import com.reianix.reianix_local.ui.collector.rememberCollectorRewards
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -158,7 +161,11 @@ fun ReiAnixWallpaperScope(enabled: Boolean = true, content: @Composable () -> Un
     val context = LocalContext.current
     val store = remember(context) { ReiAnixWallpaperStore.from(context) }
     val wallpaper by store.state.collectAsStateWithLifecycle()
-    val image = rememberWallpaperImage(store, wallpaper).image
+    val rewards = rememberCollectorRewards()
+    val exclusive = rememberCollectorWallpaper(rewards.theme.takeIf { enabled }.orEmpty())
+    val ordinary = rememberWallpaperImage(store, wallpaper).image
+    val image = exclusive.image ?: ordinary
+    val activeCrop = if(exclusive.image != null) ReiAnixWallpaper() else wallpaper
     // Keep content at a stable composition position when loading/removing the image.
     val visible = enabled && image != null
     val scheme = if (visible) reiAnixDarkPaletteScheme() else MaterialTheme.colorScheme
@@ -166,8 +173,8 @@ fun ReiAnixWallpaperScope(enabled: Boolean = true, content: @Composable () -> Un
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onSizeChanged { viewport = it }) {
-            if (visible) image?.let { ReiAnixWallpaperLayer(it, wallpaper, Modifier.matchParentSize()) }
-            val frame = if (visible && image != null) WallpaperFrame(image, wallpaper, viewport) else null
+            if (visible) image?.let { ReiAnixWallpaperLayer(it, activeCrop, Modifier.matchParentSize()) }
+            val frame = if (visible && image != null) WallpaperFrame(image, activeCrop, viewport) else null
             CompositionLocalProvider(
                 LocalReiAnixWallpaperVisible provides visible,
                 LocalReiAnixWallpaperFrame provides frame,
@@ -194,5 +201,31 @@ fun ReiAnixWallpaperLayer(image: WallpaperImage, wallpaper: ReiAnixWallpaper, mo
             drawImage(bitmap, dstOffset = IntOffset(crop.x, crop.y), dstSize = IntSize(crop.width, crop.height))
             if (!editing) drawRect(Color.Black.copy(alpha = image.dim))
         }
+    }
+}
+
+/** Decode the built-in vector once off the main thread. Reuses the normal
+ * wallpaper renderer, automatic scrim and modal crops; never overwrites imports. */
+@Composable
+private fun rememberCollectorWallpaper(id:String):WallpaperImageLoad {
+    val context=LocalContext.current
+    val resource=collectorWallpaperResource(id) ?: return WallpaperImageLoad()
+    return key(resource) {
+        val result by produceState(WallpaperImageLoad(loading=true),resource,context) {
+            val image=withContext(Dispatchers.IO) {
+                runCatching {
+                    val drawable=requireNotNull(context.getDrawable(resource)).mutate()
+                    val bitmap=Bitmap.createBitmap(720,1280,Bitmap.Config.ARGB_8888)
+                    drawable.setBounds(0,0,bitmap.width,bitmap.height)
+                    drawable.draw(android.graphics.Canvas(bitmap))
+                    val samples=IntArray(24*24) { index ->
+                        bitmap.getPixel((index%24)*(bitmap.width-1)/23,(index/24)*(bitmap.height-1)/23)
+                    }
+                    WallpaperImage(bitmap.asImageBitmap(),automaticWallpaperDim(samples))
+                }.getOrNull()
+            }
+            value=WallpaperImageLoad(image)
+        }
+        result
     }
 }
