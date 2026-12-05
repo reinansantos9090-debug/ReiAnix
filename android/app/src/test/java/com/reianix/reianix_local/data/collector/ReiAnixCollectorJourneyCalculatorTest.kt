@@ -180,26 +180,62 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
-    fun dailyAndWeeklyPlansGrantOnceAndRotateWithoutResettingXp() {
-        val rows=listOf(row(1,1))
+    fun missionsArePersonalizedPersistentAndDistinctByFamily() {
+        val rows=(1L..20L).map { row(it,it,duration=1440.0) }
+        val raw=ReiAnixCollectorJourneyCalculator.build(rows,null)
+        val seedKey="collector.missions.v3.seed"
+        val day="2026-12-01"
+        fun run(seed:String)=CollectorProgression.reconcile(raw,rows,mapOf(seedKey to seed),today=day)
+        val first=run("local-user-A")
+        fun family(goal:CollectorGoal)=if(goal.kind in setOf("episodes","finish_anime")) "completion" else goal.kind
+        val daily=first.journey.challenges.daily
+        val weekly=first.journey.challenges.weekly
+        assertEquals(3,daily.size)
+        assertEquals(9,weekly.size)
+        assertEquals(daily.size,daily.map(::family).distinct().size)
+        assertEquals(weekly.size,weekly.map(::family).distinct().size)
+        assertTrue((1..10).any { run("local-user-"+it).journey.challenges!=first.journey.challenges })
+        val persisted=mapOf(seedKey to "local-user-A")+first.writes
+        val again=CollectorProgression.reconcile(raw,rows,persisted,today=day)
+        assertEquals(first.journey.challenges,again.journey.challenges)
+        val tomorrow=CollectorProgression.reconcile(raw,rows,persisted,today="2026-12-02")
+        assertTrue(tomorrow.journey.challenges.daily.none { next -> daily.any { family(it)==family(next) } })
+        assertEquals(weekly,tomorrow.journey.challenges.weekly)
+        val next=CollectorProgression.reconcile(raw,rows,persisted+tomorrow.writes,today="2026-12-07")
+        assertTrue(weekly!=next.journey.challenges.weekly)
+    }
+
+    @Test
+    fun missionXpIsGrantedOnlyOnceAndDistinctTitlesAreNotCountedTwice() {
+        val rows=(1L..3L).map { row(it,it,duration=1440.0) }
         val raw=ReiAnixCollectorJourneyCalculator.build(rows,null)
         val day="2026-12-01"
-        val events=mapOf("collector.event.v2."+day+".seconds" to "3600",
-            "collector.event.v2."+day+".episodes.1" to "1",
-            "collector.event.v2."+day+".rating.1" to "1",
-            "collector.event.v2."+day+".note.1" to "1",
-            "collector.event.v2."+day+".roulette.1" to "1",
-            "collector.event.v2."+day+".scene.saved" to "1")
-        val first=CollectorProgression.reconcile(raw,rows,events,today=day)
-        assertEquals(3,first.journey.challenges.daily.size)
-        assertEquals(9,first.journey.challenges.bingo.size)
+        val prefix="collector.event.v2."
+        val prefs=mapOf(
+            "collector.missions.v3.seed" to "test-user",
+            "collector.missions.v3.start" to day,
+            "collector.missions.v3.plan.d."+day to "rating:1:1,note:1:1,minutes:10:1",
+            "collector.missions.v3.plan.w.2026-11-30" to "rating:2:1,tags:1:1,titles:1:1",
+            prefix+day+".rating.1" to "1",
+            prefix+day+".note.1" to "1",
+            prefix+day+".seconds" to "600",
+            prefix+day+".tags.1" to "1",
+            prefix+day+".titles.1" to "1"
+        )
+        val first=CollectorProgression.reconcile(raw,rows,prefs,today=day)
         assertTrue(first.journey.challenges.dailyBonus)
-        val again=CollectorProgression.reconcile(raw,rows,events+first.writes,today=day)
+        assertEquals(2,first.journey.challenges.weekly.count { it.completed })
+        val again=CollectorProgression.reconcile(raw,rows,prefs+first.writes,today=day)
         assertEquals(first.journey.xp,again.journey.xp)
-        val next=CollectorProgression.reconcile(raw,rows,events+first.writes,today="2026-12-07")
-        assertEquals(first.journey.xp,next.journey.xp)
-        assertFalse(next.journey.challenges.dailyBonus)
-        assertFalse(next.journey.challenges.bingoFull)
+        val repeated=CollectorProgression.reconcile(raw,rows,prefs+first.writes+
+            (prefix+"2026-12-02.rating.1" to "1"),today="2026-12-02")
+        assertEquals(1,repeated.journey.challenges.weekly.first { it.kind=="rating" }.progress)
+        val completed=CollectorProgression.reconcile(raw,rows,prefs+first.writes+repeated.writes+
+            mapOf(prefix+"2026-12-02.rating.1" to "1",prefix+"2026-12-02.rating.2" to "1"),today="2026-12-02")
+        assertTrue(completed.journey.challenges.weeklyBonus)
+        val settled=CollectorProgression.reconcile(raw,rows,prefs+first.writes+repeated.writes+completed.writes+
+            mapOf(prefix+"2026-12-02.rating.1" to "1",prefix+"2026-12-02.rating.2" to "1"),today="2026-12-02")
+        assertEquals(completed.journey.xp,settled.journey.xp)
     }
 
     @Test

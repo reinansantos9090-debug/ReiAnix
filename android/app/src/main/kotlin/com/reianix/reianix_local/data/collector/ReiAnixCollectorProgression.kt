@@ -131,8 +131,9 @@ internal object CollectorProgression {
             }
         }
         val seconds=active.sumOf { (it.duration?.takeIf { n-> n.isFinite() && n>0 } ?: 0.0).coerceAtMost(86400.0) }
-        val feasibleMinutes=(seconds/60).toInt().coerceAtLeast(5)
-        add("minutes",if(weekly) listOf(15,30,45,60,90,120,150,180,240) else listOf(5,10,15,20,25,30,40),feasibleMinutes)
+        val hasUnknownDuration=active.any { row->row.duration?.let { it.isFinite() && it>0 }!=true }
+        val feasibleMinutes=(seconds/60).toInt().coerceAtLeast(if(hasUnknownDuration) 5 else 0)
+        add("minutes",if(weekly) listOf(5,10,15,30,45,60,90,120,150,180,240) else listOf(5,10,15,20,25,30,40),feasibleMinutes)
         add("episodes",if(weekly) listOf(1,2,3,5,7,10,15) else listOf(1,2,3),unfinished)
         // Completing a title is offered only when its remaining episodes fit the period.
         val completable=anime.count { (_,items) ->
@@ -166,9 +167,9 @@ internal object CollectorProgression {
             } }
             return if(index<0) Int.MAX_VALUE else index
         }
-        val ranked=candidates.sortedWith(compareByDescending<Goal> { candidate ->
-            other.none { it.kind==candidate.kind && it.target==candidate.target }
-        }.thenByDescending { recency(it,false) }.thenByDescending { recency(it,true) })
+        val ranked=candidates.sortedWith(compareByDescending<Goal> { recency(it,false) }
+            .thenByDescending { recency(it,true) }
+            .thenByDescending { candidate -> other.none { it.kind==candidate.kind && it.target==candidate.target } })
         return ranked.distinctBy { family(it.kind) }.take(if(weekly) 9 else 3)
     }
 
