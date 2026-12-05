@@ -56,9 +56,8 @@ com Android e lacunas. Esta versão ainda não representa paridade total.
 5. Na TV: selecione ReiAnix Android e digite os seis números exibidos no celular.
 
 O servidor fica ativo com notificação e bloqueio de suspensão enquanto habilitado.
-Não requer Termux. A sessão usa IP local aprovado e código de uso único com
-validade de dois minutos. O HTTP local não é criptografado; use apenas rede
-privada confiável. Ao desligar o compartilhamento, a sessão é revogada.
+Não requer Termux. O primeiro pareamento usa IP local aprovado e código de dois minutos.
+O vínculo é salvo nos dois aparelhos; a Roku autentica novamente por desafio HMAC-SHA256 e recebe uma sessão temporária ao reconectar. O HTTP local (inclusive a primeira inscrição) não é criptografado; use somente rede privada confiável. Desativar o compartilhamento encerra a sessão, mas mantém o vínculo; use Desvincular para revogá-lo. Um vínculo antigo requer um novo código uma única vez.
 Até 2.000 vídeos locais em formatos suportados, capas/banners do cache do app,
 metadados do SQLite, favoritos, histórico e progresso. A TV consulta o estado
 a cada 30 segundos quando o player está fechado e envia alterações durante
@@ -136,3 +135,6 @@ python -m unittest discover -s roku/tools -p 'test_*.py'
 
 O empacotador reutiliza a arte de lançamento existente do ReiAnix; o ZIP
 resultante tem manifest, source, components e images na raiz.
+
+## Roteador Wi-Fi do celular (hotspot)
+Ative o Roteador Wi-Fi no Android, conecte a Roku à rede criada e habilite o compartilhamento no ReiAnix. O servidor procura interfaces Wi-Fi locais (inclusive SoftAP sem um Android Network associado), limita clientes à sub-rede privada e restabelece o servidor quando a rede muda. A descoberta usa broadcast e consulta direta ao gateway; não há endereço de hotspot fixo. Após o primeiro código, a TV tenta reconectar automaticamente ao abrir e em verificações periódicas. O compartilhamento não liga os dados móveis nem configura o hotspot por conta própria. A mídia e as capas locais são enviadas diretamente pelo celular à TV, sem upload ou consumo da franquia móvel. Serviços externos de metadados, a própria Roku e outros aplicativos ainda podem acessar a internet. Teste com os dados móveis desligados se o aparelho e a Roku permitirem uma rede sem acesso externo. Não há garantia de funcionamento em fabricantes que ocultam interfaces SoftAP ou bloqueiam comunicação local. O serviço permanece dependente de habilitação explícita no celular. Atualize APK e ZIP juntos.

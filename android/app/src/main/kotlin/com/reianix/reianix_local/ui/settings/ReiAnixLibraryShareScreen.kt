@@ -28,9 +28,19 @@ internal fun ReiAnixLibraryShareScreen(onBack: () -> Unit) {
             })
         }
         HorizontalDivider()
+        Text("Wi-Fi ou Roteador Wi-Fi do celular",Modifier.padding(horizontal=20.dp,vertical=12.dp),style=MaterialTheme.typography.titleSmall)
+        Text("Ative o Roteador Wi-Fi nas configurações do Android e conecte a Roku a ele. A reprodução dos vídeos locais não usa a franquia de dados.",Modifier.padding(horizontal=20.dp),style=MaterialTheme.typography.bodySmall)
+        val paired=state.pairedName ?: ReiAnixLibraryShareService.pairedName(context)
+        if(paired!=null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text("TV vinculada: $paired",Modifier.weight(1f))
+                TextButton(onClick={ReiAnixLibraryShareService.revoke(context)}) { Text("Desvincular") }
+            }
+        }
         if(state.enabled) {
+            Text(if(state.hotspot) "Conexão: Roteador Wi-Fi" else "Conexão: rede local",Modifier.padding(horizontal=20.dp,vertical=8.dp))
             Text("Dispositivos encontrados",Modifier.padding(20.dp),style=MaterialTheme.typography.titleSmall)
-            if(state.devices.isEmpty()) Text("Abra o ReiAnix na Roku ou Android TV e escolha conectar ao celular. Use a mesma rede Wi-Fi.",Modifier.padding(horizontal=20.dp,vertical=8.dp))
+            if(state.devices.isEmpty()) Text("Abra o ReiAnix na Roku ou Android TV e escolha conectar ao celular. Use a mesma rede Wi-Fi ou o roteador do celular.",Modifier.padding(horizontal=20.dp,vertical=8.dp))
             for(device in state.devices) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Filled.Tv,null,Modifier.size(32.dp))
@@ -50,6 +60,6 @@ internal fun ReiAnixLibraryShareScreen(onBack: () -> Unit) {
             }
         }
         state.error?.let { Text(it,Modifier.padding(20.dp),color=MaterialTheme.colorScheme.error) }
-        Text("Compartilhe somente em uma rede Wi-Fi privada. A TV acessa os arquivos sem copiá-los. Desative para encerrar a conexão.",Modifier.padding(20.dp),style=MaterialTheme.typography.bodySmall)
+        Text("Compartilhe somente em uma rede Wi-Fi privada. A TV acessa os arquivos sem copiá-los. Desative para encerrar a conexão; o vínculo fica salvo. Serviços externos e a própria Roku ainda podem usar internet.",Modifier.padding(20.dp),style=MaterialTheme.typography.bodySmall)
     }
 }

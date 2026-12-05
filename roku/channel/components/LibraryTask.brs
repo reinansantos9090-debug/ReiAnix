@@ -14,6 +14,18 @@ sub runJob()
         result = discoverPhone()
     else if op = "pairPhone"
         result = pairPhone(data.origin, data.code)
+    else if op = "resumePhone"
+        result = rxResumePhone(data.pair)
+    else if op = "unlinkPhone"
+        removed=false
+        if validWifiBase(data.base)
+            response=requestJson(data.base+"/unlink",{},2000)
+            if type(response)="roAssociativeArray" then removed=response.ok=true
+        end if
+        reg=CreateObject("roRegistrySection","ReiAnixTVPair")
+        reg.Delete("pair")
+        reg.Flush()
+        result={ok:true,remoteRemoved:removed}
     else if op = "syncPhone"
         result = sendPhoneChanges(data.base, data.changes)
     else if op = "pullPhone"
@@ -28,7 +40,10 @@ sub runJob()
         saved = ParseJson(reg.Read("state"))
         if type(saved) <> "roAssociativeArray" then saved = {}
         saved.Delete("language")
-        result = {ok: true, saved: saved}
+        regPair=CreateObject("roRegistrySection","ReiAnixTVPair")
+        pair=ParseJson(regPair.Read("pair"))
+        if not rxValidPair(pair) then pair=invalid
+        result = {ok: true, saved: saved, pair:pair}
     else if op = "artwork"
         result = cacheLocalArtwork(data.urls)
     else if op = "clearArtwork"
@@ -204,7 +219,7 @@ sub scanDirectory(fs as Object, path as String, folder as String, animeRoot as S
     end for
 end sub
 
-function requestJson(url as String, payload = invalid as Dynamic) as Dynamic
+function requestJson(url as String, payload = invalid as Dynamic, timeoutMs = 12000 as Integer) as Dynamic
     transfer = CreateObject("roUrlTransfer")
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
     transfer.InitClientCertificates()
@@ -219,7 +234,7 @@ function requestJson(url as String, payload = invalid as Dynamic) as Dynamic
         started = transfer.AsyncPostFromString(FormatJson(payload))
     end if
     if not started then return invalid
-    event = wait(12000, port)
+    event = wait(timeoutMs, port)
     if type(event) <> "roUrlEvent"
         transfer.AsyncCancel()
         return invalid
@@ -545,7 +560,7 @@ function discoverPhone() as Object
     found = {}
     clock = CreateObject("roTimespan")
     clock.Mark()
-    socket.SendStr(message)
+    rxSendDiscovery(socket,address,info,message)
     while clock.TotalMilliseconds() < 4500
         event = wait(600, port)
         if type(event) = "roSocketEvent"
@@ -558,14 +573,18 @@ function discoverPhone() as Object
                             source = socket.GetReceivedFromAddress()
                             if source <> invalid
                                 host = result.origin.Split("/")[2].Split(":")[0]
-                                if source.GetHostName() = host then found[result.origin] = {origin: result.origin, name: "ReiAnix Android"}
+                                if source.GetHostName() = host
+                                    label="ReiAnix Android"
+                                    if result.hotspot=true then label=label+" • Roteador Wi-Fi"
+                                    found[result.origin] = {origin: result.origin, name: label}
+                                end if
                             end if
                         end if
                     end if
                 end if
             end if
         else
-            socket.SendStr(message)
+            rxSendDiscovery(socket,address,info,message)
         end if
     end while
     socket.Close()
@@ -586,7 +605,16 @@ function pairPhone(origin as String, code as String) as Object
     base = origin + "/" + result.token
     if not validWifiBase(base) then return {ok: false, error: "Sessão inválida."}
     catalog = loadWifi(base)
-    if catalog.ok = true then catalog.base = base
+    if catalog.ok = true
+        catalog.base = base
+        if isText(result.pairId) and isText(result.pairKey)
+            pair={id:result.pairId,key:result.pairKey,origin:origin}
+            if rxValidPair(pair)
+                rxWritePair(pair)
+                catalog.pair=pair
+            end if
+        end if
+    end if
     return catalog
 end function
 
@@ -600,4 +628,101 @@ function sendPhoneChanges(base as String, changes as Object) as Object
         count = count + 1
     end for
     return {ok: count = changes.Count(), sent: count}
+end function
+
+
+' Broadcast plus the Wi-Fi gateway (the phone itself when Roku uses its hotspot).
+sub rxSendDiscovery(socket as Object,address as Object,info as Object,message as String)
+    socket.SetSendToAddress(address)
+    socket.SendStr(message)
+    connection=info.GetConnectionInfo()
+    if connection=invalid then return
+    if not isText(connection.gateway) then return
+    if not validWifiBase("http://"+connection.gateway+":45873/0000000000000000") then return
+    gateway=CreateObject("roSocketAddress")
+    gateway.SetHostName(connection.gateway)
+    gateway.SetPort(45873)
+    socket.SetSendToAddress(gateway)
+    socket.SendStr(message)
+    socket.SetSendToAddress(address)
+end sub
+
+function rxValidPair(pair as Dynamic) as Boolean
+    if type(pair)<>"roAssociativeArray" then return false
+    if not isText(pair.id) or not isText(pair.key) or not isText(pair.origin) then return false
+    ids=CreateObject("roRegex","^[a-f0-9]{32}$","")
+    keys=CreateObject("roRegex","^[a-f0-9]{64}$","")
+    return ids.IsMatch(pair.id) and keys.IsMatch(pair.key) and validWifiBase(pair.origin+"/0000000000000000")
+end function
+
+sub rxWritePair(pair as Object)
+    reg=CreateObject("roRegistrySection","ReiAnixTVPair")
+    reg.Write("pair",FormatJson(pair))
+    reg.Flush()
+end sub
+
+function rxPairMac(key as String,message as String) as String
+    hmac=CreateObject("roHMAC")
+    if hmac=invalid then return ""
+    secret=CreateObject("roByteArray")
+    secret.FromAsciiString(key)
+    if hmac.Setup("sha256",secret)<>0 then return ""
+    bytes=CreateObject("roByteArray")
+    bytes.FromAsciiString(message)
+    digest=hmac.Process(bytes)
+    if digest=invalid then return ""
+    return LCase(digest.ToHexString())
+end function
+
+function rxTryResume(origin as String,pair as Object) as Object
+    if not validWifiBase(origin+"/0000000000000000") then return {ok:false}
+    info=CreateObject("roDeviceInfo")
+    client=LCase(info.GetRandomUUID().Replace("-",""))
+    pattern=CreateObject("roRegex","^[a-f0-9]{32}$","")
+    if not pattern.IsMatch(client) then return {ok:false}
+    hello=requestJson(origin+"/resumeHello",{pairId:pair.id,clientNonce:client},1800)
+    if type(hello)<>"roAssociativeArray" then return {ok:false}
+    if hello.ok<>true or hello.pairId<>pair.id then return {ok:false}
+    if not isText(hello.serverNonce) or not isText(hello.proof) then return {ok:false}
+    if not pattern.IsMatch(hello.serverNonce) then return {ok:false}
+    message=pair.id+"|"+client+"|"+hello.serverNonce+"|"+origin
+    expected=rxPairMac(pair.key,"phone|"+message)
+    if expected="" or expected<>hello.proof then return {ok:false}
+    proof=rxPairMac(pair.key,"tv|"+message)
+    session=Left(rxPairMac(pair.key,"session|"+message),32)
+    if proof="" or not pattern.IsMatch(session) then return {ok:false}
+    confirm=requestJson(origin+"/resumeConfirm",{pairId:pair.id,clientNonce:client,serverNonce:hello.serverNonce,proof:proof},3000)
+    if type(confirm)<>"roAssociativeArray" then return {ok:false}
+    if confirm.ok<>true then return {ok:false}
+    verified=rxPairMac(pair.key,"confirmed|"+session)
+    if verified="" or verified<>confirm.proof then return {ok:false}
+    base=origin+"/"+session
+    catalog=loadWifi(base)
+    if catalog.ok=true and catalog.native=true
+        pair.origin=origin
+        rxWritePair(pair)
+        catalog.pair=pair
+        catalog.base=base
+        return catalog
+    end if
+    return {ok:false}
+end function
+
+function rxResumePhone(pair as Object) as Object
+    if not rxValidPair(pair) then return {ok:false,error:"Pareamento inválido."}
+    result=rxTryResume(pair.origin,pair)
+    if result.ok=true then return result
+    found=discoverPhone()
+    if found.ok=true
+        tried=0
+        for each phone in found.devices
+            if phone.origin<>pair.origin
+                result=rxTryResume(phone.origin,pair)
+                if result.ok=true then return result
+                tried=tried+1
+                if tried>=6 then exit for
+            end if
+        end for
+    end if
+    return {ok:false,error:"Aguardando celular vinculado. Ative o compartilhamento no ReiAnix."}
 end function

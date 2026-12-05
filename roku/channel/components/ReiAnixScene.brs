@@ -11,6 +11,8 @@ sub init()
     m.phoneDevices = []
     m.phoneOrigin = ""
     m.phoneConnected = false
+    m.phonePair = invalid
+    m.phoneFailures = 0
     m.phoneQueue = []
     m.phoneSyncJob = invalid
     m.phonePullJob = invalid
@@ -88,14 +90,16 @@ sub onJob(event as Object)
     if result.ok <> true
         m.status.text = rxText(result.error, "Operação indisponível")
         if op = "usb" and m.restoreWifi then rxRestoreWifi()
+        if op="resumePhone" then m.phoneConnected=false
         return
     end if
     if op = "load"
         rxRestore(result.saved)
+        m.phonePair=result.pair
         rxRefreshMenu()
         rxTheme()
         rxShow("home")
-        m.restoreWifi = m.saved.base <> ""
+        m.restoreWifi = m.saved.base <> "" or m.phonePair<>invalid
         if m.saved.usb
             refreshUsb()
         else if m.restoreWifi
@@ -109,13 +113,25 @@ sub onJob(event as Object)
         m.phoneDevices = rxArray(result.devices)
         rxShow("phoneDevices")
         rxFocusContent()
-    else if op = "usb" or op = "wifi" or op = "pairPhone"
-        if op = "pairPhone" or op = "wifi"
+    else if op="unlinkPhone"
+        m.phonePair=invalid
+        m.phoneConnected=false
+        m.phoneQueue=[]
+        m.saved.base=""
+        m.sources.Delete("wifi")
+        rxMergeSource("wifi",[])
+        saveState()
+        rxShow("sources")
+        if result.remoteRemoved<>true then m.status.text="Vínculo removido nesta TV. Se necessário, desvincule também no celular."
+    else if op = "usb" or op = "wifi" or op = "pairPhone" or op="resumePhone"
+        if op = "pairPhone" or op = "wifi" or op="resumePhone"
             if op = "pairPhone" then m.phoneQueue = []
             m.phoneConnected = result.native = true
-            if m.phoneConnected then rxImportPhone(result)
+            m.phoneFailures=0
+            if result.pair<>invalid then m.phonePair=result.pair
+            if m.phoneConnected and m.phoneQueue.Count()=0 then rxImportPhone(result)
             rxMergeSource("wifi", rxArray(result.rows))
-            if op = "pairPhone"
+            if op = "pairPhone" or op="resumePhone"
                 m.saved.base = result.base
             else
                 m.saved.base = input.base
@@ -129,6 +145,7 @@ sub onJob(event as Object)
         rxFocusContent()
         if m.rows.Count() = 0 then m.status.text = "Nenhum vídeo compatível encontrado."
         if op = "usb" and m.restoreWifi then rxRestoreWifi()
+        if op="resumePhone" then rxFlushPhone()
     else if op = "metadata"
         key = input.groupId
         if m.byId.DoesExist(key)
@@ -175,6 +192,11 @@ end sub
 
 sub rxRestoreWifi()
     m.restoreWifi = false
+    if m.phonePair<>invalid
+        m.status.text="Reconectando ao celular vinculado..."
+        startJob("resumePhone",{pair:m.phonePair})
+        return
+    end if
     if m.saved.base = "" then return
     m.status.text = "Reconectando ao celular..."
     startJob("wifi", {base: m.saved.base})
@@ -266,8 +288,13 @@ sub rxDispatch(action as String, value as Dynamic)
         m.phoneOrigin = value
         rxKeyboard("phoneCode", "Digite o código exibido no ReiAnix Android", "")
         return
+    else if action = "phoneReconnect"
+        if m.phonePair<>invalid then startJob("resumePhone",{pair:m.phonePair})
+        return
     else if action = "phoneRefresh"
-        if m.saved.base <> "" then startJob("wifi", {base: m.saved.base})
+        if not m.phoneConnected and m.phonePair<>invalid
+            startJob("resumePhone",{pair:m.phonePair})
+        else if m.saved.base <> "" then startJob("wifi", {base: m.saved.base})
         return
     else if action = "wifi"
         rxKeyboard("wifi", "Endereço do servidor local", m.saved.base)
@@ -524,6 +551,10 @@ sub rxDispatch(action as String, value as Dynamic)
         saveState()
         rxShow("playerSettings")
     else if action = "disconnectWifi"
+        if m.phonePair<>invalid
+            startJob("unlinkPhone",{base:m.saved.base})
+            return
+        end if
         m.phoneConnected = false
         m.phoneQueue = []
         m.sources.Delete("wifi")
@@ -951,12 +982,12 @@ sub rxImportPhone(result as Object)
 end sub
 
 sub rxQueuePhone(ep as Object, kind as String, value as Boolean, position as Double, duration as Double)
-    if not m.phoneConnected or rxText(ep.phoneId) = "" then return
+    if (not m.phoneConnected and m.phonePair=invalid) or rxText(ep.phoneId) = "" then return
     rxQueueChange({kind: kind, id: ep.phoneId, value: value, position: position, duration: duration, time: rxNow()})
 end sub
 
 sub rxQueueChange(change as Object)
-    if not m.phoneConnected then return
+    if not m.phoneConnected and m.phonePair=invalid then return
     pending = []
     for each item in m.phoneQueue
         if item.id <> change.id or item.kind <> change.kind then pending.Push(item)
@@ -993,14 +1024,20 @@ sub onPhoneSync(event as Object)
         end for
         pending.Append(m.phoneQueue)
         m.phoneQueue = pending
-        m.status.text = "Sincronização indisponível. Reconecte o celular se necessário."
+        m.phoneFailures=m.phoneFailures+1
+        if m.phonePair<>invalid and m.phoneFailures>=2 then m.phoneConnected=false
+        m.status.text = "Sincronização indisponível. Aguardando reconexão."
         return
     end if
+    m.phoneFailures=0
     rxFlushPhone()
 end sub
 
 sub onPhoneTimer()
-    if not m.phoneConnected then return
+    if not m.phoneConnected
+        if m.phonePair<>invalid and not m.busy and not m.video.visible and m.phoneSyncJob=invalid and m.phonePullJob=invalid then startJob("resumePhone",{pair:m.phonePair})
+        return
+    end if
     rxFlushPhone()
     if m.busy or m.phoneSyncJob <> invalid or m.phoneQueue.Count() > 0 or m.phonePullJob <> invalid or m.video.visible then return
     m.phonePullJob = CreateObject("roSGNode", "LibraryTask")
@@ -1015,7 +1052,13 @@ sub onPhonePull(event as Object)
     input = m.phonePullJob.input
     m.phonePullJob.UnobserveField("result")
     m.phonePullJob = invalid
-    if input.base <> m.saved.base or not m.phoneConnected or result.ok <> true or result.native <> true then return
+    if input.base <> m.saved.base or not m.phoneConnected then return
+    if result.ok<>true or result.native<>true
+        m.phoneFailures=m.phoneFailures+1
+        if m.phonePair<>invalid and m.phoneFailures>=2 then m.phoneConnected=false
+        return
+    end if
+    m.phoneFailures=0
     if m.phoneSyncJob <> invalid or m.phoneQueue.Count() > 0 or m.video.visible or m.busy then return
     before = FormatJson({favorites: m.saved.favorites, progress: m.saved.progress, history: m.saved.history, recent: m.saved.recent})
     rxImportPhone(result)

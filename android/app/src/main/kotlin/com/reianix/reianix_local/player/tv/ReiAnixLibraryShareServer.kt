@@ -31,6 +31,8 @@ internal data class ShareState(
     val code: String? = null,
     val connected: String? = null,
     val error: String? = null,
+    val hotspot: Boolean = false,
+    val pairedName: String? = null,
 )
 
 /** Explicit, private-LAN-only library session; independent of single-episode casting. */
@@ -40,14 +42,10 @@ internal class ReiAnixLibraryShareServer(
 ) : Closeable {
     private val deps = ReiAnixAppDependencies.from(context)
     private val network = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
-    private val lanNetwork = network.allNetworks.asSequence().filter {
-        val caps = network.getNetworkCapabilities(it)
-        caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
-    }.firstOrNull { net -> network.getLinkProperties(net)?.linkAddresses.orEmpty().any { it.address is Inet4Address && it.address.isSiteLocalAddress } }
-        ?: error("Conecte o celular ao Wi-Fi.")
-    private val local = network.getLinkProperties(lanNetwork)?.linkAddresses.orEmpty().first { it.address is Inet4Address && it.address.isSiteLocalAddress }
-    private val host = local.address
+    private val lan=ReiAnixShareLan.find(network) ?: error("Conecte ao Wi-Fi ou ative o Roteador Wi-Fi.")
+    private val host=lan.address
+    private val pairing=ReiAnixRokuPairing(context)
+    private fun origin()="http://"+host.hostAddress+":"+server.localPort
     private val server = ServerSocket(0, 12, host)
     private val udp = try {
         DatagramSocket(null).apply {
@@ -92,35 +90,32 @@ internal class ReiAnixLibraryShareServer(
         emit()
     }
 
-    private fun sameLan(address: InetAddress): Boolean {
-        if (address !is Inet4Address || !address.isSiteLocalAddress || !networkPresent()) return false
-        val a = address.address
-        val b = host.address
-        val bits = local.prefixLength
-        for (i in 0 until bits) {
-            val mask = 1 shl (7 - i % 8)
-            if ((a[i / 8].toInt() and mask) != (b[i / 8].toInt() and mask)) return false
-        }
-        return true
-    }
-
-    private fun networkPresent(): Boolean = network.getLinkProperties(lanNetwork)?.linkAddresses.orEmpty().any { it == local }
+    private fun sameLan(address:InetAddress)=lan.accepts(address) && networkPresent()
+    fun networkPresent():Boolean = !closed && ReiAnixShareLan.find(network)==lan
 
     @Synchronized private fun emit() {
         val now = System.currentTimeMillis()
         devices.entries.removeAll { now - it.value.second > 45_000 && it.key != connected && it.key != approved }
         if (code != null && now > deadline) { code = null; approved = null }
-        publish(ShareState(!closed, devices.map { ShareDevice(it.key, it.value.first) }, approved, code, connected))
+        publish(ShareState(!closed, devices.map { ShareDevice(it.key, it.value.first) }, approved, code, connected,hotspot=lan.hotspot,pairedName=pairing.saved()?.name))
     }
 
     @Synchronized fun approve(address: String) {
         if (address !in devices || closed) return
+        pairing.revoke()
         connected = null
         token = ""
         approved = address
         code = (100000 + random.nextInt(900000)).toString()
         attempts = 0
         deadline = System.currentTimeMillis() + 120_000
+        clients.forEach { runCatching { it.close() } }
+        emit()
+    }
+
+    @Synchronized fun revoke() {
+        pairing.revoke()
+        connected=null; token=""; approved=null; code=null
         clients.forEach { runCatching { it.close() } }
         emit()
     }
@@ -143,7 +138,7 @@ internal class ReiAnixLibraryShareServer(
                 }
                 val response = JSONObject().put("type", "reianix-phone-v1")
                     .put("name", "ReiAnix Android")
-                    .put("origin", "http://"+host.hostAddress+":"+server.localPort).toString().toByteArray()
+                    .put("origin", origin()).put("hotspot",lan.hotspot).toString().toByteArray()
                 udp.send(DatagramPacket(response, response.size, packet.address, packet.port))
             } catch (_: SocketTimeoutException) {
                 if (!networkPresent()) { close(); return }
@@ -160,6 +155,7 @@ internal class ReiAnixLibraryShareServer(
             if (attempts >= 5) { code = null; approved = null; emit() }
             return null
         }
+        pairing.create(devices[address]?.first ?: "Roku TV")
         token = UUID.randomUUID().toString().replace("-", "")
         connected = address
         code = null
@@ -299,9 +295,36 @@ internal class ReiAnixLibraryShareServer(
             val pin = JSONObject(String(body, Charsets.UTF_8)).optString("code")
             val result = pair(address,pin)
             if (result == null) json(output, JSONObject().put("ok",false))
-            else json(output,JSONObject().put("ok",true).put("token",result))
+            else {
+                val saved=pairing.saved()
+                json(output,JSONObject().put("ok",true).put("token",result).put("pairId",saved?.id).put("pairKey",saved?.key))
+            }
+        } else if(request[1]=="/resumeHello" && method=="POST") {
+            val data=JSONObject(String(body,Charsets.UTF_8))
+            json(output,pairing.hello(address,data.optString("pairId"),data.optString("clientNonce"),origin()) ?: JSONObject().put("ok",false))
+        } else if(request[1]=="/resumeConfirm" && method=="POST") {
+            val data=JSONObject(String(body,Charsets.UTF_8))
+            val result=synchronized(this) {
+                val next=pairing.confirm(address,data.optString("pairId"),data.optString("clientNonce"),data.optString("serverNonce"),origin(),data.optString("proof"))
+                if(next==null || closed) JSONObject().put("ok",false) else {
+                    connected=address; token=next; approved=null; code=null
+                    clients.filter { it!=client }.forEach { runCatching { it.close() } }
+                    devices[address]=(pairing.saved()?.name ?: "Roku TV") to System.currentTimeMillis()
+                    emit()
+                    JSONObject().put("ok",true).put("proof",pairing.confirmation(next))
+                }
+            }
+            json(output,result)
         } else if (path.size >= 3 && authorized(address,path[1])) {
             when {
+                path.size==3 && path[2]=="unlink" && method=="POST" -> {
+                    synchronized(this) {
+                        pairing.revoke(); connected=null; token=""; approved=null; code=null
+                        clients.filter { it!=client }.forEach { runCatching { it.close() } }
+                        emit()
+                    }
+                    json(output,JSONObject().put("ok",true))
+                }
                 path.size == 3 && path[2] == "catalog" && method != "POST" -> {
                     val data = catalog().body
                     response(output,200,"application/json; charset=utf-8",data.size.toLong())
@@ -411,7 +434,7 @@ internal class ReiAnixLibraryShareServer(
         closed = true
         runCatching { udp.close() }; runCatching { server.close() }
         clients.forEach { runCatching { it.close() } }
-        publish(ShareState())
+        publish(ShareState(pairedName=pairing.saved()?.name))
     }
 }
 

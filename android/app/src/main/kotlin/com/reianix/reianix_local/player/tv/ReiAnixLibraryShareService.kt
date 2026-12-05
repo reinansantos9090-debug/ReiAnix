@@ -20,12 +20,18 @@ class ReiAnixLibraryShareService : Service() {
     @Volatile private var server: ReiAnixLibraryShareServer? = null
     @Volatile private var destroyed = false
     private var starting = false
+    private var worker:Thread?=null
     private var multicast: WifiManager.MulticastLock? = null
     private var wake: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
+        if(intent?.action=="revoke") {
+            val current=server
+            if(current!=null) current.revoke() else { ReiAnixRokuPairing(this).revoke(); mutable.value=mutable.value.copy(pairedName=null) }
+            return START_NOT_STICKY
+        }
         if (intent?.action == "approve") {
             server?.approve(intent.getStringExtra("address").orEmpty())
             return START_NOT_STICKY
@@ -51,20 +57,21 @@ class ReiAnixLibraryShareService : Service() {
                 setReferenceCounted(false)
                 acquire()
             }
-            thread(name = "reianix-roku-start", isDaemon = true) {
-                try {
-                    val created = ReiAnixLibraryShareServer(applicationContext) { state ->
-                        if (!destroyed) {
-                            mutable.value = state
-                            if (!state.enabled) stopSelf()
+            mutable.value=ShareState(enabled=true,pairedName=ReiAnixRokuPairing(this).saved()?.name)
+            worker=thread(name = "reianix-roku-start", isDaemon = true) {
+                while(!destroyed) {
+                    if(server?.networkPresent()!=true) {
+                        synchronized(this) { server?.close(); server=null }
+                        try {
+                            val created=ReiAnixLibraryShareServer(applicationContext) { state ->
+                                if(!destroyed) mutable.value=if(state.enabled) state else state.copy(enabled=true)
+                            }
+                            synchronized(this) { if(destroyed) created.close() else server=created }
+                        } catch(_:Exception) {
+                            if(!destroyed) mutable.value=ShareState(enabled=true,pairedName=ReiAnixRokuPairing(applicationContext).saved()?.name,error="Aguardando Wi-Fi ou Roteador Wi-Fi.")
                         }
                     }
-                    synchronized(this) { if (destroyed) created.close() else server = created }
-                } catch (_: Exception) {
-                    if (!destroyed) {
-                        mutable.value = ShareState(error = "Não foi possível iniciar. Confira o Wi-Fi e tente novamente.")
-                        stopSelf()
-                    }
+                    try { Thread.sleep(2000) } catch(_:InterruptedException) { break }
                 }
             }
         } catch (_: Exception) {
@@ -75,9 +82,10 @@ class ReiAnixLibraryShareService : Service() {
     }
     override fun onDestroy() {
         synchronized(this) { destroyed = true; server?.close(); server = null }
+        worker?.interrupt(); worker=null
         multicast?.let { if(it.isHeld) it.release() }; multicast = null
         wake?.let { if(it.isHeld) it.release() }; wake = null
-        if (mutable.value.enabled) mutable.value = ShareState()
+        mutable.value = ShareState(pairedName=ReiAnixRokuPairing(this).saved()?.name)
         super.onDestroy()
     }
     companion object {
@@ -88,6 +96,11 @@ class ReiAnixLibraryShareService : Service() {
         }
         internal fun stop(context: Context) {
             context.stopService(Intent(context,ReiAnixLibraryShareService::class.java))
+        }
+        internal fun pairedName(context:Context)=ReiAnixRokuPairing(context).saved()?.name
+        internal fun revoke(context:Context) {
+            if(mutable.value.enabled) context.startService(Intent(context,ReiAnixLibraryShareService::class.java).setAction("revoke"))
+            else { ReiAnixRokuPairing(context).revoke(); mutable.value=mutable.value.copy(pairedName=null) }
         }
         internal fun approve(context: Context,address: String) {
             context.startService(Intent(context,ReiAnixLibraryShareService::class.java).setAction("approve").putExtra("address",address))

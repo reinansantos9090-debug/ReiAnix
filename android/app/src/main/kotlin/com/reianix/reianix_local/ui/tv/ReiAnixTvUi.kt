@@ -320,7 +320,10 @@ internal fun ReiAnixTvSettings(nav: NavHostController, vm: ReiAnixSettingsViewMo
             item { TvAction(if (sharing.enabled) "Parar compartilhamento com Roku" else "Compartilhar biblioteca com Roku", Modifier.fillMaxWidth()) {
                 if (sharing.enabled) ReiAnixLibraryShareService.stop(activity) else ReiAnixLibraryShareService.start(activity)
             } }
+            val paired=sharing.pairedName
+            if(paired!=null) item { TvAction("Desvincular $paired",Modifier.fillMaxWidth()) { ReiAnixLibraryShareService.revoke(activity) } }
             if (sharing.enabled) {
+                item { Text(if(sharing.hotspot) "Roteador Wi-Fi • arquivos locais" else "Rede local") }
                 items(sharing.devices, key = { it.address }) { device ->
                     TvAction(device.name + if (sharing.connected == device.address) " • Conectado" else " • Conectar", Modifier.fillMaxWidth(), enabled = sharing.connected != device.address) {
                         ReiAnixLibraryShareService.approve(activity, device.address)
