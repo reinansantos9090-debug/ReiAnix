@@ -13,6 +13,7 @@ import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
@@ -65,6 +66,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.luminance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -442,35 +445,72 @@ internal fun ReiAnixCollectorJourneyScreen(
                     }
                     else -> {
             item {
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(
-                    containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surface),
-                    contentColor = MaterialTheme.colorScheme.onSurface)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = collectorDashboardSurface(),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                            Box(
+                                Modifier.size(68.dp).clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = .18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp))
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(stringResource(R.string.finish_journey_level, journey.level.toString()),
-                                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                Text(stringResource(R.string.finish_journey_xp, journey.xp.toString()), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.finish_journey_xp, journey.xp.toString()),
+                                    style = MaterialTheme.typography.bodyMedium, fontSize = 14.sp, lineHeight = 20.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                // A level-one descriptor is not the user's equipped title.
+                                if (journey.level == 1) {
+                                    Text(stringResource(R.string.journey_title_beginner),
+                                        style = MaterialTheme.typography.bodyMedium, fontSize = 14.sp, lineHeight = 20.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
-                        LinearProgressIndicator(progress = { journey.levelProgress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)), drawStopIndicator = {})
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(journey.xpIntoLevel.toString() + " / " + (journey.xpIntoLevel + journey.xpToNext) + " XP", style = MaterialTheme.typography.labelSmall)
-                            Text(stringResource(R.string.more_next_level), style = MaterialTheme.typography.labelSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            LinearProgressIndicator(
+                                progress = { journey.levelProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = collectorDashboardDivider(strength = .16f),
+                                drawStopIndicator = {},
+                                gapSize = 0.dp,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(journey.xpIntoLevel.toString() + " / " + (journey.xpIntoLevel + journey.xpToNext) + " XP",
+                                    style = MaterialTheme.typography.labelMedium, fontSize = 13.sp, lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.more_next_level), modifier = Modifier.weight(1f),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                    style = MaterialTheme.typography.labelMedium, fontSize = 13.sp, lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Outlined.MilitaryTech, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(stringResource(R.string.finish_journey_active_title), style = MaterialTheme.typography.titleSmall,
+                        HorizontalDivider(color = collectorDashboardDivider())
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Outlined.MilitaryTech, null, modifier = Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(stringResource(R.string.finish_journey_active_title),
+                                    style = MaterialTheme.typography.titleMedium, fontSize = 17.sp, lineHeight = 23.sp,
                                     fontWeight = FontWeight.SemiBold)
                                 Text(journey.activeTitleLabel?.let { localizedJourneyTitle(journey.activeTitle ?: "", it) }
-                                    ?: stringResource(R.string.finish_journey_no_title), style = MaterialTheme.typography.bodySmall,
+                                    ?: stringResource(R.string.finish_journey_no_title),
+                                    style = MaterialTheme.typography.bodyMedium, fontSize = 14.sp, lineHeight = 20.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -478,7 +518,7 @@ internal fun ReiAnixCollectorJourneyScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     JourneySummaryCard(Icons.Outlined.EmojiEvents, journey.achievementsUnlocked.toString() + "/" + journey.achievementsTotal,
                         stringResource(R.string.more_achievements), Color(0xFFFFC768), Modifier.weight(1f)) { openPage("achievements") }
                     JourneySummaryCard(Icons.Outlined.CalendarToday, journey.activeDays.toString(),
@@ -487,13 +527,14 @@ internal fun ReiAnixCollectorJourneyScreen(
             }
             item {
                 Text(stringResource(R.string.collector_dashboard_journey), style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
                 JourneyCategory(Icons.Outlined.BarChart, stringResource(R.string.finish_journey_stats), stringResource(R.string.finish_journey_evolution)) { openPage("stats") }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.ShowChart, stringResource(R.string.finish_journey_my_activity), stringResource(R.string.more_journey_activity)) { openPage("activity") }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.MilitaryTech, stringResource(R.string.more_journey_titles), stringResource(R.string.finish_journey_equip)) { openPage("titles") }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.EmojiEvents, stringResource(R.string.more_achievements),
                     stringResource(R.string.finish_journey_unlock_count, journey.achievementsUnlocked.toString(), journey.achievementsTotal.toString())) { openPage("achievements") }
             }
@@ -699,36 +740,67 @@ private fun AchievementCard(achievement: ReiAnixCollectorAchievement, bingo: Lis
     }
 }
 
+/** Use the mockup's raised neutral surfaces in dark mode without changing
+ * global palette, wallpaper behavior, or light-theme contrast. */
+@Composable
+private fun collectorDashboardSurface(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return reiAnixContentBackground(if (scheme.background.luminance() < .15f) Color(0xFF121212)
+        else scheme.surfaceContainer)
+}
+
+@Composable
+private fun collectorDashboardDivider(strength: Float = .12f): Color =
+    MaterialTheme.colorScheme.onSurface.copy(alpha = strength)
+
 @Composable
 private fun JourneyCategory(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 100.dp).clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
+                .background(collectorDashboardSurface()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium,
+                fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodyMedium,
+                fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+            modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun JourneySummaryCard(icon: ImageVector, value: String, label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick), colors = CardDefaults.cardColors(
-        containerColor = reiAnixContentBackground(MaterialTheme.colorScheme.surfaceContainer),
-        contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Card(
+        modifier.heightIn(min = 116.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = collectorDashboardSurface(),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.headlineSmall,
+                fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.bodyMedium,
+                fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
-
 
 // Localize presentation only; achievement IDs, criteria and saved titles are unchanged.
 @Composable
