@@ -203,25 +203,43 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
-    fun supremePackCanBeEquippedAndRemovedWithoutDestroyingOrdinarySettings() {
-        val selected=CollectorRewardSelection().toggle(CollectorReward.SUPREME)
-        assertTrue(selected.selected(CollectorReward.SUPREME))
-        assertEquals("SUPREME",selected.theme)
-        val changed=selected.toggle(CollectorReward.AVATAR)
-        val cleared=changed.toggle(CollectorReward.SUPREME)
-        assertEquals("AVATAR",cleared.avatar)
-        assertEquals("",cleared.banner)
-        assertEquals("",cleared.theme)
+    fun catalogMatchesApprovedOrderAndHasExactly22UniqueItems() {
+        val stages=CollectorReward.entries
+        assertEquals((5..100 step 5).toList(),stages.map { it.level })
+        assertEquals(22,stages.sumOf { it.items.size })
+        assertEquals(22,stages.flatMap { it.items }.map { it.slot to it.id }.distinct().size)
+        assertTrue(stages.dropLast(1).all { it.items.size==1 })
+        assertEquals(listOf("costa_estelar_turquesa","caminho_sakura","galaxy","ruas_neon_violeta","moon",
+            "crepusculo_urbano","sakura","sakura_lunar","cafe_chuvoso","quarto_gamer","bolt",
+            "ruinas_submersas","neon","chuva_neon","cidade_chuvosa_violeta","oceano_azul",
+            "ANIMATED_BANNER","samurai_rubro_cinematico","magia_violeta"),stages.dropLast(1).map { it.items.single().id })
+        assertEquals(listOf("gold","viajante_lunar","fire"),stages.last().items.map { it.id })
+        assertEquals(100,CollectorRewardItem.requiredLevel("avatar","fire"))
+        assertEquals(1,CollectorRewardItem.requiredLevel("avatar","game"))
+        assertEquals(1,CollectorRewardItem.requiredLevel("frame","white"))
     }
 
     @Test
-    fun wallpaperOnlyChoiceSurvivesEquippingAndRemovingSupremePack() {
-        val selected=CollectorRewardSelection(matchColors=false).toggle(CollectorReward.SUPREME)
-        assertEquals("SUPREME",selected.theme)
-        assertFalse(selected.matchColors)
-        val removed=selected.toggle(CollectorReward.SUPREME)
-        assertEquals("",removed.theme)
-        assertFalse(removed.matchColors)
+    fun supremePackChangesOnlyThreeSlotsAndPreservesBanner() {
+        val supreme=CollectorReward.entries.last()
+        val original=CollectorRewardSelection(banner="ANIMATED_BANNER")
+        val selected=original.toggle(supreme)
+        assertTrue(selected.selected(supreme))
+        assertEquals("gold",selected.frame)
+        assertEquals("viajante_lunar",selected.theme)
+        assertEquals("fire",selected.avatar)
+        assertEquals(original.banner,selected.banner)
+        assertEquals(original,selected.toggle(supreme))
+        val partial=selected.withSlot("avatar","moon")
+        assertFalse(partial.selected(supreme))
+        assertEquals(selected,partial.toggle(supreme))
+    }
+
+    @Test
+    fun everyGalleryAssetHasOneRewardAndNoNewImagesAreRequired() {
+        val arts=com.reianix.reianix_local.data.profile.ReiAnixArtPack
+        assertEquals(arts.banners.map { it.id }.toSet(),CollectorRewardItem.entries.filter { it.slot=="banner" && it!=CollectorRewardItem.ANIMATED_GALAXY }.map { it.id }.toSet())
+        assertEquals(arts.wallpapers.map { it.id }.toSet(),CollectorRewardItem.entries.filter { it.slot=="theme" }.map { it.id }.toSet())
     }
 
     private fun row(
