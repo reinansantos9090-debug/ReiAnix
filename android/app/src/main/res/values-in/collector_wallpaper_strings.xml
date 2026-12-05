@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Wallpaper eksklusif</string>
+    <string name="collector_reward_legend_wallpaper">Wallpaper legendaris</string>
+    <string name="collector_reward_matching_colors">Warna senada</string>
+</resources>

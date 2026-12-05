@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Ainutlaatuinen taustakuva</string>
+    <string name="collector_reward_legend_wallpaper">Legendaarinen taustakuva</string>
+    <string name="collector_reward_matching_colors">Yhteensopivat värit</string>
+</resources>

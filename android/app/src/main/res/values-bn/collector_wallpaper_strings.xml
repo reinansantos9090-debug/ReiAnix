@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">বিশেষ ওয়ালপেপার</string>
+    <string name="collector_reward_legend_wallpaper">কিংবদন্তি ওয়ালপেপার</string>
+    <string name="collector_reward_matching_colors">মানানসই রং</string>
+</resources>

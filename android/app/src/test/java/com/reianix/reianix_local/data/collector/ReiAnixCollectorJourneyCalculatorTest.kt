@@ -214,6 +214,16 @@ class ReiAnixCollectorJourneyCalculatorTest {
         assertEquals("",cleared.theme)
     }
 
+    @Test
+    fun wallpaperOnlyChoiceSurvivesEquippingAndRemovingSupremePack() {
+        val selected=CollectorRewardSelection(matchColors=false).toggle(CollectorReward.SUPREME)
+        assertEquals("SUPREME",selected.theme)
+        assertFalse(selected.matchColors)
+        val removed=selected.toggle(CollectorReward.SUPREME)
+        assertEquals("",removed.theme)
+        assertFalse(removed.matchColors)
+    }
+
     private fun row(
         id: Long,
         animeId: Long,

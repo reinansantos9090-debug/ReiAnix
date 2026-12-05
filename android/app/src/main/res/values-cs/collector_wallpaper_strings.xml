@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Exkluzivní tapeta</string>
+    <string name="collector_reward_legend_wallpaper">Legendární tapeta</string>
+    <string name="collector_reward_matching_colors">Ladící barvy</string>
+</resources>

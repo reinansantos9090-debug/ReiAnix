@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Kertas dinding eksklusif</string>
+    <string name="collector_reward_legend_wallpaper">Kertas dinding legenda</string>
+    <string name="collector_reward_matching_colors">Warna sepadan</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Fondo de pantalla exclusivo</string>
+    <string name="collector_reward_legend_wallpaper">Fondo de pantalla legendario</string>
+    <string name="collector_reward_matching_colors">Colores a juego</string>
+</resources>

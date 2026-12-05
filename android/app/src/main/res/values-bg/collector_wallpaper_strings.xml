@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Ексклузивен тапет</string>
+    <string name="collector_reward_legend_wallpaper">Легендарен тапет</string>
+    <string name="collector_reward_matching_colors">Съчетани цветове</string>
+</resources>

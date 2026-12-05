@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Papel de parede exclusivo</string>
+    <string name="collector_reward_legend_wallpaper">Papel de parede lendário</string>
+    <string name="collector_reward_matching_colors">Cores combinando</string>
+</resources>

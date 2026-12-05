@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Exklusiver Hintergrund</string>
+    <string name="collector_reward_legend_wallpaper">Legendärer Hintergrund</string>
+    <string name="collector_reward_matching_colors">Passende Farben</string>
+</resources>

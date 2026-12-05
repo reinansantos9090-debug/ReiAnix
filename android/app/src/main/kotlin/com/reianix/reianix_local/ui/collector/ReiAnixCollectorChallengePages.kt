@@ -134,10 +134,10 @@ private fun rewardName(reward:CollectorReward):String = stringResource(when(rewa
     CollectorReward.AVATAR->R.string.collector_reward_avatar
     CollectorReward.BANNER->R.string.collector_reward_banner
     CollectorReward.FRAME->R.string.collector_reward_frame
-    CollectorReward.THEME->R.string.collector_reward_theme
+    CollectorReward.THEME->R.string.collector_reward_wallpaper
     CollectorReward.LEGEND_AVATAR->R.string.collector_reward_legend_avatar
     CollectorReward.ANIMATED_BANNER->R.string.collector_reward_animated_banner
-    CollectorReward.LEGEND_THEME->R.string.collector_reward_legend_theme
+    CollectorReward.LEGEND_THEME->R.string.collector_reward_legend_wallpaper
     CollectorReward.MYTHIC_FRAME->R.string.collector_reward_mythic_frame
     CollectorReward.SUPREME->R.string.collector_reward_supreme
 })
@@ -203,7 +203,7 @@ internal fun CollectorRewardsPage(level:Int) {
         if(error) Text(stringResource(R.string.more_journey_error),color=MaterialTheme.colorScheme.error)
         if(selection.theme.isNotEmpty()) ChallengeCard {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(stringResource(R.string.pref_accent_color),Modifier.weight(1f))
+                Text(stringResource(R.string.collector_reward_matching_colors),Modifier.weight(1f))
                 Switch(checked=selection.matchColors,enabled=!busy,onCheckedChange={ enabled ->
                     busy=true;error=false
                     scope.launch {

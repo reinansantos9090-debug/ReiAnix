@@ -1,0 +1,5 @@
+<resources>
+    <string name="collector_reward_wallpaper">Exkluzív háttérkép</string>
+    <string name="collector_reward_legend_wallpaper">Legendás háttérkép</string>
+    <string name="collector_reward_matching_colors">Hozzáillő színek</string>
+</resources>
