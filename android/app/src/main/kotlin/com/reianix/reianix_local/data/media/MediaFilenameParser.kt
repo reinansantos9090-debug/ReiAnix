@@ -225,6 +225,7 @@ object MediaFilenameParser {
                             Regex("(?i)(?:x|h\\.?|codec|bit)\\s*${Regex.escape(value)}\\b").containsMatchIn(stem)
                         seasonNumbers.none { match.range == it } &&
                         !year.matches(value) &&
+                            !Regex("""(?i)\b(?:n[ií]vel|level|lvl|lv)[ ._-]*$""").containsMatchIn(before) &&
                             !Regex("(?i)(?<!\\d)${Regex.escape(value)}p\\b").containsMatchIn(stem) &&
                             !(technicalNumber && numberFollowsTechnicalMarker) &&
                             value !in setOf("264", "265", "1080", "2160", "720", "480") &&

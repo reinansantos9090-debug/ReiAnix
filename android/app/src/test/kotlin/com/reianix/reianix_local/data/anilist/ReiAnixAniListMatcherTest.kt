@@ -89,6 +89,18 @@ class ReiAnixAniListMatcherTest {
         assertEquals(42, ranked.single().anime.id)
     }
 
+    @Test
+    fun portugueseTitleUsesCompleteBilingualEvidenceAndKeepsNameAndLevel() {
+        val correct = anime(id = 1, english = "My Love Story with Yamada-kun at Lv999", year = 2023)
+        val wrong = anime(id = 2, english = "My Love Story with Tanaka-kun at Lv999", year = 2004)
+        val ranked = ReiAnixAniListMatcher.rank(
+            "Minha História de Amor com Yamada-kun Nível 999 (2023)", listOf(wrong, correct),
+        )
+        assertEquals(1, ranked.first().anime.id)
+        assertTrue(ranked.first().score >= ReiAnixAniListMatcher.AUTO_CONFIRM_SCORE)
+        assertTrue(ranked.first().score - ranked[1].score >= ReiAnixAniListMatcher.AUTO_CONFIRM_MARGIN)
+    }
+
     private fun anime(
         id: Int,
         english: String? = null,

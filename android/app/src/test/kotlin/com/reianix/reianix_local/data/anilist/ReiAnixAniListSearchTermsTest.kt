@@ -40,6 +40,17 @@ class ReiAnixAniListSearchTermsTest {
     }
 
     @Test
+    fun portugueseQueriesKeepMeaningfulNumberAndDiscardGenericPlaceholder() {
+        val terms = boundedAniListSearchTerms(
+            listOf("Arquivo não identificado", "Minha História de Amor com Yamada-kun Nível 999 (2023)"),
+        )
+        assertTrue(terms.none { it.contains("não identificado", ignoreCase = true) })
+        assertTrue(terms.any { it.contains("999") && !it.contains("2023") })
+        assertTrue(terms.any { it.contains("my love story with yamada kun level 999", ignoreCase = true) })
+        assertTrue(terms.size <= 6)
+    }
+
+    @Test
     fun artworkCandidatesKeepProviderOrderWithoutIdentityScoring() {
         fun anime(
             id: Int,

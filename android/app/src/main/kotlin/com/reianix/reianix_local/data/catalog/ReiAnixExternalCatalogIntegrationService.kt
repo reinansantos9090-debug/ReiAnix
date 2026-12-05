@@ -498,8 +498,9 @@ class ReiAnixExternalCatalogIntegrationService(
 
         val candidates = linkedMapOf<String, ReiAnixCatalogAnime>()
         var incompleteSearch = false
-        for (query in identity.titles.asSequence().map(String::trim).filter(String::isNotEmpty)
-            .distinct().take(MAX_SEARCH_TERMS)
+        for (query in identity.titles.asSequence()
+            .flatMap { com.reianix.reianix_local.data.media.MediaTitleNormalizer.identificationQueryVariants(it).asSequence() }
+            .distinctBy { com.reianix.reianix_local.data.media.MediaTitleNormalizer.normalizeTitle(it) }.take(MAX_SEARCH_TERMS)
         ) {
             currentCoroutineContext().ensureActive()
             when (val result = provider.searchAnime(query, SEARCH_LIMIT)) {

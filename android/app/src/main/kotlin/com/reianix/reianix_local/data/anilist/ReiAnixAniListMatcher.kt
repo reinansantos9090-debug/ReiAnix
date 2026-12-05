@@ -60,7 +60,9 @@ internal object ReiAnixAniListMatcher {
         var best = 0.0
         var bestKind = ""
         titleValues.forEach { (kind, value) ->
-            val score = localTitles.maxOfOrNull { local -> tokenScore(local, baseNormalize(value)) } ?: 0.0
+            val lexical = localTitles.maxOfOrNull { local -> tokenScore(local, baseNormalize(value)) } ?: 0.0
+            val bilingual = localTitles.any { local -> MediaTitleNormalizer.bilingualTitleMatch(local, baseNormalize(value)) }
+            val score = maxOf(lexical, if (bilingual) 0.94 else 0.0)
             if (score > best) {
                 best = score
                 bestKind = kind

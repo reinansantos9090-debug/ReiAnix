@@ -264,7 +264,8 @@ internal fun boundedAniListSearchTerms(candidates: List<String>, limit: Int = 6)
     require(limit in 1..8) { "AniList title search limit must be between 1 and 8." }
     val seen = HashSet<String>()
     return candidates.asSequence()
-        .flatMap { MediaTitleNormalizer.searchTitleVariants(it).asSequence() }
+        .filter(::usefulRepairTitle)
+        .flatMap { MediaTitleNormalizer.identificationQueryVariants(it).asSequence() }
         .map { it.trim().replace(Regex("\\s+"), " ") }
         .filter { it.length in 2..120 }
         .filter { seen.add(MediaTitleNormalizer.normalizeTitle(it)) }
@@ -1146,21 +1147,7 @@ class ReiAnixAniListIntegrationService(
             return AniListResult.Success(AniListAutoMatchResult.RecentlyAttempted)
         }
         autoMatchAttempts[animeId] = now
-        val localTitleCandidates = buildList {
-            add(local.title)
-            add(local.lookupTitle)
-            add(local.nativeTitle.orEmpty())
-            add(local.romaji.orEmpty())
-            add(local.english.orEmpty())
-            local.aliasesJson?.let { aliasesJson ->
-                runCatching { JSONArray(aliasesJson) }.getOrNull()?.let { aliases ->
-                    for (index in 0 until aliases.length()) {
-                        val raw = aliases.opt(index)
-                        if (raw is String) add(raw)
-                    }
-                }
-            }
-        }
+        val localTitleCandidates = automaticIdentificationTitles(local)
         val searchTerms = boundedAniListSearchTerms(localTitleCandidates, limit = 6)
         if (searchTerms.isEmpty()) {
             autoMatchAttempts.remove(animeId)
@@ -1173,7 +1160,7 @@ class ReiAnixAniListIntegrationService(
         val candidateOnly = local.metadataSource?.endsWith("_candidate", ignoreCase = true) == true
         val searchContext = ReiAnixAniListMatcher.Context(
             year = local.year.takeUnless { candidateOnly },
-            mediaKind = local.mediaKind,
+            mediaKind = local.mediaKind.takeUnless { candidateOnly },
         )
         fun rankCandidates(
             candidates: Collection<AniListAnime>,
@@ -1190,9 +1177,7 @@ class ReiAnixAniListIntegrationService(
 
         val candidatesById = linkedMapOf<Int, AniListAnime>()
         var ranked: List<ReiAnixAniListMatcher.RankedCandidate> = emptyList()
-        var searchedTerms: List<String> = emptyList()
         for ((termIndex, searchTerm) in searchTerms.withIndex()) {
-            searchedTerms = searchTerms.take(termIndex + 1)
             val searchResult = try {
                 client.searchAnime(searchTerm, 10)
             } catch (cancelled: CancellationException) {
@@ -1223,11 +1208,11 @@ class ReiAnixAniListIntegrationService(
                 }
             }
             found.forEach { candidate ->
-                if (allowsLocalCatalogCandidate(lookupMode, local.lookupTitle, candidate)) {
+                if (localTitleCandidates.any { title -> allowsIdentificationCandidate(lookupMode, title, candidate) }) {
                     candidatesById.putIfAbsent(candidate.id, candidate)
                 }
             }
-            ranked = rankCandidates(candidatesById.values, searchTerms.take(termIndex + 1))
+            ranked = rankCandidates(candidatesById.values, localTitleCandidates)
 
             // Preserve the fast path for an already-unambiguous primary-title result.
             // Alternative titles are queried only when the primary result is absent,
@@ -1246,7 +1231,7 @@ class ReiAnixAniListIntegrationService(
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
         }
-        ranked = rankCandidates(candidatesById.values, searchedTerms)
+        ranked = rankCandidates(candidatesById.values, localTitleCandidates)
         if (ranked.isEmpty()) {
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
@@ -1330,23 +1315,44 @@ class ReiAnixAniListIntegrationService(
             mode, title, listOf(remote.titleRomaji, remote.titleEnglish, remote.titleNative) + remote.synonyms,
         )
 
-    private suspend fun discoverArtworkCandidates(local: ReiAnixAnimeRecord): List<AniListAnime> {
-        val lookupMode = library.localCatalogLookup(local)
-        if (lookupMode == LocalCatalogLookup.PERSONAL) return emptyList()
-        val titleCandidates = buildList {
-            add(local.title)
-            add(local.lookupTitle)
-            add(local.nativeTitle.orEmpty())
-            add(local.romaji.orEmpty())
-            add(local.english.orEmpty())
-            local.aliasesJson?.let { raw ->
-                runCatching { JSONArray(raw) }.getOrNull()?.let { aliases ->
-                    for (index in 0 until aliases.length()) {
-                        (aliases.opt(index) as? String)?.let(::add)
+    private fun allowsIdentificationCandidate(mode: LocalCatalogLookup, title: String, remote: AniListAnime): Boolean =
+        allowsLocalCatalogCandidate(mode, title, remote) ||
+            (mode == LocalCatalogLookup.UNCERTAIN &&
+                (listOf(remote.titleEnglish, remote.titleRomaji, remote.titleNative) + remote.synonyms)
+                    .filterNotNull().any { MediaTitleNormalizer.bilingualTitleMatch(title, it) })
+
+    private suspend fun automaticIdentificationTitles(local: ReiAnixAnimeRecord): List<String> {
+        val provisional = local.metadataSource?.endsWith("_candidate", ignoreCase = true) == true
+        val lookup = local.lookupTitle.takeIf(::usefulRepairTitle)
+        val needsFileEvidence = provisional || lookup == null
+        val fileTitles = if (needsFileEvidence) {
+            val episodes = library.listEpisodes(local.id)
+            withContext(Dispatchers.Default) { explicitAniListLocalEvidence(episodes).fileTitles }
+        } else emptyList()
+        return buildList {
+            // A provisional provider's titles are not independent local evidence.
+            addAll(fileTitles)
+            lookup?.let(::add)
+            if (!provisional && lookup != null) {
+                add(local.title)
+                add(local.nativeTitle.orEmpty())
+                add(local.romaji.orEmpty())
+                add(local.english.orEmpty())
+                local.aliasesJson?.let { raw ->
+                    runCatching { JSONArray(raw) }.getOrNull()?.let { aliases ->
+                        for (index in 0 until aliases.length()) {
+                            (aliases.opt(index) as? String)?.let(::add)
+                        }
                     }
                 }
             }
-        }
+        }.filter(::usefulRepairTitle).distinctBy(MediaTitleNormalizer::normalizeTitle)
+    }
+
+    private suspend fun discoverArtworkCandidates(local: ReiAnixAnimeRecord): List<AniListAnime> {
+        val lookupMode = library.localCatalogLookup(local)
+        if (lookupMode == LocalCatalogLookup.PERSONAL) return emptyList()
+        val titleCandidates = automaticIdentificationTitles(local)
         val terms = boundedAniListSearchTerms(titleCandidates, limit = 6)
         if (terms.isEmpty()) return emptyList()
         val candidatesById = linkedMapOf<Int, AniListAnime>()
@@ -1361,7 +1367,7 @@ class ReiAnixAniListIntegrationService(
                 continue
             }) {
                 is AniListResult.Success -> result.value.forEach { remote ->
-                    if (remote.id > 0 && allowsLocalCatalogCandidate(lookupMode, local.lookupTitle, remote)) {
+                    if (remote.id > 0 && titleCandidates.any { allowsIdentificationCandidate(lookupMode, it, remote) }) {
                         candidatesById.putIfAbsent(remote.id, remote)
                     }
                 }

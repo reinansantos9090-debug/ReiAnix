@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaFilenameParserTest {
+    @org.junit.Test
+    fun portugueseLevelNumberIsPartOfAnimeName() {
+        val parsed = MediaFilenameParser.parseVideoPath("Minha História de Amor com Yamada-kun Nível 999 (2023) - E02.mkv")
+        org.junit.Assert.assertTrue(parsed.animeTitle.contains("999"))
+        org.junit.Assert.assertEquals(2.0, parsed.episodeNumber ?: -1.0, 0.0)
+        val withoutEpisode = MediaFilenameParser.parseVideoPath("Minha História de Amor com Yamada-kun Nível 999 (2023).mkv")
+        org.junit.Assert.assertTrue(withoutEpisode.animeTitle.contains("999"))
+        org.junit.Assert.assertNull(withoutEpisode.episodeNumber)
+    }
+
     @Test
     fun simpleTitleRemainsPartialWithoutInventingEpisodeOrSeason() {
         val parsed = MediaFilenameParser.parseVideoPath("Cowboy Bebop.mkv")

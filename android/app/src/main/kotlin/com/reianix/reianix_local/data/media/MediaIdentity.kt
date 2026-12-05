@@ -193,6 +193,91 @@ object MediaTitleNormalizer {
             .toList()
     }
 
+    /** Search-only variants; translated queries and fragments never become local identity evidence. */
+    fun identificationQueryVariants(value: String?): List<String> {
+        val variants = searchTitleVariants(value)
+        val primary = variants.firstOrNull() ?: return emptyList()
+        val cleaned = stripReleaseYear(stripOrganizationalPrefix(cleanMediaTitle(primary)
+            .replace(SEARCH_EPISODE_MARKERS, " ").replace(SEARCH_SEASON_MARKERS, " ").trim()))
+        val translated = portugueseTitleBridge(cleaned)
+        return (listOf(primary, stripReleaseYear(primary), cleaned) + listOfNotNull(translated) +
+            variants + listOfNotNull(translated?.let { distinctivePortugueseQuery(cleaned) }))
+            .map { it.trim().replace(SEARCH_WHITESPACE, " ") }
+            .filter { it.length in 2..120 }
+            .distinctBy(::normalizeTitle)
+    }
+
+    private fun stripReleaseYear(value: String): String =
+        value.replace(SEARCH_TRAILING_YEAR, "").trim(' ', '-', '_', '(', ')', '[', ']')
+
+    /** Full bilingual equality with retained distinctive words, not fuzzy translation guesses. */
+    fun bilingualTitleMatch(local: String, remote: String): Boolean {
+        val translated = portugueseTitleBridge(local) ?: return false
+        return bilingualKey(translated) == bilingualKey(remote)
+    }
+
+    private fun bilingualKey(value: String): String = foldDiacritics(stripReleaseYear(value))
+        .lowercase(Locale.ROOT)
+        .replace(Regex("""\b(?:lv|lvl|level|nivel)[ ._-]*(\d+)\b"""), "level $1")
+        .replace(Regex("""\bat\s+level\b"""), "level")
+        .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+        .trim().replace(SEARCH_WHITESPACE, " ")
+
+    private fun portugueseTitleBridge(value: String): String? {
+        val key = bilingualKey(value)
+        val words = key.split(' ')
+        if (words.count { it in PORTUGUESE_TITLE_WORDS } < 2) return null
+        if (words.none { it in DISTINCT_PORTUGUESE_WORDS }) return null
+        if (words.size < 4 || words.none { it.length >= 4 && it.any(Char::isLetter) &&
+                it !in PORTUGUESE_TITLE_WORDS && it !in OTHER_CONNECTORS && it != "level" }) return null
+        var translated = key
+        PORTUGUESE_TITLE_PHRASES.forEach { (from, to) ->
+            translated = translated.replace(Regex("""\b""" + Regex.escape(from) + """\b"""), to)
+        }
+        translated = translated.split(' ').map { PORTUGUESE_TITLE_WORDS[it] ?: it }.joinToString(" ")
+        return translated.takeIf { it != key }
+    }
+
+    private fun distinctivePortugueseQuery(value: String): String? {
+        val runs = mutableListOf<List<String>>()
+        var current = mutableListOf<String>()
+        for (word in bilingualKey(value).split(' ')) {
+            if (word in PORTUGUESE_TITLE_WORDS || word in OTHER_CONNECTORS ||
+                word == "level" || word.none(Char::isLetter)) {
+                if (current.isNotEmpty()) runs.add(current)
+                current = mutableListOf()
+            } else current.add(word)
+        }
+        if (current.isNotEmpty()) runs.add(current)
+        return runs.filter { it.any { word -> word.length >= 4 } }
+            .maxByOrNull { it.sumOf(String::length) }?.take(3)?.joinToString(" ")
+    }
+
+    private val SEARCH_TRAILING_YEAR = Regex("""(?:\s*\((?:19|20)\d{2}\)?|\s+(?:19|20)\d{2})\s*$""")
+    private val PORTUGUESE_TITLE_PHRASES = linkedMapOf(
+        "historia de amor" to "love story", "a historia de" to "the story of",
+        "o mundo de" to "the world of", "a vida de" to "the life of",
+    )
+    private val PORTUGUESE_TITLE_WORDS = mapOf(
+        "minha" to "my", "meu" to "my", "meus" to "my", "minhas" to "my",
+        "historia" to "story", "amor" to "love", "com" to "with",
+        "mundo" to "world", "vida" to "life", "aventura" to "adventure",
+        "aventuras" to "adventures", "escola" to "school", "academia" to "academy",
+        "princesa" to "princess", "principe" to "prince", "rei" to "king",
+        "rainha" to "queen", "heroi" to "hero", "herois" to "heroes",
+        "demonio" to "demon", "demonios" to "demons", "dragao" to "dragon",
+        "dragoes" to "dragons", "guerra" to "war", "magia" to "magic",
+        "o" to "the", "a" to "the", "os" to "the", "as" to "the",
+        "um" to "a", "uma" to "a", "de" to "of", "do" to "of the",
+        "da" to "of the", "dos" to "of the", "das" to "of the", "e" to "and",
+        "em" to "in", "sem" to "without",
+    )
+    private val DISTINCT_PORTUGUESE_WORDS = setOf("minha", "meu", "meus", "minhas", "historia",
+        "mundo", "vida", "aventura", "aventuras", "escola", "princesa", "principe", "rainha",
+        "heroi", "herois", "demonio", "demonios", "dragao", "dragoes", "guerra")
+    private val OTHER_CONNECTORS = setOf("para", "por", "que", "no", "na", "nos", "nas",
+        "the", "of", "and", "with", "my", "in", "at", "a", "an")
+
     private fun stripOrganizationalPrefix(value: String): String {
         val match = HOME_ANIMES_PREFIX.find(value) ?: return value
         return match.groupValues.getOrNull(1)?.trim()?.takeIf(String::isNotBlank) ?: value
