@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -150,7 +151,10 @@ internal fun CollectorRewardArt(item:CollectorRewardItem,modifier:Modifier=Modif
                 "bolt"->R.drawable.profile_avatar_abraco_raposa
                 else->R.drawable.profile_avatar_dragao_estiloso
             }
-            coil3.compose.AsyncImage(model=resource,contentDescription=null,modifier=modifier,
+            // Match the actual circular profile portrait. The square source
+            // has corner pixels outside the artwork; do not expose them in previews.
+            coil3.compose.AsyncImage(model=resource,contentDescription=null,
+                modifier=modifier.clip(CircleShape),
                 contentScale=androidx.compose.ui.layout.ContentScale.Crop)
         }
         "frame" -> BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
@@ -178,7 +182,7 @@ private fun RewardPreview(reward:CollectorReward) {
         "banner"->Modifier.width(88.dp).height(46.dp)
         "theme"->Modifier.width(54.dp).height(84.dp)
         else->Modifier.size(62.dp)
-    }.clip(shape))
+    }.clip(if(item.slot=="avatar") CircleShape else shape))
 }
 
 @Composable
@@ -217,7 +221,8 @@ internal fun CollectorRewardsPage(level:Int) {
                         BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
                             val width=minOf(maxWidth,if(item.slot=="banner") 360.dp else if(item.slot=="theme") 180.dp else 200.dp)
                             val ratio=when(item.slot) { "banner"->3f; "theme"->9f/16f;else->1f }
-                            CollectorRewardArt(item,Modifier.size(width,width/ratio).clip(shape),animate=true)
+                            CollectorRewardArt(item,Modifier.size(width,width/ratio)
+                                .clip(if(item.slot=="avatar") CircleShape else shape),animate=true)
                         }
                     }
                 }

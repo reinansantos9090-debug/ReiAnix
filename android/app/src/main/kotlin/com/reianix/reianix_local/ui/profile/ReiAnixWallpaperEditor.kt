@@ -22,6 +22,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reianix.reianix_local.data.collector.CollectorRewardItem
 import com.reianix.reianix_local.data.collector.ReiAnixCollectorRewardStore
@@ -124,16 +127,32 @@ internal fun ReiAnixWallpaperEditor(onBack:()->Unit,banner:Boolean=false) {
                 items(arts.chunked(columns),key={it.first().id}) { row ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         row.forEach { art ->
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled=!busy){selectedId=art.id}) {
+                            Column(Modifier.weight(1f).clickable(enabled=!busy){selectedId=art.id}) {
                                 Box(Modifier.fillMaxWidth().aspectRatio(if(banner) 2f else 9f/16f).clip(RoundedCornerShape(10.dp))) {
                                     CollectorRewardArt(art,Modifier.matchParentSize())
                                     if(level<art.level) Icon(Icons.Outlined.Lock,stringResource(R.string.more_locked),
                                         tint=androidx.compose.ui.graphics.Color.White,
                                         modifier=Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha=.65f),RoundedCornerShape(6.dp)))
                                 }
-                                Text(stringResource(art.label),style=MaterialTheme.typography.labelSmall,
-                                    modifier=Modifier.padding(top=5.dp,bottom=2.dp),maxLines=2)
-                                if(level<art.level) Text(stringResource(R.string.finish_journey_level,art.level.toString()),style=MaterialTheme.typography.labelSmall)
+                                // Keep captions outside the image's rounded clipping layer.
+                                // Reserve actual font metrics for custom fonts and accessibility
+                                // scaling; the row grows naturally rather than clipping glyphs.
+                                val captionStyle=MaterialTheme.typography.bodySmall.copy(
+                                    fontSize=12.sp,
+                                    lineHeight=20.sp,
+                                    platformStyle=PlatformTextStyle(includeFontPadding=true)
+                                )
+                                Column(Modifier.fillMaxWidth().padding(top=5.dp,bottom=8.dp),
+                                    verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                    Text(stringResource(art.label),style=captionStyle,
+                                        modifier=Modifier.fillMaxWidth(),maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    if(level<art.level) Text(
+                                        stringResource(R.string.finish_journey_level,art.level.toString()),
+                                        style=captionStyle,
+                                        color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier=Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                         }
                         repeat(columns-row.size){Spacer(Modifier.weight(1f))}
