@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Missioni giornaliere</string>
+    <string name="collector_weekly">Bingo settimanale</string>
+    <string name="collector_rewards">Ricompense</string>
+    <string name="collector_daily_hint">Nuove missioni ogni giorno a mezzanotte.</string>
+    <string name="collector_weekly_hint">Nuova cartella ogni lunedì. Le sfide sono facoltative.</string>
+    <string name="collector_rewards_hint">Sali di livello per sbloccare oggetti esclusivi.</string>
+    <string name="collector_no_goals">Aggiungi contenuti riproducibili per ricevere sfide.</string>
+    <string name="collector_daily_bonus">Bonus giornaliero</string>
+    <string name="collector_complete_three">Completa tutte e tre le missioni</string>
+    <string name="collector_bingo_line">Completa una linea</string>
+    <string name="collector_bingo_full">Completa tutta la cartella</string>
+    <string name="collector_goal_minutes">Guarda %1$d min</string>
+    <string name="collector_goal_episodes">Completa %1$d episodio/i</string>
+    <string name="collector_goal_days">Sii attivo per %1$d giorni</string>
+    <string name="collector_goal_rating">Valuta un anime</string>
+    <string name="collector_goal_note">Scrivi una nota personale</string>
+    <string name="collector_goal_scene">Salva una scena</string>
+    <string name="collector_goal_roulette">Usa la roulette</string>
+    <string name="collector_rarity_common">Comune</string>
+    <string name="collector_rarity_uncommon">Non comune</string>
+    <string name="collector_rarity_rare">Raro</string>
+    <string name="collector_rarity_epic">Epico</string>
+    <string name="collector_rarity_legend">Leggendario</string>
+    <string name="collector_rarity_mythic">Mitico</string>
+    <string name="collector_reward_avatar">Avatar esclusivo</string>
+    <string name="collector_reward_banner">Banner esclusivo</string>
+    <string name="collector_reward_frame">Cornice del profilo</string>
+    <string name="collector_reward_theme">Tema esclusivo</string>
+    <string name="collector_reward_legend_avatar">Avatar leggendario</string>
+    <string name="collector_reward_animated_banner">Banner animato</string>
+    <string name="collector_reward_legend_theme">Tema leggendario</string>
+    <string name="collector_reward_mythic_frame">Cornice mitica</string>
+    <string name="collector_reward_supreme">Pacchetto ReiAnix Supremo</string>
+    <string name="collector_equip">Equipaggia</string>
+    <string name="collector_unequip">Rimuovi</string>
+</resources>

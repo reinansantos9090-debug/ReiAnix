@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Misje dzienne</string>
+    <string name="collector_weekly">Bingo tygodniowe</string>
+    <string name="collector_rewards">Nagrody</string>
+    <string name="collector_daily_hint">Nowe misje codziennie o północy.</string>
+    <string name="collector_weekly_hint">Nowa plansza w każdy poniedziałek. Wyzwania są opcjonalne.</string>
+    <string name="collector_rewards_hint">Zdobywaj poziomy, aby odblokować ekskluzywne przedmioty.</string>
+    <string name="collector_no_goals">Dodaj treści do odtwarzania, aby otrzymać wyzwania.</string>
+    <string name="collector_daily_bonus">Bonus dzienny</string>
+    <string name="collector_complete_three">Ukończ wszystkie trzy misje</string>
+    <string name="collector_bingo_line">Uzupełnij linię</string>
+    <string name="collector_bingo_full">Uzupełnij całą planszę</string>
+    <string name="collector_goal_minutes">Oglądaj przez %1$d min</string>
+    <string name="collector_goal_episodes">Ukończ odcinki (liczba: %1$d)</string>
+    <string name="collector_goal_days">Bądź aktywny w różne dni (liczba: %1$d)</string>
+    <string name="collector_goal_rating">Oceń anime</string>
+    <string name="collector_goal_note">Napisz osobistą notatkę</string>
+    <string name="collector_goal_scene">Zapisz scenę</string>
+    <string name="collector_goal_roulette">Użyj ruletki</string>
+    <string name="collector_rarity_common">Zwykłe</string>
+    <string name="collector_rarity_uncommon">Niezwykłe</string>
+    <string name="collector_rarity_rare">Rzadkie</string>
+    <string name="collector_rarity_epic">Epickie</string>
+    <string name="collector_rarity_legend">Legendarne</string>
+    <string name="collector_rarity_mythic">Mityczne</string>
+    <string name="collector_reward_avatar">Ekskluzywny awatar</string>
+    <string name="collector_reward_banner">Ekskluzywny baner</string>
+    <string name="collector_reward_frame">Ramka profilu</string>
+    <string name="collector_reward_theme">Ekskluzywny motyw</string>
+    <string name="collector_reward_legend_avatar">Legendarny awatar</string>
+    <string name="collector_reward_animated_banner">Animowany baner</string>
+    <string name="collector_reward_legend_theme">Legendarny motyw</string>
+    <string name="collector_reward_mythic_frame">Mityczna ramka</string>
+    <string name="collector_reward_supreme">Pakiet ReiAnix Supreme</string>
+    <string name="collector_equip">Załóż</string>
+    <string name="collector_unequip">Zdejmij</string>
+</resources>

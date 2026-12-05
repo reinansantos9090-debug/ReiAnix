@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Misi harian</string>
+    <string name="collector_weekly">Bingo mingguan</string>
+    <string name="collector_rewards">Hadiah</string>
+    <string name="collector_daily_hint">Misi baru setiap hari pada tengah malam.</string>
+    <string name="collector_weekly_hint">Kartu baru setiap Senin. Tantangan bersifat opsional.</string>
+    <string name="collector_rewards_hint">Naikkan level untuk membuka item eksklusif.</string>
+    <string name="collector_no_goals">Tambahkan konten yang dapat diputar untuk menerima tantangan.</string>
+    <string name="collector_daily_bonus">Bonus harian</string>
+    <string name="collector_complete_three">Selesaikan ketiga misi</string>
+    <string name="collector_bingo_line">Lengkapi satu baris</string>
+    <string name="collector_bingo_full">Lengkapi seluruh kartu</string>
+    <string name="collector_goal_minutes">Tonton %1$d menit</string>
+    <string name="collector_goal_episodes">Selesaikan %1$d episode</string>
+    <string name="collector_goal_days">Aktif selama %1$d hari</string>
+    <string name="collector_goal_rating">Beri nilai pada anime</string>
+    <string name="collector_goal_note">Tulis catatan pribadi</string>
+    <string name="collector_goal_scene">Simpan adegan</string>
+    <string name="collector_goal_roulette">Gunakan rolet</string>
+    <string name="collector_rarity_common">Umum</string>
+    <string name="collector_rarity_uncommon">Tidak umum</string>
+    <string name="collector_rarity_rare">Langka</string>
+    <string name="collector_rarity_epic">Epik</string>
+    <string name="collector_rarity_legend">Legendaris</string>
+    <string name="collector_rarity_mythic">Mitis</string>
+    <string name="collector_reward_avatar">Avatar eksklusif</string>
+    <string name="collector_reward_banner">Banner eksklusif</string>
+    <string name="collector_reward_frame">Bingkai profil</string>
+    <string name="collector_reward_theme">Tema eksklusif</string>
+    <string name="collector_reward_legend_avatar">Avatar legendaris</string>
+    <string name="collector_reward_animated_banner">Banner animasi</string>
+    <string name="collector_reward_legend_theme">Tema legendaris</string>
+    <string name="collector_reward_mythic_frame">Bingkai mitis</string>
+    <string name="collector_reward_supreme">Paket ReiAnix Supreme</string>
+    <string name="collector_equip">Pakai</string>
+    <string name="collector_unequip">Lepas</string>
+</resources>

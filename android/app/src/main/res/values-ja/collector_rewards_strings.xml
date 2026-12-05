@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">デイリーミッション</string>
+    <string name="collector_weekly">週間ビンゴ</string>
+    <string name="collector_rewards">報酬</string>
+    <string name="collector_daily_hint">毎日午前0時に新しいミッションが登場します。</string>
+    <string name="collector_weekly_hint">毎週月曜日に新しいカードが登場します。挑戦は任意です。</string>
+    <string name="collector_rewards_hint">レベルを上げて限定アイテムを解除しましょう。</string>
+    <string name="collector_no_goals">再生可能なコンテンツを追加して挑戦を受け取りましょう。</string>
+    <string name="collector_daily_bonus">デイリーボーナス</string>
+    <string name="collector_complete_three">3つのミッションをすべて達成</string>
+    <string name="collector_bingo_line">1列を完成させる</string>
+    <string name="collector_bingo_full">カード全体を完成させる</string>
+    <string name="collector_goal_minutes">%1$d分視聴する</string>
+    <string name="collector_goal_episodes">%1$d話視聴完了する</string>
+    <string name="collector_goal_days">%1$d日間活動する</string>
+    <string name="collector_goal_rating">アニメを評価する</string>
+    <string name="collector_goal_note">個人メモを書く</string>
+    <string name="collector_goal_scene">シーンを保存する</string>
+    <string name="collector_goal_roulette">ルーレットを使う</string>
+    <string name="collector_rarity_common">コモン</string>
+    <string name="collector_rarity_uncommon">アンコモン</string>
+    <string name="collector_rarity_rare">レア</string>
+    <string name="collector_rarity_epic">エピック</string>
+    <string name="collector_rarity_legend">レジェンド</string>
+    <string name="collector_rarity_mythic">ミシック</string>
+    <string name="collector_reward_avatar">限定アバター</string>
+    <string name="collector_reward_banner">限定バナー</string>
+    <string name="collector_reward_frame">プロフィールフレーム</string>
+    <string name="collector_reward_theme">限定テーマ</string>
+    <string name="collector_reward_legend_avatar">伝説のアバター</string>
+    <string name="collector_reward_animated_banner">アニメーションバナー</string>
+    <string name="collector_reward_legend_theme">伝説のテーマ</string>
+    <string name="collector_reward_mythic_frame">神話のフレーム</string>
+    <string name="collector_reward_supreme">ReiAnix Supremeパック</string>
+    <string name="collector_equip">装備</string>
+    <string name="collector_unequip">解除</string>
+</resources>

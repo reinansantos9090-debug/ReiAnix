@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Mga araw-araw na misyon</string>
+    <string name="collector_weekly">Lingguhang bingo</string>
+    <string name="collector_rewards">Mga gantimpala</string>
+    <string name="collector_daily_hint">Bagong misyon araw-araw sa hatinggabi.</string>
+    <string name="collector_weekly_hint">Bagong card tuwing Lunes. Opsyonal ang mga hamon.</string>
+    <string name="collector_rewards_hint">Mag-level up para ma-unlock ang eksklusibong item.</string>
+    <string name="collector_no_goals">Magdagdag ng mapapanood na content para makatanggap ng hamon.</string>
+    <string name="collector_daily_bonus">Araw-araw na bonus</string>
+    <string name="collector_complete_three">Kumpletuhin ang tatlong misyon</string>
+    <string name="collector_bingo_line">Kumpletuhin ang isang linya</string>
+    <string name="collector_bingo_full">Kumpletuhin ang buong card</string>
+    <string name="collector_goal_minutes">Manood ng %1$d minuto</string>
+    <string name="collector_goal_episodes">Tapusin ang %1$d episode</string>
+    <string name="collector_goal_days">Maging aktibo sa %1$d araw</string>
+    <string name="collector_goal_rating">Markahan ang isang anime</string>
+    <string name="collector_goal_note">Sumulat ng personal na tala</string>
+    <string name="collector_goal_scene">I-save ang isang eksena</string>
+    <string name="collector_goal_roulette">Gamitin ang roleta</string>
+    <string name="collector_rarity_common">Karaniwan</string>
+    <string name="collector_rarity_uncommon">Di-karaniwan</string>
+    <string name="collector_rarity_rare">Bihira</string>
+    <string name="collector_rarity_epic">Epiko</string>
+    <string name="collector_rarity_legend">Maalamat</string>
+    <string name="collector_rarity_mythic">Mitiko</string>
+    <string name="collector_reward_avatar">Eksklusibong avatar</string>
+    <string name="collector_reward_banner">Eksklusibong banner</string>
+    <string name="collector_reward_frame">Frame ng profile</string>
+    <string name="collector_reward_theme">Eksklusibong tema</string>
+    <string name="collector_reward_legend_avatar">Maalamat na avatar</string>
+    <string name="collector_reward_animated_banner">Animated na banner</string>
+    <string name="collector_reward_legend_theme">Maalamat na tema</string>
+    <string name="collector_reward_mythic_frame">Mitikong frame</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme pack</string>
+    <string name="collector_equip">Isuot</string>
+    <string name="collector_unequip">Alisin</string>
+</resources>

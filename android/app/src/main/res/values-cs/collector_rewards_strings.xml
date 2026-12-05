@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Denní mise</string>
+    <string name="collector_weekly">Týdenní bingo</string>
+    <string name="collector_rewards">Odměny</string>
+    <string name="collector_daily_hint">Nové mise každý den o půlnoci.</string>
+    <string name="collector_weekly_hint">Nová karta každé pondělí. Výzvy jsou dobrovolné.</string>
+    <string name="collector_rewards_hint">Zvyšuj úroveň a odemykej exkluzivní předměty.</string>
+    <string name="collector_no_goals">Přidej přehrávatelný obsah a získej výzvy.</string>
+    <string name="collector_daily_bonus">Denní bonus</string>
+    <string name="collector_complete_three">Splň všechny tři mise</string>
+    <string name="collector_bingo_line">Vyplň jednu linii</string>
+    <string name="collector_bingo_full">Vyplň celou kartu</string>
+    <string name="collector_goal_minutes">Sleduj %1$d min</string>
+    <string name="collector_goal_episodes">Dokonči epizody (počet: %1$d)</string>
+    <string name="collector_goal_days">Buď aktivní v různých dnech (počet: %1$d)</string>
+    <string name="collector_goal_rating">Ohodnoť anime</string>
+    <string name="collector_goal_note">Napiš osobní poznámku</string>
+    <string name="collector_goal_scene">Ulož scénu</string>
+    <string name="collector_goal_roulette">Použij ruletu</string>
+    <string name="collector_rarity_common">Běžná</string>
+    <string name="collector_rarity_uncommon">Neobvyklá</string>
+    <string name="collector_rarity_rare">Vzácná</string>
+    <string name="collector_rarity_epic">Epická</string>
+    <string name="collector_rarity_legend">Legendární</string>
+    <string name="collector_rarity_mythic">Mýtická</string>
+    <string name="collector_reward_avatar">Exkluzivní avatar</string>
+    <string name="collector_reward_banner">Exkluzivní banner</string>
+    <string name="collector_reward_frame">Rámeček profilu</string>
+    <string name="collector_reward_theme">Exkluzivní motiv</string>
+    <string name="collector_reward_legend_avatar">Legendární avatar</string>
+    <string name="collector_reward_animated_banner">Animovaný banner</string>
+    <string name="collector_reward_legend_theme">Legendární motiv</string>
+    <string name="collector_reward_mythic_frame">Mýtický rámeček</string>
+    <string name="collector_reward_supreme">Balíček ReiAnix Supreme</string>
+    <string name="collector_equip">Nasadit</string>
+    <string name="collector_unequip">Sundat</string>
+</resources>

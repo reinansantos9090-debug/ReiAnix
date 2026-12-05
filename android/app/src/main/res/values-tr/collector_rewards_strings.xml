@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Günlük görevler</string>
+    <string name="collector_weekly">Haftalık bingo</string>
+    <string name="collector_rewards">Ödüller</string>
+    <string name="collector_daily_hint">Her gün gece yarısı yeni görevler.</string>
+    <string name="collector_weekly_hint">Her pazartesi yeni kart. Görevler isteğe bağlıdır.</string>
+    <string name="collector_rewards_hint">Özel öğeleri açmak için seviye atla.</string>
+    <string name="collector_no_goals">Görev almak için oynatılabilir içerik ekle.</string>
+    <string name="collector_daily_bonus">Günlük bonus</string>
+    <string name="collector_complete_three">Üç görevi de tamamla</string>
+    <string name="collector_bingo_line">Bir çizgiyi tamamla</string>
+    <string name="collector_bingo_full">Kartın tamamını bitir</string>
+    <string name="collector_goal_minutes">%1$d dk izle</string>
+    <string name="collector_goal_episodes">%1$d bölüm tamamla</string>
+    <string name="collector_goal_days">%1$d gün etkin ol</string>
+    <string name="collector_goal_rating">Bir animeyi puanla</string>
+    <string name="collector_goal_note">Kişisel not yaz</string>
+    <string name="collector_goal_scene">Bir sahne kaydet</string>
+    <string name="collector_goal_roulette">Ruleti kullan</string>
+    <string name="collector_rarity_common">Yaygın</string>
+    <string name="collector_rarity_uncommon">Nadir olmayan</string>
+    <string name="collector_rarity_rare">Nadir</string>
+    <string name="collector_rarity_epic">Destansı</string>
+    <string name="collector_rarity_legend">Efsanevi</string>
+    <string name="collector_rarity_mythic">Mitik</string>
+    <string name="collector_reward_avatar">Özel avatar</string>
+    <string name="collector_reward_banner">Özel afiş</string>
+    <string name="collector_reward_frame">Profil çerçevesi</string>
+    <string name="collector_reward_theme">Özel tema</string>
+    <string name="collector_reward_legend_avatar">Efsanevi avatar</string>
+    <string name="collector_reward_animated_banner">Hareketli afiş</string>
+    <string name="collector_reward_legend_theme">Efsanevi tema</string>
+    <string name="collector_reward_mythic_frame">Mitik çerçeve</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme paketi</string>
+    <string name="collector_equip">Kuşan</string>
+    <string name="collector_unequip">Çıkar</string>
+</resources>

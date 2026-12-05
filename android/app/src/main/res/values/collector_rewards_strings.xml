@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Daily missions</string>
+    <string name="collector_weekly">Weekly bingo</string>
+    <string name="collector_rewards">Rewards</string>
+    <string name="collector_daily_hint">New missions every day at midnight.</string>
+    <string name="collector_weekly_hint">New card every Monday. Challenges are optional.</string>
+    <string name="collector_rewards_hint">Level up to unlock exclusive items.</string>
+    <string name="collector_no_goals">Add playable content to receive challenges.</string>
+    <string name="collector_daily_bonus">Daily bonus</string>
+    <string name="collector_complete_three">Complete all three missions</string>
+    <string name="collector_bingo_line">Complete a line</string>
+    <string name="collector_bingo_full">Complete the entire card</string>
+    <string name="collector_goal_minutes">Watch %1$d min</string>
+    <string name="collector_goal_episodes">Complete %1$d episode(s)</string>
+    <string name="collector_goal_days">Be active on %1$d days</string>
+    <string name="collector_goal_rating">Rate an anime</string>
+    <string name="collector_goal_note">Write a personal note</string>
+    <string name="collector_goal_scene">Save a scene</string>
+    <string name="collector_goal_roulette">Use the roulette</string>
+    <string name="collector_rarity_common">Common</string>
+    <string name="collector_rarity_uncommon">Uncommon</string>
+    <string name="collector_rarity_rare">Rare</string>
+    <string name="collector_rarity_epic">Epic</string>
+    <string name="collector_rarity_legend">Legendary</string>
+    <string name="collector_rarity_mythic">Mythic</string>
+    <string name="collector_reward_avatar">Exclusive avatar</string>
+    <string name="collector_reward_banner">Exclusive banner</string>
+    <string name="collector_reward_frame">Profile frame</string>
+    <string name="collector_reward_theme">Exclusive theme</string>
+    <string name="collector_reward_legend_avatar">Legendary avatar</string>
+    <string name="collector_reward_animated_banner">Animated banner</string>
+    <string name="collector_reward_legend_theme">Legendary theme</string>
+    <string name="collector_reward_mythic_frame">Mythic frame</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme pack</string>
+    <string name="collector_equip">Equip</string>
+    <string name="collector_unequip">Unequip</string>
+</resources>

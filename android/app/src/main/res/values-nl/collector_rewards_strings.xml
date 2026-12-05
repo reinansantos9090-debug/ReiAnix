@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Dagelijkse missies</string>
+    <string name="collector_weekly">Wekelijkse bingo</string>
+    <string name="collector_rewards">Beloningen</string>
+    <string name="collector_daily_hint">Elke dag om middernacht nieuwe missies.</string>
+    <string name="collector_weekly_hint">Elke maandag een nieuwe kaart. Uitdagingen zijn optioneel.</string>
+    <string name="collector_rewards_hint">Stijg in niveau om exclusieve items te ontgrendelen.</string>
+    <string name="collector_no_goals">Voeg afspeelbare inhoud toe om uitdagingen te ontvangen.</string>
+    <string name="collector_daily_bonus">Dagelijkse bonus</string>
+    <string name="collector_complete_three">Voltooi alle drie missies</string>
+    <string name="collector_bingo_line">Voltooi een lijn</string>
+    <string name="collector_bingo_full">Voltooi de hele kaart</string>
+    <string name="collector_goal_minutes">Kijk %1$d min</string>
+    <string name="collector_goal_episodes">Voltooi %1$d aflevering(en)</string>
+    <string name="collector_goal_days">Wees %1$d dagen actief</string>
+    <string name="collector_goal_rating">Beoordeel een anime</string>
+    <string name="collector_goal_note">Schrijf een persoonlijke notitie</string>
+    <string name="collector_goal_scene">Sla een scène op</string>
+    <string name="collector_goal_roulette">Gebruik de roulette</string>
+    <string name="collector_rarity_common">Gewoon</string>
+    <string name="collector_rarity_uncommon">Ongewoon</string>
+    <string name="collector_rarity_rare">Zeldzaam</string>
+    <string name="collector_rarity_epic">Episch</string>
+    <string name="collector_rarity_legend">Legendarisch</string>
+    <string name="collector_rarity_mythic">Mythisch</string>
+    <string name="collector_reward_avatar">Exclusieve avatar</string>
+    <string name="collector_reward_banner">Exclusieve banner</string>
+    <string name="collector_reward_frame">Profielframe</string>
+    <string name="collector_reward_theme">Exclusief thema</string>
+    <string name="collector_reward_legend_avatar">Legendarische avatar</string>
+    <string name="collector_reward_animated_banner">Geanimeerde banner</string>
+    <string name="collector_reward_legend_theme">Legendarisch thema</string>
+    <string name="collector_reward_mythic_frame">Mythisch frame</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme-pakket</string>
+    <string name="collector_equip">Uitrusten</string>
+    <string name="collector_unequip">Verwijderen</string>
+</resources>

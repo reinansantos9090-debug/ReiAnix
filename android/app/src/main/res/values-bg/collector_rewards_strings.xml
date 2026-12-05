@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Ежедневни мисии</string>
+    <string name="collector_weekly">Седмично бинго</string>
+    <string name="collector_rewards">Награди</string>
+    <string name="collector_daily_hint">Нови мисии всеки ден в полунощ.</string>
+    <string name="collector_weekly_hint">Нова карта всеки понеделник. Предизвикателствата са по желание.</string>
+    <string name="collector_rewards_hint">Повишавай нивото си, за да отключваш ексклузивни предмети.</string>
+    <string name="collector_no_goals">Добави съдържание за възпроизвеждане, за да получиш предизвикателства.</string>
+    <string name="collector_daily_bonus">Ежедневен бонус</string>
+    <string name="collector_complete_three">Завърши и трите мисии</string>
+    <string name="collector_bingo_line">Запълни една линия</string>
+    <string name="collector_bingo_full">Запълни цялата карта</string>
+    <string name="collector_goal_minutes">Гледай %1$d мин</string>
+    <string name="collector_goal_episodes">Завърши %1$d епизода</string>
+    <string name="collector_goal_days">Бъди активен през %1$d дни</string>
+    <string name="collector_goal_rating">Оцени аниме</string>
+    <string name="collector_goal_note">Напиши лична бележка</string>
+    <string name="collector_goal_scene">Запази сцена</string>
+    <string name="collector_goal_roulette">Използвай рулетката</string>
+    <string name="collector_rarity_common">Обикновена</string>
+    <string name="collector_rarity_uncommon">Необичайна</string>
+    <string name="collector_rarity_rare">Рядка</string>
+    <string name="collector_rarity_epic">Епична</string>
+    <string name="collector_rarity_legend">Легендарна</string>
+    <string name="collector_rarity_mythic">Митична</string>
+    <string name="collector_reward_avatar">Ексклузивен аватар</string>
+    <string name="collector_reward_banner">Ексклузивен банер</string>
+    <string name="collector_reward_frame">Рамка на профила</string>
+    <string name="collector_reward_theme">Ексклузивна тема</string>
+    <string name="collector_reward_legend_avatar">Легендарен аватар</string>
+    <string name="collector_reward_animated_banner">Анимиран банер</string>
+    <string name="collector_reward_legend_theme">Легендарна тема</string>
+    <string name="collector_reward_mythic_frame">Митична рамка</string>
+    <string name="collector_reward_supreme">Пакет ReiAnix Supreme</string>
+    <string name="collector_equip">Приложи</string>
+    <string name="collector_unequip">Премахни</string>
+</resources>

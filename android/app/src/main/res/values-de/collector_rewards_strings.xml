@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Tagesmissionen</string>
+    <string name="collector_weekly">Wochenbingo</string>
+    <string name="collector_rewards">Belohnungen</string>
+    <string name="collector_daily_hint">Neue Missionen täglich um Mitternacht.</string>
+    <string name="collector_weekly_hint">Neue Karte jeden Montag. Aufgaben sind freiwillig.</string>
+    <string name="collector_rewards_hint">Steige im Level auf, um exklusive Gegenstände freizuschalten.</string>
+    <string name="collector_no_goals">Füge abspielbare Inhalte hinzu, um Aufgaben zu erhalten.</string>
+    <string name="collector_daily_bonus">Tagesbonus</string>
+    <string name="collector_complete_three">Erfülle alle drei Missionen</string>
+    <string name="collector_bingo_line">Vervollständige eine Linie</string>
+    <string name="collector_bingo_full">Vervollständige die ganze Karte</string>
+    <string name="collector_goal_minutes">Sieh %1$d Min. an</string>
+    <string name="collector_goal_episodes">Schließe %1$d Folge(n) ab</string>
+    <string name="collector_goal_days">Sei an %1$d Tagen aktiv</string>
+    <string name="collector_goal_rating">Bewerte einen Anime</string>
+    <string name="collector_goal_note">Schreibe eine persönliche Notiz</string>
+    <string name="collector_goal_scene">Speichere eine Szene</string>
+    <string name="collector_goal_roulette">Nutze das Roulette</string>
+    <string name="collector_rarity_common">Gewöhnlich</string>
+    <string name="collector_rarity_uncommon">Ungewöhnlich</string>
+    <string name="collector_rarity_rare">Selten</string>
+    <string name="collector_rarity_epic">Episch</string>
+    <string name="collector_rarity_legend">Legendär</string>
+    <string name="collector_rarity_mythic">Mythisch</string>
+    <string name="collector_reward_avatar">Exklusiver Avatar</string>
+    <string name="collector_reward_banner">Exklusives Banner</string>
+    <string name="collector_reward_frame">Profilrahmen</string>
+    <string name="collector_reward_theme">Exklusives Design</string>
+    <string name="collector_reward_legend_avatar">Legendärer Avatar</string>
+    <string name="collector_reward_animated_banner">Animiertes Banner</string>
+    <string name="collector_reward_legend_theme">Legendäres Design</string>
+    <string name="collector_reward_mythic_frame">Mythischer Rahmen</string>
+    <string name="collector_reward_supreme">ReiAnix-Supreme-Paket</string>
+    <string name="collector_equip">Ausrüsten</string>
+    <string name="collector_unequip">Ablegen</string>
+</resources>

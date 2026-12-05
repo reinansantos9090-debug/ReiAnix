@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Daglige oppdrag</string>
+    <string name="collector_weekly">Ukentlig bingo</string>
+    <string name="collector_rewards">Belønninger</string>
+    <string name="collector_daily_hint">Nye oppdrag hver dag ved midnatt.</string>
+    <string name="collector_weekly_hint">Nytt kort hver mandag. Utfordringer er frivillige.</string>
+    <string name="collector_rewards_hint">Gå opp i nivå for å låse opp eksklusive gjenstander.</string>
+    <string name="collector_no_goals">Legg til avspillbart innhold for å motta utfordringer.</string>
+    <string name="collector_daily_bonus">Daglig bonus</string>
+    <string name="collector_complete_three">Fullfør alle tre oppdrag</string>
+    <string name="collector_bingo_line">Fullfør en linje</string>
+    <string name="collector_bingo_full">Fullfør hele kortet</string>
+    <string name="collector_goal_minutes">Se i %1$d min</string>
+    <string name="collector_goal_episodes">Fullfør %1$d episode(r)</string>
+    <string name="collector_goal_days">Vær aktiv i %1$d dager</string>
+    <string name="collector_goal_rating">Vurder en anime</string>
+    <string name="collector_goal_note">Skriv et personlig notat</string>
+    <string name="collector_goal_scene">Lagre en scene</string>
+    <string name="collector_goal_roulette">Bruk ruletten</string>
+    <string name="collector_rarity_common">Vanlig</string>
+    <string name="collector_rarity_uncommon">Uvanlig</string>
+    <string name="collector_rarity_rare">Sjelden</string>
+    <string name="collector_rarity_epic">Episk</string>
+    <string name="collector_rarity_legend">Legendarisk</string>
+    <string name="collector_rarity_mythic">Mytisk</string>
+    <string name="collector_reward_avatar">Eksklusiv avatar</string>
+    <string name="collector_reward_banner">Eksklusivt banner</string>
+    <string name="collector_reward_frame">Profilramme</string>
+    <string name="collector_reward_theme">Eksklusivt tema</string>
+    <string name="collector_reward_legend_avatar">Legendarisk avatar</string>
+    <string name="collector_reward_animated_banner">Animert banner</string>
+    <string name="collector_reward_legend_theme">Legendarisk tema</string>
+    <string name="collector_reward_mythic_frame">Mytisk ramme</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme-pakke</string>
+    <string name="collector_equip">Bruk</string>
+    <string name="collector_unequip">Fjern</string>
+</resources>

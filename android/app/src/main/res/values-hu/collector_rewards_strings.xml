@@ -1,0 +1,37 @@
+<resources>
+    <string name="collector_daily">Napi küldetések</string>
+    <string name="collector_weekly">Heti bingó</string>
+    <string name="collector_rewards">Jutalmak</string>
+    <string name="collector_daily_hint">Új küldetések minden nap éjfélkor.</string>
+    <string name="collector_weekly_hint">Új kártya minden hétfőn. A kihívások választhatók.</string>
+    <string name="collector_rewards_hint">Lépj szintet exkluzív tárgyak feloldásához.</string>
+    <string name="collector_no_goals">Adj hozzá lejátszható tartalmat a kihívásokhoz.</string>
+    <string name="collector_daily_bonus">Napi bónusz</string>
+    <string name="collector_complete_three">Teljesítsd mindhárom küldetést</string>
+    <string name="collector_bingo_line">Tölts ki egy vonalat</string>
+    <string name="collector_bingo_full">Töltsd ki a teljes kártyát</string>
+    <string name="collector_goal_minutes">Nézz %1$d percet</string>
+    <string name="collector_goal_episodes">Fejezz be %1$d epizódot</string>
+    <string name="collector_goal_days">Légy aktív %1$d napon</string>
+    <string name="collector_goal_rating">Értékelj egy animét</string>
+    <string name="collector_goal_note">Írj személyes jegyzetet</string>
+    <string name="collector_goal_scene">Ments el egy jelenetet</string>
+    <string name="collector_goal_roulette">Használd a rulettet</string>
+    <string name="collector_rarity_common">Gyakori</string>
+    <string name="collector_rarity_uncommon">Szokatlan</string>
+    <string name="collector_rarity_rare">Ritka</string>
+    <string name="collector_rarity_epic">Epikus</string>
+    <string name="collector_rarity_legend">Legendás</string>
+    <string name="collector_rarity_mythic">Mitikus</string>
+    <string name="collector_reward_avatar">Exkluzív avatar</string>
+    <string name="collector_reward_banner">Exkluzív banner</string>
+    <string name="collector_reward_frame">Profilkeret</string>
+    <string name="collector_reward_theme">Exkluzív téma</string>
+    <string name="collector_reward_legend_avatar">Legendás avatar</string>
+    <string name="collector_reward_animated_banner">Animált banner</string>
+    <string name="collector_reward_legend_theme">Legendás téma</string>
+    <string name="collector_reward_mythic_frame">Mitikus keret</string>
+    <string name="collector_reward_supreme">ReiAnix Supreme csomag</string>
+    <string name="collector_equip">Felszerelés</string>
+    <string name="collector_unequip">Levétel</string>
+</resources>
