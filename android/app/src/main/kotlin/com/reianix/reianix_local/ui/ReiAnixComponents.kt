@@ -109,6 +109,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.reianix.reianix_local.ui.artwork.ReiAnixEpisodeThumbnail
 import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
 import com.reianix.reianix_local.ui.model.ReiAnixEpisodeUiModel
@@ -1041,48 +1042,22 @@ fun ReiAnixAnimeCard(
                     exactPosterSlotPx = exactPosterSlotPx.takeIf { sharedPosterKey == null },
                 )
                 if (favorite || watching || watched || completed) {
-                    Text(
+                    ReiAnixPosterStatusLabel(
                         text = when {
                             completed -> stringResource(R.string.flow_finished)
                             watching -> stringResource(R.string.ui_watching)
                             watched -> stringResource(R.string.common_watched)
                             else -> stringResource(R.string.ui_my_list)
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(ReiAnixTokens.Spacing.sm)
-                            .background(
-                                color = ReiAnixTokens.Colors.overlay,
-                                shape = ReiAnixTokens.Shapes.chip,
-                            )
-                            .padding(
-                                horizontal = ReiAnixTokens.Spacing.sm,
-                                vertical = ReiAnixTokens.Spacing.xs,
-                            ),
+                        modifier = Modifier.align(Alignment.TopStart),
                     )
                 }
                 if (!bottomBadgeText.isNullOrBlank()) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = ReiAnixTokens.Spacing.md),
-                        shape = ReiAnixTokens.Shapes.chip,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = ReiAnixTokens.Colors.surfaceOverlayAlpha),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        Text(
-                            text = localizedUiLabel(bottomBadgeText),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                horizontal = ReiAnixTokens.Spacing.md,
-                                vertical = ReiAnixTokens.Spacing.xs,
-                            ),
-                        )
-                    }
+                    ReiAnixPosterStatusLabel(
+                        text = localizedUiLabel(bottomBadgeText),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        bottom = true,
+                    )
                 }
                 // Most library posters have no playback progress. Skip composing
                 // Material's progress indicator entirely for those cards; in a dense
@@ -1122,6 +1097,34 @@ fun ReiAnixAnimeCard(
             }
             }
         }
+    }
+}
+
+/** Shared compact overlay for status and media labels. Its typography follows
+ * the fixed poster-details density, not the selectable artwork size. */
+@Composable
+private fun ReiAnixPosterStatusLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    bottom: Boolean = false,
+) {
+    ReiAnixHybridPosterDetails {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 8.sp,
+                lineHeight = 11.sp,
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true),
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier
+                .padding(start = 6.dp, end = 6.dp, top = if (bottom) 0.dp else 6.dp,
+                    bottom = if (bottom) 8.dp else 0.dp)
+                .background(Color.Black.copy(alpha = .45f), ReiAnixTokens.Shapes.chip)
+                .padding(horizontal = 5.dp, vertical = 2.dp),
+        )
     }
 }
 
