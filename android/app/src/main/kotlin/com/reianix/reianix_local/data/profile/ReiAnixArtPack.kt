@@ -11,28 +11,24 @@ internal object ReiAnixArtPack {
     // The remaining user-selected reference images come first.
     val banners = listOf(
         "samurai_rubro_cinematico" to "Samurai rubro",
-        "fuji_sakura_torii" to "Fuji e sakuras",
         "oceano_azul" to "Oceano azul",
     ).map { PersonalArt("banners", it.first, it.second) } + listOf(
-        "chuva_neon" to "Chuva neon", "cidade_dourada" to "Cidade dourada",
-        "montanha_nevada" to "Montanha nevada", "quarto_gamer" to "Quarto gamer",
+        "chuva_neon" to "Chuva neon", 
+        "quarto_gamer" to "Quarto gamer",
         "ruinas_submersas" to "Ruínas submersas", "sakura_lunar" to "Sakura lunar",
     ).map { PersonalArt("banners", it.first, it.second) } + listOf(
-        "samurai_lua_rubra" to "Samurai da lua rubra", "ruas_neon_violeta" to "Ruas neon violeta",
-        "eclipse_dourado" to "Eclipse dourado", "costa_estelar_turquesa" to "Costa estelar turquesa",
+        "ruas_neon_violeta" to "Ruas neon violeta",
+        "costa_estelar_turquesa" to "Costa estelar turquesa",
     ).map { PersonalArt("banners", it.first, it.second, "png") }
     // Keep the remaining reference image first; low-resolution presets are excluded.
     val wallpapers = listOf(
         "cidade_chuvosa_violeta" to "Cidade chuvosa violeta",
     ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
         "cafe_chuvoso" to "Café chuvoso", "caminho_sakura" to "Caminho sakura",
-        "costa_ao_entardecer" to "Costa ao entardecer", "crepusculo_urbano" to "Crepúsculo urbano",
+        "crepusculo_urbano" to "Crepúsculo urbano",
         "magia_violeta" to "Magia violeta", 
         "viajante_lunar" to "Viajante lunar",
-    ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
-        "samurai_escarlate" to "Samurai escarlate", "toquio_violeta" to "Tóquio violeta",
-        "manga_lunar" to "Mangá lunar",
-    ).map { PersonalArt("wallpapers", it.first, it.second, "png") }
+    ).map { PersonalArt("wallpapers", it.first, it.second) }
     private val allowed = (banners + wallpapers).associateBy { it.path }
 
     fun available(banner: Boolean): List<PersonalArt> = if (banner) banners else wallpapers
