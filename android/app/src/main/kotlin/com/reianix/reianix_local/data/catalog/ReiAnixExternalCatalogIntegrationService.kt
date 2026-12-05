@@ -1,6 +1,8 @@
 package com.reianix.reianix_local.data.catalog
 
 import com.reianix.reianix_local.data.media.LocalCatalogLookup
+import com.reianix.reianix_local.data.anilist.CatalogTitleRecognition
+import com.reianix.reianix_local.data.anilist.ReiAnixAniListDescriptionLocalizer
 import com.reianix.reianix_local.data.media.LocalCatalogLookupPolicy
 import com.reianix.reianix_local.data.sqlite.localCatalogLookup
 
@@ -41,6 +43,7 @@ class ReiAnixExternalCatalogIntegrationService(
     private val identifierResolver: ReiAnixCatalogIdResolver? = null,
     private val candidateMetadataPublisher: ((Long, ReiAnixCatalogAnime) -> Unit)? = null,
     private val metadataCommitPublisher: ((Long) -> Unit)? = null,
+    private val titleLocalizer: ReiAnixAniListDescriptionLocalizer? = null,
 ) {
     private val enrichmentPassMutex = Mutex()
 
@@ -168,14 +171,8 @@ class ReiAnixExternalCatalogIntegrationService(
             }
             when (result) {
                 is ReiAnixCatalogResult.Success -> {
-                    val candidates = if (lookupMode == LocalCatalogLookup.NORMAL) result.value else result.value.filter {
-                        allowsLocalCatalogCandidate(lookupMode, local.lookupTitle, it)
-                    }
-                    val candidate = candidates.firstOrNull {
-                        target.posterUrl != null && it.coverUrl == target.posterUrl
-                    } ?: candidates.firstOrNull {
-                        !it.synopsis.isNullOrBlank()
-                    } ?: candidates.firstOrNull()
+                    val evidence = CatalogTitleRecognition.evidence(local, library.listEpisodes(local.id))
+                    val candidate = CatalogTitleRecognition.unique(rankRecognizedKitsu(evidence, result.value))
                     if (candidate != null) {
                         candidateMetadataPublisher?.invoke(target.animeId, candidate)
                         offered++
@@ -472,6 +469,14 @@ class ReiAnixExternalCatalogIntegrationService(
             mode, title, listOf(remote.title) + remote.alternativeTitles,
         )
 
+    private fun rankRecognizedKitsu(
+        evidence: CatalogTitleRecognition.Evidence,
+        candidates: Collection<ReiAnixCatalogAnime>,
+    ): List<Pair<ReiAnixCatalogAnime, Double>> = CatalogTitleRecognition.rank(
+        evidence, candidates, { listOf(it.title) + it.alternativeTitles },
+        { it.releaseYear }, { it.durationMinutes }, { it.format },
+    )
+
     private suspend fun resolve(
         provider: ReiAnixAnimeCatalogProvider,
         anime: ReiAnixAnimeRecord,
@@ -479,6 +484,7 @@ class ReiAnixExternalCatalogIntegrationService(
         ids: ReiAnixExternalCatalogIds,
         lookupMode: LocalCatalogLookup,
     ): Resolution {
+        var evidence = CatalogTitleRecognition.evidence(anime, library.listEpisodes(anime.id))
         val knownId = ids.idFor(provider.source)
         if (!knownId.isNullOrBlank()) {
             return when (val result = provider.getAnime(knownId)) {
@@ -489,7 +495,9 @@ class ReiAnixExternalCatalogIntegrationService(
                 is ReiAnixCatalogResult.Success -> {
                     val remote = result.value ?: return Resolution(ReiAnixCatalogIdentityDecision.UNRESOLVED)
                     val evaluation = ReiAnixCatalogIdentityMatcher.evaluate(anime.id, identity, remote, ids)
-                    val artworkCandidates = usableCatalogArtworkCandidates(listOf(remote))
+                    val artworkCandidates = if (evaluation.value != null ||
+                        CatalogTitleRecognition.unique(rankRecognizedKitsu(evidence, listOf(remote))) != null)
+                        usableCatalogArtworkCandidates(listOf(remote)) else emptyList()
                     val verified = evaluation.value?.let { VerifiedRemote(remote, it) }
                     Resolution(evaluation.decision, verified, artworkCandidates)
                 }
@@ -498,9 +506,7 @@ class ReiAnixExternalCatalogIntegrationService(
 
         val candidates = linkedMapOf<String, ReiAnixCatalogAnime>()
         var incompleteSearch = false
-        for (query in identity.titles.asSequence().map(String::trim).filter(String::isNotEmpty)
-            .distinct().take(MAX_SEARCH_TERMS)
-        ) {
+        for (query in evidence.queries(6)) {
             currentCoroutineContext().ensureActive()
             when (val result = provider.searchAnime(query, SEARCH_LIMIT)) {
                 is ReiAnixCatalogResult.Failure -> {
@@ -512,7 +518,7 @@ class ReiAnixExternalCatalogIntegrationService(
                         val remoteId = remote.ids.idFor(remote.source)
                         if (remoteId.isNullOrBlank()) {
                             incompleteSearch = true
-                        } else if (allowsLocalCatalogCandidate(lookupMode, anime.lookupTitle, remote)) {
+                        } else if (lookupMode != LocalCatalogLookup.PERSONAL) {
                             candidates.putIfAbsent(remoteId, remote)
                         }
                     }
@@ -522,7 +528,19 @@ class ReiAnixExternalCatalogIntegrationService(
 
         // An incomplete search cannot authorize metadata or ID persistence. Candidate images
         // from successful queries remain usable and do not suppress later providers.
-        val artworkCandidates = usableCatalogArtworkCandidates(candidates.values)
+        if (CatalogTitleRecognition.unique(rankRecognizedKitsu(evidence, candidates.values)) == null) {
+            evidence.translationInput()?.let { titleLocalizer?.translateTitleToEnglish(it) }?.let { translated ->
+                evidence = evidence.copy(translated = translated)
+                when (val result = provider.searchAnime(translated, SEARCH_LIMIT)) {
+                    is ReiAnixCatalogResult.Failure -> incompleteSearch = true
+                    is ReiAnixCatalogResult.Success -> result.value.forEach { remote ->
+                        remote.ids.idFor(remote.source)?.let { candidates.putIfAbsent(it, remote) }
+                    }
+                }
+            }
+        }
+        val recognized = CatalogTitleRecognition.unique(rankRecognizedKitsu(evidence, candidates.values))
+        val artworkCandidates = usableCatalogArtworkCandidates(listOfNotNull(recognized))
         if (incompleteSearch) {
             record(
                 provider.source,
@@ -537,7 +555,7 @@ class ReiAnixExternalCatalogIntegrationService(
         }
 
         val evaluation = ReiAnixCatalogIdentityMatcher.evaluateCandidates(
-            anime.id, identity, candidates.values, ids,
+            anime.id, identity, listOfNotNull(recognized), ids,
         )
         val verified = evaluation.value?.let { VerifiedRemote(it.remote, it.match) }
         return Resolution(

@@ -109,6 +109,31 @@ class ReiAnixAniListDescriptionLocalizer(
         }
     }
 
+    /** Fallback only; shares the existing daily quota and persistent cache. */
+    internal suspend fun translateTitleToEnglish(title: String): String? = withContext(Dispatchers.IO) {
+        val input = title.trim()
+        if (input.length !in 3..120) return@withContext null
+        val key = "title-en-v1:" + cacheKey(input, "pt")
+        val lock = keyLocks.getOrPut(key) { Mutex() }
+        try {
+            lock.withLock {
+                val cached = readCacheEntry(key)
+                cached?.optString("translated")?.takeIf(String::isNotBlank)?.let { return@withLock it }
+                if ((cached?.optDouble("retry_after", 0.0) ?: 0.0) > epochSeconds()) return@withLock null
+                val translated = kotlinx.coroutines.withTimeoutOrNull(4500L) {
+                    translationPermits.withPermit { translateChunk(input, "pt", "en") }
+                }?.takeIf { it.length in 3..120 && CatalogTitleRecognition.usableTitle(it) }
+                cacheEntry(key, JSONObject().put("updated_at", epochSeconds())
+                    .put("status", if (translated == null) "failed" else "ok")
+                    .put("retry_after", if (translated == null) epochSeconds() + FAILED_RETRY_WINDOW_SECONDS else 0.0)
+                    .apply { if (translated != null) put("translated", translated) })
+                translated
+            }
+        } finally {
+            evictUnusedKeyLocksIfNeeded()
+        }
+    }
+
     suspend fun getCachedDescriptionPtBr(description: String, sourceLanguage: String? = null): String? =
         withContext(Dispatchers.IO) { getCachedDescriptionPtBrOnIo(description, sourceLanguage) }
 
@@ -240,9 +265,9 @@ class ReiAnixAniListDescriptionLocalizer(
         return normalizeDescription(translatedParagraphs.joinToString("\n\n"))
     }
 
-    private suspend fun translateChunk(text: String, source: String): String? {
+    private suspend fun translateChunk(text: String, source: String, target: String = TARGET_LANGUAGE): String? {
         val encodedText = URLEncoder.encode(text, Charsets.UTF_8.name())
-        val langPair = URLEncoder.encode("$source|$TARGET_LANGUAGE", Charsets.UTF_8.name())
+        val langPair = URLEncoder.encode("$source|$target", Charsets.UTF_8.name())
         val url = "$TRANSLATION_ENDPOINT?q=$encodedText&langpair=$langPair&mt=1"
         var attempt = 0
         while (attempt < MAX_TRANSLATION_ATTEMPTS) {

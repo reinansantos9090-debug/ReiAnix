@@ -92,7 +92,8 @@ internal fun isKitsuUpgradeTarget(row: ReiAnixLibraryCatalogRow): Boolean {
         row.episodes.none { it.missing != true &&
             (it.availabilityState.isNullOrBlank() || it.availabilityState.equals("available", true)) }
     ) return false
-    if (anime.metadataSource.equals("kitsu", true) || anime.metadataSource.equals("kitsu_candidate", true)) return true
+    if (anime.metadataSource.equals("kitsu", true) || anime.metadataSource.equals("kitsu_candidate", true) ||
+        anime.metadataSource.equals("anilist_candidate", true)) return true
     val ready = row.animeArtwork.filter { it.status.equals("ready", true) &&
         it.localPath?.let { path -> File(path).isFile && File(path).length() > 0L } == true }
     val posters = ready.filter { it.artworkType.equals("poster", true) || it.artworkType.equals("cover", true) }
@@ -186,7 +187,7 @@ internal fun rotateArtworkDiscoveryIds(ids: List<Long>, cursor: Long): List<Long
 internal const val ARTWORK_DISCOVERY_CURSOR_PREFERENCE = "__reianix.internal.artwork_discovery_cursor_v1"
 internal const val ARTWORK_DISCOVERY_ATTEMPT_PREFERENCE_PREFIX = "__reianix.internal.artwork_discovery_attempt_v1."
 private const val LEGACY_KITSU_UPGRADE_ATTEMPT_PREFIX = "__reianix.internal.kitsu_anilist_upgrade_v1."
-private const val KITSU_UPGRADE_ATTEMPT_PREFIX = "__reianix.internal.kitsu_anilist_upgrade_v2."
+private const val KITSU_UPGRADE_ATTEMPT_PREFIX = "__reianix.internal.kitsu_anilist_upgrade_v3."
 private const val KITSU_UPGRADE_INTERVAL_MS = 2_200L
 private const val KITSU_UPGRADE_COOLDOWN_SECONDS = 24L * 60L * 60L
 
@@ -416,7 +417,8 @@ class ReiAnixAniListIntegrationService(
             if (expectedEdition.conflict) return AniListResult.Failure(
                 AniListError.InvalidRequest("Temporada ou parte local ambígua. Dados atuais preservados."),
             )
-            val terms = editionAwareRepairSearchTerms(titles, local.lookupTitle, expectedEdition)
+            var recognition = CatalogTitleRecognition.evidence(local, episodes)
+            val terms = (editionAwareRepairSearchTerms(titles, local.lookupTitle, expectedEdition).take(4) + recognition.queries() + editionAwareRepairSearchTerms(titles, local.lookupTitle, expectedEdition)).distinct().take(8)
             val anchor = local.lookupTitle.takeIf(String::isNotBlank) ?: local.title
             if (terms.isEmpty() || anchor.isBlank()) return AniListResult.Failure(
                 AniListError.InvalidRequest("O anime não tem título válido para identificação."),
@@ -454,6 +456,27 @@ class ReiAnixAniListIntegrationService(
                         rankExplicitAniListRepair(local, anchor, candidates, evidence)
                     }
                     if ((ranked.firstOrNull()?.score ?: 0.0) >= EXPLICIT_REPAIR_MIN_SCORE) break
+                }
+            }
+            if (automaticKitsuUpgrade) {
+                var recognized = rankRecognizedAniList(recognition, candidates)
+                if (CatalogTitleRecognition.unique(recognized) == null) {
+                    recognition.translationInput()?.let { descriptionLocalizer?.translateTitleToEnglish(it) }?.let {
+                        recognition = recognition.copy(translated = it)
+                        if (!mayUpgrade()) return AniListResult.Failure(AniListError.InvalidRequest("Automatic upgrade deferred."))
+                        when (val translated = repairClient.searchAnimeAliases(listOf(it))) {
+                            is AniListResult.Success -> candidates = (candidates + translated.value).distinctBy { item -> item.id }
+                            is AniListResult.Failure -> return translated
+                        }
+                    }
+                    recognized = rankRecognizedAniList(recognition, candidates)
+                }
+                val editionCompatible = recognized.filter { repairEditionCompatible(expectedEdition, it.first, candidates) }
+                if (CatalogTitleRecognition.unique(editionCompatible) == null) return AniListResult.Failure(
+                    AniListError.InvalidRequest("Nenhuma correspondência confiável para reparo automático."),
+                )
+                ranked = editionCompatible.map { (remote, score) ->
+                    ReiAnixAniListMatcher.RankedCandidate(remote, score, "local_evidence")
                 }
             }
             Log.d(TAG, "Explicit AniList repair animeId=$animeId queries=${terms.size} returned=${candidates.size} " +
@@ -535,7 +558,7 @@ class ReiAnixAniListIntegrationService(
                 WHERE COALESCE(a.anilist_match_manual,0)=0
                   AND LOWER(COALESCE(a.metadata_source,''))!='manual'
                   AND LOWER(COALESCE(a.metadata_status,''))!='manual'
-                  AND (LOWER(COALESCE(a.metadata_source,'')) IN ('kitsu','kitsu_candidate')
+                  AND (LOWER(COALESCE(a.metadata_source,'')) IN ('kitsu','kitsu_candidate','anilist_candidate')
                     OR INSTR(LOWER(COALESCE(a.cover_url,'')),'kitsu')>0
                     OR EXISTS (SELECT 1 FROM artwork art
                       WHERE art.entity_id=CAST(a.id AS TEXT)
@@ -1146,53 +1169,20 @@ class ReiAnixAniListIntegrationService(
             return AniListResult.Success(AniListAutoMatchResult.RecentlyAttempted)
         }
         autoMatchAttempts[animeId] = now
-        val localTitleCandidates = buildList {
-            add(local.title)
-            add(local.lookupTitle)
-            add(local.nativeTitle.orEmpty())
-            add(local.romaji.orEmpty())
-            add(local.english.orEmpty())
-            local.aliasesJson?.let { aliasesJson ->
-                runCatching { JSONArray(aliasesJson) }.getOrNull()?.let { aliases ->
-                    for (index in 0 until aliases.length()) {
-                        val raw = aliases.opt(index)
-                        if (raw is String) add(raw)
-                    }
-                }
-            }
-        }
-        val searchTerms = boundedAniListSearchTerms(localTitleCandidates, limit = 6)
+        var evidence = CatalogTitleRecognition.evidence(local, library.listEpisodes(animeId))
+        val searchTerms = evidence.queries()
         if (searchTerms.isEmpty()) {
             autoMatchAttempts.remove(animeId)
-            return AniListResult.Failure(
-                AniListError.InvalidRequest("Local anime has no usable title for AniList lookup."),
-            )
+            return AniListResult.Success(AniListAutoMatchResult.NoMatch)
         }
-        // A provisional year borrowed from an artwork candidate must not penalize
-        // the true anime in later AniList identification.
-        val candidateOnly = local.metadataSource?.endsWith("_candidate", ignoreCase = true) == true
-        val searchContext = ReiAnixAniListMatcher.Context(
-            year = local.year.takeUnless { candidateOnly },
-            mediaKind = local.mediaKind,
-        )
-        fun rankCandidates(
-            candidates: Collection<AniListAnime>,
-            titles: List<String>,
-        ): List<ReiAnixAniListMatcher.RankedCandidate> = candidates.mapNotNull { candidate ->
-            titles.mapNotNull { title ->
-                ReiAnixAniListMatcher.rank(title, listOf(candidate), searchContext).firstOrNull()
-            }.maxByOrNull { it.score }
-        }.sortedWith(
-            compareByDescending<ReiAnixAniListMatcher.RankedCandidate> { it.score }
-                .thenBy { (it.anime.titleEnglish ?: it.anime.titleRomaji ?: "").lowercase(Locale.ROOT) }
-                .thenBy { it.anime.id },
-        )
+        fun rankCandidates(candidates: Collection<AniListAnime>): List<ReiAnixAniListMatcher.RankedCandidate> =
+            rankRecognizedAniList(evidence, candidates).map { (remote, score) ->
+                ReiAnixAniListMatcher.RankedCandidate(remote, score, "local_evidence")
+            }
 
         val candidatesById = linkedMapOf<Int, AniListAnime>()
         var ranked: List<ReiAnixAniListMatcher.RankedCandidate> = emptyList()
-        var searchedTerms: List<String> = emptyList()
         for ((termIndex, searchTerm) in searchTerms.withIndex()) {
-            searchedTerms = searchTerms.take(termIndex + 1)
             val searchResult = try {
                 client.searchAnime(searchTerm, 10)
             } catch (cancelled: CancellationException) {
@@ -1223,11 +1213,11 @@ class ReiAnixAniListIntegrationService(
                 }
             }
             found.forEach { candidate ->
-                if (allowsLocalCatalogCandidate(lookupMode, local.lookupTitle, candidate)) {
+                if (lookupMode != LocalCatalogLookup.PERSONAL) {
                     candidatesById.putIfAbsent(candidate.id, candidate)
                 }
             }
-            ranked = rankCandidates(candidatesById.values, searchTerms.take(termIndex + 1))
+            ranked = rankCandidates(candidatesById.values)
 
             // Preserve the fast path for an already-unambiguous primary-title result.
             // Alternative titles are queried only when the primary result is absent,
@@ -1242,11 +1232,21 @@ class ReiAnixAniListIntegrationService(
                 ) break
             }
         }
+        if (CatalogTitleRecognition.unique(rankRecognizedAniList(evidence, candidatesById.values)) == null) {
+            val translated = evidence.translationInput()?.let { descriptionLocalizer?.translateTitleToEnglish(it) }
+            if (translated != null) {
+                evidence = evidence.copy(translated = translated)
+                when (val result = client.searchAnime(translated, 10)) {
+                    is AniListResult.Success -> result.value.forEach { candidatesById.putIfAbsent(it.id, it) }
+                    is AniListResult.Failure -> return result
+                }
+            }
+        }
         if (candidatesById.isEmpty()) {
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
         }
-        ranked = rankCandidates(candidatesById.values, searchedTerms)
+        ranked = rankCandidates(candidatesById.values)
         if (ranked.isEmpty()) {
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
@@ -1255,14 +1255,12 @@ class ReiAnixAniListIntegrationService(
         if (best.score < ReiAnixAniListMatcher.MINIMUM_SCORE) {
             // The same fetched candidate can still fill empty description/details.
             // This does not assign an AniList ID or affect the existing poster work.
-            candidateMetadataPublisher?.invoke(animeId, best.anime)
             recordAutoMatchOutcome(animeId, "not_found")
             return AniListResult.Success(AniListAutoMatchResult.NoMatch)
         }
         val second = ranked.getOrNull(1)?.score ?: 0.0
         val margin = best.score - second
         if (best.score < AUTO_MATCH_MIN_SCORE || margin < AUTO_MATCH_MIN_MARGIN) {
-            candidateMetadataPublisher?.invoke(animeId, best.anime)
             recordAutoMatchOutcome(
                 animeId,
                 "ambiguous",
@@ -1330,54 +1328,40 @@ class ReiAnixAniListIntegrationService(
             mode, title, listOf(remote.titleRomaji, remote.titleEnglish, remote.titleNative) + remote.synonyms,
         )
 
+    private fun rankRecognizedAniList(
+        evidence: CatalogTitleRecognition.Evidence,
+        candidates: Collection<AniListAnime>,
+    ): List<Pair<AniListAnime, Double>> = CatalogTitleRecognition.rank(
+        evidence, candidates.distinctBy { it.id },
+        { listOfNotNull(it.titleEnglish, it.titleRomaji, it.titleNative) + it.synonyms },
+        { it.seasonYear }, { it.durationMinutes }, { it.format },
+    )
+
     private suspend fun discoverArtworkCandidates(local: ReiAnixAnimeRecord): List<AniListAnime> {
-        val lookupMode = library.localCatalogLookup(local)
-        if (lookupMode == LocalCatalogLookup.PERSONAL) return emptyList()
-        val titleCandidates = buildList {
-            add(local.title)
-            add(local.lookupTitle)
-            add(local.nativeTitle.orEmpty())
-            add(local.romaji.orEmpty())
-            add(local.english.orEmpty())
-            local.aliasesJson?.let { raw ->
-                runCatching { JSONArray(raw) }.getOrNull()?.let { aliases ->
-                    for (index in 0 until aliases.length()) {
-                        (aliases.opt(index) as? String)?.let(::add)
-                    }
-                }
+        if (library.localCatalogLookup(local) == LocalCatalogLookup.PERSONAL) return emptyList()
+        if (local.anilistId != null) return emptyList()
+        var evidence = CatalogTitleRecognition.evidence(local, library.listEpisodes(local.id))
+        val candidates = linkedMapOf<Int, AniListAnime>()
+        suspend fun search(term: String) {
+            when (val result = client.searchAnime(term, 10)) {
+                is AniListResult.Success -> result.value.forEach { candidates.putIfAbsent(it.id, it) }
+                is AniListResult.Failure -> Unit
             }
         }
-        val terms = boundedAniListSearchTerms(titleCandidates, limit = 6)
-        if (terms.isEmpty()) return emptyList()
-        val candidatesById = linkedMapOf<Int, AniListAnime>()
-        for (term in terms) {
+        for (term in evidence.queries()) {
             currentCoroutineContext().ensureActive()
-            when (val result = try {
-                client.searchAnime(term, 10)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Log.w(TAG, "AniList artwork search failed for animeId=" + local.id + " title=" + term, error)
-                continue
-            }) {
-                is AniListResult.Success -> result.value.forEach { remote ->
-                    if (remote.id > 0 && allowsLocalCatalogCandidate(lookupMode, local.lookupTitle, remote)) {
-                        candidatesById.putIfAbsent(remote.id, remote)
-                    }
-                }
-                is AniListResult.Failure -> Log.w(
-                    TAG,
-                    "AniList artwork search failed for animeId=" + local.id + " title=" + term + ": " + result.error,
-                )
+            search(term)
+            if (CatalogTitleRecognition.unique(rankRecognizedAniList(evidence, candidates.values)) != null) break
+        }
+        if (CatalogTitleRecognition.unique(rankRecognizedAniList(evidence, candidates.values)) == null) {
+            evidence.translationInput()?.let { descriptionLocalizer?.translateTitleToEnglish(it) }?.let {
+                evidence = evidence.copy(translated = it)
+                search(it)
             }
         }
-        if (candidatesById.isEmpty()) return emptyList()
-        // Do not use identity confidence, exact-title checks, or metadata similarity to
-        // decide which AniList images can be published. Keep the provider's result order.
-        val artworkCandidates = usableAniListArtworkCandidates(candidatesById.values)
-        // No extra API call: candidate metadata arrives in the same AniList response.
-        artworkCandidates.firstOrNull()?.let { candidateMetadataPublisher?.invoke(local.id, it) }
-        return artworkCandidates
+        val chosen = CatalogTitleRecognition.unique(rankRecognizedAniList(evidence, candidates.values)) ?: return emptyList()
+        candidateMetadataPublisher?.invoke(local.id, chosen)
+        return usableAniListArtworkCandidates(listOf(chosen))
     }
 
     private suspend fun readArtworkDiscoveryCursor(): Long = withContext(Dispatchers.IO) {
@@ -1596,15 +1580,8 @@ class ReiAnixAniListIntegrationService(
             } else {
                 when (val result = client.searchAnime(target.title, 10)) {
                     is AniListResult.Success -> {
-                        val options = if (lookupMode == LocalCatalogLookup.NORMAL) result.value else result.value.filter {
-                            allowsLocalCatalogCandidate(lookupMode, local.lookupTitle, it)
-                        }
-                        options.firstOrNull {
-                            target.posterUrl != null &&
-                                (it.coverExtraLargeUrl == target.posterUrl ||
-                                    it.coverLargeUrl == target.posterUrl)
-                        } ?: options.firstOrNull { !it.description.isNullOrBlank() }
-                            ?: options.firstOrNull()
+                        val evidence = CatalogTitleRecognition.evidence(local, library.listEpisodes(local.id))
+                        CatalogTitleRecognition.unique(rankRecognizedAniList(evidence, result.value))
                     }
                     is AniListResult.Failure -> null
                 }
@@ -1722,7 +1699,8 @@ class ReiAnixAniListIntegrationService(
                         romaji = remote.titleRomaji,
                         english = remote.titleEnglish,
                         nativeTitle = remote.titleNative,
-                        aliasesJson = remote.synonyms.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
+                        aliasesJson = (remote.synonyms + listOf(local.lookupTitle).filter(CatalogTitleRecognition::usableTitle))
+                            .distinct().takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
                         description = displayDescription,
                         descriptionOriginal = remoteOriginalDescription,
                         coverUrl = if (artworkEnabled) prepared?.poster?.url ?: remote.coverExtraLargeUrl ?: remote.coverLargeUrl else null,
@@ -2077,6 +2055,9 @@ internal fun explicitAniListLocalEvidence(episodes: List<ReiAnixEpisodeRecord>):
         if (repairEdition(rawTitle, allowBare = false).hasMarker) editionTitles.add(rawTitle)
         val parsed = MediaFilenameParser.parseVideoPath(name, allowStandaloneMovie = true)
         addTitle(parsed.animeTitle, files)
+        if (!usefulRepairTitle(parsed.animeTitle) && parsed.episodeNumber != null) {
+            addTitle(parsed.displayTitle, files)
+        }
     }
     fun addFolders(raw: String?, containsFile: Boolean) {
         if (raw.isNullOrBlank()) return

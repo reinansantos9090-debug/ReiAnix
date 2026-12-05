@@ -173,6 +173,12 @@ class ReiAnixAppDependencies(context: Context) {
         )
     }
 
+    private val catalogDescriptionLocalizer by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        ReiAnixAniListDescriptionLocalizer(
+            cacheFile = File(appContext.filesDir, "data/covers/anilist_description_ptbr.json"),
+        )
+    }
+
     /** AniMap is a read-only crosswalk for IDs already linked to a local anime. */
     val externalCatalogIntegrationService: ReiAnixExternalCatalogIntegrationService by lazy(
         LazyThreadSafetyMode.SYNCHRONIZED,
@@ -180,6 +186,7 @@ class ReiAnixAppDependencies(context: Context) {
         ReiAnixExternalCatalogIntegrationService(
             library = sqliteLibraryRepository,
             providers = externalCatalogProviderRegistry,
+            titleLocalizer = catalogDescriptionLocalizer,
             artwork = artworkService,
             identifierResolver = externalCatalogProviderRegistry.coordinate(
                 ReiAnixAniMapCatalogIdResolver(),
@@ -213,9 +220,7 @@ class ReiAnixAppDependencies(context: Context) {
             genreRegistry = genreRegistry,
             traceMoeClient = traceMoeClient,
             traceMoeConsent = { com.reianix.reianix_local.data.tracemoe.ReiAnixTraceMoeConsent.allowed(appContext) },
-            descriptionLocalizer = ReiAnixAniListDescriptionLocalizer(
-                cacheFile = File(appContext.filesDir, "data/covers/anilist_description_ptbr.json"),
-            ),
+            descriptionLocalizer = catalogDescriptionLocalizer,
             candidateMetadataPublisher = { animeId, candidate ->
                 candidateMetadataService.offerAniList(animeId, candidate)
             },
