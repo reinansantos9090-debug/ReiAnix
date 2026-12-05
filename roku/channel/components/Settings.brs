@@ -52,12 +52,15 @@ sub rxBuildSettings(page as String)
         usb = rxArray(m.sources.usb)
         wifi = rxArray(m.sources.wifi)
         rxAction("Atualizar USB / HD" + " (" + rxStringNumber(usb.Count()) + ")", "usb")
-        rxAction("Conectar celular", "phoneDiscover")
+        rxAction("Conectar celular (Wi-Fi ou roteador)", "phoneDiscover")
+        if m.phonePair<>invalid and not m.phoneConnected then rxAction("Reconectar celular vinculado","phoneReconnect")
         if m.phoneConnected then rxAction("Atualizar biblioteca do celular", "phoneRefresh")
         rxAction("Servidor local manual", "wifi")
-        if m.saved.base <> "" then rxAction("Desconectar Wi-Fi" + " (" + rxStringNumber(wifi.Count()) + ")", "disconnectWifi")
+        if m.phonePair<>invalid
+            rxAction("Desvincular celular", "disconnectWifi")
+        else if m.saved.base <> "" then rxAction("Desconectar Wi-Fi" + " (" + rxStringNumber(wifi.Count()) + ")", "disconnectWifi")
         if m.saved.usb then rxAction("Remover biblioteca USB", "removeUsb")
-        m.info.text = "As fontes são somadas. Remover uma fonte não apaga arquivos nem o progresso."
+        m.info.text = "Wi-Fi ou roteador do celular. Os vídeos locais não usam dados móveis. Remover uma fonte não apaga arquivos nem progresso."
     else if page = "about"
         m.heading.text = "ReiAnix TV"
         m.status.text = "0.7 • Roku OS"
