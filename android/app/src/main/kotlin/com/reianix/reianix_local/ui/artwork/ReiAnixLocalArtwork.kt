@@ -8,7 +8,6 @@ import androidx.compose.ui.draw.drawWithCache
 import android.content.Context
 import android.net.Uri
 import com.reianix.reianix_local.security.ReiAnixPrivateLog as Log
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -76,6 +75,7 @@ private data class BackdropLook(
 private data class BackdropPixels(val width: Int, val height: Int, val pixels: IntArray)
 private val backdropLooks = android.util.LruCache<String, BackdropLook>(32)
 private val cinematicBackdrops = android.util.LruCache<String, CinematicArtwork>(32)
+private val homeFocusProfiles = android.util.LruCache<String, HomeHeroFocus>(32)
 
 private fun sampleBackdrop(bitmap: android.graphics.Bitmap): BackdropPixels {
     // Work on a small, bounded copy of an already decoded banner, off the UI thread.
@@ -240,33 +240,36 @@ private class BackdropPresentation(cacheKey: String) {
     var sourceBitmap by mutableStateOf<android.graphics.Bitmap?>(null)
     var look by mutableStateOf(backdropLooks.get(cacheKey))
     var cinema by mutableStateOf<CinematicArtwork?>(null)
+    var homeFocus by mutableStateOf(homeFocusProfiles.get(cacheKey))
 }
 
 @Composable
-private fun rememberBackdropPresentation(
-    cacheKey: String,
-    identity: String?,
-    localCinema: Boolean = false,
-): BackdropPresentation {
-    val presentation = remember(cacheKey) { BackdropPresentation(cacheKey).apply {
-        if (localCinema || identity?.endsWith(":backdrop") == true) cinema = cinematicBackdrops.get(cacheKey)
-    } }
+private fun rememberBackdropPresentation(cacheKey: String, identity: String?, smartHomeCrop: Boolean = false): BackdropPresentation {
+    val presentation = remember(cacheKey) { BackdropPresentation(cacheKey) }
     val receiver = LocalCinematicArtworkReceiver.current.takeIf { identity?.endsWith(":backdrop") == true }
-    val needsCinema = receiver != null || localCinema
-    val cinema = if (needsCinema) presentation.cinema else null
-    val bitmap = if (presentation.look == null || (needsCinema && cinema == null)) presentation.sourceBitmap else null
-    androidx.compose.runtime.LaunchedEffect(bitmap, cacheKey, needsCinema) {
+    val needsCinema = receiver != null
+    val cachedCinema = remember(cacheKey, needsCinema) { if (needsCinema) cinematicBackdrops.get(cacheKey) else null }
+    val cinema = if (needsCinema) presentation.cinema ?: cachedCinema else null
+    val bitmap = if (presentation.look == null || (needsCinema && cinema == null) ||
+        (smartHomeCrop && presentation.homeFocus == null)) presentation.sourceBitmap else null
+    androidx.compose.runtime.LaunchedEffect(bitmap, cacheKey, needsCinema, smartHomeCrop) {
         val image = bitmap ?: return@LaunchedEffect
         val cachedLook = presentation.look
         val makeCinema = needsCinema && cinema == null
+        val makeHomeFocus = smartHomeCrop && presentation.homeFocus == null
         val analyzed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             runCatching {
                 val sample = sampleBackdrop(image)
                 val look = cachedLook ?: analyzeBackdrop(sample)
-                look to if (makeCinema) createCinematicBackdrop(sample, look.color) else null
+                val focus = if (makeHomeFocus) analyzeHomeHeroFocus(sample.width, sample.height, sample.pixels) else null
+                Triple(look, if (makeCinema) createCinematicBackdrop(sample, look.color) else null, focus)
             }.getOrNull()
         } ?: return@LaunchedEffect
-        val (look, cinema) = analyzed
+        val (look, cinema, homeFocus) = analyzed
+        if (homeFocus != null) {
+            homeFocusProfiles.put(cacheKey, homeFocus)
+            presentation.homeFocus = homeFocus
+        }
         if (cachedLook == null) {
             backdropLooks.put(cacheKey, look)
             presentation.look = look
@@ -429,7 +432,7 @@ fun ReiAnixLocalArtwork(
     posterDecoration: Boolean = false,
     exactPosterSlotPx: IntSize? = null,
     adaptiveBannerContrast: Boolean = true,
-    preserveBannerFraming: Boolean = false,
+    smartHomeCrop: Boolean = false,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -438,8 +441,8 @@ fun ReiAnixLocalArtwork(
     // Source selection, identity and the Coil loader are independent of layout.
     // Hoist them out of BoxWithConstraints so each lazy item subcomposes only
     // the image request whose first-frame dimensions must remain exact.
-    val candidates = remember(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, artworkType, remoteAllowed, preserveBannerFraming) {
-        if (preserveBannerFraming) homeBackdropCandidates(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, remoteAllowed)
+    val candidates = remember(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, artworkType, remoteAllowed, smartHomeCrop) {
+        if (smartHomeCrop) homeHeroCandidates(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, remoteAllowed)
         else artworkCandidatesForType(
             artworkType = artworkType,
             localPath = localPath,
@@ -510,7 +513,7 @@ fun ReiAnixLocalArtwork(
             // A regenerated local thumbnail can keep the same path; include its file
             // revision so Coil cannot continue serving a previously cached black frame.
             val banner = artworkType == "backdrop"
-            val decodeScale = if (preserveBannerFraming || contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
+            val decodeScale = if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) Scale.FIT else Scale.FILL
             val sourceRevision = sourceRevisions[source].orEmpty()
             val decodeSource = remember(source) { canonicalArtworkDecodeSource(source) }
             val memoryCacheKey = remember(
@@ -578,16 +581,10 @@ fun ReiAnixLocalArtwork(
                     .build()
             }
 
-            val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity, localCinema = preserveBannerFraming) else null
-            // Prefer a genuine backdrop. If the selected source is a poster,
-            // always preserve its complete composition, even when unusually wide.
-            val posterFallback = preserveBannerFraming && source !in
-                homeBackdropCandidates(localPath, null, externalUrl, null, remoteAllowed)
-            val framingScale = remember(posterFallback, preserveBannerFraming, contentScale) {
-                if (!preserveBannerFraming) contentScale
-                else if (posterFallback) ContentScale.Fit
-                else HomeBackdropContentScale
-            }
+            val backdrop = if (banner) rememberBackdropPresentation(memoryCacheKey, identity, smartHomeCrop) else null
+            val homeAlignment = if (smartHomeCrop) remember(backdrop?.homeFocus) {
+                HomeHeroCropAlignment(backdrop?.homeFocus)
+            } else null
             var loading by remember(memoryCacheKey) { mutableStateOf(true) }
             // A cached placeholder is already a visible image; never animate over it.
             val posterImageVisible = if (artworkType == "poster") remember(request) { mutableStateOf(false) } else null
@@ -612,27 +609,13 @@ fun ReiAnixLocalArtwork(
                     }
                 })
             }
-            if (preserveBannerFraming) {
-                // Reuse the small cached cinematic bitmap generated from the
-                // successful Coil decode. No second full-resolution request,
-                // GPU blur, or per-frame bitmap processing.
-                backdrop?.cinema?.let { cinema ->
-                    Image(
-                        bitmap = cinema.image,
-                        contentDescription = null,
-                        modifier = Modifier.matchParentSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .18f)))
-                }
-            }
             AsyncImage(
                 model = request,
                 imageLoader = imageLoader,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = framingScale,
-                alignment = if (preserveBannerFraming) Alignment.Center else backdrop?.look?.focus ?: Alignment.Center,
+                contentScale = contentScale,
+                alignment = homeAlignment ?: backdrop?.look?.focus ?: Alignment.Center,
                 onLoading = { state ->
                     posterImageVisible?.value = state.painter != null
                 },
@@ -824,35 +807,14 @@ internal fun artworkCandidates(
     return (local + remote).distinct()
 }
 
-/** Home alone prioritizes the banner over a cached poster while respecting
- * the existing remote-artwork preference. Other artwork paths are unchanged. */
-internal fun homeBackdropCandidates(
-    localPath: String?,
-    fallbackLocalPath: String?,
-    externalUrl: String?,
-    fallbackExternalUrl: String?,
-    allowRemoteArtwork: Boolean,
+/** Primary artwork (poster in portrait, backdrop in landscape) wins before fallback.
+ * The remote-artwork preference is honored, and the existing candidate retry path is reused. */
+internal fun homeHeroCandidates(
+    primaryLocal: String?, fallbackLocal: String?, primaryUrl: String?, fallbackUrl: String?, remoteAllowed: Boolean,
 ): List<String> = (
-    artworkCandidates(localPath, null, externalUrl.takeIf { allowRemoteArtwork }, null) +
-        artworkCandidates(fallbackLocalPath, null, fallbackExternalUrl.takeIf { allowRemoteArtwork }, null)
+    artworkCandidates(primaryLocal, null, primaryUrl.takeIf { remoteAllowed }, null) +
+        artworkCandidates(fallbackLocal, null, fallbackUrl.takeIf { remoteAllowed }, null)
     ).distinct()
-
-/** Crop only when at least 90% of the original frame will stay visible.
- * Compare the decoded image aspect ratio to the actual viewport, not file names. */
-internal fun homeBackdropMayCrop(sourceWidth: Float, sourceHeight: Float, targetWidth: Float, targetHeight: Float): Boolean {
-    if (listOf(sourceWidth, sourceHeight, targetWidth, targetHeight).any { !it.isFinite() || it <= 0f }) return false
-    val sourceRatio = sourceWidth / sourceHeight
-    val targetRatio = targetWidth / targetHeight
-    return min(sourceRatio / targetRatio, targetRatio / sourceRatio) >= .90f && sourceRatio >= 1f
-}
-
-private object HomeBackdropContentScale : ContentScale {
-    override fun computeScaleFactor(srcSize: DrawSize, dstSize: DrawSize): androidx.compose.ui.layout.ScaleFactor {
-        val scale = if (homeBackdropMayCrop(srcSize.width, srcSize.height, dstSize.width, dstSize.height))
-            ContentScale.Crop else ContentScale.Fit
-        return scale.computeScaleFactor(srcSize, dstSize)
-    }
-}
 
 private fun coilData(source: String): Any =
     when {
@@ -936,7 +898,7 @@ fun ReiAnixBackdrop(
     sourceRevisions: Map<String, String> = emptyMap(),
     shape: Shape = ReiAnixTokens.Shapes.hero,
     adaptiveBannerContrast: Boolean = true,
-    preserveBannerFraming: Boolean = false,
+    smartHomeCrop: Boolean = false,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
@@ -953,7 +915,7 @@ fun ReiAnixBackdrop(
         fallbackExternalUrl = fallbackExternalUrl,
         sourceRevisions = sourceRevisions,
         adaptiveBannerContrast = adaptiveBannerContrast,
-        preserveBannerFraming = preserveBannerFraming,
+        smartHomeCrop = smartHomeCrop,
     )
 }
 

@@ -1087,14 +1087,16 @@ private fun HomeHero(
     pageOffset: () -> Float = { 0f },
     header: (@Composable () -> Unit)? = null,
 ) {
-    val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
+    val metrics = LocalReiAnixResponsiveMetrics.current
+    val heroHeight = metrics.homeHeroHeight()
+    val preferBackdrop = metrics.isLandscape
     val fadeBackground = MaterialTheme.colorScheme.background
     // Keep the artwork unfiltered and clip the existing scroll transforms.
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         Box(Modifier.matchParentSize().clipToBounds()) {
             ReiAnixBackdrop(
-                localPath = anime.artwork?.backdropLocalPath,
-                fallbackLocalPath = anime.artwork?.localPath,
+                localPath = if (preferBackdrop) anime.artwork?.backdropLocalPath else anime.artwork?.localPath,
+                fallbackLocalPath = if (preferBackdrop) anime.artwork?.localPath else anime.artwork?.backdropLocalPath,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize()
                     .layout { measurable, constraints ->
@@ -1117,15 +1119,15 @@ private fun HomeHero(
                         val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
                         translationY = offset * .28f
                         // The pager already slides the artwork. Avoid a second
-                        // zoom/translation that would clip an otherwise fitted image.
+                        // zoom/translation that would clip the chosen focal region.
                     },
                 identity = anime.stableKey,
                 maxDimensionPx = 768,
-                externalUrl = anime.artwork?.backdropExternalUrl,
-                fallbackExternalUrl = anime.artwork?.externalUrl,
+                externalUrl = if (preferBackdrop) anime.artwork?.backdropExternalUrl else anime.artwork?.externalUrl,
+                fallbackExternalUrl = if (preferBackdrop) anime.artwork?.externalUrl else anime.artwork?.backdropExternalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
                 adaptiveBannerContrast = false,
-                preserveBannerFraming = true,
+                smartHomeCrop = true,
                 shape = androidx.compose.ui.graphics.RectangleShape,
             )
             // Apply only to Home, not the shared Details backdrop. The long
