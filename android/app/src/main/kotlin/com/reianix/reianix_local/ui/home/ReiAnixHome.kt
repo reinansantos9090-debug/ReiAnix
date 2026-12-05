@@ -1116,9 +1116,8 @@ private fun HomeHero(
                     .graphicsLayer {
                         val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
                         translationY = offset * .28f
-                        translationX = pageOffset() * size.width * .055f
-                        scaleX = 1f + kotlin.math.abs(pageOffset()) * .14f
-                        scaleY = scaleX
+                        // The pager already slides the artwork. Avoid a second
+                        // zoom/translation that would clip an otherwise fitted image.
                     },
                 identity = anime.stableKey,
                 maxDimensionPx = 768,
@@ -1126,6 +1125,7 @@ private fun HomeHero(
                 fallbackExternalUrl = anime.artwork?.externalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
                 adaptiveBannerContrast = false,
+                preserveBannerFraming = true,
                 shape = androidx.compose.ui.graphics.RectangleShape,
             )
             // Apply only to Home, not the shared Details backdrop. The long
