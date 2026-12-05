@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.Color
+import com.reianix.reianix_local.ui.collector.rememberCollectorRewards
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.settings.ReiAnixPalette
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
@@ -280,9 +282,11 @@ fun ReiAnixComposeTheme(
         else -> true
     }
     val activePalette = palette ?: LocalReiAnixPalette.current ?: rememberSavedReiAnixPalette()
-    val scheme = remember(activePalette, darkTheme) {
+    val exclusiveTheme = rememberCollectorRewards().theme
+    val scheme = remember(activePalette, darkTheme, exclusiveTheme) {
         val base = if (darkTheme) ReiAnixDarkColorScheme else ReiAnixLightColorScheme
-        activePalette.applyAccentTo(base, darkTheme)
+        val ordinary = activePalette.applyAccentTo(base, darkTheme)
+        if (exclusiveTheme.isEmpty()) ordinary else collectorExclusiveScheme(ordinary,darkTheme,exclusiveTheme)
     }
     ReiAnixVisualDensity {
         CompositionLocalProvider(LocalReiAnixPalette provides activePalette) {
@@ -315,3 +319,21 @@ internal suspend fun readSavedReiAnixPalette(context: android.content.Context): 
         android.util.Log.w("ReiAnixTheme", "Could not read the saved palette", error)
         ReiAnixPalette.DEFAULT
     }
+
+/** Reward palettes alter the complete surface family, not only a decorative swatch. */
+private fun collectorExclusiveScheme(base:ColorScheme,dark:Boolean,id:String):ColorScheme {
+    val gold=id=="LEGEND_THEME" || id=="SUPREME"
+    val accent=if(dark) { if(gold) Color(0xFFFFD073) else Color(0xFFC6A0FF) }
+        else { if(gold) Color(0xFF785000) else Color(0xFF6740A4) }
+    val bg=if(dark) { if(gold) Color(0xFF100D08) else Color(0xFF110B21) }
+        else { if(gold) Color(0xFFFFF9EB) else Color(0xFFF8F2FF) }
+    val surface=if(dark) { if(gold) Color(0xFF1C170E) else Color(0xFF201735) }
+        else { if(gold) Color(0xFFF4E8CD) else Color(0xFFEDE2FA) }
+    val raised=if(dark) { if(gold) Color(0xFF32281A) else Color(0xFF35254F) }
+        else { if(gold) Color(0xFFEAD9B2) else Color(0xFFE1D1F3) }
+    return base.copy(primary=accent,onPrimary=if(dark) Color.Black else Color.White,
+        primaryContainer=raised,onPrimaryContainer=base.onSurface,
+        secondary=accent,tertiary=accent,background=bg,surface=surface,surfaceVariant=raised,
+        surfaceDim=bg,surfaceBright=raised,surfaceContainerLowest=bg,surfaceContainerLow=surface,
+        surfaceContainer=surface,surfaceContainerHigh=raised,surfaceContainerHighest=raised)
+}

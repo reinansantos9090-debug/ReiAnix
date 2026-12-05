@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import com.reianix.reianix_local.data.collector.ReiAnixMonthlyActivity
 import com.reianix.reianix_local.data.collector.ReiAnixCollectorAchievement
 import com.reianix.reianix_local.data.collector.COLLECTOR_BINGO_IDS
+import com.reianix.reianix_local.data.collector.CollectorProgression
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -168,6 +169,14 @@ private fun CollectorJourneyObserved(
         }
     }
 
+    // Refresh only while this destination is composed, including midnight rollover.
+    LaunchedEffect(viewModel) {
+        while (true) {
+            viewModel.refresh()
+            kotlinx.coroutines.delay(60_000L)
+        }
+    }
+
     ReiAnixCollectorJourneyScreen(
         state = state,
         onBack = onBack,
@@ -224,6 +233,9 @@ internal fun ReiAnixCollectorJourneyScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when (page) {
+                        "daily" -> stringResource(R.string.collector_daily)
+                        "weekly" -> stringResource(R.string.collector_weekly)
+                        "rewards" -> stringResource(R.string.collector_rewards)
                         "stats" -> stringResource(R.string.finish_journey_stats)
                         "activity" -> stringResource(R.string.finish_journey_my_activity)
                         "titles" -> stringResource(R.string.more_journey_titles)
@@ -291,6 +303,9 @@ internal fun ReiAnixCollectorJourneyScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (page) {
+                    "daily" -> item { CollectorDailyPage(journey.challenges) }
+                    "weekly" -> item { CollectorWeeklyPage(journey.challenges) }
+                    "rewards" -> item { CollectorRewardsPage(journey.level) }
                     "stats" -> {
             item {
                 MetricCard(
@@ -529,6 +544,12 @@ internal fun ReiAnixCollectorJourneyScreen(
                 Text(stringResource(R.string.collector_dashboard_journey), style = MaterialTheme.typography.titleSmall,
                     fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                JourneyCategory(Icons.Outlined.CalendarToday, stringResource(R.string.collector_daily), stringResource(R.string.collector_daily_hint)) { openPage("daily") }
+                HorizontalDivider(color = collectorDashboardDivider())
+                JourneyCategory(Icons.Outlined.GridOn, stringResource(R.string.collector_weekly), stringResource(R.string.collector_weekly_hint)) { openPage("weekly") }
+                HorizontalDivider(color = collectorDashboardDivider())
+                JourneyCategory(Icons.Outlined.CardGiftcard, stringResource(R.string.collector_rewards), stringResource(R.string.collector_rewards_hint)) { openPage("rewards") }
+                HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.BarChart, stringResource(R.string.finish_journey_stats), stringResource(R.string.finish_journey_evolution)) { openPage("stats") }
                 HorizontalDivider(color = collectorDashboardDivider())
                 JourneyCategory(Icons.Outlined.ShowChart, stringResource(R.string.finish_journey_my_activity), stringResource(R.string.more_journey_activity)) { openPage("activity") }
@@ -734,8 +755,11 @@ private fun AchievementCard(achievement: ReiAnixCollectorAchievement, bingo: Lis
                     }
                 }
             }
-            Text(stringResource(if (achievement.unlocked) R.string.journey_unlocked else R.string.journey_in_progress),
-                style = MaterialTheme.typography.labelSmall, color = tint)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Text(stringResource(if (achievement.unlocked) R.string.journey_unlocked else R.string.journey_in_progress),
+                    style = MaterialTheme.typography.labelSmall, color = tint)
+                CollectorXpLabel(CollectorProgression.points(achievement))
+            }
         }
     }
 }

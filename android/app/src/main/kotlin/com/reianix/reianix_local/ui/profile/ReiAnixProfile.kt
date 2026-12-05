@@ -51,6 +51,10 @@ import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
+import com.reianix.reianix_local.ui.collector.rememberCollectorRewards
+import com.reianix.reianix_local.ui.collector.CollectorAvatarArt
+import com.reianix.reianix_local.ui.collector.CollectorBannerArt
+import com.reianix.reianix_local.ui.collector.CollectorFrameArt
 import com.reianix.reianix_local.data.profile.DEFAULT_PROFILE_AVATAR_ID
 import com.reianix.reianix_local.data.profile.ReiAnixProfile
 import com.reianix.reianix_local.data.profile.ReiAnixProfileStore
@@ -97,18 +101,22 @@ private fun avatarPresetFor(id: String): AvatarPreset =
     presets.firstOrNull { it.id == id } ?: defaultAvatarPreset
 
 @Composable
-private fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, size: Dp, modifier: Modifier = Modifier) {
+private fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, size: Dp, modifier: Modifier = Modifier, showRewards: Boolean = true) {
+    val reward = rememberCollectorRewards().takeIf { showRewards }
+    val exclusiveAvatar = reward?.avatar.orEmpty()
+    val exclusiveFrame = reward?.frame.orEmpty()
     val preset = avatarPresetFor(profile.avatar)
     val photo = store.image(profile.photo)
     var photoFailed by remember(photo) { mutableStateOf(false) }
-    val animated = isAnimatedProfileFrame(profile.frame)
-    val ring = if (profile.frame == "white") Color.White else Color.Transparent
+    val animated = exclusiveFrame.isEmpty() && isAnimatedProfileFrame(profile.frame)
+    val ring = if (exclusiveFrame.isEmpty() && profile.frame == "white") Color.White else Color.Transparent
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         // The Royal crown is a top accessory, not a circular ring. Its illustration
         // is cropped and anchored to the upper edge of the portrait.
         // Keep an actual round photo (not an oval) and don't move other frame styles.
-        val topAccessory = topAccessoryGeometry(profile.frame)
+        val topAccessory = if (exclusiveFrame.isEmpty()) topAccessoryGeometry(profile.frame) else null
         val portraitModifier = when {
+            exclusiveFrame.isNotEmpty() -> Modifier.fillMaxSize().padding(size * .11f)
             topAccessory != null -> Modifier
                 .size(size * topAccessory.portraitDiameter)
                 .offset(y = size * topAccessory.portraitOffsetY)
@@ -123,7 +131,8 @@ private fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, s
                 .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
         ) {
-            AsyncImage(
+            if (exclusiveAvatar.isNotEmpty()) CollectorAvatarArt(exclusiveAvatar, Modifier.fillMaxSize())
+            else AsyncImage(
                 model = if (photo != null && !photoFailed) photo else preset.image,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
@@ -131,7 +140,9 @@ private fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, s
                 onError = { if (photo != null) photoFailed = true },
             )
         }
-        if (animated) {
+        if (exclusiveFrame.isNotEmpty()) {
+            CollectorFrameArt(exclusiveFrame,Modifier.fillMaxSize(),animate=size>=60.dp)
+        } else if (animated) {
             AnimatedProfileFrame(
                 frame = profile.frame,
                 modifier = Modifier.fillMaxSize().testTag("profile-frame-animation-" + profile.frame),
@@ -194,7 +205,8 @@ private fun ProfileBannerHeader(
     val banner by bannerStore.state.collectAsStateWithLifecycle()
     val imageLoad = retainedImage ?: rememberWallpaperImage(bannerStore, banner)
     val image = imageLoad.image
-    if (image == null && !imageLoad.loading) {
+    val exclusiveBanner=rememberCollectorRewards().banner
+    if (exclusiveBanner.isEmpty() && image == null && !imageLoad.loading) {
         if (showCamera) {
             EditableProfileAvatar(profile, store, enabled = enabled, onSelectPhoto = onEditPhoto)
         } else {
@@ -204,7 +216,8 @@ private fun ProfileBannerHeader(
         Box(Modifier.fillMaxWidth().padding(bottom = 58.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(3f).clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF202530))) {
-                image?.let { ReiAnixWallpaperLayer(it, banner, Modifier.matchParentSize(), editing = true) }
+                if(exclusiveBanner.isNotEmpty()) CollectorBannerArt(exclusiveBanner,Modifier.matchParentSize(),animate=true)
+                else image?.let { ReiAnixWallpaperLayer(it, banner, Modifier.matchParentSize(), editing = true) }
             }
             Box(Modifier.align(Alignment.BottomCenter).offset(y = 58.dp).size(116.dp)
                 .background(Color(0xFF101010), CircleShape)
@@ -743,7 +756,7 @@ internal fun ProfileCustomization(
                                             saveChange { it.copy(avatar = p.id, photo = null) }
                                         }.padding(vertical = 8.dp)) {
                                         ProfileAvatar(profile.copy(avatar = p.id, photo = null,
-                                            frame = "none"), store, 48.dp)
+                                            frame = "none"), store, 48.dp, showRewards = false)
                                         Text(stringResource(p.label), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
@@ -784,7 +797,7 @@ internal fun ProfileCustomization(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                ProfileAvatar(profile.copy(frame = option.id), store, 58.dp)
+                                ProfileAvatar(profile.copy(frame = option.id), store, 58.dp, showRewards = false)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(localizedFrameTitle(option), style = MaterialTheme.typography.bodyLarge)
                                     Text(
