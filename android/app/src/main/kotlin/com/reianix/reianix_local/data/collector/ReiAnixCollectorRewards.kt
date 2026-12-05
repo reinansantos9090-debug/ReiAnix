@@ -80,7 +80,7 @@ internal class ReiAnixCollectorRewardStore private constructor(context:Context) 
     private val mutable=MutableStateFlow(CollectorRewardSelection(slot("avatar"),slot("banner"),slot("frame"),slot("theme")))
     val state=mutable.asStateFlow()
 
-    suspend fun recordLevel(confirmed:Int)=withContext(Dispatchers.IO) {
+    suspend fun recordLevel(confirmed:Int):Unit=withContext(Dispatchers.IO) {
         mutex.withLock {
             if(confirmed>unlocked.value) {
                 check(prefs.edit().putInt("unlocked_level",confirmed).commit())

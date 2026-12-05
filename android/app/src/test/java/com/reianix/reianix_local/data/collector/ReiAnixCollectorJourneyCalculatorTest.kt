@@ -242,6 +242,23 @@ class ReiAnixCollectorJourneyCalculatorTest {
         assertEquals(arts.wallpapers.map { it.id }.toSet(),CollectorRewardItem.entries.filter { it.slot=="theme" }.map { it.id }.toSet())
     }
 
+    @Test
+    fun lockedRewardCannotBeEquippedAndLevelCannotBeLost() = kotlinx.coroutines.runBlocking {
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val store=ReiAnixCollectorRewardStore.from(context)
+        try {
+            store.equip(CollectorRewardItem.STYLISH,1)
+            org.junit.Assert.fail("Locked reward was equipped")
+        } catch (_:IllegalArgumentException) { }
+        store.recordLevel(100)
+        store.equip(CollectorRewardItem.STYLISH,100)
+        assertEquals("fire",store.state.value.avatar)
+        store.recordLevel(1)
+        assertEquals(100,store.level.value)
+        store.clear("avatar")
+        assertEquals("",store.state.value.avatar)
+    }
+
     private fun row(
         id: Long,
         animeId: Long,

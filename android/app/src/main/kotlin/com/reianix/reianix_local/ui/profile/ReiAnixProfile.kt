@@ -96,7 +96,7 @@ private val presets = listOf(
     AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
     AvatarPreset("game", R.string.profile_avatar_playful, R.drawable.profile_avatar_festa_raposa),
 )
-private val defaultAvatarPreset = presets.first { it.id == DEFAULT_PROFILE_AVATAR_ID }
+private val defaultAvatarPreset = presets.first { it.id == "game" }
 
 private fun avatarPresetFor(id: String): AvatarPreset =
     presets.firstOrNull { it.id == id } ?: defaultAvatarPreset
@@ -106,11 +106,10 @@ private fun avatarPresetFor(id: String): AvatarPreset =
 internal fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, size: Dp, modifier: Modifier = Modifier, showRewards: Boolean = true) {
     val display = if(showRewards) {
         val reward = rememberCollectorRewards()
-        val level = rememberCollectorRewardLevel()
         profile.copy(
-            avatar = reward.avatar.ifEmpty { profile.avatar.takeIf { CollectorRewardItem.requiredLevel("avatar",it)<=level } ?: "game" },
+            avatar = reward.avatar.ifEmpty { profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game" },
             photo = if(reward.avatar.isNotEmpty()) null else profile.photo,
-            frame = reward.frame.ifEmpty { profile.frame.takeIf { CollectorRewardItem.requiredLevel("frame",it)<=level } ?: "none" }
+            frame = reward.frame.ifEmpty { profile.frame.takeIf { CollectorRewardItem.find("frame",it)==null } ?: "none" }
         )
     } else profile
     val preset = avatarPresetFor(display.avatar)
@@ -770,7 +769,7 @@ internal fun ProfileCustomization(
                         }) { Text(stringResource(R.string.extra_profile_remove_photo)) }
                         Text(stringResource(R.string.extra_profile_avatar), style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
                         val selectedAvatarId = rewards.avatar.ifEmpty {
-                            avatarPresetFor(profile.avatar.takeIf { CollectorRewardItem.requiredLevel("avatar",it)<=rewardLevel } ?: "game").id
+                            avatarPresetFor(profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game").id
                         }
                         presets.chunked(4).forEach { group ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -816,7 +815,7 @@ internal fun ProfileCustomization(
                             val required=CollectorRewardItem.requiredLevel("frame",option.id)
                             val locked=rewardLevel<required
                             val selected = rewards.frame.ifEmpty {
-                                profile.frame.takeIf { CollectorRewardItem.requiredLevel("frame",it)<=rewardLevel } ?: "none"
+                                profile.frame.takeIf { CollectorRewardItem.find("frame",it)==null } ?: "none"
                             } == option.id
                             val shape = RoundedCornerShape(18.dp)
                             Row(
@@ -838,7 +837,7 @@ internal fun ProfileCustomization(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 val previewAvatar=rewards.avatar.ifEmpty {
-                                    profile.avatar.takeIf { CollectorRewardItem.requiredLevel("avatar",it)<=rewardLevel } ?: "game"
+                                    profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game"
                                 }
                                 ProfileAvatar(profile.copy(avatar=previewAvatar,photo=if(rewards.avatar.isNotEmpty()) null else profile.photo,
                                     frame = option.id), store, 58.dp, showRewards = false)
