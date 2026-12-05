@@ -190,8 +190,13 @@ jobs:
           test ! -e app_config.py
           test ! -e requirements.txt
           test ! -e pyproject.toml
-          if find . -path './.git' -prune -o -path './build' -prune -o -type f \( -name '*.py' -o -name '*.pyc' \) -print | grep -q .; then
-            echo "Unexpected Python source/bytecode remains in the repository."
+          # Roku uses separate host-side Python tools; none belong to the Android APK.
+          # Allow only these exact source files. Keep rejecting all Python bytecode
+          # and unexpected Python files everywhere else, including within Android.
+          unexpected_python="$(find . -path './.git' -prune -o -path './build' -prune -o -type f \( -name '*.py' -o -name '*.pyc' \) ! -path './roku/tools/package.py' ! -path './roku/tools/share.py' ! -path './roku/tools/test_share.py' -print)"
+          if [[ -n "$unexpected_python" ]]; then
+            echo "Unexpected Python source/bytecode remains in the repository:"
+            printf '%s\n' "$unexpected_python"
             exit 1
           fi
           test -n "$(find android/app/src/main/kotlin -type f -name '*.kt' -print -quit)"
