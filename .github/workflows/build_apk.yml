@@ -49,8 +49,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-          cache-cleanup: never
-          cache-read-only: ${{ github.ref != 'refs/heads/main' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) }}
 
       - name: Validate canonical SQLite v29 runtime contract
         shell: bash
@@ -438,54 +436,40 @@ jobs:
             }' > build/reianix-build-identity.json
           test -s build/reianix-build-identity.json
 
-      - name: Select Gradle workers and heap for available runner resources
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
-        shell: bash
-        run: |
-          set -euo pipefail
-          available_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
-          cpu_count="$(nproc)"
-          workers=2
-          heap=3g
-          # Account for a cgroup memory limit when one is present.
-          if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
-            limit="$(cat /sys/fs/cgroup/memory.max)"
-            used="$(cat /sys/fs/cgroup/memory.current)"
-            if [[ "$limit" =~ ^[0-9]+$ && "$used" =~ ^[0-9]+$ ]]; then
-              remaining=$(( (limit - used) / 1024 ))
-              if (( remaining < available_kib )); then available_kib=$remaining; fi
-            fi
-          fi
-          if (( available_kib >= 7 * 1024 * 1024 )); then
-            heap=4g
-            if (( cpu_count >= 3 )); then workers=3; fi
-          fi
-          if (( available_kib >= 9 * 1024 * 1024 && cpu_count >= 4 )); then
-            workers=4
-            heap=5g
-          fi
-          if (( cpu_count < workers )); then workers=$cpu_count; fi
-          echo "REIANIX_GRADLE_WORKERS=$workers" >> "$GITHUB_ENV"
-          echo "REIANIX_GRADLE_JVM_ARGS=-Xmx$heap -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> "$GITHUB_ENV"
-          echo "Gradle: $workers workers, $heap heap, $available_kib KiB available, $cpu_count CPUs" | tee -a "$GITHUB_STEP_SUMMARY"
-
       - name: Build native Android release APK
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
           set -euo pipefail
-          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --profile -Dorg.gradle.jvmargs="$REIANIX_GRADLE_JVM_ARGS" --stacktrace \
+          gradle -p android --no-daemon --console=plain --stacktrace \
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
             -PreianixEnableR8=true \
             -PreianixBuildVersion="0.2.1" \
             :app:assembleRelease
 
+      - name: Explicitly verify release Kotlin compilation
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
+        shell: bash
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+        run: |
+          set -euo pipefail
+          gradle -p android --no-daemon --console=plain \
+            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
+            -PreianixEnableR8=true \
+            -PreianixBuildVersion="0.2.1" \
+            :app:compileReleaseKotlin
+
       - name: Test native Android external-player chooser
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
         shell: bash
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
           set -euo pipefail
-          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --profile -Dorg.gradle.jvmargs="$REIANIX_GRADLE_JVM_ARGS" \
+          gradle -p android --no-daemon --console=plain \
             :app:testDebugUnitTest --tests com.reianix.reianix_local.player.ExternalVideoChooserTest \
             --tests com.reianix.reianix_local.player.SeekPreviewPolicyTest \
             --tests com.reianix.reianix_local.player.PlayerEnhancementPolicyTest \
@@ -651,10 +635,12 @@ jobs:
       - name: Build signed Google Play AAB
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
         shell: bash
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
           set -euo pipefail
           test "$REIANIX_SIGNING_MODE" = stable
-          gradle -p android --daemon --build-cache --parallel --max-workers="$REIANIX_GRADLE_WORKERS" --console=plain --profile -Dorg.gradle.jvmargs="$REIANIX_GRADLE_JVM_ARGS" --stacktrace \
+          gradle -p android --no-daemon --console=plain --stacktrace \
             -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
             -PreianixEnableR8=true \
             -PreianixBuildVersion="0.2.1" \
@@ -728,16 +714,6 @@ jobs:
           path: build/reianix-r8-mapping.txt
           retention-days: 7
           if-no-files-found: error
-
-      - name: Upload Gradle task timing reports
-        if: always() && (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: gradle-task-timings
-          path: android/build/reports/profile/
-          if-no-files-found: ignore
-          retention-days: 3
 
       - name: Final Git integrity check
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (always())
