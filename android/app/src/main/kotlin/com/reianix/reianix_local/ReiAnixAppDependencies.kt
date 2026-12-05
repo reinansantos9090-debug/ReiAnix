@@ -137,6 +137,9 @@ class ReiAnixAppDependencies(context: Context) {
             },
             readCatalogFacts = { ids -> collectorCatalogFactsCache.read(ids) },
             refreshCatalogFacts = { ids -> collectorCatalogFactsCache.refresh(ids, aniListIntegrationService) },
+            recordRewardLevel = { level ->
+                com.reianix.reianix_local.data.collector.ReiAnixCollectorRewardStore.from(appContext).recordLevel(level)
+            },
         )
     }
 

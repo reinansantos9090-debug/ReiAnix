@@ -1,8 +1,7 @@
 package com.reianix.reianix_local.ui.theme
 
 import android.graphics.BitmapFactory
-import android.graphics.Bitmap
-import com.reianix.reianix_local.ui.collector.collectorWallpaperResource
+import com.reianix.reianix_local.data.profile.ReiAnixArtPack
 import com.reianix.reianix_local.ui.collector.rememberCollectorRewards
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -204,20 +203,18 @@ fun ReiAnixWallpaperLayer(image: WallpaperImage, wallpaper: ReiAnixWallpaper, mo
     }
 }
 
-/** Decode the built-in vector once off the main thread. Reuses the normal
+/** Decode the existing bundled artwork once off the main thread. Reuses the normal
  * wallpaper renderer, automatic scrim and modal crops; never overwrites imports. */
 @Composable
-private fun rememberCollectorWallpaper(id:String):WallpaperImageLoad {
+internal fun rememberCollectorWallpaper(id:String):WallpaperImageLoad {
     val context=LocalContext.current
-    val resource=collectorWallpaperResource(id) ?: return WallpaperImageLoad()
-    return key(resource) {
-        val result by produceState(WallpaperImageLoad(loading=true),resource,context) {
+    val art=ReiAnixArtPack.wallpapers.firstOrNull { it.id==id } ?: return WallpaperImageLoad()
+    return key(art.id) {
+        val result by produceState(WallpaperImageLoad(loading=true),art.id,context) {
             val image=withContext(Dispatchers.IO) {
                 runCatching {
-                    val drawable=requireNotNull(context.getDrawable(resource)).mutate()
-                    val bitmap=Bitmap.createBitmap(720,1280,Bitmap.Config.ARGB_8888)
-                    drawable.setBounds(0,0,bitmap.width,bitmap.height)
-                    drawable.draw(android.graphics.Canvas(bitmap))
+                    val bitmap=ReiAnixArtPack.open(context,art).use { BitmapFactory.decodeStream(it) }
+                        ?: return@runCatching null
                     val samples=IntArray(24*24) { index ->
                         bitmap.getPixel((index%24)*(bitmap.width-1)/23,(index/24)*(bitmap.height-1)/23)
                     }

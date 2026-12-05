@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.data.collector
 
 import android.content.Context
+import com.reianix.reianix_local.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -8,64 +9,113 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-enum class CollectorReward(val level: Int, val slot: String) {
-    AVATAR(5,"avatar"), BANNER(10,"banner"), FRAME(15,"frame"), THEME(20,"theme"),
-    LEGEND_AVATAR(30,"avatar"), ANIMATED_BANNER(40,"banner"), LEGEND_THEME(50,"theme"),
-    MYTHIC_FRAME(75,"frame"), SUPREME(100,"package")
-}
-data class CollectorRewardSelection(val avatar: String = "", val banner: String = "", val frame: String = "", val theme: String = "", val matchColors: Boolean = true) {
-    fun selected(reward: CollectorReward): Boolean = when (reward.slot) {
-        "avatar" -> avatar == reward.name
-        "banner" -> banner == reward.name
-        "frame" -> frame == reward.name
-        "theme" -> theme == reward.name
-        else -> listOf(avatar,banner,frame,theme).any { it == reward.name }
+internal enum class CollectorRewardItem(val id:String,val slot:String,val level:Int,val label:Int) {
+    COAST("costa_estelar_turquesa","banner",5,R.string.art_costa_estelar_turquesa),
+    SAKURA_PATH("caminho_sakura","theme",10,R.string.art_caminho_sakura),
+    GALAXY("galaxy","frame",15,R.string.frame_galaxy),
+    NEON_STREETS("ruas_neon_violeta","banner",20,R.string.art_ruas_neon_violeta),
+    HAPPY("moon","avatar",25,R.string.profile_avatar_happy),
+    TWILIGHT("crepusculo_urbano","theme",30,R.string.art_crepusculo_urbano),
+    MAGIC_SAKURA("sakura","frame",35,R.string.frame_sakura),
+    LUNAR_SAKURA("sakura_lunar","banner",40,R.string.art_sakura_lunar),
+    RAINY_CAFE("cafe_chuvoso","theme",45,R.string.art_cafe_chuvoso),
+    GAMER_ROOM("quarto_gamer","banner",50,R.string.art_quarto_gamer),
+    AFFECTIONATE("bolt","avatar",55,R.string.profile_avatar_affectionate),
+    RUINS("ruinas_submersas","banner",60,R.string.art_ruinas_submersas),
+    BLUE_NEON("neon","frame",65,R.string.frame_neon),
+    NEON_RAIN("chuva_neon","banner",70,R.string.art_chuva_neon),
+    VIOLET_CITY("cidade_chuvosa_violeta","theme",75,R.string.art_cidade_chuvosa_violeta),
+    BLUE_OCEAN("oceano_azul","banner",80,R.string.art_oceano_azul),
+    ANIMATED_GALAXY("ANIMATED_BANNER","banner",85,R.string.collector_reward_galaxy_animated),
+    RUBY_SAMURAI("samurai_rubro_cinematico","banner",90,R.string.art_samurai_rubro_cinematico),
+    VIOLET_MAGIC("magia_violeta","theme",95,R.string.art_magia_violeta),
+    ROYAL("gold","frame",100,R.string.frame_gold),
+    LUNAR_TRAVELER("viajante_lunar","theme",100,R.string.art_viajante_lunar),
+    STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
+
+    companion object {
+        fun find(slot:String,id:String):CollectorRewardItem? = entries.firstOrNull { it.slot==slot && it.id==id }
+        fun requiredLevel(slot:String,id:String):Int = find(slot,id)?.level ?: 1
     }
-    internal fun toggle(reward: CollectorReward): CollectorRewardSelection {
-        val id = if (selected(reward)) "" else reward.name
-        return when(reward.slot) {
-            "avatar" -> copy(avatar=id)
-            "banner" -> copy(banner=id)
-            "frame" -> copy(frame=id)
-            "theme" -> copy(theme=id)
-            else -> if (id.isNotEmpty()) CollectorRewardSelection(id,id,id,id,matchColors)
-                else copy(avatar=avatar.takeUnless { it==reward.name }.orEmpty(),
-                    banner=banner.takeUnless { it==reward.name }.orEmpty(),
-                    frame=frame.takeUnless { it==reward.name }.orEmpty(),
-                    theme=theme.takeUnless { it==reward.name }.orEmpty())
+}
+
+internal data class CollectorReward(val level:Int,val items:List<CollectorRewardItem>) {
+    companion object {
+        val entries = CollectorRewardItem.entries.groupBy { it.level }.toSortedMap().map { (level,items)->CollectorReward(level,items) }
+    }
+}
+
+internal data class CollectorRewardSelection(
+    val avatar:String="", val banner:String="", val frame:String="", val theme:String=""
+) {
+    fun id(slot:String):String=when(slot) {
+        "avatar"->avatar; "banner"->banner; "frame"->frame; "theme"->theme; else->""
+    }
+    fun selected(item:CollectorRewardItem)=id(item.slot)==item.id
+    fun selected(reward:CollectorReward)=reward.items.all { selected(it) }
+    fun withSlot(slot:String,id:String)=when(slot) {
+        "avatar"->copy(avatar=id); "banner"->copy(banner=id); "frame"->copy(frame=id); "theme"->copy(theme=id)
+        else->this
+    }
+    fun toggle(reward:CollectorReward):CollectorRewardSelection {
+        val remove=selected(reward)
+        return reward.items.fold(this) { selection,item ->
+            selection.withSlot(item.slot,if(remove) "" else item.id)
         }
     }
 }
 
-/** Cosmetics overlay the existing profile rather than deleting a user's imported images,
- * banner, frame or accent preferences. The original settings return on unequip. */
-internal class ReiAnixCollectorRewardStore private constructor(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("collector_reward_selection_v1",Context.MODE_PRIVATE)
-    private val mutex = Mutex()
-    private fun slot(key:String):String = prefs.getString(key,"").orEmpty().takeIf { value ->
-        CollectorReward.entries.any { it.name==value && (it.slot==key || it==CollectorReward.SUPREME) }
+/** A single entitlement/selection owner for the reward page and all profile
+ * selectors. Stable asset IDs prevent two catalog entries for the same item.
+ * Only the reconciled local journey supplies the unlock level. */
+internal class ReiAnixCollectorRewardStore private constructor(context:Context) {
+    private val app=context.applicationContext
+    private val prefs=app.getSharedPreferences("collector_reward_selection_v2",Context.MODE_PRIVATE)
+    private val mutex=Mutex()
+    private val unlocked=MutableStateFlow(prefs.getInt("unlocked_level",1).coerceAtLeast(1))
+    val level=unlocked.asStateFlow()
+    private fun slot(key:String):String=prefs.getString(key,"").orEmpty().takeIf { value ->
+        CollectorRewardItem.find(key,value)?.let { it.level<=unlocked.value }==true
     }.orEmpty()
-    private val mutable = MutableStateFlow(CollectorRewardSelection(slot("avatar"),slot("banner"),slot("frame"),slot("theme"),prefs.getBoolean("match_colors",true)))
-    val state = mutable.asStateFlow()
-    suspend fun toggle(reward: CollectorReward, level: Int) = withContext(Dispatchers.IO) {
+    private val mutable=MutableStateFlow(CollectorRewardSelection(slot("avatar"),slot("banner"),slot("frame"),slot("theme")))
+    val state=mutable.asStateFlow()
+
+    suspend fun recordLevel(confirmed:Int)=withContext(Dispatchers.IO) {
         mutex.withLock {
-            require(level >= reward.level || mutable.value.selected(reward))
-            val next = mutable.value.toggle(reward)
-            check(prefs.edit().putString("avatar",next.avatar).putString("banner",next.banner)
-                .putString("frame",next.frame).putString("theme",next.theme).commit())
-            mutable.value=next
+            if(confirmed>unlocked.value) {
+                check(prefs.edit().putInt("unlocked_level",confirmed).commit())
+                unlocked.value=confirmed
+            }
         }
     }
-    suspend fun setMatchColors(enabled:Boolean) = withContext(Dispatchers.IO) {
+    private fun persist(next:CollectorRewardSelection) {
+        if(next==mutable.value) return
+        check(prefs.edit().putString("avatar",next.avatar).putString("banner",next.banner)
+            .putString("frame",next.frame).putString("theme",next.theme).commit())
+        mutable.value=next
+    }
+    suspend fun equip(item:CollectorRewardItem,confirmed:Int)=withContext(Dispatchers.IO) {
         mutex.withLock {
-            check(prefs.edit().putBoolean("match_colors",enabled).commit())
-            mutable.value=mutable.value.copy(matchColors=enabled)
+            require(confirmed>=item.level && unlocked.value>=item.level)
+            persist(mutable.value.withSlot(item.slot,item.id))
         }
+    }
+    suspend fun toggle(reward:CollectorReward,confirmed:Int)=withContext(Dispatchers.IO) {
+        mutex.withLock {
+            require(confirmed>=reward.level && unlocked.value>=reward.level)
+            persist(mutable.value.toggle(reward))
+        }
+    }
+    suspend fun clear(slot:String)=withContext(Dispatchers.IO) {
+        mutex.withLock { persist(mutable.value.withSlot(slot,"")) }
     }
     companion object {
-        @Volatile private var instance: ReiAnixCollectorRewardStore?=null
-        fun from(context: Context): ReiAnixCollectorRewardStore = instance ?: synchronized(this) {
-            instance ?: ReiAnixCollectorRewardStore(context).also { instance=it }
+        @Volatile private var instance:ReiAnixCollectorRewardStore?=null
+        fun from(context:Context):ReiAnixCollectorRewardStore {
+            val app=context.applicationContext
+            return instance?.takeIf { it.app===app } ?: synchronized(this) {
+                instance?.takeIf { it.app===app } ?: ReiAnixCollectorRewardStore(app).also { instance=it }
+            }
         }
     }
 }

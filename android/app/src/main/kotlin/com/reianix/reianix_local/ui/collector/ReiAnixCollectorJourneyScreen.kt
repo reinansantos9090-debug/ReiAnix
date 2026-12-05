@@ -749,8 +749,8 @@ private fun AchievementCard(achievement: ReiAnixCollectorAchievement) {
 @Composable
 private fun collectorDashboardSurface(): Color {
     val scheme = MaterialTheme.colorScheme
-    return reiAnixContentBackground(if (rememberCollectorRewards().theme.isNotEmpty()) scheme.surfaceContainer
-        else if (scheme.background.luminance() < .15f) Color(0xFF121212) else scheme.surfaceContainer)
+    return reiAnixContentBackground(if (scheme.background.luminance() < .15f) Color(0xFF121212)
+        else scheme.surfaceContainer)
 }
 
 @Composable

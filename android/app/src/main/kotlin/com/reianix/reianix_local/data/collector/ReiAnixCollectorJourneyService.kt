@@ -72,6 +72,7 @@ class ReiAnixCollectorJourneyService(
     private val savedSceneDates: suspend () -> List<String> = { emptyList() },
     private val readCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
     private val refreshCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
+    private val recordRewardLevel: suspend (Int) -> Unit = {},
 ) {
     private val operationMutex = Mutex()
 
@@ -118,6 +119,7 @@ class ReiAnixCollectorJourneyService(
         }
         if (progression.writes.isNotEmpty()) settings.setPreferencesAtomically(progression.writes)
         val journey = progression.journey
+        recordRewardLevel(journey.level)
         if (savedTitle != journey.activeTitle) {
             val selected = journey.activeTitle
             if (selected == null) {

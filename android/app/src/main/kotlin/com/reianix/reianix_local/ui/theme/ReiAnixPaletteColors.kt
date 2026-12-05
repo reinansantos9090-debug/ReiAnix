@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.reianix.reianix_local.data.settings.ReiAnixPalette
-import com.reianix.reianix_local.ui.collector.rememberCollectorRewards
 
 internal val LocalReiAnixPalette = staticCompositionLocalOf<ReiAnixPalette?> { null }
 
@@ -65,19 +64,13 @@ internal fun ReiAnixPalette.applyAccentTo(base: ColorScheme, dark: Boolean): Col
 @Composable
 internal fun reiAnixDarkPaletteScheme(): ColorScheme {
     val palette = LocalReiAnixPalette.current ?: ReiAnixPalette.DEFAULT
-    val selection=rememberCollectorRewards()
-    val exclusive=selection.theme.takeIf { selection.matchColors }.orEmpty()
-    return remember(palette,exclusive) {
-        val base=palette.applyAccentTo(ReiAnixDarkColorScheme,dark=true)
-        if(exclusive.isEmpty()) base else collectorExclusiveScheme(base,true,exclusive)
-    }
+    return remember(palette) { palette.applyAccentTo(ReiAnixDarkColorScheme, dark = true) }
 }
 
 @Composable
 internal fun reiAnixPrimaryButtonColor(enabled: Boolean = true): Color {
     val palette = LocalReiAnixPalette.current ?: ReiAnixPalette.DEFAULT
-    val selection=rememberCollectorRewards()
-    if (palette == ReiAnixPalette.DEFAULT && (selection.theme.isEmpty() || !selection.matchColors)) {
+    if (palette == ReiAnixPalette.DEFAULT) {
         return if (enabled) ReiAnixTokens.Colors.primaryButton else ReiAnixTokens.Colors.accentDisabled
     }
     val accent = MaterialTheme.colorScheme.primary
