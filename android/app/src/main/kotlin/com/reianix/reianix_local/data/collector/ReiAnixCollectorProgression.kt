@@ -126,7 +126,10 @@ internal object CollectorProgression {
         fun grant(id: String, points: Int) { val k=GRANT+id; if (k !in state) write(k,points.toString()) }
         val effectiveDay = maxOf(today, prefs[LAST_DAY]?.takeIf(::validDay) ?: today)
         write(LAST_DAY,effectiveDay)
-        original.achievements.filter { it.unlocked }.distinctBy { it.id }.forEach { grant("a."+it.id,points(it)) }
+        // Keep the old fixed bingo only for players who had already earned it.
+        // New progress for this same stable achievement comes from the weekly card.
+        original.achievements.filter { it.unlocked && (it.id!="extra_bingo" || MIGRATION !in prefs) }
+            .distinctBy { it.id }.forEach { grant("a."+it.id,points(it)) }
         fun sumXp(): Int = state.asSequence().filter { it.key.startsWith(GRANT) }.sumOf { (it.value.toLongOrNull() ?: 0L).coerceIn(0L,100L) }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (MIGRATION !in state) {
             val oldLevel = 1 + original.episodesCompleted / 10
@@ -194,7 +197,10 @@ internal object CollectorProgression {
                 }
             } else {
                 if(completedLine(goals)) grant("w."+start+".line",3)
-                if(goals.size==9 && goals.all { it.completed }) grant("w."+start+".full",10)
+                if(goals.size==9 && goals.all { it.completed }) {
+                    grant("w."+start+".full",10)
+                    original.achievements.firstOrNull { it.id=="extra_bingo" }?.let { grant("a."+it.id,points(it)) }
+                }
                 if(start==week) bingo=if(GRANT+"w."+start+".full" in state) goals.map { it.copy(progress=it.target) } else goals
             }
         }
@@ -205,13 +211,28 @@ internal object CollectorProgression {
         val next=threshold(level+1)
         val into=(xp-start).coerceAtLeast(0)
         val achievements=original.achievements.map { a ->
-            if (GRANT+"a."+a.id in state) a.copy(unlocked=true, progress=a.target, value=maxOf(a.value,a.target)) else a
+            if (GRANT+"a."+a.id in state) a.copy(unlocked=true, progress=a.target, value=maxOf(a.value,a.target))
+            else if(a.id=="extra_bingo") {
+                val completed=bingo.count { it.completed }.toLong()
+                a.copy(unlocked=false,progress=completed,value=completed)
+            } else a
         }
+        val titles=original.titles.map { title ->
+            when(title.id) {
+                "extra_achievements_100" -> title.copy(unlocked=achievements.count { it.unlocked }>=100)
+                "extra_all_fixed" -> title.copy(unlocked=achievements.filterNot {
+                    it.id.startsWith("genre_") || it.id.startsWith("extra_genre_")
+                }.all { it.unlocked })
+                else -> title
+            }
+        }
+        val active=titles.firstOrNull { it.id==original.activeTitle && it.unlocked } ?: titles.firstOrNull { it.unlocked }
         // Keep dynamic or removed achievements in the permanent XP ledger, not as duplicate goals.
         val challenges=CollectorChallenges(daily,bingo,GRANT+"d."+effectiveDay+".bonus" in state,
             GRANT+"w."+week+".line" in state,GRANT+"w."+week+".full" in state)
         return CollectorProgressionResult(original.copy(xp=xp,level=level,xpIntoLevel=into,
             xpToNext=(next-xp).coerceAtLeast(0),levelProgress=(into.toFloat()/(next-start).coerceAtLeast(1)).coerceIn(0f,1f),
-            achievements=achievements,achievementsUnlocked=achievements.count { it.unlocked },challenges=challenges,schemaVersion=2),writes)
+            achievements=achievements,achievementsUnlocked=achievements.count { it.unlocked },titles=titles,
+            activeTitle=active?.id,activeTitleLabel=active?.title,challenges=challenges,schemaVersion=2),writes)
     }
 }
