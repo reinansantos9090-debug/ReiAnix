@@ -188,14 +188,12 @@ data class ReiAnixResponsiveMetrics(
                 ReiAnixTokens.Responsive.homeHeroLandscapeMaxHeight,
             )
         }
-        return (maxWidth * 0.56f).coerceIn(
+        // The portrait feature occupies roughly one third of the viewport,
+        // independent of the user's density setting. Preserve landscape sizing.
+        val portraitHeight = if (maxHeight.value.isFinite()) maxHeight * .33f else maxWidth * .72f
+        return portraitHeight.coerceAtLeast(
             ReiAnixTokens.Responsive.homeHeroPortraitMinHeight,
-            if (widthClass == ReiAnixWindowWidthClass.EXPANDED) {
-                ReiAnixTokens.Responsive.homeHeroExpandedMaxHeight
-            } else {
-                ReiAnixTokens.Responsive.homeHeroPortraitMaxHeight
-            },
-        )
+        ).coerceAtMost(maxWidth * .95f)
     }
 
     fun detailsPosterWidth(): Dp =

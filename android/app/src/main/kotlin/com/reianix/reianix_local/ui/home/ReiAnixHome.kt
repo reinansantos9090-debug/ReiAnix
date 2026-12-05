@@ -109,6 +109,7 @@ import androidx.compose.ui.platform.testTag
 import com.reianix.reianix_local.ui.theme.reiAnixDarkPaletteScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -1087,6 +1088,7 @@ private fun HomeHero(
     header: (@Composable () -> Unit)? = null,
 ) {
     val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
+    val fadeBackground = MaterialTheme.colorScheme.background
     // Keep the artwork unfiltered and clip the existing scroll transforms.
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         Box(Modifier.matchParentSize().clipToBounds()) {
@@ -1123,8 +1125,25 @@ private fun HomeHero(
                 externalUrl = anime.artwork?.backdropExternalUrl,
                 fallbackExternalUrl = anime.artwork?.externalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
+                adaptiveBannerContrast = false,
+                shape = androidx.compose.ui.graphics.RectangleShape,
             )
-
+            // Apply only to Home, not the shared Details backdrop. The long
+            // lower fade preserves the picture and meets the page background
+            // without a hard dark stripe. Cache the brush at the actual size.
+            Box(Modifier.matchParentSize().drawWithCache {
+                val brush = Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = .24f),
+                    .18f to Color.Black.copy(alpha = .05f),
+                    .30f to Color.Transparent,
+                    .44f to Color.Transparent,
+                    .62f to Color.Black.copy(alpha = .15f),
+                    .78f to fadeBackground.copy(alpha = .48f),
+                    .91f to fadeBackground.copy(alpha = .86f),
+                    1f to fadeBackground,
+                )
+                onDrawBehind { drawRect(brush) }
+            })
         }
         Box(
             Modifier.fillMaxWidth()
