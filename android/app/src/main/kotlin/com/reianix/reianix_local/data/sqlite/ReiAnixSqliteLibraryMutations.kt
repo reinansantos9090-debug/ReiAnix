@@ -174,6 +174,7 @@ suspend fun ReiAnixSqliteLibraryRepository.toggleAnimePinned(
         val next = !current
         val values = ContentValues().apply { put("is_pinned", if (next) 1 else 0) }
         connection.update("anime", values, "id = ?", arrayOf(animeId.toString()))
+        if(next) recordCollectorAction(connection,"pin",animeId.toString())
         next
     }
 }
@@ -189,12 +190,12 @@ suspend fun ReiAnixSqliteLibraryRepository.setAnimePersonalNote(
         "A nota pessoal pode ter no máximo 2000 caracteres."
     }
     database.transaction { connection ->
-        connection.requireAnime(animeId)
+        val previous=connection.requireAnime(animeId)
         val values = ContentValues().apply {
             if (normalized == null) putNull("personal_note") else put("personal_note", normalized)
         }
         connection.update("anime", values, "id = ?", arrayOf(animeId.toString()))
-        if (normalized != null) recordCollectorAction(connection,"note",animeId.toString())
+        if (normalized != null && normalized!=previous.personalNote) recordCollectorAction(connection,"note",animeId.toString())
         normalized
     }
 }
@@ -279,9 +280,10 @@ suspend fun ReiAnixSqliteLibraryRepository.setAnimeUserTags(
     }
     val serialized = JSONArray().also { array -> normalized.forEach { value -> array.put(value) } }.toString()
     database.transaction { connection ->
-        connection.requireAnime(animeId)
+        val previous=connection.requireAnime(animeId)
         val values = ContentValues().apply { put("user_tags", serialized) }
         connection.update("anime", values, "id = ?", arrayOf(animeId.toString()))
+        if(normalized.isNotEmpty() && serialized!=previous.userTagsJson) recordCollectorAction(connection,"tags",animeId.toString())
         normalized.toList()
     }
 }

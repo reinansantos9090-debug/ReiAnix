@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.reianix.reianix_local.data.library.ReiAnixLibraryDiscovery
 import com.reianix.reianix_local.ui.ReiAnixCompactButton
 import com.reianix.reianix_local.ui.artwork.ReiAnixPoster
@@ -126,7 +127,8 @@ internal fun ReiAnixTimelineList(
             item(key = "year:${group.year ?: "unknown"}", contentType = "year") {
                 Text(
                     group.label,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 16.sp,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -148,7 +150,7 @@ internal fun ReiAnixTimelineList(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -156,8 +158,8 @@ internal fun ReiAnixTimelineList(
                             localPath = (artwork?.localPath ?: anime.coverCache).takeUnless { ReiAnixAdultArtworkPolicy.blockedJson(anime.genresJson) },
                             contentDescription = stringResource(R.string.a11y_cover, anime.title.ifBlank { stringResource(R.string.a11y_local_anime) }),
                             identity = "anime:${anime.id}",
-                            modifier = Modifier.size(width = 44.dp, height = 62.dp),
-                            maxDimensionPx = 160,
+                            modifier = Modifier.size(width = 55.dp, height = 78.dp),
+                            maxDimensionPx = 200,
                             sourceRevisions = artwork?.sourceRevisions.orEmpty(),
                             // Timeline is a read-only view: never trigger remote downloads.
                             externalUrl = null,
@@ -165,7 +167,8 @@ internal fun ReiAnixTimelineList(
                         Text(
                             text = anime.title.ifBlank { "Anime local" },
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontSize = 16.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

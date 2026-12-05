@@ -59,7 +59,10 @@ internal fun recordCollectorProgress(
             LIMIT 1""".trimIndent(),
         arrayOf(after.animeId.toString()),
     ).use { it.moveToFirst() }
-    if (!unfinished) recordOnce(ReiAnixCollectorHistory.COMPLETION_PREFIX + after.animeId, timestamp.toString())
+    if (!unfinished) {
+        recordOnce(ReiAnixCollectorHistory.COMPLETION_PREFIX + after.animeId, timestamp.toString())
+        if(playbackCheckpoint) recordCollectorAction(db,"finish_anime",after.animeId.toString(),timestamp)
+    }
 }
 
 /** Second pass must begin near zero and accrue plausible forward playback
@@ -116,6 +119,7 @@ private fun recordCollectorMissionPlayback(db: SQLiteDatabase, before: ReiAnixEp
     val value = (old + seconds).coerceAtMost(86400)
     val data = ContentValues().apply { put("key",key);put("value",value.toString());put("updated_at",timestamp) }
     db.insertWithOnConflict("preferences",null,data,SQLiteDatabase.CONFLICT_REPLACE)
+    recordCollectorAction(db,"titles",after.animeId.toString(),timestamp)
     val duration = after.duration?.takeIf { it.isFinite() && it > 0 } ?: return
     if ((before.progress ?: 0.0) < duration * .90 && (after.progress ?: 0.0) >= duration * .90) {
         recordCollectorAction(db,"episodes",after.id.toString(),timestamp)

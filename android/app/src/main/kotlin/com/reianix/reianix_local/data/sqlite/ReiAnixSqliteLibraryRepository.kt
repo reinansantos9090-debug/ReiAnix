@@ -709,7 +709,8 @@ class ReiAnixSqliteLibraryRepository(
                         a.anilist_id,
                         a.metadata_source,
                         a.metadata_manual_fields,
-                        e.number AS episode_number
+                        e.number AS episode_number,
+                        a.favorite, a.is_pinned
                     FROM episodes e
                     JOIN anime a ON a.id = e.anime_id
                     -- Keep missing rows so collection counts preserve legacy semantics.
@@ -743,6 +744,8 @@ class ReiAnixSqliteLibraryRepository(
                                     metadataSource = cursor.optionalString("metadata_source"),
                                     metadataManualFieldsJson = cursor.optionalString("metadata_manual_fields"),
                                     episodeNumber = cursor.optionalDouble("episode_number"),
+                                    favorite = cursor.optionalBoolean("favorite"),
+                                    pinned = cursor.optionalBoolean("is_pinned"),
                                 ),
                             )
                         }

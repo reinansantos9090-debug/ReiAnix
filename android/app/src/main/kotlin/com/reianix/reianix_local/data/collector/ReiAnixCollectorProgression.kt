@@ -15,7 +15,11 @@ data class CollectorChallenges(
     val dailyBonus: Boolean = false,
     val bingoLine: Boolean = false,
     val bingoFull: Boolean = false,
-)
+) {
+    // Stable legacy field names retain compatibility with saved progression.
+    val weekly get() = bingo
+    val weeklyBonus get() = bingoFull
+}
 internal data class CollectorProgressionResult(
     val journey: ReiAnixCollectorJourney,
     val writes: Map<String, String>,
@@ -91,29 +95,83 @@ internal object CollectorProgression {
         val xp = parts[2].toIntOrNull()?.takeIf { it in 0..3 } ?: return@mapNotNull null
         Goal(parts[0],n,xp)
     }
-    private fun dailyPlan(day: String, rows: List<ReiAnixCollectorEpisodeRow>): List<Goal> {
-        val pool = listOf(Goal("minutes",10,1),Goal("minutes",20,2),Goal("minutes",30,2))
-        val active = rows.filter { it.missing != true }
-        if (active.isEmpty()) return emptyList()
-        val tasks = mutableListOf(Goal("rating",1,1),Goal("note",1,1),Goal("scene",1,1))
-        if (active.any { !it.mediaKind.equals("video",true) }) tasks += Goal("roulette",1,1)
-        if (active.any { it.watched != true && ((it.progress ?: 0.0) < (it.duration ?: Double.MAX_VALUE)*.90) }) tasks += Goal("episodes",1,2)
-        // Deterministic per date. One viewing task + two different optional actions.
-        val seed = day.hashCode()
-        val offset = (seed and Int.MAX_VALUE) % tasks.size
-        return listOf(pool[(seed and Int.MAX_VALUE)%pool.size],tasks[offset],tasks[(offset+1)%tasks.size])
+    private const val MISSION_PLAN = "collector.missions.v3.plan."
+    private const val MISSION_SEED = "collector.missions.v3.seed"
+    private const val MISSION_START = "collector.missions.v3.start"
+
+    private fun completedEpisode(row:ReiAnixCollectorEpisodeRow):Boolean =
+        row.watched==true || (row.duration?.let { it.isFinite() && it>0 && (row.progress ?: 0.0)>=it*.90 }==true)
+
+    /** Only feasible goals enter the pool. One family per period; duration and
+     * completion variants are alternatives, never extra copies of a mission. */
+    private fun family(kind:String):String=when(kind) {
+        "episodes","finish_anime" -> "completion"
+        "titles" -> "discovery"
+        else -> kind
     }
-    private fun weeklyPlan(week: String, rows: List<ReiAnixCollectorEpisodeRow>): List<Goal> {
-        val available=rows.filter { it.missing != true }
-        if (available.isEmpty()) return emptyList()
-        val offset=(week.hashCode() and Int.MAX_VALUE)%3
-        val goals=listOf(
-            Goal("minutes",10+offset*5,0), Goal("rating",1,0), Goal("minutes",30+offset*5,0),
-            if(available.any { !it.mediaKind.equals("video",true) }) Goal("roulette",1,0) else Goal("minutes",5,0),
-            Goal("days",2,0), Goal("note",1,0), Goal("scene",1,0), Goal("days",3+offset,0), Goal("minutes",60+offset*15,0),
-        )
-        return goals.shuffled(kotlin.random.Random(week.hashCode()))
+
+    private fun pool(rows:List<ReiAnixCollectorEpisodeRow>,weekly:Boolean):List<Goal> {
+        val active=rows.filter { it.missing!=true }
+        if(active.isEmpty()) return emptyList()
+        val titles=active.groupBy { it.animeId }
+        val anime=titles.filterValues { it.any { row -> !row.mediaKind.equals("video",true) } }
+        val unfinished=active.count { !completedEpisode(it) }
+        val unfinishedTitles=anime.count { (_,items)->items.any { !completedEpisode(it) } }
+        val result=mutableListOf<Goal>()
+        fun add(kind:String,targets:List<Int>,capacity:Int=Int.MAX_VALUE) {
+            targets.distinct().filter { it<=capacity }.forEach { n ->
+                val xp=when {
+                    kind=="minutes" -> if(n >= (if(weekly) 120 else 25)) 2 else 1
+                    kind=="episodes" -> if(n>=2) 2 else 1
+                    kind=="finish_anime" -> 3
+                    n>=3 -> 2
+                    else -> 1
+                }
+                result+=Goal(kind,n,xp)
+            }
+        }
+        val seconds=active.sumOf { (it.duration?.takeIf { n-> n.isFinite() && n>0 } ?: 0.0).coerceAtMost(86400.0) }
+        val feasibleMinutes=(seconds/60).toInt().coerceAtLeast(5)
+        add("minutes",if(weekly) listOf(15,30,45,60,90,120,150,180,240) else listOf(5,10,15,20,25,30,40),feasibleMinutes)
+        add("episodes",if(weekly) listOf(1,2,3,5,7,10,15) else listOf(1,2,3),unfinished)
+        // Completing a title is offered only when its remaining episodes fit the period.
+        val completable=anime.count { (_,items) ->
+            val remaining=items.filterNot(::completedEpisode)
+            remaining.isNotEmpty() && remaining.size <= (if(weekly) 12 else 2)
+        }
+        if(unfinishedTitles>0) add("finish_anime",listOf(1),completable)
+        add("titles",if(weekly) listOf(1,2,3,4,5,7) else listOf(1,2,3),titles.size)
+        if(weekly) add("days",listOf(2,3,4,5))
+        val sizes=if(weekly) listOf(1,2,3,4,5) else listOf(1,2)
+        add("rating",sizes,anime.size)
+        add("note",sizes,anime.size)
+        add("tags",sizes,anime.size)
+        add("status",sizes,anime.size)
+        add("favorite",sizes,anime.values.count { it.first().favorite!=true })
+        add("pin",sizes,anime.values.count { it.first().pinned!=true })
+        add("scene",listOf(1))
+        add("roulette",if(weekly) listOf(1,2,3) else listOf(1),anime.size)
+        return result
     }
+
+    private fun choosePlan(period:String,weekly:Boolean,rows:List<ReiAnixCollectorEpisodeRow>,
+        state:Map<String,String>,seed:String,other:List<Goal> = emptyList()):List<Goal> {
+        val prefix=MISSION_PLAN+(if(weekly) "w." else "d.")
+        val previous=state.entries.filter { it.key.startsWith(prefix) && it.key.removePrefix(prefix)<period }
+            .sortedByDescending { it.key }.take(if(weekly) 8 else 14).map { decode(it.value) }
+        val candidates=pool(rows,weekly).shuffled(kotlin.random.Random((seed+"|"+prefix+period).hashCode()))
+        fun recency(goal:Goal,exact:Boolean):Int {
+            val index=previous.indexOfFirst { old -> old.any {
+                if(exact) it.kind==goal.kind && it.target==goal.target else family(it.kind)==family(goal.kind)
+            } }
+            return if(index<0) Int.MAX_VALUE else index
+        }
+        val ranked=candidates.sortedWith(compareByDescending<Goal> { candidate ->
+            other.none { it.kind==candidate.kind && it.target==candidate.target }
+        }.thenByDescending { recency(it,false) }.thenByDescending { recency(it,true) })
+        return ranked.distinctBy { family(it.kind) }.take(if(weekly) 9 else 3)
+    }
+
     private fun completedLine(goals: List<CollectorGoal>): Boolean =
         goals.size == 9 && listOf(listOf(0,1,2),listOf(3,4,5),listOf(6,7,8),
             listOf(0,3,6),listOf(1,4,7),listOf(2,5,8),listOf(0,4,8),listOf(2,4,6)).any { line -> line.all { goals[it].completed } }
@@ -143,11 +201,12 @@ internal object CollectorProgression {
             if (goals.isNotEmpty()) write(key,goals.joinToString(",") { it.encode() })
             return goals
         }
-        plan(PLAN+"d."+effectiveDay) { dailyPlan(effectiveDay,rows) }
-        plan(PLAN+"w."+week) { weeklyPlan(week,rows) }
+        val seed=state[MISSION_SEED] ?: java.util.UUID.randomUUID().toString().also { write(MISSION_SEED,it) }
+        val missionStart=state[MISSION_START]?.takeIf(::validDay) ?: effectiveDay.also { write(MISSION_START,it) }
         // Activity is recorded at committed playback/action events, not at screen visits.
         // Settle every previously issued card, even if the app was not opened at midnight.
         val facts = mutableMapOf<String,MutableMap<String,Int>>()
+        val distinctFacts=mutableMapOf<String,MutableMap<String,MutableSet<String>>>()
         state.forEach { (key,value) ->
             if (!key.startsWith(EVENT)) return@forEach
             val parts=key.removePrefix(EVENT).split(".")
@@ -155,6 +214,8 @@ internal object CollectorProgression {
             val metrics=facts.getOrPut(parts[0]) { mutableMapOf() }
             val amount=if(parts[1]=="seconds") (value.toIntOrNull() ?: 0).coerceIn(0,86400) else 1
             metrics[parts[1]]=(metrics[parts[1]] ?: 0)+amount
+            if(parts.size>=3 && parts[1]!="seconds") distinctFacts.getOrPut(parts[0]) { mutableMapOf() }
+                .getOrPut(parts[1]) { mutableSetOf() }.add(parts.drop(2).joinToString("."))
         }
         val firstDay=prefs[FIRST_DAY]?.takeIf(::validDay)
             ?: minOf(effectiveDay,facts.keys.minOrNull() ?: effectiveDay)
@@ -163,45 +224,56 @@ internal object CollectorProgression {
             write(EVENT+date+".scene.saved","1")
             val metrics=facts.getOrPut(date) { mutableMapOf() }; metrics["scene"]=1
         }
-        // A user need not open the Collector on each day to earn an issued challenge.
-        // Missing periods with real events receive their deterministic plan on the next refresh.
         val activeDates=facts.keys.filter { it in firstDay..effectiveDay }.sorted()
-        activeDates.forEach { date -> plan(PLAN+"d."+date) { dailyPlan(date,rows) } }
         val daysByWeek=activeDates.groupBy(::week)
-        daysByWeek.keys.forEach { start -> plan(PLAN+"w."+start) { weeklyPlan(start,rows) } }
-        fun project(goals: List<Goal>, dates: List<String>): List<CollectorGoal> {
+        // Existing earned XP remains permanent. Replace the old active bingo
+        // with a new mission plan; old expired issued cards settle only once.
+        val missionDates=(activeDates.filter { it>=missionStart }+effectiveDay).distinct().sorted()
+        val weeks=(missionDates.map(::week)+week).distinct().sorted()
+        weeks.forEach { start -> plan(MISSION_PLAN+"w."+start) { choosePlan(start,true,rows,state,seed) } }
+        missionDates.forEach { date ->
+            val weekly=state[MISSION_PLAN+"w."+week(date)]?.let(::decode).orEmpty()
+            plan(MISSION_PLAN+"d."+date) { choosePlan(date,false,rows,state,seed,weekly) }
+        }
+        fun project(goals: List<Goal>, dates: List<String>,modern:Boolean): List<CollectorGoal> {
             fun count(key:String) = dates.sumOf { facts[it]?.get(key) ?: 0 }
             return goals.mapIndexed { index,g ->
                 val value = when(g.kind) {
                     "minutes" -> count("seconds")/60
                     "days" -> dates.count { (facts[it]?.get("seconds") ?: 0)>=60 || (facts[it]?.get("episodes") ?: 0)>0 }
-                    else -> count(g.kind)
+                    "scene" -> count("scene")
+                    else -> if(modern) dates.flatMap { distinctFacts[it]?.get(g.kind).orEmpty() }.toSet().size else count(g.kind)
                 }
-                CollectorGoal(index.toString(),g.kind,g.target,value.coerceIn(0,g.target),g.xp)
+                CollectorGoal(if(modern) g.kind else index.toString(),g.kind,g.target,value.coerceIn(0,g.target),g.xp)
             }
         }
         var daily = emptyList<CollectorGoal>()
         var bingo = emptyList<CollectorGoal>()
-        state.filterKeys { it.startsWith(PLAN) }.toList().forEach { (key,raw) ->
-            val period=key.removePrefix(PLAN)
+        state.filterKeys { it.startsWith(PLAN) || it.startsWith(MISSION_PLAN) }.toList().forEach { (key,raw) ->
+            val modern=key.startsWith(MISSION_PLAN)
+            val period=key.removePrefix(if(modern) MISSION_PLAN else PLAN)
             val start=period.substringAfter('.')
             if (!validDay(start) || start>effectiveDay) return@forEach
             val dailyPeriod=period.startsWith("d.")
+            if(!modern && ((dailyPeriod && start>=missionStart) || (!dailyPeriod && start>=week(missionStart)))) return@forEach
             val dates=if(dailyPeriod) listOf(start).filter { it >= firstDay } else daysByWeek[start].orEmpty()
-            val goals=project(decode(raw),dates)
+            val goals=project(decode(raw),dates,modern)
             if(dailyPeriod) {
                 goals.filter { it.completed }.forEach { grant("d."+start+"."+it.id,it.xp) }
-                if(goals.size==3 && goals.all { it.completed }) grant("d."+start+".bonus",2)
+                if(goals.isNotEmpty() && goals.all { it.completed } && (modern || goals.size==3)) grant("d."+start+".bonus",2)
                 if(start==effectiveDay) daily=goals.map { goal ->
                     if(GRANT+"d."+start+"."+goal.id in state) goal.copy(progress=goal.target) else goal
                 }
             } else {
-                if(completedLine(goals)) grant("w."+start+".line",3)
-                if(goals.size==9 && goals.all { it.completed }) {
+                if(modern) goals.filter { it.completed }.forEach { grant("w."+start+"."+it.id,it.xp) }
+                else if(completedLine(goals)) grant("w."+start+".line",3)
+                if(goals.isNotEmpty() && goals.all { it.completed } && (modern || goals.size==9)) {
                     grant("w."+start+".full",10)
-                    original.achievements.firstOrNull { it.id=="extra_bingo" }?.let { grant("a."+it.id,points(it)) }
+                    if(goals.size==9) original.achievements.firstOrNull { it.id=="extra_bingo" }?.let { grant("a."+it.id,points(it)) }
                 }
-                if(start==week) bingo=if(GRANT+"w."+start+".full" in state) goals.map { it.copy(progress=it.target) } else goals
+                if(start==week) bingo=goals.map { goal ->
+                    if(GRANT+"w."+start+"."+goal.id in state) goal.copy(progress=goal.target) else goal
+                }
             }
         }
         // A second time projection cannot revoke already earned points.
@@ -233,6 +305,6 @@ internal object CollectorProgression {
         return CollectorProgressionResult(original.copy(xp=xp,level=level,xpIntoLevel=into,
             xpToNext=(next-xp).coerceAtLeast(0),levelProgress=(into.toFloat()/(next-start).coerceAtLeast(1)).coerceIn(0f,1f),
             achievements=achievements,achievementsUnlocked=achievements.count { it.unlocked },titles=titles,
-            activeTitle=active?.id,activeTitleLabel=active?.title,challenges=challenges,schemaVersion=2),writes)
+            activeTitle=active?.id,activeTitleLabel=active?.title,challenges=challenges,schemaVersion=3),writes)
     }
 }
