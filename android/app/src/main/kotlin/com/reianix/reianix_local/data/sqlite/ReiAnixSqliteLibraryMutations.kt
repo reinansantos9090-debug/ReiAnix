@@ -194,6 +194,7 @@ suspend fun ReiAnixSqliteLibraryRepository.setAnimePersonalNote(
             if (normalized == null) putNull("personal_note") else put("personal_note", normalized)
         }
         connection.update("anime", values, "id = ?", arrayOf(animeId.toString()))
+        if (normalized != null) recordCollectorAction(connection,"note",animeId.toString())
         normalized
     }
 }

@@ -58,7 +58,10 @@ class ReiAnixPersonalAnimeService(
         require(animeId > 0L)
         require(ratingTenths == null || ratingTenths in 0..100)
         if (ratingTenths == null) settings.removePreference(ratingKey(animeId))
-        else settings.setPreference(ratingKey(animeId), ratingTenths.toString())
+        else settings.setPreferencesAtomically(mapOf(
+            ratingKey(animeId) to ratingTenths.toString(),
+            "collector.event.v2." + com.reianix.reianix_local.data.collector.CollectorProgression.day() + ".rating." + animeId to "1",
+        ))
         return load(animeId)
     }
 

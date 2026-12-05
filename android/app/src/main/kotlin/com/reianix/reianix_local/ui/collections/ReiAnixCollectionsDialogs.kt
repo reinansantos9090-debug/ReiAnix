@@ -913,9 +913,10 @@ private fun ReiAnixRouletteContent(
                     try {
                         val settings = com.reianix.reianix_local.ReiAnixAppDependencies.from(context).sqliteSettingsRepository
                         val key = com.reianix.reianix_local.data.sqlite.ReiAnixCollectorHistory.ROULETTE_PREFIX + picked.id
-                        if (settings.getPreference(key) == null) {
-                            settings.setPreference(key, (System.currentTimeMillis() / 1000.0).toString())
-                        }
+                        val event = "collector.event.v2." + com.reianix.reianix_local.data.collector.CollectorProgression.day() + ".roulette." + picked.id
+                        val updates = mutableMapOf(event to "1")
+                        if (settings.getPreference(key) == null) updates[key] = (System.currentTimeMillis() / 1000.0).toString()
+                        settings.setPreferencesAtomically(updates)
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { android.util.Log.w("ReiAnixRoulette", "Unable to record roulette selection", failure) }
                 }

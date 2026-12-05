@@ -58,6 +58,7 @@ data class ReiAnixCollectorJourney(
     val monthlyActivity: List<ReiAnixMonthlyActivity> = emptyList(),
     val rebuildable: Boolean = true,
     val schemaVersion: Int = 1,
+    val challenges: CollectorChallenges = CollectorChallenges(),
 )
 
 /**
@@ -68,6 +69,7 @@ class ReiAnixCollectorJourneyService(
     private val library: ReiAnixSqliteLibraryRepository,
     private val settings: ReiAnixSqliteSettingsRepository,
     private val countSavedScenes: suspend () -> Int = { 0 },
+    private val savedSceneDates: suspend () -> List<String> = { emptyList() },
     private val readCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
     private val refreshCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
 ) {
@@ -109,9 +111,13 @@ class ReiAnixCollectorJourneyService(
             folderCount = library.listFolders().size,
             catalogFacts = readCatalogFacts(completedCollectorAniListIds(rows)),
         )
-        val journey = withContext(Dispatchers.Default) {
-            ReiAnixCollectorJourneyCalculator.build(rows, savedTitle, extras)
+        val sceneDates = savedSceneDates()
+        val progression = withContext(Dispatchers.Default) {
+            CollectorProgression.reconcile(ReiAnixCollectorJourneyCalculator.build(rows, savedTitle, extras),
+                rows, preferences, sceneDates)
         }
+        if (progression.writes.isNotEmpty()) settings.setPreferencesAtomically(progression.writes)
+        val journey = progression.journey
         if (savedTitle != journey.activeTitle) {
             val selected = journey.activeTitle
             if (selected == null) {
@@ -248,6 +254,7 @@ internal object ReiAnixCollectorJourneyCalculator {
         addAchievement("episodes_100", "100 Episódios", "Conclua 100 episódios locais.", "Consumo", 100, completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
         addAchievement("episodes_500", "500 Episódios", "Conclua 500 episódios locais.", "Consumo", 500, completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
         addAchievement("anime_1", "Primeiro Anime", "Conclua o primeiro título disponível na biblioteca.", "Consumo", 1, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
+        addAchievement("anime_5", "5 Animes", "Conclua 5 títulos da biblioteca.", "Consumo", 5, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
         addAchievement("anime_10", "10 Animes", "Conclua 10 títulos da biblioteca.", "Consumo", 10, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
         addAchievement("anime_25", "25 Animes", "Conclua 25 títulos da biblioteca.", "Consumo", 25, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
         addAchievement("library_10", "Colecionador", "Mantenha 10 títulos na biblioteca local.", "Coleção", 10, libraryTitleCount.toLong(), "STAR")

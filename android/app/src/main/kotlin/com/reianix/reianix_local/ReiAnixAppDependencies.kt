@@ -129,6 +129,12 @@ class ReiAnixAppDependencies(context: Context) {
                     com.reianix.reianix_local.player.PlayerLocalMetadataStore(appContext).favoriteScenes().size
                 }
             },
+            savedSceneDates = {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.reianix.reianix_local.player.PlayerLocalMetadataStore(appContext).favoriteScenes()
+                        .map { com.reianix.reianix_local.data.collector.CollectorProgression.day(it.note.createdAtMs) }
+                }
+            },
             readCatalogFacts = { ids -> collectorCatalogFactsCache.read(ids) },
             refreshCatalogFacts = { ids -> collectorCatalogFactsCache.refresh(ids, aniListIntegrationService) },
         )
