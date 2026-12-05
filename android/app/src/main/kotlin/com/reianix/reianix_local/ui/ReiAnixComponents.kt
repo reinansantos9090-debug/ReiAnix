@@ -1060,17 +1060,6 @@ fun ReiAnixAnimeCard(
                         bottom = true,
                     )
                 }
-                // Most library posters have no playback progress. Skip composing
-                // Material's progress indicator entirely for those cards; in a dense
-                // grid this removes one layout/draw/semantics node per visible poster.
-                progress?.takeIf { it > 0f }?.let { posterProgress ->
-                    ReiAnixProgressIndicator(
-                        progress = posterProgress,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = ReiAnixTokens.Spacing.sm),
-                    )
-                }
             }
             ReiAnixHybridPosterDetails {
             Column(
