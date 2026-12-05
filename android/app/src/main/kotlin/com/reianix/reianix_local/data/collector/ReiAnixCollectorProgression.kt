@@ -28,6 +28,7 @@ internal object CollectorProgression {
     const val PLAN = "collector.plan.v2."
     private const val MIGRATION = PREFIX + "migration"
     private const val LAST_DAY = PREFIX + "latest_day"
+    private const val FIRST_DAY = PREFIX + "first_day"
     private const val GRANT = PREFIX + "grant."
     private val anchors = listOf(1 to 0, 5 to 40, 10 to 90, 20 to 208, 30 to 346, 50 to 682, 75 to 1218, 100 to 1872)
     fun threshold(level: Int): Int {
@@ -94,20 +95,24 @@ internal object CollectorProgression {
         val pool = listOf(Goal("minutes",10,1),Goal("minutes",20,2),Goal("minutes",30,2))
         val active = rows.filter { it.missing != true }
         if (active.isEmpty()) return emptyList()
-        val tasks = mutableListOf(Goal("rating",1,1),Goal("note",1,1),Goal("roulette",1,1),Goal("scene",1,1))
+        val tasks = mutableListOf(Goal("rating",1,1),Goal("note",1,1),Goal("scene",1,1))
+        if (active.any { !it.mediaKind.equals("video",true) }) tasks += Goal("roulette",1,1)
         if (active.any { it.watched != true && ((it.progress ?: 0.0) < (it.duration ?: Double.MAX_VALUE)*.90) }) tasks += Goal("episodes",1,2)
         // Deterministic per date. One viewing task + two different optional actions.
         val seed = day.hashCode()
         val offset = (seed and Int.MAX_VALUE) % tasks.size
         return listOf(pool[(seed and Int.MAX_VALUE)%pool.size],tasks[offset],tasks[(offset+1)%tasks.size])
     }
-    private fun weeklyPlan(rows: List<ReiAnixCollectorEpisodeRow>): List<Goal> {
-        if (rows.none { it.missing != true }) return emptyList()
-        return listOf(
-            Goal("minutes",10,0), Goal("rating",1,0), Goal("minutes",30,0),
-            Goal("roulette",1,0), Goal("days",2,0), Goal("note",1,0),
-            Goal("scene",1,0), Goal("days",3,0), Goal("minutes",60,0),
+    private fun weeklyPlan(week: String, rows: List<ReiAnixCollectorEpisodeRow>): List<Goal> {
+        val available=rows.filter { it.missing != true }
+        if (available.isEmpty()) return emptyList()
+        val offset=(week.hashCode() and Int.MAX_VALUE)%3
+        val goals=listOf(
+            Goal("minutes",10+offset*5,0), Goal("rating",1,0), Goal("minutes",30+offset*5,0),
+            if(available.any { !it.mediaKind.equals("video",true) }) Goal("roulette",1,0) else Goal("minutes",5,0),
+            Goal("days",2,0), Goal("note",1,0), Goal("scene",1,0), Goal("days",3+offset,0), Goal("minutes",60+offset*15,0),
         )
+        return goals.shuffled(kotlin.random.Random(week.hashCode()))
     }
     private fun completedLine(goals: List<CollectorGoal>): Boolean =
         goals.size == 9 && listOf(listOf(0,1,2),listOf(3,4,5),listOf(6,7,8),
@@ -136,7 +141,7 @@ internal object CollectorProgression {
             return goals
         }
         plan(PLAN+"d."+effectiveDay) { dailyPlan(effectiveDay,rows) }
-        plan(PLAN+"w."+week) { weeklyPlan(rows) }
+        plan(PLAN+"w."+week) { weeklyPlan(week,rows) }
         // Activity is recorded at committed playback/action events, not at screen visits.
         // Settle every previously issued card, even if the app was not opened at midnight.
         val facts = mutableMapOf<String,MutableMap<String,Int>>()
@@ -148,9 +153,19 @@ internal object CollectorProgression {
             val amount=if(parts[1]=="seconds") (value.toIntOrNull() ?: 0).coerceIn(0,86400) else 1
             metrics[parts[1]]=(metrics[parts[1]] ?: 0)+amount
         }
-        sceneDates.filter { validDay(it) && it <= effectiveDay }.forEach { date ->
+        val firstDay=prefs[FIRST_DAY]?.takeIf(::validDay)
+            ?: minOf(effectiveDay,facts.keys.minOrNull() ?: effectiveDay)
+        write(FIRST_DAY,firstDay)
+        sceneDates.distinct().filter { validDay(it) && it in firstDay..effectiveDay }.forEach { date ->
+            write(EVENT+date+".scene.saved","1")
             val metrics=facts.getOrPut(date) { mutableMapOf() }; metrics["scene"]=1
         }
+        // A user need not open the Collector on each day to earn an issued challenge.
+        // Missing periods with real events receive their deterministic plan on the next refresh.
+        val activeDates=facts.keys.filter { it in firstDay..effectiveDay }.sorted()
+        activeDates.forEach { date -> plan(PLAN+"d."+date) { dailyPlan(date,rows) } }
+        val daysByWeek=activeDates.groupBy(::week)
+        daysByWeek.keys.forEach { start -> plan(PLAN+"w."+start) { weeklyPlan(start,rows) } }
         fun project(goals: List<Goal>, dates: List<String>): List<CollectorGoal> {
             fun count(key:String) = dates.sumOf { facts[it]?.get(key) ?: 0 }
             return goals.mapIndexed { index,g ->
@@ -169,16 +184,18 @@ internal object CollectorProgression {
             val start=period.substringAfter('.')
             if (!validDay(start) || start>effectiveDay) return@forEach
             val dailyPeriod=period.startsWith("d.")
-            val dates=if(dailyPeriod) listOf(start) else facts.keys.filter { week(it)==start }
+            val dates=if(dailyPeriod) listOf(start).filter { it >= firstDay } else daysByWeek[start].orEmpty()
             val goals=project(decode(raw),dates)
             if(dailyPeriod) {
                 goals.filter { it.completed }.forEach { grant("d."+start+"."+it.id,it.xp) }
                 if(goals.size==3 && goals.all { it.completed }) grant("d."+start+".bonus",2)
-                if(start==effectiveDay) daily=goals
+                if(start==effectiveDay) daily=goals.map { goal ->
+                    if(GRANT+"d."+start+"."+goal.id in state) goal.copy(progress=goal.target) else goal
+                }
             } else {
                 if(completedLine(goals)) grant("w."+start+".line",3)
                 if(goals.size==9 && goals.all { it.completed }) grant("w."+start+".full",10)
-                if(start==week) bingo=goals
+                if(start==week) bingo=if(GRANT+"w."+start+".full" in state) goals.map { it.copy(progress=it.target) } else goals
             }
         }
         // A second time projection cannot revoke already earned points.

@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.luminance
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -170,10 +171,13 @@ private fun CollectorJourneyObserved(
     }
 
     // Refresh only while this destination is composed, including midnight rollover.
-    LaunchedEffect(viewModel) {
-        while (true) {
-            viewModel.refresh()
-            kotlinx.coroutines.delay(60_000L)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel,lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.refresh()
+                kotlinx.coroutines.delay(60_000L)
+            }
         }
     }
 
@@ -769,8 +773,8 @@ private fun AchievementCard(achievement: ReiAnixCollectorAchievement, bingo: Lis
 @Composable
 private fun collectorDashboardSurface(): Color {
     val scheme = MaterialTheme.colorScheme
-    return reiAnixContentBackground(if (scheme.background.luminance() < .15f) Color(0xFF121212)
-        else scheme.surfaceContainer)
+    return reiAnixContentBackground(if (rememberCollectorRewards().theme.isNotEmpty()) scheme.surfaceContainer
+        else if (scheme.background.luminance() < .15f) Color(0xFF121212) else scheme.surfaceContainer)
 }
 
 @Composable

@@ -19,7 +19,7 @@ data class CollectorRewardSelection(val avatar: String = "", val banner: String 
         "banner" -> banner == reward.name
         "frame" -> frame == reward.name
         "theme" -> theme == reward.name
-        else -> listOf(avatar,banner,frame,theme).all { it == reward.name }
+        else -> listOf(avatar,banner,frame,theme).any { it == reward.name }
     }
     internal fun toggle(reward: CollectorReward): CollectorRewardSelection {
         val id = if (selected(reward)) "" else reward.name

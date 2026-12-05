@@ -136,7 +136,6 @@ class ReiAnixCollectorJourneyService(
 
 /** Pure projection: no Compose, SQLite mutations, network calls or global state. */
 internal object ReiAnixCollectorJourneyCalculator {
-    private const val LEVEL_EPISODES = 10
     private const val GENRE_DISCOVERY_TARGET = 5
     private const val DECADE_DISCOVERY_TARGET = 3
     private const val MARATHON_TITLE_TARGET = 10
@@ -214,10 +213,6 @@ internal object ReiAnixCollectorJourneyCalculator {
             }
         }
 
-        val xp = completedEpisodeCount
-        val level = 1 + xp / LEVEL_EPISODES
-        val xpIntoLevel = xp % LEVEL_EPISODES
-        val xpToNext = if (xpIntoLevel == 0) LEVEL_EPISODES else LEVEL_EPISODES - xpIntoLevel
         val completedDurationSeconds = completedDuration
             .coerceAtLeast(0.0)
             .coerceAtMost(Long.MAX_VALUE.toDouble())
@@ -361,12 +356,16 @@ internal object ReiAnixCollectorJourneyCalculator {
             monthCursor.add(Calendar.MONTH, -1)
             ReiAnixMonthlyActivity(label, active)
         }.asReversed()
+        val xp = achievements.filter { it.unlocked }.distinctBy { it.id }.sumOf(CollectorProgression::points)
+        val level = CollectorProgression.level(xp)
+        val xpIntoLevel = xp - CollectorProgression.threshold(level)
+        val xpToNext = CollectorProgression.threshold(level+1) - xp
         return ReiAnixCollectorJourney(
             xp = xp,
             level = level,
             xpIntoLevel = xpIntoLevel,
             xpToNext = xpToNext,
-            levelProgress = xpIntoLevel.toFloat() / LEVEL_EPISODES.toFloat(),
+            levelProgress = xpIntoLevel.toFloat() / (xpIntoLevel + xpToNext).coerceAtLeast(1),
             episodesCompleted = completedEpisodeCount,
             animesCompleted = animeCompletedCount,
             libraryTitles = libraryTitleCount,

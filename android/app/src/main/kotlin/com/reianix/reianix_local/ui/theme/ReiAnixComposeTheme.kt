@@ -321,7 +321,7 @@ internal suspend fun readSavedReiAnixPalette(context: android.content.Context): 
     }
 
 /** Reward palettes alter the complete surface family, not only a decorative swatch. */
-private fun collectorExclusiveScheme(base:ColorScheme,dark:Boolean,id:String):ColorScheme {
+internal fun collectorExclusiveScheme(base:ColorScheme,dark:Boolean,id:String):ColorScheme {
     val gold=id=="LEGEND_THEME" || id=="SUPREME"
     val accent=if(dark) { if(gold) Color(0xFFFFD073) else Color(0xFFC6A0FF) }
         else { if(gold) Color(0xFF785000) else Color(0xFF6740A4) }

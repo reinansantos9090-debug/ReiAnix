@@ -907,15 +907,17 @@ private fun ReiAnixRouletteContent(
         if (pool.isNotEmpty()) {
             val picked = pool[Random.nextInt(pool.size)]
             selectedId = picked.id
-            // Count only a new selection of an unfinished local title, never a completed title.
-            if (picked.contentEpisodes.any { it.isPlayable && !it.isWatched }) {
+            // A mission counts a real roulette selection; the permanent "complete
+            // a roulette anime" achievement still requires an unfinished title.
+            run {
                 rouletteScope.launch {
                     try {
                         val settings = com.reianix.reianix_local.ReiAnixAppDependencies.from(context).sqliteSettingsRepository
                         val key = com.reianix.reianix_local.data.sqlite.ReiAnixCollectorHistory.ROULETTE_PREFIX + picked.id
                         val event = "collector.event.v2." + com.reianix.reianix_local.data.collector.CollectorProgression.day() + ".roulette." + picked.id
                         val updates = mutableMapOf(event to "1")
-                        if (settings.getPreference(key) == null) updates[key] = (System.currentTimeMillis() / 1000.0).toString()
+                        if (picked.contentEpisodes.any { it.isPlayable && !it.isWatched } && settings.getPreference(key) == null)
+                            updates[key] = (System.currentTimeMillis() / 1000.0).toString()
                         settings.setPreferencesAtomically(updates)
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { android.util.Log.w("ReiAnixRoulette", "Unable to record roulette selection", failure) }

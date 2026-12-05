@@ -24,7 +24,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
             savedActiveTitle = null,
         )
 
-        assertEquals(1, result.xp)
+        assertEquals(result.achievements.filter { it.unlocked }.sumOf(CollectorProgression::points), result.xp)
         assertEquals(1, result.episodesCompleted)
         assertEquals(1, result.animesCompleted)
         assertTrue(result.achievements.first { it.id == "first_episode" }.unlocked)
@@ -101,7 +101,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
         )
 
         assertEquals("collector_beginner", result.activeTitle)
-        assertEquals(1, result.xp)
+        assertEquals(result.achievements.filter { it.unlocked }.sumOf(CollectorProgression::points), result.xp)
         assertNotNull(result.activeTitleLabel)
     }
 
@@ -145,10 +145,73 @@ class ReiAnixCollectorJourneyCalculatorTest {
     @Test
     fun selectedFixedGoalsAndTitlesArePresentEvenWithEmptyLibrary() {
         val result = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
-        assertEquals(96, result.achievements.size)
+        assertEquals(97, result.achievements.size)
         assertEquals(60, result.titles.size)
         assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
         assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun progressionUsesDifficultyAndPermanentGrants() {
+        val rows=(1L..10L).map { row(it,it,watched=true) }
+        val raw=ReiAnixCollectorJourneyCalculator.build(rows,null)
+        assertEquals(1,CollectorProgression.points(raw.achievements.first { it.id=="anime_1" }))
+        assertEquals(2,CollectorProgression.points(raw.achievements.first { it.id=="anime_5" }))
+        assertEquals(4,CollectorProgression.points(raw.achievements.first { it.id=="anime_10" }))
+        val first=CollectorProgression.reconcile(raw,rows,emptyMap(),today="2026-12-01")
+        val second=CollectorProgression.reconcile(raw,rows,first.writes,today="2026-12-01")
+        assertEquals(first.journey.xp,second.journey.xp)
+        assertTrue(second.writes.isEmpty())
+        val empty=ReiAnixCollectorJourneyCalculator.build(emptyList(),null)
+        val afterRemoval=CollectorProgression.reconcile(empty,emptyList(),first.writes,today="2026-12-02")
+        assertTrue(afterRemoval.journey.xp>=first.journey.xp)
+    }
+
+    @Test
+    fun curveAndLegacyMigrationPreserveLevels() {
+        assertEquals(40,CollectorProgression.threshold(5))
+        assertEquals(90,CollectorProgression.threshold(10))
+        assertEquals(1872,CollectorProgression.threshold(100))
+        for (level in 1..150) assertEquals(level,CollectorProgression.level(CollectorProgression.threshold(level)))
+        val rows=(1L..990L).map { row(it,1,watched=true) }
+        val raw=ReiAnixCollectorJourneyCalculator.build(rows,null)
+        val migrated=CollectorProgression.reconcile(raw,rows,emptyMap(),today="2026-12-01")
+        assertTrue(migrated.journey.level>=100)
+    }
+
+    @Test
+    fun dailyAndWeeklyPlansGrantOnceAndRotateWithoutResettingXp() {
+        val rows=listOf(row(1,1))
+        val raw=ReiAnixCollectorJourneyCalculator.build(rows,null)
+        val day="2026-12-01"
+        val events=mapOf("collector.event.v2."+day+".seconds" to "3600",
+            "collector.event.v2."+day+".episodes.1" to "1",
+            "collector.event.v2."+day+".rating.1" to "1",
+            "collector.event.v2."+day+".note.1" to "1",
+            "collector.event.v2."+day+".roulette.1" to "1",
+            "collector.event.v2."+day+".scene.saved" to "1")
+        val first=CollectorProgression.reconcile(raw,rows,events,today=day)
+        assertEquals(3,first.journey.challenges.daily.size)
+        assertEquals(9,first.journey.challenges.bingo.size)
+        assertTrue(first.journey.challenges.dailyBonus)
+        val again=CollectorProgression.reconcile(raw,rows,events+first.writes,today=day)
+        assertEquals(first.journey.xp,again.journey.xp)
+        val next=CollectorProgression.reconcile(raw,rows,events+first.writes,today="2026-12-07")
+        assertEquals(first.journey.xp,next.journey.xp)
+        assertFalse(next.journey.challenges.dailyBonus)
+        assertFalse(next.journey.challenges.bingoFull)
+    }
+
+    @Test
+    fun supremePackCanBeEquippedAndRemovedWithoutDestroyingOrdinarySettings() {
+        val selected=CollectorRewardSelection().toggle(CollectorReward.SUPREME)
+        assertTrue(selected.selected(CollectorReward.SUPREME))
+        assertEquals("SUPREME",selected.theme)
+        val changed=selected.toggle(CollectorReward.AVATAR)
+        val cleared=changed.toggle(CollectorReward.SUPREME)
+        assertEquals("AVATAR",cleared.avatar)
+        assertEquals("",cleared.banner)
+        assertEquals("",cleared.theme)
     }
 
     private fun row(
