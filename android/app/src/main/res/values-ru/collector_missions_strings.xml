@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Еженедельные задания</string>
+    <string name="collector_missions_weekly_hint">Новые задания каждый понедельник. Все необязательны.</string>
+    <string name="collector_missions_weekly_bonus">Недельный бонус</string>
+    <string name="collector_missions_complete_all">Выполните все задания</string>
+    <string name="collector_missions_weekly_complete">Идеальная неделя</string>
+    <string name="collector_mission_rating">Оцените %1$d аниме</string>
+    <string name="collector_mission_note">Напишите личные заметки к %1$d аниме</string>
+    <string name="collector_mission_tags">Добавьте теги к %1$d аниме</string>
+    <string name="collector_mission_status">Обновите статус %1$d аниме</string>
+    <string name="collector_mission_favorite">Добавьте %1$d аниме в избранное</string>
+    <string name="collector_mission_pin">Закрепите %1$d аниме</string>
+    <string name="collector_mission_titles">Посмотрите %1$d разных тайтлов</string>
+    <string name="collector_mission_finish_anime">Завершите аниме</string>
+    <string name="collector_mission_roulette">Используйте рулетку для %1$d разных аниме</string>
+</resources>

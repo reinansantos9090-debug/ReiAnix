@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Седмични мисии</string>
+    <string name="collector_missions_weekly_hint">Нови мисии всеки понеделник. Всички са по избор.</string>
+    <string name="collector_missions_weekly_bonus">Седмичен бонус</string>
+    <string name="collector_missions_complete_all">Изпълнете всички мисии</string>
+    <string name="collector_missions_weekly_complete">Перфектна седмица</string>
+    <string name="collector_mission_rating">Оценете %1$d анимета</string>
+    <string name="collector_mission_note">Напишете лични бележки за %1$d анимета</string>
+    <string name="collector_mission_tags">Добавете етикети към %1$d анимета</string>
+    <string name="collector_mission_status">Обновете статуса на %1$d анимета</string>
+    <string name="collector_mission_favorite">Добавете %1$d анимета в любими</string>
+    <string name="collector_mission_pin">Закачете %1$d анимета</string>
+    <string name="collector_mission_titles">Гледайте %1$d различни заглавия</string>
+    <string name="collector_mission_finish_anime">Завършете едно аниме</string>
+    <string name="collector_mission_roulette">Използвайте рулетката за %1$d различни анимета</string>
+</resources>

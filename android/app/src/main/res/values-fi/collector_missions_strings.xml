@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Viikkotehtävät</string>
+    <string name="collector_missions_weekly_hint">Uudet tehtävät maanantaisin. Kaikki ovat valinnaisia.</string>
+    <string name="collector_missions_weekly_bonus">Viikkobonus</string>
+    <string name="collector_missions_complete_all">Suorita kaikki tehtävät</string>
+    <string name="collector_missions_weekly_complete">Täydellinen viikko</string>
+    <string name="collector_mission_rating">Arvioi %1$d animea</string>
+    <string name="collector_mission_note">Kirjoita henkilökohtaisia muistiinpanoja %1$d animesta</string>
+    <string name="collector_mission_tags">Lisää tunnisteet %1$d animeen</string>
+    <string name="collector_mission_status">Päivitä %1$d animen tila</string>
+    <string name="collector_mission_favorite">Lisää %1$d animea suosikkeihin</string>
+    <string name="collector_mission_pin">Kiinnitä %1$d animea</string>
+    <string name="collector_mission_titles">Katso %1$d eri nimikettä</string>
+    <string name="collector_mission_finish_anime">Katso yksi anime loppuun</string>
+    <string name="collector_mission_roulette">Käytä rulettia %1$d eri animeen</string>
+</resources>

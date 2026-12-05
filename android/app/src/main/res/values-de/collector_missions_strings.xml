@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Wöchentliche Missionen</string>
+    <string name="collector_missions_weekly_hint">Neue Missionen jeden Montag. Alle sind optional.</string>
+    <string name="collector_missions_weekly_bonus">Wochenbonus</string>
+    <string name="collector_missions_complete_all">Schließe alle Missionen ab</string>
+    <string name="collector_missions_weekly_complete">Perfekte Woche</string>
+    <string name="collector_mission_rating">Bewerte %1$d Anime</string>
+    <string name="collector_mission_note">Schreibe persönliche Notizen zu %1$d Anime</string>
+    <string name="collector_mission_tags">Markiere %1$d Anime mit Tags</string>
+    <string name="collector_mission_status">Aktualisiere den Status von %1$d Anime</string>
+    <string name="collector_mission_favorite">Favorisiere %1$d Anime</string>
+    <string name="collector_mission_pin">Hefte %1$d Anime an</string>
+    <string name="collector_mission_titles">Sieh %1$d verschiedene Titel</string>
+    <string name="collector_mission_finish_anime">Beende einen Anime</string>
+    <string name="collector_mission_roulette">Nutze das Roulette für %1$d verschiedene Anime</string>
+</resources>

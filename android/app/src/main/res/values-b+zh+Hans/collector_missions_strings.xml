@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">每周任务</string>
+    <string name="collector_missions_weekly_hint">每周一更新任务。所有任务均为自愿。</string>
+    <string name="collector_missions_weekly_bonus">每周奖励</string>
+    <string name="collector_missions_complete_all">完成所有任务</string>
+    <string name="collector_missions_weekly_complete">完美一周</string>
+    <string name="collector_mission_rating">评价%1$d部动漫</string>
+    <string name="collector_mission_note">为%1$d部动漫写个人笔记</string>
+    <string name="collector_mission_tags">为%1$d部动漫添加标签</string>
+    <string name="collector_mission_status">更新%1$d部动漫的状态</string>
+    <string name="collector_mission_favorite">收藏%1$d部动漫</string>
+    <string name="collector_mission_pin">置顶%1$d部动漫</string>
+    <string name="collector_mission_titles">观看%1$d部不同的作品</string>
+    <string name="collector_mission_finish_anime">看完一部动漫</string>
+    <string name="collector_mission_roulette">用转盘选择%1$d部不同的动漫</string>
+</resources>

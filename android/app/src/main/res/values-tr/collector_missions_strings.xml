@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Haftalık görevler</string>
+    <string name="collector_missions_weekly_hint">Her pazartesi yeni görevler. Hepsi isteğe bağlıdır.</string>
+    <string name="collector_missions_weekly_bonus">Haftalık bonus</string>
+    <string name="collector_missions_complete_all">Tüm görevleri tamamla</string>
+    <string name="collector_missions_weekly_complete">Mükemmel hafta</string>
+    <string name="collector_mission_rating">%1$d animeyi değerlendir</string>
+    <string name="collector_mission_note">%1$d animeye kişisel not yaz</string>
+    <string name="collector_mission_tags">%1$d animeye etiket ekle</string>
+    <string name="collector_mission_status">%1$d animenin durumunu güncelle</string>
+    <string name="collector_mission_favorite">%1$d animeyi favorilere ekle</string>
+    <string name="collector_mission_pin">%1$d animeyi sabitle</string>
+    <string name="collector_mission_titles">%1$d farklı yapım izle</string>
+    <string name="collector_mission_finish_anime">Bir animeyi tamamla</string>
+    <string name="collector_mission_roulette">%1$d farklı anime için rulet kullan</string>
+</resources>

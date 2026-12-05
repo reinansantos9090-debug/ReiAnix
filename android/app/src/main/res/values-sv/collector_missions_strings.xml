@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Veckouppdrag</string>
+    <string name="collector_missions_weekly_hint">Nya uppdrag varje måndag. Alla är frivilliga.</string>
+    <string name="collector_missions_weekly_bonus">Veckobonus</string>
+    <string name="collector_missions_complete_all">Slutför alla uppdrag</string>
+    <string name="collector_missions_weekly_complete">Perfekt vecka</string>
+    <string name="collector_mission_rating">Betygsätt %1$d anime</string>
+    <string name="collector_mission_note">Skriv personliga anteckningar för %1$d anime</string>
+    <string name="collector_mission_tags">Tagga %1$d anime</string>
+    <string name="collector_mission_status">Uppdatera status för %1$d anime</string>
+    <string name="collector_mission_favorite">Favoritmarkera %1$d anime</string>
+    <string name="collector_mission_pin">Fäst %1$d anime</string>
+    <string name="collector_mission_titles">Titta på %1$d olika titlar</string>
+    <string name="collector_mission_finish_anime">Slutför en anime</string>
+    <string name="collector_mission_roulette">Använd roulette för %1$d olika anime</string>
+</resources>

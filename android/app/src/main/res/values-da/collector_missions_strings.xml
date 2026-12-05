@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Ugentlige missioner</string>
+    <string name="collector_missions_weekly_hint">Nye missioner hver mandag. Alle er valgfrie.</string>
+    <string name="collector_missions_weekly_bonus">Ugebonus</string>
+    <string name="collector_missions_complete_all">Fuldfør alle missioner</string>
+    <string name="collector_missions_weekly_complete">Perfekt uge</string>
+    <string name="collector_mission_rating">Bedøm %1$d anime</string>
+    <string name="collector_mission_note">Skriv personlige noter til %1$d anime</string>
+    <string name="collector_mission_tags">Tilføj tags til %1$d anime</string>
+    <string name="collector_mission_status">Opdater status for %1$d anime</string>
+    <string name="collector_mission_favorite">Føj %1$d anime til favoritter</string>
+    <string name="collector_mission_pin">Fastgør %1$d anime</string>
+    <string name="collector_mission_titles">Se %1$d forskellige titler</string>
+    <string name="collector_mission_finish_anime">Fuldfør en anime</string>
+    <string name="collector_mission_roulette">Brug roulette til %1$d forskellige anime</string>
+</resources>

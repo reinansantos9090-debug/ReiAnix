@@ -1,0 +1,16 @@
+<resources>
+    <string name="collector_missions_weekly">Εβδομαδιαίες αποστολές</string>
+    <string name="collector_missions_weekly_hint">Νέες αποστολές κάθε Δευτέρα. Όλες είναι προαιρετικές.</string>
+    <string name="collector_missions_weekly_bonus">Εβδομαδιαίο μπόνους</string>
+    <string name="collector_missions_complete_all">Ολοκλήρωσε όλες τις αποστολές</string>
+    <string name="collector_missions_weekly_complete">Τέλεια εβδομάδα</string>
+    <string name="collector_mission_rating">Βαθμολόγησε %1$d άνιμε</string>
+    <string name="collector_mission_note">Γράψε προσωπικές σημειώσεις για %1$d άνιμε</string>
+    <string name="collector_mission_tags">Πρόσθεσε ετικέτες σε %1$d άνιμε</string>
+    <string name="collector_mission_status">Ενημέρωσε την κατάσταση %1$d άνιμε</string>
+    <string name="collector_mission_favorite">Πρόσθεσε %1$d άνιμε στα αγαπημένα</string>
+    <string name="collector_mission_pin">Καρφίτσωσε %1$d άνιμε</string>
+    <string name="collector_mission_titles">Δες %1$d διαφορετικούς τίτλους</string>
+    <string name="collector_mission_finish_anime">Ολοκλήρωσε ένα άνιμε</string>
+    <string name="collector_mission_roulette">Χρησιμοποίησε τη ρουλέτα για %1$d διαφορετικά άνιμε</string>
+</resources>
