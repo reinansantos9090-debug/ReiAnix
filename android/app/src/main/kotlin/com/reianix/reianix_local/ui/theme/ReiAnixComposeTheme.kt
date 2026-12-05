@@ -237,6 +237,22 @@ internal fun ReiAnixHybridPosterDetails(content: @Composable () -> Unit) {
     }
 }
 
+/** Poster labels use the native Android density and accessibility font scale
+ * in every interface mode, independently of the compact poster layout. */
+@Composable
+internal fun ReiAnixPosterLabelContent(content: @Composable () -> Unit) {
+    val native = LocalReiAnixNativeDensity.current
+    if (native == null) {
+        content()
+    } else {
+        CompositionLocalProvider(
+            LocalDensity provides native,
+            LocalReiAnixVisualScale provides 1f,
+            content = content,
+        )
+    }
+}
+
 @Composable
 private fun ReiAnixVisualDensity(content: @Composable () -> Unit) {
     // Profile and other nested themes must not multiply the density twice.

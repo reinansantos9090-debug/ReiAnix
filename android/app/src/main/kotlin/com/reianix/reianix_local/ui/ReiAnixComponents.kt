@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridPosterDetails
+import com.reianix.reianix_local.ui.theme.ReiAnixPosterLabelContent
 import com.reianix.reianix_local.ui.theme.reiAnixLandscapeSafeSides
 import com.reianix.reianix_local.ui.theme.ReiAnixHybridOriginalContent
 
@@ -1049,7 +1050,7 @@ fun ReiAnixAnimeCard(
                             watched -> stringResource(R.string.common_watched)
                             else -> stringResource(R.string.ui_my_list)
                         },
-                        modifier = Modifier.align(Alignment.TopStart),
+                        modifier = Modifier.align(Alignment.TopCenter),
                     )
                 }
                 if (!bottomBadgeText.isNullOrBlank()) {
@@ -1057,17 +1058,6 @@ fun ReiAnixAnimeCard(
                         text = localizedUiLabel(bottomBadgeText),
                         modifier = Modifier.align(Alignment.BottomCenter),
                         bottom = true,
-                    )
-                }
-                // Most library posters have no playback progress. Skip composing
-                // Material's progress indicator entirely for those cards; in a dense
-                // grid this removes one layout/draw/semantics node per visible poster.
-                progress?.takeIf { it > 0f }?.let { posterProgress ->
-                    ReiAnixProgressIndicator(
-                        progress = posterProgress,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = ReiAnixTokens.Spacing.sm),
                     )
                 }
             }
@@ -1100,30 +1090,31 @@ fun ReiAnixAnimeCard(
     }
 }
 
-/** Shared compact overlay for status and media labels. Its typography follows
- * the fixed poster-details density, not the selectable artwork size. */
+/** Centered status and media labels use actual Android sp/dp units, not the
+ * app's compact density or the selectable poster size. */
 @Composable
 private fun ReiAnixPosterStatusLabel(
     text: String,
     modifier: Modifier = Modifier,
     bottom: Boolean = false,
 ) {
-    ReiAnixHybridPosterDetails {
+    ReiAnixPosterLabelContent {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 8.sp,
-                lineHeight = 11.sp,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true),
             ),
             color = Color.White,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = modifier
                 .padding(start = 6.dp, end = 6.dp, top = if (bottom) 0.dp else 6.dp,
                     bottom = if (bottom) 8.dp else 0.dp)
-                .background(Color.Black.copy(alpha = .45f), ReiAnixTokens.Shapes.chip)
-                .padding(horizontal = 5.dp, vertical = 2.dp),
+                .background(Color.Black.copy(alpha = .60f), ReiAnixTokens.Shapes.chip)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
         )
     }
 }
