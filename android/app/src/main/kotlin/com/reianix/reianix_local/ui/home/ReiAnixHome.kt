@@ -647,51 +647,55 @@ internal fun HomeHeader(
     onOpenTimeline: (() -> Unit)? = null,
     onOpenProfile: () -> Unit = {},
 ) {
-    // The header follows Android accessibility independently of poster sizing.
+    // Keep the brand and its actions on the original solid-black top strip.
+    // The hero artwork begins visually below this strip; no other home styling changes.
     ReiAnixHybridSystemContent {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-            .reiAnixLandscapeSafeSides()
-            .offset(y = if (LocalReiAnixResponsiveMetrics.current.isLandscape) 12.dp else 0.dp)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(modifier = Modifier.weight(1f)) {
-            // Keep the logo independent of the user-selected app typeface.
-            // Its natural text width (not the weighted header slot) sizes the gradient.
-            BasicText(
-                text = "ReiAnix",
-                style = TextStyle(
-                    brush = remember {
-                        Brush.horizontalGradient(
-                            0f to Color(ReiAnixWordmarkColors.white),
-                            ReiAnixWordmarkColors.middleStop to Color(ReiAnixWordmarkColors.lightBlue),
-                            1f to Color(ReiAnixWordmarkColors.blue),
-                        )
-                    },
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    lineHeight = 26.sp,
-                    letterSpacing = 0.sp,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
-            )
+        Column(
+            modifier = Modifier.fillMaxWidth().background(Color.Black),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .reiAnixLandscapeSafeSides()
+                    .offset(y = if (LocalReiAnixResponsiveMetrics.current.isLandscape) 12.dp else 0.dp)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    // Keep the logo independent of the user-selected app typeface.
+                    // Its natural text width (not the weighted header slot) sizes the gradient.
+                    BasicText(
+                        text = "ReiAnix",
+                        style = TextStyle(
+                            brush = remember {
+                                Brush.horizontalGradient(
+                                    0f to Color(ReiAnixWordmarkColors.white),
+                                    ReiAnixWordmarkColors.middleStop to Color(ReiAnixWordmarkColors.lightBlue),
+                                    1f to Color(ReiAnixWordmarkColors.blue),
+                                )
+                            },
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp,
+                            lineHeight = 26.sp,
+                            letterSpacing = 0.sp,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                if (onOpenTimeline != null) {
+                    HomeHeaderIcon(Icons.Filled.History, stringResource(R.string.more_timeline), onOpenTimeline)
+                }
+                HomeHeaderIcon(Icons.Filled.Search, stringResource(R.string.flow_search_local_label), onSearch)
+                ReiAnixProfileHeaderAction(onClick = onOpenProfile)
+            }
+            // Preserve the existing hero-header footprint and title placement.
+            Spacer(modifier = Modifier.height(16.dp))
         }
-        if (onOpenTimeline != null) {
-            HomeHeaderIcon(Icons.Filled.History, stringResource(R.string.more_timeline), onOpenTimeline)
-        }
-        HomeHeaderIcon(Icons.Filled.Search, stringResource(R.string.flow_search_local_label), onSearch)
-        ReiAnixProfileHeaderAction(onClick = onOpenProfile)
-    }
-    // Move the controls upward within the existing hero footprint, without
-    // moving the featured title or playback buttons down.
-    Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
