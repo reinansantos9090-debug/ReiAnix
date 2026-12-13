@@ -1166,7 +1166,7 @@ private fun HomeHero(
                         scaleY = scaleX
                     },
                 identity = anime.stableKey,
-                                maxDimensionPx = 768,
+                maxDimensionPx = 768,
                 externalUrl = anime.artwork?.backdropExternalUrl,
                 fallbackExternalUrl = anime.artwork?.externalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
