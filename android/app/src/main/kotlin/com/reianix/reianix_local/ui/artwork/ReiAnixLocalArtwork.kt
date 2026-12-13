@@ -892,7 +892,6 @@ fun ReiAnixBackdrop(
     modifier: Modifier = Modifier,
     identity: String? = null,
     fallbackLocalPath: String? = null,
-    contentScale: ContentScale = ContentScale.Crop,
     maxDimensionPx: Int = 1024,
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
@@ -900,6 +899,7 @@ fun ReiAnixBackdrop(
     shape: Shape = ReiAnixTokens.Shapes.hero,
     adaptiveBannerContrast: Boolean = true,
     smartHomeCrop: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
