@@ -5,7 +5,6 @@ import com.reianix.reianix_local.ui.theme.ReiAnixStandardPosterContent
 import com.reianix.reianix_local.ui.theme.LocalReiAnixStandardSizing
 
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
-import com.reianix.reianix_local.ui.artwork.HomeHeroReducedZoomCrop
 
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -1163,12 +1162,11 @@ private fun HomeHero(
                         val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
                         translationY = offset * .28f
                         translationX = pageOffset() * size.width * .055f
-                        scaleX = 1f + kotlin.math.abs(pageOffset()) * .08f
+                        scaleX = 1f + kotlin.math.abs(pageOffset()) * .14f
                         scaleY = scaleX
                     },
                 identity = anime.stableKey,
-                contentScale = HomeHeroReducedZoomCrop,
-                maxDimensionPx = 768,
+                                maxDimensionPx = 768,
                 externalUrl = anime.artwork?.backdropExternalUrl,
                 fallbackExternalUrl = anime.artwork?.externalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
