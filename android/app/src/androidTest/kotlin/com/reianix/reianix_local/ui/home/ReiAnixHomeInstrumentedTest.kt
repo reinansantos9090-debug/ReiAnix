@@ -121,14 +121,19 @@ class ReiAnixHomeInstrumentedTest {
     }
 
     @Test
-    fun featuredBannerOpensDetailsWithoutPlaybackButtons() {
+    fun featuredBannerRestoresPlaybackAndSecondaryActionsAndKeepsIndicators() {
         var selectedAnimeId = -1L
         var selectedEpisodeId = -1L
         var selectedEpisodeAnimeId = -1L
         composeRule.setContent {
             ReiAnixComposeRoot {
                 ReiAnixHomeScreen(
-                    state = readyState(listOf(anime(7L, "Example Anime", favorite = false, playbackEpisodeId = 71L))),
+                    state = readyState(
+                        listOf(
+                            anime(7L, "Example Anime", favorite = false, playbackEpisodeId = 71L),
+                            anime(8L, "Second Anime", favorite = false),
+                        ),
+                    ),
                     onSearch = {},
                     onOpenDetails = { selectedAnimeId = it },
                     onWatch = { episodeId, animeId ->
@@ -141,13 +146,17 @@ class ReiAnixHomeInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Detalhes").assertDoesNotExist()
-        composeRule.onNodeWithText("Assistir").assertDoesNotExist()
-        composeRule.onNodeWithTag("home-featured-banner").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("home-featured-banner").assertIsDisplayed()
+        composeRule.onNodeWithText("Assistir").assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertEquals(71L, selectedEpisodeId)
+            assertEquals(7L, selectedEpisodeAnimeId)
+            assertEquals(-1L, selectedAnimeId)
+        }
 
+        composeRule.onNodeWithText("Detalhes").assertIsDisplayed().performClick()
         assertEquals(7L, selectedAnimeId)
-        assertEquals(-1L, selectedEpisodeId)
-        assertEquals(-1L, selectedEpisodeAnimeId)
+        composeRule.onNodeWithTag("home-featured-indicators").assertIsDisplayed()
     }
 
     @Test
