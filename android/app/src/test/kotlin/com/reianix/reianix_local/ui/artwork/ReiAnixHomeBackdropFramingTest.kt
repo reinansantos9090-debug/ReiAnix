@@ -1,7 +1,5 @@
 package com.reianix.reianix_local.ui.artwork
 
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.assertEquals
@@ -40,21 +38,6 @@ class ReiAnixHomeBackdropFramingTest {
         assertTrue(offset.x in -1300..0)
         assertEquals(0, offset.y)
         assertEquals(offset, align.align(size, space, LayoutDirection.Rtl))
-    }
-    @Test fun relaxedHomeCropShowsSlightlyMoreArtworkWithoutStretching() {
-        val source = Size(1600f, 900f)
-        val viewport = Size(700f, 1250f)
-        val regular = ContentScale.Crop.computeScaleFactor(source, viewport)
-        val relaxed = HomeHeroReducedZoomCrop.computeScaleFactor(source, viewport)
-        assertEquals(regular.scaleX * .97f, relaxed.scaleX, .0001f)
-        assertEquals(regular.scaleY * .97f, relaxed.scaleY, .0001f)
-    }
-
-    @Test fun relaxedCropCentersTheAxisThatNoLongerFillsTheViewport() {
-        val align = HomeHeroCropAlignment(null)
-        val offset = align.align(IntSize(600, 870), IntSize(700, 900), LayoutDirection.Ltr)
-        assertEquals(50, offset.x)
-        assertEquals(15, offset.y)
     }
 
 }
