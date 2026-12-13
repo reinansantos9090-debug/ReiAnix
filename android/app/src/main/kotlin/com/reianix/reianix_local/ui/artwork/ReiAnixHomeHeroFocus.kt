@@ -1,9 +1,6 @@
 package com.reianix.reianix_local.ui.artwork
 
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -104,12 +101,3 @@ internal class HomeHeroCropAlignment(private val focus: HomeHeroFocus?) : Alignm
     }
 }
 
-/** Crop slightly less aggressively so a little more of each source image remains visible. */
-internal object HomeHeroReducedZoomCrop : ContentScale {
-    private const val zoomOutFactor = .97f
-
-    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
-        val crop = ContentScale.Crop.computeScaleFactor(srcSize, dstSize)
-        return ScaleFactor(crop.scaleX * zoomOutFactor, crop.scaleY * zoomOutFactor)
-    }
-}
