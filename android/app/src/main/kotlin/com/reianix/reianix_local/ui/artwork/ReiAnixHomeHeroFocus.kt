@@ -1,6 +1,9 @@
 package com.reianix.reianix_local.ui.artwork
 
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -93,6 +96,20 @@ internal class HomeHeroCropAlignment(private val focus: HomeHeroFocus?) : Alignm
             focus?.let { heroCropStart(it.columns, space.width.toFloat() / size.width, .5f) } ?: .5f
         val y = if (extraY == 0 || size.height <= 0) .30f else
             focus?.let { heroCropStart(it.rows, space.height.toFloat() / size.height, .30f) } ?: .30f
-        return IntOffset(-(extraX * x).roundToInt(), -(extraY * y).roundToInt())
+        val offsetX = if (size.width < space.width) (space.width - size.width) / 2
+            else -(extraX * x).roundToInt()
+        val offsetY = if (size.height < space.height) (space.height - size.height) / 2
+            else -(extraY * y).roundToInt()
+        return IntOffset(offsetX, offsetY)
+    }
+}
+
+/** Crop slightly less aggressively so a little more of each source image remains visible. */
+internal object HomeHeroReducedZoomCrop : ContentScale {
+    private const val zoomOutFactor = .97f
+
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+        val crop = ContentScale.Crop.computeScaleFactor(srcSize, dstSize)
+        return ScaleFactor(crop.scaleX * zoomOutFactor, crop.scaleY * zoomOutFactor)
     }
 }

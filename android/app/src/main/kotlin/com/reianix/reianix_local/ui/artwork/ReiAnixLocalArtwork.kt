@@ -899,12 +899,13 @@ fun ReiAnixBackdrop(
     shape: Shape = ReiAnixTokens.Shapes.hero,
     adaptiveBannerContrast: Boolean = true,
     smartHomeCrop: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     ReiAnixLocalArtwork(
         localPath = localPath,
         contentDescription = contentDescription,
         modifier = modifier,
-        contentScale = ContentScale.Crop,
+        contentScale = contentScale,
         placeholder = "Sem backdrop",
         maxDimensionPx = maxDimensionPx,
         shape = shape,
