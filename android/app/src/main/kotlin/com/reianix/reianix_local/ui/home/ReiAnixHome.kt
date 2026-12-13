@@ -8,6 +8,7 @@ import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.localizedGenreLabel
+import com.reianix.reianix_local.ui.localizedUiLabel
 import com.reianix.reianix_local.ui.localizedEpisodeCount
 
 import com.reianix.reianix_local.R
@@ -110,6 +111,9 @@ import com.reianix.reianix_local.ui.theme.reiAnixDarkPaletteScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -134,6 +138,8 @@ import com.reianix.reianix_local.ui.ReiAnixTopBar
 import com.reianix.reianix_local.ui.profile.ReiAnixProfileHeaderAction
 import com.reianix.reianix_local.ui.ReiAnixEmptyState
 import com.reianix.reianix_local.ui.ReiAnixMetadata
+import com.reianix.reianix_local.ui.ReiAnixPrimaryButton
+import com.reianix.reianix_local.ui.ReiAnixSecondaryButton
 import com.reianix.reianix_local.ui.ReiAnixProgressIndicator
 import com.reianix.reianix_local.ui.ReiAnixRecoverableErrorState
 import com.reianix.reianix_local.ui.ReiAnixSectionTitle
@@ -433,6 +439,8 @@ private fun ColumnScope.HomeObservedContent(
     onOpenLibrary: () -> Unit,
 ) {
     val sections = state.sections ?: return
+    val inListLabel = stringResource(R.string.flow_in_my_list)
+    val addListLabel = stringResource(R.string.flow_add_my_list)
     HomeReadyContent(
         sections = sections,
         animesById = state.animesById,
@@ -445,6 +453,8 @@ private fun ColumnScope.HomeObservedContent(
                     showThumbnails = showThumbnails,
                     onOpenDetails = onOpenDetails,
         onWatch = onWatch,
+        onHeroSecondaryAction = { featured -> onToggleFavorite(featured.id) },
+        heroSecondaryLabel = { anime -> if (anime.favorite) inListLabel else addListLabel },
         onOpenMyList = onOpenMyList,
         onOpenLibrary = onOpenLibrary,
     )
@@ -722,6 +732,7 @@ private fun ColumnScope.HomeContent(
     }
     val sections = remember(animes) { buildReiAnixHomeSections(animes) }
     val animesById = remember(animes) { animes.associateBy { it.id } }
+    val detailsLabel = stringResource(R.string.ui_details)
 
     HomeReadyContent(
         sections = sections,
@@ -733,6 +744,8 @@ private fun ColumnScope.HomeContent(
         showThumbnails = showThumbnails,
         onOpenDetails = onOpenDetails,
         onWatch = onWatch,
+        onHeroSecondaryAction = { featured -> onOpenDetails(featured.id) },
+        heroSecondaryLabel = { detailsLabel },
         onOpenMyList = onOpenMyList,
         onOpenLibrary = onOpenLibrary,
     )
@@ -749,6 +762,8 @@ private fun ColumnScope.HomeReadyContent(
     showThumbnails: Boolean = true,
     onOpenDetails: (Long) -> Unit,
     onWatch: (Long, Long) -> Unit,
+    onHeroSecondaryAction: (ReiAnixHomeAnimeUiModel) -> Unit,
+    heroSecondaryLabel: (ReiAnixHomeAnimeUiModel) -> String,
     onOpenMyList: () -> Unit,
     onOpenLibrary: () -> Unit,
     scrollHeaderState: ReiAnixScrollAwareHeaderState? = null,
@@ -944,6 +959,9 @@ private fun ColumnScope.HomeReadyContent(
                                 anime = animesById.getValue(slides[page % slides.size]),
                                 header = heroHeader,
                                 onOpenDetails = onOpenDetails,
+                                onWatch = onWatch,
+                                onSecondaryAction = onHeroSecondaryAction,
+                                secondaryLabel = heroSecondaryLabel,
                                 scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 },
                                 pullOffset = { stretch?.value ?: 0f },
                                 pageOffset = { if (animate) pageOffset() else 0f },
@@ -1082,21 +1100,44 @@ private fun StopHomeScrollWhenInactive(state: ScrollableState, active: Boolean) 
 private fun HomeHero(
     anime: ReiAnixHomeAnimeUiModel,
     onOpenDetails: (Long) -> Unit,
+    onWatch: (Long, Long) -> Unit,
+    onSecondaryAction: (ReiAnixHomeAnimeUiModel) -> Unit,
+    secondaryLabel: (ReiAnixHomeAnimeUiModel) -> String,
     pullOffset: () -> Float = { 0f },
     scrollOffset: () -> Int = { 0 },
     pageOffset: () -> Float = { 0f },
     header: (@Composable () -> Unit)? = null,
 ) {
-    val metrics = LocalReiAnixResponsiveMetrics.current
-    val heroHeight = metrics.homeHeroHeight()
-    val preferBackdrop = metrics.isLandscape
-    val fadeBackground = MaterialTheme.colorScheme.background
-    // Keep the artwork unfiltered and clip the existing scroll transforms.
-    Box(Modifier.fillMaxWidth().clipToBounds()) {
-        Box(Modifier.matchParentSize().clipToBounds()) {
+    val heroHeight = LocalReiAnixResponsiveMetrics.current.homeHeroHeight()
+    val wallpaperVisible = LocalReiAnixWallpaperVisible.current
+    val background = MaterialTheme.colorScheme.background
+
+    // Bring back the previous wide, cinematic Home artwork and text-first composition.
+    Box(
+        Modifier.fillMaxWidth()
+            .clipToBounds()
+            .testTag("home-featured-banner")
+            .clickable(role = Role.Button) { onOpenDetails(anime.id) },
+    ) {
+        val fade = if (wallpaperVisible) {
+            Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.White,
+                            .86f to Color.White,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+        } else Modifier
+
+        Box(Modifier.matchParentSize().then(fade)) {
             ReiAnixBackdrop(
-                localPath = if (preferBackdrop) anime.artwork?.backdropLocalPath else anime.artwork?.localPath,
-                fallbackLocalPath = if (preferBackdrop) anime.artwork?.localPath else anime.artwork?.backdropLocalPath,
+                localPath = anime.artwork?.backdropLocalPath,
+                fallbackLocalPath = anime.artwork?.localPath,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize()
                     .layout { measurable, constraints ->
@@ -1104,7 +1145,9 @@ private fun HomeHero(
                         // Only the already loaded image layer grows, once, from its top edge.
                         val extra = pullOffset().coerceAtLeast(0f).roundToInt()
                         val normalHeight = (constraints.maxHeight - extra).coerceAtLeast(1)
-                        val child = measurable.measure(constraints.copy(minHeight = normalHeight, maxHeight = normalHeight))
+                        val child = measurable.measure(
+                            constraints.copy(minHeight = normalHeight, maxHeight = normalHeight),
+                        )
                         val height = constraints.maxHeight
                         layout(child.width, height) {
                             child.placeRelativeWithLayer(0, 0) {
@@ -1118,108 +1161,153 @@ private fun HomeHero(
                     .graphicsLayer {
                         val offset = scrollOffset().toFloat().coerceIn(0f, size.height)
                         translationY = offset * .28f
-                        // The pager already slides the artwork. Avoid a second
-                        // zoom/translation that would clip the chosen focal region.
+                        translationX = pageOffset() * size.width * .055f
+                        scaleX = 1f + kotlin.math.abs(pageOffset()) * .14f
+                        scaleY = scaleX
                     },
                 identity = anime.stableKey,
                 maxDimensionPx = 768,
-                externalUrl = if (preferBackdrop) anime.artwork?.backdropExternalUrl else anime.artwork?.externalUrl,
-                fallbackExternalUrl = if (preferBackdrop) anime.artwork?.externalUrl else anime.artwork?.backdropExternalUrl,
+                externalUrl = anime.artwork?.backdropExternalUrl,
+                fallbackExternalUrl = anime.artwork?.externalUrl,
                 sourceRevisions = anime.artwork?.sourceRevisions.orEmpty(),
-                adaptiveBannerContrast = false,
-                smartHomeCrop = true,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             )
-            // Apply only to Home, not the shared Details backdrop. The long
-            // lower fade preserves the picture and meets the page background
-            // without a hard dark stripe. Cache the brush at the actual size.
-            Box(Modifier.matchParentSize().drawWithCache {
-                val brush = Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = .24f),
-                    .18f to Color.Black.copy(alpha = .05f),
-                    .30f to Color.Transparent,
-                    .44f to Color.Transparent,
-                    .62f to Color.Black.copy(alpha = .15f),
-                    .78f to fadeBackground.copy(alpha = .48f),
-                    .91f to fadeBackground.copy(alpha = .86f),
-                    1f to fadeBackground,
-                )
-                onDrawBehind { drawRect(brush) }
-            })
+
+            Box(
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to background.copy(alpha = .50f),
+                            .44f to background.copy(alpha = .14f),
+                            .70f to Color.Transparent,
+                            1f to Color.Transparent,
+                        ),
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            0f to if (header != null) Color.Black.copy(alpha = .72f) else Color.Transparent,
+                            .25f to Color.Black.copy(alpha = .12f),
+                            .40f to Color.Transparent,
+                            .66f to background.copy(alpha = .22f),
+                            .84f to background.copy(alpha = .76f),
+                            1f to background.copy(alpha = if (wallpaperVisible) .82f else 1f),
+                        ),
+                    ),
+            )
         }
-        Box(
-            Modifier.fillMaxWidth()
-                .testTag("home-featured-banner")
-                .clickable(role = Role.Button) { onOpenDetails(anime.id) }
-                .layout { measurable, constraints ->
+
+        Column(Modifier.fillMaxWidth()) {
+            if (header != null) {
+                // Keep the white header readable even when the app uses a light theme.
+                MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) { header() }
+            }
+
+            Box(
+                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    // Preserve the original measured hero height and its pull-to-stretch behavior.
                     val minimum = heroHeight.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
                     val child = measurable.measure(constraints.copy(minHeight = minimum))
                     val extra = pullOffset().coerceAtLeast(0f).roundToInt()
                         .coerceAtMost((constraints.maxHeight - child.height).coerceAtLeast(0))
                     layout(child.width, child.height + extra) { child.placeRelative(0, extra) }
                 },
-        ) {
-            Column(
-                modifier = Modifier.align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .reiAnixLandscapeSafeSides()
-                    .padding(start = 18.dp, end = 18.dp, top = if (header != null) 88.dp else 16.dp, bottom = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = anime.title,
-                    style = MaterialTheme.typography.headlineMedium.copy(shadow = null),
-                    color = Color.White,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val format = when (anime.format?.trim()?.uppercase(Locale.ROOT)) {
-                    "TV" -> "TV"
-                    "TV_SHORT" -> stringResource(R.string.flow_tv_short)
-                    "MOVIE" -> stringResource(R.string.flow_movie)
-                    "OVA" -> "OVA"
-                    "ONA" -> "ONA"
-                    "SPECIAL" -> stringResource(R.string.flow_special)
-                    else -> null
-                }
-                val genre = anime.genres.firstOrNull { it.name.isNotBlank() }
-                    ?.let { localizedGenreLabel(it.name) }
-                val count = anime.availableContentCount.takeIf { it > 0 && anime.mediaKind != com.reianix.reianix_local.ui.model.ReiAnixMediaKind.VIDEO }
-                    ?.let { localizedEpisodeCount(it) }
-                val metadata = listOfNotNull(format, genre, count, anime.year?.toString())
-                val score = anime.score?.takeIf { it.isFinite() && it > 0.0 }
-                if (metadata.isNotEmpty() || score != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        if (metadata.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(
+                            start = ReiAnixTokens.Spacing.xl,
+                            end = ReiAnixTokens.Spacing.xl,
+                            bottom = ReiAnixTokens.Spacing.xl,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+                ) {
+                    Text(
+                        text = anime.title,
+                        style = ReiAnixTokens.TypographyTokens.heroTitle,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    val format = when (anime.format?.trim()?.uppercase(Locale.ROOT)) {
+                        "TV" -> "TV"
+                        "TV_SHORT" -> stringResource(R.string.flow_tv_short)
+                        "MOVIE" -> stringResource(R.string.flow_movie)
+                        "OVA" -> "OVA"
+                        "ONA" -> "ONA"
+                        "SPECIAL" -> stringResource(R.string.flow_special)
+                        else -> null
+                    }
+                    val genre = anime.genres.firstOrNull { it.name.isNotBlank() }
+                        ?.let { localizedGenreLabel(it.name) }
+                    val count = anime.availableContentCount.takeIf {
+                        it > 0 && anime.mediaKind != com.reianix.reianix_local.ui.model.ReiAnixMediaKind.VIDEO
+                    }?.let { localizedEpisodeCount(it) }
+                    val metadata = listOfNotNull(format, genre, count, anime.year?.toString())
+                    val score = anime.score?.takeIf { it.isFinite() && it > 0.0 }
+                    if (metadata.isNotEmpty() || score != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            if (metadata.isNotEmpty()) {
+                                Text(
+                                    text = metadata.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (score != null) {
+                                Text(
+                                    text = (if (metadata.isNotEmpty()) " • " else "") +
+                                        "★ " + String.format(
+                                            Locale.getDefault(),
+                                            "%.1f",
+                                            (score / 10.0).coerceIn(0.0, 10.0),
+                                        ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFFFD54F),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+
+                    anime.description?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { description ->
                             Text(
-                                text = metadata.joinToString(" • "),
-                                style = MaterialTheme.typography.bodyMedium.copy(shadow = null),
-                                color = Color.White,
-                                modifier = Modifier.weight(1f, fill = false),
-                                maxLines = 1,
+                                text = description,
+                                style = ReiAnixTokens.TypographyTokens.bodySecondary,
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (score != null) {
-                            Text(
-                                text = (if (metadata.isNotEmpty()) "• " else "") +
-                                    "★ " + String.format(Locale.getDefault(), "%.1f", (score / 10.0).coerceIn(0.0, 10.0)),
-                                style = MaterialTheme.typography.bodyMedium.copy(shadow = null),
-                                color = Color(0xFFFFD54F),
-                                maxLines = 1,
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+                    ) {
+                        anime.playbackTargetEpisodeId?.let { episodeId ->
+                            ReiAnixPrimaryButton(
+                                text = localizedUiLabel(anime.playbackActionLabel),
+                                enabled = anime.playbackActionLabel != "Indisponível",
+                                onClick = { onWatch(episodeId, anime.id) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
+
+                        ReiAnixSecondaryButton(
+                            text = secondaryLabel(anime),
+                            onClick = { onSecondaryAction(anime) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
-            }
-        }
-        if (header != null) {
-            MaterialTheme(colorScheme = reiAnixDarkPaletteScheme()) {
-                header()
             }
         }
     }
