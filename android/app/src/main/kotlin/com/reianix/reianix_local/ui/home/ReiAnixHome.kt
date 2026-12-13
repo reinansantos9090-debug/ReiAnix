@@ -1221,21 +1221,6 @@ private fun HomeHero(
                         ),
                     verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
                 ) {
-                    Surface(
-                        shape = ReiAnixTokens.Shapes.chip,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_featured),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(
-                                horizontal = ReiAnixTokens.Spacing.md,
-                                vertical = ReiAnixTokens.Spacing.xs,
-                            ),
-                        )
-                    }
-
                     Text(
                         text = anime.title,
                         style = ReiAnixTokens.TypographyTokens.heroTitle,
