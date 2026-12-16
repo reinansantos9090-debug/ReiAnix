@@ -1116,8 +1116,7 @@ private fun HomeHero(
     Box(
         Modifier.fillMaxWidth()
             .clipToBounds()
-            .testTag("home-featured-banner")
-            .clickable(role = Role.Button) { onOpenDetails(anime.id) },
+            .testTag("home-featured-banner"),
     ) {
         val fade = if (wallpaperVisible) {
             Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -1297,7 +1296,13 @@ private fun HomeHero(
                             ReiAnixPrimaryButton(
                                 text = localizedUiLabel(anime.playbackActionLabel),
                                 enabled = anime.playbackActionLabel != "Indisponível",
-                                onClick = { onWatch(episodeId, anime.id) },
+                                onClick = {
+                                    if (anime.playbackActionLabel == "Assistir") {
+                                        onOpenDetails(anime.id)
+                                    } else {
+                                        onWatch(episodeId, anime.id)
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }

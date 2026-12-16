@@ -242,7 +242,7 @@ val LocalReiAnixResponsiveMetrics = staticCompositionLocalOf {
 }
 
 /** User-selected poster size (0..16), supplied from canonical SQLite settings. */
-val LocalReiAnixPosterSize = staticCompositionLocalOf { 3 }
+val LocalReiAnixPosterSize = staticCompositionLocalOf { 1 }
 
 @Composable
 fun ReiAnixResponsiveRoot(

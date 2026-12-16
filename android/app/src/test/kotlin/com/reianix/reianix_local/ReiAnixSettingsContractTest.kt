@@ -28,7 +28,7 @@ class ReiAnixSettingsContractTest {
 
     @Test fun knownDefaultsAndTypesMatchLegacyContract() {
         assertEquals("dark", ReiAnixSettingsContract.defaultFor("appearance.theme"))
-        assertEquals("3", ReiAnixSettingsContract.defaultFor("appearance.poster_size"))
+        assertEquals("1", ReiAnixSettingsContract.defaultFor("appearance.poster_size"))
         assertEquals("true", ReiAnixSettingsContract.defaultFor("player.autoplay_next"))
         assertEquals("true", ReiAnixSettingsContract.defaultFor("gestures.double_tap"))
         assertEquals("false", ReiAnixSettingsContract.defaultFor("gestures.horizontal_seek"))
@@ -73,7 +73,7 @@ class ReiAnixSettingsContractTest {
     @Test fun missingPersistedSettingsUseContractDefaultsWithoutRewritingThem() {
         val effective = ReiAnixSettingsContract.withDefaults(emptyMap())
 
-        assertEquals("3", effective["appearance.poster_size"])
+        assertEquals("1", effective["appearance.poster_size"])
         assertNull(effective["library.grid_density"])
         assertEquals("true", effective["appearance.show_thumbnails"])
         assertEquals("dark", effective["appearance.theme"])

@@ -10,6 +10,7 @@ import java.io.File
 
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -121,7 +122,7 @@ class ReiAnixHomeInstrumentedTest {
     }
 
     @Test
-    fun featuredBannerRestoresPlaybackAndSecondaryActionsAndKeepsIndicators() {
+    fun featuredBannerDoesNotNavigateOnArtworkTapAndAssistirOpensDetails() {
         var selectedAnimeId = -1L
         var selectedEpisodeId = -1L
         var selectedEpisodeAnimeId = -1L
@@ -146,16 +147,23 @@ class ReiAnixHomeInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("home-featured-banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("home-featured-banner")
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+        composeRule.runOnIdle {
+            assertEquals(-1L, selectedAnimeId)
+            assertEquals(-1L, selectedEpisodeId)
+        }
+
         composeRule.onNodeWithText("Assistir").assertIsDisplayed().performClick()
         composeRule.runOnIdle {
-            assertEquals(71L, selectedEpisodeId)
-            assertEquals(7L, selectedEpisodeAnimeId)
-            assertEquals(-1L, selectedAnimeId)
+            assertEquals(7L, selectedAnimeId)
+            assertEquals(-1L, selectedEpisodeId)
+            assertEquals(-1L, selectedEpisodeAnimeId)
         }
 
         composeRule.onNodeWithText("Detalhes").assertIsDisplayed().performClick()
-        assertEquals(7L, selectedAnimeId)
+        composeRule.runOnIdle { assertEquals(7L, selectedAnimeId) }
         composeRule.onNodeWithTag("home-featured-indicators").assertIsDisplayed()
     }
 
