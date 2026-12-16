@@ -1296,7 +1296,13 @@ private fun HomeHero(
                             ReiAnixPrimaryButton(
                                 text = localizedUiLabel(anime.playbackActionLabel),
                                 enabled = anime.playbackActionLabel != "Indisponível",
-                                onClick = { onOpenDetails(anime.id) },
+                                onClick = {
+                                    if (anime.playbackActionLabel == "Assistir") {
+                                        onOpenDetails(anime.id)
+                                    } else {
+                                        onWatch(episodeId, anime.id)
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }
