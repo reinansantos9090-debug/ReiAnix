@@ -92,7 +92,7 @@ internal fun extendCollectorJourney(
 
     val curatorItems = eventIds("favorite")
     val weekendEpisodes = eventIds("weekend_episode")
-    val backlogResumedIds = eventIds("backlog_resume").mapNotNull(String::toLongOrNull).toSet()
+    val backlogResumedIds = eventIds("backlog_resume").mapNotNull { it.toLongOrNull() }.toSet()
     val backlogCompleted = n(complete.count { it.animeId in backlogResumedIds })
     val archiveOrganized = n(catalog.count { row ->
         !row.personalNote.isNullOrBlank() ||
