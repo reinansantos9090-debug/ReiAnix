@@ -9,6 +9,7 @@ import java.util.Locale
 
 internal data class CollectorExtras(
     val preferences: Map<String, String> = emptyMap(),
+    val customCollectionCount: Int = 0,
     val savedScenes: Int = 0,
     val folderCount: Int = 0,
     val catalogFacts: Map<Int, CollectorCatalogFact> = emptyMap(),
