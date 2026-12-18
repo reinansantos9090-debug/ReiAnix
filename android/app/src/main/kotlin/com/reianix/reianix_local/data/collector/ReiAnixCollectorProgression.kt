@@ -203,6 +203,7 @@ internal object CollectorProgression {
         sceneDates: List<String> = emptyList(), today: String = day()): CollectorProgressionResult {
         val writes = linkedMapOf<String,String>()
         val state = prefs.toMutableMap()
+        val hadLegacyProgression = MIGRATION in prefs || FIRST_DAY in prefs || prefs.keys.any { it.startsWith(GRANT) }
         fun write(key: String, value: String) { if (state[key] != value) { state[key]=value; writes[key]=value } }
         fun grant(id: String, points: Int) { val k=GRANT+id; if (k !in state) write(k,points.toString()) }
         val effectiveDay = maxOf(today, prefs[LAST_DAY]?.takeIf(::validDay) ?: today)
@@ -309,7 +310,7 @@ internal object CollectorProgression {
         }
         // A second time projection cannot revoke already earned points.
         val xp=(sumXp().toLong()+(state[MIGRATION]?.toLongOrNull() ?: 0L).coerceAtLeast(0)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val previousLevelFloor = state[LEVEL_FLOOR]?.toIntOrNull()?.coerceAtLeast(1) ?: legacyLevel(xp)
+        val previousLevelFloor = state[LEVEL_FLOOR]?.toIntOrNull()?.coerceAtLeast(1) ?: if (hadLegacyProgression) legacyLevel(xp) else level(xp)
         val level = maxOf(previousLevelFloor, level(xp))
         write(LEVEL_FLOOR, level.toString())
         val start=threshold(level)
