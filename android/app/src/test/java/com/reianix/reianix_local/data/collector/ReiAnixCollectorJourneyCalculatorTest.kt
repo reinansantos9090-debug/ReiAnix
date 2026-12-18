@@ -94,7 +94,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
-    fun newLocalMilestonesUseExistingPersistedEvents() {
+    fun newLocalMilestonesUseCanonicalCollectionAndPersistedEvents() {
         val preferences = mapOf(
             "collector.event.v2.2026-12-05.backlog_resume.1" to "1",
             "collector.event.v2.2026-12-05.weekend_episode.99" to "1",
