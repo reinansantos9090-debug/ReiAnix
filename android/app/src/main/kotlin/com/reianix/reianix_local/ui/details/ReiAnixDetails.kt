@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.ui.details
 
+import androidx.activity.compose.BackHandler
+import android.text.format.Formatter.formatShortFileSize
+
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
 import com.reianix.reianix_local.ui.motion.posterMotion
@@ -74,6 +77,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -662,19 +666,56 @@ private fun ColumnScope.ReiAnixDetailsReady(
         (episode.media.reference ?: episode.media.uri ?: episode.media.path)
             ?.takeIf { it.isNotBlank() && episode.media.availability.name == "AVAILABLE" }
     var selectedEpisodeIds by rememberSaveable(anime.id) { mutableStateOf(emptyList<Long>()) }
+    var isEpisodeSelectionActive by rememberSaveable(anime.id) { mutableStateOf(false) }
     var showBulkDeleteConfirmation by rememberSaveable(anime.id) { mutableStateOf(false) }
     val selectedDeletionItems = selectedEpisodeIds.mapNotNull { id ->
         episodesById[id]?.let { episode -> episodeDeletionPath(episode)?.let { path -> id to path } }
     }
-    val selectionMode = selectedEpisodeIds.isNotEmpty()
+    val selectionMode = isEpisodeSelectionActive
+    val visibleSelectableEpisodeIds = remember(selectedSeason?.episodes, anime.specials, anime.mediaFiles) {
+        (selectedSeason?.episodes.orEmpty() + anime.specials + anime.mediaFiles)
+            .distinctBy { it.id }
+            .filter { episode ->
+                val path = episode.media.reference ?: episode.media.uri ?: episode.media.path
+                !path.isNullOrBlank() && episode.media.availability.name == "AVAILABLE"
+            }
+            .map { it.id }
+    }
+    val allVisibleEpisodesSelected = visibleSelectableEpisodeIds.isNotEmpty() &&
+        visibleSelectableEpisodeIds.all { it in selectedEpisodeIds }
+    val selectedEpisodeBytes = selectedEpisodeIds.sumOf { id ->
+        episodesById[id]?.fileSizeBytes?.coerceAtLeast(0L) ?: 0L
+    }
+    val selectedEpisodeSizeLabel = formatShortFileSize(LocalContext.current, selectedEpisodeBytes)
+
+    fun clearEpisodeSelection() {
+        selectedEpisodeIds = emptyList()
+        isEpisodeSelectionActive = false
+    }
+
     fun toggleEpisodeSelection(episodeId: Long, expectedPath: String) {
         val episode = episodesById[episodeId] ?: return
         if (episodeDeletionPath(episode) != expectedPath) return
-        selectedEpisodeIds = if (episodeId in selectedEpisodeIds) selectedEpisodeIds - episodeId else selectedEpisodeIds + episodeId
+        isEpisodeSelectionActive = true
+        selectedEpisodeIds = if (episodeId in selectedEpisodeIds) {
+            selectedEpisodeIds - episodeId
+        } else {
+            selectedEpisodeIds + episodeId
+        }
     }
+
+    BackHandler(enabled = selectionMode) {
+        if (showBulkDeleteConfirmation) {
+            showBulkDeleteConfirmation = false
+        } else {
+            clearEpisodeSelection()
+        }
+    }
+
     val selectionToolbarTopInset = with(LocalDensity.current) {
         WindowInsets.safeDrawing.getTop(this).toDp()
     }
+    val selectionToolbarHeight = 64.dp
 
     fun scrollToDetailsSection(index: Int) {
         coroutineScope.launch {
@@ -752,7 +793,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
             .fillMaxWidth()
             .testTag("details-episode-list"),
         contentPadding = PaddingValues(
-            top = if (selectionMode) selectionToolbarTopInset + 56.dp else 0.dp,
+            top = if (selectionMode) selectionToolbarTopInset + selectionToolbarHeight else 0.dp,
             bottom = ReiAnixTokens.Spacing.xxxl,
         ),
     ) {
@@ -952,34 +993,75 @@ private fun ColumnScope.ReiAnixDetailsReady(
         androidx.compose.animation.AnimatedVisibility(
             visible = selectionMode,
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+            enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.ExitTransition.None,
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 2.dp,
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 0.dp,
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(
-                        horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding,
-                        vertical = ReiAnixTokens.Spacing.xs,
-                    ),
+                    modifier = Modifier.fillMaxWidth()
+                        .height(selectionToolbarHeight)
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    IconButton(onClick = { selectedEpisodeIds = emptyList() }) {
+                    IconButton(onClick = ::clearEpisodeSelection) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.locale_cancel))
                     }
-                    Text(
-                        text = stringResource(R.string.details_selected_episodes, selectedEpisodeIds.size),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                    if (selectedEpisodeIds.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.details_select_items),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    } else {
+                        TextButton(
+                            onClick = { showBulkDeleteConfirmation = true },
+                            enabled = selectedDeletionItems.isNotEmpty() &&
+                                selectedDeletionItems.size == selectedEpisodeIds.size,
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.details_delete_selection,
+                                    selectedEpisodeIds.size,
+                                    selectedEpisodeSizeLabel,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
                     TextButton(
-                        onClick = { showBulkDeleteConfirmation = true },
-                        enabled = selectedDeletionItems.isNotEmpty() && selectedDeletionItems.size == selectedEpisodeIds.size,
+                        onClick = {
+                            selectedEpisodeIds = if (allVisibleEpisodesSelected) {
+                                selectedEpisodeIds.filterNot { it in visibleSelectableEpisodeIds }
+                            } else {
+                                (selectedEpisodeIds + visibleSelectableEpisodeIds).distinct()
+                            }
+                        },
+                        enabled = visibleSelectableEpisodeIds.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
-                        Text(stringResource(R.string.ui_delete), color = MaterialTheme.colorScheme.error)
+                        Text(
+                            text = stringResource(
+                                if (allVisibleEpisodesSelected) R.string.details_deselect_all
+                                else R.string.details_select_all,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
             }
@@ -995,7 +1077,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                         onClick = {
                             val itemsToDelete = selectedDeletionItems
                             showBulkDeleteConfirmation = false
-                            selectedEpisodeIds = emptyList()
+                            clearEpisodeSelection()
                             if (itemsToDelete.isNotEmpty()) onDeleteEpisodes(itemsToDelete)
                         },
                     ) {
@@ -1013,8 +1095,12 @@ private fun ColumnScope.ReiAnixDetailsReady(
         androidx.compose.animation.AnimatedVisibility(
             visible = compactHeader && !selectionMode,
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            enter = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) else androidx.compose.animation.EnterTransition.None,
-            exit = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.ExitTransition.None,
+            enter = if (selectionMode) androidx.compose.animation.EnterTransition.None
+                else if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
+                else androidx.compose.animation.EnterTransition.None,
+            exit = if (selectionMode) androidx.compose.animation.ExitTransition.None
+                else if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                else androidx.compose.animation.ExitTransition.None,
         ) {
             ReiAnixTopBar(
                 title = anime.title,
@@ -1983,7 +2069,17 @@ private fun DetailsEpisodeItem(
             if (selectionMode) { if (canSelectForDeletion) onToggleEpisodeSelection(episode.id, localPath.orEmpty()) }
             else onWatch(episode.id)
         },
-        trailingContent = if (selectionMode) null else ({
+        trailingContent = if (selectionMode) ({
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { checked ->
+                    if (canSelectForDeletion && checked != isSelected) {
+                        onToggleEpisodeSelection(episode.id, localPath.orEmpty())
+                    }
+                },
+                enabled = canSelectForDeletion,
+            )
+        }) else ({
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.semantics { contentDescription = episodeActionsLabel }) {
                     Icon(imageVector = Icons.Filled.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
