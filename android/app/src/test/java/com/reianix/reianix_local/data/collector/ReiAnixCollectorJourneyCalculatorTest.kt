@@ -262,7 +262,9 @@ class ReiAnixCollectorJourneyCalculatorTest {
     fun selectedFixedGoalsAndTitlesArePresentEvenWithEmptyLibrary() {
         val result = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
         assertEquals(48, result.achievements.size)
-        assertEquals(16, result.titles.size)
+        assertEquals(15, result.titles.size)
+        assertTrue(result.achievements.any { it.id == "extra_content_1000h" })
+        assertFalse(result.titles.any { it.id == "extra_hours_1000" })
         assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
         assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
     }
