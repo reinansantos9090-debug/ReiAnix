@@ -51,7 +51,8 @@ internal fun recordCollectorProgress(
     else if (after.watched != true) {
         db.delete("preferences", "key = ? AND value <> ?", arrayOf(ReiAnixCollectorHistory.REPLAY_PREFIX + after.id, "done"))
     }
-    if (playbackCheckpoint && !completed(before) && completed(after)) {
+    // Count both player completion and the explicit "mark watched" action.
+    if (!completed(before) && completed(after)) {
         val dayOfWeek = Calendar.getInstance().apply {
             timeInMillis = (timestamp * 1000.0).toLong()
         }.get(Calendar.DAY_OF_WEEK)
