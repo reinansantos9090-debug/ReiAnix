@@ -33,14 +33,10 @@ internal object ReiAnixArtPack {
         "entardecer_na_cidade" to "Entardecer na cidade",
     ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
         "chuva_neon_rosa" to "Chuva neon rosa",
-        "reino_submerso" to "Reino submerso",
         "lua_crescente" to "Lua crescente",
         "torii_outono" to "Torii de outono",
-        "quarto_chuvoso" to "Quarto chuvoso",
         "cachoeira_verde" to "Cachoeira verde",
         "floresta_violeta" to "Floresta violeta",
-        "samurai_sakura" to "Samurai sakura",
-        "cavaleiro_prateado" to "Cavaleiro prateado",
         "planeta_distante" to "Planeta distante",
     ).map { PersonalArt("wallpapers", it.first, it.second) }
     private val allowed = (banners + wallpapers).associateBy { it.path }
