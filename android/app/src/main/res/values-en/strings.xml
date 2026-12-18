@@ -1232,6 +1232,7 @@
     <string name="journey_category_1">Collection</string>
     <string name="journey_category_2">Exploration</string>
     <string name="journey_category_3">Activity</string>
+    <string name="journey_category_history">History</string>
     <string name="journey_unlocked">Unlocked</string>
     <string name="journey_in_progress">In progress</string>
     <string name="art_samurai_rubro_cinematico">Crimson samurai</string>
