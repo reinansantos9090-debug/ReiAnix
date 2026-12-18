@@ -352,7 +352,7 @@ internal object CollectorProgression {
                 id = "legacy_" + oldId,
                 title = "Conquista preservada: " + readable,
                 description = "Desbloqueada antes da reformulação. O XP histórico foi mantido.",
-                category = "Coleção",
+                category = "Histórico",
                 target = historicPoints.toLong(), progress = historicPoints.toLong(),
                 value = historicPoints.toLong(), unlocked = true, icon = "WORKSPACE_PREMIUM",
             )
@@ -367,7 +367,7 @@ internal object CollectorProgression {
             GRANT+"w."+week+".line" in state,GRANT+"w."+week+".full" in state)
         return CollectorProgressionResult(original.copy(xp=xp,level=level,xpIntoLevel=into,
             xpToNext=(next-xp).coerceAtLeast(0),levelProgress=(into.toFloat()/(next-start).coerceAtLeast(1)).coerceIn(0f,1f),
-            achievements=allAchievements,achievementsUnlocked=allAchievements.count { it.unlocked },achievementsTotal=allAchievements.size,titles=titles,
+            achievements=allAchievements,achievementsUnlocked=achievements.count { it.unlocked },achievementsTotal=achievements.size,titles=titles,
             activeTitle=active?.id,activeTitleLabel=active?.title,challenges=challenges,schemaVersion=3),writes)
     }
 }
