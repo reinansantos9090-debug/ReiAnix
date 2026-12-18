@@ -142,6 +142,24 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
+    fun legacyGenreUnlockMapsOnlyWhenTheNewGenreTrackStillExists() {
+        val rows = (1L..3L).map { id ->
+            row(id = id, animeId = id, watched = true, genresJson = "[\\"Action\\"]")
+        }
+        val raw = ReiAnixCollectorJourneyCalculator.build(rows, null)
+        val oldGrants = mapOf(
+            "collector.xp.v2.migration" to "0",
+            "collector.xp.v2.grant.a.genre_action" to "2",
+            "collector.xp.v2.grant.a.genre_josei" to "4",
+        )
+        val migrated = CollectorProgression.reconcile(raw, rows, oldGrants, today = "2026-12-01")
+        assertFalse(migrated.journey.achievements.any { it.id == "legacy_genre_action" })
+        val preservedRare = migrated.journey.achievements.first { it.id == "legacy_genre_josei" }
+        assertTrue(preservedRare.unlocked)
+        assertEquals(4, CollectorProgression.points(preservedRare))
+    }
+
+    @Test
     fun existingUnlockedGoalsAreArchivedAndTheirLevelDoesNotDrop() {
         val empty = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
         val previousXp = 1872 + (250 - 100) * 28
