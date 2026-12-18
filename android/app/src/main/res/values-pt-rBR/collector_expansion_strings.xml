@@ -254,7 +254,7 @@
     <string name="collector_ext_legend">Mestre: %1$s</string>
     <string name="collector_ext_genre_desc">Conclua %1$d animes do gênero %2$s.</string>
     <string name="collector_ext_a_curator_name">Curador</string>
-    <string name="collector_ext_a_curator_desc">Adicione seu primeiro título à Minha Lista.</string>
+    <string name="collector_ext_a_curator_desc">Crie sua primeira coleção personalizada no ReiAnix.</string>
     <string name="collector_ext_a_archivist_name">Arquivista</string>
     <string name="collector_ext_a_archivist_desc">Organize 10 títulos com etiquetas, notas ou metadados manuais.</string>
     <string name="collector_ext_a_backlog_name">Limpador de Backlog</string>
