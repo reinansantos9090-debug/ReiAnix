@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Karmeszi szamurái</string>
     <string name="art_oceano_azul">Kék óceán</string>
     <string name="art_chuva_neon">Neon eső</string>
-    <string name="art_quarto_gamer">A játékterem</string>
     <string name="art_ruinas_submersas">A víz alatt lévő romok</string>
-    <string name="art_sakura_lunar">Hónári sakura</string>
-    <string name="art_ruas_neon_violeta">Violet neon utcák</string>
     <string name="art_costa_estelar_turquesa">Turkázcsillagos part</string>
     <string name="art_cidade_chuvosa_violeta">Violet esőváros</string>
     <string name="art_cafe_chuvoso">Regnyes kávézó</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Kék neon</string>
     <string name="frame_sakura">A mágikus sakura.</string>
     <string name="frame_gold">Királyi arany</string>
-    <string name="frame_galaxy">Galaxis</string>
-    <string name="frame_white">Fehér</string>
     <string name="frame_none_desc">Használd a profilképet hatás nélkül.</string>
     <string name="frame_neon_desc">Ragyogó páncél, kristályok és pulzáló LED-ek.</string>
     <string name="frame_sakura_desc">A rózsaszín petálok lebegnek a fotón.</string>
     <string name="frame_gold_desc">Királyi koronát, szafírokat és díszített aranyat.</string>
-    <string name="frame_galaxy_desc">Az égi kristályok, az amétisták és a csillogó csillagok.</string>
-    <string name="frame_white_desc">Klasszikus fehér körzet.</string>
     <string name="frame_choose_hint">Válassza ki egy keretet a profil fényképehez.</string>
     <string name="a11y_home_section">Ház:%1$s</string>
     <string name="a11y_home_my_list">Ház: A listám</string>

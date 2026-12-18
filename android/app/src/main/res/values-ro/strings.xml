@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Samurai cremoni</string>
     <string name="art_oceano_azul">Ocean albastru</string>
     <string name="art_chuva_neon">Ploaia de neon</string>
-    <string name="art_quarto_gamer">Camera de jocuri</string>
     <string name="art_ruinas_submersas">Ruinele scufundate</string>
-    <string name="art_sakura_lunar">Sakura lunară</string>
-    <string name="art_ruas_neon_violeta">Străzile cu neon violet</string>
     <string name="art_costa_estelar_turquesa">Coasta stelară turquoise</string>
     <string name="art_cidade_chuvosa_violeta">Oraşul violet ploioasă</string>
     <string name="art_cafe_chuvoso">Cafeneaua Rainy</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Neon albastre</string>
     <string name="frame_sakura">Sakura magică</string>
     <string name="frame_gold">Aur regal</string>
-    <string name="frame_galaxy">Galaxie</string>
-    <string name="frame_white">Albe</string>
     <string name="frame_none_desc">Foloseste poza de profil fara efecte.</string>
     <string name="frame_neon_desc">Blindaje strălucitoare, cristale şi LED-uri pulsante.</string>
     <string name="frame_sakura_desc">Petali roz plutind în jurul fotografiului.</string>
     <string name="frame_gold_desc">Coroana imperială, safirele şi aurul ornamental.</string>
-    <string name="frame_galaxy_desc">Cristalele cereşti, ametişti şi stele strălucitoare.</string>
-    <string name="frame_white_desc">O linie albă clasică.</string>
     <string name="frame_choose_hint">Alege un cadru pentru fotografia ta de profil.</string>
     <string name="a11y_home_section">Acasă:%1$s</string>
     <string name="a11y_home_my_list">Acasă: Lista mea</string>

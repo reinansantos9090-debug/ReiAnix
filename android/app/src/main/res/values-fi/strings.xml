@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Kärmällinen samurai</string>
     <string name="art_oceano_azul">Sininen meri</string>
     <string name="art_chuva_neon">Neon- sateen</string>
-    <string name="art_quarto_gamer">Pelihuone</string>
     <string name="art_ruinas_submersas">Vihreät rauniot</string>
-    <string name="art_sakura_lunar">Kuukauden sakura</string>
-    <string name="art_ruas_neon_violeta">Violettinen neoni katu</string>
     <string name="art_costa_estelar_turquesa">Turkisoinen tähti rannikko</string>
     <string name="art_cidade_chuvosa_violeta">Violettinen sateinen kaupunki</string>
     <string name="art_cafe_chuvoso">Rainy Cafe</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">sininen neoni</string>
     <string name="frame_sakura">Taika Sakura</string>
     <string name="frame_gold">Kuninkaallinen kulta</string>
-    <string name="frame_galaxy">Galaktika</string>
-    <string name="frame_white">Valkoinen</string>
     <string name="frame_none_desc">Käytä profiilikuvaa ilman vaikutuksia.</string>
     <string name="frame_neon_desc">Valo, kristalli ja pulssiivat LED-laitteet.</string>
     <string name="frame_sakura_desc">Vaaleanpunaiset lehdet kelluvat valokuvan ympärillä.</string>
     <string name="frame_gold_desc">Keisarin kruunu, safirit ja koristeltu kulta.</string>
-    <string name="frame_galaxy_desc">Taivaskristalleja, ametyystejä ja läpikäiseviä tähtiä.</string>
-    <string name="frame_white_desc">Klassinen valkoinen linja.</string>
     <string name="frame_choose_hint">Valitse kuva profiilikuvaksi.</string>
     <string name="a11y_home_section">Koti:%1$s</string>
     <string name="a11y_home_my_list">Koti: Luettelo</string>

@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Karmesisk samurai</string>
     <string name="art_oceano_azul">Blå hav</string>
     <string name="art_chuva_neon">Neonregn</string>
-    <string name="art_quarto_gamer">Spilleværelse</string>
     <string name="art_ruinas_submersas">Undervandt ruiner</string>
-    <string name="art_sakura_lunar">Måne-sakura</string>
-    <string name="art_ruas_neon_violeta">Violet neon gader</string>
     <string name="art_costa_estelar_turquesa">Turkisstjernede kyster</string>
     <string name="art_cidade_chuvosa_violeta">Violet regnby</string>
     <string name="art_cafe_chuvoso">Rånedyrende kaffe</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Blå neon</string>
     <string name="frame_sakura">Magisk sakura</string>
     <string name="frame_gold">Kongelig guld</string>
-    <string name="frame_galaxy">Galaxie</string>
-    <string name="frame_white">Hvid</string>
     <string name="frame_none_desc">Brug profilbilledet uden effekt.</string>
     <string name="frame_neon_desc">Glødende rustning, krystaller og pulserende LED\'er.</string>
     <string name="frame_sakura_desc">Pink blade, der svæver rundt i billedet.</string>
     <string name="frame_gold_desc">kejserlige krone, safirer og prydet guld.</string>
-    <string name="frame_galaxy_desc">Himlelige krystaller, amethyster og blinkende stjerner.</string>
-    <string name="frame_white_desc">Klassisk hvid kontur.</string>
     <string name="frame_choose_hint">Vælg en ramme til dit profilfoto.</string>
     <string name="a11y_home_section">Hjem:%1$s</string>
     <string name="a11y_home_my_list">Hjem: Min liste</string>

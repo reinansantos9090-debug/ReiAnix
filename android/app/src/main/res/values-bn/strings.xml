@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">কার্মসুন সামুরাই</string>
     <string name="art_oceano_azul">নীল মহাসাগর</string>
     <string name="art_chuva_neon">নেওন বৃষ্টি</string>
-    <string name="art_quarto_gamer">গেমিং রুম</string>
     <string name="art_ruinas_submersas">নিমজ্জিত ধ্বংসাবশেষ</string>
-    <string name="art_sakura_lunar">চাঁদের সাকুরা</string>
-    <string name="art_ruas_neon_violeta">ভায়োলেট নিওন রাস্তা</string>
     <string name="art_costa_estelar_turquesa">তুর্কি নক্ষত্রযুক্ত উপকূল</string>
     <string name="art_cidade_chuvosa_violeta">ভায়োলেট বৃষ্টির শহর</string>
     <string name="art_cafe_chuvoso">Rainy ক্যাফে</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">নীল নিওন</string>
     <string name="frame_sakura">ম্যাজিক সাকুরা</string>
     <string name="frame_gold">রাজকীয় স্বর্ণ</string>
-    <string name="frame_galaxy">গ্যালাক্সি</string>
-    <string name="frame_white">সাদা</string>
     <string name="frame_none_desc">প্রফাইল ছবি ব্যবহার করুন কোন প্রভাব ছাড়াই।</string>
     <string name="frame_neon_desc">উজ্জ্বল রক্ষণাবেক্ষণ, স্ফটিক এবং পাল্সিং এলইডি।</string>
     <string name="frame_sakura_desc">ছবির চারপাশে গোলাপী পাতাগুলো ভাসছে।</string>
     <string name="frame_gold_desc">সাম্রাজ্যীয় মুকুট, সাফির এবং অলঙ্কৃত স্বর্ণ।</string>
-    <string name="frame_galaxy_desc">স্বর্গীয় স্ফটিক, অ্যামেটিস্ট এবং চকচকে নক্ষত্র।</string>
-    <string name="frame_white_desc">ক্লাসিক সাদা লাইন।</string>
     <string name="frame_choose_hint">আপনার প্রোফাইল ছবির জন্য একটি ফ্রেম নির্বাচন করুন।</string>
     <string name="a11y_home_section">বাড়ি: %1$s</string>
     <string name="a11y_home_my_list">বাড়িঃ আমার তালিকা</string>

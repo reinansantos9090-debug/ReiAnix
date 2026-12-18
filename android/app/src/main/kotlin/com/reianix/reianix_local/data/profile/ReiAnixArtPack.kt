@@ -14,10 +14,8 @@ internal object ReiAnixArtPack {
         "oceano_azul" to "Oceano azul",
     ).map { PersonalArt("banners", it.first, it.second) } + listOf(
         "chuva_neon" to "Chuva neon", 
-        "quarto_gamer" to "Quarto gamer",
-        "ruinas_submersas" to "Ruínas submersas", "sakura_lunar" to "Sakura lunar",
+        "ruinas_submersas" to "Ruínas submersas",
     ).map { PersonalArt("banners", it.first, it.second) } + listOf(
-        "ruas_neon_violeta" to "Ruas neon violeta",
         "costa_estelar_turquesa" to "Costa estelar turquesa",
     ).map { PersonalArt("banners", it.first, it.second, "png") }
     // Keep the remaining reference image first; low-resolution presets are excluded.

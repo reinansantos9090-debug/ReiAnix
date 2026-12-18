@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Červený samuraj</string>
     <string name="art_oceano_azul">Modrý oceán</string>
     <string name="art_chuva_neon">Neonový déšť</string>
-    <string name="art_quarto_gamer">Hrací místnost</string>
     <string name="art_ruinas_submersas">Potopené ruiny</string>
-    <string name="art_sakura_lunar">Měsícová sakura</string>
-    <string name="art_ruas_neon_violeta">Violetní neonové ulice</string>
     <string name="art_costa_estelar_turquesa">Turkuzové hvězdné pobřeží</string>
     <string name="art_cidade_chuvosa_violeta">Violetní dešťové město</string>
     <string name="art_cafe_chuvoso">Rainy Café</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Modrý neon</string>
     <string name="frame_sakura">Magická sakura</string>
     <string name="frame_gold">Královské zlato</string>
-    <string name="frame_galaxy">Galaxie</string>
-    <string name="frame_white">Bílé</string>
     <string name="frame_none_desc">Použijte profilovou fotografii bez účinků.</string>
     <string name="frame_neon_desc">Světicí brnění, krystaly a pulzující LED.</string>
     <string name="frame_sakura_desc">Růžové květiny plouvající po fotce.</string>
     <string name="frame_gold_desc">Císařská koruna, safíry a zdobené zlato.</string>
-    <string name="frame_galaxy_desc">Nebeský krystaly, ametysty a třpytící hvězdy.</string>
-    <string name="frame_white_desc">Klasický bílý obrys.</string>
     <string name="frame_choose_hint">Vyberte rámec pro profilovou fotku.</string>
     <string name="a11y_home_section">Domů:%1$s</string>
     <string name="a11y_home_my_list">Domů: Můj seznam</string>

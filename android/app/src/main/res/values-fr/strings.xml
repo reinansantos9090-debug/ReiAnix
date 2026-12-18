@@ -1227,10 +1227,7 @@
   <string name="art_samurai_rubro_cinematico">Samuraï carrom</string>
   <string name="art_oceano_azul">Océan bleu</string>
   <string name="art_chuva_neon">Pluie de néon</string>
-  <string name="art_quarto_gamer">Salle de jeux</string>
   <string name="art_ruinas_submersas">Ruines submergées</string>
-  <string name="art_sakura_lunar">Sakura lunaire</string>
-  <string name="art_ruas_neon_violeta">rues en néon violet</string>
   <string name="art_costa_estelar_turquesa">Cote étoilée turquoise</string>
   <string name="art_cidade_chuvosa_violeta">Ville de pluie violette</string>
   <string name="art_cafe_chuvoso">Café de pluie</string>
@@ -1242,14 +1239,10 @@
   <string name="frame_neon">Le néon bleu</string>
   <string name="frame_sakura">Sakura magique</string>
   <string name="frame_gold">L\'or royal</string>
-  <string name="frame_galaxy">Galaxie</string>
-  <string name="frame_white">Le blanc</string>
   <string name="frame_none_desc">Utilisez la photo de profil sans effets.</string>
   <string name="frame_neon_desc">Armour brillant, cristaux et LED pulsants.</string>
   <string name="frame_sakura_desc">Des pétales roses flottant autour de la photo.</string>
   <string name="frame_gold_desc">Une couronne impériale, des saphirs et de l\'or orné.</string>
-  <string name="frame_galaxy_desc">Des cristaux célestes, des améthistes et des étoiles éblouissantes.</string>
-  <string name="frame_white_desc">Un contour blanc classique.</string>
   <string name="frame_choose_hint">Choisissez un cadre pour votre photo de profil.</string>
   <string name="a11y_home_section">À l\'intérieur: %1$s</string>
   <string name="a11y_home_my_list">À la maison: ma liste</string>

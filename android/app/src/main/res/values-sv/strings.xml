@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Karmesin samurai</string>
     <string name="art_oceano_azul">Blå hav</string>
     <string name="art_chuva_neon">Neonregn</string>
-    <string name="art_quarto_gamer">Spelrum</string>
     <string name="art_ruinas_submersas">Förstörda ruiner</string>
-    <string name="art_sakura_lunar">Månsakura</string>
-    <string name="art_ruas_neon_violeta">Violetneon gator</string>
     <string name="art_costa_estelar_turquesa">Turkisstjärniga kuster</string>
     <string name="art_cidade_chuvosa_violeta">Violet regnig stad</string>
     <string name="art_cafe_chuvoso">Rånga kaffe</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Blå neon</string>
     <string name="frame_sakura">Magiska sakura</string>
     <string name="frame_gold">Kungligt guld</string>
-    <string name="frame_galaxy">Galaxiska</string>
-    <string name="frame_white">Vitt</string>
     <string name="frame_none_desc">Använd profilbilden utan effekter.</string>
     <string name="frame_neon_desc">Glödande rustning, kristaller och pulserande LED.</string>
     <string name="frame_sakura_desc">Rosa blödringar som flyter runt bilden.</string>
     <string name="frame_gold_desc">Kejsarkrona, safirer och prydligt guld.</string>
-    <string name="frame_galaxy_desc">Himlens kristaller, ametyster och blinkande stjärnor.</string>
-    <string name="frame_white_desc">Klassisk vit kontur.</string>
     <string name="frame_choose_hint">Välj en ram för ditt profilfoto.</string>
     <string name="a11y_home_section">Hem:%1$s</string>
     <string name="a11y_home_my_list">Hem: Min lista</string>

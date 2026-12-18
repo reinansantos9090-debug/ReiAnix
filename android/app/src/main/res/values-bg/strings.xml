@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Кърмонен самурай</string>
     <string name="art_oceano_azul">Синия океан</string>
     <string name="art_chuva_neon">Дъжд от неон</string>
-    <string name="art_quarto_gamer">Залата за игри</string>
     <string name="art_ruinas_submersas">Потапяни руини</string>
-    <string name="art_sakura_lunar">Лунарна сакура</string>
-    <string name="art_ruas_neon_violeta">Виолетни неонни улици</string>
     <string name="art_costa_estelar_turquesa">Туркузов звезден бряг</string>
     <string name="art_cidade_chuvosa_violeta">Фиолетово градче</string>
     <string name="art_cafe_chuvoso">Кафе \"Пъснави\"</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Синьо неон</string>
     <string name="frame_sakura">Магична сакура</string>
     <string name="frame_gold">Кралско злато</string>
-    <string name="frame_galaxy">Галактика</string>
-    <string name="frame_white">Бели</string>
     <string name="frame_none_desc">Използвайте профилната снимка без ефекти.</string>
     <string name="frame_neon_desc">Блестяща броня, кристали и пулсиращи светодиоди.</string>
     <string name="frame_sakura_desc">Розови листове плават около снимката.</string>
     <string name="frame_gold_desc">Императорска корона, сафири и украсен злато.</string>
-    <string name="frame_galaxy_desc">Небесни кристали, аметисти и блестящи звезди.</string>
-    <string name="frame_white_desc">Класически бял очертание.</string>
     <string name="frame_choose_hint">Изберете рамка за профилната си снимка.</string>
     <string name="a11y_home_section">Дом:%1$s</string>
     <string name="a11y_home_my_list">Дом: Моят списък</string>

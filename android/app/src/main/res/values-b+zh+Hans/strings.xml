@@ -1227,10 +1227,7 @@
   <string name="art_samurai_rubro_cinematico">绯红武士</string>
   <string name="art_oceano_azul">蓝色海洋</string>
   <string name="art_chuva_neon">虹彩雨</string>
-  <string name="art_quarto_gamer">游戏室</string>
   <string name="art_ruinas_submersas">沉没的废墟</string>
-  <string name="art_sakura_lunar">月球萨古拉</string>
-  <string name="art_ruas_neon_violeta">紫色虹彩的街道</string>
   <string name="art_costa_estelar_turquesa">蓝色星色海岸</string>
   <string name="art_cidade_chuvosa_violeta">紫色的雨城</string>
   <string name="art_cafe_chuvoso">雨天咖啡馆</string>
@@ -1242,14 +1239,10 @@
   <string name="frame_neon">蓝色尼奥</string>
   <string name="frame_sakura">魔术萨古拉</string>
   <string name="frame_gold">皇家黄金</string>
-  <string name="frame_galaxy">银河系</string>
-  <string name="frame_white">白色</string>
   <string name="frame_none_desc">使用无效的个人资料照片.</string>
   <string name="frame_neon_desc">发光的盔甲、水晶和闪烁的 LED 灯。</string>
   <string name="frame_sakura_desc">粉红色的叶片漂浮在照片中.</string>
   <string name="frame_gold_desc">皇冠,蓝宝石和装饰金.</string>
-  <string name="frame_galaxy_desc">星空水晶、紫水晶与闪耀的星星。</string>
-  <string name="frame_white_desc">经典白色边框。</string>
   <string name="frame_choose_hint">选择一个图片.</string>
   <string name="a11y_home_section">首页: %1$s</string>
   <string name="a11y_home_my_list">首页:我的名单</string>

@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Samurai Crimson</string>
     <string name="art_oceano_azul">Samudra Biru</string>
     <string name="art_chuva_neon">Hujan Neon</string>
-    <string name="art_quarto_gamer">Ruang permainan</string>
     <string name="art_ruinas_submersas">Runtuhan yang terendam</string>
-    <string name="art_sakura_lunar">Sakura Bulan</string>
-    <string name="art_ruas_neon_violeta">Jalur neon Violet</string>
     <string name="art_costa_estelar_turquesa">Pantai bintang-bintang turquoise</string>
     <string name="art_cidade_chuvosa_violeta">Violet kota hujan</string>
     <string name="art_cafe_chuvoso">Cafe Hujan</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Neon biru</string>
     <string name="frame_sakura">Sakura ajaib</string>
     <string name="frame_gold">Emas kerajaan</string>
-    <string name="frame_galaxy">Galaksi</string>
-    <string name="frame_white">Putih</string>
     <string name="frame_none_desc">Gunakan foto profil tanpa efek.</string>
     <string name="frame_neon_desc">Perisai bercahaya, kristal dan LED yang berdetak.</string>
     <string name="frame_sakura_desc">Kembang mawar melayang di sekitar foto.</string>
     <string name="frame_gold_desc">Mahkota kekaisaran, safir dan emas yang dihiasi.</string>
-    <string name="frame_galaxy_desc">Kristal langit, amethyst dan bintang berkedip.</string>
-    <string name="frame_white_desc">garis besar putih klasik.</string>
     <string name="frame_choose_hint">Pilih bingkai untuk foto profil Anda.</string>
     <string name="a11y_home_section">Rumah: %1$s</string>
     <string name="a11y_home_my_list">Rumah: Daftar saya</string>

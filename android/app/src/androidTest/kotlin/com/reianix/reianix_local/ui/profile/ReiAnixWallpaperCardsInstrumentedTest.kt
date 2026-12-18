@@ -267,7 +267,7 @@ class ReiAnixWallpaperCardsInstrumentedTest {
             composeRule.onNodeWithTag("profile-frame-option-cat_ears").assertDoesNotExist()
             composeRule.onNodeWithTag("profile-frame-option-accent").assertDoesNotExist()
             composeRule.onNodeWithText("Fone gamer").assertDoesNotExist()
-            for (frame in listOf("neon", "sakura", "gold", "galaxy")) {
+            for (frame in listOf("neon", "sakura", "gold")) {
                 composeRule.onNodeWithTag("profile-frame-option-" + frame)
                     .performScrollTo().performClick()
                 composeRule.waitUntil(timeoutMillis = 5000) { store.state.value.frame == frame }
@@ -278,9 +278,9 @@ class ReiAnixWallpaperCardsInstrumentedTest {
                         .assertCountEquals(2)
                 }
             }
-            composeRule.onNodeWithTag("profile-frame-option-white")
-                .performScrollTo().performClick()
-            composeRule.waitUntil(timeoutMillis = 5000) { store.state.value.frame == "white" }
+            for (retired in listOf("galaxy", "white")) {
+                composeRule.onNodeWithTag("profile-frame-option-" + retired).assertDoesNotExist()
+            }
             composeRule.onNodeWithTag("profile-frame-option-none")
                 .performScrollTo().performClick()
             composeRule.waitUntil(timeoutMillis = 5000) { store.state.value.frame == "none" }
@@ -295,7 +295,6 @@ class ReiAnixWallpaperCardsInstrumentedTest {
         val art = listOf(
             "gold" to R.drawable.profile_frame_gold,
             "neon" to R.drawable.profile_frame_neon,
-            "galaxy" to R.drawable.profile_frame_galaxy,
         )
         art.forEach { (name, drawableId) ->
             assertTrue("$name should be illustrated", isIllustratedProfileFrame(name))
@@ -339,11 +338,24 @@ class ReiAnixWallpaperCardsInstrumentedTest {
     }
 
     @Test
+    fun removedPersonalizationItemsAreNotOfferedOrRewarded() {
+        val removedBanners = setOf("quarto_gamer", "sakura_lunar", "ruas_neon_violeta")
+        assertTrue(com.reianix.reianix_local.data.profile.ReiAnixArtPack.banners.none { it.id in removedBanners })
+        for (id in removedBanners) {
+            assertTrue(com.reianix.reianix_local.data.collector.CollectorRewardItem.find("banner", id) == null)
+        }
+        assertTrue(com.reianix.reianix_local.data.collector.CollectorRewardItem.find("frame", "galaxy") == null)
+        assertTrue(profileFrameOptions.none { it.id == "galaxy" || it.id == "white" })
+        assertTrue(!isAnimatedProfileFrame("galaxy") && !isAnimatedProfileFrame("white"))
+        assertTrue(!isIllustratedProfileFrame("galaxy") && !isIllustratedProfileFrame("white"))
+    }
+
+    @Test
     fun retiredFrameOptionsReturnToNoFrameWithoutLosingProfilePhoto() {
         val store = ReiAnixProfileStore.from(composeRule.activity)
         val original = store.state.value
         try {
-            for (retired in listOf("headset", "cat_ears", "accent")) {
+            for (retired in listOf("headset", "cat_ears", "accent", "galaxy", "white")) {
                 assertEquals("none", normalizedProfileFrame(retired))
                 runBlocking { store.save(original.copy(frame = retired)) }
                 assertEquals("none", store.state.value.frame)

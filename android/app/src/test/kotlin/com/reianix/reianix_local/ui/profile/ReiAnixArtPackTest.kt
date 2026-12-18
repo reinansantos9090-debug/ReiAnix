@@ -16,17 +16,17 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class ReiAnixArtPackTest {
     @Test
-    fun catalogHasFourteenUniqueImagesWithSeparateCategories() {
+    fun catalogHasElevenUniqueImagesWithSeparateCategories() {
         val all = ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers
-        assertEquals(8, ReiAnixArtPack.banners.size)
+        assertEquals(5, ReiAnixArtPack.banners.size)
         assertEquals(6, ReiAnixArtPack.wallpapers.size)
-        assertEquals(14, all.map { it.path }.distinct().size)
-        assertEquals(12, all.count { it.path.endsWith(".webp") })
-        assertEquals(2, all.count { it.path.endsWith(".png") })
+        assertEquals(11, all.map { it.path }.distinct().size)
+        assertEquals(10, all.count { it.path.endsWith(".webp") })
+        assertEquals(1, all.count { it.path.endsWith(".png") })
     }
 
     @Test
-    fun allFourteenArtsAreBundledAndReadableWithoutImport() {
+    fun allElevenArtsAreBundledAndReadableWithoutImport() {
         val context = RuntimeEnvironment.getApplication()
         for (folder in listOf("banners", "wallpapers")) {
             val expected = (ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers)
@@ -48,7 +48,7 @@ class ReiAnixArtPackTest {
                 assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
             }
         }
-        assertEquals(8, ReiAnixArtPack.available(true).size)
+        assertEquals(5, ReiAnixArtPack.available(true).size)
         assertEquals(6, ReiAnixArtPack.available(false).size)
     }
 
@@ -62,7 +62,7 @@ class ReiAnixArtPackTest {
         assertEquals(listOf(
             "cidade_chuvosa_violeta",
         ), ReiAnixArtPack.available(false).take(1).map { it.id })
-        assertEquals("quarto_gamer", ReiAnixArtPack.available(true)[3].id)
+        assertEquals("ruinas_submersas", ReiAnixArtPack.available(true)[3].id)
         assertEquals("cafe_chuvoso", ReiAnixArtPack.available(false)[1].id)
         assertEquals("costa_estelar_turquesa", ReiAnixArtPack.available(true).last().id)
         assertEquals("viajante_lunar", ReiAnixArtPack.available(false).last().id)
@@ -70,7 +70,7 @@ class ReiAnixArtPackTest {
 
     @Test
     fun removedBannersAreNotOffered() {
-        val removedIds = setOf("fuji_sakura_torii", "cidade_dourada", "montanha_nevada", "samurai_lua_rubra", "eclipse_dourado", "metropole_violeta", "lua_sobre_montanhas", "eclipse_castelo", "eclipse_rubro", "floresta_encantada", "santuario_celestial", "trem_de_outono", "vale_das_sakuras", "lua_azul_alpina")
+        val removedIds = setOf("fuji_sakura_torii", "cidade_dourada", "montanha_nevada", "samurai_lua_rubra", "eclipse_dourado", "metropole_violeta", "lua_sobre_montanhas", "eclipse_castelo", "eclipse_rubro", "floresta_encantada", "santuario_celestial", "trem_de_outono", "vale_das_sakuras", "lua_azul_alpina", "quarto_gamer", "sakura_lunar", "ruas_neon_violeta")
         assertTrue(ReiAnixArtPack.available(true).none { it.id in removedIds })
     }
 

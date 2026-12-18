@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Kırmızı samuray</string>
     <string name="art_oceano_azul">Mavi okyanus</string>
     <string name="art_chuva_neon">Neon yağışı</string>
-    <string name="art_quarto_gamer">Oyun odası</string>
     <string name="art_ruinas_submersas">Batık kalıntılar</string>
-    <string name="art_sakura_lunar">Ay sakuraları</string>
-    <string name="art_ruas_neon_violeta">Violet neon sokakları</string>
     <string name="art_costa_estelar_turquesa">Turkoz yıldızlı kıyı</string>
     <string name="art_cidade_chuvosa_violeta">Violet yağmurlu şehir</string>
     <string name="art_cafe_chuvoso">Yağmurlu kahve</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Mavi neon</string>
     <string name="frame_sakura">Sihirli sakura</string>
     <string name="frame_gold">Kraliyet altın</string>
-    <string name="frame_galaxy">Galaksi</string>
-    <string name="frame_white">Beyaz</string>
     <string name="frame_none_desc">Etkisi olmayan profil fotoğrafını kullan.</string>
     <string name="frame_neon_desc">Parlak zırh, kristaller ve titreyen LED\'ler.</string>
     <string name="frame_sakura_desc">Fotoğrafın etrafında yüzen pembe yapraklar.</string>
     <string name="frame_gold_desc">İmparatorluk tacı, safirler ve süslenmiş altın.</string>
-    <string name="frame_galaxy_desc">Gökyüzü kristalleri, ametystler ve parıldayan yıldızlar.</string>
-    <string name="frame_white_desc">Klasik beyaz çizgi.</string>
     <string name="frame_choose_hint">Profil fotoğrafınız için bir çerçeve seçin.</string>
     <string name="a11y_home_section">Başlangıç: %1$s</string>
     <string name="a11y_home_my_list">Ev: Benim listem</string>

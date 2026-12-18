@@ -26,7 +26,7 @@ import kotlin.math.sin
 /**
  * Locally drawn profile frames; no image downloads, new runtime dependencies or decoder work.
  * The motion belongs to the selected frame, not to a separate user setting.
- * Keep legacy ids to preserve saved profiles and their color/white options.
+ * Retired frame ids are normalized by the profile store.
  */
 internal data class ProfileFrameOption(
     val id: String,
@@ -40,12 +40,10 @@ internal val profileFrameOptions = listOf(
     ProfileFrameOption("neon", "Neon azul", "Armadura luminosa, cristais e LED pulsante.", true),
     ProfileFrameOption("sakura", "Sakura mágica", "Pétalas rosadas flutuando ao redor da foto.", true),
     ProfileFrameOption("gold", "Dourada royal", "Coroa imperial, safiras e ouro ornamentado.", true),
-    ProfileFrameOption("galaxy", "Galáxia", "Cristais celestes, ametistas e estrelas cintilantes.", true),
-    ProfileFrameOption("white", "Branca", "Contorno branco clássico."),
 )
 
 internal fun isAnimatedProfileFrame(frame: String) =
-    frame == "neon" || frame == "sakura" || frame == "gold" || frame == "galaxy"
+    frame == "neon" || frame == "sakura" || frame == "gold"
 
 /**
  * Canvas renders a small bounded number of primitives; the portrait stays in its own
@@ -68,7 +66,6 @@ internal fun AnimatedProfileFrame(frame: String, modifier: Modifier = Modifier) 
             animation = tween(durationMillis = when (frame) {
                 "sakura" -> 9200
                 "gold" -> 8400
-                "galaxy" -> 11000
                 else -> 6600
             }, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
@@ -82,12 +79,11 @@ internal fun AnimatedProfileFrame(frame: String, modifier: Modifier = Modifier) 
         val blue = Color(0xFF3BA7FF)
         val pink = Color(0xFFFF9CCF)
         val gold = Color(0xFFFFCA69)
-        val purple = Color(0xFFB178FF)
         val primary = when (frame) {
             "neon" -> blue
             "sakura" -> pink
             "gold" -> gold
-            else -> purple
+            else -> pink
         }
         val pulse = (sin(angle.toDouble() * PI / 90.0).toFloat() + 1f) / 2f
         val ringTopLeft = Offset(mid.x - r, mid.y - r)
@@ -106,7 +102,7 @@ internal fun AnimatedProfileFrame(frame: String, modifier: Modifier = Modifier) 
                 center = mid,
             ),
             startAngle = angle,
-            sweepAngle = if (frame == "galaxy") 105f else 67f,
+            sweepAngle = 67f,
             useCenter = false,
             topLeft = ringTopLeft,
             size = ringSize,
@@ -118,29 +114,15 @@ internal fun AnimatedProfileFrame(frame: String, modifier: Modifier = Modifier) 
             drawArc(Color(0xFF89D9FF), angle + 275f, 25f, false,
                 ringTopLeft, ringSize, style = Stroke(width = line * 1.15f, cap = StrokeCap.Round))
         }
-        if (frame == "galaxy") {
-            rotate(-28f, mid) {
-                drawOval(
-                    Color(0xFFB98DFF).copy(alpha = 0.55f + pulse * 0.25f),
-                    topLeft = Offset(mid.x - r * 1.10f, mid.y - r * 0.33f),
-                    size = Size(r * 2.20f, r * 0.66f),
-                    style = Stroke(width = line * 0.75f),
-                )
-            }
-            drawArc(Color(0xFF5D83FF).copy(alpha = 0.72f), angle + 70f,
-                80f, false, ringTopLeft, ringSize, style = Stroke(width = line * 1.5f))
-        }
         // Moving light points, petal flecks and stars. Bounded to 8 elements per avatar.
         val count = if (size.minDimension < 50.dp.toPx()) 3 else 8
         for (i in 0 until count) {
             val theta = (angle * when (frame) {
                 "sakura" -> 0.68f
-                "galaxy" -> -0.74f
                 else -> 1f
             } + i * (360f / count)) * PI / 180.0
             val orbit = r * when (frame) {
                 "sakura" -> 1.08f
-                "galaxy" -> 1.07f
                 else -> 1.035f
             }
             val point = Offset(
