@@ -320,6 +320,8 @@ class ReiAnixWallpaperCardsInstrumentedTest {
             !isIllustratedProfileFrame("sakura"))
         assertTrue(isIllustratedProfileFrame("sakura_blossom"))
         assertTrue(isIllustratedProfileFrame("energy_blue"))
+        assertTrue(isAnimatedProfileFrame("sakura_blossom"))
+        assertTrue(isAnimatedProfileFrame("energy_blue"))
     }
 
     @Test
