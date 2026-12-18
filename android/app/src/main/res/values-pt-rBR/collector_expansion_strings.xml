@@ -58,8 +58,8 @@
     <string name="collector_ext_a_marathon_500_desc">Conclua 500 episódios do mesmo anime.</string>
     <string name="collector_ext_a_short_name">Histórias curtas</string>
     <string name="collector_ext_a_short_desc">Conclua 10 animes com episódios de menos de 15 minutos.</string>
-    <string name="collector_ext_a_season_name">Temporada completa</string>
-    <string name="collector_ext_a_season_desc">Conclua todos os episódios locais de uma temporada, sem arquivos ausentes.</string>
+    <string name="collector_ext_a_season_name">Fechamento limpo</string>
+    <string name="collector_ext_a_season_desc">Conclua uma temporada inteira sem marcar o título como abandonado.</string>
     <string name="collector_ext_a_franchises_10_name">Explorador de franquias</string>
     <string name="collector_ext_a_franchises_10_desc">Conclua 10 franquias principais, incluindo prequelas e continuações finalizadas.</string>
     <string name="collector_ext_a_genres_10_name">Diversidade</string>
@@ -248,8 +248,23 @@
     <string name="collector_ext_t_specialization_josei_desc">Conclua 10 animes do gênero %1$s.</string>
     <string name="collector_ext_t_specialization_magical_girls_name">Guardião da Magia</string>
     <string name="collector_ext_t_specialization_magical_girls_desc">Conclua 10 animes do gênero %1$s.</string>
-    <string name="collector_ext_specialist">Especialista: %1$s</string>
-    <string name="collector_ext_master">Mestre: %1$s</string>
-    <string name="collector_ext_legend">Lenda: %1$s</string>
+    <string name="collector_ext_bronze">Bronze: %1$s</string>
+    <string name="collector_ext_specialist">Prata: %1$s</string>
+    <string name="collector_ext_master">Ouro: %1$s</string>
+    <string name="collector_ext_legend">Mestre: %1$s</string>
     <string name="collector_ext_genre_desc">Conclua %1$d animes do gênero %2$s.</string>
+    <string name="collector_ext_a_curator_name">Curador</string>
+    <string name="collector_ext_a_curator_desc">Adicione seu primeiro título à Minha Lista.</string>
+    <string name="collector_ext_a_archivist_name">Arquivista</string>
+    <string name="collector_ext_a_archivist_desc">Organize 10 títulos com etiquetas, notas ou metadados manuais.</string>
+    <string name="collector_ext_a_backlog_name">Limpador de Backlog</string>
+    <string name="collector_ext_a_backlog_desc">Retome um título pausado ou abandonado e conclua-o.</string>
+    <string name="collector_ext_a_weekend_name">Fim de Semana Leve</string>
+    <string name="collector_ext_a_weekend_desc">Conclua 5 episódios em sábados ou domingos.</string>
+    <string name="collector_ext_a_comfort_zone_name">Fora da Zona de Conforto</string>
+    <string name="collector_ext_a_comfort_zone_desc">Conclua um título de gênero fora dos três mais explorados.</string>
+    <string name="collector_ext_a_classic_high_score_name">Clássico Redescoberto</string>
+    <string name="collector_ext_a_classic_high_score_desc">Conclua um título anterior a 2010 com nota pública igual ou superior a 9.</string>
+    <string name="collector_ext_a_backup_name">Primeiro Backup</string>
+    <string name="collector_ext_a_backup_desc">Crie e valide seu primeiro backup local do ReiAnix.</string>
 </resources>
