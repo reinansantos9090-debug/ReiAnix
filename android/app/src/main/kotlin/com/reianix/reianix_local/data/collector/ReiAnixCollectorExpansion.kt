@@ -146,7 +146,7 @@ internal fun extendCollectorJourney(
     }
     listOf(1, 250, 500, 1000).forEach { hours ->
         achievement("content_" + hours + "h",
-            if (hours == 1) "Primeira hora" else hours + " horas de conteúdo",
+            if (hours == 1) "Primeira hora" else hours.toString() + " horas de conteúdo",
             "Conclua " + hours + " horas de conteúdo local.", "Consumo",
             hours.toLong() * 3600L, completedDurationSeconds, "SCHEDULE_OUTLINED")
     }
