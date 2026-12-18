@@ -73,6 +73,7 @@ internal object CollectorProgression {
         val id = a.id.removePrefix("extra_")
         val n = a.target
         return when {
+            id.startsWith("legacy_") -> n.coerceIn(1L, 100L).toInt()
             id.startsWith("anime_") -> when { n <= 1 -> 1; n <= 5 -> 2; n <= 10 -> 4; n <= 25 -> 6; else -> 10 }
             id == "first_episode" -> 1
             id.startsWith("episodes_") -> when { n <= 10 -> 2; n <= 50 -> 3; n <= 100 -> 5; n <= 500 -> 15; else -> 25 }
@@ -210,11 +211,17 @@ internal object CollectorProgression {
         write(LAST_DAY,effectiveDay)
         // A legacy one-off genre badge is the same Bronze milestone in the new ladder.
         // Grant its replacement with zero XP so the redesign never awards the same goal twice.
+        val currentAchievementIds = original.achievements.mapTo(hashSetOf()) { it.id }
         state.keys.filter { it.startsWith(GRANT + "a.genre_") }.forEach { key ->
             val oldId = key.removePrefix(GRANT + "a.")
             val genre = oldId.removePrefix("genre_")
-            val replacement = GRANT + "a.extra_genre_" + genre + "_3"
-            if (replacement !in state) write(replacement, "0")
+            val replacementId = "extra_genre_" + genre + "_3"
+            val replacement = GRANT + "a." + replacementId
+            // Only map a legacy badge into the new curated ladder when that exact
+            // genre still has a Bronze card. Rare/removed genres remain archived once.
+            if (replacementId in currentAchievementIds && replacement !in state) {
+                write(replacement, "0")
+            }
         }
         // Keep the old fixed bingo only for players who had already earned it.
         // New progress for this same stable achievement comes from the weekly card.
@@ -340,12 +347,14 @@ internal object CollectorProgression {
         val historicAchievements = historicIds.map { oldId ->
             val readable = oldId.removePrefix("extra_").replace('_', ' ')
                 .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+            val historicPoints = (state[GRANT + "a." + oldId]?.toIntOrNull() ?: 1).coerceIn(1, 100)
             ReiAnixCollectorAchievement(
                 id = "legacy_" + oldId,
                 title = "Conquista preservada: " + readable,
                 description = "Desbloqueada antes da reformulação. O XP histórico foi mantido.",
                 category = "Coleção",
-                target = 1, progress = 1, value = 1, unlocked = true, icon = "WORKSPACE_PREMIUM",
+                target = historicPoints.toLong(), progress = historicPoints.toLong(),
+                value = historicPoints.toLong(), unlocked = true, icon = "WORKSPACE_PREMIUM",
             )
         }
         val allAchievements = (achievements + historicAchievements).sortedWith(
