@@ -102,7 +102,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
             "collector.achievement.backup_export.v1" to "1",
         )
         val result = ReiAnixCollectorJourneyCalculator.build(
-            listOf(row(id = 1, animeId = 1, watched = true)),
+            listOf(row(id = 1, animeId = 1, watched = true, favorite = true)),
             savedActiveTitle = null,
             extras = CollectorExtras(preferences),
         )
@@ -349,6 +349,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
         genresJson: String? = "[\"Action\"]",
         format: String? = "TV",
         mediaKind: String? = "series",
+        favorite: Boolean? = null,
     ) = ReiAnixCollectorEpisodeRow(
         id = id,
         animeId = animeId,
@@ -363,5 +364,6 @@ class ReiAnixCollectorJourneyCalculatorTest {
         genresJson = genresJson,
         format = format,
         mediaKind = mediaKind,
+        favorite = favorite,
     )
 }
