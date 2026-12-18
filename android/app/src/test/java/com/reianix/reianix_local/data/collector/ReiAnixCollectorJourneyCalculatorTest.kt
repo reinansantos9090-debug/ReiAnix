@@ -96,15 +96,14 @@ class ReiAnixCollectorJourneyCalculatorTest {
     @Test
     fun newLocalMilestonesUseExistingPersistedEvents() {
         val preferences = mapOf(
-            "collector.event.v2.2026-12-05.favorite.1" to "1",
             "collector.event.v2.2026-12-05.backlog_resume.1" to "1",
             "collector.event.v2.2026-12-05.weekend_episode.99" to "1",
             "collector.achievement.backup_export.v1" to "1",
         )
         val result = ReiAnixCollectorJourneyCalculator.build(
-            listOf(row(id = 1, animeId = 1, watched = true, favorite = true)),
+            listOf(row(id = 1, animeId = 1, watched = true)),
             savedActiveTitle = null,
-            extras = CollectorExtras(preferences),
+            extras = CollectorExtras(preferences, customCollectionCount = 1),
         )
         assertTrue(result.achievements.first { it.id == "extra_curator" }.unlocked)
         assertTrue(result.achievements.first { it.id == "extra_backlog" }.unlocked)
@@ -397,7 +396,6 @@ class ReiAnixCollectorJourneyCalculatorTest {
         genresJson: String? = "[\"Action\"]",
         format: String? = "TV",
         mediaKind: String? = "series",
-        favorite: Boolean? = null,
     ) = ReiAnixCollectorEpisodeRow(
         id = id,
         animeId = animeId,
@@ -412,6 +410,5 @@ class ReiAnixCollectorJourneyCalculatorTest {
         genresJson = genresJson,
         format = format,
         mediaKind = mediaKind,
-        favorite = favorite,
     )
 }
