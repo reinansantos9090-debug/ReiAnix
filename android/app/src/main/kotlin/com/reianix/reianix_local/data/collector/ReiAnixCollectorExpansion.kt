@@ -210,7 +210,6 @@ internal fun extendCollectorJourney(
     title("marathon_100", "Mestre das Maratonas", "Conclua 100 episódios de um mesmo anime.", animeMarathon >= 100)
     title("genres_15", "Explorador de Mundos", "Explore 15 gêneros.", genres.size >= 15)
     title("days_365", "Jornada Eterna", "Tenha atividade em 365 dias diferentes.", activeDays.size >= 365)
-    title("hours_1000", "Imortal", "Conclua 1.000 horas de conteúdo.", completedDurationSeconds >= 1000L * 3600L)
     title("rewatches_20", "Eterno Nostálgico", "Reassista integralmente a 20 títulos.", rewatches >= 20)
 }
 
