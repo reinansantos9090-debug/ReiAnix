@@ -1195,6 +1195,10 @@
     <string name="journey_achievement_library_50_desc">Keep 50 titles in your local library.</string>
     <string name="journey_achievement_genres_5">Genre Explorer</string>
     <string name="journey_achievement_genres_5_desc">Finish titles from 5 different genres.</string>
+    <string name="journey_achievement_genres_10">Genre Variety</string>
+    <string name="journey_achievement_genres_10_desc">Finish titles from 10 different genres.</string>
+    <string name="journey_achievement_genres_15">Multigenre Explorer</string>
+    <string name="journey_achievement_genres_15_desc">Finish titles from 15 different genres.</string>
     <string name="journey_achievement_decades_3">Time Explorer</string>
     <string name="journey_achievement_decades_3_desc">Finish titles from 3 different decades.</string>
     <string name="journey_achievement_formats_2">Diverse Formats</string>
@@ -1228,6 +1232,7 @@
     <string name="journey_category_1">Collection</string>
     <string name="journey_category_2">Exploration</string>
     <string name="journey_category_3">Activity</string>
+    <string name="journey_category_history">History</string>
     <string name="journey_unlocked">Unlocked</string>
     <string name="journey_in_progress">In progress</string>
     <string name="art_samurai_rubro_cinematico">Crimson samurai</string>
@@ -1287,4 +1292,6 @@
     <string name="library_filter_pinned">Pinned</string>
     <string name="details_characters_title">Characters</string>
     <string name="details_voice_actors_title">Voice actors</string>
+    <string name="collector_legacy_achievement_title">Preserved achievement: %1$s</string>
+    <string name="collector_legacy_achievement_desc">Unlocked before the redesign. Its historical XP has been preserved.</string>
 </resources>

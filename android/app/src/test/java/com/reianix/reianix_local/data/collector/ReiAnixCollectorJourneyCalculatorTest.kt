@@ -89,8 +89,120 @@ class ReiAnixCollectorJourneyCalculatorTest {
         )
 
         assertEquals(1, result.genresExplored)
-        assertTrue(result.titles.first { it.id == "genre_comedy" }.unlocked)
-        assertTrue(result.achievements.first { it.id == "genre_comedy" }.unlocked)
+        assertFalse(result.achievements.any { it.id == "genre_comedy" })
+        assertTrue(result.achievements.first { it.id == "extra_genre_comedy_3" }.unlocked)
+    }
+
+    @Test
+    fun newLocalMilestonesUseCanonicalCollectionAndPersistedEvents() {
+        val preferences = mapOf(
+            "collector.event.v2.2026-12-05.backlog_resume.1" to "1",
+            "collector.event.v2.2026-12-05.weekend_episode.99" to "1",
+            "collector.achievement.backup_export.v1" to "1",
+        )
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            listOf(row(id = 1, animeId = 1, watched = true)),
+            savedActiveTitle = null,
+            extras = CollectorExtras(preferences, customCollectionCount = 1),
+        )
+        assertTrue(result.achievements.first { it.id == "extra_curator" }.unlocked)
+        assertTrue(result.achievements.first { it.id == "extra_backlog" }.unlocked)
+        assertFalse(result.achievements.first { it.id == "extra_weekend" }.unlocked)
+        assertTrue(result.achievements.first { it.id == "extra_backup" }.unlocked)
+    }
+
+    @Test
+    fun weekendAchievementCountsDistinctEpisodesAndComfortZoneAcceptsOneNewGenre() {
+        val weekend = (1L..5L).associate { id ->
+            "collector.event.v2.2026-12-06.weekend_episode." + id to "1"
+        }
+        val rows = buildList {
+            (1L..3L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = """["Action"]""")) }
+            (4L..5L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = """["Comedy"]""")) }
+            add(row(id = 6, animeId = 6, watched = true, genresJson = """["Drama"]"""))
+            add(row(id = 7, animeId = 7, watched = true, genresJson = """["Action","Horror"]"""))
+        }
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            rows,
+            savedActiveTitle = null,
+            extras = CollectorExtras(weekend),
+        )
+        assertTrue(result.achievements.first { it.id == "extra_weekend" }.unlocked)
+        assertTrue(result.achievements.first { it.id == "extra_comfort_zone" }.unlocked)
+    }
+
+    @Test
+    fun xpCurveGetsSteeperAfterLevelOneHundred() {
+        assertEquals(1872, CollectorProgression.threshold(100))
+        assertTrue(
+            CollectorProgression.threshold(200) - CollectorProgression.threshold(199) >
+                CollectorProgression.threshold(101) - CollectorProgression.threshold(100),
+        )
+    }
+
+    @Test
+    fun legacyGenreUnlockMapsOnlyWhenTheNewGenreTrackStillExists() {
+        val rows = (1L..3L).map { id ->
+            row(id = id, animeId = id, watched = true, genresJson = """["Action"]""")
+        }
+        val raw = ReiAnixCollectorJourneyCalculator.build(rows, null)
+        val oldGrants = mapOf(
+            "collector.xp.v2.migration" to "0",
+            "collector.xp.v2.grant.a.genre_action" to "2",
+            "collector.xp.v2.grant.a.genre_josei" to "4",
+        )
+        val migrated = CollectorProgression.reconcile(raw, rows, oldGrants, today = "2026-12-01")
+        assertFalse(migrated.journey.achievements.any { it.id == "legacy_genre_action" })
+        val preservedRare = migrated.journey.achievements.first { it.id == "legacy_genre_josei" }
+        assertTrue(preservedRare.unlocked)
+        assertEquals(4, CollectorProgression.points(preservedRare))
+        assertEquals(52, migrated.journey.achievementsTotal)
+    }
+
+    @Test
+    fun legacyEpisodeProgressKeepsOldLevelEvenWithoutPriorCollectorPreferences() {
+        val rows = (1L..1490L).map { id -> row(id = id, animeId = 1L, watched = true) }
+        val raw = ReiAnixCollectorJourneyCalculator.build(rows, null)
+        val migrated = CollectorProgression.reconcile(
+            raw,
+            rows,
+            emptyMap(),
+            today = "2026-12-01",
+        )
+        assertEquals(150, migrated.journey.level)
+        assertTrue(migrated.journey.xp >= 1872 + (150 - 100) * 28)
+    }
+
+    @Test
+    fun existingUnlockedGoalsAreArchivedAndTheirLevelDoesNotDrop() {
+        val empty = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
+        val previousXp = 1872 + (250 - 100) * 28
+        val prefs = mapOf(
+            "collector.xp.v2.migration" to previousXp.toString(),
+            "collector.xp.v2.grant.a.old_ratings_achievement" to "25",
+        )
+        val migrated = CollectorProgression.reconcile(empty, emptyList(), prefs, today = "2026-12-01")
+        assertTrue(migrated.journey.level >= 250)
+        val preserved = migrated.journey.achievements.first {
+            it.id == "legacy_old_ratings_achievement"
+        }
+        assertTrue(preserved.unlocked)
+        assertEquals("Histórico", preserved.category)
+        assertEquals(48, migrated.journey.achievementsTotal)
+        assertTrue(migrated.journey.achievementsUnlocked < migrated.journey.achievementsTotal)
+        assertTrue(migrated.journey.xp >= previousXp)
+    }
+
+    @Test
+    fun selectedRetiredProfileTitleRemainsActiveAfterAchievementRedesign() {
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            listOf(row(id = 1, animeId = 1, watched = true)),
+            savedActiveTitle = "extra_specialization_action",
+        )
+        assertEquals("extra_specialization_action", result.activeTitle)
+        assertTrue(result.titles.any {
+            it.id == "extra_specialization_action" && it.unlocked
+        })
     }
 
     @Test
@@ -108,15 +220,15 @@ class ReiAnixCollectorJourneyCalculatorTest {
     @Test
     fun expansionPreservesUniqueIdsAndExistingTitle() {
         val result = ReiAnixCollectorJourneyCalculator.build(
-            (1L..25L).map { id -> row(id, id, watched = true) },
+            (1L..100L).map { id -> row(id, id, watched = true) },
             "collector",
         )
         assertEquals("collector", result.activeTitle)
         assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
         assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
-        assertTrue(result.achievements.first { it.id == "extra_library_25" }.unlocked)
-        assertTrue(result.titles.first { it.id == "extra_episodes_25" }.unlocked)
-        assertFalse(result.titles.first { it.id == "extra_episodes_50" }.unlocked)
+        assertTrue(result.achievements.first { it.id == "extra_library_100" }.unlocked)
+        assertTrue(result.titles.first { it.id == "extra_library_100" }.unlocked)
+        assertFalse(result.titles.first { it.id == "extra_episodes_500" }.unlocked)
     }
 
     @Test
@@ -126,10 +238,14 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
-    fun rouletteDoesNotInventPastCompletion() {
+    fun removedRouletteMilestonesAreNotRegeneratedFromOldTimestamps() {
         val preferences = mapOf("collector.history.roulette.1" to "1700000000")
-        val result = ReiAnixCollectorJourneyCalculator.build(listOf(row(1, 1, watched = true)), null, CollectorExtras(preferences))
-        assertFalse(result.achievements.first { it.id == "extra_roulette_1" }.unlocked)
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            listOf(row(1, 1, watched = true)),
+            null,
+            CollectorExtras(preferences),
+        )
+        assertFalse(result.achievements.any { it.id.startsWith("extra_roulette_") })
     }
 
     @Test
@@ -145,8 +261,10 @@ class ReiAnixCollectorJourneyCalculatorTest {
     @Test
     fun selectedFixedGoalsAndTitlesArePresentEvenWithEmptyLibrary() {
         val result = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
-        assertEquals(97, result.achievements.size)
-        assertEquals(60, result.titles.size)
+        assertEquals(48, result.achievements.size)
+        assertEquals(15, result.titles.size)
+        assertTrue(result.achievements.any { it.id == "extra_content_1000h" })
+        assertFalse(result.titles.any { it.id == "extra_hours_1000" })
         assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
         assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
     }

@@ -58,8 +58,8 @@
     <string name="collector_ext_a_marathon_500_desc">Complete 500 episodes of the same anime.</string>
     <string name="collector_ext_a_short_name">Short stories</string>
     <string name="collector_ext_a_short_desc">Complete 10 anime titles with episodes under 15 minutes.</string>
-    <string name="collector_ext_a_season_name">Complete season</string>
-    <string name="collector_ext_a_season_desc">Complete all local episodes of one season without missing files.</string>
+    <string name="collector_ext_a_season_name">Clean finish</string>
+    <string name="collector_ext_a_season_desc">Complete all locally identified regular episodes in a season without marking the title as dropped.</string>
     <string name="collector_ext_a_franchises_10_name">Franchise explorer</string>
     <string name="collector_ext_a_franchises_10_desc">Complete 10 main-line franchises, including their finished prequels and sequels.</string>
     <string name="collector_ext_a_genres_10_name">Diversity</string>
@@ -248,8 +248,23 @@
     <string name="collector_ext_t_specialization_josei_desc">Complete 10 anime titles in %1$s.</string>
     <string name="collector_ext_t_specialization_magical_girls_name">Guardian of magic</string>
     <string name="collector_ext_t_specialization_magical_girls_desc">Complete 10 anime titles in %1$s.</string>
-    <string name="collector_ext_specialist">Specialist: %1$s</string>
-    <string name="collector_ext_master">Master: %1$s</string>
-    <string name="collector_ext_legend">Legend: %1$s</string>
+    <string name="collector_ext_bronze">Bronze: %1$s</string>
+    <string name="collector_ext_specialist">Silver: %1$s</string>
+    <string name="collector_ext_master">Gold: %1$s</string>
+    <string name="collector_ext_legend">Master: %1$s</string>
     <string name="collector_ext_genre_desc">Complete %1$d anime titles in %2$s.</string>
+    <string name="collector_ext_a_curator_name">Curator</string>
+    <string name="collector_ext_a_curator_desc">Create your first custom collection in ReiAnix.</string>
+    <string name="collector_ext_a_archivist_name">Archivist</string>
+    <string name="collector_ext_a_archivist_desc">Organize 10 titles with personal notes, tags, or manual metadata.</string>
+    <string name="collector_ext_a_backlog_name">Backlog clearer</string>
+    <string name="collector_ext_a_backlog_desc">Resume a paused or dropped title and complete it.</string>
+    <string name="collector_ext_a_weekend_name">Light weekend</string>
+    <string name="collector_ext_a_weekend_desc">Complete 5 episodes on Saturdays or Sundays.</string>
+    <string name="collector_ext_a_comfort_zone_name">Out of your comfort zone</string>
+    <string name="collector_ext_a_comfort_zone_desc">Complete a title with at least one genre outside your three most explored genres.</string>
+    <string name="collector_ext_a_classic_high_score_name">Rediscovered classic</string>
+    <string name="collector_ext_a_classic_high_score_desc">Complete a pre-2010 title with a public score of at least 9.</string>
+    <string name="collector_ext_a_backup_name">First backup</string>
+    <string name="collector_ext_a_backup_desc">Create and validate your first ReiAnix local backup.</string>
 </resources>

@@ -1777,6 +1777,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 withContext(Dispatchers.IO) {
+                    try {
+                        ReiAnixAppDependencies.from(applicationContext).sqliteSettingsRepository
+                            .setPreference("collector.achievement.backup_export.v1", "1")
+                    } catch (error: Exception) {
+                        Log.e(tag, "Could not record the backup achievement event", error)
+                    }
                     writeSettingsFileActionResult(requestId, action, "SUCCESS", "SUCCESS", message = getString(R.string.storage_backup_created))
                 }
             } catch (cancelled: CancellationException) {

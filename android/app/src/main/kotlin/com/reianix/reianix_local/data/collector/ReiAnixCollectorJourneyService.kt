@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.data.collector
 
+import com.reianix.reianix_local.data.organize.ReiAnixGenreNames
 import com.reianix.reianix_local.data.sqlite.ReiAnixCollectorEpisodeRow
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteLibraryRepository
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteSettingsRepository
@@ -68,6 +69,7 @@ data class ReiAnixCollectorJourney(
 class ReiAnixCollectorJourneyService(
     private val library: ReiAnixSqliteLibraryRepository,
     private val settings: ReiAnixSqliteSettingsRepository,
+    private val countPersonalCollections: suspend () -> Int = { 0 },
     private val countSavedScenes: suspend () -> Int = { 0 },
     private val savedSceneDates: suspend () -> List<String> = { emptyList() },
     private val readCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
@@ -108,6 +110,7 @@ class ReiAnixCollectorJourneyService(
         val savedTitle = preferences[ACTIVE_TITLE_PREFERENCE]
         val extras = CollectorExtras(
             preferences = preferences,
+            customCollectionCount = countPersonalCollections(),
             savedScenes = countSavedScenes(),
             folderCount = library.listFolders().size,
             catalogFacts = readCatalogFacts(completedCollectorAniListIds(rows)),
@@ -182,7 +185,9 @@ internal object ReiAnixCollectorJourneyCalculator {
             if (completedHere.isEmpty()) return@forEach
 
             val source = completedHere.first()
-            decodeGenres(source.genresJson).forEach { genre -> completedGenres.add(genre) }
+            decodeGenres(source.genresJson).forEach { genre ->
+                completedGenres.add(ReiAnixGenreNames.key(genre))
+            }
             source.year
                 ?.takeIf { it in 1800..3000 }
                 ?.let { completedDecades.add((it / 10) * 10) }
@@ -246,70 +251,28 @@ internal object ReiAnixCollectorJourneyCalculator {
         }
 
         addAchievement("first_episode", "Primeiro Passo", "Conclua seu primeiro episódio local.", "Consumo", 1, completedEpisodeCount.toLong(), "CHECK_CIRCLE")
-        addAchievement("episodes_10", "10 Episódios", "Conclua 10 episódios locais.", "Consumo", 10, completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
-        addAchievement("episodes_50", "50 Episódios", "Conclua 50 episódios locais.", "Consumo", 50, completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
-        addAchievement("episodes_100", "100 Episódios", "Conclua 100 episódios locais.", "Consumo", 100, completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
-        addAchievement("episodes_500", "500 Episódios", "Conclua 500 episódios locais.", "Consumo", 500, completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
-        addAchievement("anime_1", "Primeiro Anime", "Conclua o primeiro título disponível na biblioteca.", "Consumo", 1, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
-        addAchievement("anime_5", "5 Animes", "Conclua 5 títulos da biblioteca.", "Consumo", 5, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
-        addAchievement("anime_10", "10 Animes", "Conclua 10 títulos da biblioteca.", "Consumo", 10, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
-        addAchievement("anime_25", "25 Animes", "Conclua 25 títulos da biblioteca.", "Consumo", 25, animeCompletedCount.toLong(), "MOVIE_OUTLINED")
+        listOf(10, 50, 100, 250, 500, 1000).forEach { target ->
+            addAchievement("episodes_" + target, target.toString() + " Episódios", "Conclua " + target + " episódios locais.", "Consumo", target.toLong(), completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
+        }
+        listOf(1, 5, 10, 25, 50).forEach { target ->
+            addAchievement("anime_" + target, if (target == 1) "Primeiro Anime" else target.toString() + " Animes",
+                "Conclua " + target + " títulos da biblioteca.", "Consumo", target.toLong(), animeCompletedCount.toLong(), "MOVIE_OUTLINED")
+        }
         addAchievement("library_10", "Colecionador", "Mantenha 10 títulos na biblioteca local.", "Coleção", 10, libraryTitleCount.toLong(), "STAR")
         addAchievement("library_50", "Grande Acervo", "Mantenha 50 títulos na biblioteca local.", "Coleção", 50, libraryTitleCount.toLong(), "STAR")
-        addAchievement("genres_5", "Explorador de Gêneros", "Conclua títulos de 5 gêneros diferentes.", "Exploração", GENRE_DISCOVERY_TARGET.toLong(), completedGenres.size.toLong(), "LOCAL_OFFER_OUTLINED")
-        addAchievement("decades_3", "Explorador Temporal", "Conclua títulos de 3 décadas diferentes.", "Exploração", DECADE_DISCOVERY_TARGET.toLong(), completedDecades.size.toLong(), "CALENDAR_TODAY")
+        listOf(5, 10, 15).forEach { target ->
+            addAchievement("genres_" + target, if (target == 5) "Explorador de Gêneros" else "Diversidade de Gêneros " + target,
+                "Conclua títulos de " + target + " gêneros diferentes.", "Exploração", target.toLong(), completedGenres.size.toLong(), "LOCAL_OFFER_OUTLINED")
+        }
+        addAchievement("decades_3", "Explorador Temporal", "Conclua títulos de 3 décadas diferentes.", "Exploração", 3, completedDecades.size.toLong(), "CALENDAR_TODAY")
         addAchievement("formats_2", "Formatos Diversos", "Conclua títulos de 2 formatos diferentes.", "Exploração", 2, completedFormats.size.toLong(), "MOVIE_OUTLINED")
-        addAchievement("active_7", "Ritmo de Colecionador", "Tenha atividade de consumo significativa em 7 dias diferentes.", "Atividade", ACTIVE_DAY_TARGET.toLong(), activeDays.size.toLong(), "HISTORY")
-        addAchievement("active_30", "Jornada Constante", "Tenha atividade de consumo significativa em 30 dias diferentes.", "Atividade", ACTIVE_DAY_VETERAN_TARGET.toLong(), activeDays.size.toLong(), "HISTORY")
-        addAchievement("active_14", "Duas Semanas Ativas", "Registre atividade em 14 dias diferentes.", "Atividade", 14, activeDays.size.toLong(), "HISTORY")
-        addAchievement("marathon_10", "Maratonista Local", "Conclua 10 episódios de um mesmo título.", "Consumo", MARATHON_TITLE_TARGET.toLong(), maxCompletedInOneAnime.toLong(), "SCHEDULE_OUTLINED")
+        addAchievement("active_7", "Ritmo de Colecionador", "Tenha atividade de consumo em 7 dias diferentes.", "Atividade", 7, activeDays.size.toLong(), "HISTORY")
+        addAchievement("active_30", "Jornada Constante", "Tenha atividade de consumo em 30 dias diferentes.", "Atividade", 30, activeDays.size.toLong(), "HISTORY")
+        addAchievement("marathon_10", "Maratonista Local", "Conclua 10 episódios de um mesmo título.", "Consumo", 10, maxCompletedInOneAnime.toLong(), "SCHEDULE_OUTLINED")
         addAchievement("content_10h", "10 Horas de Conteúdo", "Conclua pelo menos 10 horas de conteúdo local.", "Consumo", 10L * 3600L, completedDurationSeconds, "SCHEDULE_OUTLINED")
         addAchievement("content_50h", "50 Horas de Conteúdo", "Conclua pelo menos 50 horas de conteúdo local.", "Consumo", 50L * 3600L, completedDurationSeconds, "SCHEDULE_OUTLINED")
         addAchievement("content_100h", "100 Horas de Conteúdo", "Conclua 100 horas de conteúdo local.", "Consumo", 100L * 3600L, completedDurationSeconds, "SCHEDULE_OUTLINED")
 
-        val decadeNames = linkedMapOf(
-            1980 to "Explorador dos anos 80",
-            1990 to "Explorador dos anos 90",
-            2000 to "Explorador dos anos 2000",
-            2010 to "Explorador dos anos 2010",
-            2020 to "Explorador dos anos 2020",
-        )
-        decadeNames.forEach { (decade, label) ->
-            val titleCount = completedTitles.values.count { item ->
-                val year = item.year?.takeIf { it in 1800..3000 }
-                year != null && (year / 10) * 10 == decade
-            }
-            addAchievement(
-                id = "decade_" + decade,
-                title = label,
-                description = "Conclua pelo menos um título lançado nos anos " + decade.toString().takeLast(2) + "0.",
-                category = "Exploração",
-                target = 1,
-                value = titleCount.toLong(),
-                icon = "CALENDAR_TODAY",
-            )
-        }
-
-        val genreTitleCounts = mutableMapOf<String, Int>()
-        completedTitles.values.forEach { item ->
-            decodeGenres(item.genresJson).forEach { genre ->
-                genreTitleCounts[genre] = (genreTitleCounts[genre] ?: 0) + 1
-            }
-        }
-        genreTitleCounts.entries
-            .sortedWith(compareBy<Map.Entry<String, Int>> { it.key.lowercase(Locale.ROOT) }.thenBy { it.key })
-            .filter { it.value >= 3 }
-            .forEach { (genre, count) ->
-                addAchievement(
-                    id = "genre_" + slug(genre),
-                    title = "Explorador de " + genre,
-                    description = "Conclua 3 títulos classificados com o gênero " + genre + ".",
-                    category = "Exploração",
-                    target = 3,
-                    value = count.toLong(),
-                    icon = "LOCAL_OFFER_OUTLINED",
-                )
-            }
         achievements.sortWith(compareBy<ReiAnixCollectorAchievement> { it.category }.thenBy { it.id })
 
         val titles = mutableListOf(
@@ -321,18 +284,6 @@ internal object ReiAnixCollectorJourneyCalculator {
             ReiAnixCollectorTitle("veteran", "Veterano", "100 episódios concluídos.", completedEpisodeCount >= 100),
             ReiAnixCollectorTitle("master", "Mestre", "300 episódios concluídos.", completedEpisodeCount >= 300),
         )
-        genreTitleCounts.entries
-            .sortedWith(compareBy<Map.Entry<String, Int>> { it.key.lowercase(Locale.ROOT) }.thenBy { it.key })
-            .filter { it.value >= 3 }
-            .forEach { (genre, _) ->
-                titles += ReiAnixCollectorTitle(
-                    id = "genre_" + slug(genre),
-                    title = "Explorador de " + genre,
-                    condition = "3 títulos concluídos com o gênero " + genre + ".",
-                    unlocked = true,
-                )
-            }
-
         extendCollectorJourney(
             rows = rows,
             completedTitles = completedTitles,
@@ -346,6 +297,27 @@ internal object ReiAnixCollectorJourneyCalculator {
             decodeGenres = ::decodeGenres,
         )
 
+        val retiredActiveTitle = savedActiveTitle?.takeIf(::isRetiredCollectorTitleId)
+        if (retiredActiveTitle != null && titles.none { it.id == retiredActiveTitle }) {
+            val readable = retiredActiveTitle
+                .removePrefix("extra_specialization_")
+                .removePrefix("extra_")
+                .removePrefix("genre_")
+                .replace('_', ' ')
+            val titleLabel = if (retiredActiveTitle.startsWith("genre_")) {
+                "Explorador de " + readable
+            } else {
+                "Título preservado: " + readable
+            }
+            // Keep the user's selected retired title usable without restoring the retired
+            // achievement ladder or counting this profile label as an active achievement.
+            titles += ReiAnixCollectorTitle(
+                retiredActiveTitle,
+                titleLabel,
+                "Desbloqueado antes da reformulação.",
+                true,
+            )
+        }
         val selectedTitle = titles.firstOrNull { it.id == savedActiveTitle && it.unlocked }
             ?: titles.firstOrNull { it.unlocked }
         val monthCursor = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
@@ -386,6 +358,19 @@ internal object ReiAnixCollectorJourneyCalculator {
             monthlyActivity = monthlyActivity,
         )
     }
+
+
+    private fun isRetiredCollectorTitleId(id: String): Boolean =
+        id.startsWith("genre_") ||
+            id.startsWith("extra_specialization_") ||
+            id in setOf(
+                "extra_episodes_25", "extra_episodes_50", "extra_episodes_250",
+                "extra_episodes_2500", "extra_episodes_5000", "extra_episodes_10000", "extra_episodes_25000",
+                "extra_animes_1000", "extra_animes_5000", "extra_animes_10000",
+                "extra_scenes_25", "extra_hours_1000", "extra_decades_5", "extra_decades_7", "extra_studios_25",
+                "extra_roulette_10", "extra_alphabet", "extra_relics", "extra_hidden_gems",
+                "extra_franchises_10", "extra_ghibli", "extra_achievements_100", "extra_all_fixed",
+            )
 
     private fun isCompleted(row: ReiAnixCollectorEpisodeRow): Boolean {
         if (row.watched == true) return true

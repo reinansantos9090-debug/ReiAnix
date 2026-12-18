@@ -1189,6 +1189,10 @@
     <string name="journey_achievement_library_50_desc">Mantenha 50 títulos na biblioteca local.</string>
     <string name="journey_achievement_genres_5">Explorador de Gêneros</string>
     <string name="journey_achievement_genres_5_desc">Conclua títulos de 5 gêneros diferentes.</string>
+    <string name="journey_achievement_genres_10">Diversidade de Gêneros</string>
+    <string name="journey_achievement_genres_10_desc">Conclua títulos de 10 gêneros diferentes.</string>
+    <string name="journey_achievement_genres_15">Explorador Multigênero</string>
+    <string name="journey_achievement_genres_15_desc">Conclua títulos de 15 gêneros diferentes.</string>
     <string name="journey_achievement_decades_3">Explorador Temporal</string>
     <string name="journey_achievement_decades_3_desc">Conclua títulos de 3 décadas diferentes.</string>
     <string name="journey_achievement_formats_2">Formatos Diversos</string>
@@ -1222,6 +1226,7 @@
     <string name="journey_category_1">Coleção</string>
     <string name="journey_category_2">Exploração</string>
     <string name="journey_category_3">Atividade</string>
+    <string name="journey_category_history">Histórico</string>
     <string name="journey_unlocked">Desbloqueada</string>
     <string name="journey_in_progress">Em progresso</string>
     <string name="art_samurai_rubro_cinematico">Samurai rubro</string>
@@ -1279,4 +1284,6 @@
     <string name="poster_preview_remove_favorite">Remover dos favoritos</string>
     <string name="library_filter_unwatched">Não assistidos</string>
     <string name="library_filter_pinned">Fixados</string>
+    <string name="collector_legacy_achievement_title">Conquista preservada: %1$s</string>
+    <string name="collector_legacy_achievement_desc">Desbloqueada antes da reformulação. O XP histórico foi mantido.</string>
 </resources>

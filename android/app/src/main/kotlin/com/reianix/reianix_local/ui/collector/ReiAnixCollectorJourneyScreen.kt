@@ -808,18 +808,24 @@ private fun JourneySummaryCard(icon: ImageVector, value: String, label: String, 
 
 // Localize presentation only; achievement IDs, criteria and saved titles are unchanged.
 @Composable
-private fun localizedAchievementTitle(id: String, original: String): String = when (id) {
-    "first_episode" -> stringResource(R.string.journey_achievement_first_episode)
-    "anime_1" -> stringResource(R.string.journey_achievement_anime_1)
-    "library_10" -> stringResource(R.string.journey_achievement_library_10)
-    "library_50" -> stringResource(R.string.journey_achievement_library_50)
-    "genres_5" -> stringResource(R.string.journey_achievement_genres_5)
-    "decades_3" -> stringResource(R.string.journey_achievement_decades_3)
-    "formats_2" -> stringResource(R.string.journey_achievement_formats_2)
-    "active_7" -> stringResource(R.string.journey_achievement_active_7)
-    "active_30" -> stringResource(R.string.journey_achievement_active_30)
-    "active_14" -> stringResource(R.string.journey_achievement_active_14)
-    "marathon_10" -> stringResource(R.string.journey_achievement_marathon_10)
+private fun localizedAchievementTitle(id: String, original: String): String = when {
+    id.startsWith("legacy_") -> stringResource(
+        R.string.collector_legacy_achievement_title,
+        original.substringAfter(": ", original),
+    )
+    id == "first_episode" -> stringResource(R.string.journey_achievement_first_episode)
+    id == "anime_1" -> stringResource(R.string.journey_achievement_anime_1)
+    id == "library_10" -> stringResource(R.string.journey_achievement_library_10)
+    id == "library_50" -> stringResource(R.string.journey_achievement_library_50)
+    id == "genres_5" -> stringResource(R.string.journey_achievement_genres_5)
+    id == "genres_10" -> stringResource(R.string.journey_achievement_genres_10)
+    id == "genres_15" -> stringResource(R.string.journey_achievement_genres_15)
+    id == "decades_3" -> stringResource(R.string.journey_achievement_decades_3)
+    id == "formats_2" -> stringResource(R.string.journey_achievement_formats_2)
+    id == "active_7" -> stringResource(R.string.journey_achievement_active_7)
+    id == "active_30" -> stringResource(R.string.journey_achievement_active_30)
+    id == "active_14" -> stringResource(R.string.journey_achievement_active_14)
+    id == "marathon_10" -> stringResource(R.string.journey_achievement_marathon_10)
     else -> when {
         id.startsWith("extra_") -> localizedCollectorExpansion(id, original, title = false, description = false)
         id.startsWith("episodes_") -> stringResource(R.string.journey_number_episodes, id.removePrefix("episodes_"))
@@ -832,19 +838,22 @@ private fun localizedAchievementTitle(id: String, original: String): String = wh
 }
 
 @Composable
-private fun localizedAchievementDescription(id: String, originalTitle: String, original: String): String = when (id) {
-    "extra_bingo" -> stringResource(R.string.collector_missions_complete_all) + " · " + stringResource(R.string.collector_missions_weekly)
-    "first_episode" -> stringResource(R.string.journey_achievement_first_episode_desc)
-    "anime_1" -> stringResource(R.string.journey_achievement_anime_1_desc)
-    "library_10" -> stringResource(R.string.journey_achievement_library_10_desc)
-    "library_50" -> stringResource(R.string.journey_achievement_library_50_desc)
-    "genres_5" -> stringResource(R.string.journey_achievement_genres_5_desc)
-    "decades_3" -> stringResource(R.string.journey_achievement_decades_3_desc)
-    "formats_2" -> stringResource(R.string.journey_achievement_formats_2_desc)
-    "active_7" -> stringResource(R.string.journey_achievement_active_7_desc)
-    "active_30" -> stringResource(R.string.journey_achievement_active_30_desc)
-    "active_14" -> stringResource(R.string.journey_achievement_active_14_desc)
-    "marathon_10" -> stringResource(R.string.journey_achievement_marathon_10_desc)
+private fun localizedAchievementDescription(id: String, originalTitle: String, original: String): String = when {
+    id.startsWith("legacy_") -> stringResource(R.string.collector_legacy_achievement_desc)
+    id == "extra_bingo" -> stringResource(R.string.collector_missions_complete_all) + " · " + stringResource(R.string.collector_missions_weekly)
+    id == "first_episode" -> stringResource(R.string.journey_achievement_first_episode_desc)
+    id == "anime_1" -> stringResource(R.string.journey_achievement_anime_1_desc)
+    id == "library_10" -> stringResource(R.string.journey_achievement_library_10_desc)
+    id == "library_50" -> stringResource(R.string.journey_achievement_library_50_desc)
+    id == "genres_5" -> stringResource(R.string.journey_achievement_genres_5_desc)
+    id == "genres_10" -> stringResource(R.string.journey_achievement_genres_10_desc)
+    id == "genres_15" -> stringResource(R.string.journey_achievement_genres_15_desc)
+    id == "decades_3" -> stringResource(R.string.journey_achievement_decades_3_desc)
+    id == "formats_2" -> stringResource(R.string.journey_achievement_formats_2_desc)
+    id == "active_7" -> stringResource(R.string.journey_achievement_active_7_desc)
+    id == "active_30" -> stringResource(R.string.journey_achievement_active_30_desc)
+    id == "active_14" -> stringResource(R.string.journey_achievement_active_14_desc)
+    id == "marathon_10" -> stringResource(R.string.journey_achievement_marathon_10_desc)
     else -> when {
         id.startsWith("extra_") -> localizedCollectorExpansion(id, original, title = false, description = true)
         id.startsWith("episodes_") -> stringResource(R.string.journey_number_episodes_desc, id.removePrefix("episodes_"))
@@ -888,5 +897,6 @@ private fun localizedJourneyCategory(category: String): String = when (category)
     "Coleção" -> stringResource(R.string.journey_category_1)
     "Exploração" -> stringResource(R.string.journey_category_2)
     "Atividade" -> stringResource(R.string.journey_category_3)
+    "Histórico" -> stringResource(R.string.journey_category_history)
     else -> category
 }

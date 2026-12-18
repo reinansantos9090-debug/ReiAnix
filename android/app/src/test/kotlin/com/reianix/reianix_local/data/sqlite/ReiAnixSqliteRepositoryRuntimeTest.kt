@@ -2512,30 +2512,41 @@ class ReiAnixSqliteRepositoryRuntimeTest {
         assertTrue(afterManualFieldClear?.metadataManualFieldsJson.orEmpty().contains("cover_url"))
         assertFalse(afterManualFieldClear?.metadataManualFieldsJson.orEmpty().contains("english"))
 
+        val weekendMoment = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 6, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val weekendTimestamp = weekendMoment.timeInMillis / 1000.0
+        val weekendDay = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+            .format(weekendMoment.time)
         val watched = repository.setEpisodeWatchedState(
             episodeId = 7L,
             watched = true,
-            playedAtEpochSeconds = 1_800_000_000.0,
+            playedAtEpochSeconds = weekendTimestamp,
         )
         assertEquals(true, watched.watched)
         assertEquals(1200.0, watched.progress ?: -1.0, 0.0)
+        val recordedPreferences = ReiAnixSqliteSettingsRepository(context).allPreferences()
+        assertEquals("1", recordedPreferences[
+            "collector.event.v2." + weekendDay + ".weekend_episode.7"
+        ])
         val unwatched = repository.setEpisodeWatchedState(
             episodeId = 7L,
             watched = false,
-            playedAtEpochSeconds = 1_800_000_001.0,
+            playedAtEpochSeconds = weekendTimestamp + 1.0,
         )
         assertEquals(false, unwatched.watched)
         assertEquals(0.0, unwatched.progress ?: -1.0, 0.0)
-        assertEquals(1_800_000_001.0, unwatched.lastPlayedAt ?: -1.0, 0.0)
+        assertEquals(weekendTimestamp + 1.0, unwatched.lastPlayedAt ?: -1.0, 0.0)
 
         val stale = repository.setEpisodeWatchedState(
             episodeId = 7L,
             watched = true,
-            playedAtEpochSeconds = 1_800_000_000.0,
+            playedAtEpochSeconds = weekendTimestamp,
         )
         assertEquals(false, stale.watched)
         assertEquals(0.0, stale.progress ?: -1.0, 0.0)
-        assertEquals(1_800_000_001.0, stale.lastPlayedAt ?: -1.0, 0.0)
+        assertEquals(weekendTimestamp + 1.0, stale.lastPlayedAt ?: -1.0, 0.0)
 
         val reopened = ReiAnixSqliteLibraryRepository(context)
         assertEquals("Manual title", reopened.getAnime(1L)?.title)
