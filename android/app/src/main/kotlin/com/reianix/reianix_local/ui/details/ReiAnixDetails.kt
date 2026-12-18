@@ -66,6 +66,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -715,7 +717,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
     val selectionToolbarBottomInset = with(LocalDensity.current) {
         WindowInsets.safeDrawing.getBottom(this).toDp()
     }
-    val selectionToolbarHeight = 64.dp
+    val selectionToolbarHeight = 128.dp
 
     fun scrollToDetailsSection(index: Int) {
         coroutineScope.launch {
@@ -1001,57 +1003,97 @@ private fun ColumnScope.ReiAnixDetailsReady(
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
-                color = MaterialTheme.colorScheme.background,
-                tonalElevation = 0.dp,
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(20.dp),
+                tonalElevation = 4.dp,
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth()
-                        .height(selectionToolbarHeight)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(
-                        onClick = {
-                            selectedEpisodeIds = if (allVisibleEpisodesSelected) {
-                                selectedEpisodeIds.filterNot { it in visibleSelectableEpisodeIds }
-                            } else {
-                                (selectedEpisodeIds + visibleSelectableEpisodeIds).distinct()
-                            }
-                        },
-                        enabled = visibleSelectableEpisodeIds.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(
-                                if (allVisibleEpisodesSelected) R.string.details_deselect_all
-                                else R.string.details_select_all,
-                            ),
+                            text = stringResource(R.string.details_selected_episodes, selectedEpisodeIds.size),
                             color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                            style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             softWrap = false,
                         )
                     }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(
-                        onClick = { showBulkDeleteConfirmation = true },
-                        enabled = selectedDeletionItems.isNotEmpty() &&
-                            selectedDeletionItems.size == selectedEpisodeIds.size,
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = stringResource(
-                                R.string.details_delete_selection,
-                                selectedEpisodeIds.size,
-                                selectedEpisodeSizeLabel,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        TextButton(
+                            onClick = {
+                                selectedEpisodeIds = if (allVisibleEpisodesSelected) {
+                                    selectedEpisodeIds.filterNot { it in visibleSelectableEpisodeIds }
+                                } else {
+                                    (selectedEpisodeIds + visibleSelectableEpisodeIds).distinct()
+                                }
+                            },
+                            enabled = visibleSelectableEpisodeIds.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DoneAll,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (allVisibleEpisodesSelected) R.string.details_deselect_all
+                                        else R.string.details_select_all,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { showBulkDeleteConfirmation = true },
+                            enabled = selectedDeletionItems.isNotEmpty() &&
+                                selectedDeletionItems.size == selectedEpisodeIds.size,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.ui_delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
             }
