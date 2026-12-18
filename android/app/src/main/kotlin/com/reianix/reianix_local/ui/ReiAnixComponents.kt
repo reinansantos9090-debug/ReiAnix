@@ -1183,7 +1183,6 @@ fun ReiAnixEpisodeCard(
         shape = ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = when {
-                selectionMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                 isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
                 isNext -> reiAnixContentTint(MaterialTheme.colorScheme.surfaceContainer)
                 else -> reiAnixScreenBackground()
@@ -1250,18 +1249,6 @@ fun ReiAnixEpisodeCard(
                             )
                         }
                     }
-                if (selectionMode && isSelected) {
-                    Surface(
-                        modifier = Modifier.align(Alignment.TopStart).padding(ReiAnixTokens.Spacing.xs).size(20.dp),
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
             }
             Column(
                 modifier = Modifier
