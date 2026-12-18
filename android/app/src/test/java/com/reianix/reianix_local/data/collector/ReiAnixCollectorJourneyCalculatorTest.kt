@@ -156,6 +156,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
         val preservedRare = migrated.journey.achievements.first { it.id == "legacy_genre_josei" }
         assertTrue(preservedRare.unlocked)
         assertEquals(4, CollectorProgression.points(preservedRare))
+        assertEquals(52, migrated.journey.achievementsTotal)
     }
 
     @Test
@@ -173,7 +174,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
         }
         assertTrue(preserved.unlocked)
         assertEquals("Histórico", preserved.category)
-        assertEquals(52, migrated.journey.achievementsTotal)
+        assertEquals(48, migrated.journey.achievementsTotal)
         assertTrue(migrated.journey.achievementsUnlocked < migrated.journey.achievementsTotal)
         assertTrue(migrated.journey.xp >= previousXp)
     }
