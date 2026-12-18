@@ -59,7 +59,7 @@
     <string name="collector_ext_a_short_name">Histórias curtas</string>
     <string name="collector_ext_a_short_desc">Conclua 10 animes com episódios de menos de 15 minutos.</string>
     <string name="collector_ext_a_season_name">Fechamento limpo</string>
-    <string name="collector_ext_a_season_desc">Conclua uma temporada inteira sem marcar o título como abandonado.</string>
+    <string name="collector_ext_a_season_desc">Conclua todos os episódios locais identificados de uma temporada sem marcar o título como abandonado.</string>
     <string name="collector_ext_a_franchises_10_name">Explorador de franquias</string>
     <string name="collector_ext_a_franchises_10_desc">Conclua 10 franquias principais, incluindo prequelas e continuações finalizadas.</string>
     <string name="collector_ext_a_genres_10_name">Diversidade</string>
