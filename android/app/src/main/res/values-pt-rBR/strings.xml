@@ -1230,6 +1230,16 @@
     <string name="journey_unlocked">Desbloqueada</string>
     <string name="journey_in_progress">Em progresso</string>
     <string name="art_samurai_rubro_cinematico">Samurai rubro</string>
+    <string name="art_lua_arco_iris">Lua arco-íris</string>
+    <string name="art_cafe_da_chuva">Café da chuva</string>
+    <string name="art_praia_entardecer">Praia ao entardecer</string>
+    <string name="art_lamina_azul">Lâmina azul</string>
+    <string name="art_castelo_celeste">Castelo celeste</string>
+    <string name="art_campo_de_flores">Campo de flores</string>
+    <string name="art_katana_rubra">Katana rubra</string>
+    <string name="art_cidade_neon">Cidade neon</string>
+    <string name="art_lago_estrelado">Lago estrelado</string>
+    <string name="art_sakura_noturna">Sakura noturna</string>
     <string name="art_oceano_azul">Oceano azul</string>
     <string name="art_chuva_neon">Chuva neon</string>
     <string name="art_ruinas_submersas">Ruínas submersas</string>

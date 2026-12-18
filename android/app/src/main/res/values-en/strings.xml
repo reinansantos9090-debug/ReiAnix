@@ -1236,6 +1236,16 @@
     <string name="journey_unlocked">Unlocked</string>
     <string name="journey_in_progress">In progress</string>
     <string name="art_samurai_rubro_cinematico">Crimson samurai</string>
+    <string name="art_lua_arco_iris">Rainbow moon</string>
+    <string name="art_cafe_da_chuva">Rainy cafe</string>
+    <string name="art_praia_entardecer">Sunset beach</string>
+    <string name="art_lamina_azul">Blue blade</string>
+    <string name="art_castelo_celeste">Celestial castle</string>
+    <string name="art_campo_de_flores">Flower field</string>
+    <string name="art_katana_rubra">Ruby katana</string>
+    <string name="art_cidade_neon">Neon city</string>
+    <string name="art_lago_estrelado">Starry lake</string>
+    <string name="art_sakura_noturna">Night sakura</string>
     <string name="art_oceano_azul">Blue ocean</string>
     <string name="art_chuva_neon">Neon rain</string>
     <string name="art_ruinas_submersas">Submerged ruins</string>
