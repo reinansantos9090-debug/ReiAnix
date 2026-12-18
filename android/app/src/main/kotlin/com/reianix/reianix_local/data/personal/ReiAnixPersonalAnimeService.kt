@@ -49,11 +49,23 @@ class ReiAnixPersonalAnimeService(
 
     suspend fun setStatus(animeId: Long, status: ReiAnixWatchStatus?): ReiAnixPersonalAnimeState {
         require(animeId > 0L)
-        if (status == null) settings.removePreference(statusKey(animeId))
-        else if(settings.getPreference(statusKey(animeId))?.value!=status.name) settings.setPreferencesAtomically(mapOf(
-            statusKey(animeId) to status.name,
-            "collector.event.v2."+com.reianix.reianix_local.data.collector.CollectorProgression.day()+".status."+animeId to "1",
-        ))
+        val key = statusKey(animeId)
+        val previous = settings.getPreference(key)?.value
+        if (status == null) {
+            settings.removePreference(key)
+        } else if (previous != status.name) {
+            val day = com.reianix.reianix_local.data.collector.CollectorProgression.day()
+            val changes = linkedMapOf(
+                key to status.name,
+                "collector.event.v2." + day + ".status." + animeId to "1",
+            )
+            if (previous in setOf("PAUSED", "DROPPED") &&
+                status in setOf(ReiAnixWatchStatus.WATCHING, ReiAnixWatchStatus.COMPLETED)
+            ) {
+                changes["collector.event.v2." + day + ".backlog_resume." + animeId] = "1"
+            }
+            settings.setPreferencesAtomically(changes)
+        }
         return load(animeId)
     }
 
