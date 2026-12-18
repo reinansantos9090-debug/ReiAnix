@@ -2546,7 +2546,7 @@ class ReiAnixSqliteRepositoryRuntimeTest {
         )
         assertEquals(false, stale.watched)
         assertEquals(0.0, stale.progress ?: -1.0, 0.0)
-        assertEquals(1_800_000_001.0, stale.lastPlayedAt ?: -1.0, 0.0)
+        assertEquals(weekendTimestamp + 1.0, stale.lastPlayedAt ?: -1.0, 0.0)
 
         val reopened = ReiAnixSqliteLibraryRepository(context)
         assertEquals("Manual title", reopened.getAnime(1L)?.title)
