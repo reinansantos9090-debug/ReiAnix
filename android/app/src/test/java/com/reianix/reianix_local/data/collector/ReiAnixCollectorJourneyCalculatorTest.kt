@@ -194,6 +194,18 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
+    fun selectedRetiredProfileTitleRemainsActiveAfterAchievementRedesign() {
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            listOf(row(id = 1, animeId = 1, watched = true)),
+            savedActiveTitle = "extra_specialization_action",
+        )
+        assertEquals("extra_specialization_action", result.activeTitle)
+        assertTrue(result.titles.any {
+            it.id == "extra_specialization_action" && it.unlocked
+        })
+    }
+
+    @Test
     fun corruptOrLockedActiveTitleFallsBackWithoutPersistingDerivedState() {
         val result = ReiAnixCollectorJourneyCalculator.build(
             listOf(row(id = 1, animeId = 1, watched = true)),
