@@ -127,6 +127,10 @@ internal fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, 
                 .offset(y = size * topAccessory.portraitOffsetY)
             display.frame == "neon" ->
                 Modifier.fillMaxSize().padding(size * 0.11f)
+            display.frame == "sakura_blossom" ->
+                Modifier.fillMaxSize().padding(size * 0.145f)
+            display.frame == "energy_blue" ->
+                Modifier.fillMaxSize().padding(size * 0.205f)
             else -> Modifier.fillMaxSize().padding(if (animated) size * 0.11f else 0.dp)
         }
         Box(
@@ -1096,7 +1100,9 @@ private fun localizedFrameTitle(option: ProfileFrameOption): String = when (opti
     "none" -> stringResource(R.string.frame_none)
     "neon" -> stringResource(R.string.frame_neon)
     "sakura" -> stringResource(R.string.frame_sakura)
+    "sakura_blossom" -> stringResource(R.string.frame_sakura_blossom)
     "gold" -> stringResource(R.string.frame_gold)
+    "energy_blue" -> stringResource(R.string.frame_energy_blue)
     else -> option.title
 }
 
@@ -1105,6 +1111,8 @@ private fun localizedFrameDescription(option: ProfileFrameOption): String = when
     "none" -> stringResource(R.string.frame_none_desc)
     "neon" -> stringResource(R.string.frame_neon_desc)
     "sakura" -> stringResource(R.string.frame_sakura_desc)
+    "sakura_blossom" -> stringResource(R.string.frame_sakura_blossom_desc)
     "gold" -> stringResource(R.string.frame_gold_desc)
+    "energy_blue" -> stringResource(R.string.frame_energy_blue_desc)
     else -> option.description
 }

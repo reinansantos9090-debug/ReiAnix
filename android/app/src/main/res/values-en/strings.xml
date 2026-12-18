@@ -1254,6 +1254,10 @@
     <string name="frame_neon_desc">Glowing armor, crystals and pulsing LEDs.</string>
     <string name="frame_sakura_desc">Pink petals floating around the photo.</string>
     <string name="frame_gold_desc">Imperial crown, sapphires and ornate gold.</string>
+    <string name="frame_sakura_blossom">Sakura Blossoms</string>
+    <string name="frame_sakura_blossom_desc">Cherry blossoms surrounding the profile photo.</string>
+    <string name="frame_energy_blue">Electric Energy</string>
+    <string name="frame_energy_blue_desc">A blue ring with electric energy and lightning effects.</string>
     <string name="frame_choose_hint">Choose a frame for your profile photo.</string>
     <string name="a11y_home_section">Home: %1$s</string>
     <string name="a11y_home_my_list">Home: My list</string>
