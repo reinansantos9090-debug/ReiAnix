@@ -1262,6 +1262,10 @@
     <string name="frame_sakura_blossom_desc">Cherry blossoms surrounding the profile photo.</string>
     <string name="frame_energy_blue">Electric Energy</string>
     <string name="frame_energy_blue_desc">A blue ring with electric energy and lightning effects.</string>
+    <string name="frame_jardim_rosado">Rosy garden</string>
+    <string name="frame_jardim_rosado_desc">Flores rosadas em aro dourado fino.</string>
+    <string name="frame_guirlanda_sakura">Sakura wreath</string>
+    <string name="frame_guirlanda_sakura_desc">Flores de cerejeira em guirlanda.</string>
     <string name="frame_choose_hint">Choose a frame for your profile photo.</string>
     <string name="a11y_home_section">Home: %1$s</string>
     <string name="a11y_home_my_list">Home: My list</string>

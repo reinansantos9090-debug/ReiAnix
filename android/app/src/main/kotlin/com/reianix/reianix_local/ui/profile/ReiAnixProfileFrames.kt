@@ -39,14 +39,14 @@ internal val profileFrameOptions = listOf(
     ProfileFrameOption("none", "Sem moldura", "Usar a foto do perfil sem efeitos."),
     ProfileFrameOption("neon", "Neon azul", "Armadura luminosa, cristais e LED pulsante.", true),
     ProfileFrameOption("sakura", "Sakura mágica", "Pétalas rosadas flutuando ao redor da foto.", true),
-    ProfileFrameOption("sakura_blossom", "Sakura floral", "Flores de cerejeira envolvendo a foto.", true),
     ProfileFrameOption("gold", "Dourada royal", "Coroa imperial, safiras e ouro ornamentado.", true),
-    ProfileFrameOption("energy_blue", "Energia elétrica", "Um aro azul com efeitos de energia e relâmpagos.", true),
+    ProfileFrameOption("jardim_rosado", "Jardim rosado", "Flores rosadas em aro dourado fino.", true),
+    ProfileFrameOption("guirlanda_sakura", "Guirlanda sakura", "Flores de cerejeira em guirlanda.", true),
 )
 
 internal fun isAnimatedProfileFrame(frame: String) =
     frame == "neon" || frame == "sakura" || frame == "gold" ||
-        frame == "sakura_blossom" || frame == "energy_blue"
+        frame == "jardim_rosado" || frame == "guirlanda_sakura"
 
 /**
  * Canvas renders a small bounded number of primitives; the portrait stays in its own
