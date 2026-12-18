@@ -1983,7 +1983,7 @@ private fun DetailsEpisodeItem(
             if (selectionMode) { if (canSelectForDeletion) onToggleEpisodeSelection(episode.id, localPath.orEmpty()) }
             else onWatch(episode.id)
         },
-        trailingContent = if (selectionMode) null else {
+        trailingContent = if (selectionMode) null else ({
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.semantics { contentDescription = episodeActionsLabel }) {
                     Icon(imageVector = Icons.Filled.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2013,7 +2013,7 @@ private fun DetailsEpisodeItem(
                     )
                 }
             }
-        })
+        }))
     deletePath?.let { path ->
         AlertDialog(
             onDismissRequest = { deletePath = null },
