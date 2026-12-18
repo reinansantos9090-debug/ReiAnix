@@ -33,7 +33,8 @@ import kotlin.math.roundToInt
  * vector tracing or a moving stripe across the user's face.
  */
 internal fun isIllustratedProfileFrame(frame: String): Boolean =
-    frame == "gold" || frame == "neon" || frame == "sakura_blossom" || frame == "energy_blue"
+    frame == "gold" || frame == "neon" || frame == "sakura_blossom" || frame == "energy_blue" ||
+    frame == "asas_celestiais" || frame == "coroa_de_louros" || frame == "cristal_azul" || frame == "jardim_rosado" || frame == "asas_de_cristal" || frame == "guirlanda_sakura" || frame == "espinhos_rubros" || frame == "nucleo_neon"
 
 /** Placement shared with the portrait compositor: the accessory ACTUALLY touches
  * the upper edge of the circular photo, rather than centering a padded PNG. */
@@ -98,6 +99,14 @@ internal fun IllustratedProfileFrame(
         "neon" -> R.drawable.profile_frame_neon
         "sakura_blossom" -> R.drawable.profile_frame_sakura_blossom
         "energy_blue" -> R.drawable.profile_frame_energy_blue
+        "asas_celestiais" -> R.drawable.profile_frame_asas_celestiais
+        "coroa_de_louros" -> R.drawable.profile_frame_coroa_de_louros
+        "cristal_azul" -> R.drawable.profile_frame_cristal_azul
+        "jardim_rosado" -> R.drawable.profile_frame_jardim_rosado
+        "asas_de_cristal" -> R.drawable.profile_frame_asas_de_cristal
+        "guirlanda_sakura" -> R.drawable.profile_frame_guirlanda_sakura
+        "espinhos_rubros" -> R.drawable.profile_frame_espinhos_rubros
+        "nucleo_neon" -> R.drawable.profile_frame_nucleo_neon
         else -> return
     }
 

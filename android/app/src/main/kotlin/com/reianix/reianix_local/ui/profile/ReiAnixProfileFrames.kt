@@ -42,11 +42,20 @@ internal val profileFrameOptions = listOf(
     ProfileFrameOption("sakura_blossom", "Sakura floral", "Flores de cerejeira envolvendo a foto.", true),
     ProfileFrameOption("gold", "Dourada royal", "Coroa imperial, safiras e ouro ornamentado.", true),
     ProfileFrameOption("energy_blue", "Energia elétrica", "Um aro azul com efeitos de energia e relâmpagos.", true),
+    ProfileFrameOption("asas_celestiais", "Asas celestiais", "Asas douradas e violetas ao redor da foto.", true),
+    ProfileFrameOption("coroa_de_louros", "Coroa de louros", "Coroa e louros dourados de campeão.", true),
+    ProfileFrameOption("cristal_azul", "Cristal azul", "Cristais azuis em aro ornamentado.", true),
+    ProfileFrameOption("jardim_rosado", "Jardim rosado", "Flores rosadas em aro dourado fino.", true),
+    ProfileFrameOption("asas_de_cristal", "Asas de cristal", "Asas azuis com diamante de cristal.", true),
+    ProfileFrameOption("guirlanda_sakura", "Guirlanda sakura", "Flores de cerejeira em guirlanda.", true),
+    ProfileFrameOption("espinhos_rubros", "Espinhos rubros", "Espinhos escuros com brilho vermelho.", true),
+    ProfileFrameOption("nucleo_neon", "Núcleo neon", "Anel tecnológico de luz azul neon.", true),
 )
 
 internal fun isAnimatedProfileFrame(frame: String) =
     frame == "neon" || frame == "sakura" || frame == "gold" ||
-        frame == "sakura_blossom" || frame == "energy_blue"
+        frame == "sakura_blossom" || frame == "energy_blue" ||
+        frame == "asas_celestiais" || frame == "coroa_de_louros" || frame == "cristal_azul" || frame == "jardim_rosado" || frame == "asas_de_cristal" || frame == "guirlanda_sakura" || frame == "espinhos_rubros" || frame == "nucleo_neon"
 
 /**
  * Canvas renders a small bounded number of primitives; the portrait stays in its own
