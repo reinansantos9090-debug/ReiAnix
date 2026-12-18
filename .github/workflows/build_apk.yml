@@ -804,7 +804,9 @@ jobs:
           fi
 
       - name: Upload APK to Actions run
+        id: upload-apk-artifact
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle))
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-apk-instalacao-direta-${{ github.run_number }}
@@ -820,13 +822,27 @@ jobs:
 
 
       - name: Upload APK ZIP to Actions run
+        id: upload-apk-zip-artifact
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !inputs.play_bundle))
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-ZIP-extraia-primeiro-${{ github.run_number }}
           path: build/ReiAnix-apk.zip
           retention-days: 1
           if-no-files-found: error
+
+      - name: Report unavailable APK artifacts without failing validated build
+        if: always() && (steps.upload-apk-artifact.outcome == 'failure' || steps.upload-apk-zip-artifact.outcome == 'failure')
+        shell: bash
+        run: |
+          {
+            echo "## APK build passed; Actions artifact upload unavailable"
+            echo
+            echo "The APK build and validation completed, but GitHub Actions rejected artifact creation. This commonly happens when the account or repository artifact storage quota is exhausted."
+            echo "Free Actions artifact storage in GitHub, then rerun this workflow to make the APK and ZIP downloadable from the run."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::The APK passed build and validation, but GitHub Actions could not store its downloadable artifacts."
 
       - name: Remove temporary private signing keystore
         if: always()

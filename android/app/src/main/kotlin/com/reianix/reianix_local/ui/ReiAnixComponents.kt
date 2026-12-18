@@ -1124,6 +1124,9 @@ fun ReiAnixEpisodeCard(
     episode: ReiAnixEpisodeUiModel,
     modifier: Modifier = Modifier,
     onPlay: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
     trailingContent: (@Composable () -> Unit)? = null,
     isCurrent: Boolean = false,
     isNext: Boolean = false,
@@ -1164,13 +1167,14 @@ fun ReiAnixEpisodeCard(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (playable) {
-                    Modifier.clickable(
-                        onClick = { onPlay?.invoke() },
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = { if (selectionMode || playable) onPlay?.invoke() },
+                        onLongClick = onLongClick,
                     )
-                } else {
-                    Modifier
-                },
+                } else if (playable) {
+                    Modifier.clickable(onClick = { onPlay?.invoke() })
+                } else Modifier,
             )
             .semantics {
                 this.contentDescription = episodeAccessibilityLabel

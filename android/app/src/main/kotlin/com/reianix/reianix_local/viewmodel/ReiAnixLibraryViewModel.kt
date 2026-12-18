@@ -307,6 +307,12 @@ internal fun <K> shouldScheduleAutomaticThumbnailBatch(
     })
 
 @Keep
+data class ReiAnixEpisodeDeletionRequest(
+    val systemRequest: android.app.PendingIntent?,
+    val pendingMediaStoreItems: List<Pair<Long, String>> = emptyList(),
+)
+
+@Keep
 class ReiAnixLibraryViewModel(
     context: Context,
     dependencies: ReiAnixAppDependencies? = null,
@@ -644,28 +650,105 @@ class ReiAnixLibraryViewModel(
         }
     }
 
-    /** RESULT_OK from the system delete request is the storage confirmation. */
+    /** Permanently deletes selected local files through the existing authorized storage providers. */
+    suspend fun requestEpisodesDeletion(items: List<Pair<Long, String>>): ReiAnixEpisodeDeletionRequest {
+        require(items.isNotEmpty()) { "Selecione pelo menos um episódio." }
+        require(items.map { it.first }.distinct().size == items.size) { "A seleção contém episódios duplicados." }
+        data class PreparedItem(val id: Long, val path: String, val uri: Uri, val saf: Boolean)
+        val prepared = items.map { (id, path) ->
+            require(id > 0L && path.isNotBlank()) { "A seleção contém um episódio sem arquivo válido." }
+            val episode = nativeLibraryRepository.getEpisode(id)
+                ?: error("Um dos episódios selecionados não está mais na biblioteca.")
+            check(episode.path == path && episode.missing != true &&
+                episode.availabilityState.orEmpty().let { it.isBlank() || it == "available" }) {
+                "Um dos arquivos mudou ou não está mais disponível. Atualize a biblioteca."
+            }
+            val uri = Uri.parse(path)
+            val saf = android.provider.DocumentsContract.isDocumentUri(appContext, uri)
+            if (!saf) {
+                check(uri.scheme == "content" && uri.authority == "media" &&
+                    uri.pathSegments.lastOrNull()?.toLongOrNull()?.let { it > 0L } == true) {
+                    "Um dos arquivos não possui uma URI de exclusão autorizada. Selecione sua pasta novamente."
+                }
+                check(android.os.Build.VERSION.SDK_INT >= 30) {
+                    "Nesta versão do Android, selecione a pasta do episódio para autorizar a exclusão."
+                }
+            }
+            PreparedItem(id, path, uri, saf)
+        }
+        check(prepared.map { it.saf }.distinct().size == 1) {
+            "Os episódios selecionados usam origens de armazenamento diferentes. Faça a exclusão em grupos separados."
+        }
+        val safItems = prepared.filter { it.saf }
+        if (safItems.isNotEmpty()) {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                val confirmed = mutableListOf<Pair<Long, String>>()
+                try {
+                    for (item in safItems) {
+                        when (val result = nativeFileOperations.delete(item.uri, filesOnly = true)) {
+                            is SafFileOperations.Result.Success -> confirmed += item.id to item.path
+                            is SafFileOperations.Result.Failure -> error(result.message)
+                        }
+                    }
+                } finally {
+                    if (confirmed.isNotEmpty()) finishConfirmedEpisodeDeletions(confirmed)
+                }
+            }
+        }
+        val mediaStoreItems = prepared.filterNot { it.saf }
+        if (mediaStoreItems.isEmpty()) return ReiAnixEpisodeDeletionRequest(systemRequest = null)
+        val pendingIntent = withContext(Dispatchers.IO) {
+            mediaStoreItems.forEach { item ->
+                check(appContext.contentResolver.getType(item.uri)?.startsWith("video/") == true) {
+                    "Um dos itens selecionados não é um vídeo disponível."
+                }
+            }
+            android.provider.MediaStore.createDeleteRequest(appContext.contentResolver, mediaStoreItems.map { it.uri })
+        }
+        return ReiAnixEpisodeDeletionRequest(pendingIntent, mediaStoreItems.map { it.id to it.path })
+    }
+
+    /** Compatibility wrapper for callers that delete a single MediaStore episode. */
     suspend fun completeMediaStoreEpisodeDeletion(episodeId: Long, expectedPath: String) {
-        val uri = Uri.parse(expectedPath)
-        check(uri.scheme == "content" && uri.authority == "media")
+        completeMediaStoreEpisodeDeletions(listOf(episodeId to expectedPath))
+    }
+
+    /** RESULT_OK confirms all selected MediaStore URIs before deleting their SQLite rows. */
+    suspend fun completeMediaStoreEpisodeDeletions(items: List<Pair<Long, String>>) {
+        require(items.isNotEmpty()) { "Nenhum arquivo aguardava confirmação do Android." }
+        require(items.map { it.first }.distinct().size == items.size) { "A confirmação contém episódios duplicados." }
         withContext(kotlinx.coroutines.NonCancellable) {
-            // Do not remove a catalog row if the provider still reports the file.
-            val stillPresent = withContext(Dispatchers.IO) {
-                appContext.contentResolver.query(uri, arrayOf("_id"), null, null, null)
-                    ?.use { it.moveToFirst() }
+            items.forEach { (_, path) ->
+                val uri = Uri.parse(path)
+                check(uri.scheme == "content" && uri.authority == "media") {
+                    "A confirmação contém uma URI que não pertence ao MediaStore."
+                }
+                val stillPresent = withContext(Dispatchers.IO) {
+                    appContext.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.moveToFirst() }
+                }
+                check(stillPresent == false) {
+                    "Não foi possível confirmar a exclusão de todos os arquivos. Atualize a biblioteca."
+                }
             }
-            check(stillPresent == false) {
-                "Não foi possível confirmar a exclusão no armazenamento. Atualize a biblioteca."
-            }
-            finishConfirmedEpisodeDeletion(episodeId, expectedPath)
+            finishConfirmedEpisodeDeletions(items)
         }
     }
 
     private suspend fun finishConfirmedEpisodeDeletion(episodeId: Long, expectedPath: String) {
-        check(nativeLibraryRepository.removeConfirmedDeletedEpisode(episodeId, expectedPath)) {
-            "O arquivo foi excluído, mas o registro mudou. Atualize a biblioteca."
+        finishConfirmedEpisodeDeletions(listOf(episodeId to expectedPath))
+    }
+
+    private suspend fun finishConfirmedEpisodeDeletions(items: List<Pair<Long, String>>) {
+        var failure: Exception? = null
+        items.forEach { (id, path) ->
+            try {
+                check(nativeLibraryRepository.removeConfirmedDeletedEpisode(id, path)) {
+                    "Um arquivo foi excluído, mas o registro mudou. Atualize a biblioteca."
+                }
+            } catch (error: Exception) { if (failure == null) failure = error }
         }
         refreshNativeCatalog()
+        failure?.let { throw it }
     }
 
 

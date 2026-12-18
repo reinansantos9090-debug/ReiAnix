@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.ui.details
 
+import androidx.activity.compose.BackHandler
+import android.text.format.Formatter.formatShortFileSize
+
 import com.reianix.reianix_local.ui.artwork.ObserveCoverViewport
 
 import com.reianix.reianix_local.ui.motion.posterMotion
@@ -74,6 +77,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import com.reianix.reianix_local.ui.motion.ReiAnixAnimatedMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -259,30 +263,45 @@ fun ReiAnixDetailsRoute(
 
 
     val deletionScope = rememberCoroutineScope()
-    var pendingDeleteId by rememberSaveable(canonicalId) { mutableStateOf<Long?>(null) }
-    var pendingDeletePath by rememberSaveable(canonicalId) { mutableStateOf<String?>(null) }
+    var pendingDeleteIds by rememberSaveable(canonicalId) { mutableStateOf(emptyList<Long>()) }
+    var pendingDeletePaths by rememberSaveable(canonicalId) { mutableStateOf(emptyList<String>()) }
     var deletionError by rememberSaveable(canonicalId) { mutableStateOf<String?>(null) }
+    fun clearPendingDeletion() { pendingDeleteIds = emptyList(); pendingDeletePaths = emptyList() }
     val deleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
-        val id = pendingDeleteId
-        val path = pendingDeletePath
-        if (result.resultCode == android.app.Activity.RESULT_OK && id != null && path != null) {
+        val ids = pendingDeleteIds
+        val pathsToConfirm = pendingDeletePaths
+        if (result.resultCode == android.app.Activity.RESULT_OK && ids.isNotEmpty() && ids.size == pathsToConfirm.size) {
             deletionScope.launch {
                 try {
-                    viewModel.completeMediaStoreEpisodeDeletion(id, path)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
+                    viewModel.completeMediaStoreEpisodeDeletions(ids.zip(pathsToConfirm))
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) {
                     deletionError = error.message ?: repairContext.getString(R.string.final_details_confirm_delete)
-                } finally {
-                    pendingDeleteId = null
-                    pendingDeletePath = null
-                }
+                } finally { clearPendingDeletion() }
             }
-        } else {
-            pendingDeleteId = null
-            pendingDeletePath = null
+        } else clearPendingDeletion()
+    }
+
+    fun launchEpisodeDeletion(items: List<Pair<Long, String>>) {
+        if (!isForegroundDetails() || pendingDeleteIds.isNotEmpty() || items.isEmpty()) return
+        pendingDeleteIds = items.map { it.first }
+        pendingDeletePaths = items.map { it.second }
+        deletionScope.launch {
+            var awaitingConsent = false
+            try {
+                val request = viewModel.requestEpisodesDeletion(items)
+                if (request.systemRequest != null) {
+                    pendingDeleteIds = request.pendingMediaStoreItems.map { it.first }
+                    pendingDeletePaths = request.pendingMediaStoreItems.map { it.second }
+                    deleteLauncher.launch(IntentSenderRequest.Builder(request.systemRequest.intentSender).build())
+                    awaitingConsent = true
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                deletionError = error.message ?: repairContext.getString(R.string.final_details_delete_failed)
+            } finally { if (!awaitingConsent) clearPendingDeletion() }
         }
     }
 
@@ -305,31 +324,8 @@ fun ReiAnixDetailsRoute(
         onOpenRecommendedAnimeWithMotion = { recommendedId, posterKey ->
             if (isForegroundDetails()) navController.navigateToDetails(recommendedId.toString(), origin, posterKey)
         },
-        onDeleteEpisode = { id, path ->
-            if (isForegroundDetails() && pendingDeleteId == null) {
-                pendingDeleteId = id
-                pendingDeletePath = path
-                deletionScope.launch {
-                    var awaitingSystemConsent = false
-                    try {
-                        val request = viewModel.requestEpisodeDeletion(id, path)
-                        if (request != null) {
-                            deleteLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
-                            awaitingSystemConsent = true
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        deletionError = error.message ?: repairContext.getString(R.string.final_details_delete_failed)
-                    } finally {
-                        if (!awaitingSystemConsent) {
-                            pendingDeleteId = null
-                            pendingDeletePath = null
-                        }
-                    }
-                }
-            }
-        },
+        onDeleteEpisode = { id, path -> launchEpisodeDeletion(listOf(id to path)) },
+        onDeleteEpisodes = ::launchEpisodeDeletion,
         onSelectSource = viewModel::selectSafTree,
         onManageAniList = { aniListViewModel.repairAniListMetadata(canonicalId) },
         onManualAniList = {
@@ -395,6 +391,7 @@ fun ReiAnixDetailsScreen(
     onOpenRecommendedAnime: (Long) -> Unit = {},
     onOpenRecommendedAnimeWithMotion: ((Long, String) -> Unit)? = null,
     onDeleteEpisode: (Long, String) -> Unit = { _, _ -> },
+    onDeleteEpisodes: (List<Pair<Long, String>>) -> Unit = {},
     onSelectSource: () -> Unit = onRetry,
     onManageAniList: () -> Unit = {},
     aniListRepairRunning: Boolean = false,
@@ -434,6 +431,7 @@ fun ReiAnixDetailsScreen(
                         onOpenRecommendedAnime = onOpenRecommendedAnime,
                         onOpenRecommendedAnimeWithMotion = onOpenRecommendedAnimeWithMotion,
                         onDeleteEpisode = onDeleteEpisode,
+                        onDeleteEpisodes = onDeleteEpisodes,
                         onManageAniList = onManageAniList,
                         onManualAniList = onManualAniList,
                         aniListRepairRunning = aniListRepairRunning,
@@ -604,6 +602,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
     onOpenRecommendedAnime: (Long) -> Unit,
     onOpenRecommendedAnimeWithMotion: ((Long, String) -> Unit)?,
     onDeleteEpisode: (Long, String) -> Unit,
+    onDeleteEpisodes: (List<Pair<Long, String>>) -> Unit,
     onManageAniList: () -> Unit,
     onManualAniList: (() -> Unit)?,
     aniListRepairRunning: Boolean,
@@ -659,6 +658,64 @@ private fun ColumnScope.ReiAnixDetailsReady(
     val hasSeasons = anime.seasons.isNotEmpty()
     // Hero and recommendations precede the season/episode list.
     val episodeHeadingIndex = if (hasSeasons) 3 else 2
+    val allEpisodeItems = remember(anime.seasons, anime.specials, anime.mediaFiles) {
+        (anime.seasons.flatMap { it.episodes } + anime.specials + anime.mediaFiles).distinctBy { it.id }
+    }
+    val episodesById = remember(allEpisodeItems) { allEpisodeItems.associateBy { it.id } }
+    fun episodeDeletionPath(episode: ReiAnixEpisodeUiModel): String? =
+        (episode.media.reference ?: episode.media.uri ?: episode.media.path)
+            ?.takeIf { it.isNotBlank() && episode.media.availability.name == "AVAILABLE" }
+    var selectedEpisodeIds by rememberSaveable(anime.id) { mutableStateOf(emptyList<Long>()) }
+    var isEpisodeSelectionActive by rememberSaveable(anime.id) { mutableStateOf(false) }
+    var showBulkDeleteConfirmation by rememberSaveable(anime.id) { mutableStateOf(false) }
+    val selectedDeletionItems = selectedEpisodeIds.mapNotNull { id ->
+        episodesById[id]?.let { episode -> episodeDeletionPath(episode)?.let { path -> id to path } }
+    }
+    val selectionMode = isEpisodeSelectionActive
+    val visibleSelectableEpisodeIds = remember(selectedSeason?.episodes, anime.specials, anime.mediaFiles) {
+        (selectedSeason?.episodes.orEmpty() + anime.specials + anime.mediaFiles)
+            .distinctBy { it.id }
+            .filter { episode ->
+                val path = episode.media.reference ?: episode.media.uri ?: episode.media.path
+                !path.isNullOrBlank() && episode.media.availability.name == "AVAILABLE"
+            }
+            .map { it.id }
+    }
+    val allVisibleEpisodesSelected = visibleSelectableEpisodeIds.isNotEmpty() &&
+        visibleSelectableEpisodeIds.all { it in selectedEpisodeIds }
+    val selectedEpisodeBytes = selectedEpisodeIds.sumOf { id ->
+        episodesById[id]?.fileSizeBytes?.coerceAtLeast(0L) ?: 0L
+    }
+    val selectedEpisodeSizeLabel = formatShortFileSize(LocalContext.current, selectedEpisodeBytes)
+
+    fun clearEpisodeSelection() {
+        selectedEpisodeIds = emptyList()
+        isEpisodeSelectionActive = false
+    }
+
+    fun toggleEpisodeSelection(episodeId: Long, expectedPath: String) {
+        val episode = episodesById[episodeId] ?: return
+        if (episodeDeletionPath(episode) != expectedPath) return
+        isEpisodeSelectionActive = true
+        selectedEpisodeIds = if (episodeId in selectedEpisodeIds) {
+            selectedEpisodeIds - episodeId
+        } else {
+            selectedEpisodeIds + episodeId
+        }
+    }
+
+    BackHandler(enabled = selectionMode) {
+        if (showBulkDeleteConfirmation) {
+            showBulkDeleteConfirmation = false
+        } else {
+            clearEpisodeSelection()
+        }
+    }
+
+    val selectionToolbarBottomInset = with(LocalDensity.current) {
+        WindowInsets.safeDrawing.getBottom(this).toDp()
+    }
+    val selectionToolbarHeight = 64.dp
 
     fun scrollToDetailsSection(index: Int) {
         coroutineScope.launch {
@@ -735,7 +792,13 @@ private fun ColumnScope.ReiAnixDetailsReady(
             .reiAnixScreenWidth(LocalReiAnixResponsiveMetrics.current)
             .fillMaxWidth()
             .testTag("details-episode-list"),
-        contentPadding = PaddingValues(bottom = ReiAnixTokens.Spacing.xxxl),
+        contentPadding = PaddingValues(
+            bottom = if (selectionMode) {
+                ReiAnixTokens.Spacing.xxxl + selectionToolbarHeight + selectionToolbarBottomInset
+            } else {
+                ReiAnixTokens.Spacing.xxxl
+            },
+        ),
     ) {
         item(
             key = "details-hero:" + anime.stableKey,
@@ -835,6 +898,9 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     isNext = episode.id == nextEpisode?.id,
                     onWatch = onWatch,
                     onDeleteEpisode = onDeleteEpisode,
+                    selectionMode = selectionMode,
+                    isSelected = episode.id in selectedEpisodeIds,
+                    onToggleEpisodeSelection = ::toggleEpisodeSelection,
                     onSetEpisodeIdentification = onSetEpisodeIdentification,
                     allowEpisodeIdentification = anime.mediaKind != ReiAnixMediaKind.MOVIE && anime.mediaKind != ReiAnixMediaKind.VIDEO,
                 )
@@ -870,6 +936,9 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     isNext = episode.id == nextEpisode?.id,
                     onWatch = onWatch,
                     onDeleteEpisode = onDeleteEpisode,
+                    selectionMode = selectionMode,
+                    isSelected = episode.id in selectedEpisodeIds,
+                    onToggleEpisodeSelection = ::toggleEpisodeSelection,
                     onSetEpisodeIdentification = onSetEpisodeIdentification,
                     allowEpisodeIdentification = anime.mediaKind != ReiAnixMediaKind.MOVIE && anime.mediaKind != ReiAnixMediaKind.VIDEO,
                 )
@@ -898,6 +967,9 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     isNext = episode.id == nextEpisode?.id,
                     onWatch = onWatch,
                     onDeleteEpisode = onDeleteEpisode,
+                    selectionMode = selectionMode,
+                    isSelected = episode.id in selectedEpisodeIds,
+                    onToggleEpisodeSelection = ::toggleEpisodeSelection,
                     onSetEpisodeIdentification = onSetEpisodeIdentification,
                     allowEpisodeIdentification = anime.mediaKind != ReiAnixMediaKind.MOVIE && anime.mediaKind != ReiAnixMediaKind.VIDEO,
                 )
@@ -922,10 +994,103 @@ private fun ColumnScope.ReiAnixDetailsReady(
     }
         }
         androidx.compose.animation.AnimatedVisibility(
-            visible = compactHeader,
+            visible = selectionMode,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.ExitTransition.None,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 0.dp,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(selectionToolbarHeight)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            selectedEpisodeIds = if (allVisibleEpisodesSelected) {
+                                selectedEpisodeIds.filterNot { it in visibleSelectableEpisodeIds }
+                            } else {
+                                (selectedEpisodeIds + visibleSelectableEpisodeIds).distinct()
+                            }
+                        },
+                        enabled = visibleSelectableEpisodeIds.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (allVisibleEpisodesSelected) R.string.details_deselect_all
+                                else R.string.details_select_all,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { showBulkDeleteConfirmation = true },
+                        enabled = selectedDeletionItems.isNotEmpty() &&
+                            selectedDeletionItems.size == selectedEpisodeIds.size,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.details_delete_selection,
+                                selectedEpisodeIds.size,
+                                selectedEpisodeSizeLabel,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+        if (showBulkDeleteConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showBulkDeleteConfirmation = false },
+                title = { Text(stringResource(R.string.ui_delete)) },
+                text = { Text(stringResource(R.string.details_bulk_delete_warning, selectedDeletionItems.size)) },
+                confirmButton = {
+                    TextButton(
+                        enabled = selectedDeletionItems.isNotEmpty() && selectedDeletionItems.size == selectedEpisodeIds.size,
+                        onClick = {
+                            val itemsToDelete = selectedDeletionItems
+                            showBulkDeleteConfirmation = false
+                            clearEpisodeSelection()
+                            if (itemsToDelete.isNotEmpty()) onDeleteEpisodes(itemsToDelete)
+                        },
+                    ) {
+                        Text(stringResource(R.string.ui_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBulkDeleteConfirmation = false }) {
+                        Text(stringResource(R.string.locale_cancel))
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = compactHeader && !selectionMode,
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            enter = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) else androidx.compose.animation.EnterTransition.None,
-            exit = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.ExitTransition.None,
+            enter = if (selectionMode) androidx.compose.animation.EnterTransition.None
+                else if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
+                else androidx.compose.animation.EnterTransition.None,
+            exit = if (selectionMode) androidx.compose.animation.ExitTransition.None
+                else if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                else androidx.compose.animation.ExitTransition.None,
         ) {
             ReiAnixTopBar(
                 title = anime.title,
@@ -1863,12 +2028,16 @@ private fun DetailsEpisodeItem(
     isNext: Boolean,
     onWatch: (Long) -> Unit,
     onDeleteEpisode: (Long, String) -> Unit,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onToggleEpisodeSelection: (Long, String) -> Unit,
     onSetEpisodeIdentification: suspend (Long, Int?, Double?, String, String?) -> Unit = { _, _, _, _, _ -> },
     allowEpisodeIdentification: Boolean = true,
 ) {
     var menuExpanded by remember(episode.stableKey) { mutableStateOf(false) }
     var deletePath by rememberSaveable(episode.stableKey) { mutableStateOf<String?>(null) }
     val localPath = episode.media.reference ?: episode.media.uri ?: episode.media.path
+    val canSelectForDeletion = !localPath.isNullOrBlank() && episode.media.availability.name == "AVAILABLE"
     var showIdentificationEditor by rememberSaveable(episode.stableKey) { mutableStateOf(false) }
     var seasonInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.seasonNumber?.toString().orEmpty()) }
     var numberInput by rememberSaveable(episode.stableKey) { mutableStateOf(episode.number?.toString().orEmpty()) }
@@ -1883,7 +2052,24 @@ private fun DetailsEpisodeItem(
 
     ReiAnixEpisodeCard(episode = episode, showThumbnail = showThumbnail, isCurrent = isCurrent, isNext = isNext,
         modifier = Modifier.reiAnixLandscapeSafeSides().padding(horizontal = LocalReiAnixResponsiveMetrics.current.horizontalPadding, vertical = ReiAnixTokens.Spacing.xs),
-        onPlay = { onWatch(episode.id) }, trailingContent = {
+        selectionMode = selectionMode,
+        isSelected = isSelected,
+        onLongClick = if (canSelectForDeletion) { { onToggleEpisodeSelection(episode.id, localPath.orEmpty()) } } else null,
+        onPlay = {
+            if (selectionMode) { if (canSelectForDeletion) onToggleEpisodeSelection(episode.id, localPath.orEmpty()) }
+            else onWatch(episode.id)
+        },
+        trailingContent = if (selectionMode) ({
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { checked ->
+                    if (canSelectForDeletion && checked != isSelected) {
+                        onToggleEpisodeSelection(episode.id, localPath.orEmpty())
+                    }
+                },
+                enabled = canSelectForDeletion,
+            )
+        }) else ({
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.semantics { contentDescription = episodeActionsLabel }) {
                     Icon(imageVector = Icons.Filled.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1913,7 +2099,7 @@ private fun DetailsEpisodeItem(
                     )
                 }
             }
-        })
+        }))
     deletePath?.let { path ->
         AlertDialog(
             onDismissRequest = { deletePath = null },
