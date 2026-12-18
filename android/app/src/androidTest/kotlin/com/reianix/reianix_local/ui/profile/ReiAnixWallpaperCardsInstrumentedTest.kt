@@ -267,7 +267,7 @@ class ReiAnixWallpaperCardsInstrumentedTest {
             composeRule.onNodeWithTag("profile-frame-option-cat_ears").assertDoesNotExist()
             composeRule.onNodeWithTag("profile-frame-option-accent").assertDoesNotExist()
             composeRule.onNodeWithText("Fone gamer").assertDoesNotExist()
-            for (frame in listOf("neon", "sakura", "gold")) {
+            for (frame in listOf("neon", "sakura", "gold", "sakura_blossom", "energy_blue")) {
                 composeRule.onNodeWithTag("profile-frame-option-" + frame)
                     .performScrollTo().performClick()
                 composeRule.waitUntil(timeoutMillis = 5000) { store.state.value.frame == frame }
@@ -295,6 +295,8 @@ class ReiAnixWallpaperCardsInstrumentedTest {
         val art = listOf(
             "gold" to R.drawable.profile_frame_gold,
             "neon" to R.drawable.profile_frame_neon,
+            "sakura_blossom" to R.drawable.profile_frame_sakura_blossom,
+            "energy_blue" to R.drawable.profile_frame_energy_blue,
         )
         art.forEach { (name, drawableId) ->
             assertTrue("$name should be illustrated", isIllustratedProfileFrame(name))
@@ -314,8 +316,10 @@ class ReiAnixWallpaperCardsInstrumentedTest {
                 bitmap.recycle()
             }
         }
-        assertTrue("Sakura is kept on its original implementation",
+        assertTrue("The original Sakura frame remains unchanged",
             !isIllustratedProfileFrame("sakura"))
+        assertTrue(isIllustratedProfileFrame("sakura_blossom"))
+        assertTrue(isIllustratedProfileFrame("energy_blue"))
     }
 
     @Test
@@ -346,6 +350,8 @@ class ReiAnixWallpaperCardsInstrumentedTest {
         }
         assertTrue(com.reianix.reianix_local.data.collector.CollectorRewardItem.find("frame", "galaxy") == null)
         assertTrue(profileFrameOptions.none { it.id == "galaxy" || it.id == "white" })
+        assertTrue(profileFrameOptions.any { it.id == "sakura_blossom" })
+        assertTrue(profileFrameOptions.any { it.id == "energy_blue" })
         assertTrue(!isAnimatedProfileFrame("galaxy") && !isAnimatedProfileFrame("white"))
         assertTrue(!isIllustratedProfileFrame("galaxy") && !isIllustratedProfileFrame("white"))
     }
@@ -366,6 +372,8 @@ class ReiAnixWallpaperCardsInstrumentedTest {
             }
             assertEquals("gold", normalizedProfileFrame("gold"))
             assertEquals("sakura", normalizedProfileFrame("sakura"))
+            assertEquals("sakura_blossom", normalizedProfileFrame("sakura_blossom"))
+            assertEquals("energy_blue", normalizedProfileFrame("energy_blue"))
         } finally {
             runBlocking { store.save(original) }
         }

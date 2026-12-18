@@ -1248,6 +1248,10 @@
     <string name="frame_neon_desc">Armadura luminosa, cristais e LED pulsante.</string>
     <string name="frame_sakura_desc">Pétalas rosadas flutuando ao redor da foto.</string>
     <string name="frame_gold_desc">Coroa imperial, safiras e ouro ornamentado.</string>
+    <string name="frame_sakura_blossom">Sakura floral</string>
+    <string name="frame_sakura_blossom_desc">Flores de cerejeira envolvendo a foto.</string>
+    <string name="frame_energy_blue">Energia elétrica</string>
+    <string name="frame_energy_blue_desc">Um aro azul com efeitos de energia e relâmpagos.</string>
     <string name="frame_choose_hint">Escolha a moldura da foto do perfil.</string>
     <string name="a11y_home_section">Home %1$s</string>
     <string name="a11y_home_my_list">Home Minha Lista</string>
