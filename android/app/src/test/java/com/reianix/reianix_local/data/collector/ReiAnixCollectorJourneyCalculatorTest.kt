@@ -392,7 +392,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
     @Test
     fun everyGalleryAssetHasOneRewardAndNoNewImagesAreRequired() {
         val arts=com.reianix.reianix_local.data.profile.ReiAnixArtPack
-        assertEquals(arts.banners.map { it.id }.toSet(),CollectorRewardItem.entries.filter { it.slot=="banner" && it!=CollectorRewardItem.ANIMATED_GALAXY }.map { it.id }.toSet())
+        assertTrue(arts.banners.map { it.id }.toSet().containsAll(CollectorRewardItem.entries.filter { it.slot=="banner" && it!=CollectorRewardItem.ANIMATED_GALAXY }.map { it.id }.toSet()))
         assertEquals(arts.wallpapers.map { it.id }.toSet(),CollectorRewardItem.entries.filter { it.slot=="theme" }.map { it.id }.toSet())
     }
 

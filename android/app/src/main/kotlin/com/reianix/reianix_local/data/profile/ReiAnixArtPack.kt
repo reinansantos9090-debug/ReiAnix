@@ -17,7 +17,12 @@ internal object ReiAnixArtPack {
         "ruinas_submersas" to "Ruínas submersas",
     ).map { PersonalArt("banners", it.first, it.second) } + listOf(
         "costa_estelar_turquesa" to "Costa estelar turquesa",
-    ).map { PersonalArt("banners", it.first, it.second, "png") }
+    ).map { PersonalArt("banners", it.first, it.second, "png") } + listOf(
+        "praia_entardecer" to "Praia ao entardecer",
+        "castelo_celeste" to "Castelo celeste",
+        "campo_de_flores" to "Campo de flores",
+        "lago_estrelado" to "Lago estrelado",
+    ).map { PersonalArt("banners", it.first, it.second) }
     // Keep the remaining reference image first; low-resolution presets are excluded.
     val wallpapers = listOf(
         "cidade_chuvosa_violeta" to "Cidade chuvosa violeta",

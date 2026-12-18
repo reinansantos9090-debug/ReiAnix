@@ -30,6 +30,10 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     CHUVA_NEON_PAPEL("chuva_neon_papel","theme",20,R.string.art_chuva_neon_papel),
     BECO_NEON("beco_neon","theme",50,R.string.art_beco_neon),
     ENTARDECER_NA_CIDADE("entardecer_na_cidade","theme",65,R.string.art_entardecer_na_cidade),
+    PRAIA_ENTARDECER("praia_entardecer","banner",1,R.string.art_praia_entardecer),
+    CASTELO_CELESTE("castelo_celeste","banner",1,R.string.art_castelo_celeste),
+    CAMPO_DE_FLORES("campo_de_flores","banner",1,R.string.art_campo_de_flores),
+    LAGO_ESTRELADO("lago_estrelado","banner",1,R.string.art_lago_estrelado),
     STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
 
     companion object {
@@ -40,7 +44,7 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
 
 internal data class CollectorReward(val level:Int,val items:List<CollectorRewardItem>) {
     companion object {
-        val entries = CollectorRewardItem.entries.groupBy { it.level }.toSortedMap().map { (level,items)->CollectorReward(level,items) }
+        val entries = CollectorRewardItem.entries.filter { it.level>1 }.groupBy { it.level }.toSortedMap().map { (level,items)->CollectorReward(level,items) }
     }
 }
 
