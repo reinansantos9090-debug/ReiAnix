@@ -808,8 +808,12 @@ private fun JourneySummaryCard(icon: ImageVector, value: String, label: String, 
 
 // Localize presentation only; achievement IDs, criteria and saved titles are unchanged.
 @Composable
-private fun localizedAchievementTitle(id: String, original: String): String = when (id) {
-    "first_episode" -> stringResource(R.string.journey_achievement_first_episode)
+private fun localizedAchievementTitle(id: String, original: String): String = when {
+    id.startsWith("legacy_") -> stringResource(
+        R.string.collector_legacy_achievement_title,
+        original.substringAfter(": ", original),
+    )
+    id == "first_episode" -> stringResource(R.string.journey_achievement_first_episode)
     "anime_1" -> stringResource(R.string.journey_achievement_anime_1)
     "library_10" -> stringResource(R.string.journey_achievement_library_10)
     "library_50" -> stringResource(R.string.journey_achievement_library_50)
@@ -834,8 +838,9 @@ private fun localizedAchievementTitle(id: String, original: String): String = wh
 }
 
 @Composable
-private fun localizedAchievementDescription(id: String, originalTitle: String, original: String): String = when (id) {
-    "extra_bingo" -> stringResource(R.string.collector_missions_complete_all) + " · " + stringResource(R.string.collector_missions_weekly)
+private fun localizedAchievementDescription(id: String, originalTitle: String, original: String): String = when {
+    id.startsWith("legacy_") -> stringResource(R.string.collector_legacy_achievement_desc)
+    id == "extra_bingo" -> stringResource(R.string.collector_missions_complete_all) + " · " + stringResource(R.string.collector_missions_weekly)
     "first_episode" -> stringResource(R.string.journey_achievement_first_episode_desc)
     "anime_1" -> stringResource(R.string.journey_achievement_anime_1_desc)
     "library_10" -> stringResource(R.string.journey_achievement_library_10_desc)
