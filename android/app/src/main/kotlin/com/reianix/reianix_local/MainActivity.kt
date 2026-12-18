@@ -26,6 +26,7 @@ import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.ui.settings.ReiAnixAppLocales
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsFileService
 import com.reianix.reianix_local.data.backup.ReiAnixBackupService
+import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteSettingsRepository
 
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -1777,6 +1778,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 withContext(Dispatchers.IO) {
+                    try {
+                        ReiAnixSqliteSettingsRepository(applicationContext)
+                            .setPreference("collector.achievement.backup_export.v1", "1")
+                    } catch (error: Exception) {
+                        Log.e(tag, "Could not record the backup achievement event", error)
+                    }
                     writeSettingsFileActionResult(requestId, action, "SUCCESS", "SUCCESS", message = getString(R.string.storage_backup_created))
                 }
             } catch (cancelled: CancellationException) {
