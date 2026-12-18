@@ -18,6 +18,7 @@ internal fun localizedCollectorExpansion(id: String, original: String, title: Bo
         val genre = localizedCollectorGenre(rest.substringBeforeLast('_').replace('_', ' '))
         if (description) return stringResource(R.string.collector_ext_genre_desc, threshold, genre)
         return stringResource(when (threshold) {
+            3 -> R.string.collector_ext_bronze
             10 -> R.string.collector_ext_specialist
             25 -> R.string.collector_ext_master
             else -> R.string.collector_ext_legend
@@ -154,6 +155,14 @@ internal fun localizedCollectorExpansion(id: String, original: String, title: Bo
         "extra_scenes_25" -> if (description) R.string.collector_ext_a_scenes_25_desc else R.string.collector_ext_a_scenes_25_name
         "extra_folders_5" -> if (description) R.string.collector_ext_a_folders_5_desc else R.string.collector_ext_a_folders_5_name
         "extra_bingo" -> if (description) R.string.collector_missions_complete_all else R.string.collector_missions_weekly_complete
+        "extra_curator" -> if (description) R.string.collector_ext_a_curator_desc else R.string.collector_ext_a_curator_name
+        "extra_archivist" -> if (description) R.string.collector_ext_a_archivist_desc else R.string.collector_ext_a_archivist_name
+        "extra_backlog" -> if (description) R.string.collector_ext_a_backlog_desc else R.string.collector_ext_a_backlog_name
+        "extra_season" -> if (description) R.string.collector_ext_a_season_desc else R.string.collector_ext_a_season_name
+        "extra_weekend" -> if (description) R.string.collector_ext_a_weekend_desc else R.string.collector_ext_a_weekend_name
+        "extra_comfort_zone" -> if (description) R.string.collector_ext_a_comfort_zone_desc else R.string.collector_ext_a_comfort_zone_name
+        "extra_classic_high_score" -> if (description) R.string.collector_ext_a_classic_high_score_desc else R.string.collector_ext_a_classic_high_score_name
+        "extra_backup" -> if (description) R.string.collector_ext_a_backup_desc else R.string.collector_ext_a_backup_name
         else -> null
     }
     return if (resource != null) stringResource(resource) else original
