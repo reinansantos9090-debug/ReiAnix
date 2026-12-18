@@ -45,7 +45,6 @@ internal fun extendCollectorJourney(
         target: Long,
         value: Long,
         icon: String = "CHECK_CIRCLE",
-        @Suppress("UNUSED_PARAMETER") dynamic: Boolean = false,
     ) {
         val stable = "extra_" + id
         if (achievements.any { it.id == stable }) return
@@ -68,7 +67,6 @@ internal fun extendCollectorJourney(
     fun n(value: Int) = value.toLong()
     val libraryCount = n(library.size)
     val episodeCount = n(completedRows.count { it.animeId in library })
-    val animeCount = n(complete.size)
     val animeMarathon = completedRows.filter { it.animeId in library }
         .groupingBy { it.animeId }.eachCount().values.maxOrNull() ?: 0
     val genres = complete.flatMap { row ->
@@ -174,7 +172,7 @@ internal fun extendCollectorJourney(
                 "genre_" + stableGenre + "_" + target,
                 tier + " de " + label,
                 "Conclua " + target + " títulos de " + label + ".",
-                "Exploração", target.toLong(), count, "LOCAL_OFFER_OUTLINED", dynamic = true,
+                "Exploração", target.toLong(), count, "LOCAL_OFFER_OUTLINED",
             )
         }
     }
