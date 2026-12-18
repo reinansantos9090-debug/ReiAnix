@@ -1124,6 +1124,9 @@ fun ReiAnixEpisodeCard(
     episode: ReiAnixEpisodeUiModel,
     modifier: Modifier = Modifier,
     onPlay: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
     trailingContent: (@Composable () -> Unit)? = null,
     isCurrent: Boolean = false,
     isNext: Boolean = false,
@@ -1164,13 +1167,14 @@ fun ReiAnixEpisodeCard(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (playable) {
-                    Modifier.clickable(
-                        onClick = { onPlay?.invoke() },
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = { if (selectionMode || playable) onPlay?.invoke() },
+                        onLongClick = onLongClick,
                     )
-                } else {
-                    Modifier
-                },
+                } else if (playable) {
+                    Modifier.clickable(onClick = { onPlay?.invoke() })
+                } else Modifier,
             )
             .semantics {
                 this.contentDescription = episodeAccessibilityLabel
@@ -1179,6 +1183,7 @@ fun ReiAnixEpisodeCard(
         shape = ReiAnixTokens.Shapes.card,
         colors = CardDefaults.cardColors(
             containerColor = when {
+                selectionMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                 isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
                 isNext -> reiAnixContentTint(MaterialTheme.colorScheme.surfaceContainer)
                 else -> reiAnixScreenBackground()
@@ -1245,6 +1250,18 @@ fun ReiAnixEpisodeCard(
                             )
                         }
                     }
+                if (selectionMode && isSelected) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopStart).padding(ReiAnixTokens.Spacing.xs).size(20.dp),
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
             }
             Column(
                 modifier = Modifier
