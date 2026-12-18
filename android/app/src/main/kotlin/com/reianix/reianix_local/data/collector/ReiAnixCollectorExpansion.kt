@@ -161,7 +161,7 @@ internal fun extendCollectorJourney(
     }
 
     // One four-tier ladder for six commonly used genres; no parallel specialization families.
-    listOf("Action", "Adventure", "Comedy", "Drama", "Fantasy", "Romance").forEach { rawGenre ->
+    listOf("Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Romance").forEach { rawGenre ->
         val key = ReiAnixGenreNames.key(rawGenre)
         if (key !in catalogGenres) return@forEach
         val stableGenre = key.removePrefix(ReiAnixGenreNames.PREFIX).replace(' ', '_')
@@ -198,8 +198,6 @@ internal fun extendCollectorJourney(
 
     // A small set of meaningful collection milestones; close duplicate thresholds were removed.
     achievement("films_25", "Cinéfilo", "Conclua 25 filmes locais.", "Consumo", 25, films, "MOVIE_OUTLINED")
-    achievement("notes_25", "Cronista", "Adicione notas pessoais a 25 títulos.", "Coleção", 25, notes, "EDIT")
-    achievement("tags_25", "Organizador", "Adicione etiquetas a 25 títulos.", "Coleção", 25, tagged, "LOCAL_OFFER_OUTLINED")
     achievement("ratings_50", "Crítico", "Avalie 50 títulos da sua biblioteca.", "Coleção", 50, ratings, "STAR")
     achievement("scenes_25", "Guardião das Memórias", "Salve 25 cenas favoritas.", "Coleção", 25, scenes, "MOVIE_OUTLINED")
     achievement("folders_5", "Bibliotecário", "Organize sua biblioteca em 5 pastas locais.", "Coleção", 5, extras.folderCount.toLong(), "FOLDER")
