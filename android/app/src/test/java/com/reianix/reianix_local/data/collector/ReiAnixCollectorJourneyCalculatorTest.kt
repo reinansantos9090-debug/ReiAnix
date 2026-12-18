@@ -125,7 +125,10 @@ class ReiAnixCollectorJourneyCalculatorTest {
     fun existingUnlockedGoalsAreArchivedAndTheirLevelDoesNotDrop() {
         val empty = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
         val previousXp = 1872 + (250 - 100) * 28
-        val prefs = mapOf("collector.xp.v2.grant.a.old_ratings_achievement" to previousXp.toString())
+        val prefs = mapOf(
+            "collector.xp.v2.migration" to previousXp.toString(),
+            "collector.xp.v2.grant.a.old_ratings_achievement" to "25",
+        )
         val migrated = CollectorProgression.reconcile(empty, emptyList(), prefs, today = "2026-12-01")
         assertTrue(migrated.journey.level >= 250)
         assertTrue(migrated.journey.achievements.any { it.id == "legacy_old_ratings_achievement" && it.unlocked })
