@@ -259,8 +259,6 @@
     <string name="collector_ext_a_archivist_desc">Organize 10 titles with tags, notes, or manual metadata.</string>
     <string name="collector_ext_a_backlog_name">Backlog clearer</string>
     <string name="collector_ext_a_backlog_desc">Resume a paused or dropped title and complete it.</string>
-    <string name="collector_ext_a_season_name">Clean finish</string>
-    <string name="collector_ext_a_season_desc">Complete an entire season without marking the title as dropped.</string>
     <string name="collector_ext_a_weekend_name">Light weekend</string>
     <string name="collector_ext_a_weekend_desc">Complete 5 episodes on Saturdays or Sundays.</string>
     <string name="collector_ext_a_comfort_zone_name">Out of your comfort zone</string>
