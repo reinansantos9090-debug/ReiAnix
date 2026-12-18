@@ -3,6 +3,7 @@ package com.reianix.reianix_local.data.sqlite
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -49,6 +50,14 @@ internal fun recordCollectorProgress(
     }
     else if (after.watched != true) {
         db.delete("preferences", "key = ? AND value <> ?", arrayOf(ReiAnixCollectorHistory.REPLAY_PREFIX + after.id, "done"))
+    }
+    if (playbackCheckpoint && !completed(before) && completed(after)) {
+        val dayOfWeek = Calendar.getInstance().apply {
+            timeInMillis = (timestamp * 1000.0).toLong()
+        }.get(Calendar.DAY_OF_WEEK)
+        if (dayOfWeek == Calendar.SATURDAY || dayOfWeek == Calendar.SUNDAY) {
+            recordCollectorAction(db, "weekend_episode", after.id.toString(), timestamp)
+        }
     }
     if (completed(before) || !completed(after)) return
     val unfinished = db.rawQuery(
