@@ -712,8 +712,8 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
     }
 
-    val selectionToolbarTopInset = with(LocalDensity.current) {
-        WindowInsets.safeDrawing.getTop(this).toDp()
+    val selectionToolbarBottomInset = with(LocalDensity.current) {
+        WindowInsets.safeDrawing.getBottom(this).toDp()
     }
     val selectionToolbarHeight = 64.dp
 
@@ -793,8 +793,11 @@ private fun ColumnScope.ReiAnixDetailsReady(
             .fillMaxWidth()
             .testTag("details-episode-list"),
         contentPadding = PaddingValues(
-            top = if (selectionMode) selectionToolbarTopInset + selectionToolbarHeight else 0.dp,
-            bottom = ReiAnixTokens.Spacing.xxxl,
+            bottom = if (selectionMode) {
+                ReiAnixTokens.Spacing.xxxl + selectionToolbarHeight + selectionToolbarBottomInset
+            } else {
+                ReiAnixTokens.Spacing.xxxl
+            },
         ),
     ) {
         item(
@@ -992,55 +995,23 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = selectionMode,
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             enter = androidx.compose.animation.EnterTransition.None,
             exit = androidx.compose.animation.ExitTransition.None,
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                 color = MaterialTheme.colorScheme.background,
                 tonalElevation = 0.dp,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
                         .height(selectionToolbarHeight)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    IconButton(onClick = ::clearEpisodeSelection) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.locale_cancel))
-                    }
-                    if (selectedEpisodeIds.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.details_select_items),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    } else {
-                        TextButton(
-                            onClick = { showBulkDeleteConfirmation = true },
-                            enabled = selectedDeletionItems.isNotEmpty() &&
-                                selectedDeletionItems.size == selectedEpisodeIds.size,
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.details_delete_selection,
-                                    selectedEpisodeIds.size,
-                                    selectedEpisodeSizeLabel,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
                     TextButton(
                         onClick = {
                             selectedEpisodeIds = if (allVisibleEpisodesSelected) {
@@ -1050,7 +1021,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
                             }
                         },
                         enabled = visibleSelectableEpisodeIds.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
                         Text(
                             text = stringResource(
@@ -1058,7 +1029,26 @@ private fun ColumnScope.ReiAnixDetailsReady(
                                 else R.string.details_select_all,
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { showBulkDeleteConfirmation = true },
+                        enabled = selectedDeletionItems.isNotEmpty() &&
+                            selectedDeletionItems.size == selectedEpisodeIds.size,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.details_delete_selection,
+                                selectedEpisodeIds.size,
+                                selectedEpisodeSizeLabel,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                             maxLines = 1,
                             softWrap = false,
                         )
