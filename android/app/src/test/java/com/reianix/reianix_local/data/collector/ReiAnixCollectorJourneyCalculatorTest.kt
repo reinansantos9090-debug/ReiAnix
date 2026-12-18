@@ -173,7 +173,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
         }
         assertTrue(preserved.unlocked)
         assertEquals("Histórico", preserved.category)
-        assertEquals(48, migrated.journey.achievementsTotal)
+        assertEquals(52, migrated.journey.achievementsTotal)
         assertTrue(migrated.journey.achievementsUnlocked < migrated.journey.achievementsTotal)
         assertTrue(migrated.journey.xp >= previousXp)
     }
