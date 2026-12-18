@@ -1227,10 +1227,7 @@
   <string name="art_samurai_rubro_cinematico">Karmesen Samurai</string>
   <string name="art_oceano_azul">Blauer Ozean</string>
   <string name="art_chuva_neon">Neonregen</string>
-  <string name="art_quarto_gamer">Spielraum</string>
   <string name="art_ruinas_submersas">Untergetauchte Ruinen</string>
-  <string name="art_sakura_lunar">Lunar Sakura</string>
-  <string name="art_ruas_neon_violeta">Violettneonstraßen</string>
   <string name="art_costa_estelar_turquesa">Türkisstern-Küste</string>
   <string name="art_cidade_chuvosa_violeta">Violettregenstadt</string>
   <string name="art_cafe_chuvoso">Rainy Café</string>
@@ -1242,14 +1239,10 @@
   <string name="frame_neon">Blaue Neon</string>
   <string name="frame_sakura">Magische Sakura</string>
   <string name="frame_gold">Königliches Gold</string>
-  <string name="frame_galaxy">Galaxie</string>
-  <string name="frame_white">Weiß</string>
   <string name="frame_none_desc">Verwenden Sie das Profilbild ohne Effekte.</string>
   <string name="frame_neon_desc">Glanzende Rüstung, Kristalle und pulsierende LEDs.</string>
   <string name="frame_sakura_desc">Pinkblätter schweben im Bild.</string>
   <string name="frame_gold_desc">Kaiserliche Krone, Saphiren und geschmücktes Gold.</string>
-  <string name="frame_galaxy_desc">Himmelskristalle, Amethysten und blinkende Sterne.</string>
-  <string name="frame_white_desc">Klassische weiße Umrisse.</string>
   <string name="frame_choose_hint">Wählen Sie einen Rahmen für Ihr Profilfoto.</string>
   <string name="a11y_home_section">Zuhause: %1$s</string>
   <string name="a11y_home_my_list">Zuhause: Meine Liste</string>

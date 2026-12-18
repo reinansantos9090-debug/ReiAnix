@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">深紅の侍</string>
     <string name="art_oceano_azul">青い海</string>
     <string name="art_chuva_neon">ネオンの雨</string>
-    <string name="art_quarto_gamer">ゲーム部屋</string>
     <string name="art_ruinas_submersas">水没遺跡</string>
-    <string name="art_sakura_lunar">月夜の桜</string>
-    <string name="art_ruas_neon_violeta">紫のネオン街</string>
     <string name="art_costa_estelar_turquesa">ターコイズの星空海岸</string>
     <string name="art_cidade_chuvosa_violeta">紫の雨の街</string>
     <string name="art_cafe_chuvoso">雨のカフェ</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">青いネオン</string>
     <string name="frame_sakura">魔法の桜</string>
     <string name="frame_gold">ロイヤルゴールド</string>
-    <string name="frame_galaxy">銀河</string>
-    <string name="frame_white">白</string>
     <string name="frame_none_desc">プロフィール写真をエフェクトなしで使用。</string>
     <string name="frame_neon_desc">輝く鎧、水晶、脈動するLED。</string>
     <string name="frame_sakura_desc">写真の周りを舞うピンクの花びら。</string>
     <string name="frame_gold_desc">帝冠、サファイア、装飾的な金。</string>
-    <string name="frame_galaxy_desc">天空の水晶、アメジスト、きらめく星。</string>
-    <string name="frame_white_desc">クラシックな白い輪郭。</string>
     <string name="frame_choose_hint">プロフィール写真のフレームを選んでください。</string>
     <string name="a11y_home_section">ホーム：%1$s</string>
     <string name="a11y_home_my_list">ホーム：マイリスト</string>

@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">क्रीमसन समुराई</string>
     <string name="art_oceano_azul">नीला सागर</string>
     <string name="art_chuva_neon">नियोन वर्षा</string>
-    <string name="art_quarto_gamer">गेमिंग कक्ष</string>
     <string name="art_ruinas_submersas">डूबे हुए खंडहर</string>
-    <string name="art_sakura_lunar">चंद्र साकुरा</string>
-    <string name="art_ruas_neon_violeta">वायलेट नीयन सड़कों</string>
     <string name="art_costa_estelar_turquesa">तुर्किज़ स्टार तट</string>
     <string name="art_cidade_chuvosa_violeta">बैंगनी बारिश वाला शहर</string>
     <string name="art_cafe_chuvoso">रेनी कैफे</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">नीला नीलम</string>
     <string name="frame_sakura">जादुई साकुरा</string>
     <string name="frame_gold">शाही सोना</string>
-    <string name="frame_galaxy">आकाशगंगा</string>
-    <string name="frame_white">सफेद</string>
     <string name="frame_none_desc">बिना प्रभाव के प्रोफ़ाइल फोटो का उपयोग करें।</string>
     <string name="frame_neon_desc">चमकती कवच, क्रिस्टल और धड़कती एलईडी।</string>
     <string name="frame_sakura_desc">फोटो के चारों ओर घूम रहे गुलाबी पत्ते।</string>
     <string name="frame_gold_desc">शाही मुकुट, सफीर और सुशोभित सोना।</string>
-    <string name="frame_galaxy_desc">आकाशीय क्रिस्टल, अमेथिस्ट और चमकते सितारे।</string>
-    <string name="frame_white_desc">क्लासिक सफेद रूपरेखा।</string>
     <string name="frame_choose_hint">अपनी प्रोफ़ाइल फोटो के लिए फ्रेम चुनें।</string>
     <string name="a11y_home_section">घर:%1$s</string>
     <string name="a11y_home_my_list">घर: मेरी सूची</string>

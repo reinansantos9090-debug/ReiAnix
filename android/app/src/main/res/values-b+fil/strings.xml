@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Karmesy samurai</string>
     <string name="art_oceano_azul">Karagatan</string>
     <string name="art_chuva_neon">Pag-ulan ng neon</string>
-    <string name="art_quarto_gamer">Sala ng paglalaro</string>
     <string name="art_ruinas_submersas">Ang mga ruins na nalubog</string>
-    <string name="art_sakura_lunar">Sakura ng buwan</string>
-    <string name="art_ruas_neon_violeta">Mga kalye na may violet neon</string>
     <string name="art_costa_estelar_turquesa">Bantayan na may mga bituin na turquoise</string>
     <string name="art_cidade_chuvosa_violeta">Violet na lungsod ng ulan</string>
     <string name="art_cafe_chuvoso">Kafe na may ulan</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Ang asul na neon</string>
     <string name="frame_sakura">Magical na Sakura</string>
     <string name="frame_gold">Ginto ng hari</string>
-    <string name="frame_galaxy">Galaksiya</string>
-    <string name="frame_white">Puti</string>
     <string name="frame_none_desc">Gamitin ang larawan ng profile na walang mga epekto.</string>
     <string name="frame_neon_desc">Lumilitaw na armadura, mga kristal at lumilitaw na mga LED.</string>
     <string name="frame_sakura_desc">Ang mga rosas na bulaklak na lumulutang sa paligid ng larawan.</string>
     <string name="frame_gold_desc">Imperyal na korona, sapir at pinahihirang ginto.</string>
-    <string name="frame_galaxy_desc">Ang mga kristal sa langit, mga amethyst at mga bituin na nag-iinis.</string>
-    <string name="frame_white_desc">Klasikong puting outline.</string>
     <string name="frame_choose_hint">Pumili ng isang frame para sa iyong profile photo.</string>
     <string name="a11y_home_section">Sa tahanan:%1$s</string>
     <string name="a11y_home_my_list">Home: Ang aking listahan</string>

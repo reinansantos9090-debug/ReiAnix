@@ -1227,10 +1227,7 @@
   <string name="art_samurai_rubro_cinematico">크림슨 사무라이</string>
   <string name="art_oceano_azul">푸른 바다</string>
   <string name="art_chuva_neon">네온 비</string>
-  <string name="art_quarto_gamer">게임실</string>
   <string name="art_ruinas_submersas">잠수함 유적</string>
-  <string name="art_sakura_lunar">달 사쿠라</string>
-  <string name="art_ruas_neon_violeta">비올릿 네온 거리</string>
   <string name="art_costa_estelar_turquesa">투르쿠아스 별이 있는 해안</string>
   <string name="art_cidade_chuvosa_violeta">보라색 비의 도시</string>
   <string name="art_cafe_chuvoso">레니 카페</string>
@@ -1242,14 +1239,10 @@
   <string name="frame_neon">파란색 네온</string>
   <string name="frame_sakura">마법 사쿠라</string>
   <string name="frame_gold">왕실 금</string>
-  <string name="frame_galaxy">은하</string>
-  <string name="frame_white">흰색</string>
   <string name="frame_none_desc">효과 없이 프로필 사진을 사용하세요.</string>
   <string name="frame_neon_desc">빛나는 갑옷, 크리스탈과 발사 LED.</string>
   <string name="frame_sakura_desc">사진 주변에서 떠다니는 분홍색 꽃잎.</string>
   <string name="frame_gold_desc">황제 왕관, 사피르와 장식 금</string>
-  <string name="frame_galaxy_desc">천상의 결정, 아메티스트, 깜빡이는 별</string>
-  <string name="frame_white_desc">고전적인 흰색 윤곽.</string>
   <string name="frame_choose_hint">프로필 사진에 프레임을 선택하세요.</string>
   <string name="a11y_home_section">홈: %1$s</string>
   <string name="a11y_home_my_list">홈: 내 목록</string>

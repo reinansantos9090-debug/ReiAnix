@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * vector tracing or a moving stripe across the user's face.
  */
 internal fun isIllustratedProfileFrame(frame: String): Boolean =
-    frame == "gold" || frame == "neon" || frame == "galaxy"
+    frame == "gold" || frame == "neon"
 
 /** Placement shared with the portrait compositor: the accessory ACTUALLY touches
  * the upper edge of the circular photo, rather than centering a padded PNG. */
@@ -96,7 +96,6 @@ internal fun IllustratedProfileFrame(
     val drawableId = when (frame) {
         "gold" -> R.drawable.profile_frame_gold
         "neon" -> R.drawable.profile_frame_neon
-        "galaxy" -> R.drawable.profile_frame_galaxy
         else -> return
     }
 
@@ -123,14 +122,12 @@ internal fun IllustratedProfileFrame(
             val tint = when (frame) {
                 "gold" -> Color(0xFFFFEEAF)
                 "neon" -> Color(0xFF86E9FF)
-                "galaxy" -> Color(0xFFCDB9FF)
-                else -> Color(0xFFCDB9FF)
+                else -> Color(0xFF86E9FF)
             }
             val points = when (frame) {
                 "gold" -> listOf(0.13f to 0.31f, 0.86f to 0.30f, 0.71f to 0.83f)
                 "neon" -> listOf(0.23f to 0.16f, 0.80f to 0.76f, 0.18f to 0.71f)
-                "galaxy" -> listOf(0.19f to 0.31f, 0.79f to 0.25f, 0.65f to 0.83f)
-                else -> listOf(0.15f to 0.44f, 0.84f to 0.44f, 0.50f to 0.87f)
+                else -> listOf(0.23f to 0.16f, 0.80f to 0.76f, 0.18f to 0.71f)
             }
             points.forEachIndexed { index, pair ->
                 drawTinyFixedStar(

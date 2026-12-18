@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Багровый самурай</string>
     <string name="art_oceano_azul">Синий океан</string>
     <string name="art_chuva_neon">Неоновый дождь</string>
-    <string name="art_quarto_gamer">Игровая комната</string>
     <string name="art_ruinas_submersas">Затопленные руины</string>
-    <string name="art_sakura_lunar">Лунная сакура</string>
-    <string name="art_ruas_neon_violeta">Фиолетовые неоновые улицы</string>
     <string name="art_costa_estelar_turquesa">Бирюзовый звёздный берег</string>
     <string name="art_cidade_chuvosa_violeta">Фиолетовый дождливый город</string>
     <string name="art_cafe_chuvoso">Дождливое кафе</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Синий неон</string>
     <string name="frame_sakura">Волшебная сакура</string>
     <string name="frame_gold">Королевское золото</string>
-    <string name="frame_galaxy">Галактика</string>
-    <string name="frame_white">Белая</string>
     <string name="frame_none_desc">Фото профиля без эффектов.</string>
     <string name="frame_neon_desc">Светящиеся доспехи, кристаллы и пульсирующие светодиоды.</string>
     <string name="frame_sakura_desc">Розовые лепестки, парящие вокруг фотографии.</string>
     <string name="frame_gold_desc">Императорская корона, сапфиры и узорное золото.</string>
-    <string name="frame_galaxy_desc">Небесные кристаллы, аметисты и мерцающие звёзды.</string>
-    <string name="frame_white_desc">Классический белый контур.</string>
     <string name="frame_choose_hint">Выберите рамку для фото профиля.</string>
     <string name="a11y_home_section">Главная: %1$s</string>
     <string name="a11y_home_my_list">Главная: Мой список</string>

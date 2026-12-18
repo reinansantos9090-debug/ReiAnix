@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Thủy thủ Samurai</string>
     <string name="art_oceano_azul">Biển xanh</string>
     <string name="art_chuva_neon">Mưa Neon</string>
-    <string name="art_quarto_gamer">Phòng chơi game</string>
     <string name="art_ruinas_submersas">Các tàn tích bị ngập nước</string>
-    <string name="art_sakura_lunar">Sakura mặt trăng</string>
-    <string name="art_ruas_neon_violeta">Những con đường màu xanh lá cây</string>
     <string name="art_costa_estelar_turquesa">Bờ biển có ngôi sao màu xanh lá cây</string>
     <string name="art_cidade_chuvosa_violeta">Thành phố mưa phết</string>
     <string name="art_cafe_chuvoso">Cafe mưa</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Neon xanh</string>
     <string name="frame_sakura">Sakura ma thuật</string>
     <string name="frame_gold">vàng hoàng gia</string>
-    <string name="frame_galaxy">Thiên hà</string>
-    <string name="frame_white">Trắng</string>
     <string name="frame_none_desc">Sử dụng hình ảnh hồ sơ mà không có tác dụng.</string>
     <string name="frame_neon_desc">Tăng giáp tỏa sáng, tinh thể và đèn LED xung.</string>
     <string name="frame_sakura_desc">Những lá màu hồng lơ lửng quanh bức ảnh.</string>
     <string name="frame_gold_desc">vương miện hoàng gia, sapphires và vàng trang trí.</string>
-    <string name="frame_galaxy_desc">Các tinh thể thiên đàng, amethyst và các ngôi sao nhấp nháy.</string>
-    <string name="frame_white_desc">Hình vẽ trắng cổ điển.</string>
     <string name="frame_choose_hint">Chọn khung hình cho bức ảnh hồ sơ của bạn.</string>
     <string name="a11y_home_section">Nhà: %1$s</string>
     <string name="a11y_home_my_list">Trang chủ: Danh sách của tôi</string>

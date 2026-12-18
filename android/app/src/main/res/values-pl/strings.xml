@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Szkarłatny samuraj</string>
     <string name="art_oceano_azul">Niebieski ocean</string>
     <string name="art_chuva_neon">Deszcz neonowy</string>
-    <string name="art_quarto_gamer">Sala do gier</string>
     <string name="art_ruinas_submersas">Zniknięte ruiny</string>
-    <string name="art_sakura_lunar">Sakoura księżycowa</string>
-    <string name="art_ruas_neon_violeta">Ulice z fioletowego neonu</string>
     <string name="art_costa_estelar_turquesa">Turkizowa gwiazdka wybrzeża</string>
     <string name="art_cidade_chuvosa_violeta">Miasto z fioletowymi deszczami</string>
     <string name="art_cafe_chuvoso">Kafeteria deszczowa</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Niebieski neon</string>
     <string name="frame_sakura">Magiczna sakura</string>
     <string name="frame_gold">Złoto królewskie</string>
-    <string name="frame_galaxy">Galaktyka</string>
-    <string name="frame_white">Biały</string>
     <string name="frame_none_desc">Użyj zdjęcia profilowego bez efektów.</string>
     <string name="frame_neon_desc">Świecająca zbroja, kryształy i pulsujące LED.</string>
     <string name="frame_sakura_desc">Różowe płatki pływające wokół zdjęcia.</string>
     <string name="frame_gold_desc">Korona cesarska, safyry i ozdobione złoto.</string>
-    <string name="frame_galaxy_desc">Niebiańskie kryształy, ametysty i błyszczące gwiazdy.</string>
-    <string name="frame_white_desc">Klasyczny biały kontur.</string>
     <string name="frame_choose_hint">Wybierz ramę do zdjęcia profilowego.</string>
     <string name="a11y_home_section">Dom: %1$s</string>
     <string name="a11y_home_my_list">Dom: Moja lista</string>

@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Carmesse samurai</string>
     <string name="art_oceano_azul">Blauwe oceaan</string>
     <string name="art_chuva_neon">Neonregen</string>
-    <string name="art_quarto_gamer">Speelkamer</string>
     <string name="art_ruinas_submersas">Onder water gedompelde ruïnes</string>
-    <string name="art_sakura_lunar">Maandelijke sakura</string>
-    <string name="art_ruas_neon_violeta">Violetsneon straten</string>
     <string name="art_costa_estelar_turquesa">Turquoise sterrenkust</string>
     <string name="art_cidade_chuvosa_violeta">Violets regenstad</string>
     <string name="art_cafe_chuvoso">Regende koffie</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Blauwe neon</string>
     <string name="frame_sakura">Magische sakura</string>
     <string name="frame_gold">Koninklijk goud</string>
-    <string name="frame_galaxy">Galaxie</string>
-    <string name="frame_white">Witte</string>
     <string name="frame_none_desc">Gebruik de profielfoto zonder effecten.</string>
     <string name="frame_neon_desc">Glanzend wapen, kristallen en pulserende LED\'s.</string>
     <string name="frame_sakura_desc">Roze bloembladeren drijven rond de foto.</string>
     <string name="frame_gold_desc">Keizerlijke kroon, saffieren en sierlijk goud.</string>
-    <string name="frame_galaxy_desc">Hemelse kristallen, amethysten en knipperende sterren.</string>
-    <string name="frame_white_desc">Klassieke witte lijn.</string>
     <string name="frame_choose_hint">Kies een frame voor je profielfoto.</string>
     <string name="a11y_home_section">Huis:%1$s</string>
     <string name="a11y_home_my_list">Huis: Mijn lijst</string>

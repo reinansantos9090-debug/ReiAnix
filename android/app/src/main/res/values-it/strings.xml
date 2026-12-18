@@ -1227,10 +1227,7 @@
   <string name="art_samurai_rubro_cinematico">Samurai cremosi</string>
   <string name="art_oceano_azul">Oceano azzurro</string>
   <string name="art_chuva_neon">Pioggia di neon</string>
-  <string name="art_quarto_gamer">Sala giochi</string>
   <string name="art_ruinas_submersas">Ruine sommerse</string>
-  <string name="art_sakura_lunar">Sakura lunare</string>
-  <string name="art_ruas_neon_violeta">Strade di neon violato</string>
   <string name="art_costa_estelar_turquesa">Costa stellata turchese</string>
   <string name="art_cidade_chuvosa_violeta">Città piovosa viola</string>
   <string name="art_cafe_chuvoso">Rainy Cafe</string>
@@ -1242,14 +1239,10 @@
   <string name="frame_neon">Neon blu</string>
   <string name="frame_sakura">Sakura magica</string>
   <string name="frame_gold">Oro reale</string>
-  <string name="frame_galaxy">Galassia</string>
-  <string name="frame_white">Bianco</string>
   <string name="frame_none_desc">Utilizzare la foto del profilo senza effetti.</string>
   <string name="frame_neon_desc">Armatura luminosa, cristalli e LED pulsanti.</string>
   <string name="frame_sakura_desc">Petali rosa che galleggiano intorno alla foto.</string>
   <string name="frame_gold_desc">Corona imperiale, zaffiri e oro ornato.</string>
-  <string name="frame_galaxy_desc">Cristalli celesti, ameti e stelle scintillanti.</string>
-  <string name="frame_white_desc">Un classico contorno bianco.</string>
   <string name="frame_choose_hint">Scegli un quadro per la tua foto di profilo.</string>
   <string name="a11y_home_section">Home: %1$s</string>
   <string name="a11y_home_my_list">Home: la mia lista</string>

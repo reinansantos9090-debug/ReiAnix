@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">ชาวเสมูไรสีแครมสัน</string>
     <string name="art_oceano_azul">ทะเลฟ้า</string>
     <string name="art_chuva_neon">น้ําฝนเนียน</string>
-    <string name="art_quarto_gamer">ห้องเล่น</string>
     <string name="art_ruinas_submersas">ผ่าลายที่ลึกลงไป</string>
-    <string name="art_sakura_lunar">ซากูระจันทร์</string>
-    <string name="art_ruas_neon_violeta">ถนนเนออนสีม่วง</string>
     <string name="art_costa_estelar_turquesa">ท่าชายฝั่งที่มีดวงดาวเทียม</string>
     <string name="art_cidade_chuvosa_violeta">เมืองที่มีฝนฟ้าคะนอง</string>
     <string name="art_cafe_chuvoso">ร้านกาแฟฝน</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">นีโอนสีฟ้า</string>
     <string name="frame_sakura">ซากูระเวทย์</string>
     <string name="frame_gold">ทองแดงราช</string>
-    <string name="frame_galaxy">กาแล็กซี่</string>
-    <string name="frame_white">สีขาว</string>
     <string name="frame_none_desc">ใช้รูปโปรไฟล์โดยไม่มีผล</string>
     <string name="frame_neon_desc">กระปุกที่ส่องแสง คริสตัล และ LED ที่เต้น</string>
     <string name="frame_sakura_desc">ดอกไม้สีชมพูที่ไหลอยู่รอบๆรูป</string>
     <string name="frame_gold_desc">พระมหากษัตริย์ สะพาย และทองประดับ</string>
-    <string name="frame_galaxy_desc">คริสตัลชั้นฟ้า แอเมทิสต์ และดวงดาวที่จิ้มจิ้ม</string>
-    <string name="frame_white_desc">แผนสีขาวแบบคลาสสิก</string>
     <string name="frame_choose_hint">เลือกกรอบสําหรับรูปโปรไฟล์ของคุณ</string>
     <string name="a11y_home_section">บ้าน:%1$s</string>
     <string name="a11y_home_my_list">บ้าน: รายการของฉัน</string>

@@ -20,7 +20,7 @@ internal const val DEFAULT_PROFILE_AVATAR_ID = "fire"
 /** User-owned local profile, entirely independent of catalog metadata and external accounts. */
 /** Retired frame styles must not reappear after an upgrade, even in saved profiles. */
 internal fun normalizedProfileFrame(frame: String): String =
-    if (frame == "headset" || frame == "cat_ears" || frame == "accent") "none" else frame
+    if (frame in setOf("headset", "cat_ears", "accent", "galaxy", "white")) "none" else frame
 
 data class ReiAnixProfile(
     val name: String = "",
@@ -50,15 +50,20 @@ class ReiAnixProfileStore private constructor(context: Context) {
         }
     }
 
-    private fun read() = ReiAnixProfile(
+    private fun read(): ReiAnixProfile {
+        val savedFrame = prefs.getString("frame", "none").orEmpty()
+        val cleanFrame = normalizedProfileFrame(savedFrame)
+        if (cleanFrame != savedFrame) check(prefs.edit().putString("frame", cleanFrame).commit())
+        return ReiAnixProfile(
         name = prefs.getString("name", "").orEmpty(),
         bio = prefs.getString("bio", "").orEmpty(),
         avatar = prefs.getString("avatar", DEFAULT_PROFILE_AVATAR_ID) ?: DEFAULT_PROFILE_AVATAR_ID,
         photo = prefs.getString("photo", null),
-        frame = normalizedProfileFrame(prefs.getString("frame", "none").orEmpty()),
+        frame = cleanFrame,
         color = prefs.getString("color", "blue").orEmpty(),
         featuredAnimeId = prefs.getLong("featured", 0L).takeIf { it > 0L },
-    )
+        )
+    }
 
     fun image(name: String?): File? =
         name?.takeIf { it.matches(Regex("[a-f0-9-]+[.]jpg")) }

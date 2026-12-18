@@ -116,7 +116,6 @@ internal fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, 
     val photo = store.image(display.photo)
     var photoFailed by remember(photo) { mutableStateOf(false) }
     val animated = isAnimatedProfileFrame(display.frame)
-    val ring = if (display.frame == "white") Color.White else Color.Transparent
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         // The Royal crown is a top accessory, not a circular ring. Its illustration
         // is cropped and anchored to the upper edge of the portrait.
@@ -126,13 +125,12 @@ internal fun ProfileAvatar(profile: ReiAnixProfile, store: ReiAnixProfileStore, 
             topAccessory != null -> Modifier
                 .size(size * topAccessory.portraitDiameter)
                 .offset(y = size * topAccessory.portraitOffsetY)
-            display.frame == "neon" || display.frame == "galaxy" ->
+            display.frame == "neon" ->
                 Modifier.fillMaxSize().padding(size * 0.11f)
             else -> Modifier.fillMaxSize().padding(if (animated) size * 0.11f else 0.dp)
         }
         Box(
             portraitModifier
-                .then(if (ring != Color.Transparent) Modifier.border(2.dp, ring, CircleShape).padding(3.dp) else Modifier)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
@@ -1099,8 +1097,6 @@ private fun localizedFrameTitle(option: ProfileFrameOption): String = when (opti
     "neon" -> stringResource(R.string.frame_neon)
     "sakura" -> stringResource(R.string.frame_sakura)
     "gold" -> stringResource(R.string.frame_gold)
-    "galaxy" -> stringResource(R.string.frame_galaxy)
-    "white" -> stringResource(R.string.frame_white)
     else -> option.title
 }
 
@@ -1110,7 +1106,5 @@ private fun localizedFrameDescription(option: ProfileFrameOption): String = when
     "neon" -> stringResource(R.string.frame_neon_desc)
     "sakura" -> stringResource(R.string.frame_sakura_desc)
     "gold" -> stringResource(R.string.frame_gold_desc)
-    "galaxy" -> stringResource(R.string.frame_galaxy_desc)
-    "white" -> stringResource(R.string.frame_white_desc)
     else -> option.description
 }

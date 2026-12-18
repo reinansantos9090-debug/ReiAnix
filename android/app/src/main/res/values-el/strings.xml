@@ -1227,10 +1227,7 @@
     <string name="art_samurai_rubro_cinematico">Καρμεζάνιο σαμουράι</string>
     <string name="art_oceano_azul">Μπλε ωκεανό</string>
     <string name="art_chuva_neon">Νεονοβροχή</string>
-    <string name="art_quarto_gamer">Τάμα παιχνιδιών</string>
     <string name="art_ruinas_submersas">Πυροκείμενα ερείπια</string>
-    <string name="art_sakura_lunar">Σεληνιακή σακούρα</string>
-    <string name="art_ruas_neon_violeta">Οδοι βιόλετ νεόν</string>
     <string name="art_costa_estelar_turquesa">Θάλασσα με αστέρια τουρκουζ</string>
     <string name="art_cidade_chuvosa_violeta">Βιόλετ βροχερή πόλη</string>
     <string name="art_cafe_chuvoso">Καφέ Ρέινι</string>
@@ -1242,14 +1239,10 @@
     <string name="frame_neon">Νεόβιο μπλε</string>
     <string name="frame_sakura">Μαγική σακούρα</string>
     <string name="frame_gold">Βασιλικό χρυσό</string>
-    <string name="frame_galaxy">Γαλαξία</string>
-    <string name="frame_white">Λευκό</string>
     <string name="frame_none_desc">Χρησιμοποιήστε την φωτογραφία προφίλ χωρίς επιπτώσεις.</string>
     <string name="frame_neon_desc">Φωτεινή πανοπλία, κρυστάλλοι και λαμπρά LED.</string>
     <string name="frame_sakura_desc">Ροζικά πέταλα που κυλάνε γύρω από τη φωτογραφία.</string>
     <string name="frame_gold_desc">Αυτοκρατορικό στέμμα, σαφίρες και διακοσμημένο χρυσό.</string>
-    <string name="frame_galaxy_desc">Ουράνιοι κρύσταλλοι, αμέτιστ και αστέρια που αστραφούν.</string>
-    <string name="frame_white_desc">Κλασική λευκή περίγραμμα.</string>
     <string name="frame_choose_hint">Επιλέξτε ένα πλαίσιο για τη φωτογραφία προφίλ σας.</string>
     <string name="a11y_home_section">Επιστροφή:%1$s</string>
     <string name="a11y_home_my_list">Επιστροφή: Η λίστα μου</string>
