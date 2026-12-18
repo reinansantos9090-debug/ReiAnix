@@ -204,7 +204,12 @@ internal object CollectorProgression {
         sceneDates: List<String> = emptyList(), today: String = day()): CollectorProgressionResult {
         val writes = linkedMapOf<String,String>()
         val state = prefs.toMutableMap()
-        val hadLegacyProgression = MIGRATION in prefs || FIRST_DAY in prefs || prefs.keys.any { it.startsWith(GRANT) }
+        val hadLegacyProgression =
+            MIGRATION in prefs ||
+                FIRST_DAY in prefs ||
+                prefs.keys.any { it.startsWith(GRANT) } ||
+                original.episodesCompleted > 0 ||
+                original.achievements.any { it.unlocked }
         fun write(key: String, value: String) { if (state[key] != value) { state[key]=value; writes[key]=value } }
         fun grant(id: String, points: Int) { val k=GRANT+id; if (k !in state) write(k,points.toString()) }
         val effectiveDay = maxOf(today, prefs[LAST_DAY]?.takeIf(::validDay) ?: today)
