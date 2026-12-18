@@ -28,12 +28,9 @@ internal object ReiAnixArtPack {
         "viajante_lunar" to "Viajante lunar",
     ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
         "lua_rubra" to "Lua rubra",
-        "campo_dourado" to "Campo dourado",
         "chuva_neon_papel" to "Chuva neon",
-        "ceu_de_aurora" to "Céu de aurora",
         "beco_neon" to "Beco neon",
         "entardecer_na_cidade" to "Entardecer na cidade",
-        "chuva_magenta" to "Chuva magenta",
     ).map { PersonalArt("wallpapers", it.first, it.second) }
     private val allowed = (banners + wallpapers).associateBy { it.path }
 

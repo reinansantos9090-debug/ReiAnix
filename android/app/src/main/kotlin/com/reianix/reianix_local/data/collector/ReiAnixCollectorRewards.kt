@@ -27,12 +27,9 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     ROYAL("gold","frame",100,R.string.frame_gold),
     LUNAR_TRAVELER("viajante_lunar","theme",100,R.string.art_viajante_lunar),
     LUA_RUBRA("lua_rubra","theme",10,R.string.art_lua_rubra),
-    CAMPO_DOURADO("campo_dourado","theme",15,R.string.art_campo_dourado),
     CHUVA_NEON_PAPEL("chuva_neon_papel","theme",20,R.string.art_chuva_neon_papel),
-    CEU_DE_AURORA("ceu_de_aurora","theme",40,R.string.art_ceu_de_aurora),
     BECO_NEON("beco_neon","theme",50,R.string.art_beco_neon),
     ENTARDECER_NA_CIDADE("entardecer_na_cidade","theme",65,R.string.art_entardecer_na_cidade),
-    CHUVA_MAGENTA("chuva_magenta","theme",85,R.string.art_chuva_magenta),
     STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
 
     companion object {
