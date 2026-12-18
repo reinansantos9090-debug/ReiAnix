@@ -330,8 +330,11 @@ internal object CollectorProgression {
             .filter { it !in currentIds }
             // Do not create a second archive card for a zero-XP Bronze alias when its old badge is archived.
             .filterNot { id ->
-                id.startsWith("extra_genre_") && id.endsWith("_3") &&
-                    (GRANT + "a.genre_" + id.removePrefix("extra_genre_").removeSuffix("_3")) in state
+                // The legacy one-off genre badge is represented by the new Bronze card
+                // when that genre remains in the curated set. Rare removed genres stay archived.
+                id.startsWith("genre_") &&
+                    (GRANT + "a.extra_genre_" + id.removePrefix("genre_") + "_3") in state &&
+                    ("extra_genre_" + id.removePrefix("genre_") + "_3") in currentIds
             }
             .distinct().sorted().toList()
         val historicAchievements = historicIds.map { oldId ->
