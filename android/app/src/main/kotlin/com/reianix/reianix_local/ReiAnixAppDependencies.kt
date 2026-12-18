@@ -16,6 +16,7 @@ import com.reianix.reianix_local.data.collector.ReiAnixCollectorJourneyService
 import com.reianix.reianix_local.data.library.ReiAnixLibraryDiscoveryService
 import com.reianix.reianix_local.data.organize.ReiAnixGenreRegistry
 import com.reianix.reianix_local.data.personal.ReiAnixCharacterCache
+import com.reianix.reianix_local.data.collections.ReiAnixPersonalCollectionsRepository
 import com.reianix.reianix_local.data.personal.ReiAnixPersonalAnimeService
 import com.reianix.reianix_local.data.tracemoe.ReiAnixTraceMoeClient
 import java.io.File
@@ -99,6 +100,13 @@ class ReiAnixAppDependencies(context: Context) {
         ReiAnixPersonalListService(sqliteDatabase, sqliteLibraryRepository)
     }
 
+    /** Existing user-created offline collections; shared with the collector projection. */
+    val personalCollectionsRepository: ReiAnixPersonalCollectionsRepository by lazy(
+        LazyThreadSafetyMode.SYNCHRONIZED,
+    ) {
+        ReiAnixPersonalCollectionsRepository(sqliteSettingsRepository)
+    }
+
     internal val personalAnimeService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         ReiAnixPersonalAnimeService(sqliteSettingsRepository, sqliteLibraryRepository)
     }
@@ -124,6 +132,7 @@ class ReiAnixAppDependencies(context: Context) {
         ReiAnixCollectorJourneyService(
             library = sqliteLibraryRepository,
             settings = sqliteSettingsRepository,
+            countPersonalCollections = { personalCollectionsRepository.load().size },
             countSavedScenes = {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     com.reianix.reianix_local.player.PlayerLocalMetadataStore(appContext).favoriteScenes().size
