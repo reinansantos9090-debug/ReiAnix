@@ -594,6 +594,10 @@
     <string name="flow_saving">Saving…</string>
     <string name="flow_delete_episode_warning">The file “%1$s” will be permanently deleted from the device. This episode’s record and progress will also be removed from the library. This action cannot be undone.</string>
     <string name="details_selected_episodes">%1$d selected</string>
+    <string name="details_delete_selection">DELETE %1$d (%2$s)</string>
+    <string name="details_select_items">SELECT ITEMS</string>
+    <string name="details_select_all">SELECT ALL</string>
+    <string name="details_deselect_all">DESELECT ALL</string>
     <string name="details_bulk_delete_warning">%1$d selected files will be permanently deleted from the phone storage. The corresponding episode records and progress will also be removed from the library. This action cannot be undone.</string>
     <string name="flow_type">Type: %1$s</string>
     <string name="flow_linking">Linking…</string>
