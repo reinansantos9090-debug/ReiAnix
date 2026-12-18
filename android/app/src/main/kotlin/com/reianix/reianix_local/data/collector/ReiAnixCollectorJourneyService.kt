@@ -367,7 +367,7 @@ internal object ReiAnixCollectorJourneyCalculator {
                 "extra_episodes_25", "extra_episodes_50", "extra_episodes_250",
                 "extra_episodes_2500", "extra_episodes_5000", "extra_episodes_10000", "extra_episodes_25000",
                 "extra_animes_1000", "extra_animes_5000", "extra_animes_10000",
-                "extra_scenes_25", "extra_decades_5", "extra_decades_7", "extra_studios_25",
+                "extra_scenes_25", "extra_hours_1000", "extra_decades_5", "extra_decades_7", "extra_studios_25",
                 "extra_roulette_10", "extra_alphabet", "extra_relics", "extra_hidden_gems",
                 "extra_franchises_10", "extra_ghibli", "extra_achievements_100", "extra_all_fixed",
             )
