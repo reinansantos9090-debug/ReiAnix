@@ -169,7 +169,13 @@ class ReiAnixCollectorJourneyCalculatorTest {
         )
         val migrated = CollectorProgression.reconcile(empty, emptyList(), prefs, today = "2026-12-01")
         assertTrue(migrated.journey.level >= 250)
-        assertTrue(migrated.journey.achievements.any { it.id == "legacy_old_ratings_achievement" && it.unlocked })
+        val preserved = migrated.journey.achievements.first {
+            it.id == "legacy_old_ratings_achievement"
+        }
+        assertTrue(preserved.unlocked)
+        assertEquals("Histórico", preserved.category)
+        assertEquals(48, migrated.journey.achievementsTotal)
+        assertTrue(migrated.journey.achievementsUnlocked < migrated.journey.achievementsTotal)
         assertTrue(migrated.journey.xp >= previousXp)
     }
 
