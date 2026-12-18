@@ -1299,4 +1299,6 @@
     <string name="library_filter_pinned">Pinned</string>
     <string name="details_characters_title">Characters</string>
     <string name="details_voice_actors_title">Voice actors</string>
+    <string name="collector_legacy_achievement_title">Preserved achievement: %1$s</string>
+    <string name="collector_legacy_achievement_desc">Unlocked before the redesign. Its historical XP has been preserved.</string>
 </resources>
