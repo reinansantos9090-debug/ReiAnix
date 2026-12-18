@@ -30,6 +30,16 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     CHUVA_NEON_PAPEL("chuva_neon_papel","theme",20,R.string.art_chuva_neon_papel),
     BECO_NEON("beco_neon","theme",50,R.string.art_beco_neon),
     ENTARDECER_NA_CIDADE("entardecer_na_cidade","theme",65,R.string.art_entardecer_na_cidade),
+    CHUVA_NEON_ROSA("chuva_neon_rosa","theme",1,R.string.art_chuva_neon_rosa),
+    REINO_SUBMERSO("reino_submerso","theme",1,R.string.art_reino_submerso),
+    LUA_CRESCENTE("lua_crescente","theme",1,R.string.art_lua_crescente),
+    TORII_OUTONO("torii_outono","theme",1,R.string.art_torii_outono),
+    QUARTO_CHUVOSO("quarto_chuvoso","theme",1,R.string.art_quarto_chuvoso),
+    CACHOEIRA_VERDE("cachoeira_verde","theme",1,R.string.art_cachoeira_verde),
+    FLORESTA_VIOLETA("floresta_violeta","theme",1,R.string.art_floresta_violeta),
+    SAMURAI_SAKURA("samurai_sakura","theme",1,R.string.art_samurai_sakura),
+    CAVALEIRO_PRATEADO("cavaleiro_prateado","theme",1,R.string.art_cavaleiro_prateado),
+    PLANETA_DISTANTE("planeta_distante","theme",1,R.string.art_planeta_distante),
     STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
 
     companion object {
@@ -40,7 +50,7 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
 
 internal data class CollectorReward(val level:Int,val items:List<CollectorRewardItem>) {
     companion object {
-        val entries = CollectorRewardItem.entries.groupBy { it.level }.toSortedMap().map { (level,items)->CollectorReward(level,items) }
+        val entries = CollectorRewardItem.entries.filter { it.level>1 }.groupBy { it.level }.toSortedMap().map { (level,items)->CollectorReward(level,items) }
     }
 }
 

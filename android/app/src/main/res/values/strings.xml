@@ -1250,6 +1250,16 @@
     <string name="art_chuva_neon_papel">Chuva neon</string>
     <string name="art_beco_neon">Beco neon</string>
     <string name="art_entardecer_na_cidade">Entardecer na cidade</string>
+    <string name="art_chuva_neon_rosa">Chuva neon rosa</string>
+    <string name="art_reino_submerso">Reino submerso</string>
+    <string name="art_lua_crescente">Lua crescente</string>
+    <string name="art_torii_outono">Torii de outono</string>
+    <string name="art_quarto_chuvoso">Quarto chuvoso</string>
+    <string name="art_cachoeira_verde">Cachoeira verde</string>
+    <string name="art_floresta_violeta">Floresta violeta</string>
+    <string name="art_samurai_sakura">Samurai sakura</string>
+    <string name="art_cavaleiro_prateado">Cavaleiro prateado</string>
+    <string name="art_planeta_distante">Planeta distante</string>
     <string name="frame_none">Sem moldura</string>
     <string name="frame_neon">Neon azul</string>
     <string name="frame_sakura">Sakura mágica</string>
