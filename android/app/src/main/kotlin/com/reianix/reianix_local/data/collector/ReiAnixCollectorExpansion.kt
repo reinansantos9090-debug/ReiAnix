@@ -81,6 +81,7 @@ internal fun extendCollectorJourney(
     val tagged = n(catalog.count { decodeGenres(it.userTagsJson).isNotEmpty() })
     val ratings = n(library.keys.count { (extras.preferences["reianix.personal.rating." + it]?.toIntOrNull() ?: -1) in 0..100 })
     val scenes = n(extras.savedScenes)
+    val personalCollections = n(extras.customCollectionCount)
 
     fun eventIds(eventName: String): Set<String> = extras.preferences.keys.asSequence()
         .filter { it.startsWith("collector.event.v2.") && ("." + eventName + ".") in it }
@@ -88,7 +89,6 @@ internal fun extendCollectorJourney(
         .filter { it.isNotBlank() }
         .toSet()
 
-    val curatorItems = n(catalog.count { it.favorite == true })
     val weekendEpisodes = eventIds("weekend_episode")
     val backlogResumedIds = eventIds("backlog_resume").mapNotNull { it.toLongOrNull() }.toSet()
     val backlogCompleted = n(complete.count { it.animeId in backlogResumedIds })
@@ -160,7 +160,7 @@ internal fun extendCollectorJourney(
             target.toLong(), animeMarathon.toLong(), "SCHEDULE_OUTLINED")
     }
 
-    // One four-tier ladder for six commonly used genres; no parallel specialization families.
+    // One four-tier ladder for eight commonly used genres; no parallel specialization families.
     listOf("Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Romance").forEach { rawGenre ->
         val key = ReiAnixGenreNames.key(rawGenre)
         if (key !in catalogGenres) return@forEach
@@ -179,7 +179,7 @@ internal fun extendCollectorJourney(
 
     // New goals use only capabilities/events already owned by ReiAnix.
     achievement("curator", "Curador",
-        "Adicione seu primeiro título à Minha Lista.", "Coleção", 1, curatorItems, "STAR")
+        "Crie sua primeira coleção personalizada no ReiAnix.", "Coleção", 1, personalCollections, "STAR")
     achievement("archivist", "Arquivista",
         "Organize 10 títulos com etiquetas, notas ou metadados manuais.", "Coleção", 10, archiveOrganized, "FOLDER")
     achievement("backlog", "Limpador de Backlog",
