@@ -1316,4 +1316,6 @@
     <string name="library_filter_pinned">Fixados</string>
     <string name="details_characters_title">Personagens</string>
     <string name="details_voice_actors_title">Dubladores</string>
+    <string name="collector_legacy_achievement_title">Conquista preservada: %1$s</string>
+    <string name="collector_legacy_achievement_desc">Desbloqueada antes da reformulação. O XP histórico foi mantido.</string>
 </resources>
