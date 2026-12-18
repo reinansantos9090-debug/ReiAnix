@@ -59,7 +59,7 @@
     <string name="collector_ext_a_short_name">Short stories</string>
     <string name="collector_ext_a_short_desc">Complete 10 anime titles with episodes under 15 minutes.</string>
     <string name="collector_ext_a_season_name">Clean finish</string>
-    <string name="collector_ext_a_season_desc">Complete all available regular episodes in a season without marking the title as dropped.</string>
+    <string name="collector_ext_a_season_desc">Complete all locally identified regular episodes in a season without marking the title as dropped.</string>
     <string name="collector_ext_a_franchises_10_name">Franchise explorer</string>
     <string name="collector_ext_a_franchises_10_desc">Complete 10 main-line franchises, including their finished prequels and sequels.</string>
     <string name="collector_ext_a_genres_10_name">Diversity</string>
