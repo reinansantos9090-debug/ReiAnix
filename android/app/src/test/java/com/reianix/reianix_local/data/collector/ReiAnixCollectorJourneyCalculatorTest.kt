@@ -117,10 +117,10 @@ class ReiAnixCollectorJourneyCalculatorTest {
             "collector.event.v2.2026-12-06.weekend_episode." + id to "1"
         }
         val rows = buildList {
-            (1L..3L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = "[\\"Action\\"]")) }
-            (4L..5L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = "[\\"Comedy\\"]")) }
-            add(row(id = 6, animeId = 6, watched = true, genresJson = "[\\"Drama\\"]"))
-            add(row(id = 7, animeId = 7, watched = true, genresJson = "[\\"Action\\",\\"Horror\\"]"))
+            (1L..3L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = """["Action"]""")) }
+            (4L..5L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = """["Comedy"]""")) }
+            add(row(id = 6, animeId = 6, watched = true, genresJson = """["Drama"]"""))
+            add(row(id = 7, animeId = 7, watched = true, genresJson = """["Action","Horror"]"""))
         }
         val result = ReiAnixCollectorJourneyCalculator.build(
             rows,
@@ -143,7 +143,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
     @Test
     fun legacyGenreUnlockMapsOnlyWhenTheNewGenreTrackStillExists() {
         val rows = (1L..3L).map { id ->
-            row(id = id, animeId = id, watched = true, genresJson = "[\\"Action\\"]")
+            row(id = id, animeId = id, watched = true, genresJson = """["Action"]""")
         }
         val raw = ReiAnixCollectorJourneyCalculator.build(rows, null)
         val oldGrants = mapOf(
