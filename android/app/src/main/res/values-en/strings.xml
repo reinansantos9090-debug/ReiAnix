@@ -1246,6 +1246,13 @@
     <string name="art_crepusculo_urbano">Urban twilight</string>
     <string name="art_magia_violeta">Violet magic</string>
     <string name="art_viajante_lunar">Lunar traveler</string>
+    <string name="art_lua_rubra">Ruby moon</string>
+    <string name="art_campo_dourado">Golden field</string>
+    <string name="art_chuva_neon_papel">Neon rain</string>
+    <string name="art_ceu_de_aurora">Aurora sky</string>
+    <string name="art_beco_neon">Neon alley</string>
+    <string name="art_entardecer_na_cidade">City dusk</string>
+    <string name="art_chuva_magenta">Magenta rain</string>
     <string name="frame_none">No frame</string>
     <string name="frame_neon">Blue neon</string>
     <string name="frame_sakura">Magic sakura</string>
