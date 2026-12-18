@@ -746,40 +746,14 @@ private fun ColumnScope.ReiAnixDetailsReady(
         }
     }
 
-    var cinematic by remember(anime.stableKey) { mutableStateOf<com.reianix.reianix_local.ui.artwork.CinematicArtwork?>(null) }
-    val cinemaReceiver = remember(anime.stableKey) {
-        { image: com.reianix.reianix_local.ui.artwork.CinematicArtwork? -> cinematic = image }
+    val collapseThreshold = with(LocalDensity.current) { 112.dp.roundToPx() }
+    val compactHeader by remember(listState, collapseThreshold) {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= collapseThreshold
+        }
     }
     val background = reiAnixScreenBackground()
-    val themeBackground = MaterialTheme.colorScheme.background
-    val wallpaperVisible = com.reianix.reianix_local.ui.theme.LocalReiAnixWallpaperVisible.current
-    val tone by androidx.compose.animation.animateColorAsState(
-        targetValue = cinematic?.tone ?: themeBackground,
-        animationSpec = if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.core.tween(300) else androidx.compose.animation.core.snap(),
-        label = "details artwork tone",
-    )
     Box(Modifier.fillMaxWidth().weight(1f).background(background)) {
-        // One shared canvas for the entire screen; the hero and the
-        // recommendations must never paint competing section backgrounds.
-        cinematic?.let { look ->
-            androidx.compose.foundation.Image(
-                bitmap = look.image, contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                alpha = if (wallpaperVisible) .10f else .16f,
-            )
-            val upper = androidx.compose.ui.graphics.lerp(themeBackground, tone, .18f)
-            val middle = androidx.compose.ui.graphics.lerp(themeBackground, tone, .08f)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to upper.copy(alpha = if (wallpaperVisible) .18f else .86f),
-                .40f to upper.copy(alpha = if (wallpaperVisible) .14f else .90f),
-                .72f to middle.copy(alpha = if (wallpaperVisible) .06f else .96f),
-                1f to background,
-            )))
-        }
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.reianix.reianix_local.ui.artwork.LocalCinematicArtworkReceiver provides cinemaReceiver,
-        ) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -986,7 +960,6 @@ private fun ColumnScope.ReiAnixDetailsReady(
             }
         }
     }
-        }
         androidx.compose.animation.AnimatedVisibility(
             visible = selectionMode,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
