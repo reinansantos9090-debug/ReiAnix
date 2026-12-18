@@ -85,7 +85,7 @@ internal fun extendCollectorJourney(
     val scenes = n(extras.savedScenes)
 
     fun eventIds(eventName: String): Set<String> = extras.preferences.keys.asSequence()
-        .filter { it.startsWith("collector.event.v2.") && ".\${eventName}." in it }
+        .filter { it.startsWith("collector.event.v2.") && ("." + eventName + ".") in it }
         .map { it.substringAfterLast('.') }
         .filter { it.isNotBlank() }
         .toSet()
