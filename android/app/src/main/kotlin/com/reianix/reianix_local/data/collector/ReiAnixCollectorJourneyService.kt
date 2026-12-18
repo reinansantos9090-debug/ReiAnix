@@ -297,6 +297,27 @@ internal object ReiAnixCollectorJourneyCalculator {
             decodeGenres = ::decodeGenres,
         )
 
+        val retiredActiveTitle = savedActiveTitle?.takeIf(::isRetiredCollectorTitleId)
+        if (retiredActiveTitle != null && titles.none { it.id == retiredActiveTitle }) {
+            val readable = retiredActiveTitle
+                .removePrefix("extra_specialization_")
+                .removePrefix("extra_")
+                .removePrefix("genre_")
+                .replace('_', ' ')
+            val titleLabel = if (retiredActiveTitle.startsWith("genre_")) {
+                "Explorador de " + readable
+            } else {
+                "Título preservado: " + readable
+            }
+            // Keep the user's selected retired title usable without restoring the retired
+            // achievement ladder or counting this profile label as an active achievement.
+            titles += ReiAnixCollectorTitle(
+                retiredActiveTitle,
+                titleLabel,
+                "Desbloqueado antes da reformulação.",
+                true,
+            )
+        }
         val selectedTitle = titles.firstOrNull { it.id == savedActiveTitle && it.unlocked }
             ?: titles.firstOrNull { it.unlocked }
         val monthCursor = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
@@ -337,6 +358,19 @@ internal object ReiAnixCollectorJourneyCalculator {
             monthlyActivity = monthlyActivity,
         )
     }
+
+
+    private fun isRetiredCollectorTitleId(id: String): Boolean =
+        id.startsWith("genre_") ||
+            id.startsWith("extra_specialization_") ||
+            id in setOf(
+                "extra_episodes_25", "extra_episodes_50", "extra_episodes_250",
+                "extra_episodes_2500", "extra_episodes_5000", "extra_episodes_10000", "extra_episodes_25000",
+                "extra_animes_1000", "extra_animes_5000", "extra_animes_10000",
+                "extra_scenes_25", "extra_decades_5", "extra_decades_7", "extra_studios_25",
+                "extra_roulette_10", "extra_alphabet", "extra_relics", "extra_hidden_gems",
+                "extra_franchises_10", "extra_ghibli", "extra_achievements_100", "extra_all_fixed",
+            )
 
     private fun isCompleted(row: ReiAnixCollectorEpisodeRow): Boolean {
         if (row.watched == true) return true
