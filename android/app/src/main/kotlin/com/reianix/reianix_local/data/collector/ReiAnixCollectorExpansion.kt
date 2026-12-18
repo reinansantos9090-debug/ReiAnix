@@ -90,7 +90,7 @@ internal fun extendCollectorJourney(
         .filter { it.isNotBlank() }
         .toSet()
 
-    val curatorItems = eventIds("favorite")
+    val curatorItems = n(catalog.count { it.favorite == true })
     val weekendEpisodes = eventIds("weekend_episode")
     val backlogResumedIds = eventIds("backlog_resume").mapNotNull { it.toLongOrNull() }.toSet()
     val backlogCompleted = n(complete.count { it.animeId in backlogResumedIds })
@@ -181,7 +181,7 @@ internal fun extendCollectorJourney(
 
     // New goals use only capabilities/events already owned by ReiAnix.
     achievement("curator", "Curador",
-        "Adicione seu primeiro título à Minha Lista.", "Coleção", 1, curatorItems.size.toLong(), "STAR")
+        "Adicione seu primeiro título à Minha Lista.", "Coleção", 1, curatorItems, "STAR")
     achievement("archivist", "Arquivista",
         "Organize 10 títulos com etiquetas, notas ou metadados manuais.", "Coleção", 10, archiveOrganized, "FOLDER")
     achievement("backlog", "Limpador de Backlog",
