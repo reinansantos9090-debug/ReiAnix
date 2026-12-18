@@ -929,7 +929,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
         ) {
             ReiAnixTopBar(
                 title = anime.title,
-                modifier = Modifier.background(background.copy(alpha = .97f))
+                modifier = Modifier.background(themeBackground)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 navigationContentDescription = stringResource(R.string.ui_back),
