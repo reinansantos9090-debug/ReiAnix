@@ -750,12 +750,6 @@ private fun ColumnScope.ReiAnixDetailsReady(
     val cinemaReceiver = remember(anime.stableKey) {
         { image: com.reianix.reianix_local.ui.artwork.CinematicArtwork? -> cinematic = image }
     }
-    val collapseThreshold = with(LocalDensity.current) { 112.dp.roundToPx() }
-    val compactHeader by remember(listState, collapseThreshold) {
-        androidx.compose.runtime.derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= collapseThreshold
-        }
-    }
     val background = reiAnixScreenBackground()
     val themeBackground = MaterialTheme.colorScheme.background
     val wallpaperVisible = com.reianix.reianix_local.ui.theme.LocalReiAnixWallpaperVisible.current
@@ -1080,25 +1074,6 @@ private fun ColumnScope.ReiAnixDetailsReady(
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            )
-        }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = compactHeader && !selectionMode,
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            enter = if (selectionMode) androidx.compose.animation.EnterTransition.None
-                else if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
-                else androidx.compose.animation.EnterTransition.None,
-            exit = if (selectionMode) androidx.compose.animation.ExitTransition.None
-                else if (ReiAnixMotionPolicy.systemAnimationsEnabled()) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
-                else androidx.compose.animation.ExitTransition.None,
-        ) {
-            ReiAnixTopBar(
-                title = anime.title,
-                modifier = Modifier.background(background.copy(alpha = .97f))
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
-                navigationContentDescription = stringResource(R.string.ui_back),
-                onNavigationClick = onBack,
             )
         }
     }
