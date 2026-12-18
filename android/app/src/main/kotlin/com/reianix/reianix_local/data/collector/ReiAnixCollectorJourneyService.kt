@@ -252,10 +252,10 @@ internal object ReiAnixCollectorJourneyCalculator {
 
         addAchievement("first_episode", "Primeiro Passo", "Conclua seu primeiro episódio local.", "Consumo", 1, completedEpisodeCount.toLong(), "CHECK_CIRCLE")
         listOf(10, 50, 100, 250, 500, 1000).forEach { target ->
-            addAchievement("episodes_" + target, target + " Episódios", "Conclua " + target + " episódios locais.", "Consumo", target.toLong(), completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
+            addAchievement("episodes_" + target, target.toString() + " Episódios", "Conclua " + target + " episódios locais.", "Consumo", target.toLong(), completedEpisodeCount.toLong(), "FORMAT_LIST_NUMBERED")
         }
         listOf(1, 5, 10, 25, 50).forEach { target ->
-            addAchievement("anime_" + target, if (target == 1) "Primeiro Anime" else target + " Animes",
+            addAchievement("anime_" + target, if (target == 1) "Primeiro Anime" else target.toString() + " Animes",
                 "Conclua " + target + " títulos da biblioteca.", "Consumo", target.toLong(), animeCompletedCount.toLong(), "MOVIE_OUTLINED")
         }
         addAchievement("library_10", "Colecionador", "Mantenha 10 títulos na biblioteca local.", "Coleção", 10, libraryTitleCount.toLong(), "STAR")
