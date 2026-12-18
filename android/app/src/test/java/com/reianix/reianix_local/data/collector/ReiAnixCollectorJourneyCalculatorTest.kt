@@ -160,6 +160,20 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
+    fun legacyEpisodeProgressKeepsOldLevelEvenWithoutPriorCollectorPreferences() {
+        val rows = (1L..1490L).map { id -> row(id = id, animeId = 1L, watched = true) }
+        val raw = ReiAnixCollectorJourneyCalculator.build(rows, null)
+        val migrated = CollectorProgression.reconcile(
+            raw,
+            rows,
+            emptyMap(),
+            today = "2026-12-01",
+        )
+        assertEquals(150, migrated.journey.level)
+        assertTrue(migrated.journey.xp >= 1872 + (150 - 100) * 28)
+    }
+
+    @Test
     fun existingUnlockedGoalsAreArchivedAndTheirLevelDoesNotDrop() {
         val empty = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
         val previousXp = 1872 + (250 - 100) * 28
