@@ -892,5 +892,6 @@ private fun localizedJourneyCategory(category: String): String = when (category)
     "Coleção" -> stringResource(R.string.journey_category_1)
     "Exploração" -> stringResource(R.string.journey_category_2)
     "Atividade" -> stringResource(R.string.journey_category_3)
+    "Histórico" -> stringResource(R.string.journey_category_history)
     else -> category
 }
