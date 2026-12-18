@@ -312,6 +312,7 @@ data class ReiAnixEpisodeDeletionRequest(
     val pendingMediaStoreItems: List<Pair<Long, String>> = emptyList(),
 )
 
+@Keep
 class ReiAnixLibraryViewModel(
     context: Context,
     dependencies: ReiAnixAppDependencies? = null,
@@ -675,6 +676,9 @@ class ReiAnixLibraryViewModel(
             }
             PreparedItem(id, path, uri, saf)
         }
+        check(prepared.map { it.saf }.distinct().size == 1) {
+            "Os episódios selecionados usam origens de armazenamento diferentes. Faça a exclusão em grupos separados."
+        }
         val safItems = prepared.filter { it.saf }
         if (safItems.isNotEmpty()) {
             withContext(kotlinx.coroutines.NonCancellable) {
@@ -702,6 +706,11 @@ class ReiAnixLibraryViewModel(
             android.provider.MediaStore.createDeleteRequest(appContext.contentResolver, mediaStoreItems.map { it.uri })
         }
         return ReiAnixEpisodeDeletionRequest(pendingIntent, mediaStoreItems.map { it.id to it.path })
+    }
+
+    /** Compatibility wrapper for callers that delete a single MediaStore episode. */
+    suspend fun completeMediaStoreEpisodeDeletion(episodeId: Long, expectedPath: String) {
+        completeMediaStoreEpisodeDeletions(listOf(episodeId to expectedPath))
     }
 
     /** RESULT_OK confirms all selected MediaStore URIs before deleting their SQLite rows. */
