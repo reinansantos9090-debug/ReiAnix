@@ -69,6 +69,7 @@ data class ReiAnixCollectorJourney(
 class ReiAnixCollectorJourneyService(
     private val library: ReiAnixSqliteLibraryRepository,
     private val settings: ReiAnixSqliteSettingsRepository,
+    private val countPersonalCollections: suspend () -> Int = { 0 },
     private val countSavedScenes: suspend () -> Int = { 0 },
     private val savedSceneDates: suspend () -> List<String> = { emptyList() },
     private val readCatalogFacts: suspend (Set<Int>) -> Map<Int, CollectorCatalogFact> = { emptyMap() },
@@ -109,6 +110,7 @@ class ReiAnixCollectorJourneyService(
         val savedTitle = preferences[ACTIVE_TITLE_PREFERENCE]
         val extras = CollectorExtras(
             preferences = preferences,
+            customCollectionCount = countPersonalCollections(),
             savedScenes = countSavedScenes(),
             folderCount = library.listFolders().size,
             catalogFacts = readCatalogFacts(completedCollectorAniListIds(rows)),
