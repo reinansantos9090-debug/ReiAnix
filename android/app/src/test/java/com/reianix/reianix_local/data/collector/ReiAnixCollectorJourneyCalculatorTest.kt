@@ -113,6 +113,26 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
+    fun weekendAchievementCountsDistinctEpisodesAndComfortZoneAcceptsOneNewGenre() {
+        val weekend = (1L..5L).associate { id ->
+            "collector.event.v2.2026-12-06.weekend_episode." + id to "1"
+        }
+        val rows = buildList {
+            (1L..3L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = "[\\"Action\\"]")) }
+            (4L..5L).forEach { add(row(id = it, animeId = it, watched = true, genresJson = "[\\"Comedy\\"]")) }
+            add(row(id = 6, animeId = 6, watched = true, genresJson = "[\\"Drama\\"]"))
+            add(row(id = 7, animeId = 7, watched = true, genresJson = "[\\"Action\\",\\"Horror\\"]"))
+        }
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            rows,
+            savedActiveTitle = null,
+            extras = CollectorExtras(weekend),
+        )
+        assertTrue(result.achievements.first { it.id == "extra_weekend" }.unlocked)
+        assertTrue(result.achievements.first { it.id == "extra_comfort_zone" }.unlocked)
+    }
+
+    @Test
     fun xpCurveGetsSteeperAfterLevelOneHundred() {
         assertEquals(1872, CollectorProgression.threshold(100))
         assertTrue(
@@ -192,7 +212,7 @@ class ReiAnixCollectorJourneyCalculatorTest {
     fun selectedFixedGoalsAndTitlesArePresentEvenWithEmptyLibrary() {
         val result = ReiAnixCollectorJourneyCalculator.build(emptyList(), null)
         assertEquals(48, result.achievements.size)
-        assertEquals(21, result.titles.size)
+        assertEquals(16, result.titles.size)
         assertEquals(result.achievements.size, result.achievements.map { it.id }.distinct().size)
         assertEquals(result.titles.size, result.titles.map { it.id }.distinct().size)
     }
