@@ -34,8 +34,11 @@ internal object CollectorProgression {
     private const val LAST_DAY = PREFIX + "latest_day"
     private const val FIRST_DAY = PREFIX + "first_day"
     private const val GRANT = PREFIX + "grant."
+    private const val LEVEL_FLOOR = PREFIX + "level_floor"
     private val anchors = listOf(1 to 0, 5 to 40, 10 to 90, 20 to 208, 30 to 346, 50 to 682, 75 to 1218, 100 to 1872)
-    fun threshold(level: Int): Int {
+
+    // Previous curve, retained only to grandfather the level a player had before this redesign.
+    private fun legacyThreshold(level: Int): Int {
         val l = level.coerceAtLeast(1)
         val upper = anchors.indexOfFirst { it.first >= l }
         if (upper == 0) return 0
@@ -44,15 +47,28 @@ internal object CollectorProgression {
         val (b,y) = anchors[upper]
         return x + (y-x) * (l-a) / (b-a)
     }
-    fun level(xp: Int): Int {
+
+    /** Increasing XP per level after 100 makes the long tail progressively harder. */
+    fun threshold(level: Int): Int {
+        val l = level.coerceAtLeast(1)
+        if (l <= 100) return legacyThreshold(l)
+        val delta = (l - 100L)
+        return (1872L + delta * 28L + delta * (delta - 1L) / 20L)
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    private fun levelFor(xp: Int, thresholdAt: (Int) -> Int): Int {
         var low = 1
         var high = (xp.coerceAtLeast(0) / 10 + 2).coerceAtMost(Int.MAX_VALUE / 28)
         while (low < high) {
             val mid = low + (high-low+1)/2
-            if (threshold(mid) <= xp) low = mid else high = mid-1
+            if (thresholdAt(mid) <= xp) low = mid else high = mid-1
         }
         return low
     }
+
+    fun level(xp: Int): Int = levelFor(xp, ::threshold)
+    private fun legacyLevel(xp: Int): Int = levelFor(xp, ::legacyThreshold)
     fun points(a: ReiAnixCollectorAchievement): Int {
         val id = a.id.removePrefix("extra_")
         val n = a.target
@@ -61,14 +77,20 @@ internal object CollectorProgression {
             id == "first_episode" -> 1
             id.startsWith("episodes_") -> when { n <= 10 -> 2; n <= 50 -> 3; n <= 100 -> 5; n <= 500 -> 15; else -> 25 }
             id.startsWith("content_") -> when {
-                n <= 3600 -> 1; n <= 10*3600 -> 3; n <= 25*3600 -> 5; n <= 50*3600 -> 7
-                n <= 100*3600 -> 10; n <= 250*3600 -> 15; n <= 500*3600 -> 20
-                n <= 1000*3600 -> 30; n <= 2500*3600 -> 50; n <= 5000*3600 -> 75; else -> 100
+                n <= 3600 -> 1
+                n <= 10*3600 -> 3
+                n <= 50*3600 -> 5
+                n <= 100*3600 -> 7
+                n <= 250*3600 -> 10
+                n <= 500*3600 -> 12
+                else -> 1 // 1,000 hours is optional prestige, not a level gate.
             }
-            id.startsWith("active_") || id.startsWith("streak_") -> when { n <= 1 -> 1; n <= 7 -> 4; n <= 14 -> 6; n <= 30 -> 10; n <= 100 -> 20; n <= 365 -> 40; else -> 75 }
-            id.startsWith("library_") -> when { n <= 1 -> 1; n <= 10 -> 2; n <= 50 -> 3; n <= 100 -> 5; n <= 500 -> 10; else -> 15 }
-            id.startsWith("genre_") -> when { n <= 3 -> 2; n <= 10 -> 4; n <= 25 -> 8; else -> 15 }
-            id.startsWith("marathon_") -> when { n <= 10 -> 3; n <= 25 -> 5; n <= 50 -> 8; n <= 100 -> 12; n <= 200 -> 20; else -> 35 }
+            id.startsWith("active_") || id.startsWith("streak_") -> when {
+                n <= 1 -> 1; n <= 7 -> 4; n <= 14 -> 6; n <= 30 -> 10; n <= 100 -> 20; n <= 365 -> 30; else -> 40
+            }
+            id.startsWith("library_") -> when { n <= 1 -> 1; n <= 10 -> 2; n <= 50 -> 3; n <= 100 -> 5; n <= 500 -> 8; else -> 12 }
+            id.startsWith("genre_") -> when { n <= 3 -> 2; n <= 10 -> 4; n <= 25 -> 8; else -> 12 }
+            id.startsWith("marathon_") -> when { n <= 10 -> 3; n <= 50 -> 8; n <= 100 -> 12; else -> 1 }
             id in setOf("alphabet","franchises_10","yearly") -> 25
             id in setOf("hidden_gems","monthly","bingo","years_40","decades_7") -> 10
             id in setOf("pre1960","relics","high_score") -> 6
@@ -185,6 +207,14 @@ internal object CollectorProgression {
         fun grant(id: String, points: Int) { val k=GRANT+id; if (k !in state) write(k,points.toString()) }
         val effectiveDay = maxOf(today, prefs[LAST_DAY]?.takeIf(::validDay) ?: today)
         write(LAST_DAY,effectiveDay)
+        // A legacy one-off genre badge is the same Bronze milestone in the new ladder.
+        // Grant its replacement with zero XP so the redesign never awards the same goal twice.
+        state.keys.filter { it.startsWith(GRANT + "a.genre_") }.forEach { key ->
+            val oldId = key.removePrefix(GRANT + "a.")
+            val genre = oldId.removePrefix("genre_")
+            val replacement = GRANT + "a.extra_genre_" + genre + "_3"
+            if (replacement !in state) write(replacement, "0")
+        }
         // Keep the old fixed bingo only for players who had already earned it.
         // New progress for this same stable achievement comes from the weekly card.
         original.achievements.filter { it.unlocked && (it.id!="extra_bingo" || MIGRATION !in prefs) }
@@ -193,7 +223,7 @@ internal object CollectorProgression {
         if (MIGRATION !in state) {
             val oldLevel = 1 + original.episodesCompleted / 10
             // Keep already earned legacy levels; only the difference is credited once.
-            write(MIGRATION,(threshold(oldLevel)-sumXp()).coerceAtLeast(0).toString())
+            write(MIGRATION,(legacyThreshold(oldLevel)-sumXp()).coerceAtLeast(0).toString())
         }
         val week = week(effectiveDay)
         fun plan(key: String, generate: () -> List<Goal>): List<Goal> {
@@ -279,7 +309,9 @@ internal object CollectorProgression {
         }
         // A second time projection cannot revoke already earned points.
         val xp=(sumXp().toLong()+(state[MIGRATION]?.toLongOrNull() ?: 0L).coerceAtLeast(0)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val level=level(xp)
+        val previousLevelFloor = state[LEVEL_FLOOR]?.toIntOrNull()?.coerceAtLeast(1) ?: legacyLevel(xp)
+        val level = maxOf(previousLevelFloor, level(xp))
+        write(LEVEL_FLOOR, level.toString())
         val start=threshold(level)
         val next=threshold(level+1)
         val into=(xp-start).coerceAtLeast(0)
@@ -290,22 +322,39 @@ internal object CollectorProgression {
                 a.copy(unlocked=false,progress=completed,value=completed)
             } else a
         }
-        val titles=original.titles.map { title ->
-            when(title.id) {
-                "extra_achievements_100" -> title.copy(unlocked=achievements.count { it.unlocked }>=100)
-                "extra_all_fixed" -> title.copy(unlocked=achievements.filterNot {
-                    it.id.startsWith("genre_") || it.id.startsWith("extra_genre_")
-                }.all { it.unlocked })
-                else -> title
+        val currentIds = achievements.mapTo(hashSetOf()) { it.id }
+        val historicIds = state.keys.asSequence()
+            .filter { it.startsWith(GRANT + "a.") }
+            .map { it.removePrefix(GRANT + "a.") }
+            .filter { it !in currentIds }
+            // Do not create a second archive card for a zero-XP Bronze alias when its old badge is archived.
+            .filterNot { id ->
+                id.startsWith("extra_genre_") && id.endsWith("_3") &&
+                    (GRANT + "a.genre_" + id.removePrefix("extra_genre_").removeSuffix("_3")) in state
             }
+            .distinct().sorted().toList()
+        val historicAchievements = historicIds.map { oldId ->
+            val readable = oldId.removePrefix("extra_").replace('_', ' ')
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+            ReiAnixCollectorAchievement(
+                id = "legacy_" + oldId,
+                title = "Conquista preservada: " + readable,
+                description = "Desbloqueada antes da reformulação. O XP histórico foi mantido.",
+                category = "Coleção",
+                target = 1, progress = 1, value = 1, unlocked = true, icon = "WORKSPACE_PREMIUM",
+            )
         }
+        val allAchievements = (achievements + historicAchievements).sortedWith(
+            compareBy<ReiAnixCollectorAchievement> { it.category }.thenBy { it.id }
+        )
+        val titles=original.titles
         val active=titles.firstOrNull { it.id==original.activeTitle && it.unlocked } ?: titles.firstOrNull { it.unlocked }
         // Keep dynamic or removed achievements in the permanent XP ledger, not as duplicate goals.
         val challenges=CollectorChallenges(daily,bingo,GRANT+"d."+effectiveDay+".bonus" in state,
             GRANT+"w."+week+".line" in state,GRANT+"w."+week+".full" in state)
         return CollectorProgressionResult(original.copy(xp=xp,level=level,xpIntoLevel=into,
             xpToNext=(next-xp).coerceAtLeast(0),levelProgress=(into.toFloat()/(next-start).coerceAtLeast(1)).coerceIn(0f,1f),
-            achievements=achievements,achievementsUnlocked=achievements.count { it.unlocked },titles=titles,
+            achievements=allAchievements,achievementsUnlocked=allAchievements.count { it.unlocked },achievementsTotal=allAchievements.size,titles=titles,
             activeTitle=active?.id,activeTitleLabel=active?.title,challenges=challenges,schemaVersion=3),writes)
     }
 }
