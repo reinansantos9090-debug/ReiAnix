@@ -593,6 +593,8 @@
     <string name="flow_playback_unavailable">Reprodução indisponível</string>
     <string name="flow_saving">Salvando…</string>
     <string name="flow_delete_episode_warning">O arquivo “%1$s” será excluído permanentemente do dispositivo. O registro e o progresso deste episódio também serão removidos da biblioteca. Essa ação não pode ser desfeita.</string>
+    <string name="details_selected_episodes">%1$d selecionados</string>
+    <string name="details_bulk_delete_warning">%1$d arquivos selecionados serão excluídos permanentemente do armazenamento do celular. Os registros e o progresso desses episódios também serão removidos da biblioteca. Essa ação não pode ser desfeita.</string>
     <string name="flow_type">Tipo: %1$s</string>
     <string name="flow_linking">Associando…</string>
     <string name="flow_link_anime">Associar anime</string>
