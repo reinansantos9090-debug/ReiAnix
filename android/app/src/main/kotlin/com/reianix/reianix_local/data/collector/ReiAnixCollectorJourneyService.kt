@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.data.collector
 
+import com.reianix.reianix_local.data.organize.ReiAnixGenreNames
 import com.reianix.reianix_local.data.sqlite.ReiAnixCollectorEpisodeRow
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteLibraryRepository
 import com.reianix.reianix_local.data.sqlite.ReiAnixSqliteSettingsRepository
@@ -182,7 +183,9 @@ internal object ReiAnixCollectorJourneyCalculator {
             if (completedHere.isEmpty()) return@forEach
 
             val source = completedHere.first()
-            decodeGenres(source.genresJson).forEach { genre -> completedGenres.add(genre) }
+            decodeGenres(source.genresJson).forEach { genre ->
+                completedGenres.add(ReiAnixGenreNames.key(genre))
+            }
             source.year
                 ?.takeIf { it in 1800..3000 }
                 ?.let { completedDecades.add((it / 10) * 10) }
