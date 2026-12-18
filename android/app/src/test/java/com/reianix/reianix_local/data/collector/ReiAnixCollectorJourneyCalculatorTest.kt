@@ -168,10 +168,14 @@ class ReiAnixCollectorJourneyCalculatorTest {
     }
 
     @Test
-    fun rouletteDoesNotInventPastCompletion() {
+    fun removedRouletteMilestonesAreNotRegeneratedFromOldTimestamps() {
         val preferences = mapOf("collector.history.roulette.1" to "1700000000")
-        val result = ReiAnixCollectorJourneyCalculator.build(listOf(row(1, 1, watched = true)), null, CollectorExtras(preferences))
-        assertFalse(result.achievements.first { it.id == "extra_roulette_1" }.unlocked)
+        val result = ReiAnixCollectorJourneyCalculator.build(
+            listOf(row(1, 1, watched = true)),
+            null,
+            CollectorExtras(preferences),
+        )
+        assertFalse(result.achievements.any { it.id.startsWith("extra_roulette_") })
     }
 
     @Test
