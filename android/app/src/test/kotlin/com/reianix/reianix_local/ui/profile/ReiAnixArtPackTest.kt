@@ -16,17 +16,17 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class ReiAnixArtPackTest {
     @Test
-    fun catalogHasElevenUniqueImagesWithSeparateCategories() {
+    fun catalogHasFourteenUniqueImagesWithSeparateCategories() {
         val all = ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers
         assertEquals(5, ReiAnixArtPack.banners.size)
-        assertEquals(6, ReiAnixArtPack.wallpapers.size)
-        assertEquals(11, all.map { it.path }.distinct().size)
-        assertEquals(10, all.count { it.path.endsWith(".webp") })
+        assertEquals(9, ReiAnixArtPack.wallpapers.size)
+        assertEquals(14, all.map { it.path }.distinct().size)
+        assertEquals(13, all.count { it.path.endsWith(".webp") })
         assertEquals(1, all.count { it.path.endsWith(".png") })
     }
 
     @Test
-    fun allElevenArtsAreBundledAndReadableWithoutImport() {
+    fun allFourteenArtsAreBundledAndReadableWithoutImport() {
         val context = RuntimeEnvironment.getApplication()
         for (folder in listOf("banners", "wallpapers")) {
             val expected = (ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers)
@@ -49,7 +49,7 @@ class ReiAnixArtPackTest {
             }
         }
         assertEquals(5, ReiAnixArtPack.available(true).size)
-        assertEquals(6, ReiAnixArtPack.available(false).size)
+        assertEquals(9, ReiAnixArtPack.available(false).size)
     }
 
     @Test
@@ -76,7 +76,7 @@ class ReiAnixArtPackTest {
 
     @Test
     fun removedWallpapersAreNotOffered() {
-        val removedIds = setOf("costa_ao_entardecer", "samurai_escarlate", "toquio_violeta", "manga_lunar", "cascatas_misticas", "cidade_cyberpunk", "montanhas_estreladas", "vale_dos_templos", "ceu_de_estrelas", "santuario_esmeralda", "templo_do_sol_poente")
+        val removedIds = setOf("costa_ao_entardecer", "samurai_escarlate", "toquio_violeta", "manga_lunar", "cascatas_misticas", "cidade_cyberpunk", "montanhas_estreladas", "vale_dos_templos", "ceu_de_estrelas", "santuario_esmeralda", "templo_do_sol_poente", "caminho_sakura", "campo_dourado", "ceu_de_aurora", "chuva_magenta")
         assertTrue(ReiAnixArtPack.available(false).none { it.id in removedIds })
     }
 

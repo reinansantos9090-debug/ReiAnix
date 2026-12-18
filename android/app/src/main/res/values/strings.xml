@@ -1246,6 +1246,10 @@
     <string name="art_crepusculo_urbano">Crepúsculo urbano</string>
     <string name="art_magia_violeta">Magia violeta</string>
     <string name="art_viajante_lunar">Viajante lunar</string>
+    <string name="art_lua_rubra">Lua rubra</string>
+    <string name="art_chuva_neon_papel">Chuva neon</string>
+    <string name="art_beco_neon">Beco neon</string>
+    <string name="art_entardecer_na_cidade">Entardecer na cidade</string>
     <string name="frame_none">Sem moldura</string>
     <string name="frame_neon">Neon azul</string>
     <string name="frame_sakura">Sakura mágica</string>

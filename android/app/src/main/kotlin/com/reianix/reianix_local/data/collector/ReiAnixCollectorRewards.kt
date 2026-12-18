@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
 
 internal enum class CollectorRewardItem(val id:String,val slot:String,val level:Int,val label:Int) {
     COAST("costa_estelar_turquesa","banner",5,R.string.art_costa_estelar_turquesa),
-    SAKURA_PATH("caminho_sakura","theme",10,R.string.art_caminho_sakura),
     HAPPY("moon","avatar",25,R.string.profile_avatar_happy),
     TWILIGHT("crepusculo_urbano","theme",30,R.string.art_crepusculo_urbano),
     MAGIC_SAKURA("sakura","frame",35,R.string.frame_sakura),
@@ -27,6 +26,10 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     VIOLET_MAGIC("magia_violeta","theme",95,R.string.art_magia_violeta),
     ROYAL("gold","frame",100,R.string.frame_gold),
     LUNAR_TRAVELER("viajante_lunar","theme",100,R.string.art_viajante_lunar),
+    LUA_RUBRA("lua_rubra","theme",10,R.string.art_lua_rubra),
+    CHUVA_NEON_PAPEL("chuva_neon_papel","theme",20,R.string.art_chuva_neon_papel),
+    BECO_NEON("beco_neon","theme",50,R.string.art_beco_neon),
+    ENTARDECER_NA_CIDADE("entardecer_na_cidade","theme",65,R.string.art_entardecer_na_cidade),
     STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
 
     companion object {
