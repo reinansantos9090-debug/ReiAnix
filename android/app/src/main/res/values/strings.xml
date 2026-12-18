@@ -1195,6 +1195,10 @@
     <string name="journey_achievement_library_50_desc">Mantenha 50 títulos na biblioteca local.</string>
     <string name="journey_achievement_genres_5">Explorador de Gêneros</string>
     <string name="journey_achievement_genres_5_desc">Conclua títulos de 5 gêneros diferentes.</string>
+    <string name="journey_achievement_genres_10">Diversidade de Gêneros</string>
+    <string name="journey_achievement_genres_10_desc">Conclua títulos de 10 gêneros diferentes.</string>
+    <string name="journey_achievement_genres_15">Explorador Multigênero</string>
+    <string name="journey_achievement_genres_15_desc">Conclua títulos de 15 gêneros diferentes.</string>
     <string name="journey_achievement_decades_3">Explorador Temporal</string>
     <string name="journey_achievement_decades_3_desc">Conclua títulos de 3 décadas diferentes.</string>
     <string name="journey_achievement_formats_2">Formatos Diversos</string>
