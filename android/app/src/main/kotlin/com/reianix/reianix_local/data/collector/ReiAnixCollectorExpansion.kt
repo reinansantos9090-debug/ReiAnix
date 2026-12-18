@@ -103,7 +103,7 @@ internal fun extendCollectorJourney(
         .take(3).map { it.key }.toSet()
     val comfortZoneBreaks = n(complete.count { row ->
         val rowGenres = decodeGenres(row.genresJson).map(ReiAnixGenreNames::key).toSet()
-        rowGenres.isNotEmpty() && rowGenres.none { it in topThreeGenres }
+        rowGenres.any { it !in topThreeGenres }
     })
 
     fun publicScore(row: ReiAnixCollectorEpisodeRow): Int? {
