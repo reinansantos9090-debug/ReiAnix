@@ -16,17 +16,17 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class ReiAnixArtPackTest {
     @Test
-    fun catalogHasFourteenUniqueImagesWithSeparateCategories() {
+    fun catalogHasTwentyFourUniqueImagesWithSeparateCategories() {
         val all = ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers
-        assertEquals(5, ReiAnixArtPack.banners.size)
+        assertEquals(15, ReiAnixArtPack.banners.size)
         assertEquals(9, ReiAnixArtPack.wallpapers.size)
-        assertEquals(14, all.map { it.path }.distinct().size)
-        assertEquals(13, all.count { it.path.endsWith(".webp") })
+        assertEquals(24, all.map { it.path }.distinct().size)
+        assertEquals(23, all.count { it.path.endsWith(".webp") })
         assertEquals(1, all.count { it.path.endsWith(".png") })
     }
 
     @Test
-    fun allFourteenArtsAreBundledAndReadableWithoutImport() {
+    fun allTwentyFourArtsAreBundledAndReadableWithoutImport() {
         val context = RuntimeEnvironment.getApplication()
         for (folder in listOf("banners", "wallpapers")) {
             val expected = (ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers)
@@ -48,7 +48,7 @@ class ReiAnixArtPackTest {
                 assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
             }
         }
-        assertEquals(5, ReiAnixArtPack.available(true).size)
+        assertEquals(15, ReiAnixArtPack.available(true).size)
         assertEquals(9, ReiAnixArtPack.available(false).size)
     }
 
@@ -64,7 +64,7 @@ class ReiAnixArtPackTest {
         ), ReiAnixArtPack.available(false).take(1).map { it.id })
         assertEquals("ruinas_submersas", ReiAnixArtPack.available(true)[3].id)
         assertEquals("cafe_chuvoso", ReiAnixArtPack.available(false)[1].id)
-        assertEquals("costa_estelar_turquesa", ReiAnixArtPack.available(true).last().id)
+        assertEquals("sakura_noturna", ReiAnixArtPack.available(true).last().id)
         assertEquals("viajante_lunar", ReiAnixArtPack.available(false).last().id)
     }
 
