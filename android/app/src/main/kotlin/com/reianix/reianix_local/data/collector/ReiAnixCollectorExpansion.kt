@@ -78,8 +78,6 @@ internal fun extendCollectorJourney(
     val films = n(complete.count { row ->
         (row.format?.trim()?.uppercase(Locale.ROOT) ?: row.mediaKind.orEmpty().uppercase(Locale.ROOT)) in setOf("MOVIE", "FILM")
     })
-    val notes = n(catalog.count { !it.personalNote.isNullOrBlank() })
-    val tagged = n(catalog.count { decodeGenres(it.userTagsJson).isNotEmpty() })
     val ratings = n(library.keys.count { (extras.preferences["reianix.personal.rating." + it]?.toIntOrNull() ?: -1) in 0..100 })
     val scenes = n(extras.savedScenes)
     val personalCollections = n(extras.customCollectionCount)
