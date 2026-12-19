@@ -16,17 +16,17 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class ReiAnixArtPackTest {
     @Test
-    fun catalogHasTwentySevenUniqueImagesWithSeparateCategories() {
+    fun catalogHasTwentyFourUniqueImagesWithSeparateCategories() {
         val all = ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers
         assertEquals(9, ReiAnixArtPack.banners.size)
-        assertEquals(18, ReiAnixArtPack.wallpapers.size)
-        assertEquals(27, all.map { it.path }.distinct().size)
-        assertEquals(26, all.count { it.path.endsWith(".webp") })
+        assertEquals(15, ReiAnixArtPack.wallpapers.size)
+        assertEquals(24, all.map { it.path }.distinct().size)
+        assertEquals(23, all.count { it.path.endsWith(".webp") })
         assertEquals(1, all.count { it.path.endsWith(".png") })
     }
 
     @Test
-    fun allTwentySevenArtsAreBundledAndReadableWithoutImport() {
+    fun allTwentyFourArtsAreBundledAndReadableWithoutImport() {
         val context = RuntimeEnvironment.getApplication()
         for (folder in listOf("banners", "wallpapers")) {
             val expected = (ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers)
@@ -49,7 +49,7 @@ class ReiAnixArtPackTest {
             }
         }
         assertEquals(9, ReiAnixArtPack.available(true).size)
-        assertEquals(18, ReiAnixArtPack.available(false).size)
+        assertEquals(15, ReiAnixArtPack.available(false).size)
     }
 
     @Test
