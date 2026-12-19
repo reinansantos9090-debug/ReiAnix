@@ -1266,10 +1266,14 @@
     <string name="frame_sakura_blossom_desc">Flores de cerejeira envolvendo a foto.</string>
     <string name="frame_energy_blue">Energia elétrica</string>
     <string name="frame_energy_blue_desc">Um aro azul com efeitos de energia e relâmpagos.</string>
-    <string name="frame_jardim_rosado">Jardim rosado</string>
+    <string name="frame_jardim_rosado">Jardim de sakura</string>
     <string name="frame_jardim_rosado_desc">Flores rosadas em aro dourado fino.</string>
     <string name="frame_guirlanda_sakura">Guirlanda sakura</string>
     <string name="frame_guirlanda_sakura_desc">Flores de cerejeira em guirlanda.</string>
+    <string name="frame_dragao_dourado">Dragão dourado</string>
+    <string name="frame_dragao_dourado_desc">Dragões dourados em círculo.</string>
+    <string name="frame_dragao_tinta">Dragão negro</string>
+    <string name="frame_dragao_tinta_desc">Dragão negro em círculo.</string>
     <string name="frame_choose_hint">Escolha a moldura da foto do perfil.</string>
     <string name="a11y_home_section">Home %1$s</string>
     <string name="a11y_home_my_list">Home Minha Lista</string>
@@ -1308,4 +1312,8 @@
     <string name="library_filter_pinned">Fixados</string>
     <string name="collector_legacy_achievement_title">Conquista preservada: %1$s</string>
     <string name="collector_legacy_achievement_desc">Desbloqueada antes da reformulação. O XP histórico foi mantido.</string>
+    <string name="art_lua_azul">Lua azul</string>
+    <string name="art_castelo_dourado">Castelo dourado</string>
+    <string name="art_livraria_chuvosa">Livraria chuvosa</string>
+    <string name="art_cidade_holografica">Cidade holográfica</string>
 </resources>

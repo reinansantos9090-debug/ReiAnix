@@ -1099,6 +1099,8 @@ private fun localizedFrameTitle(option: ProfileFrameOption): String = when (opti
     "gold" -> stringResource(R.string.frame_gold)
     "jardim_rosado" -> stringResource(R.string.frame_jardim_rosado)
     "guirlanda_sakura" -> stringResource(R.string.frame_guirlanda_sakura)
+    "dragao_dourado" -> stringResource(R.string.frame_dragao_dourado)
+    "dragao_tinta" -> stringResource(R.string.frame_dragao_tinta)
     else -> option.title
 }
 
@@ -1110,5 +1112,7 @@ private fun localizedFrameDescription(option: ProfileFrameOption): String = when
     "gold" -> stringResource(R.string.frame_gold_desc)
     "jardim_rosado" -> stringResource(R.string.frame_jardim_rosado_desc)
     "guirlanda_sakura" -> stringResource(R.string.frame_guirlanda_sakura_desc)
+    "dragao_dourado" -> stringResource(R.string.frame_dragao_dourado_desc)
+    "dragao_tinta" -> stringResource(R.string.frame_dragao_tinta_desc)
     else -> option.description
 }

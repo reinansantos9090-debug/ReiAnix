@@ -22,6 +22,10 @@ internal object ReiAnixArtPack {
         "castelo_celeste" to "Castelo celeste",
         "campo_de_flores" to "Campo de flores",
         "lago_estrelado" to "Lago estrelado",
+        "lua_azul" to "Lua azul",
+        "castelo_dourado" to "Castelo dourado",
+        "livraria_chuvosa" to "Livraria chuvosa",
+        "cidade_holografica" to "Cidade holográfica",
     ).map { PersonalArt("banners", it.first, it.second) }
     // Keep the remaining reference image first; low-resolution presets are excluded.
     val wallpapers = listOf(
