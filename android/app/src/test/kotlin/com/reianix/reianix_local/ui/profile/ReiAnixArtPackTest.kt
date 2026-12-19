@@ -67,6 +67,7 @@ class ReiAnixArtPackTest {
 
     @Test
     fun removedBannersAreNotOffered() {
+        val removedIds = setOf("fuji_sakura_torii", "cidade_dourada", "montanha_nevada", "samurai_lua_rubra", "eclipse_dourado", "metropole_violeta", "lua_sobre_montanhas", "eclipse_castelo", "eclipse_rubro", "floresta_encantada", "santuario_celestial", "trem_de_outono", "vale_das_sakuras", "lua_azul_alpina", "quarto_gamer", "sakura_lunar", "ruas_neon_violeta", "deusa_celestial", "casal_terraco", "castelo_lunar", "templo_sakura", "samurai_lua_rubra_banner", "princesa_lago")
         assertTrue(ReiAnixArtPack.available(true).none { it.id in removedIds })
     }
 
