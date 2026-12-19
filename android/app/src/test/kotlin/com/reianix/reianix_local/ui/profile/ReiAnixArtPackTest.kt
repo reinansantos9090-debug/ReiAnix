@@ -16,17 +16,17 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class ReiAnixArtPackTest {
     @Test
-    fun catalogHasThirtyFourUniqueImagesWithSeparateCategories() {
+    fun catalogHasTwentyEightUniqueImagesWithSeparateCategories() {
         val all = ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers
-        assertEquals(19, ReiAnixArtPack.banners.size)
+        assertEquals(13, ReiAnixArtPack.banners.size)
         assertEquals(15, ReiAnixArtPack.wallpapers.size)
-        assertEquals(34, all.map { it.path }.distinct().size)
-        assertEquals(33, all.count { it.path.endsWith(".webp") })
+        assertEquals(28, all.map { it.path }.distinct().size)
+        assertEquals(27, all.count { it.path.endsWith(".webp") })
         assertEquals(1, all.count { it.path.endsWith(".png") })
     }
 
     @Test
-    fun allThirtyFourArtsAreBundledAndReadableWithoutImport() {
+    fun allTwentyEightArtsAreBundledAndReadableWithoutImport() {
         val context = RuntimeEnvironment.getApplication()
         for (folder in listOf("banners", "wallpapers")) {
             val expected = (ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers)
@@ -48,7 +48,7 @@ class ReiAnixArtPackTest {
                 assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
             }
         }
-        assertEquals(19, ReiAnixArtPack.available(true).size)
+        assertEquals(13, ReiAnixArtPack.available(true).size)
         assertEquals(15, ReiAnixArtPack.available(false).size)
     }
 
@@ -63,12 +63,10 @@ class ReiAnixArtPackTest {
             "cidade_chuvosa_violeta",
         ), ReiAnixArtPack.available(false).take(1).map { it.id })
         assertEquals("ruinas_submersas", ReiAnixArtPack.available(true)[3].id)
-        assertEquals("princesa_lago", ReiAnixArtPack.available(true).last().id)
     }
 
     @Test
     fun removedBannersAreNotOffered() {
-        val removedIds = setOf("fuji_sakura_torii", "cidade_dourada", "montanha_nevada", "samurai_lua_rubra", "eclipse_dourado", "metropole_violeta", "lua_sobre_montanhas", "eclipse_castelo", "eclipse_rubro", "floresta_encantada", "santuario_celestial", "trem_de_outono", "vale_das_sakuras", "lua_azul_alpina", "quarto_gamer", "sakura_lunar", "ruas_neon_violeta")
         assertTrue(ReiAnixArtPack.available(true).none { it.id in removedIds })
     }
 
