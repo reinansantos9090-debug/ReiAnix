@@ -42,17 +42,11 @@ internal object ReiAnixArtPack {
         "floresta_violeta" to "Floresta violeta",
         "planeta_distante" to "Planeta distante",
     ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
-        "praia_lunar" to "Praia lunar",
         "vale_estrelado" to "Vale estrelado",
-        "floresta_cogumelos" to "Floresta de cogumelos",
-        "sacerdotisa_sakura" to "Sacerdotisa sakura",
-        "guerreira_oni" to "Guerreira oni",
         "castelo_carmesim" to "Castelo carmesim",
         "castelo_lua_rubra" to "Castelo da lua rubra",
         "dragao_vulcanico" to "Dragão vulcânico",
         "castelo_violeta" to "Castelo violeta",
-        "lago_sakura" to "Lago sakura",
-        "pilota_ruiva" to "Pilota ruiva",
     ).map { PersonalArt("wallpapers", it.first, it.second) }
     private val allowed = (banners + wallpapers).associateBy { it.path }
 
