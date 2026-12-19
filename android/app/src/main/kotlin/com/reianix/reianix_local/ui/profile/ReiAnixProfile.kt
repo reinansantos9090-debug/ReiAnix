@@ -97,8 +97,6 @@ private val presets = listOf(
     AvatarPreset("game", R.string.profile_avatar_playful, R.drawable.profile_avatar_festa_raposa),
     AvatarPreset("filmando", R.string.profile_avatar_filmando, R.drawable.profile_avatar_filmando),
     AvatarPreset("dormindo_tablet", R.string.profile_avatar_dormindo_tablet, R.drawable.profile_avatar_dormindo_tablet),
-    AvatarPreset("refrigerante_dragao", R.string.profile_avatar_refrigerante_dragao, R.drawable.profile_avatar_refrigerante_dragao),
-    AvatarPreset("pipoca_raposa", R.string.profile_avatar_pipoca_raposa, R.drawable.profile_avatar_pipoca_raposa),
     AvatarPreset("pipoca_gamer", R.string.profile_avatar_pipoca_gamer, R.drawable.profile_avatar_pipoca_gamer),
     AvatarPreset("cinema_raposa", R.string.profile_avatar_cinema_raposa, R.drawable.profile_avatar_cinema_raposa),
     AvatarPreset("pow", R.string.profile_avatar_pow, R.drawable.profile_avatar_pow),
@@ -777,7 +775,7 @@ internal fun ProfileCustomization(
                         val selectedAvatarId = rewards.avatar.ifEmpty {
                             avatarPresetFor(profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game").id
                         }
-                        presets.chunked(4).forEach { group ->
+                        presets.chunked(5).forEach { group ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 group.forEach { p ->
                                     val required = CollectorRewardItem.requiredLevel("avatar",p.id)
