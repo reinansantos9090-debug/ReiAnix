@@ -40,22 +40,15 @@ internal val profileFrameOptions = listOf(
     ProfileFrameOption("neon", "Neon azul", "Armadura luminosa, cristais e LED pulsante.", true),
     ProfileFrameOption("sakura", "Sakura mágica", "Pétalas rosadas flutuando ao redor da foto.", true),
     ProfileFrameOption("gold", "Dourada royal", "Coroa imperial, safiras e ouro ornamentado.", true),
-    ProfileFrameOption("jardim_rosado", "Jardim rosado", "Flores rosadas em aro dourado fino.", true),
+    ProfileFrameOption("jardim_rosado", "Jardim de sakura", "Flores rosadas em aro dourado fino.", true),
     ProfileFrameOption("guirlanda_sakura", "Guirlanda sakura", "Flores de cerejeira em guirlanda.", true),
-    ProfileFrameOption("gatinho_violeta", "Gatinho violeta", "Orelhas e patinha de gatinho violeta.", true),
-    ProfileFrameOption("coroa_alada", "Coroa alada", "Coroa dourada com asas e rosas.", true),
-    ProfileFrameOption("laco_rosa", "Laço rosa", "Aro rosa com laços de bolinhas.", true),
     ProfileFrameOption("dragao_dourado", "Dragão dourado", "Dragões dourados em círculo.", true),
-    ProfileFrameOption("flores_azuis", "Flores azuis", "Flores azuis com borboleta.", true),
-    ProfileFrameOption("dragao_tinta", "Dragão de tinta", "Dragão em tinta preta circular.", true),
-    ProfileFrameOption("energia_violeta", "Energia violeta", "Raios violeta e dourados em círculo.", true),
-    ProfileFrameOption("dragao_fogo", "Dragão de fogo", "Dragão de chamas em círculo.", true),
+    ProfileFrameOption("dragao_tinta", "Dragão negro", "Dragão negro em círculo.", true),
 )
 
 internal fun isAnimatedProfileFrame(frame: String) =
     frame == "neon" || frame == "sakura" || frame == "gold" ||
         frame == "jardim_rosado" || frame == "guirlanda_sakura" ||
-        frame == "gatinho_violeta" || frame == "coroa_alada" || frame == "laco_rosa" || frame == "dragao_dourado" || frame == "flores_azuis" || frame == "dragao_tinta" || frame == "energia_violeta" || frame == "dragao_fogo"
 
 /**
  * Canvas renders a small bounded number of primitives; the portrait stays in its own
