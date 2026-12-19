@@ -1258,6 +1258,17 @@
     <string name="art_cachoeira_verde">Green waterfall</string>
     <string name="art_floresta_violeta">Violet forest</string>
     <string name="art_planeta_distante">Distant planet</string>
+    <string name="art_praia_lunar">Moon beach</string>
+    <string name="art_vale_estrelado">Starry valley</string>
+    <string name="art_floresta_cogumelos">Mushroom forest</string>
+    <string name="art_sacerdotisa_sakura">Sakura priestess</string>
+    <string name="art_guerreira_oni">Oni warrior</string>
+    <string name="art_castelo_carmesim">Crimson castle</string>
+    <string name="art_castelo_lua_rubra">Ruby moon castle</string>
+    <string name="art_dragao_vulcanico">Volcanic dragon</string>
+    <string name="art_castelo_violeta">Violet castle</string>
+    <string name="art_lago_sakura">Sakura lake</string>
+    <string name="art_pilota_ruiva">Redhead pilot</string>
     <string name="frame_none">No frame</string>
     <string name="frame_neon">Blue neon</string>
     <string name="frame_sakura">Magic sakura</string>

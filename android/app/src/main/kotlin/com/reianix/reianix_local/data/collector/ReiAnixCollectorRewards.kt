@@ -38,6 +38,17 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     CACHOEIRA_VERDE("cachoeira_verde","theme",1,R.string.art_cachoeira_verde),
     FLORESTA_VIOLETA("floresta_violeta","theme",1,R.string.art_floresta_violeta),
     PLANETA_DISTANTE("planeta_distante","theme",1,R.string.art_planeta_distante),
+    PRAIA_LUNAR("praia_lunar","theme",1,R.string.art_praia_lunar),
+    VALE_ESTRELADO("vale_estrelado","theme",1,R.string.art_vale_estrelado),
+    FLORESTA_COGUMELOS("floresta_cogumelos","theme",1,R.string.art_floresta_cogumelos),
+    SACERDOTISA_SAKURA("sacerdotisa_sakura","theme",1,R.string.art_sacerdotisa_sakura),
+    GUERREIRA_ONI("guerreira_oni","theme",1,R.string.art_guerreira_oni),
+    CASTELO_CARMESIM("castelo_carmesim","theme",1,R.string.art_castelo_carmesim),
+    CASTELO_LUA_RUBRA("castelo_lua_rubra","theme",1,R.string.art_castelo_lua_rubra),
+    DRAGAO_VULCANICO("dragao_vulcanico","theme",1,R.string.art_dragao_vulcanico),
+    CASTELO_VIOLETA("castelo_violeta","theme",1,R.string.art_castelo_violeta),
+    LAGO_SAKURA("lago_sakura","theme",1,R.string.art_lago_sakura),
+    PILOTA_RUIVA("pilota_ruiva","theme",1,R.string.art_pilota_ruiva),
     STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
 
     companion object {
