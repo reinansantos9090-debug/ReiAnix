@@ -49,6 +49,7 @@ internal val profileFrameOptions = listOf(
 internal fun isAnimatedProfileFrame(frame: String) =
     frame == "neon" || frame == "sakura" || frame == "gold" ||
         frame == "jardim_rosado" || frame == "guirlanda_sakura" ||
+        frame == "dragao_dourado" || frame == "dragao_tinta"
 
 /**
  * Canvas renders a small bounded number of primitives; the portrait stays in its own
