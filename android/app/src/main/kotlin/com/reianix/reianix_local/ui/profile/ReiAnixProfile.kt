@@ -95,18 +95,14 @@ private val presets = listOf(
     AvatarPreset("bolt", R.string.profile_avatar_affectionate, R.drawable.profile_avatar_abraco_raposa),
     AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
     AvatarPreset("game", R.string.profile_avatar_playful, R.drawable.profile_avatar_festa_raposa),
-    AvatarPreset("cinema_3d", R.string.profile_avatar_cinema_3d, R.drawable.profile_avatar_cinema_3d),
     AvatarPreset("filmando", R.string.profile_avatar_filmando, R.drawable.profile_avatar_filmando),
     AvatarPreset("dormindo_tablet", R.string.profile_avatar_dormindo_tablet, R.drawable.profile_avatar_dormindo_tablet),
     AvatarPreset("refrigerante_dragao", R.string.profile_avatar_refrigerante_dragao, R.drawable.profile_avatar_refrigerante_dragao),
-    AvatarPreset("video_raposa", R.string.profile_avatar_video_raposa, R.drawable.profile_avatar_video_raposa),
     AvatarPreset("pipoca_raposa", R.string.profile_avatar_pipoca_raposa, R.drawable.profile_avatar_pipoca_raposa),
     AvatarPreset("pipoca_gamer", R.string.profile_avatar_pipoca_gamer, R.drawable.profile_avatar_pipoca_gamer),
     AvatarPreset("cinema_raposa", R.string.profile_avatar_cinema_raposa, R.drawable.profile_avatar_cinema_raposa),
     AvatarPreset("pow", R.string.profile_avatar_pow, R.drawable.profile_avatar_pow),
-    AvatarPreset("gamer", R.string.profile_avatar_gamer, R.drawable.profile_avatar_gamer),
-    AvatarPreset("bubble", R.string.profile_avatar_bubble, R.drawable.profile_avatar_bubble),
-    AvatarPreset("surpreso", R.string.profile_avatar_surpreso, R.drawable.profile_avatar_surpreso),
+    AvatarPreset("apaixonado", R.string.profile_avatar_apaixonado, R.drawable.profile_avatar_apaixonado),
 )
 private val defaultAvatarPreset = presets.first { it.id == "game" }
 
