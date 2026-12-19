@@ -14,7 +14,6 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     HAPPY("moon","avatar",25,R.string.profile_avatar_happy),
     TWILIGHT("crepusculo_urbano","theme",30,R.string.art_crepusculo_urbano),
     MAGIC_SAKURA("sakura","frame",35,R.string.frame_sakura),
-    RAINY_CAFE("cafe_chuvoso","theme",45,R.string.art_cafe_chuvoso),
     AFFECTIONATE("bolt","avatar",55,R.string.profile_avatar_affectionate),
     RUINS("ruinas_submersas","banner",60,R.string.art_ruinas_submersas),
     BLUE_NEON("neon","frame",65,R.string.frame_neon),
@@ -34,6 +33,16 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     CASTELO_CELESTE("castelo_celeste","banner",1,R.string.art_castelo_celeste),
     CAMPO_DE_FLORES("campo_de_flores","banner",1,R.string.art_campo_de_flores),
     LAGO_ESTRELADO("lago_estrelado","banner",1,R.string.art_lago_estrelado),
+    CHUVA_NEON_ROSA("chuva_neon_rosa","theme",1,R.string.art_chuva_neon_rosa),
+    TORII_OUTONO("torii_outono","theme",1,R.string.art_torii_outono),
+    CACHOEIRA_VERDE("cachoeira_verde","theme",1,R.string.art_cachoeira_verde),
+    FLORESTA_VIOLETA("floresta_violeta","theme",1,R.string.art_floresta_violeta),
+    PLANETA_DISTANTE("planeta_distante","theme",1,R.string.art_planeta_distante),
+    VALE_ESTRELADO("vale_estrelado","theme",1,R.string.art_vale_estrelado),
+    CASTELO_CARMESIM("castelo_carmesim","theme",1,R.string.art_castelo_carmesim),
+    CASTELO_LUA_RUBRA("castelo_lua_rubra","theme",1,R.string.art_castelo_lua_rubra),
+    DRAGAO_VULCANICO("dragao_vulcanico","theme",1,R.string.art_dragao_vulcanico),
+    CASTELO_VIOLETA("castelo_violeta","theme",1,R.string.art_castelo_violeta),
     STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
 
     companion object {

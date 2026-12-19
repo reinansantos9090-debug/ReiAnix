@@ -1245,7 +1245,6 @@
     <string name="art_ruinas_submersas">Submerged ruins</string>
     <string name="art_costa_estelar_turquesa">Turquoise starry coast</string>
     <string name="art_cidade_chuvosa_violeta">Violet rainy city</string>
-    <string name="art_cafe_chuvoso">Rainy café</string>
     <string name="art_caminho_sakura">Sakura path</string>
     <string name="art_crepusculo_urbano">Urban twilight</string>
     <string name="art_magia_violeta">Violet magic</string>
@@ -1254,6 +1253,16 @@
     <string name="art_chuva_neon_papel">Neon rain</string>
     <string name="art_beco_neon">Neon alley</string>
     <string name="art_entardecer_na_cidade">City dusk</string>
+    <string name="art_chuva_neon_rosa">Pink neon rain</string>
+    <string name="art_torii_outono">Autumn torii</string>
+    <string name="art_cachoeira_verde">Green waterfall</string>
+    <string name="art_floresta_violeta">Violet forest</string>
+    <string name="art_planeta_distante">Distant planet</string>
+    <string name="art_vale_estrelado">Starry valley</string>
+    <string name="art_castelo_carmesim">Crimson castle</string>
+    <string name="art_castelo_lua_rubra">Ruby moon castle</string>
+    <string name="art_dragao_vulcanico">Volcanic dragon</string>
+    <string name="art_castelo_violeta">Violet castle</string>
     <string name="frame_none">No frame</string>
     <string name="frame_neon">Blue neon</string>
     <string name="frame_sakura">Magic sakura</string>

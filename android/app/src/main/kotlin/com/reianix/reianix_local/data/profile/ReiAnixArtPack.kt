@@ -27,7 +27,6 @@ internal object ReiAnixArtPack {
     val wallpapers = listOf(
         "cidade_chuvosa_violeta" to "Cidade chuvosa violeta",
     ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
-        "cafe_chuvoso" to "Café chuvoso",
         "crepusculo_urbano" to "Crepúsculo urbano",
         "magia_violeta" to "Magia violeta", 
         "viajante_lunar" to "Viajante lunar",
@@ -36,6 +35,18 @@ internal object ReiAnixArtPack {
         "chuva_neon_papel" to "Chuva neon",
         "beco_neon" to "Beco neon",
         "entardecer_na_cidade" to "Entardecer na cidade",
+    ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
+        "chuva_neon_rosa" to "Chuva neon rosa",
+        "torii_outono" to "Torii de outono",
+        "cachoeira_verde" to "Cachoeira verde",
+        "floresta_violeta" to "Floresta violeta",
+        "planeta_distante" to "Planeta distante",
+    ).map { PersonalArt("wallpapers", it.first, it.second) } + listOf(
+        "vale_estrelado" to "Vale estrelado",
+        "castelo_carmesim" to "Castelo carmesim",
+        "castelo_lua_rubra" to "Castelo da lua rubra",
+        "dragao_vulcanico" to "Dragão vulcânico",
+        "castelo_violeta" to "Castelo violeta",
     ).map { PersonalArt("wallpapers", it.first, it.second) }
     private val allowed = (banners + wallpapers).associateBy { it.path }
 
