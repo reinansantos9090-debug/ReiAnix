@@ -34,7 +34,8 @@ import kotlin.math.roundToInt
  */
 internal fun isIllustratedProfileFrame(frame: String): Boolean =
     frame == "gold" || frame == "neon" ||
-    frame == "jardim_rosado" || frame == "guirlanda_sakura"
+    frame == "jardim_rosado" || frame == "guirlanda_sakura" ||
+    frame == "gatinho_violeta" || frame == "coroa_alada" || frame == "laco_rosa" || frame == "dragao_dourado" || frame == "flores_azuis" || frame == "dragao_tinta" || frame == "energia_violeta" || frame == "dragao_fogo"
 
 /** Placement shared with the portrait compositor: the accessory ACTUALLY touches
  * the upper edge of the circular photo, rather than centering a padded PNG. */
@@ -99,6 +100,14 @@ internal fun IllustratedProfileFrame(
         "neon" -> R.drawable.profile_frame_neon
         "jardim_rosado" -> R.drawable.profile_frame_jardim_rosado
         "guirlanda_sakura" -> R.drawable.profile_frame_guirlanda_sakura
+        "gatinho_violeta" -> R.drawable.profile_frame_gatinho_violeta
+        "coroa_alada" -> R.drawable.profile_frame_coroa_alada
+        "laco_rosa" -> R.drawable.profile_frame_laco_rosa
+        "dragao_dourado" -> R.drawable.profile_frame_dragao_dourado
+        "flores_azuis" -> R.drawable.profile_frame_flores_azuis
+        "dragao_tinta" -> R.drawable.profile_frame_dragao_tinta
+        "energia_violeta" -> R.drawable.profile_frame_energia_violeta
+        "dragao_fogo" -> R.drawable.profile_frame_dragao_fogo
         else -> return
     }
 

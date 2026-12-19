@@ -1099,6 +1099,14 @@ private fun localizedFrameTitle(option: ProfileFrameOption): String = when (opti
     "gold" -> stringResource(R.string.frame_gold)
     "jardim_rosado" -> stringResource(R.string.frame_jardim_rosado)
     "guirlanda_sakura" -> stringResource(R.string.frame_guirlanda_sakura)
+    "gatinho_violeta" -> stringResource(R.string.frame_gatinho_violeta)
+    "coroa_alada" -> stringResource(R.string.frame_coroa_alada)
+    "laco_rosa" -> stringResource(R.string.frame_laco_rosa)
+    "dragao_dourado" -> stringResource(R.string.frame_dragao_dourado)
+    "flores_azuis" -> stringResource(R.string.frame_flores_azuis)
+    "dragao_tinta" -> stringResource(R.string.frame_dragao_tinta)
+    "energia_violeta" -> stringResource(R.string.frame_energia_violeta)
+    "dragao_fogo" -> stringResource(R.string.frame_dragao_fogo)
     else -> option.title
 }
 
@@ -1110,5 +1118,13 @@ private fun localizedFrameDescription(option: ProfileFrameOption): String = when
     "gold" -> stringResource(R.string.frame_gold_desc)
     "jardim_rosado" -> stringResource(R.string.frame_jardim_rosado_desc)
     "guirlanda_sakura" -> stringResource(R.string.frame_guirlanda_sakura_desc)
+    "gatinho_violeta" -> stringResource(R.string.frame_gatinho_violeta_desc)
+    "coroa_alada" -> stringResource(R.string.frame_coroa_alada_desc)
+    "laco_rosa" -> stringResource(R.string.frame_laco_rosa_desc)
+    "dragao_dourado" -> stringResource(R.string.frame_dragao_dourado_desc)
+    "flores_azuis" -> stringResource(R.string.frame_flores_azuis_desc)
+    "dragao_tinta" -> stringResource(R.string.frame_dragao_tinta_desc)
+    "energia_violeta" -> stringResource(R.string.frame_energia_violeta_desc)
+    "dragao_fogo" -> stringResource(R.string.frame_dragao_fogo_desc)
     else -> option.description
 }
