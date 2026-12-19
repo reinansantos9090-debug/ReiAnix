@@ -16,17 +16,17 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class ReiAnixArtPackTest {
     @Test
-    fun catalogHasTwentyFourUniqueImagesWithSeparateCategories() {
+    fun catalogHasThirtyFourUniqueImagesWithSeparateCategories() {
         val all = ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers
-        assertEquals(9, ReiAnixArtPack.banners.size)
+        assertEquals(19, ReiAnixArtPack.banners.size)
         assertEquals(15, ReiAnixArtPack.wallpapers.size)
-        assertEquals(24, all.map { it.path }.distinct().size)
-        assertEquals(23, all.count { it.path.endsWith(".webp") })
+        assertEquals(34, all.map { it.path }.distinct().size)
+        assertEquals(33, all.count { it.path.endsWith(".webp") })
         assertEquals(1, all.count { it.path.endsWith(".png") })
     }
 
     @Test
-    fun allTwentyFourArtsAreBundledAndReadableWithoutImport() {
+    fun allThirtyFourArtsAreBundledAndReadableWithoutImport() {
         val context = RuntimeEnvironment.getApplication()
         for (folder in listOf("banners", "wallpapers")) {
             val expected = (ReiAnixArtPack.banners + ReiAnixArtPack.wallpapers)
@@ -48,7 +48,7 @@ class ReiAnixArtPackTest {
                 assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
             }
         }
-        assertEquals(9, ReiAnixArtPack.available(true).size)
+        assertEquals(19, ReiAnixArtPack.available(true).size)
         assertEquals(15, ReiAnixArtPack.available(false).size)
     }
 
@@ -63,7 +63,7 @@ class ReiAnixArtPackTest {
             "cidade_chuvosa_violeta",
         ), ReiAnixArtPack.available(false).take(1).map { it.id })
         assertEquals("ruinas_submersas", ReiAnixArtPack.available(true)[3].id)
-        assertEquals("lago_estrelado", ReiAnixArtPack.available(true).last().id)
+        assertEquals("princesa_lago", ReiAnixArtPack.available(true).last().id)
     }
 
     @Test

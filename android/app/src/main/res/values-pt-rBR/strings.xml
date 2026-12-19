@@ -1308,4 +1308,14 @@
     <string name="library_filter_pinned">Fixados</string>
     <string name="collector_legacy_achievement_title">Conquista preservada: %1$s</string>
     <string name="collector_legacy_achievement_desc">Desbloqueada antes da reformulação. O XP histórico foi mantido.</string>
+    <string name="art_lua_azul">Lua azul</string>
+    <string name="art_castelo_dourado">Castelo dourado</string>
+    <string name="art_deusa_celestial">Deusa celestial</string>
+    <string name="art_livraria_chuvosa">Livraria chuvosa</string>
+    <string name="art_casal_terraco">Casal no terraço</string>
+    <string name="art_castelo_lunar">Castelo lunar</string>
+    <string name="art_cidade_holografica">Cidade holográfica</string>
+    <string name="art_templo_sakura">Templo sakura</string>
+    <string name="art_samurai_lua_rubra">Samurai da lua rubra</string>
+    <string name="art_princesa_lago">Princesa do lago</string>
 </resources>
