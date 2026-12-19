@@ -25,10 +25,8 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     VIOLET_MAGIC("magia_violeta","theme",95,R.string.art_magia_violeta),
     ROYAL("gold","frame",100,R.string.frame_gold),
     LUNAR_TRAVELER("viajante_lunar","theme",100,R.string.art_viajante_lunar),
-    LUA_RUBRA("lua_rubra","theme",10,R.string.art_lua_rubra),
     CHUVA_NEON_PAPEL("chuva_neon_papel","theme",20,R.string.art_chuva_neon_papel),
     BECO_NEON("beco_neon","theme",50,R.string.art_beco_neon),
-    ENTARDECER_NA_CIDADE("entardecer_na_cidade","theme",65,R.string.art_entardecer_na_cidade),
     PRAIA_ENTARDECER("praia_entardecer","banner",1,R.string.art_praia_entardecer),
     CASTELO_CELESTE("castelo_celeste","banner",1,R.string.art_castelo_celeste),
     CAMPO_DE_FLORES("campo_de_flores","banner",1,R.string.art_campo_de_flores),
@@ -41,7 +39,6 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     VALE_ESTRELADO("vale_estrelado","theme",1,R.string.art_vale_estrelado),
     CASTELO_CARMESIM("castelo_carmesim","theme",1,R.string.art_castelo_carmesim),
     CASTELO_LUA_RUBRA("castelo_lua_rubra","theme",1,R.string.art_castelo_lua_rubra),
-    DRAGAO_VULCANICO("dragao_vulcanico","theme",1,R.string.art_dragao_vulcanico),
     CASTELO_VIOLETA("castelo_violeta","theme",1,R.string.art_castelo_violeta),
     STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
 
