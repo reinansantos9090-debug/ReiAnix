@@ -103,6 +103,10 @@ private val presets = listOf(
     AvatarPreset("pipoca_raposa", R.string.profile_avatar_pipoca_raposa, R.drawable.profile_avatar_pipoca_raposa),
     AvatarPreset("pipoca_gamer", R.string.profile_avatar_pipoca_gamer, R.drawable.profile_avatar_pipoca_gamer),
     AvatarPreset("cinema_raposa", R.string.profile_avatar_cinema_raposa, R.drawable.profile_avatar_cinema_raposa),
+    AvatarPreset("pow", R.string.profile_avatar_pow, R.drawable.profile_avatar_pow),
+    AvatarPreset("gamer", R.string.profile_avatar_gamer, R.drawable.profile_avatar_gamer),
+    AvatarPreset("bubble", R.string.profile_avatar_bubble, R.drawable.profile_avatar_bubble),
+    AvatarPreset("surpreso", R.string.profile_avatar_surpreso, R.drawable.profile_avatar_surpreso),
 )
 private val defaultAvatarPreset = presets.first { it.id == "game" }
 
