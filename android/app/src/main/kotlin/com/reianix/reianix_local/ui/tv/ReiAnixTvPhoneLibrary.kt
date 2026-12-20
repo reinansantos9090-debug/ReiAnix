@@ -116,7 +116,6 @@ internal fun ReiAnixTvPhoneLibrary(nav: NavHostController) {
         }
         TvInitialFocus(focus)
         Text(message, style = MaterialTheme.typography.bodyLarge)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!connected) {
             TvAction("Procurar celular", enabled = !busy) { discover() }
             hosts.forEach { host ->

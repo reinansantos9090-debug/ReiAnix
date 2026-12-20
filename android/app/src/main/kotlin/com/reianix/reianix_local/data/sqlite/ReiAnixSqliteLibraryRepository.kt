@@ -1685,6 +1685,7 @@ class ReiAnixSqliteLibraryRepository(
                 // Index canonical and lookup titles once per write transaction,
                 // lazily: unchanged scans resolve by file identity/path alone.
                 var animeIdsByNormalizedTitle: MutableMap<String, MutableSet<Long>>? = null
+                var ignoredLibraryKeys: Set<String>? = null
                 val animeKinds = mutableMapOf<Long, String>()
                 fun addAnimeTitle(index: MutableMap<String, MutableSet<Long>>, id: Long, name: String?, lookup: String?) {
                     for (key in listOf(MediaTitleNormalizer.normalizeTitle(name), MediaTitleNormalizer.normalizeTitle(lookup))) {
@@ -1788,6 +1789,16 @@ class ReiAnixSqliteLibraryRepository(
                         continue
                     }
                     val isMovie = item.episodeType?.trim()?.equals("movie", ignoreCase = true) == true
+                    // Removed from the library on purpose: never recreate it
+                    // on a rescan. Not ambiguous, so reconciliation proceeds.
+                    val ignoredKeys = ignoredLibraryKeys
+                        ?: db.ignoredLibraryPreferenceKeys().also { ignoredLibraryKeys = it }
+                    if (ignoredLibraryPreferenceKey(
+                            if (isMovie) "movie" else "series", title,
+                        ) in ignoredKeys
+                    ) {
+                        continue
+                    }
                     val expectedMediaKind = if (isMovie) "movie" else "series"
                     val titleIndex = indexedAnimeTitles()
                     val (animeIds, incompatibleAnimeIds) = titleIndex[title].orEmpty().partition { id ->

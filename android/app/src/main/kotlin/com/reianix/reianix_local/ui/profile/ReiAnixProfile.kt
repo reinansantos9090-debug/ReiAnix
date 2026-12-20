@@ -384,7 +384,6 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                             ProfileNumber(stats?.episodeCount?.toString() ?: "—", stringResource(R.string.ui_episodes), Modifier.weight(1f))
                             ProfileNumber(stats?.let { timeText(it.watchedSeconds) } ?: "—", stringResource(R.string.profile_watched), Modifier.weight(1f))
                         }
-                        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         val featured = records.firstOrNull { it.id == profile.featuredAnimeId && it.favorite == true }
                         if (featured != null) {
                             Text(stringResource(R.string.extra_profile_featured), color = Color(0xFFAAAAAA), style = MaterialTheme.typography.labelMedium)
@@ -954,7 +953,6 @@ private fun ProfileScenes(viewModel: ReiAnixLibraryViewModel, onBack: () -> Unit
             })
         if (search) ProfileMediaSearch(query) { query = it }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-        if (loading || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!loading && visible.isEmpty()) Text(stringResource(if (scenes.isEmpty()) R.string.aux_favorite_scene_here else R.string.profile_scenes_no_match), Modifier.padding(20.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(visible, key = { it.note.id }) { scene ->

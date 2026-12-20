@@ -200,7 +200,6 @@ internal fun ProfileFavorites(
                 }
             })
         if (search) ProfileMediaSearch(query) { query = it }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!loading && visible.isEmpty()) Text(stringResource(R.string.tail_no_anime), Modifier.padding(20.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(visible, key = { it.id }) { anime ->
@@ -252,7 +251,6 @@ internal fun ProfileHistory(
         ReiAnixTopBar(stringResource(R.string.ui_history), navigationIcon = Icons.AutoMirrored.Filled.ArrowBack, onNavigationClick = onBack,
             actions = { IconButton(onClick = { search = !search; if (!search) query = "" }) { Icon(Icons.Outlined.Search, stringResource(R.string.profile_search_history)) } })
         if (search) ProfileMediaSearch(query) { query = it }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!loading && history.isEmpty()) Text(stringResource(R.string.tail_no_playbacks), Modifier.padding(20.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             groups.forEach { (day, rows) ->
