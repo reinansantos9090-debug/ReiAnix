@@ -11,21 +11,20 @@ import kotlinx.coroutines.withContext
 
 internal enum class CollectorRewardItem(val id:String,val slot:String,val level:Int,val label:Int) {
     COAST("costa_estelar_turquesa","banner",5,R.string.art_costa_estelar_turquesa),
-    HAPPY("moon","avatar",25,R.string.profile_avatar_happy),
-    TWILIGHT("crepusculo_urbano","theme",30,R.string.art_crepusculo_urbano),
-    MAGIC_SAKURA("sakura","frame",35,R.string.frame_sakura),
-    AFFECTIONATE("bolt","avatar",55,R.string.profile_avatar_affectionate),
-    RUINS("ruinas_submersas","banner",60,R.string.art_ruinas_submersas),
-    BLUE_NEON("neon","frame",65,R.string.frame_neon),
-    NEON_RAIN("chuva_neon","banner",70,R.string.art_chuva_neon),
-    VIOLET_MAGIC("magia_violeta","theme",95,R.string.art_magia_violeta),
-    BLUE_OCEAN("oceano_azul","banner",80,R.string.art_oceano_azul),
-    ANIMATED_GALAXY("ANIMATED_BANNER","banner",85,R.string.collector_reward_galaxy_animated),
-    RUBY_SAMURAI("samurai_rubro_cinematico","banner",90,R.string.art_samurai_rubro_cinematico),
-    LUNAR_TRAVELER("viajante_lunar","theme",100,R.string.art_viajante_lunar),
-    ROYAL("gold","frame",100,R.string.frame_gold),
-    VIOLET_CITY("cidade_chuvosa_violeta","theme",75,R.string.art_cidade_chuvosa_violeta),
-    CHUVA_NEON_PAPEL("chuva_neon_papel","theme",20,R.string.art_chuva_neon_papel),
+    HAPPY("moon","avatar",1,R.string.profile_avatar_happy),
+    TWILIGHT("crepusculo_urbano","theme",1,R.string.art_crepusculo_urbano),
+    MAGIC_SAKURA("sakura","frame",1,R.string.frame_sakura),
+    AFFECTIONATE("bolt","avatar",1,R.string.profile_avatar_affectionate),
+    RUINS("ruinas_submersas","banner",1,R.string.art_ruinas_submersas),
+    NEON_RAIN("chuva_neon","banner",1,R.string.art_chuva_neon),
+    VIOLET_MAGIC("magia_violeta","theme",1,R.string.art_magia_violeta),
+    BLUE_OCEAN("oceano_azul","banner",1,R.string.art_oceano_azul),
+    ANIMATED_GALAXY("ANIMATED_BANNER","banner",1,R.string.collector_reward_galaxy_animated),
+    RUBY_SAMURAI("samurai_rubro_cinematico","banner",1,R.string.art_samurai_rubro_cinematico),
+    LUNAR_TRAVELER("viajante_lunar","theme",1,R.string.art_viajante_lunar),
+    ROYAL("gold","frame",1,R.string.frame_gold),
+    VIOLET_CITY("cidade_chuvosa_violeta","theme",1,R.string.art_cidade_chuvosa_violeta),
+    CHUVA_NEON_PAPEL("chuva_neon_papel","theme",1,R.string.art_chuva_neon_papel),
     LUA_AZUL("lua_azul","banner",1,R.string.art_lua_azul),
     CASTELO_DOURADO("castelo_dourado","banner",1,R.string.art_castelo_dourado),
     LIVRARIA_CHUVOSA("livraria_chuvosa","banner",1,R.string.art_livraria_chuvosa),
@@ -35,7 +34,7 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     CASTELO_CELESTE("castelo_celeste","banner",1,R.string.art_castelo_celeste),
     CAMPO_DE_FLORES("campo_de_flores","banner",1,R.string.art_campo_de_flores),
     LAGO_ESTRELADO("lago_estrelado","banner",1,R.string.art_lago_estrelado),
-    BECO_NEON("beco_neon","theme",50,R.string.art_beco_neon),
+    BECO_NEON("beco_neon","theme",1,R.string.art_beco_neon),
     PLANETA_DISTANTE("planeta_distante","theme",1,R.string.art_planeta_distante),
     VALE_ESTRELADO("vale_estrelado","theme",1,R.string.art_vale_estrelado),
     TORII_OUTONO("torii_outono","theme",1,R.string.art_torii_outono),
@@ -44,7 +43,7 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     CASTELO_CARMESIM("castelo_carmesim","theme",1,R.string.art_castelo_carmesim),
     CASTELO_LUA_RUBRA("castelo_lua_rubra","theme",1,R.string.art_castelo_lua_rubra),
     CASTELO_VIOLETA("castelo_violeta","theme",1,R.string.art_castelo_violeta),
-    STYLISH("fire","avatar",100,R.string.profile_avatar_stylish);
+    STYLISH("fire","avatar",1,R.string.profile_avatar_stylish);
 
     companion object {
         fun find(slot:String,id:String):CollectorRewardItem? = entries.firstOrNull { it.slot==slot && it.id==id }

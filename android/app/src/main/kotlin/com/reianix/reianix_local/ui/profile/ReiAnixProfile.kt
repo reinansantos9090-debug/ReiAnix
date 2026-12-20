@@ -93,8 +93,14 @@ private data class AvatarPreset(val id: String, @androidx.annotation.StringRes v
 private val presets = listOf(
     AvatarPreset("moon", R.string.profile_avatar_happy, R.drawable.profile_avatar_raposa_curiosa),
     AvatarPreset("bolt", R.string.profile_avatar_affectionate, R.drawable.profile_avatar_abraco_raposa),
-    AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
+    AvatarPreset("pow", R.string.profile_avatar_pow, R.drawable.profile_avatar_pow),
     AvatarPreset("game", R.string.profile_avatar_playful, R.drawable.profile_avatar_festa_raposa),
+    AvatarPreset("cinema_raposa", R.string.profile_avatar_cinema_raposa, R.drawable.profile_avatar_cinema_raposa),
+    AvatarPreset("dormindo_tablet", R.string.profile_avatar_dormindo_tablet, R.drawable.profile_avatar_dormindo_tablet),
+    AvatarPreset("pipoca_gamer", R.string.profile_avatar_pipoca_gamer, R.drawable.profile_avatar_pipoca_gamer),
+    AvatarPreset("filmando", R.string.profile_avatar_filmando, R.drawable.profile_avatar_filmando),
+    AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
+    AvatarPreset("apaixonado", R.string.profile_avatar_apaixonado, R.drawable.profile_avatar_apaixonado),
 )
 private val defaultAvatarPreset = presets.first { it.id == "game" }
 
@@ -769,7 +775,7 @@ internal fun ProfileCustomization(
                         val selectedAvatarId = rewards.avatar.ifEmpty {
                             avatarPresetFor(profile.avatar.takeIf { CollectorRewardItem.find("avatar",it)==null } ?: "game").id
                         }
-                        presets.chunked(4).forEach { group ->
+                        presets.chunked(5).forEach { group ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 group.forEach { p ->
                                     val required = CollectorRewardItem.requiredLevel("avatar",p.id)

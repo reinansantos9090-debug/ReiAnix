@@ -972,6 +972,12 @@
     <string name="profile_wallpaper">Wallpaper</string>
     <string name="profile_none">None</string>
     <string name="profile_avatar_hint">Choose an avatar for your profile</string>
+    <string name="profile_avatar_filmando">Filmando</string>
+    <string name="profile_avatar_dormindo_tablet">Dorminhoco</string>
+    <string name="profile_avatar_pipoca_gamer">Apaixonado</string>
+    <string name="profile_avatar_cinema_raposa">Assistindo</string>
+    <string name="profile_avatar_pow">Fofinho</string>
+    <string name="profile_avatar_apaixonado">Sonhando</string>
     <string name="profile_frame_hint">Customize the photo frame</string>
     <string name="profile_banner_hint">Choose and customize the banner</string>
     <string name="profile_wallpaper_hint">Customize the ReiAnix background</string>
