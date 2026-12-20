@@ -33,9 +33,8 @@ import kotlin.math.roundToInt
  * vector tracing or a moving stripe across the user's face.
  */
 internal fun isIllustratedProfileFrame(frame: String): Boolean =
-    frame == "gold" || frame == "neon" ||
-    frame == "jardim_rosado" || frame == "guirlanda_sakura" ||
-    frame == "dragao_dourado" || frame == "dragao_tinta"
+    frame == "gold" || frame == "jardim_rosado" || frame == "guirlanda_sakura" ||
+    frame == "dragao_tinta"
 
 /** Placement shared with the portrait compositor: the accessory ACTUALLY touches
  * the upper edge of the circular photo, rather than centering a padded PNG. */
@@ -97,10 +96,8 @@ internal fun IllustratedProfileFrame(
     // Never silently fall back to the old geometric designs.
     val drawableId = when (frame) {
         "gold" -> R.drawable.profile_frame_gold
-        "neon" -> R.drawable.profile_frame_neon
         "jardim_rosado" -> R.drawable.profile_frame_jardim_rosado
         "guirlanda_sakura" -> R.drawable.profile_frame_guirlanda_sakura
-        "dragao_dourado" -> R.drawable.profile_frame_dragao_dourado
         "dragao_tinta" -> R.drawable.profile_frame_dragao_tinta
         else -> return
     }

@@ -16,7 +16,6 @@ internal enum class CollectorRewardItem(val id:String,val slot:String,val level:
     MAGIC_SAKURA("sakura","frame",35,R.string.frame_sakura),
     AFFECTIONATE("bolt","avatar",1,R.string.profile_avatar_affectionate),
     RUINS("ruinas_submersas","banner",60,R.string.art_ruinas_submersas),
-    BLUE_NEON("neon","frame",65,R.string.frame_neon),
     NEON_RAIN("chuva_neon","banner",70,R.string.art_chuva_neon),
     VIOLET_MAGIC("magia_violeta","theme",95,R.string.art_magia_violeta),
     BLUE_OCEAN("oceano_azul","banner",80,R.string.art_oceano_azul),
