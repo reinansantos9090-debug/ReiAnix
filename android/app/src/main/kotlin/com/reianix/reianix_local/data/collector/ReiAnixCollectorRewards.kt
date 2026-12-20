@@ -10,7 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal enum class CollectorRewardItem(val id:String,val slot:String,val level:Int,val label:Int) {
-    COAST("costa_estelar_turquesa","banner",1,R.string.art_costa_estelar_turquesa),
+    COAST("costa_estelar_turquesa","banner",5,R.string.art_costa_estelar_turquesa),
     HAPPY("moon","avatar",1,R.string.profile_avatar_happy),
     TWILIGHT("crepusculo_urbano","theme",1,R.string.art_crepusculo_urbano),
     MAGIC_SAKURA("sakura","frame",1,R.string.frame_sakura),
