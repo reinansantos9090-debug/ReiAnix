@@ -217,7 +217,7 @@ class ReiAnixWallpaperCardsInstrumentedTest {
                     ProfileCustomization(store, emptyList(), onBack = {})
                 }
             }
-            listOf("Avatares personalizados", "Moldura", "Banner do perfil", "Papel de parede", "Anime em destaque").forEach {
+            listOf("Avatares personalizados", "Moldura", "Papel de parede", "Anime em destaque").forEach {
                 composeRule.onNodeWithText(it).assertExists()
             }
             composeRule.onNodeWithText("Editar perfil").assertIsDisplayed()
@@ -343,11 +343,7 @@ class ReiAnixWallpaperCardsInstrumentedTest {
 
     @Test
     fun removedPersonalizationItemsAreNotOfferedOrRewarded() {
-        val removedBanners = setOf("quarto_gamer", "sakura_lunar", "ruas_neon_violeta")
-        assertTrue(com.reianix.reianix_local.data.profile.ReiAnixArtPack.banners.none { it.id in removedBanners })
-        for (id in removedBanners) {
-            assertTrue(com.reianix.reianix_local.data.collector.CollectorRewardItem.find("banner", id) == null)
-        }
+        assertTrue(com.reianix.reianix_local.data.collector.CollectorRewardItem.entries.none { it.slot == "banner" })
         assertTrue(com.reianix.reianix_local.data.collector.CollectorRewardItem.find("frame", "galaxy") == null)
         assertTrue(profileFrameOptions.none { it.id == "galaxy" || it.id == "white" })
         assertTrue(profileFrameOptions.any { it.id == "sakura_blossom" })

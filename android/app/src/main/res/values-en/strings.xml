@@ -968,7 +968,6 @@
     <string name="profile_photo_save_error">Could not save the photo.</string>
     <string name="profile_custom_avatars">Custom avatars</string>
     <string name="profile_frame">Frame</string>
-    <string name="profile_banner">Profile banner</string>
     <string name="profile_wallpaper">Wallpaper</string>
     <string name="profile_none">None</string>
     <string name="profile_avatar_hint">Choose an avatar for your profile</string>
@@ -979,7 +978,6 @@
     <string name="profile_avatar_pow">Fofinho</string>
     <string name="profile_avatar_apaixonado">Sonhando</string>
     <string name="profile_frame_hint">Customize the photo frame</string>
-    <string name="profile_banner_hint">Choose and customize the banner</string>
     <string name="profile_wallpaper_hint">Customize the ReiAnix background</string>
     <string name="profile_featured_choose">Choose your favorite anime</string>
     <string name="profile_scenes_error">Could not load scenes.</string>
@@ -998,15 +996,10 @@
     <string name="profile_available_episodes">Available episodes: %1$d</string>
     <string name="profile_art_apply_error">Could not apply the artwork.</string>
     <string name="profile_art_remove_error">Could not remove the artwork.</string>
-    <string name="profile_banner_remove">Remove banner</string>
     <string name="profile_wallpaper_remove">Remove wallpaper</string>
-    <string name="profile_banner_apply">Apply banner</string>
     <string name="profile_wallpaper_apply">Apply wallpaper</string>
-    <string name="profile_banner_current">Current banner</string>
     <string name="profile_wallpaper_current">Current wallpaper</string>
-    <string name="profile_banner_choose">Choose banner</string>
     <string name="profile_wallpaper_choose">Choose wallpaper</string>
-    <string name="profile_banner_remove_question">Remove banner?</string>
     <string name="profile_wallpaper_remove_question">Remove wallpaper?</string>
     <string name="profile_remote_back">Back to search</string>
     <string name="profile_remote_error">Unknown error loading details.</string>
@@ -1241,15 +1234,6 @@
     <string name="journey_category_history">History</string>
     <string name="journey_unlocked">Unlocked</string>
     <string name="journey_in_progress">In progress</string>
-    <string name="art_samurai_rubro_cinematico">Crimson samurai</string>
-    <string name="art_praia_entardecer">Sunset beach</string>
-    <string name="art_castelo_celeste">Celestial castle</string>
-    <string name="art_campo_de_flores">Flower field</string>
-    <string name="art_lago_estrelado">Starry lake</string>
-    <string name="art_oceano_azul">Blue ocean</string>
-    <string name="art_chuva_neon">Neon rain</string>
-    <string name="art_ruinas_submersas">Submerged ruins</string>
-    <string name="art_costa_estelar_turquesa">Turquoise starry coast</string>
     <string name="art_cidade_chuvosa_violeta">Violet rainy city</string>
     <string name="art_caminho_sakura">Sakura path</string>
     <string name="art_crepusculo_urbano">Urban twilight</string>
@@ -1326,8 +1310,4 @@
     <string name="details_voice_actors_title">Voice actors</string>
     <string name="collector_legacy_achievement_title">Preserved achievement: %1$s</string>
     <string name="collector_legacy_achievement_desc">Unlocked before the redesign. Its historical XP has been preserved.</string>
-    <string name="art_lua_azul">Lua azul</string>
-    <string name="art_castelo_dourado">Castelo dourado</string>
-    <string name="art_livraria_chuvosa">Livraria chuvosa</string>
-    <string name="art_cidade_holografica">Cidade holográfica</string>
 </resources>

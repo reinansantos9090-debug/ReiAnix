@@ -10,30 +10,16 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal enum class CollectorRewardItem(val id:String,val slot:String,val level:Int,val label:Int) {
-    COAST("costa_estelar_turquesa","banner",5,R.string.art_costa_estelar_turquesa),
     HAPPY("moon","avatar",1,R.string.profile_avatar_happy),
     TWILIGHT("crepusculo_urbano","theme",1,R.string.art_crepusculo_urbano),
     MAGIC_SAKURA("sakura","frame",1,R.string.frame_sakura),
     AFFECTIONATE("bolt","avatar",1,R.string.profile_avatar_affectionate),
-    RUINS("ruinas_submersas","banner",1,R.string.art_ruinas_submersas),
-    NEON_RAIN("chuva_neon","banner",1,R.string.art_chuva_neon),
     VIOLET_MAGIC("magia_violeta","theme",1,R.string.art_magia_violeta),
-    BLUE_OCEAN("oceano_azul","banner",1,R.string.art_oceano_azul),
-    ANIMATED_GALAXY("ANIMATED_BANNER","banner",1,R.string.collector_reward_galaxy_animated),
-    RUBY_SAMURAI("samurai_rubro_cinematico","banner",1,R.string.art_samurai_rubro_cinematico),
     LUNAR_TRAVELER("viajante_lunar","theme",1,R.string.art_viajante_lunar),
     ROYAL("gold","frame",1,R.string.frame_gold),
     VIOLET_CITY("cidade_chuvosa_violeta","theme",1,R.string.art_cidade_chuvosa_violeta),
     CHUVA_NEON_PAPEL("chuva_neon_papel","theme",1,R.string.art_chuva_neon_papel),
-    LUA_AZUL("lua_azul","banner",1,R.string.art_lua_azul),
-    CASTELO_DOURADO("castelo_dourado","banner",1,R.string.art_castelo_dourado),
-    LIVRARIA_CHUVOSA("livraria_chuvosa","banner",1,R.string.art_livraria_chuvosa),
-    CIDADE_HOLOGRAFICA("cidade_holografica","banner",1,R.string.art_cidade_holografica),
     CHUVA_NEON_ROSA("chuva_neon_rosa","theme",1,R.string.art_chuva_neon_rosa),
-    PRAIA_ENTARDECER("praia_entardecer","banner",1,R.string.art_praia_entardecer),
-    CASTELO_CELESTE("castelo_celeste","banner",1,R.string.art_castelo_celeste),
-    CAMPO_DE_FLORES("campo_de_flores","banner",1,R.string.art_campo_de_flores),
-    LAGO_ESTRELADO("lago_estrelado","banner",1,R.string.art_lago_estrelado),
     BECO_NEON("beco_neon","theme",1,R.string.art_beco_neon),
     PLANETA_DISTANTE("planeta_distante","theme",1,R.string.art_planeta_distante),
     VALE_ESTRELADO("vale_estrelado","theme",1,R.string.art_vale_estrelado),
@@ -58,15 +44,15 @@ internal data class CollectorReward(val level:Int,val items:List<CollectorReward
 }
 
 internal data class CollectorRewardSelection(
-    val avatar:String="", val banner:String="", val frame:String="", val theme:String=""
+    val avatar:String="", val frame:String="", val theme:String=""
 ) {
     fun id(slot:String):String=when(slot) {
-        "avatar"->avatar; "banner"->banner; "frame"->frame; "theme"->theme; else->""
+        "avatar"->avatar; "frame"->frame; "theme"->theme; else->""
     }
     fun selected(item:CollectorRewardItem)=id(item.slot)==item.id
     fun selected(reward:CollectorReward)=reward.items.all { selected(it) }
     fun withSlot(slot:String,id:String)=when(slot) {
-        "avatar"->copy(avatar=id); "banner"->copy(banner=id); "frame"->copy(frame=id); "theme"->copy(theme=id)
+        "avatar"->copy(avatar=id); "frame"->copy(frame=id); "theme"->copy(theme=id)
         else->this
     }
     fun toggle(reward:CollectorReward):CollectorRewardSelection {
@@ -96,7 +82,7 @@ internal class ReiAnixCollectorRewardStore private constructor(context:Context) 
             CollectorRewardItem.find(key,value)?.let { it.level<=unlocked.value }==true
         }.orEmpty()
     }
-    private val mutable=MutableStateFlow(CollectorRewardSelection(slot("avatar"),slot("banner"),slot("frame"),slot("theme")))
+    private val mutable=MutableStateFlow(CollectorRewardSelection(slot("avatar"),slot("frame"),slot("theme")))
     val state=mutable.asStateFlow()
 
     suspend fun recordLevel(confirmed:Int):Unit=withContext(Dispatchers.IO) {
@@ -109,8 +95,7 @@ internal class ReiAnixCollectorRewardStore private constructor(context:Context) 
     }
     private fun persist(next:CollectorRewardSelection) {
         if(next==mutable.value) return
-        check(prefs.edit().putString("avatar",next.avatar).putString("banner",next.banner)
-            .putString("frame",next.frame).putString("theme",next.theme).commit())
+        check(prefs.edit().putString("avatar",next.avatar).putString("frame",next.frame).putString("theme",next.theme).commit())
         mutable.value=next
     }
     suspend fun equip(item:CollectorRewardItem,confirmed:Int)=withContext(Dispatchers.IO) {

@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-/** Independent local image crop settings, used for wallpaper and profile banner. */
+/** Independent local image crop settings for the app wallpaper. */
 data class ReiAnixWallpaper(
     val imageName: String? = null,
     val zoom: Float = 1f,
@@ -28,10 +28,10 @@ data class ReiAnixWallpaper(
 private fun Float.finiteIn(min: Float, max: Float, fallback: Float) =
     if (isFinite()) coerceIn(min, max) else fallback
 
-class ReiAnixWallpaperStore private constructor(context: Context, private val isBanner: Boolean = false) {
+class ReiAnixWallpaperStore private constructor(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences(if (isBanner) "reianix_banner_v2" else "reianix_wallpaper_v1", Context.MODE_PRIVATE)
-    private val directory = File(app.filesDir, if (isBanner) "profile_banner" else "app_wallpaper")
+    private val prefs = app.getSharedPreferences("reianix_wallpaper_v1", Context.MODE_PRIVATE)
+    private val directory = File(app.filesDir, "app_wallpaper")
     private val mutex = Mutex()
     private val current = MutableStateFlow(read())
     val state = current.asStateFlow()
@@ -49,7 +49,7 @@ class ReiAnixWallpaperStore private constructor(context: Context, private val is
     suspend fun importWallpaper(uri: Uri): String = importPersonalImage(app, directory, uri, 1600)
 
     internal suspend fun importPreset(art: PersonalArt): String = withContext(Dispatchers.IO) {
-        require(art.folder == if (isBanner) "banners" else "wallpapers")
+        require(art.folder == "wallpapers")
         check(directory.isDirectory || directory.mkdirs())
         val name = UUID.randomUUID().toString() + "." + art.extension
         val target = File(directory, name)
@@ -87,14 +87,6 @@ class ReiAnixWallpaperStore private constructor(context: Context, private val is
 
     companion object {
         @Volatile private var instance: ReiAnixWallpaperStore? = null
-        @Volatile private var bannerInstance: ReiAnixWallpaperStore? = null
-        fun banner(context: Context): ReiAnixWallpaperStore {
-            val appContext = context.applicationContext
-            return bannerInstance?.takeIf { it.app === appContext } ?: synchronized(this) {
-                bannerInstance?.takeIf { it.app === appContext }
-                    ?: ReiAnixWallpaperStore(appContext, true).also { bannerInstance = it }
-            }
-        }
         fun from(context: Context): ReiAnixWallpaperStore {
             val appContext = context.applicationContext
             return instance?.takeIf { it.app === appContext } ?: synchronized(this) {

@@ -141,7 +141,6 @@ private fun rewardName(reward:CollectorReward):String =
 internal fun CollectorRewardArt(item:CollectorRewardItem,modifier:Modifier=Modifier,animate:Boolean=false) {
     val context=LocalContext.current
     when(item.slot) {
-        "banner" -> CollectorBannerArt(item.id,modifier,animate)
         "theme" -> {
             val art=com.reianix.reianix_local.data.profile.ReiAnixArtPack.wallpapers.firstOrNull { it.id==item.id } ?: return
             coil3.compose.AsyncImage(model=com.reianix.reianix_local.data.profile.ReiAnixArtPack.model(art),
@@ -181,7 +180,6 @@ private fun RewardPreview(reward:CollectorReward) {
                 profileStore,70.dp,showRewards=false)
         }
     } else CollectorRewardArt(item,when(item.slot) {
-        "banner"->Modifier.width(88.dp).height(46.dp)
         "theme"->Modifier.width(54.dp).height(84.dp)
         else->Modifier.size(62.dp)
     }.clip(if(item.slot=="avatar") CircleShape else shape))
@@ -221,8 +219,8 @@ internal fun CollectorRewardsPage(level:Int) {
                     reward.items.forEach { item ->
                         if(reward.items.size>1) Text(stringResource(item.label),fontWeight=FontWeight.SemiBold)
                         BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-                            val width=minOf(maxWidth,if(item.slot=="banner") 360.dp else if(item.slot=="theme") 180.dp else 200.dp)
-                            val ratio=when(item.slot) { "banner"->3f; "theme"->9f/16f;else->1f }
+                            val width=minOf(maxWidth,if(item.slot=="theme") 180.dp else 200.dp)
+                            val ratio=when(item.slot) { "theme"->9f/16f;else->1f }
                             CollectorRewardArt(item,Modifier.size(width,width/ratio)
                                 .clip(if(item.slot=="avatar") CircleShape else shape),animate=true)
                         }
