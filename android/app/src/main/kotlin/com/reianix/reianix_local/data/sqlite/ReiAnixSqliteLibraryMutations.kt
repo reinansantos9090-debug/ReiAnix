@@ -201,7 +201,7 @@ suspend fun ReiAnixSqliteLibraryRepository.removeAnimeFromLibrary(
         connection.delete("artwork", "entity_type = 'anime' AND entity_id = ?", arrayOf(id))
         connection.execSQL(
             "DELETE FROM episode_observations WHERE episode_id IN " +
-                "(SELECT id FROM episodes WHERE anime_id = ?)", arrayOf(animeId))
+                "(SELECT id FROM episodes WHERE anime_id = ?)", arrayOf<Any?>(animeId))
         connection.delete("episodes", "anime_id = ?", arrayOf(id))
         connection.delete("anime_genres", "anime_id = ?", arrayOf(id))
         connection.delete("anime", "id = ?", arrayOf(id)) > 0
