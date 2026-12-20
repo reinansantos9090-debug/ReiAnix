@@ -42,19 +42,17 @@ import kotlinx.coroutines.launch
 /** Existing gallery now shares the exact reward catalog; locked items remain
  * previewable, but applying them always checks the reconciled level. */
 @Composable
-internal fun ReiAnixWallpaperEditor(onBack:()->Unit,banner:Boolean=false) {
+internal fun ReiAnixWallpaperEditor(onBack:()->Unit) {
     val context=LocalContext.current
-    val store=remember(context,banner) {
-        if(banner) ReiAnixWallpaperStore.banner(context) else ReiAnixWallpaperStore.from(context)
-    }
+    val store=remember(context) { ReiAnixWallpaperStore.from(context) }
     val saved by store.state.collectAsStateWithLifecycle()
     val rewardStore=remember(context.applicationContext) { ReiAnixCollectorRewardStore.from(context) }
     val selection=rememberCollectorRewards()
     val level=rememberCollectorRewardLevel(refresh=true)
-    val slot=if(banner) "banner" else "theme"
+    val slot="theme"
     val equipped=CollectorRewardItem.find(slot,selection.id(slot))
     val arts=remember(slot) { CollectorRewardItem.entries.filter { it.slot==slot } }
-    var selectedId by rememberSaveable(banner) { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected=arts.firstOrNull { it.id==selectedId }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -78,19 +76,19 @@ internal fun ReiAnixWallpaperEditor(onBack:()->Unit,banner:Boolean=false) {
     }
     BackHandler { leave() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-        ReiAnixTopBar(if(banner) stringResource(R.string.profile_banner) else stringResource(R.string.profile_wallpaper),
+        ReiAnixTopBar(stringResource(R.string.profile_wallpaper),
             navigationIcon=Icons.AutoMirrored.Filled.ArrowBack,onNavigationClick={leave()},
             actions={
                 if((equipped!=null || saved.imageName!=null) && selected==null)
                     IconButton(onClick={confirmRemove=true},enabled=!busy) {
-                        Icon(Icons.Outlined.DeleteOutline,if(banner) stringResource(R.string.profile_banner_remove) else stringResource(R.string.profile_wallpaper_remove))
+                        Icon(Icons.Outlined.DeleteOutline,stringResource(R.string.profile_wallpaper_remove))
                     }
             })
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(16.dp)) }
         if(selected!=null) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center) {
-                val ratio=if(banner) 3f else 9f/16f
+                val ratio=9f/16f
                 val width=minOf(maxWidth,maxHeight*ratio)
                 CollectorRewardArt(selected,Modifier.size(width,width/ratio).clip(RoundedCornerShape(12.dp)),animate=true)
             }
@@ -102,16 +100,16 @@ internal fun ReiAnixWallpaperEditor(onBack:()->Unit,banner:Boolean=false) {
                 if(locked) {
                     Icon(Icons.Outlined.Lock,null);Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.finish_journey_level,selected.level.toString()))
-                } else Text(if(banner) stringResource(R.string.profile_banner_apply) else stringResource(R.string.profile_wallpaper_apply))
+                } else Text(stringResource(R.string.profile_wallpaper_apply))
             }
         } else {
-            val columns=if(banner) 2 else 3
+            val columns=3
             LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 if(equipped!=null || saved.imageName!=null) item {
-                    Text(if(banner) stringResource(R.string.profile_banner_current) else stringResource(R.string.profile_wallpaper_current),
+                    Text(stringResource(R.string.profile_wallpaper_current),
                         style=MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth().height(if(banner) 112.dp else 160.dp)
+                    Box(Modifier.fillMaxWidth().height(160.dp)
                         .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment=Alignment.Center) {
                         if(equipped!=null) CollectorRewardArt(equipped,Modifier.matchParentSize(),animate=true)
@@ -122,13 +120,13 @@ internal fun ReiAnixWallpaperEditor(onBack:()->Unit,banner:Boolean=false) {
                         }
                     }
                 }
-                item { Text(if(banner) stringResource(R.string.profile_banner_choose) else stringResource(R.string.profile_wallpaper_choose),
+                item { Text(stringResource(R.string.profile_wallpaper_choose),
                     style=MaterialTheme.typography.titleMedium) }
                 items(arts.chunked(columns),key={it.first().id}) { row ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         row.forEach { art ->
                             Column(Modifier.weight(1f).clickable(enabled=!busy){selectedId=art.id}) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(if(banner) 2f else 9f/16f).clip(RoundedCornerShape(10.dp))) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(9f/16f).clip(RoundedCornerShape(10.dp))) {
                                     CollectorRewardArt(art,Modifier.matchParentSize())
                                     if(level<art.level) Icon(Icons.Outlined.Lock,stringResource(R.string.more_locked),
                                         tint=androidx.compose.ui.graphics.Color.White,
@@ -162,7 +160,7 @@ internal fun ReiAnixWallpaperEditor(onBack:()->Unit,banner:Boolean=false) {
         }
     }
     if(confirmRemove) AlertDialog(onDismissRequest={confirmRemove=false},
-        title={Text(if(banner) stringResource(R.string.profile_banner_remove_question) else stringResource(R.string.profile_wallpaper_remove_question))},
+        title={Text(stringResource(R.string.profile_wallpaper_remove_question))},
         text={Text(stringResource(R.string.tail_wallpaper_default))},
         confirmButton={TextButton(enabled=!busy,onClick={
             confirmRemove=false;busy=true;error=null

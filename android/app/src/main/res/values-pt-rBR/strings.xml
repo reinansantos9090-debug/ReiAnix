@@ -962,7 +962,6 @@
     <string name="profile_photo_save_error">Não foi possível salvar a foto.</string>
     <string name="profile_custom_avatars">Avatares personalizados</string>
     <string name="profile_frame">Moldura</string>
-    <string name="profile_banner">Banner do perfil</string>
     <string name="profile_wallpaper">Papel de parede</string>
     <string name="profile_none">Nenhum</string>
     <string name="profile_avatar_hint">Escolha um avatar para seu perfil</string>
@@ -973,7 +972,6 @@
     <string name="profile_avatar_pow">Fofinho</string>
     <string name="profile_avatar_apaixonado">Sonhando</string>
     <string name="profile_frame_hint">Personalize o contorno da foto</string>
-    <string name="profile_banner_hint">Escolha e personalize o banner</string>
     <string name="profile_wallpaper_hint">Personalize o fundo do ReiAnix</string>
     <string name="profile_featured_choose">Escolha seu anime favorito</string>
     <string name="profile_scenes_error">Não foi possível carregar as cenas.</string>
@@ -992,15 +990,10 @@
     <string name="profile_available_episodes">Episódios disponíveis: %1$d</string>
     <string name="profile_art_apply_error">Não foi possível aplicar a arte.</string>
     <string name="profile_art_remove_error">Não foi possível remover a arte.</string>
-    <string name="profile_banner_remove">Remover banner</string>
     <string name="profile_wallpaper_remove">Remover papel de parede</string>
-    <string name="profile_banner_apply">Aplicar banner</string>
     <string name="profile_wallpaper_apply">Aplicar papel de parede</string>
-    <string name="profile_banner_current">Banner atual</string>
     <string name="profile_wallpaper_current">Papel de parede atual</string>
-    <string name="profile_banner_choose">Escolher banner</string>
     <string name="profile_wallpaper_choose">Escolher papel de parede</string>
-    <string name="profile_banner_remove_question">Remover banner?</string>
     <string name="profile_wallpaper_remove_question">Remover papel de parede?</string>
     <string name="profile_remote_back">Voltar para a busca</string>
     <string name="profile_remote_error">Erro desconhecido ao carregar detalhes.</string>
@@ -1235,15 +1228,6 @@
     <string name="journey_category_history">Histórico</string>
     <string name="journey_unlocked">Desbloqueada</string>
     <string name="journey_in_progress">Em progresso</string>
-    <string name="art_samurai_rubro_cinematico">Samurai rubro</string>
-    <string name="art_praia_entardecer">Praia ao entardecer</string>
-    <string name="art_castelo_celeste">Castelo celeste</string>
-    <string name="art_campo_de_flores">Campo de flores</string>
-    <string name="art_lago_estrelado">Lago estrelado</string>
-    <string name="art_oceano_azul">Oceano azul</string>
-    <string name="art_chuva_neon">Chuva neon</string>
-    <string name="art_ruinas_submersas">Ruínas submersas</string>
-    <string name="art_costa_estelar_turquesa">Costa estelar turquesa</string>
     <string name="art_cidade_chuvosa_violeta">Cidade chuvosa violeta</string>
     <string name="art_caminho_sakura">Caminho sakura</string>
     <string name="art_crepusculo_urbano">Crepúsculo urbano</string>
@@ -1318,8 +1302,4 @@
     <string name="library_filter_pinned">Fixados</string>
     <string name="collector_legacy_achievement_title">Conquista preservada: %1$s</string>
     <string name="collector_legacy_achievement_desc">Desbloqueada antes da reformulação. O XP histórico foi mantido.</string>
-    <string name="art_lua_azul">Lua azul</string>
-    <string name="art_castelo_dourado">Castelo dourado</string>
-    <string name="art_livraria_chuvosa">Livraria chuvosa</string>
-    <string name="art_cidade_holografica">Cidade holográfica</string>
 </resources>

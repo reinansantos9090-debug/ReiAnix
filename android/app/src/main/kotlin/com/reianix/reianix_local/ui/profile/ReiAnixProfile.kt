@@ -52,17 +52,12 @@ import coil3.compose.AsyncImage
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.ui.collector.rememberCollectorRewards
-import com.reianix.reianix_local.ui.collector.CollectorBannerArt
 import com.reianix.reianix_local.ui.collector.rememberCollectorRewardLevel
 import com.reianix.reianix_local.data.collector.CollectorRewardItem
 import com.reianix.reianix_local.data.collector.ReiAnixCollectorRewardStore
 import com.reianix.reianix_local.data.profile.DEFAULT_PROFILE_AVATAR_ID
 import com.reianix.reianix_local.data.profile.ReiAnixProfile
 import com.reianix.reianix_local.data.profile.ReiAnixProfileStore
-import com.reianix.reianix_local.data.profile.ReiAnixWallpaperStore
-import com.reianix.reianix_local.ui.theme.ReiAnixWallpaperLayer
-import com.reianix.reianix_local.ui.theme.WallpaperImageLoad
-import com.reianix.reianix_local.ui.theme.rememberWallpaperImage
 import com.reianix.reianix_local.data.sqlite.ReiAnixAnimeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixCollectorEpisodeRow
 import com.reianix.reianix_local.data.sqlite.ReiAnixEpisodeRecord
@@ -197,46 +192,19 @@ internal fun EditableProfileAvatar(
     }
 }
 
-/** The avatar is centered exactly on the lower edge of the optional banner. */
 @Composable
-private fun ProfileBannerHeader(
+private fun ProfileHeader(
     profile: ReiAnixProfile,
     store: ReiAnixProfileStore,
     showCamera: Boolean = false,
     enabled: Boolean = true,
     onEditPhoto: () -> Unit,
-    retainedImage: WallpaperImageLoad? = null,
 ) {
-    val context = LocalContext.current
-    val bannerStore = remember(context) { ReiAnixWallpaperStore.banner(context) }
-    val banner by bannerStore.state.collectAsStateWithLifecycle()
-    val imageLoad = retainedImage ?: rememberWallpaperImage(bannerStore, banner)
-    val image = imageLoad.image
-    val exclusiveBanner=rememberCollectorRewards().banner
-    if (exclusiveBanner.isEmpty() && image == null && !imageLoad.loading) {
-        if (showCamera) {
-            EditableProfileAvatar(profile, store, enabled = enabled, onSelectPhoto = onEditPhoto)
-        } else {
-            ProfileAvatar(profile, store, 112.dp)
-        }
+    if (showCamera) {
+        EditableProfileAvatar(profile, store, enabled = enabled, onSelectPhoto = onEditPhoto)
     } else {
-        Box(Modifier.fillMaxWidth().padding(bottom = 58.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(3f).clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF202530))) {
-                if(exclusiveBanner.isNotEmpty()) CollectorBannerArt(exclusiveBanner,Modifier.matchParentSize(),animate=true)
-                else image?.let { ReiAnixWallpaperLayer(it, banner, Modifier.matchParentSize(), editing = true) }
-            }
-            Box(Modifier.align(Alignment.BottomCenter).offset(y = 58.dp).size(116.dp)
-                .background(Color(0xFF101010), CircleShape)
-                .then(if (showCamera) Modifier else Modifier.clip(CircleShape).clickable(onClick = onEditPhoto)),
-                contentAlignment = Alignment.Center) {
-                if (showCamera) {
-                    EditableProfileAvatar(profile, store, size = 108.dp,
-                        enabled = enabled, onSelectPhoto = onEditPhoto)
-                } else {
-                    ProfileAvatar(profile, store, 108.dp)
-                }
-            }
+        Box(Modifier.clip(CircleShape).clickable(onClick = onEditPhoto)) {
+            ProfileAvatar(profile, store, 112.dp)
         }
     }
 }
@@ -360,10 +328,6 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
         }
     }
 
-    val bannerStore = remember(context) { ReiAnixWallpaperStore.banner(context) }
-    val banner by bannerStore.state.collectAsStateWithLifecycle()
-    val bannerImage = rememberWallpaperImage(bannerStore, banner)
-
     Box(Modifier.fillMaxSize().reiAnixScreenFade(section)) {
     when (section) {
         // "customize" remains a compatibility alias for restored navigation state.
@@ -405,7 +369,7 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                 item {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ProfileBannerHeader(profile, store, onEditPhoto = { section = "edit" }, retainedImage = bannerImage)
+                        ProfileHeader(profile, store, onEditPhoto = { section = "edit" })
                         Text(profile.name.ifBlank { stringResource(R.string.extra_profile_username) }, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
                         Text(profile.bio.ifBlank { stringResource(R.string.profile_default_bio) }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA),
                             textAlign = TextAlign.Center)
@@ -571,7 +535,7 @@ internal fun ProfileCustomization(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // Keep the raw text while typing (the store trims surrounding whitespace).
-    // The job snapshots only identity fields, never stale photo/frame/banner values.
+    // The job snapshots only identity fields, never stale photo/frame values.
     var name by rememberSaveable { mutableStateOf(profile.name) }
     var bio by rememberSaveable { mutableStateOf(profile.bio) }
     var textSaveJob by remember { mutableStateOf<Job?>(null) }
@@ -692,7 +656,7 @@ internal fun ProfileCustomization(
     val draft = photoDraft
     val waitingForPhoto = photoPickerOpen || photoPreparing
     val showPhotoEditor = waitingForPhoto || draft != null
-    BackHandler(enabled = !showPhotoEditor && page != "banner" && page != "wallpaper") { goBack() }
+    BackHandler(enabled = !showPhotoEditor && page != "wallpaper") { goBack() }
     Box(Modifier.fillMaxSize().reiAnixScreenFade(if (showPhotoEditor) "crop" else page)) {
     if (showPhotoEditor) {
         ReiAnixAvatarEditor(
@@ -733,8 +697,8 @@ internal fun ProfileCustomization(
         )
         return@Box
     }
-    if (page == "banner" || page == "wallpaper") {
-        ReiAnixWallpaperEditor(onBack = { page = "menu" }, banner = page == "banner")
+    if (page == "wallpaper") {
+        ReiAnixWallpaperEditor(onBack = { page = "menu" })
         return@Box
     }
     val title = when (page) {
@@ -861,7 +825,7 @@ internal fun ProfileCustomization(
                         }
                     }
                     else -> {
-                        ProfileBannerHeader(
+                        ProfileHeader(
                             profile = profile,
                             store = store,
                             showCamera = true,
@@ -896,8 +860,6 @@ internal fun ProfileCustomization(
                             stringResource(R.string.profile_avatar_hint), !busy) { leaveMenu { page = "photo" } }
                         CustomizationCategory(Icons.Outlined.CropSquare, stringResource(R.string.profile_frame),
                             stringResource(R.string.profile_frame_hint), !busy) { leaveMenu { page = "frame" } }
-                        CustomizationCategory(Icons.Outlined.Image, stringResource(R.string.profile_banner),
-                            stringResource(R.string.profile_banner_hint), !busy) { leaveMenu { page = "banner" } }
                         CustomizationCategory(Icons.Outlined.Wallpaper, stringResource(R.string.profile_wallpaper),
                             stringResource(R.string.profile_wallpaper_hint), !busy) { leaveMenu { page = "wallpaper" } }
                         CustomizationCategory(Icons.Outlined.StarBorder, stringResource(R.string.extra_profile_featured),
