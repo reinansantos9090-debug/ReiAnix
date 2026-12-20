@@ -129,7 +129,6 @@ internal fun TrackingCollectionsContent(
     Column(Modifier.fillMaxSize().background(reiAnixScreenBackground()).reiAnixScreenFade(selected).navigationBarsPadding()) {
         ReiAnixTopBar(title = selected?.let { localizedUiLabel(it.label) } ?: stringResource(R.string.profile_tracking),
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack, onNavigationClick = { back() })
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             TextButton(onClick = onRetry) { Text(stringResource(R.string.ui_retry)) }

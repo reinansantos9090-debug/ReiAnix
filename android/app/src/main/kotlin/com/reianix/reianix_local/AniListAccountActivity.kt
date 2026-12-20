@@ -139,7 +139,6 @@ fun AniListAccountSettingsScreen(onBack: () -> Unit, useSystemInsets: Boolean = 
                         }
                         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                     }
                 }
                 if (showAccount && state.connected) {

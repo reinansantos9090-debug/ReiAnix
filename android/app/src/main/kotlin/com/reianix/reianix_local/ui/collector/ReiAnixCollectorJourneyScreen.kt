@@ -250,9 +250,6 @@ internal fun ReiAnixCollectorJourneyScreen(
                 )
             }
         }
-        if (state.isLoading && state.journey != null) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
 
         if (state.error != null) {
             Card(
