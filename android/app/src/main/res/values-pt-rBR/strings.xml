@@ -117,7 +117,7 @@
     <string name="ui_link_anilist">Associar ao AniList</string>
     <string name="details_remove_from_library">Remover da biblioteca</string>
     <string name="details_remove_from_library_question">Remover da biblioteca?</string>
-    <string name="details_remove_from_library_warning">%1$s vai sair da biblioteca do ReiAnix, junto com progresso, favorito, nota e tags. Os arquivos de vídeo no aparelho não serão apagados — se a pasta for varrida de novo, ele pode voltar.</string>
+    <string name="details_remove_from_library_warning">%1$s vai sair da biblioteca do ReiAnix, junto com progresso, favorito, nota e tags. Os arquivos de vídeo no aparelho não serão apagados, e ele não voltará nas próximas varreduras da pasta.</string>
     <string name="details_removed_from_library">Removido da biblioteca</string>
     <string name="details_remove_from_library_error">Não foi possível remover da biblioteca.</string>
     <string name="ui_anime_title">Título do anime</string>

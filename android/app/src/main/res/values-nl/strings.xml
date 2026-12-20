@@ -117,7 +117,7 @@
     <string name="ui_link_anilist">Link naar AniList</string>
     <string name="details_remove_from_library">Remove from library</string>
     <string name="details_remove_from_library_question">Remove from library?</string>
-    <string name="details_remove_from_library_warning">%1$s will leave the ReiAnix library, along with progress, favorite, note and tags. The video files on this device will not be deleted — if the folder is scanned again, it may come back.</string>
+    <string name="details_remove_from_library_warning">%1$s will leave the ReiAnix library, along with progress, favorite, note and tags. The video files on this device will not be deleted, and it will not come back on future folder scans.</string>
     <string name="details_removed_from_library">Removed from library</string>
     <string name="details_remove_from_library_error">Could not remove from library.</string>
     <string name="ui_anime_title">Anime titel</string>

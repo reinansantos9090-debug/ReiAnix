@@ -207,3 +207,25 @@ internal fun recognizeUnnumberedSeriesSiblings(
     }
     return items.mapIndexed { index,item -> updates[index] ?: item }
 }
+
+/**
+ * Animes removed from the library stay out: removal records the scan identity
+ * (normalized title + media kind, the same identity indexing resolves by) in
+ * the existing preferences table, and indexing skips those titles instead of
+ * recreating them on the next folder scan. Video files are never touched.
+ * Schema stays v29; deleting the preference row is how an anime can return.
+ */
+internal const val IGNORED_LIBRARY_PREFERENCE_PREFIX = "reianix.library.ignored."
+
+internal fun ignoredLibraryPreferenceKey(mediaKind: String, normalizedTitle: String): String {
+    val kind = if (mediaKind.trim().lowercase() in setOf("movie", "film")) "movie" else "series"
+    return IGNORED_LIBRARY_PREFERENCE_PREFIX + kind + "." + normalizedTitle
+}
+
+internal fun android.database.sqlite.SQLiteDatabase.ignoredLibraryPreferenceKeys(): Set<String> =
+    rawQuery(
+        "SELECT key FROM preferences WHERE key LIKE ?",
+        arrayOf(IGNORED_LIBRARY_PREFERENCE_PREFIX + "%"),
+    ).use { cursor ->
+        buildSet { while (cursor.moveToNext()) cursor.getString(0)?.let(::add) }
+    }

@@ -190,11 +190,40 @@ suspend fun ReiAnixSqliteLibraryRepository.removeAnimeFromLibrary(
 ): Boolean = withContext(Dispatchers.IO) {
     require(animeId > 0L) { "Anime ID must be a positive persisted ID." }
     database.transaction { connection ->
-        val exists = connection.rawQuery(
-            "SELECT id FROM anime WHERE id = ? LIMIT 1",
+        val identity = connection.rawQuery(
+            "SELECT lookup_title, title, media_kind FROM anime WHERE id = ? LIMIT 1",
             arrayOf(animeId.toString()),
-        ).use { it.moveToFirst() }
-        if (!exists) return@transaction false
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) null else Triple(
+                cursor.getString(0), cursor.getString(1), cursor.getString(2),
+            )
+        } ?: return@transaction false
+        // Keep it out of future scans: record the scan identity (normalized
+        // title + kind) as ignored before deleting the catalog rows.
+        val normalizedTitle = com.reianix.reianix_local.data.media.MediaTitleNormalizer
+            .normalizeTitle(identity.first?.takeIf { it.isNotBlank() } ?: identity.second)
+        if (normalizedTitle.isNotBlank()) {
+            val kinds = when (identity.third?.trim()?.lowercase()) {
+                "movie", "film" -> listOf("movie")
+                "series" -> listOf("series")
+                else -> listOf("series", "movie")
+            }
+            val now = System.currentTimeMillis() / 1000.0
+            for (kind in kinds) {
+                val key = ignoredLibraryPreferenceKey(kind, normalizedTitle)
+                val values = ContentValues().apply {
+                    put("value", identity.second.orEmpty())
+                    put("updated_at", now)
+                }
+                if (connection.update("preferences", values, "key = ?", arrayOf(key)) == 0) {
+                    connection.insertOrThrow("preferences", null, ContentValues().apply {
+                        put("key", key)
+                        put("value", identity.second.orEmpty())
+                        put("updated_at", now)
+                    })
+                }
+            }
+        }
         val id = animeId.toString()
         connection.delete("preferences", "key IN (?, ?)", arrayOf(
             "reianix.personal.status.$id", "reianix.personal.rating.$id"))
