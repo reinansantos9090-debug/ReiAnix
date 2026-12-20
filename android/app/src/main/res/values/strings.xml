@@ -974,10 +974,10 @@
     <string name="profile_avatar_hint">Escolha um avatar para seu perfil</string>
     <string name="profile_avatar_filmando">Filmando</string>
     <string name="profile_avatar_dormindo_tablet">Dorminhoco</string>
-    <string name="profile_avatar_pipoca_gamer">Jogador</string>
-    <string name="profile_avatar_cinema_raposa">Filme</string>
-    <string name="profile_avatar_pow">Soco POW</string>
-    <string name="profile_avatar_apaixonado">Apaixonado</string>
+    <string name="profile_avatar_pipoca_gamer">Apaixonado</string>
+    <string name="profile_avatar_cinema_raposa">Assistindo</string>
+    <string name="profile_avatar_pow">Fofinho</string>
+    <string name="profile_avatar_apaixonado">Sonhando</string>
     <string name="profile_frame_hint">Personalize o contorno da foto</string>
     <string name="profile_banner_hint">Escolha e personalize o banner</string>
     <string name="profile_wallpaper_hint">Personalize o fundo do ReiAnix</string>
