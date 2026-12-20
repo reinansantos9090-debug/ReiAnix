@@ -745,7 +745,6 @@ internal fun ProfileCustomization(
     }
     Column(Modifier.fillMaxSize().background(reiAnixScreenBackground()).imePadding().navigationBarsPadding()) {
         ReiAnixTopBar(title = title, navigationIcon = Icons.AutoMirrored.Filled.ArrowBack, onNavigationClick = { goBack() })
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (page == "featured") {
             // Favorites can be large; do not compose all thumbnails at once.
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {
