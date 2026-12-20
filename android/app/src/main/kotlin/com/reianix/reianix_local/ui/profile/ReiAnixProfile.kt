@@ -56,7 +56,7 @@ import com.reianix.reianix_local.ui.collector.CollectorBannerArt
 import com.reianix.reianix_local.ui.collector.rememberCollectorRewardLevel
 import com.reianix.reianix_local.data.collector.CollectorRewardItem
 import com.reianix.reianix_local.data.collector.ReiAnixCollectorRewardStore
-    AvatarPreset("pow", R.string.profile_avatar_pow, R.drawable.profile_avatar_pow),
+import com.reianix.reianix_local.data.profile.DEFAULT_PROFILE_AVATAR_ID
 import com.reianix.reianix_local.data.profile.ReiAnixProfile
 import com.reianix.reianix_local.data.profile.ReiAnixProfileStore
 import com.reianix.reianix_local.data.profile.ReiAnixWallpaperStore
@@ -93,13 +93,13 @@ private data class AvatarPreset(val id: String, @androidx.annotation.StringRes v
 private val presets = listOf(
     AvatarPreset("moon", R.string.profile_avatar_happy, R.drawable.profile_avatar_raposa_curiosa),
     AvatarPreset("bolt", R.string.profile_avatar_affectionate, R.drawable.profile_avatar_abraco_raposa),
-    AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
+    AvatarPreset("pow", R.string.profile_avatar_pow, R.drawable.profile_avatar_pow),
     AvatarPreset("game", R.string.profile_avatar_playful, R.drawable.profile_avatar_festa_raposa),
     AvatarPreset("cinema_raposa", R.string.profile_avatar_cinema_raposa, R.drawable.profile_avatar_cinema_raposa),
     AvatarPreset("dormindo_tablet", R.string.profile_avatar_dormindo_tablet, R.drawable.profile_avatar_dormindo_tablet),
     AvatarPreset("pipoca_gamer", R.string.profile_avatar_pipoca_gamer, R.drawable.profile_avatar_pipoca_gamer),
     AvatarPreset("filmando", R.string.profile_avatar_filmando, R.drawable.profile_avatar_filmando),
-import com.reianix.reianix_local.data.profile.DEFAULT_PROFILE_AVATAR_ID
+    AvatarPreset(DEFAULT_PROFILE_AVATAR_ID, R.string.profile_avatar_stylish, R.drawable.profile_avatar_dragao_estiloso),
     AvatarPreset("apaixonado", R.string.profile_avatar_apaixonado, R.drawable.profile_avatar_apaixonado),
 )
 private val defaultAvatarPreset = presets.first { it.id == "game" }
