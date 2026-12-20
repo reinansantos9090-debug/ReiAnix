@@ -10,17 +10,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal enum class CollectorRewardItem(val id:String,val slot:String,val level:Int,val label:Int) {
-    COAST("costa_estelar_turquesa","banner",5,R.string.art_costa_estelar_turquesa),
+    COAST("costa_estelar_turquesa","banner",1,R.string.art_costa_estelar_turquesa),
     HAPPY("moon","avatar",1,R.string.profile_avatar_happy),
     TWILIGHT("crepusculo_urbano","theme",1,R.string.art_crepusculo_urbano),
     MAGIC_SAKURA("sakura","frame",1,R.string.frame_sakura),
     AFFECTIONATE("bolt","avatar",1,R.string.profile_avatar_affectionate),
-    RUINS("ruinas_submersas","banner",60,R.string.art_ruinas_submersas),
-    NEON_RAIN("chuva_neon","banner",70,R.string.art_chuva_neon),
+    RUINS("ruinas_submersas","banner",1,R.string.art_ruinas_submersas),
+    NEON_RAIN("chuva_neon","banner",1,R.string.art_chuva_neon),
     VIOLET_MAGIC("magia_violeta","theme",1,R.string.art_magia_violeta),
-    BLUE_OCEAN("oceano_azul","banner",80,R.string.art_oceano_azul),
-    ANIMATED_GALAXY("ANIMATED_BANNER","banner",85,R.string.collector_reward_galaxy_animated),
-    RUBY_SAMURAI("samurai_rubro_cinematico","banner",90,R.string.art_samurai_rubro_cinematico),
+    BLUE_OCEAN("oceano_azul","banner",1,R.string.art_oceano_azul),
+    ANIMATED_GALAXY("ANIMATED_BANNER","banner",1,R.string.collector_reward_galaxy_animated),
+    RUBY_SAMURAI("samurai_rubro_cinematico","banner",1,R.string.art_samurai_rubro_cinematico),
     LUNAR_TRAVELER("viajante_lunar","theme",1,R.string.art_viajante_lunar),
     ROYAL("gold","frame",1,R.string.frame_gold),
     VIOLET_CITY("cidade_chuvosa_violeta","theme",1,R.string.art_cidade_chuvosa_violeta),
