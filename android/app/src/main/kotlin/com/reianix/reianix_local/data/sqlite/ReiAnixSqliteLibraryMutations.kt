@@ -179,6 +179,35 @@ suspend fun ReiAnixSqliteLibraryRepository.toggleAnimePinned(
     }
 }
 
+/**
+ * Remove um anime da biblioteca local: apaga o registro do catálogo e tudo
+ * que aponta pra ele (episódios, observações, gêneros, artwork, status e
+ * avaliação pessoais). Os arquivos de vídeo no aparelho NÃO são apagados;
+ * se a pasta for varrida de novo, o anime pode voltar pra biblioteca.
+ */
+suspend fun ReiAnixSqliteLibraryRepository.removeAnimeFromLibrary(
+    animeId: Long,
+): Boolean = withContext(Dispatchers.IO) {
+    require(animeId > 0L) { "Anime ID must be a positive persisted ID." }
+    database.transaction { connection ->
+        val exists = connection.rawQuery(
+            "SELECT id FROM anime WHERE id = ? LIMIT 1",
+            arrayOf(animeId.toString()),
+        ).use { it.moveToFirst() }
+        if (!exists) return@transaction false
+        val id = animeId.toString()
+        connection.delete("preferences", "key IN (?, ?)", arrayOf(
+            "reianix.personal.status.$id", "reianix.personal.rating.$id"))
+        connection.delete("artwork", "entity_type = 'anime' AND entity_id = ?", arrayOf(id))
+        connection.execSQL(
+            "DELETE FROM episode_observations WHERE episode_id IN " +
+                "(SELECT id FROM episodes WHERE anime_id = ?)", arrayOf(animeId))
+        connection.delete("episodes", "anime_id = ?", arrayOf(id))
+        connection.delete("anime_genres", "anime_id = ?", arrayOf(id))
+        connection.delete("anime", "id = ?", arrayOf(id)) > 0
+    }
+}
+
 /** Mirrors LibraryStore.set_personal_note without changing catalog metadata. */
 suspend fun ReiAnixSqliteLibraryRepository.setAnimePersonalNote(
     animeId: Long,

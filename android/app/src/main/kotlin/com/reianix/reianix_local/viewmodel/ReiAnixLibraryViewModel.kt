@@ -48,6 +48,7 @@ import com.reianix.reianix_local.data.sqlite.ReiAnixFolderRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixArtworkRecord
 import com.reianix.reianix_local.data.settings.ReiAnixSettingsContract
 import com.reianix.reianix_local.data.sqlite.toggleAnimePinned
+import com.reianix.reianix_local.data.sqlite.removeAnimeFromLibrary
 import com.reianix.reianix_local.data.sqlite.setAnimePersonalNote
 import com.reianix.reianix_local.data.sqlite.setAnimeUserTags
 import com.reianix.reianix_local.data.sqlite.setEpisodeManualIdentification
@@ -3232,6 +3233,16 @@ class ReiAnixLibraryViewModel(
         refreshNativeCatalog(setOf(animeId))
         repository.publishCatalog()
         return pinned
+    }
+
+    /** Remove o anime da biblioteca local (arquivos no aparelho ficam intactos). */
+    suspend fun removeAnimeFromLibraryNative(animeId: Long): Boolean {
+        val removed = nativeLibraryRepository.removeAnimeFromLibrary(animeId)
+        if (removed) {
+            refreshNativeCatalog()
+            repository.publishCatalog()
+        }
+        return removed
     }
 
     /** Save the private note without modifying remote editorial metadata or another store. */

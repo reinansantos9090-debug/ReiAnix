@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.RadioButton
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -335,6 +336,7 @@ fun ReiAnixDetailsRoute(
         },
         aniListRepairRunning = aniListState.repairRunning,
         onTogglePinned = viewModel::toggleAnimePinnedNative,
+        onRemoveFromLibrary = viewModel::removeAnimeFromLibraryNative,
         onSavePersonalNote = viewModel::saveAnimePersonalNoteNative,
         onSaveUserTags = viewModel::saveAnimeUserTagsNative,
         onSetEpisodeIdentification = viewModel::setEpisodeManualIdentificationNative,
@@ -396,6 +398,7 @@ fun ReiAnixDetailsScreen(
     onManageAniList: () -> Unit = {},
     aniListRepairRunning: Boolean = false,
     onTogglePinned: suspend (Long) -> Boolean = { false },
+    onRemoveFromLibrary: suspend (Long) -> Boolean = { false },
     onSavePersonalNote: suspend (Long, String?) -> String? = { _, note -> note?.trim()?.takeIf { it.isNotEmpty() } },
     onSaveUserTags: suspend (Long, List<String>) -> List<String> = { _, tags -> tags },
     onSetEpisodeIdentification: suspend (Long, Int?, Double?, String, String?) -> Unit = { _, _, _, _, _ -> },
@@ -436,6 +439,7 @@ fun ReiAnixDetailsScreen(
                         onManualAniList = onManualAniList,
                         aniListRepairRunning = aniListRepairRunning,
                         onTogglePinned = onTogglePinned,
+                        onRemoveFromLibrary = onRemoveFromLibrary,
                         onSavePersonalNote = onSavePersonalNote,
                         onSaveUserTags = onSaveUserTags,
                         onSetEpisodeIdentification = onSetEpisodeIdentification,
@@ -607,6 +611,7 @@ private fun ColumnScope.ReiAnixDetailsReady(
     onManualAniList: (() -> Unit)?,
     aniListRepairRunning: Boolean,
     onTogglePinned: suspend (Long) -> Boolean,
+    onRemoveFromLibrary: suspend (Long) -> Boolean = { false },
     onSavePersonalNote: suspend (Long, String?) -> String?,
     onSaveUserTags: suspend (Long, List<String>) -> List<String>,
     onSetEpisodeIdentification: suspend (Long, Int?, Double?, String, String?) -> Unit,
@@ -1152,6 +1157,8 @@ private fun DetailsHero(
     val context = LocalContext.current
     val favoriteStateLabel = stringResource(if (anime.favorite) R.string.final_details_favorite else R.string.final_details_not_favorite)
     var pinSaving by remember(anime.id) { mutableStateOf(false) }
+    var showRemoveFromLibrary by rememberSaveable(anime.id) { mutableStateOf(false) }
+    var removeSaving by remember(anime.id) { mutableStateOf(false) }
     var showNoteEditor by rememberSaveable(anime.id) { mutableStateOf(false) }
     var actionError by rememberSaveable(anime.id) { mutableStateOf<String?>(null) }
     var showTagsEditor by rememberSaveable(anime.id) { mutableStateOf(false) }
@@ -1352,6 +1359,22 @@ private fun DetailsHero(
                                 },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.details_remove_from_library), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            enabled = !removeSaving,
+                            modifier = Modifier.testTag("details-remove-from-library"),
+                            onClick = {
+                                expanded = false
+                                showRemoveFromLibrary = true
+                            },
+                        )
                     }
                 }
             },
@@ -1695,6 +1718,54 @@ private fun DetailsHero(
                 initialNote = anime.personalNote,
                 onSaveNote = onSavePersonalNote,
                 onDismiss = { showNoteEditor = false },
+            )
+        }
+        if (showRemoveFromLibrary) {
+            AlertDialog(
+                onDismissRequest = { if (!removeSaving) showRemoveFromLibrary = false },
+                title = { Text(stringResource(R.string.details_remove_from_library_question)) },
+                text = { Text(stringResource(R.string.details_remove_from_library_warning, anime.title)) },
+                confirmButton = {
+                    TextButton(
+                        enabled = !removeSaving,
+                        onClick = {
+                            if (!removeSaving) {
+                                removeSaving = true
+                                actionError = null
+                                actionScope.launch {
+                                    try {
+                                        if (onRemoveFromLibrary(anime.id)) {
+                                            showRemoveFromLibrary = false
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.details_removed_from_library),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                            onBack()
+                                        } else {
+                                            showRemoveFromLibrary = false
+                                            actionError = context.getString(R.string.details_remove_from_library_error)
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        showRemoveFromLibrary = false
+                                        actionError = failure.message?.takeIf(String::isNotBlank)
+                                            ?: context.getString(R.string.details_remove_from_library_error)
+                                    } finally {
+                                        removeSaving = false
+                                    }
+                                }
+                            }
+                        },
+                    ) { Text(stringResource(R.string.extra_remove), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !removeSaving, onClick = { showRemoveFromLibrary = false }) {
+                        Text(stringResource(R.string.locale_cancel))
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             )
         }
         actionError?.let { message ->
