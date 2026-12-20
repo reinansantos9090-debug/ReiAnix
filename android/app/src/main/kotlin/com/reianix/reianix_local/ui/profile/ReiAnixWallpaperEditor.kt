@@ -86,7 +86,6 @@ internal fun ReiAnixWallpaperEditor(onBack:()->Unit,banner:Boolean=false) {
                         Icon(Icons.Outlined.DeleteOutline,if(banner) stringResource(R.string.profile_banner_remove) else stringResource(R.string.profile_wallpaper_remove))
                     }
             })
-        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(16.dp)) }
         if(selected!=null) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center) {

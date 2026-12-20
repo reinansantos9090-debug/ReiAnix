@@ -104,7 +104,6 @@ internal fun ReiAnixAvatarEditor(
         }
         // Reserve the same height throughout loading, editing and saving.
         Box(Modifier.fillMaxWidth().height(4.dp)) {
-            if (busy || loadingSelection) LinearProgressIndicator(Modifier.fillMaxSize())
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
             if (bitmap != null) {
