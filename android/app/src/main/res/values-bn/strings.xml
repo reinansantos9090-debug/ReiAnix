@@ -115,6 +115,11 @@
     <string name="ui_episode_number">পর্বের সংখ্যা</string>
     <string name="ui_episode_title">পর্বের নাম</string>
     <string name="ui_link_anilist">লিঙ্ক AniList</string>
+    <string name="details_remove_from_library">Remove from library</string>
+    <string name="details_remove_from_library_question">Remove from library?</string>
+    <string name="details_remove_from_library_warning">%1$s will leave the ReiAnix library, along with progress, favorite, note and tags. The video files on this device will not be deleted — if the folder is scanned again, it may come back.</string>
+    <string name="details_removed_from_library">Removed from library</string>
+    <string name="details_remove_from_library_error">Could not remove from library.</string>
     <string name="ui_anime_title">এনিমে শিরোনাম</string>
     <string name="ui_search">অনুসন্ধান</string>
     <string name="ui_no_results">কোন ফলাফল পাওয়া যায়নি।</string>
