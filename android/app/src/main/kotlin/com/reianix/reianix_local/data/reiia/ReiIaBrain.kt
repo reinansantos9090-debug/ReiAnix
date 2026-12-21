@@ -250,6 +250,8 @@ class ReiIaBrain(
             val trending = containsAny(q, "em alta", "trending", "bombando")
             val wantsLibraryOnly = containsAny(
                 q, "da minha biblioteca", "do meu acervo", "que eu ja tenho", "que eu tenho",
+                "nao do anilist", "nao no anilist", "sem anilist", "nao quero do anilist",
+                "nada de anilist",
             )
             val seedTitle = extractAfter(q, listOf("parecido com", "parecida com", "tipo", "igual a"))
                 ?.removeSuffix(" no anilist")?.trim()
@@ -352,12 +354,14 @@ class ReiIaBrain(
                     originLabel = "Consulta ao AniList",
                     cards = result.value,
                     chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
+                    clearFocus = true,
                 )
                 is AiResult.Empty -> ReiIaReply(
                     result.message,
                     sourceLabel = "Segundo o AniList",
                     originLabel = "Consulta ao AniList",
                     chips = listOf("Recomenda um anime da minha biblioteca", "O que está em alta no AniList?"),
+                    clearFocus = true,
                 )
                 is AiResult.Failure -> aniListFailureWithLocalFallback(result.message, genre, shortOnly)
             }
@@ -371,11 +375,16 @@ class ReiIaBrain(
         )
         // "tem naruto na biblioteca?": o título vem entre "tem" e "na biblioteca".
         val asksInLibrary = q.startsWith("tem ") && "biblioteca" in q
-        val wantsAniList = containsAny(q, "anilist", "fora da biblioteca", "fora da minha biblioteca")
+        val negatesAniList = containsAny(
+            q, "nao no anilist", "nao do anilist", "sem anilist", "nao quero do anilist",
+            "nada de anilist", "nunca no anilist",
+        )
+        val wantsAniList = !negatesAniList &&
+            containsAny(q, "anilist", "fora da biblioteca", "fora da minha biblioteca")
         if (title != null && (wantsDetails || asksInLibrary || wantsAniList ||
                 containsAny(q, "procura", "busca", "tem na biblioteca", "acha"))
         ) {
-            if (containsAny(q, "hentai", "pornograf")) {
+            if (containsAny(q, "hentai", "ecchi", "pornograf")) {
                 return ReiIaReply(
                     "Busca adulta eu não faço. Posso procurar outro anime na sua biblioteca ou no AniList.",
                     chips = defaultChips(),
@@ -411,9 +420,18 @@ class ReiIaBrain(
                     }
                 }
                 is AiResult.Empty -> {
-                    // Não está na biblioteca: consulta o AniList e deixa claro
-                    // que é catálogo externo, sem adicionar/baixar nada.
-                    aniListSearchReply(title, notInLibraryPrefix = true)
+                    if (negatesAniList) {
+                        ReiIaReply(
+                            found.message + " Se o arquivo estiver numa pasta autorizada, " +
+                                "confere em Ajustes → Pastas e roda Atualizar biblioteca.",
+                            sourceLabel = "Na sua biblioteca",
+                            chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
+                        )
+                    } else {
+                        // Não está na biblioteca: consulta o AniList e deixa
+                        // claro que é catálogo externo, sem adicionar nada.
+                        aniListSearchReply(title, notInLibraryPrefix = true)
+                    }
                 }
                 is AiResult.Failure -> ReiIaReply(found.message, chips = defaultChips())
             }
@@ -463,9 +481,10 @@ class ReiIaBrain(
             originLabel = "Consulta ao AniList",
             cards = result.value,
             chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
+            clearFocus = true,
         )
         is AiResult.Empty -> ReiIaReply(
-            (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca nem no AniList. " else "") +
+            (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca. " else "") +
                 result.message +
                 " Se o arquivo estiver numa pasta autorizada, confere em Ajustes → Pastas e roda Atualizar biblioteca.",
             sourceLabel = "Segundo o AniList",
@@ -728,7 +747,6 @@ class ReiIaBrain(
             "Recomenda um romance curto no AniList",
             "Recomenda um anime da minha biblioteca",
             "Quais são meus favoritos?",
-            "Como troco o wallpaper?",
             "Como estou no Colecionador?",
         )
     }
