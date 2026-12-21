@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.reiia
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -54,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -226,21 +230,49 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        ReiAnixTopBar(
-            title = stringResource(R.string.reiia_title),
-            subtitle = if (busy) stringResource(R.string.reiia_consulting)
-            else stringResource(R.string.reiia_subtitle),
-            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
-            onNavigationClick = { navController.popBackStack() },
-            actions = {
-                IconButton(
-                    onClick = { showSheet = true },
-                    modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget),
-                ) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
-                }
-            },
-        )
+        // Cabeçalho limpo, sem barra colorida: ícone do ReiAnix redondo
+        // centralizado no topo, nome "Rei" embaixo, voltar e ações nas pontas.
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding()
+                .padding(horizontal = ReiAnixTokens.Spacing.sm, vertical = ReiAnixTokens.Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { navController.popBackStack() }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.ui_back),
+                )
+            }
+            Column(
+                Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.mipmap.ic_launcher),
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
+                Text(
+                    stringResource(R.string.reiia_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    if (busy) stringResource(R.string.reiia_consulting)
+                    else stringResource(R.string.reiia_subtitle),
+                    style = ReiAnixTokens.TypographyTokens.secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = { showSheet = true },
+                modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget),
+            ) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
+            }
+        }
 
         if (state == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
