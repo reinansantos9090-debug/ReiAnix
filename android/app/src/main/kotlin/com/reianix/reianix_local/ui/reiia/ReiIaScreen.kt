@@ -260,33 +260,25 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
         ) {
             if (messages.isEmpty()) {
+                // Abertura estilo Nyx: tela limpa, mensagem do Rei no topo
+                // em balão cinza arredondado, chips só neste começo.
                 item {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = ReiAnixTokens.Spacing.xl),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
-                    ) {
-                        Icon(
-                            Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(40.dp),
-                        )
-                        Text(
-                            stringResource(R.string.reiia_empty_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            stringResource(R.string.reiia_empty_body),
-                            style = ReiAnixTokens.TypographyTokens.body,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            stringResource(R.string.reiia_empty_transparency),
-                            style = ReiAnixTokens.TypographyTokens.secondary,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(
+                                topStart = 20.dp, topEnd = 20.dp,
+                                bottomStart = 6.dp, bottomEnd = 20.dp,
+                            ),
+                            modifier = Modifier.widthIn(max = 640.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.reiia_empty_body),
+                                style = ReiAnixTokens.TypographyTokens.body,
+                                modifier = Modifier.padding(ReiAnixTokens.Spacing.md),
+                            )
+                        }
                     }
                 }
                 item {
