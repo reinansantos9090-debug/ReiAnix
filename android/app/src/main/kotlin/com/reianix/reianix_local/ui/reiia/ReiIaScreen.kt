@@ -307,7 +307,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 }
                 item {
                     val chips = if (presentation.animeCount == 0) {
-                        listOf("Como adiciono meus animes?", "O que a Anix pode fazer?", "Como troco o wallpaper?")
+                        listOf("Como adiciono meus animes?", "O que o Rei pode fazer?", "Como troco o wallpaper?")
                     } else {
                         ReiIaBrain.defaultChips()
                     }
