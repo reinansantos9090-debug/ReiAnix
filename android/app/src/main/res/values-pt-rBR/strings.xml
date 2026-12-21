@@ -1315,7 +1315,7 @@
     <string name="reiia_send">Enviar</string>
     <string name="reiia_stop">Parar</string>
     <string name="reiia_empty_title">Oi! Eu sou o Rei</string>
-    <string name="reiia_empty_body">Oi! Eu sou o Rei. Posso procurar um anime pelo nome, recomendar por gênero, contar os detalhes e notas de um anime, ver sua biblioteca e suas conquistas, tirar dúvidas sobre o ReiAnix e muito mais.</string>
+    <string name="reiia_empty_body">Olá! Eu sou o Rei, seu assistente virtual do ReiAnix. Como posso ajudar hoje?</string>
     <string name="reiia_empty_transparency">Eu só consulto: sua biblioteca e, quando você pede, o catálogo do AniList. Eu não altero sua biblioteca nem seus arquivos. Não escreva dados pessoais aqui.</string>
     <string name="reiia_transparency_title">O que eu posso fazer</string>
     <string name="reiia_transparency_body">Eu converso com você, explico o ReiAnix e consulto sua biblioteca, progresso, favoritos, coleções e conquistas — eu só leio, não altero sua biblioteca nem seus arquivos e não abro telas nem episódios por você. Nossa conversa e minha memória ficam neste aparelho, num arquivo meu. Quando você pede busca ou recomendação fora da biblioteca, só o termo, o gênero ou o código do anime de referência do pedido é consultado no AniList (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos); sua biblioteca, histórico e dados pessoais não saem do aparelho. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
@@ -1336,4 +1336,9 @@
     <string name="reiia_memory_confirm">Guardar</string>
     <string name="reiia_memory_dismiss">Não guardar</string>
     <string name="reiia_card_gone">Não está mais na biblioteca</string>
+    <string name="reiia_now">Rei · agora</string>
+    <string name="reiia_suggestions">SUGESTÕES</string>
+    <string name="reiia_chip_find">Encontrar anime</string>
+    <string name="reiia_chip_library">Biblioteca</string>
+    <string name="reiia_chip_help">Ajuda</string>
 </resources>
