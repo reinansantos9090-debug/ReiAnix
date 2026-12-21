@@ -254,7 +254,7 @@ class AiLibraryGateway(
         when (val r = deps.aniListIntegrationService.discover(
             genre = genre?.takeIf { it.isNotBlank() },
             sort = sort,
-            limit = cap + 8,
+            limit = (cap + 6).coerceAtMost(10),
             maxEpisodes = if (shortOnly) 14 else null,
         )) {
             is AniListResult.Success -> {
@@ -286,9 +286,11 @@ class AiLibraryGateway(
         for (fav in favs.take(40)) {
             val rec = anime(fav.animeId) ?: continue
             parseGenres(rec.genresJson).forEach { genre ->
-                if (!ReiAnixAdultArtworkPolicy.blocked(listOf(genre))) {
-                    counts[genre] = (counts[genre] ?: 0) + 1
-                }
+                // Lista fechada de gêneros AniList (a mesma de genreOf no
+                // cérebro): gênero fora dela — Ecchi incluso — nunca é
+                // contado nem enviado ao AniList.
+                val canonical = ANILIST_GENRES.firstOrNull { it.equals(genre.trim(), ignoreCase = true) }
+                if (canonical != null) counts[canonical] = (counts[canonical] ?: 0) + 1
             }
         }
         val best = counts.maxByOrNull { it.value }?.key
@@ -329,7 +331,8 @@ class AiLibraryGateway(
         val text = raw.orEmpty()
             .replace(Regex("<[^>]+>"), " ")
             .replace(Regex("\\[(.*?)\\]\\([^)]*\\)"), "$1")
-            .replace("**", "").replace("__", "").replace("~!", "").replace("!~", "")
+            .replace(Regex("~!.*?!~", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace("**", "").replace("__", "")
             .replace(Regex("\\s+"), " ")
             .trim()
         if (text.length < 20) return null
@@ -410,6 +413,12 @@ class AiLibraryGateway(
     }
 
     companion object {
+        /** Gêneros AniList aceitos para consulta externa (lista fechada). */
+        val ANILIST_GENRES = setOf(
+            "Romance", "Comedy", "Action", "Drama", "Fantasy", "Sci-Fi", "Horror",
+            "Mystery", "Adventure", "Sports", "Music", "Psychological", "Thriller",
+            "Supernatural", "Slice of Life",
+        )
         const val UNAVAILABLE =
             "Não consegui consultar sua biblioteca agora. Isso não quer dizer que ela esteja vazia; tenta de novo em instantes."
 
