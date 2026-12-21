@@ -105,7 +105,12 @@
     "colocar anime",
     "importar",
     "nova pasta",
-    "adicionar pasta"
+    "adicionar pasta",
+    "como adiciono",
+    "adiciono meus animes",
+    "adicionar animes",
+    "adiciona anime",
+    "como adicionar"
    ],
    "status": "verified",
    "steps": [
@@ -225,7 +230,8 @@
     "minha lista",
     "favorito",
     "favoritar",
-    "desfavoritar"
+    "desfavoritar",
+    "favorita"
    ],
    "status": "verified",
    "steps": [],
@@ -645,7 +651,13 @@
     "remover anime",
     "tirar da biblioteca",
     "excluir anime",
-    "apagar anime"
+    "apagar anime",
+    "remover da biblioteca",
+    "como removo",
+    "removo da biblioteca",
+    "excluir da biblioteca",
+    "excluir episodio",
+    "apagar episodio"
    ],
    "status": "verified",
    "steps": [],

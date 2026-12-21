@@ -47,7 +47,11 @@ class ReiIaStore(context: Context) {
                         sourceLabel = item.optString("source").ifBlank { null },
                         originLabel = item.optString("origin").ifBlank { null },
                         cards = parseCards(item.optJSONArray("cards")),
+                        // Chips e proposta de memória sobrevivem a sair/voltar:
+                        // nada de pergunta "Confirma?" órfã sem botões.
+                        chips = parseStrings(item.optJSONArray("chips")),
                         createdAtMs = item.optLong("at", 0L),
+                        memoryProposal = item.optString("memoryProposal").ifBlank { null },
                     )
                 }
                 val memories = mutableListOf<String>()
@@ -83,6 +87,8 @@ class ReiIaStore(context: Context) {
                             .put("source", message.sourceLabel ?: "")
                             .put("origin", message.originLabel ?: "")
                             .put("at", message.createdAtMs)
+                            .put("memoryProposal", message.memoryProposal?.take(200) ?: "")
+                            .put("chips", JSONArray(message.chips.take(6).map { it.take(120) }))
                         val cards = JSONArray()
                         message.cards.take(8).forEach { card ->
                             cards.put(
@@ -90,7 +96,14 @@ class ReiIaStore(context: Context) {
                                     .put("animeId", card.animeId)
                                     .put("title", card.title)
                                     .put("detail", card.detail ?: "")
-                                    .put("favorite", card.favorite),
+                                    .put("favorite", card.favorite)
+                                    // Histórico preserva capa/ano/gêneros/nota/progresso
+                                    // no arquivo próprio da Rei IA (só neste aparelho).
+                                    .put("year", card.year ?: 0)
+                                    .put("genres", JSONArray(card.genres.take(6)))
+                                    .put("scoreLabel", card.scoreLabel ?: "")
+                                    .put("progress", card.progressFraction?.toDouble() ?: -1.0)
+                                    .put("coverPath", card.coverPath ?: ""),
                             )
                         }
                         item.put("cards", cards)
@@ -138,10 +151,25 @@ class ReiIaStore(context: Context) {
                     AiAnimeCard(
                         animeId = item.optLong("animeId"),
                         title = item.optString("title"),
+                        year = item.optInt("year", 0).takeIf { it > 0 },
+                        genres = parseStrings(item.optJSONArray("genres")),
+                        scoreLabel = item.optString("scoreLabel").ifBlank { null },
                         detail = item.optString("detail").ifBlank { null },
+                        progressFraction = item.optDouble("progress", -1.0)
+                            .takeIf { it >= 0.0 }?.toFloat(),
                         favorite = item.optBoolean("favorite"),
+                        coverPath = item.optString("coverPath").ifBlank { null },
                     ),
                 )
+            }
+        }
+    }
+
+    private fun parseStrings(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                array.optString(i).takeIf { it.isNotBlank() }?.let { add(it) }
             }
         }
     }

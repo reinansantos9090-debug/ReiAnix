@@ -142,8 +142,10 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         val loaded = store.load()
         // Card antigo degrada se o anime saiu da biblioteca.
         val checked = loaded.messages.map { message ->
-            if (message.cards.isEmpty()) message
-            else message.copy(
+            val base = if (loaded.settings.memoryEnabled) message
+            else message.copy(memoryProposal = null)
+            if (base.cards.isEmpty()) base
+            else base.copy(
                 cards = message.cards.map { card ->
                     if (card.animeId > 0 && !gatewayForCards.existe(card.animeId)) {
                         card.copy(gone = true, coverPath = null)
@@ -180,6 +182,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     withUser.settings.personality,
                     session,
                     withUser.memories,
+                    withUser.settings.memoryEnabled,
                 )
                 session = ReiIaSession(
                     focusAnimeId = reply.focusAnimeId ?: session.focusAnimeId,
@@ -313,10 +316,21 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     message = message,
                     onConfirmMemory = { fact ->
                         val base = state ?: return@MessageBubble
+                        // Interruptor desligado = sem confirmação: não guarda e
+                        // limpa a proposta (nunca religa sozinho).
+                        if (!base.settings.memoryEnabled) {
+                            persist(
+                                base.copy(
+                                    messages = base.messages.map {
+                                        if (it.id == message.id) it.copy(memoryProposal = null) else it
+                                    },
+                                ),
+                            )
+                            return@MessageBubble
+                        }
                         persist(
                             base.copy(
                                 memories = (base.memories + fact).distinct().take(ReiIaStore.MAX_MEMORIES),
-                                settings = base.settings.copy(memoryEnabled = true),
                                 messages = base.messages.map {
                                     if (it.id == message.id) it.copy(memoryProposal = null) else it
                                 },
@@ -446,7 +460,15 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         Switch(
                             checked = current.settings.memoryEnabled,
                             onCheckedChange = { enabled ->
-                                persist(current.copy(settings = current.settings.copy(memoryEnabled = enabled)))
+                                persist(
+                                    current.copy(
+                                        settings = current.settings.copy(memoryEnabled = enabled),
+                                        // Desligar cancela proposta pendente: sem
+                                        // botão de confirmação órfão na conversa.
+                                        messages = if (enabled) current.messages
+                                        else current.messages.map { it.copy(memoryProposal = null) },
+                                    ),
+                                )
                             },
                         )
                     }

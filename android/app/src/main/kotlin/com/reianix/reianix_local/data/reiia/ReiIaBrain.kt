@@ -32,6 +32,7 @@ class ReiIaBrain(
         personality: ReiIaPersonality,
         session: ReiIaSession,
         memories: List<String>,
+        memoryEnabled: Boolean,
     ): ReiIaReply {
         val question = rawQuestion.trim().take(1000)
         val q = normalizeInformal(question)
@@ -45,9 +46,18 @@ class ReiIaBrain(
         }
 
         // Memória: só pedido explícito vira proposta confirmável. Nunca automática.
+        // Interruptor desligado controla de verdade: nem propõe nem confirma.
         Regex("""^(lembra|guarda|anota) que (.+)$""").find(q)?.let { match ->
             val fact = question.substringAfter("que ", "").trim().trimEnd('.').take(200)
             if (fact.length >= 3 && !ReiIaStore.looksSensitive(fact)) {
+                if (!memoryEnabled) {
+                    return ReiIaReply(
+                        "Sua memória está desligada, então não vou guardar isso. " +
+                            "Se quiser ligar, toca no menu ⋮ aqui em cima e ativa “Memória”; " +
+                            "aí você me pede de novo e eu peço sua confirmação antes de guardar.",
+                        chips = defaultChips(),
+                    )
+                }
                 return ReiIaReply(
                     "Posso guardar isso na minha memória neste aparelho: “$fact”. Confirma?",
                     memoryProposal = fact,
@@ -60,7 +70,8 @@ class ReiIaBrain(
                 "Ainda não guardei nada de você. Se quiser, fala “lembra que …” e eu peço sua confirmação antes de guardar.",
                 chips = defaultChips(),
             ) else ReiIaReply(
-                "O que você confirmou para eu lembrar:\n" + memories.joinToString("\n") { "• $it" },
+                "O que você confirmou para eu lembrar:\n" + memories.joinToString("\n") { "• $it" } +
+                    (if (!memoryEnabled) "\nA memória está desligada: não guardo nada novo até você ligar no menu ⋮." else ""),
                 chips = defaultChips(),
             )
         }
@@ -87,6 +98,18 @@ class ReiIaBrain(
         // Contexto de sessão: "e quantos faltam?", "e a segunda temporada dele?"
         if (session.focusAnimeId != null && isFollowUp(q)) {
             return detailsReply(session.focusAnimeId, followUp = q)
+        }
+        // Chip de continuação pode voltar do histórico sem foco na sessão:
+        // responde honesto pedindo o anime, nunca cai em "não sei".
+        if (session.focusAnimeId == null && extractTitle(q) == null && containsAny(
+                q, "quantos faltam", "e o proximo", "temporada dele", "temporada dela",
+                "sinopse dele", "sinopse dela",
+            )
+        ) {
+            return ReiIaReply(
+                "De qual anime? Me fala o nome, tipo “quantos faltam de Naruto?”, que eu consulto seu progresso.",
+                chips = defaultChips(),
+            )
         }
 
         if ((q.split(" ").firstOrNull() in setOf("oi", "ola") || containsAny(q, "bom dia", "boa tarde", "boa noite")) && q.split(" ").size <= 4) {
@@ -247,7 +270,9 @@ class ReiIaBrain(
             q, "quantos faltam", "onde parei", "meu progresso", "sinopse", "sobre o anime",
             "fala sobre", "detalhes de", "proximo episodio de", "quantos episodios tem",
         )
-        if (title != null && (wantsDetails || containsAny(q, "procura", "busca", "tem na biblioteca", "acha"))) {
+        // "tem naruto na biblioteca?": o título vem entre "tem" e "na biblioteca".
+        val asksInLibrary = q.startsWith("tem ") && "biblioteca" in q
+        if (title != null && (wantsDetails || asksInLibrary || containsAny(q, "procura", "busca", "tem na biblioteca", "acha"))) {
             return when (val found = gateway.buscar(title, 6)) {
                 is AiResult.Ok -> {
                     val exact = found.value.firstOrNull {
@@ -377,13 +402,29 @@ class ReiIaBrain(
     }
 
     private fun isActionRequest(q: String): Boolean {
-        if (containsAny(q, "como ", "onde ", "da pra", "posso ")) return false
-        return containsAny(
-            q, "favorita esse", "favorita ele", "marca como assistido", "marca assistido",
-            "exclui esse", "apaga esse", "remove esse", "muda a velocidade pra mim",
-            "muda o ajuste", "abre o episodio", "abre esse anime", "toca o episodio",
-            "da play", "baixa esse", "adiciona na minha lista pra mim",
+        // Pergunta de ajuda ("como removo…", "onde fica…") não é pedido de ação:
+        // cai no conhecimento verificado, que explica o caminho manual.
+        if (containsAny(q, "como ", "onde ", "da pra", "posso ", "o que ", "qual ", "quando ", "duvida")) return false
+        if (containsAny(
+                q, "favorita esse", "favorita ele", "marca como assistido", "marca assistido",
+                "exclui esse", "apaga esse", "remove esse", "muda a velocidade pra mim",
+                "muda o ajuste", "abre o episodio", "abre esse anime", "toca o episodio",
+                "da play", "baixa esse", "adiciona na minha lista pra mim",
+            )
+        ) return true
+        // Pedido fora da lista fixa: verbo de ação no início ("favorita naruto",
+        // "abre naruto"), dirigido a mim ("voce exclui…") ou "…pra mim".
+        // Recusa explicada + caminho manual, nunca execução nem "não sei" seco.
+        val verbs = setOf(
+            "favorita", "favoritar", "abre", "abrir", "toca", "tocar", "exclui", "excluir",
+            "apaga", "apagar", "remove", "remover", "baixa", "baixar", "adiciona", "adicionar",
+            "marca", "marcar", "muda", "mudar", "troca", "trocar", "coloca", "colocar",
+            "tira", "tirar", "assiste", "play",
         )
+        val tokens = q.split(" ")
+        if (tokens.firstOrNull() in verbs && tokens.size >= 2) return true
+        val hasVerb = tokens.any { it in verbs }
+        return hasVerb && ("voce" in tokens || "pra mim" in q || "para mim" in q)
     }
 
     private fun extractTitle(q: String): String? {
