@@ -82,6 +82,7 @@ import com.reianix.reianix_local.data.reiia.ReiIaStore
 import com.reianix.reianix_local.ui.ReiAnixChip
 import com.reianix.reianix_local.ui.ReiAnixProgressIndicator
 import com.reianix.reianix_local.ui.ReiAnixTopBar
+import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 import kotlinx.coroutines.CancellationException
@@ -92,8 +93,9 @@ import java.util.UUID
 
 /**
  * Tela de conversa da Rei IA (fase 1). Vive dentro do tema/wallpaper/escala
- * ORIGINAL da rota secundária. Cards são informativos e NÃO clicáveis:
- * abrir tela/episódio é ação desativada nesta fase (juiz §5.14).
+ * ORIGINAL da rota secundária. Cards são informativos e NÃO clicáveis,
+ * inclusive os do AniList (capa remota pública via Coil): abrir tela,
+ * episódio ou adicionar à biblioteca é ação desativada nesta fase.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -647,9 +649,10 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!card.coverPath.isNullOrBlank() && !card.gone) {
+                if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
                     AsyncImage(
-                        model = File(card.coverPath),
+                        model = card.coverPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                            ?: card.coverUrl,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
@@ -674,7 +677,7 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                 )
                 val meta = listOfNotNull(
                     card.year?.toString(),
-                    card.genres.joinToString(", ").ifBlank { null },
+                    card.genres.map { localizedGenreLabel(it) }.joinToString(", ").ifBlank { null },
                     card.scoreLabel,
                     if (card.favorite) "Favorito" else null,
                 ).joinToString(" · ")
