@@ -1337,8 +1337,4 @@
     <string name="reiia_memory_dismiss">Não guardar</string>
     <string name="reiia_card_gone">Não está mais na biblioteca</string>
     <string name="reiia_now">Rei · agora</string>
-    <string name="reiia_suggestions">SUGESTÕES</string>
-    <string name="reiia_chip_find">Encontrar anime</string>
-    <string name="reiia_chip_library">Biblioteca</string>
-    <string name="reiia_chip_help">Ajuda</string>
 </resources>
