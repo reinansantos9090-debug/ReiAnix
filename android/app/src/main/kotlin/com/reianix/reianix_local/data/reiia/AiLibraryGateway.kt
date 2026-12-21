@@ -288,6 +288,7 @@ class AiLibraryGateway(
                 val seen = mutableSetOf<Int>()
                 for (anime in r.value) {
                     if (anime.id == seedAniListId || !seen.add(anime.id)) continue
+                    if (anime.format == "MUSIC" || anime.format == "SPECIAL") continue
                     if (shortOnly && (anime.episodes == null || anime.episodes > 30)) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
