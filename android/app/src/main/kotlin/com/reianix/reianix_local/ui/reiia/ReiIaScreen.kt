@@ -45,10 +45,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LocalTextStyle
@@ -93,6 +93,7 @@ import com.reianix.reianix_local.data.reiia.ReiIaMessage
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
+import com.reianix.reianix_local.data.reiia.ReiConversation
 import com.reianix.reianix_local.data.reiia.ReiIaState
 import com.reianix.reianix_local.data.reiia.ReiIaStore
 import com.reianix.reianix_local.ui.ReiAnixProgressIndicator
@@ -145,8 +146,10 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var showSheet by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     var confirmClearMemories by remember { mutableStateOf(false) }
+    var confirmDeleteConversation by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     fun persist(next: ReiIaState) {
@@ -154,14 +157,75 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         scope.launch { store.save(next) }
     }
 
+    // Menu ⋮ (itens definidos pelo Reinan): Nova conversa, Histórico de
+    // conversas, Apagar conversa, Apagar Memória. Memória sempre ativada,
+    // sem switch/folha antiga.
+    fun archived(current: ReiIaState): List<ReiConversation> {
+        val activeId = current.activeConversationId.ifBlank { UUID.randomUUID().toString() }
+        val snapshot = ReiConversation(
+            id = activeId,
+            messages = current.messages,
+            context = current.context,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        return (current.conversations.filter { it.id != activeId } + snapshot)
+            .takeLast(ReiIaStore.MAX_CONVERSATIONS)
+    }
+
+    fun newConversation() {
+        val current = state ?: return
+        if (busy) return
+        val conversations = if (current.messages.isEmpty()) current.conversations else archived(current)
+        val fresh = ReiConversation()
+        session = ReiIaSession()
+        draft = ""
+        persist(
+            current.copy(
+                messages = emptyList(),
+                context = ReiConversationContext(),
+                conversations = conversations,
+                activeConversationId = fresh.id,
+            ),
+        )
+    }
+
+    fun openConversation(conversation: ReiConversation) {
+        val current = state ?: return
+        if (busy || conversation.id == current.activeConversationId) return
+        val conversations = if (current.messages.isEmpty()) current.conversations else archived(current)
+        session = ReiIaSession(context = conversation.context)
+        draft = ""
+        persist(
+            current.copy(
+                messages = conversation.messages,
+                context = conversation.context,
+                conversations = conversations,
+                activeConversationId = conversation.id,
+            ),
+        )
+    }
+
+    fun deleteConversation() {
+        val current = state ?: return
+        val fresh = ReiConversation()
+        session = ReiIaSession()
+        draft = ""
+        persist(
+            current.copy(
+                messages = emptyList(),
+                context = ReiConversationContext(),
+                conversations = current.conversations.filter { it.id != current.activeConversationId },
+                activeConversationId = fresh.id,
+            ),
+        )
+    }
+
     LaunchedEffect(store) {
         val loaded = store.load()
         // Card antigo degrada se o anime saiu da biblioteca.
-        val checked = loaded.messages.map { message ->
-            val base = if (loaded.settings.memoryEnabled) message
-            else message.copy(memoryProposal = null)
-            if (base.cards.isEmpty()) base
-            else base.copy(
+        fun checkCards(list: List<ReiIaMessage>) = list.map { message ->
+            if (message.cards.isEmpty()) message
+            else message.copy(
                 cards = message.cards.map { card ->
                     if (card.animeId > 0 && !gatewayForCards.existe(card.animeId)) {
                         card.copy(gone = true, coverPath = null)
@@ -170,7 +234,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             )
         }
         session = session.copy(context = loaded.context)
-        state = loaded.copy(messages = checked)
+        state = loaded.copy(
+            messages = checkCards(loaded.messages),
+            conversations = loaded.conversations.map { it.copy(messages = checkCards(it.messages)) },
+            settings = loaded.settings.copy(memoryEnabled = true),
+        )
     }
 
     val messages = state?.messages.orEmpty()
@@ -202,7 +270,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     withUser.settings.personality,
                     session.copy(history = current.messages.takeLast(60)),
                     withUser.memories,
-                    withUser.settings.memoryEnabled,
+                    true,
                 )
                 session = ReiIaSession(
                     history = session.history,
@@ -233,7 +301,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 val resolvedFact = reply.memorySave ?: reply.memoryDismiss
                 persist(
                     withUser.copy(
-                        memories = if (reply.memorySave != null && withUser.settings.memoryEnabled)
+                        memories = if (reply.memorySave != null)
                             (withUser.memories + reply.memorySave).distinct()
                                 .take(ReiIaStore.MAX_MEMORIES)
                         else withUser.memories,
@@ -315,11 +383,31 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(
-                onClick = { showSheet = true },
-                modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget),
-            ) {
-                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
+            Box {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget),
+                ) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
+                }
+                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reiia_new_conversation)) },
+                        onClick = { showMenu = false; newConversation() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reiia_conversation_history)) },
+                        onClick = { showMenu = false; showHistory = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reiia_delete_conversation)) },
+                        onClick = { showMenu = false; confirmDeleteConversation = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reiia_delete_memory)) },
+                        onClick = { showMenu = false; confirmClearMemories = true },
+                    )
+                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
@@ -391,17 +479,13 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         val confirmation = ReiIaMessage(
                             id = UUID.randomUUID().toString(),
                             fromUser = false,
-                            text = if (base.settings.memoryEnabled)
-                                "Guardei! Vou lembrar: “$fact”. Dá pra ver no menu ⋮, em Memória."
-                            else
-                                "Não guardei: sua memória está desligada. Liga no menu ⋮ " +
-                                    "aqui em cima e me pede de novo, tá?",
+                            text = "Guardei! Vou lembrar: “$fact”. " +
+                                "Pra ver tudo que guardei, pergunta “o que você lembra de mim?”.",
                         )
                         persist(
                             base.copy(
-                                memories = if (base.settings.memoryEnabled)
-                                    (base.memories + fact).distinct().take(ReiIaStore.MAX_MEMORIES)
-                                else base.memories,
+                                memories = (base.memories + fact).distinct()
+                                    .take(ReiIaStore.MAX_MEMORIES),
                                 messages = (base.messages.map {
                                     if (it.id == message.id) it.copy(memoryProposal = null) else it
                                 } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
@@ -508,80 +592,80 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         }
     }
 
-    if (showSheet) {
+    if (showHistory) {
         val current = state
         if (current != null) {
-            ModalBottomSheet(onDismissRequest = { showSheet = false }) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .padding(horizontal = ReiAnixTokens.Spacing.screen)
-                        .padding(bottom = ReiAnixTokens.Spacing.xxl)
-                        .navigationBarsPadding(),
-                    verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.reiia_memory))
-                            Text(
-                                stringResource(R.string.reiia_memory_desc),
-                                style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = current.settings.memoryEnabled,
-                            onCheckedChange = { enabled ->
-                                persist(
-                                    current.copy(
-                                        settings = current.settings.copy(memoryEnabled = enabled),
-                                        // Desligar cancela proposta pendente: sem
-                                        // botão de confirmação órfão na conversa.
-                                        messages = if (enabled) current.messages
-                                        else current.messages.map { it.copy(memoryProposal = null) },
-                                    ),
-                                )
-                            },
-                        )
-                    }
-                    Text(
-                        stringResource(R.string.reiia_local_only),
-                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    // Fatos guardados visíveis: o usuário vê o que foi salvo.
-                    Text(
-                        stringResource(R.string.reiia_saved_facts),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (current.memories.isEmpty()) {
-                        Text(
-                            stringResource(R.string.reiia_no_saved_facts),
-                            style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            val all = (if (current.messages.isEmpty()) current.conversations else archived(current))
+                .sortedByDescending { it.updatedAtMs }
+            AlertDialog(
+                onDismissRequest = { showHistory = false },
+                title = { Text(stringResource(R.string.reiia_conversation_history)) },
+                text = {
+                    if (all.isEmpty()) {
+                        Text(stringResource(R.string.reiia_no_conversations))
                     } else {
-                        current.memories.forEach { fact ->
-                            Text(
-                                "• $fact",
-                                style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif),
-                            )
+                        LazyColumn(
+                            Modifier.heightIn(max = 420.dp),
+                            verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+                        ) {
+                            items(all, key = { it.id }) { conversation ->
+                                val title = conversation.messages.firstOrNull { it.fromUser }?.text
+                                    ?.take(60)?.ifBlank { null }
+                                    ?: stringResource(R.string.reiia_untitled_conversation)
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            showHistory = false
+                                            openConversation(conversation)
+                                        }
+                                        .padding(ReiAnixTokens.Spacing.sm),
+                                ) {
+                                    Text(
+                                        title,
+                                        fontWeight = if (conversation.id == current.activeConversationId)
+                                            FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${conversation.messages.size} mensagens" +
+                                            if (conversation.id == current.activeConversationId) " · atual" else "",
+                                        style = ReiAnixTokens.TypographyTokens.secondary
+                                            .copy(fontFamily = FontFamily.SansSerif),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
-                    TextButton(
-                        onClick = { showSheet = false; confirmClearMemories = true },
-                        enabled = current.memories.isNotEmpty(),
-                    ) {
-                        Text(
-                            stringResource(R.string.reiia_delete_memory),
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showHistory = false }) {
+                        Text(stringResource(R.string.reiia_close))
                     }
-                }
-            }
+                },
+            )
         }
+    }
+
+    if (confirmDeleteConversation) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteConversation = false },
+            title = { Text(stringResource(R.string.reiia_delete_conversation)) },
+            text = { Text(stringResource(R.string.reiia_delete_conversation_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteConversation = false
+                    deleteConversation()
+                }) { Text(stringResource(R.string.reiia_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteConversation = false }) {
+                    Text(stringResource(R.string.reiia_cancel))
+                }
+            },
+        )
     }
 
     if (confirmClearMemories) {
@@ -592,8 +676,14 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearMemories = false
-                    session = session.copy(context = ReiConversationContext())
-                    state?.let { persist(it.copy(memories = emptyList(), context = ReiConversationContext())) }
+                    state?.let {
+                        persist(
+                            it.copy(
+                                memories = emptyList(),
+                                messages = it.messages.map { m -> m.copy(memoryProposal = null) },
+                            ),
+                        )
+                    }
                 }) { Text(stringResource(R.string.reiia_clear)) }
             },
             dismissButton = {

@@ -122,7 +122,7 @@ class ReiIaBrain(
             return ReiIaReply(
                 "É verdade! Eu consigo guardar um fato que você me contar, mas só com a sua " +
                     "autorização: eu peço sua confirmação antes, e você pode apagar quando quiser " +
-                    "no menu ⋮ aqui em cima. Quer testar? É só falar “lembra que …”.",
+                    "no menu ⋮, em Apagar Memória. Quer testar? É só falar “lembra que …”.",
                 chips = listOf("O que você lembra de mim?"),
             )
         }
@@ -184,8 +184,7 @@ class ReiIaBrain(
                 )
             ) {
                 return if (!memoryEnabled) ReiIaReply(
-                    "Sua memória está desligada, então não consigo guardar agora. " +
-                        "Liga no menu ⋮ aqui em cima e me pede de novo, tá?",
+                    "Não consegui guardar agora. Me pede de novo, tá?",
                     chips = defaultChips(),
                     memoryDismiss = pendingFact,
                 ) else ReiIaReply(
@@ -785,9 +784,8 @@ class ReiIaBrain(
             if (fact.length >= 3 && !ReiIaStore.looksSensitive(fact)) {
                 if (!memoryEnabled) {
                     return ReiIaReply(
-                        "Sua memória está desligada, então não vou guardar isso. " +
-                            "Se quiser ligar, toca no menu ⋮ aqui em cima e ativa “Memória”; " +
-                            "aí você me pede de novo e eu peço sua confirmação antes de guardar.",
+                        "Não consegui guardar isso agora. Me pede de novo que eu " +
+                            "peço sua confirmação antes de guardar.",
                         chips = defaultChips(),
                     )
                 }
@@ -804,7 +802,7 @@ class ReiIaBrain(
                 chips = defaultChips(),
             ) else ReiIaReply(
                 "O que você confirmou para eu lembrar:\n" + memories.joinToString("\n") { "• $it" } +
-                    (if (!memoryEnabled) "\nA memória está desligada: não guardo nada novo até você ligar no menu ⋮." else ""),
+""",
                 chips = defaultChips(),
             )
         }

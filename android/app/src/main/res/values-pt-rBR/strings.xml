@@ -1323,8 +1323,15 @@
     <string name="reiia_what_can_do">O que eu posso fazer</string>
     <string name="reiia_personality">Personalidade</string>
     <string name="reiia_memory">Memória</string>
-    <string name="reiia_memory_desc">Desligada por padrão. Um fato só é guardado quando você confirma.</string>
-    <string name="reiia_delete_memory">Apagar memórias</string>
+    <string name="reiia_memory_desc">Um fato só é guardado quando você confirma.</string>
+    <string name="reiia_delete_memory">Apagar Memória</string>
+    <string name="reiia_new_conversation">Nova conversa</string>
+    <string name="reiia_conversation_history">Histórico de conversas</string>
+    <string name="reiia_delete_conversation">Apagar conversa</string>
+    <string name="reiia_delete_conversation_body">Apagar esta conversa? As outras do histórico e suas memórias ficam.</string>
+    <string name="reiia_no_conversations">Nenhuma conversa anterior ainda.</string>
+    <string name="reiia_untitled_conversation">Conversa sem título</string>
+    <string name="reiia_close">Fechar</string>
     <string name="reiia_saved_facts">Fatos guardados</string>
     <string name="reiia_no_saved_facts">Nenhum fato guardado ainda.</string>
     <string name="reiia_delete_memories_body">Apagar todas as memórias que eu guardei? Isso não apaga nada da sua biblioteca.</string>

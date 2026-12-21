@@ -12,8 +12,16 @@ import java.util.UUID
 
 data class ReiIaSettings(
     val personality: ReiIaPersonality = ReiIaPersonality.AMIGAVEL,
-    val memoryEnabled: Boolean = false,
+    // Memória sempre ativada (decisão do Reinan): sem switch.
+    val memoryEnabled: Boolean = true,
     val transparencySeen: Boolean = false,
+)
+
+data class ReiConversation(
+    val id: String = UUID.randomUUID().toString(),
+    val messages: List<ReiIaMessage> = emptyList(),
+    val context: ReiConversationContext = ReiConversationContext(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
 data class ReiIaState(
@@ -21,12 +29,16 @@ data class ReiIaState(
     val memories: List<String> = emptyList(),
     val settings: ReiIaSettings = ReiIaSettings(),
     val context: ReiConversationContext = ReiConversationContext(),
+    /** Conversas anteriores (histórico) + ativa; messages/context = ativa. */
+    val conversations: List<ReiConversation> = emptyList(),
+    val activeConversationId: String = "",
 )
 
 /**
  * Persistência própria da assistente: arquivo JSON atômico em filesDir, fora
- * do schema v29 (juiz §5.2). Uma conversa contínua com teto e poda.
- * Memória desligada por padrão; fato só entra com confirmação do usuário.
+ * do schema v29 (juiz §5.2). Conversas com teto e poda (nova conversa,
+ * histórico, apagar conversa). Memória sempre ativada; fato só entra com
+ * confirmação do usuário (Guardar/Não guardar).
  */
 class ReiIaStore(context: Context) {
     private val file = File(context.applicationContext.filesDir, "reiia/rei_ia_state_v1.json")
@@ -37,39 +49,47 @@ class ReiIaStore(context: Context) {
             runCatching {
                 if (!file.isFile) return@withLock ReiIaState()
                 val root = JSONObject(file.readText())
-                val messages = mutableListOf<ReiIaMessage>()
-                val array = root.optJSONArray("messages") ?: JSONArray()
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-                    messages += ReiIaMessage(
-                        id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
-                        fromUser = item.optBoolean("fromUser"),
-                        text = item.optString("text"),
-                        sourceLabel = item.optString("source").ifBlank { null },
-                        originLabel = item.optString("origin").ifBlank { null },
-                        cards = parseCards(item.optJSONArray("cards")),
-                        // Chips e proposta de memória sobrevivem a sair/voltar:
-                        // nada de pergunta "Confirma?" órfã sem botões.
-                        chips = parseStrings(item.optJSONArray("chips")),
-                        createdAtMs = item.optLong("at", 0L),
-                        memoryProposal = item.optString("memoryProposal").ifBlank { null },
-                    )
-                }
+                val messages = parseMessages(root.optJSONArray("messages"))
                 val memories = mutableListOf<String>()
                 val memoryArray = root.optJSONArray("memories") ?: JSONArray()
                 for (i in 0 until memoryArray.length()) {
                     memoryArray.optString(i).takeIf { it.isNotBlank() }?.let { memories += it }
                 }
                 val settingsJson = root.optJSONObject("settings") ?: JSONObject()
+                val legacyContext = parseContext(root.optJSONObject("context"))
+                val conversations = mutableListOf<ReiConversation>()
+                val convArray = root.optJSONArray("conversations") ?: JSONArray()
+                for (i in 0 until convArray.length()) {
+                    val conv = convArray.optJSONObject(i) ?: continue
+                    conversations += ReiConversation(
+                        id = conv.optString("id").ifBlank { UUID.randomUUID().toString() },
+                        messages = parseMessages(conv.optJSONArray("messages")),
+                        context = parseContext(conv.optJSONObject("context")),
+                        updatedAtMs = conv.optLong("updatedAt", 0L),
+                    )
+                }
+                // Migração: arquivo antigo (conversa única) vira conversa ativa.
+                if (conversations.isEmpty()) {
+                    conversations += ReiConversation(
+                        messages = messages.takeLast(MAX_MESSAGES),
+                        context = legacyContext,
+                    )
+                }
+                val activeId = root.optString("activeConversationId")
+                    .takeIf { id -> conversations.any { it.id == id } }
+                    ?: conversations.last().id
+                val active = conversations.first { it.id == activeId }
                 ReiIaState(
-                    messages = messages.takeLast(MAX_MESSAGES),
+                    messages = active.messages.takeLast(MAX_MESSAGES),
                     memories = memories.take(MAX_MEMORIES),
                     settings = ReiIaSettings(
                         personality = ReiIaPersonality.fromId(settingsJson.optString("personality")),
-                        memoryEnabled = settingsJson.optBoolean("memoryEnabled", false),
+                        memoryEnabled = true,
                         transparencySeen = settingsJson.optBoolean("transparencySeen", false),
                     ),
-                    context = parseContext(root.optJSONObject("context")),
+                    context = active.context,
+                    conversations = conversations.takeLast(MAX_CONVERSATIONS),
+                    activeConversationId = activeId,
                 )
             }.getOrDefault(ReiIaState())
         }
@@ -115,12 +135,37 @@ class ReiIaStore(context: Context) {
                     }
                     root.put("context", contextJson(state.context))
                     root.put("messages", messages)
+                    // Conversas (histórico + ativa sincronizada com messages).
+                    val activeId = state.activeConversationId.ifBlank { UUID.randomUUID().toString() }
+                    val synced = state.conversations
+                        .filter { it.id != activeId }
+                        .plus(
+                            ReiConversation(
+                                id = activeId,
+                                messages = state.messages.takeLast(MAX_MESSAGES),
+                                context = state.context,
+                                updatedAtMs = System.currentTimeMillis(),
+                            ),
+                        )
+                        .takeLast(MAX_CONVERSATIONS)
+                    val convArray = JSONArray()
+                    synced.forEach { conv ->
+                        convArray.put(
+                            JSONObject()
+                                .put("id", conv.id)
+                                .put("updatedAt", conv.updatedAtMs)
+                                .put("context", contextJson(conv.context))
+                                .put("messages", messagesJson(conv.messages)),
+                        )
+                    }
+                    root.put("conversations", convArray)
+                    root.put("activeConversationId", activeId)
                     root.put("memories", JSONArray(state.memories.take(MAX_MEMORIES)))
                     root.put(
                         "settings",
                         JSONObject()
                             .put("personality", state.settings.personality.id)
-                            .put("memoryEnabled", state.settings.memoryEnabled)
+                            .put("memoryEnabled", true)
                             .put("transparencySeen", state.settings.transparencySeen),
                     )
                     file.parentFile?.mkdirs()
@@ -145,6 +190,61 @@ class ReiIaStore(context: Context) {
                 }
             }
         }
+    }
+
+    private fun parseMessages(array: JSONArray?): List<ReiIaMessage> {
+        if (array == null) return emptyList()
+        val messages = mutableListOf<ReiIaMessage>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            messages += ReiIaMessage(
+                id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
+                fromUser = item.optBoolean("fromUser"),
+                text = item.optString("text"),
+                sourceLabel = item.optString("source").ifBlank { null },
+                originLabel = item.optString("origin").ifBlank { null },
+                cards = parseCards(item.optJSONArray("cards")),
+                chips = parseStrings(item.optJSONArray("chips")),
+                createdAtMs = item.optLong("at", 0L),
+                memoryProposal = item.optString("memoryProposal").ifBlank { null },
+            )
+        }
+        return messages.takeLast(MAX_MESSAGES)
+    }
+
+    private fun messagesJson(list: List<ReiIaMessage>): JSONArray {
+        val array = JSONArray()
+        list.takeLast(MAX_MESSAGES).forEach { message ->
+            val item = JSONObject()
+                .put("id", message.id)
+                .put("fromUser", message.fromUser)
+                .put("text", message.text.take(4000))
+                .put("source", message.sourceLabel ?: "")
+                .put("origin", message.originLabel ?: "")
+                .put("at", message.createdAtMs)
+                .put("memoryProposal", message.memoryProposal?.take(200) ?: "")
+                .put("chips", JSONArray(message.chips.take(6).map { it.take(120) }))
+            val cards = JSONArray()
+            message.cards.take(REI_MAX_CARDS).forEach { card ->
+                cards.put(
+                    JSONObject()
+                        .put("animeId", card.animeId)
+                        .put("title", card.title)
+                        .put("detail", card.detail ?: "")
+                        .put("favorite", card.favorite)
+                        .put("year", card.year ?: 0)
+                        .put("genres", JSONArray(card.genres.take(6)))
+                        .put("scoreLabel", card.scoreLabel ?: "")
+                        .put("progress", card.progressFraction?.toDouble() ?: -1.0)
+                        .put("coverPath", card.coverPath ?: "")
+                        .put("aniListId", card.aniListId ?: 0)
+                        .put("coverUrl", card.coverUrl ?: ""),
+                )
+            }
+            item.put("cards", cards)
+            array.put(item)
+        }
+        return array
     }
 
     private fun contextJson(c: ReiConversationContext): JSONObject = JSONObject()
@@ -214,6 +314,7 @@ class ReiIaStore(context: Context) {
 
     companion object {
         const val MAX_MESSAGES = 200
+        const val MAX_CONVERSATIONS = 50
         const val MAX_MEMORIES = 50
 
         /** Filtro de dado sensível em código: nunca guardar segredo/documento. */
