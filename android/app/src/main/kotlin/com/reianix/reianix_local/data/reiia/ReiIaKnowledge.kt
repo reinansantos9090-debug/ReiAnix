@@ -72,7 +72,12 @@ class ReiIaKnowledge(private val context: Context) {
                     val aliasTokens = normalizedAlias.split(" ").filter { it.length >= 4 }
                     val questionTokens = normalizedQuestion.split(" ").toSet()
                     val hits = aliasTokens.count { it in questionTokens }
-                    if (aliasTokens.isNotEmpty() && hits == aliasTokens.size) score = maxOf(score, 55)
+                    // Alias com 1 token significativo só vale se ele é o alias
+                    // inteiro ("wallpaper"); senão "o que voce faz" colapsa
+                    // para "voce" e captura qualquer pergunta com "você".
+                    if (aliasTokens.isNotEmpty() && hits == aliasTokens.size &&
+                        (aliasTokens.size >= 2 || normalizedAlias.split(" ").size == 1)
+                    ) score = maxOf(score, 55)
                 }
             }
             val titleTokens = AiLibraryGateway.normalize(entry.title).split(" ")
