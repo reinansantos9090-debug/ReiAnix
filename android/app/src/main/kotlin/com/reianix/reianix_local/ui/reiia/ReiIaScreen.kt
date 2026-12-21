@@ -577,7 +577,7 @@ private fun MessageBubble(
     ) {
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.surfaceContainer,
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
             contentColor = if (message.fromUser) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(
