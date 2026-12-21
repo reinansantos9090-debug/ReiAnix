@@ -86,6 +86,10 @@ data class ReiIaReply(
     val cards: List<AiAnimeCard> = emptyList(),
     val chips: List<String> = emptyList(),
     val memoryProposal: String? = null,
+    /** Confirmação por texto ("pode guardar") de proposta pendente: fato a salvar. */
+    val memorySave: String? = null,
+    /** Recusa por texto ("não guarda") de proposta pendente: fato a descartar. */
+    val memoryDismiss: String? = null,
     /** Anime em foco na sessão, para "e quantos faltam?" / "e a segunda temporada dele?" */
     val focusAnimeId: Long? = null,
     val focusTitle: String? = null,

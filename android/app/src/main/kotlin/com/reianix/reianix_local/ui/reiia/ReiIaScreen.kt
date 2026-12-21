@@ -228,9 +228,19 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     chips = reply.chips,
                     memoryProposal = reply.memoryProposal,
                 )
+                // Confirmação/recusa por texto ("pode guardar"/"não guarda"):
+                // salva ou descarta o fato e limpa a proposta pendente.
+                val resolvedFact = reply.memorySave ?: reply.memoryDismiss
                 persist(
                     withUser.copy(
-                        messages = (withUser.messages + assistantMessage)
+                        memories = if (reply.memorySave != null && withUser.settings.memoryEnabled)
+                            (withUser.memories + reply.memorySave).distinct()
+                                .take(ReiIaStore.MAX_MEMORIES)
+                        else withUser.memories,
+                        messages = (withUser.messages.map {
+                            if (resolvedFact != null && it.memoryProposal == resolvedFact)
+                                it.copy(memoryProposal = null) else it
+                        } + assistantMessage)
                             .takeLast(ReiIaStore.MAX_MESSAGES),
                         context = session.context,
                     ),
@@ -375,34 +385,41 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     message = message,
                     onConfirmMemory = { fact ->
                         val base = state ?: return@MessageBubble
-                        // Interruptor desligado = sem confirmação: não guarda e
-                        // limpa a proposta (nunca religa sozinho).
-                        if (!base.settings.memoryEnabled) {
-                            persist(
-                                base.copy(
-                                    messages = base.messages.map {
-                                        if (it.id == message.id) it.copy(memoryProposal = null) else it
-                                    },
-                                ),
-                            )
-                            return@MessageBubble
-                        }
+                        // Confirmação visível na conversa: apertar Guardar
+                        // nunca é silencioso. Interruptor desligado = não
+                        // guarda (nunca religa sozinho) e avisa.
+                        val confirmation = ReiIaMessage(
+                            id = UUID.randomUUID().toString(),
+                            fromUser = false,
+                            text = if (base.settings.memoryEnabled)
+                                "Guardei! Vou lembrar: “$fact”. Dá pra ver no menu ⋮, em Memória."
+                            else
+                                "Não guardei: sua memória está desligada. Liga no menu ⋮ " +
+                                    "aqui em cima e me pede de novo, tá?",
+                        )
                         persist(
                             base.copy(
-                                memories = (base.memories + fact).distinct().take(ReiIaStore.MAX_MEMORIES),
-                                messages = base.messages.map {
+                                memories = if (base.settings.memoryEnabled)
+                                    (base.memories + fact).distinct().take(ReiIaStore.MAX_MEMORIES)
+                                else base.memories,
+                                messages = (base.messages.map {
                                     if (it.id == message.id) it.copy(memoryProposal = null) else it
-                                },
+                                } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
                             ),
                         )
                     },
                     onDismissMemory = {
                         val base = state ?: return@MessageBubble
+                        val confirmation = ReiIaMessage(
+                            id = UUID.randomUUID().toString(),
+                            fromUser = false,
+                            text = "Beleza, não guardei nada.",
+                        )
                         persist(
                             base.copy(
-                                messages = base.messages.map {
+                                messages = (base.messages.map {
                                     if (it.id == message.id) it.copy(memoryProposal = null) else it
-                                },
+                                } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
                             ),
                         )
                     },
@@ -534,6 +551,25 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // Fatos guardados visíveis: o usuário vê o que foi salvo.
+                    Text(
+                        stringResource(R.string.reiia_saved_facts),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (current.memories.isEmpty()) {
+                        Text(
+                            stringResource(R.string.reiia_no_saved_facts),
+                            style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        current.memories.forEach { fact ->
+                            Text(
+                                "• $fact",
+                                style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif),
+                            )
+                        }
+                    }
                     TextButton(
                         onClick = { showSheet = false; confirmClearMemories = true },
                         enabled = current.memories.isNotEmpty(),

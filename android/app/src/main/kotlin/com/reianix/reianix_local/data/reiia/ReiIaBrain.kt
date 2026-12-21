@@ -44,6 +44,10 @@ class ReiIaBrain(
         if (ReiIaStore.looksSensitive(rawQuestion)) {
             return replyInternal(rawQuestion, personality, session, memories, memoryEnabled)
         }
+        // Estado pelo contexto: "já salvou?", "já fez isso?", confirmação ou
+        // recusa por texto de proposta pendente. Responde o estado real da
+        // conversa — nunca devolve pergunta de esclarecimento genérica.
+        contextStateReply(q, session, memories, memoryEnabled)?.let { return it }
         // Correção de palavra: "foi no lugar de remover é recomendar" —
         // reinterpreta a pergunta anterior trocando a palavra e responde ELA.
         wordSwapCorrection(q, session)?.let { corrected ->
@@ -142,6 +146,130 @@ class ReiIaBrain(
         // Continuações com contexto.
         continuationReply(q, personality, session, memories, memoryEnabled)?.let { return it }
         return replyInternal(rawQuestion, personality, session, memories, memoryEnabled)
+    }
+
+    /**
+     * "Pensar certinho" pelo contexto: pergunta de estado ("já salvou?",
+     * "já fez isso?") e confirmação/recusa por texto são respondidas com o
+     * estado real da conversa. Nunca "é isso ou outra coisa?".
+     */
+    private fun contextStateReply(
+        q: String,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply? {
+        val assistantHistory = session.history.filter { !it.fromUser }
+        val lastAssistant = assistantHistory.lastOrNull()
+        // Proposta pendente sobrevive a turno intermediário ("já salvou?"
+        // → "pode guardar" ainda salva): busca nas últimas mensagens.
+        val pendingFact = assistantHistory.takeLast(3)
+            .lastOrNull { it.memoryProposal != null }?.memoryProposal
+        // Fato da última proposta já resolvida (botão apertado limpa a
+        // proposta; o texto da mensagem continua no histórico).
+        val resolvedFact = assistantHistory.takeLast(6).asReversed().firstNotNullOfOrNull { msg ->
+            Regex("""Posso guardar isso na minha memória neste aparelho: “(.+)”\. Confirma\?""")
+                .find(msg.text)?.groupValues?.get(1)
+        }
+        val tokens = q.split(" ").filter { it.isNotBlank() }
+
+        // Confirmação/recusa por texto, só com proposta pendente na mesa.
+        if (pendingFact != null && tokens.size <= 4) {
+            if (q in setOf(
+                    "sim", "pode", "pode guardar", "guarda", "guardar", "guarda sim",
+                    "confirma", "confirmo", "confirmado", "salva", "pode salvar",
+                    "isso", "isso ai", "ok", "beleza", "ta bom", "quero", "pode sim",
+                    "aham", "sim pode", "guarda ai", "salva ai", "isso mesmo",
+                    "pode guardar sim", "claro", "com certeza", "guarda isso",
+                )
+            ) {
+                return if (!memoryEnabled) ReiIaReply(
+                    "Sua memória está desligada, então não consigo guardar agora. " +
+                        "Liga no menu ⋮ aqui em cima e me pede de novo, tá?",
+                    chips = defaultChips(),
+                    memoryDismiss = pendingFact,
+                ) else ReiIaReply(
+                    "Pronto, salvei! Vou lembrar: “$pendingFact”.",
+                    chips = listOf("O que você lembra de mim?"),
+                    memorySave = pendingFact,
+                )
+            }
+            if (q in setOf(
+                    "nao", "nao guarda", "nao guardar", "nao salva", "deixa",
+                    "cancela", "esquece isso", "melhor nao", "nao quero",
+                    "nao quero guardar", "deixa para la", "nao precisa",
+                )
+            ) {
+                return ReiIaReply(
+                    "Beleza, não guardei nada.",
+                    chips = defaultChips(),
+                    memoryDismiss = pendingFact,
+                )
+            }
+        }
+
+        // "o que guardou de mim?" é listagem, não estado; "já terminou de
+        // assistir?" é progresso — nenhum dos dois entra aqui.
+        val asksSaved = tokens.size <= 6 && "o que" !in q && !q.startsWith("que ") && (
+            Regex("""\b(ja )?(salvou|guardou|anotou|confirmou)\b""").containsMatchIn(q) ||
+                containsAny(
+                    q, "ta salvo", "esta salvo", "ficou salvo", "ta guardado",
+                    "esta guardado", "ficou guardado", "salvou mesmo", "guardou mesmo",
+                    "foi salvo", "foi guardado", "salvou ai", "guardou ai",
+                )
+            )
+        val asksDone = tokens.size <= 5 &&
+            !containsAny(q, "assistir", "episodio", "temporada", "anime") && containsAny(
+            q, "ja fez isso", "ja fez aquilo", "fez isso", "ja fez", "ja conseguiu",
+            "ja terminou", "terminou", "ja resolveu", "resolveu",
+        )
+        if (!asksSaved && !asksDone) return null
+
+        // Proposta pendente: ainda não salvou, esperando a confirmação.
+        if (pendingFact != null) {
+            return ReiIaReply(
+                "Ainda não salvei. Tá esperando você apertar Guardar aqui em cima — " +
+                    "ou falar “pode guardar” que eu salvo: “$pendingFact”.",
+                chips = listOf("O que você lembra de mim?"),
+            )
+        }
+        // Proposta resolvida: salvo só se o fato está na memória de verdade.
+        if (resolvedFact != null) {
+            return if (resolvedFact in memories) ReiIaReply(
+                "Salvei sim! Guardei: “$resolvedFact”.",
+                chips = listOf("O que você lembra de mim?"),
+            ) else ReiIaReply(
+                "Não salvei não. Se quiser guardar, fala “lembra que …” de novo " +
+                    "que eu peço sua confirmação.",
+                chips = defaultChips(),
+            )
+        }
+        if (asksSaved) {
+            return if (memories.isNotEmpty()) ReiIaReply(
+                "Salvei sim! Tenho ${memories.size} ${if (memories.size == 1) "fato guardado" else "fatos guardados"} " +
+                    "de você. Quer que eu te mostre?",
+                chips = listOf("O que você lembra de mim?"),
+            ) else ReiIaReply(
+                "Ainda não salvei nada de você. Se quiser, fala “lembra que …” " +
+                    "que eu peço sua confirmação antes de guardar.",
+                chips = defaultChips(),
+            )
+        }
+        // "Já fez isso?" genérico: responde pelo último assunto da conversa.
+        if (lastAssistant != null && lastAssistant.cards.isNotEmpty()) {
+            return ReiIaReply(
+                "Já separei sim — são os cards aqui em cima. Quer mais opções ou outro gênero?",
+                chips = listOf("Recomenda um anime", "Recomenda um anime da minha biblioteca"),
+            )
+        }
+        val lastTopic = userQuestions(session).lastOrNull()?.let { summarizeQuestion(it) }
+        return ReiIaReply(
+            if (lastTopic != null)
+                "A gente estava falando de $lastTopic. Quer que eu continue daí?"
+            else
+                "Ainda não fiz nada nesta conversa. Me pede uma recomendação ou algo da sua biblioteca que eu faço.",
+            chips = defaultChips(),
+        )
     }
 
     private fun limitReply(q: String, ctx: ReiConversationContext): ReiIaReply {
@@ -405,6 +533,10 @@ class ReiIaBrain(
                 "onde você parou de assistir"
             containsAny(q, "favoritos", "minha lista") -> "seus favoritos"
             containsAny(q, "conquista", "colecionador") -> "suas conquistas"
+            containsAny(q, "lembra que", "guarda que", "anota que") ->
+                "guardar um fato na minha memória"
+            containsAny(q, "memoria", "salva coisas", "guardar") ->
+                "minha memória com sua autorização"
             containsAny(q, "internet") -> "se eu consigo pesquisar na internet"
             containsAny(q, "o que voce pode fazer", "o que voce faz") ->
                 "o que eu consigo fazer"
@@ -1279,18 +1411,36 @@ class ReiIaBrain(
             )
         }
 
-        // Fora do padrão: pergunta de volta específica com o contexto da
-        // conversa — nunca genérico seco, nunca chute.
-        val lastTopic = userQuestions(session).lastOrNull()?.let { summarizeQuestion(it) }
+        // Fora do padrão: pensar certinho pelo contexto e responder — nunca
+        // devolver "é isso ou outra coisa?". Gênero solto vira recomendação;
+        // conversa em andamento continua do assunto; pergunta de volta só
+        // específica, com opções concretas, quando não há como interpretar.
         val genreGuess = genreOf(q)
+        if (genreGuess != null && q.split(" ").size <= 5 &&
+            !containsAny(q, "nao", "sem", "odeio", "detesto")
+        ) {
+            return synthesizeRecommend(
+                personality, session, memories, memoryEnabled,
+                quantity = session.context.preferredQuantity ?: REI_DEFAULT_CARDS,
+                genre = genreGuess, source = session.context.source,
+                seedTitle = null, shortOnly = session.context.shortOnly,
+                longOnly = session.context.longOnly, trending = false,
+                excludeShown = true,
+            )
+        }
+        val lastTopic = userQuestions(session).lastOrNull()?.let { summarizeQuestion(it) }
         return ReiIaReply(
             when {
-                genreGuess != null ->
-                    "Você quer uma recomendação de " + genrePt(genreGuess) +
-                        ", da sua biblioteca ou do AniList?"
+                q in setOf("e ai", "entao", "esta", "aham", "beleza", "ok", "sim", "nao", "pois e", "hmm") &&
+                    lastTopic != null ->
+                    "A gente estava falando de $lastTopic. Quer que eu continue daí, " +
+                        "separe mais opções ou veja sua biblioteca?"
                 lastTopic != null ->
-                    "Isso é continuação do que a gente falava, sobre " + lastTopic + ", ou é outra coisa?"
-                else -> "Não entendi direito. Me fala de outro jeito?"
+                    "Entendi o fio: a gente falava de $lastTopic. Posso continuar daí, " +
+                        "separar mais opções ou olhar sua biblioteca — o que você prefere?"
+                else ->
+                    "Me conta um pouco mais do que você procura: um anime pelo nome, " +
+                        "uma recomendação ou ajuda no ReiAnix?"
             },
             chips = defaultChips(),
         )
