@@ -303,7 +303,12 @@ class ReiIaBrain(
             )
         }
 
-        if (containsAny(q, "recomenda", "recomendacao", "sugere", "o que assistir", "algo parecido", "em alta", "trending")) {
+        if (containsAny(
+                q, "recomenda", "recomendacao", "sugere", "o que assistir", "algo parecido",
+                "em alta", "trending", "estilo de", "que nem", "me indica", "indica um",
+                "queria um anime", "quero um anime",
+            )
+        ) {
             if (containsAny(q, "hentai", "ecchi", "adulto", "pornograf")) {
                 return ReiIaReply(
                     "Recomendação adulta eu não faço. Posso recomendar romance, comédia, ação, " +
@@ -312,7 +317,7 @@ class ReiIaBrain(
                 )
             }
             val genre = genreOf(q)
-            val shortOnly = containsAny(q, "curto", "curta", "poucos episodios")
+            val shortOnly = containsAny(q, "curto", "curta", "curtinho", "curtinha", "poucos episodios")
             val trending = containsAny(q, "em alta", "trending", "bombando")
             val wantsLibraryOnly = containsAny(
                 q, "da minha biblioteca", "do meu acervo", "que eu ja tenho", "que eu tenho",
@@ -322,7 +327,14 @@ class ReiIaBrain(
             // "tipo" coloquial ("tipo, se eu quiser…") não é título-semente:
             // semente longa ou com verbo de pedido é descartada, nunca vira
             // termo de busca local/AniList.
-            val seedTitle = extractAfter(q, listOf("parecido com", "parecida com", "tipo", "igual a"))
+            val seedTitle = extractAfter(
+                q,
+                listOf("no estilo de", "estilo de", "parecido com", "parecida com", "que nem", "igual a", "tipo"),
+            )
+                ?.replace(" qual voce recomenda", "")
+                ?.replace(" mais bem curtinho", "")?.replace(" bem curtinho", "")
+                ?.replace(" mais curtinho", "")?.replace(" curtinho", "")
+                ?.replace(" mais curto", "")?.replace(" curto", "")
                 ?.removeSuffix(" no anilist")?.trim()
                 ?.takeIf { seed ->
                     seed.split(" ").size <= 6 && !containsAny(
@@ -342,11 +354,11 @@ class ReiIaBrain(
             }
 
             // Semente na biblioteca e sem pedido externo: parecido local, como antes.
-            if (seedId != null && !containsAny(q, "anilist", "fora da biblioteca", "fora da minha biblioteca")) {
+            if (seedId != null && wantsLibraryOnly) {
                 return when (val result = gateway.recomendar(seedId, genre, shortOnly)) {
                     is AiResult.Ok -> ReiIaReply(
-                        "Parecidos na sua biblioteca:\n" +
-                            result.value.joinToString("\n") { "• ${it.title}" + (it.detail?.let { d -> " — $d" } ?: "") },
+                        "Separei ${result.value.size} opções da sua biblioteca parecidas" +
+                            (seedTitle?.let { " com $it" } ?: "") + " para você:",
                         sourceLabel = "Na sua biblioteca",
                         cards = result.value,
                         chips = listOfNotNull(
@@ -370,9 +382,8 @@ class ReiIaBrain(
             if (wantsLibraryOnly) {
                 return when (val result = gateway.recomendar(null, genre, shortOnly)) {
                     is AiResult.Ok -> ReiIaReply(
-                        (if (shortOnly) "Curtos da sua biblioteca (poucos episódios disponíveis):\n"
-                        else "Da sua biblioteca, eu iria nestes:\n") +
-                            result.value.joinToString("\n") { "• ${it.title}" + (it.detail?.let { d -> " — $d" } ?: "") },
+                        if (shortOnly) "Separei ${result.value.size} opções curtinhas da sua biblioteca, com poucos episódios disponíveis:"
+                        else "Da sua biblioteca, eu iria nestes ${result.value.size}:",
                         sourceLabel = "Na sua biblioteca",
                         cards = result.value,
                         chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
@@ -399,7 +410,30 @@ class ReiIaBrain(
                         val first = seed.value.firstOrNull()
                         excludeId = first?.aniListId
                         if (effectiveGenre == null) effectiveGenre = first?.genres?.firstOrNull()
-                        seedNote = first?.let { "Parecidos com ${it.title}, pelo AniList" }
+                        seedNote = first?.let { it.title }
+                        // Parecidos de verdade: recomendações do AniList para
+                        // a semente, excluindo ela e a biblioteca.
+                        val seedAniId = first?.aniListId
+                        if (seedAniId != null) {
+                            when (val similar = gateway.parecidosAniList(seedAniId, shortOnly, limit = 3)) {
+                                is AiResult.Ok -> return ReiIaReply(
+                                    "Separei ${similar.value.size} opções" +
+                                        (first.genres.take(2).takeIf { it.isNotEmpty() }
+                                            ?.joinToString(" e ") { genrePt(it) }
+                                            ?.let { " de $it" } ?: "") +
+                                        " que nem ${first.title}" +
+                                        (if (shortOnly) ", mas com histórias bem mais curtas para você maratonar sem medo!"
+                                        else ", pelo AniList:"),
+                                    sourceLabel = "Segundo o AniList",
+                                    originLabel = "Consulta ao AniList",
+                                    cards = similar.value,
+                                    chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
+                                    clearFocus = true,
+                                )
+                                is AiResult.Failure -> return aniListFailureWithLocalFallback(similar.message, genre, shortOnly)
+                                is AiResult.Empty -> Unit // cai para descoberta por gênero
+                            }
+                        }
                     }
                     is AiResult.Empty -> return ReiIaReply(
                         "Não achei “$seedTitle” na sua biblioteca nem no AniList, então não vou chutar parecido. " +
@@ -415,16 +449,18 @@ class ReiIaBrain(
                 trending = trending,
                 shortOnly = shortOnly,
                 excludeAniListId = excludeId,
+                limit = 3,
             )
             return when (result) {
                 is AiResult.Ok -> ReiIaReply(
-                    (seedNote?.let { "$it:\n" }
-                        ?: if (trending) "Em alta no AniList agora:\n"
-                        else if (effectiveGenre != null) "Do AniList, fora da sua biblioteca:\n"
-                        else if (tasteGenre != null) "Do AniList, no gênero que mais aparece nos seus favoritos:\n"
-                        else "Bem avaliados no AniList, fora da sua biblioteca:\n") +
-                        result.value.joinToString("\n") { "• ${it.title}" } +
-                        "\nEstes são do catálogo do AniList: não estão na sua biblioteca e eu não adiciono nem baixo nada nesta fase.",
+                    when {
+                        seedNote != null -> "Separei ${result.value.size} opções que nem $seedNote" +
+                            (if (shortOnly) ", mas bem mais curtinhas, pelo AniList:" else ", pelo AniList:")
+                        trending -> "Separei ${result.value.size} opções que estão em alta no AniList agora:"
+                        effectiveGenre != null -> "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)} do AniList, fora da sua biblioteca:"
+                        tasteGenre != null -> "Separei ${result.value.size} opções do AniList no gênero que mais aparece nos seus favoritos:"
+                        else -> "Separei ${result.value.size} opções bem avaliadas do AniList, fora da sua biblioteca:"
+                    },
                     sourceLabel = "Segundo o AniList",
                     originLabel = "Consulta ao AniList",
                     cards = result.value,
@@ -715,6 +751,15 @@ class ReiIaBrain(
             }
         }
         return null
+    }
+
+    private fun genrePt(genre: String): String = when (genre) {
+        "Action" -> "ação"; "Adventure" -> "aventura"; "Comedy" -> "comédia"
+        "Drama" -> "drama"; "Fantasy" -> "fantasia"; "Horror" -> "terror"
+        "Music" -> "música"; "Mystery" -> "mistério"; "Psychological" -> "psicológico"
+        "Romance" -> "romance"; "Sci-Fi" -> "ficção científica"; "Slice of Life" -> "slice of life"
+        "Sports" -> "esporte"; "Supernatural" -> "sobrenatural"; "Thriller" -> "suspense"
+        else -> genre.lowercase()
     }
 
     private fun genreOf(q: String): String? {
