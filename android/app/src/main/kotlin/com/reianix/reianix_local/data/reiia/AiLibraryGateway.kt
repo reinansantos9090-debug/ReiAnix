@@ -183,7 +183,7 @@ class AiLibraryGateway(
             else -> return@guard AiResult.Failure(UNAVAILABLE)
         }
         var records = page.mapNotNull { anime(it) }.filter { it.id !in excludeLocalIds }
-            .filter { rec -> avoidGenres.none { g -> rec.genresJson.contains(g, ignoreCase = true) } }
+            .filter { rec -> avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } }
         if (shortOnly || longOnly) {
             // "Curto" = poucos episódios disponíveis, dito assim — sem duração inventada.
             val withCount = records.map { rec ->
