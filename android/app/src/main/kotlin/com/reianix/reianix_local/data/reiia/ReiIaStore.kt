@@ -20,6 +20,7 @@ data class ReiIaState(
     val messages: List<ReiIaMessage> = emptyList(),
     val memories: List<String> = emptyList(),
     val settings: ReiIaSettings = ReiIaSettings(),
+    val context: ReiConversationContext = ReiConversationContext(),
 )
 
 /**
@@ -68,6 +69,7 @@ class ReiIaStore(context: Context) {
                         memoryEnabled = settingsJson.optBoolean("memoryEnabled", false),
                         transparencySeen = settingsJson.optBoolean("transparencySeen", false),
                     ),
+                    context = parseContext(root.optJSONObject("context")),
                 )
             }.getOrDefault(ReiIaState())
         }
@@ -90,7 +92,7 @@ class ReiIaStore(context: Context) {
                             .put("memoryProposal", message.memoryProposal?.take(200) ?: "")
                             .put("chips", JSONArray(message.chips.take(6).map { it.take(120) }))
                         val cards = JSONArray()
-                        message.cards.take(8).forEach { card ->
+                        message.cards.take(REI_MAX_CARDS).forEach { card ->
                             cards.put(
                                 JSONObject()
                                     .put("animeId", card.animeId)
@@ -111,6 +113,7 @@ class ReiIaStore(context: Context) {
                         item.put("cards", cards)
                         messages.put(item)
                     }
+                    root.put("context", contextJson(state.context))
                     root.put("messages", messages)
                     root.put("memories", JSONArray(state.memories.take(MAX_MEMORIES)))
                     root.put(
@@ -142,6 +145,37 @@ class ReiIaStore(context: Context) {
                 }
             }
         }
+    }
+
+    private fun contextJson(c: ReiConversationContext): JSONObject = JSONObject()
+        .put("intent", c.intent ?: "").put("source", c.source ?: "")
+        .put("genre", c.genre ?: "").put("seedTitle", c.seedTitle?.take(80) ?: "")
+        .put("shortOnly", c.shortOnly).put("longOnly", c.longOnly)
+        .put("trending", c.trending)
+        .put("preferredQuantity", c.preferredQuantity ?: 0)
+        .put("lastQuantity", c.lastQuantity ?: 0)
+        .put("pendingQuantity", c.pendingQuantity ?: 0)
+        .put("shownAniListIds", JSONArray(c.shownAniListIds.takeLast(64)))
+        .put("shownLocalIds", JSONArray(c.shownLocalIds.takeLast(64)))
+
+    private fun parseContext(json: JSONObject?): ReiConversationContext {
+        if (json == null) return ReiConversationContext()
+        fun qty(key: String) = json.optInt(key, 0).takeIf { it in 1..REI_MAX_CARDS }
+        val genres = setOf("Action","Adventure","Comedy","Drama","Fantasy","Horror","Music","Mystery","Psychological","Romance","Sci-Fi","Slice of Life","Sports","Supernatural","Thriller")
+        return ReiConversationContext(
+            intent = json.optString("intent").takeIf { it in setOf("limit","recommend") },
+            source = json.optString("source").takeIf { it in setOf("anilist","library") },
+            genre = json.optString("genre").takeIf { it in genres },
+            seedTitle = json.optString("seedTitle").take(80).ifBlank { null },
+            shortOnly = json.optBoolean("shortOnly"),
+            longOnly = json.optBoolean("longOnly"),
+            trending = json.optBoolean("trending"),
+            preferredQuantity = qty("preferredQuantity"),
+            lastQuantity = qty("lastQuantity"),
+            pendingQuantity = qty("pendingQuantity"),
+            shownAniListIds = parseStrings(json.optJSONArray("shownAniListIds")).mapNotNull { it.toIntOrNull() }.takeLast(64),
+            shownLocalIds = parseStrings(json.optJSONArray("shownLocalIds")).mapNotNull { it.toLongOrNull() }.takeLast(64),
+        )
     }
 
     private fun parseCards(array: JSONArray?): List<AiAnimeCard> {
