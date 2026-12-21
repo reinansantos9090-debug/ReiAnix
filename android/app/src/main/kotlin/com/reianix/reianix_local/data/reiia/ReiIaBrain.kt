@@ -81,11 +81,11 @@ class ReiIaBrain(
         if (isActionRequest(q)) {
             val help = knowledge.bestFor(q)
             return ReiIaReply(
-                "Nesta fase eu só consulto e explico: não altero sua biblioteca nem seus arquivos, " +
+                "Eu consigo te ajudar consultando e explicando: não altero sua biblioteca nem seus arquivos " +
                     "e não abro telas nem episódios por você." +
                     (help?.let { "\n\n" + it.render() } ?: "\nMe pergunta onde fica que eu te mostro o caminho."),
                 sourceLabel = help?.let { "Da ajuda do ReiAnix" },
-                chips = listOf("O que o Rei pode fazer?", "Quantos animes eu tenho?"),
+                chips = listOf("O que você pode fazer?", "Quantos animes eu tenho?"),
             )
         }
 
@@ -127,10 +127,14 @@ class ReiIaBrain(
             )
         }
         if (containsAny(
-                q, "quem e voce", "seu nome", "o que voce e", "oque voce e",
-                "quem e vc", "o que e voce", "se apresenta", "se apresente",
-                "quem e o rei", "quem e rei", "quem e a anix",
-            )
+                q, "quem e voce", "quem voce e", "seu nome", "como voce se chama",
+                "o que voce e", "oque voce e", "o que e voce", "oque e voce",
+                "voce e quem", "voce e o que", "quem e vc", "oque vc e", "o que vc e",
+                "se apresenta", "se apresente", "apresenta ai", "apresenta voce",
+                "me fala quem voce e", "me fala de voce", "fala de voce",
+                "quem e o rei", "quem e rei", "o que e o rei", "quem e a anix",
+                "quem e a rei ia", "voce e um robo", "voce e uma ia", "voce e humano",
+            ) && "reianix" !in q
         ) {
             return ReiIaReply(
                 "Eu sou o Rei, o mascote e assistente virtual do ReiAnix! Estou aqui para te ajudar " +
@@ -139,14 +143,21 @@ class ReiIaBrain(
                 chips = defaultChips(),
             )
         }
-        if (containsAny(q, "o que o rei pode fazer", "o que a anix pode fazer", "o que a rei ia pode fazer", "o que voce pode fazer", "o que voce sabe fazer", "suas capacidades")) {
+        if (containsAny(
+                q, "o que o rei pode fazer", "o que a anix pode fazer", "o que a rei ia pode fazer",
+                "o que voce pode fazer", "o que voce sabe fazer", "o que voce faz",
+                "o que o rei faz", "o que voce consegue fazer", "voce consegue fazer o que",
+                "o que sabe fazer", "como voce pode me ajudar", "me ajuda com o que",
+                "suas capacidades", "voce sabe tudo", "voce aprende sozinho",
+            )
+        ) {
             return ReiIaReply(
-                "Posso: contar seus animes e episódios, dizer onde você parou, buscar na biblioteca, " +
-                    "mostrar favoritos e coleções, recomendar do seu acervo ou pesquisar e recomendar " +
-                    "no AniList (só o termo ou o gênero pedido sai do aparelho), falar das conquistas, " +
-                    "explicar como usar o ReiAnix e fazer contas e conversões.\n" +
-                    "Não posso nesta fase: alterar biblioteca ou ajustes, adicionar anime, abrir telas " +
-                    "ou episódios, baixar ou assistir online, nem falar por voz.",
+                "Eu posso te ajudar a encontrar animes na sua biblioteca e no AniList, recomendar " +
+                    "pelo seu gosto, dizer onde você parou, mostrar seus favoritos e coleções, " +
+                    "falar das suas conquistas, explicar como usar o ReiAnix e fazer contas e conversões.\n" +
+                    "Eu ainda não consigo abrir telas nem episódios, alterar sua biblioteca ou ajustes, " +
+                    "adicionar anime, baixar ou assistir online, nem falar por voz — quem toca e decide " +
+                    "é você, e eu te mostro o caminho.",
                 sourceLabel = "Da ajuda do ReiAnix",
                 chips = defaultChips(),
             )
@@ -279,8 +290,21 @@ class ReiIaBrain(
             )
         }
         if (containsAny(
+                q, "voce tem voz", "tem voz", "consegue falar por voz", "falar por voz",
+                "voce fala", "sua voz",
+            )
+        ) {
+            return ReiIaReply(
+                "Eu não tenho voz: nossa conversa é por texto aqui mesmo. Mas posso te ajudar " +
+                    "a encontrar animes, organizar sua biblioteca e tirar dúvidas sobre o ReiAnix.",
+                chips = defaultChips(),
+                clearFocus = true,
+            )
+        }
+        if (containsAny(
                 q, "pesquisar na internet", "pesquisa na internet", "acessa a internet",
                 "voce tem internet", "navegar na internet", "navega na internet",
+                "consegue acessar a internet", "voce usa internet", "usa a internet",
             )
         ) {
             return ReiIaReply(
@@ -591,7 +615,7 @@ class ReiIaBrain(
             (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca. No AniList eu achei estes:\n"
             else "No AniList eu achei estes:\n") +
                 "É do catálogo do AniList: não está na sua biblioteca (salvo o que o card indicar) " +
-                "e eu não adiciono nem baixo nada nesta fase.",
+                "e eu não adiciono nem baixo nada.",
             sourceLabel = "Segundo o AniList",
             originLabel = "Consulta ao AniList",
             cards = result.value,
@@ -853,6 +877,9 @@ class ReiIaBrain(
     companion object {
         fun normalizeInformal(raw: String): String {
             var q = AiLibraryGateway.normalize(raw)
+            // Forma junta que o usuário digita ("oque e voce?"): separa antes
+            // dos gatilhos, senão a identidade não dispara.
+            q = q.replace(Regex("""\boque\b"""), "o que").replace(Regex("""\boq\b"""), "o que")
             val slang = mapOf(
                 " vc " to " voce ", " pq " to " porque ", " tb " to " tambem ",
                 " ep " to " episodio ", " eps " to " episodios ", " fav " to " favorito ",
