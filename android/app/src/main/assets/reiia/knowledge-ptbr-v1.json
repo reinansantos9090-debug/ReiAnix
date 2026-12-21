@@ -88,7 +88,7 @@
    "status": "verified",
    "steps": [
     "Na aba Início, toque no seu avatar para abrir o Perfil.",
-    "Lá ficam Estatísticas, Favoritos, Minhas coleções, Cenas favoritas, Listas de acompanhamento, Conquistas, Histórico, Rei IA e Configurações gerais."
+    "Lá ficam Estatísticas, Favoritos, Minhas coleções, Cenas favoritas, Listas de acompanhamento, Conquistas, Histórico, Anix e Configurações gerais."
    ],
    "facts": [],
    "limitations": [],
@@ -742,16 +742,17 @@
   {
    "id": "limites.assistente",
    "topic": "limites",
-   "title": "O que a Rei IA faz nesta fase",
+   "title": "O que a Anix faz nesta fase",
    "aliases": [
     "o que voce faz",
+    "anix pode",
     "rei ia pode",
     "assistente ajuda"
    ],
    "status": "verified",
    "steps": [],
    "facts": [
-    "Nesta fase a Rei IA conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura.",
+    "Nesta fase a Anix conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura.",
     "Ela não altera sua biblioteca nem seus arquivos: quem toca para favoritar, excluir ou mudar ajuste é você, e ela explica onde fica."
    ],
    "limitations": [
@@ -1041,8 +1042,9 @@
   {
    "id": "reiia.privacidade",
    "topic": "reiia",
-   "title": "Privacidade da Rei IA",
+   "title": "Privacidade da Anix",
    "aliases": [
+    "privacidade anix",
     "privacidade rei ia",
     "meus dados rei ia",
     "apagar conversa rei ia"
@@ -1050,8 +1052,8 @@
    "status": "verified",
    "steps": [],
    "facts": [
-    "A conversa e a memória da Rei IA ficam num arquivo próprio no aparelho, fora da biblioteca.",
-    "Na própria tela da Rei IA dá para apagar a conversa, ver e apagar memórias e apagar tudo da Rei IA.",
+    "A conversa e a memória da Anix ficam num arquivo próprio no aparelho, fora da biblioteca.",
+    "Na própria tela da Anix dá para apagar a conversa, ver e apagar memórias e apagar tudo da Anix.",
     "Quando você pede busca ou recomendação fora da biblioteca, só o termo ou o gênero do pedido é consultado no AniList (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos); biblioteca, histórico e dados pessoais não saem do aparelho."
    ],
    "limitations": [],
