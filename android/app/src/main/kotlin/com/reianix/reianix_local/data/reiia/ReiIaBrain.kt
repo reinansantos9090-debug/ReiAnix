@@ -661,10 +661,8 @@ class ReiIaBrain(
         if (isActionRequest(q)) {
             val help = knowledge.bestFor(q)
             return ReiIaReply(
-                "Eu consigo te ajudar consultando e explicando: não altero sua biblioteca nem seus arquivos " +
-                    "e não abro telas nem episódios por você." +
-                    (help?.let { "\n\n" + it.render() } ?: "\nMe pergunta onde fica que eu te mostro o caminho."),
-                sourceLabel = help?.let { "Da ajuda do ReiAnix" },
+                "Isso eu ainda não faço por você, mas te mostro o caminho rapidinho." +
+                    (help?.let { "\n\n" + it.render() } ?: ""),
                 chips = listOf("O que você pode fazer?", "Quantos animes eu tenho?"),
             )
         }
@@ -698,10 +696,8 @@ class ReiIaBrain(
                 when (personality) {
                     ReiIaPersonality.DIRETO -> "Oi. Pergunta sobre sua biblioteca, progresso, conquistas ou como usar o ReiAnix."
                     ReiIaPersonality.CRIATIVO -> "Oi! Que tal a gente caçar o próximo anime da sua biblioteca?"
-                    ReiIaPersonality.TECNICO -> "Oi. Consulto sua biblioteca local, progresso, coleções e conquistas, somente leitura."
-                    ReiIaPersonality.AMIGAVEL -> "Oi! Eu sou o Rei. Posso procurar um anime pelo nome " +
-                        "na sua biblioteca ou no AniList, recomendar por gênero, dizer onde você parou, " +
-                        "falar das suas conquistas e explicar como usar o ReiAnix. O que você gosta de assistir?"
+                    ReiIaPersonality.TECNICO -> "Oi. O que você quer consultar?"
+                    ReiIaPersonality.AMIGAVEL -> "Oi! Eu sou o Rei. O que você gosta de assistir?"
                 },
                 chips = defaultChips(),
             )
@@ -732,15 +728,22 @@ class ReiIaBrain(
                 "e voce consegue fazer o que", "consegue fazer o que",
             )
         ) {
+            val querDetalhe = containsAny(
+                q, "explica", "detalhe", "detalhes", "tudo que voce", "tudo o que voce",
+                "limitac", "o que voce nao", "o que nao consegue", "nao consegue fazer",
+            )
             return ReiIaReply(
-                "Eu posso te ajudar a encontrar animes na sua biblioteca e no AniList, recomendar " +
-                    "pelo seu gosto, dizer onde você parou, mostrar seus favoritos e coleções, " +
-                    "falar das suas conquistas, explicar como usar o ReiAnix e fazer contas e conversões.\n" +
-                    "Eu ainda não consigo abrir telas nem episódios, alterar sua biblioteca ou ajustes, " +
-                    "adicionar anime, baixar ou assistir online, nem falar por voz — quem toca e decide " +
-                    "é você, e eu te mostro o caminho. Recomendo até $REI_MAX_CARDS animes por vez " +
-                    "(normalmente $REI_DEFAULT_CARDS), e tocar num card abre os detalhes dele.",
-                sourceLabel = "Da ajuda do ReiAnix",
+                if (querDetalhe) {
+                    "Eu posso procurar animes na sua biblioteca e no AniList, recomendar pelo seu gosto, " +
+                        "dizer onde você parou, mostrar favoritos, coleções e conquistas, e tirar dúvidas " +
+                        "sobre o ReiAnix. Recomendo até $REI_MAX_CARDS animes por vez (normalmente " +
+                        "$REI_DEFAULT_CARDS), e tocar num card abre os detalhes dele.\n" +
+                        "Eu ainda não abro episódios nem altero sua biblioteca ou ajustes por você — " +
+                        "quem toca e decide é você, e eu te mostro o caminho."
+                } else {
+                    "Eu posso te ajudar a encontrar animes, recomendar pelo seu gosto, ver sua " +
+                        "biblioteca e tirar dúvidas sobre o ReiAnix. É só me dizer o que você procura!"
+                },
                 chips = defaultChips(),
             )
         }
@@ -761,8 +764,7 @@ class ReiIaBrain(
                             ".\nConquistas: ${c.unlocked} de ${c.total} desbloqueadas." +
                             (if (c.next.isNotEmpty()) "\nMais perto de desbloquear:\n" +
                                 c.next.joinToString("\n") { "• $it" } else "") +
-                            "\nEpisódios concluídos: ${c.episodesCompleted} · Animes concluídos: ${c.animesCompleted}." +
-                            "\nO caminho manual é Perfil → Conquistas.",
+                            "\nEpisódios concluídos: ${c.episodesCompleted} · Animes concluídos: ${c.animesCompleted}.",
                         sourceLabel = "Na sua biblioteca",
                         chips = listOf("O que eu estava assistindo?", "Quantos animes eu tenho?"),
                     )
@@ -864,13 +866,9 @@ class ReiIaBrain(
         ) {
             val apology = if (isCorrection) "Você tem razão, desculpa — eu entendi errado. " else ""
             return ReiIaReply(
-                apology + "Eu entendo que você quer praticidade pra assistir, mas não posso recomendar " +
-                    "sites ou links para baixar animes de forma não oficial. O ReiAnix também não baixa " +
-                    "nem transmite episódios: ele organiza os vídeos que já estão no seu aparelho.\n\n" +
-                    "O que eu posso fazer é te ajudar a encontrar qualquer obra na sua biblioteca ou no " +
-                    "catálogo do AniList, conferir sinopse, nota e gêneros, e te orientar a procurar nas " +
-                    "plataformas oficiais de streaming. Se você já tem os arquivos no aparelho, eu te " +
-                    "explico como adicionar a pasta no ReiAnix. Qual anime você está procurando?",
+                apology + "Eu não recomendo sites de download não oficial, e o ReiAnix não baixa nem " +
+                    "transmite episódios. Mas posso te ajudar a encontrar o anime aqui ou no AniList, " +
+                    "pra você procurar numa plataforma oficial. Qual você está procurando?",
                 chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
                 clearFocus = true,
             )
@@ -881,8 +879,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Eu não tenho voz: nossa conversa é por texto aqui mesmo. Mas posso te ajudar " +
-                    "a encontrar animes, organizar sua biblioteca e tirar dúvidas sobre o ReiAnix.",
+                "Eu não tenho voz, nossa conversa é por texto mesmo. O que você procura?",
                 chips = defaultChips(),
                 clearFocus = true,
             )
@@ -894,10 +891,8 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Eu não navego livremente pela internet, mas uso a busca interna do AniList, que já faz " +
-                    "parte do ReiAnix, para procurar títulos, sinopses, notas e gêneros fora da sua " +
-                    "biblioteca. Se você lembrar o nome ou o gênero de um anime que quer achar, " +
-                    "me fala que eu procuro para você.",
+                "Eu não navego livremente pela internet, mas procuro títulos e dados no AniList. " +
+                    "Me fala o nome ou o gênero que eu busco pra você.",
                 chips = listOf("Recomenda um anime no AniList", "O que está em alta no AniList?"),
                 clearFocus = true,
             )
@@ -912,8 +907,7 @@ class ReiIaBrain(
         }
         if (q in setOf("mas to", "to sim", "aham", "entendi", "beleza", "ta bom", "ok")) {
             return ReiIaReply(
-                "Então me conta: o que você gosta de assistir? Posso recomendar algo do AniList pelo " +
-                    "seu gosto, ou a gente olha onde você parou na sua biblioteca.",
+                "Então me conta: o que você gosta de assistir?",
                 chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
             )
         }
