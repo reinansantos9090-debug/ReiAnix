@@ -1052,7 +1052,7 @@
    "facts": [
     "A conversa e a memória da Rei IA ficam num arquivo próprio no aparelho, fora da biblioteca.",
     "Na própria tela da Rei IA dá para apagar a conversa, ver e apagar memórias e apagar tudo da Rei IA.",
-    "Nesta fase ela funciona só no aparelho: nada da conversa sai daqui."
+    "Quando você pede busca ou recomendação fora da biblioteca, só o termo ou o gênero pedido é consultado no AniList; biblioteca, histórico e dados pessoais não saem do aparelho."
    ],
    "limitations": [],
    "sourceRefs": [
