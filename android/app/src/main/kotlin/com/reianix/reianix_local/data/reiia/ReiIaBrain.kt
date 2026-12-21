@@ -318,8 +318,17 @@ class ReiIaBrain(
                 "nao do anilist", "nao no anilist", "sem anilist", "nao quero do anilist",
                 "nada de anilist",
             )
+            // "tipo" coloquial ("tipo, se eu quiser…") não é título-semente:
+            // semente longa ou com verbo de pedido é descartada, nunca vira
+            // termo de busca local/AniList.
             val seedTitle = extractAfter(q, listOf("parecido com", "parecida com", "tipo", "igual a"))
                 ?.removeSuffix(" no anilist")?.trim()
+                ?.takeIf { seed ->
+                    seed.split(" ").size <= 6 && !containsAny(
+                        seed, "recomenda", "lugar", "baixar", "abaixar", "quero",
+                        "assistir", "biblioteca", "site",
+                    )
+                }
             var seedId: Long? = null
             if (seedTitle != null) {
                 when (val found = gateway.buscar(seedTitle, 3)) {
