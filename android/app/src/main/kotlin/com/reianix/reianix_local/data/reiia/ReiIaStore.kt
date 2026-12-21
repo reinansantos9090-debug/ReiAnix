@@ -103,7 +103,9 @@ class ReiIaStore(context: Context) {
                                     .put("genres", JSONArray(card.genres.take(6)))
                                     .put("scoreLabel", card.scoreLabel ?: "")
                                     .put("progress", card.progressFraction?.toDouble() ?: -1.0)
-                                    .put("coverPath", card.coverPath ?: ""),
+                                    .put("coverPath", card.coverPath ?: "")
+                                    .put("aniListId", card.aniListId ?: 0)
+                                    .put("coverUrl", card.coverUrl ?: ""),
                             )
                         }
                         item.put("cards", cards)
@@ -159,6 +161,8 @@ class ReiIaStore(context: Context) {
                             .takeIf { it >= 0.0 }?.toFloat(),
                         favorite = item.optBoolean("favorite"),
                         coverPath = item.optString("coverPath").ifBlank { null },
+                        aniListId = item.optInt("aniListId", 0).takeIf { it > 0 },
+                        coverUrl = item.optString("coverUrl").ifBlank { null },
                     ),
                 )
             }
