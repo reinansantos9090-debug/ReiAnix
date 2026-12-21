@@ -102,6 +102,7 @@ import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -193,6 +194,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         busy = true
         job = scope.launch {
             try {
+                // "Rei está pensando…" visível por um tempo natural,
+                // como a Nyx, antes da resposta aparecer.
+                val thinkingStarted = System.currentTimeMillis()
                 val reply = brain.reply(
                     question,
                     withUser.settings.personality,
@@ -209,6 +213,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     pendingCandidates = reply.pendingCandidates,
                     context = reply.context ?: session.context,
                 )
+                val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
+                if (thinkingElapsed < 1100) delay(1100 - thinkingElapsed)
                 val cleanText = reply.text
                     .replace(Regex("""\[\[retenir:[^\]]*]]"""), "")
                     .trim()
