@@ -195,11 +195,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 val reply = brain.reply(
                     question,
                     withUser.settings.personality,
-                    session,
+                    session.copy(history = current.messages.takeLast(60)),
                     withUser.memories,
                     withUser.settings.memoryEnabled,
                 )
                 session = ReiIaSession(
+                    history = session.history,
                     focusAnimeId = if (reply.clearFocus) null
                     else reply.focusAnimeId ?: session.focusAnimeId,
                     focusTitle = if (reply.clearFocus) null
@@ -742,7 +743,7 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
         ) {
             if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
                 AsyncImage(
-                    model = card.coverPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                    model = card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }?.let { File(it) }
                         ?: card.coverUrl,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
@@ -809,7 +810,7 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
             ) {
                 if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
                     AsyncImage(
-                        model = card.coverPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                        model = card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }?.let { File(it) }
                             ?: card.coverUrl,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
