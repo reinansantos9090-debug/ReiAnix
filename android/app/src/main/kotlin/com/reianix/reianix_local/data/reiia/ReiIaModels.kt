@@ -1,0 +1,73 @@
+package com.reianix.reianix_local.data.reiia
+
+/*
+ * Rei IA no ReiAnix — fase 1 (conversa + explicação + consulta somente leitura).
+ * Proveniência: identidade, 4 personalidades e cérebro local seletivo portados
+ * conceitualmente da Rei IA (repo Rei IA, head d186a49, js/espaco.js e js/app.js).
+ * É um fork consciente em Kotlin: não há sincronia automática entre os projetos.
+ * Divergências intencionais: sem voz, sem imagem/vídeo, sem ferramentas web,
+ * sem memória automática, cards informativos não clicáveis, zero ação.
+ */
+
+/** Tom apenas: muda o jeito de falar, nunca fato, número ou regra. */
+enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
+    AMIGAVEL("amigavel", "Amigável", "caloroso e paciente"),
+    DIRETO("direto", "Direto", "curto e objetivo"),
+    CRIATIVO("criativo", "Criativo", "leve e imaginativo"),
+    TECNICO("tecnico", "Técnico", "preciso e detalhado");
+
+    companion object {
+        fun fromId(id: String?): ReiIaPersonality =
+            entries.firstOrNull { it.id == id } ?: AMIGAVEL
+    }
+}
+
+/**
+ * DTO mínimo de anime para a conversa. O id é interno, só para a UI local
+ * montar/revalidar o card informativo: nunca vai em prompt online.
+ * Sem caminho, URI, nome de arquivo/pasta ou qualquer identificador externo.
+ */
+data class AiAnimeCard(
+    val animeId: Long,
+    val title: String,
+    val year: Int? = null,
+    val genres: List<String> = emptyList(),
+    val scoreLabel: String? = null,
+    val detail: String? = null,
+    val progressFraction: Float? = null,
+    val favorite: Boolean = false,
+    val coverPath: String? = null,
+    val gone: Boolean = false,
+)
+
+data class ReiIaMessage(
+    val id: String,
+    val fromUser: Boolean,
+    val text: String,
+    val sourceLabel: String? = null,
+    val originLabel: String? = null,
+    val cards: List<AiAnimeCard> = emptyList(),
+    val chips: List<String> = emptyList(),
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val memoryProposal: String? = null,
+)
+
+data class ReiIaReply(
+    val text: String,
+    val sourceLabel: String? = null,
+    val originLabel: String = "Resposta local",
+    val cards: List<AiAnimeCard> = emptyList(),
+    val chips: List<String> = emptyList(),
+    val memoryProposal: String? = null,
+    /** Anime em foco na sessão, para "e quantos faltam?" / "e a segunda temporada dele?" */
+    val focusAnimeId: Long? = null,
+    val focusTitle: String? = null,
+    val pendingCandidates: List<AiAnimeCard> = emptyList(),
+)
+
+/** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */
+sealed interface AiResult<out T> {
+    data class Ok<T>(val value: T) : AiResult<T>
+    data class Empty(val message: String) : AiResult<Nothing>
+    data class Failure(val message: String) : AiResult<Nothing>
+}

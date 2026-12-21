@@ -41,6 +41,7 @@ import com.reianix.reianix_local.ui.collections.ReiAnixCollectionsRoute
 import com.reianix.reianix_local.ui.discovery.ReiAnixTimelineHubRoute
 import com.reianix.reianix_local.ui.home.ReiAnixHomeRoute
 import com.reianix.reianix_local.ui.profile.ReiAnixProfileRoute
+import com.reianix.reianix_local.ui.reiia.ReiIaRoute
 import com.reianix.reianix_local.ui.theme.ReiAnixWallpaperScope
 import com.reianix.reianix_local.ui.library.ReiAnixLibraryRoute
 import com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabEnterTransition
@@ -82,6 +83,7 @@ object ReiAnixRoutes {
     const val ORGANIZE = "organize"
     const val RECOVERY = "recovery"
     const val COLLECTOR = "collector"
+    const val REI_IA = "rei_ia"
     const val TIMELINE = "timeline/{section}"
     const val ARG_SECTION = "section"
     const val DETAILS = "details/{animeId}?origin={origin}&posterMotion={posterMotion}"
@@ -238,6 +240,13 @@ fun NavHostController.navigateToTopLevel(route: String) {
 fun NavHostController.navigateToCollector() {
     navigate(
         ReiAnixRoutes.COLLECTOR,
+        navOptions { launchSingleTop = true },
+    )
+}
+
+fun NavHostController.navigateToReiIa() {
+    navigate(
+        ReiAnixRoutes.REI_IA,
         navOptions { launchSingleTop = true },
     )
 }
@@ -422,6 +431,15 @@ fun ReiAnixNavigationHost(
         settings = settings,
         settingsGeneral = settingsGeneral,
         profile = { ReiAnixProfileRoute(navController, homeViewModel) },
+        reiIa = {
+            if (television) {
+                // TV fora da fase 1: rota registrada sem quebrar o NavHost,
+                // entrada não oferecida.
+                androidx.compose.material3.Text("Rei IA indisponível na TV nesta fase.")
+            } else {
+                ReiIaRoute(navController = navController, viewModel = homeViewModel)
+            }
+        },
         storage = storage,
         recovery = recovery,
         details = { args ->
@@ -469,6 +487,7 @@ fun ReiAnixNavigationHost(
     onOpenCollector: () -> Unit = {},
     settingsGeneral: @Composable () -> Unit = settings,
     profile: @Composable () -> Unit = {},
+    reiIa: @Composable () -> Unit = {},
     television: Boolean = false,
 ) {
     val effectiveStartDestination = ReiAnixRoutes.normalizeStartDestination(startDestination)
@@ -634,6 +653,9 @@ fun ReiAnixNavigationHost(
                 reiAnixGuardedComposable(navController, ReiAnixRoutes.TV_ADVANCED) { settingsGeneral() }
             }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.PROFILE) { profile() }
+            reiAnixGuardedComposable(navController, ReiAnixRoutes.REI_IA) {
+                ReiAnixHybridDestination(ReiAnixRoutes.REI_IA) { reiIa() }
+            }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.STORAGE) { storage() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.RECOVERY) { recovery() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.COLLECTOR) {

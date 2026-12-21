@@ -402,6 +402,7 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                     ProfileRow(Icons.Outlined.BookmarkBorder, stringResource(R.string.profile_tracking)) { section = "lists" }
                     ProfileRow(Icons.Outlined.EmojiEvents, stringResource(R.string.more_achievements)) { navController.navigate(ReiAnixRoutes.COLLECTOR) { launchSingleTop = true } }
                     ProfileRow(Icons.Outlined.History, stringResource(R.string.ui_history)) { section = "history" }
+                    ProfileRow(Icons.Outlined.AutoAwesome, stringResource(R.string.reiia_title)) { navController.navigate(ReiAnixRoutes.REI_IA) { launchSingleTop = true } }
                     ProfileRow(Icons.Outlined.Settings, stringResource(R.string.profile_general)) { navController.navigate(ReiAnixRoutes.SETTINGS_GENERAL) { launchSingleTop = true } }
                 }
             }

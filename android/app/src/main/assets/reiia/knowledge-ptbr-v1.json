@@ -1,0 +1,1051 @@
+{
+ "knowledgeVersion": 1,
+ "appVersionRange": {
+  "min": null,
+  "max": null
+ },
+ "generatedFrom": {
+  "commit": "ed5950bcd38002fd28b0c1f11b089dac6d05bdef",
+  "date": "2026-12-21"
+ },
+ "entries": [
+  {
+   "id": "app.visao-geral",
+   "topic": "app",
+   "title": "O que é o ReiAnix",
+   "aliases": [
+    "o que e o reianix",
+    "para que serve",
+    "o que o app faz"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O ReiAnix organiza os vídeos de anime que já estão no seu aparelho, por anime, temporada e episódio.",
+    "Ele guarda progresso, favoritos, coleções e conquistas no próprio aparelho e usa o AniList para capas e dados quando o anime é identificado."
+   ],
+   "limitations": [
+    "Não é streaming e não baixa episódios."
+   ],
+   "sourceRefs": [
+    "AGENTS.md",
+    "ui/navigation/ReiAnixNavigation.kt"
+   ]
+  },
+  {
+   "id": "app.navegacao",
+   "topic": "app",
+   "title": "As abas do ReiAnix",
+   "aliases": [
+    "abas",
+    "menu principal",
+    "onde fica cada coisa",
+    "navegacao"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "As 4 abas são: Início, Biblioteca, Buscar e Ajustes.",
+    "Perfil, Minha Lista, Coleções, Conquistas e Organizar abrem por dentro dessas telas, sem aba própria."
+   ],
+   "limitations": [
+    "Não existe uma quinta aba."
+   ],
+   "sourceRefs": [
+    "ui/navigation/ReiAnixNavigation.kt:topLevelDestinations"
+   ]
+  },
+  {
+   "id": "home.o-que-tem",
+   "topic": "home",
+   "title": "O que tem no Início",
+   "aliases": [
+    "inicio",
+    "home",
+    "tela inicial",
+    "roleta"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "No Início ficam Continuar assistindo, seções da sua biblioteca e atalhos como Perfil e Minha Lista.",
+    "A Roleta sorteia um anime da sua própria biblioteca."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/home/ReiAnixHomeRoute"
+   ]
+  },
+  {
+   "id": "perfil.mapa",
+   "topic": "perfil",
+   "title": "O que tem no Perfil",
+   "aliases": [
+    "perfil",
+    "meu perfil",
+    "avatar perfil"
+   ],
+   "status": "verified",
+   "steps": [
+    "Na aba Início, toque no seu avatar para abrir o Perfil.",
+    "Lá ficam Estatísticas, Favoritos, Minhas coleções, Cenas favoritas, Listas de acompanhamento, Conquistas, Histórico, Rei IA e Configurações gerais."
+   ],
+   "facts": [],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/profile/ReiAnixProfile.kt:ProfileRow"
+   ]
+  },
+  {
+   "id": "biblioteca.adicionar",
+   "topic": "biblioteca",
+   "title": "Como adicionar um anime",
+   "aliases": [
+    "adicionar anime",
+    "colocar anime",
+    "importar",
+    "nova pasta",
+    "adicionar pasta"
+   ],
+   "status": "verified",
+   "steps": [
+    "Coloque os arquivos de vídeo do anime numa pasta do aparelho.",
+    "No ReiAnix, abra Ajustes e depois Pastas.",
+    "Toque em Adicionar pasta e autorize a pasta onde estão os vídeos.",
+    "Aguarde a varredura terminar; os animes aparecem em Biblioteca."
+   ],
+   "facts": [
+    "Episódio novo na mesma pasta entra na próxima varredura ou atualização da biblioteca."
+   ],
+   "limitations": [
+    "Buscar no AniList não adiciona o anime à biblioteca e o ReiAnix não baixa episódios."
+   ],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:Pastas",
+    "scanner/"
+   ]
+  },
+  {
+   "id": "biblioteca.nao-encontro",
+   "topic": "biblioteca",
+   "title": "Não encontro um anime",
+   "aliases": [
+    "nao encontro",
+    "sumiu",
+    "nao aparece",
+    "nao acho meu anime",
+    "desapareceu"
+   ],
+   "status": "verified",
+   "steps": [
+    "Confira se o arquivo está numa pasta autorizada em Ajustes, em Pastas.",
+    "Rode Atualizar biblioteca e espere a varredura acabar.",
+    "Limpe filtros e busca da Biblioteca, porque filtro ativo esconde item que existe.",
+    "Busque em Buscar por outro título, como romaji ou inglês.",
+    "Se ele só aparece no AniList, o arquivo não foi encontrado no aparelho: o AniList é catálogo de dados, não traz o episódio."
+   ],
+   "facts": [],
+   "limitations": [
+    "Se um dia você usou Remover da biblioteca nesse anime, ele fica ignorado e não volta nas varreduras, e hoje não há tela para desfazer a lista de ignorados."
+   ],
+   "sourceRefs": [
+    "strings.xml:details_remove_from_library_warning",
+    "data/sqlite/NativeLibraryIndexing.kt:IGNORED_LIBRARY_PREFERENCE_PREFIX"
+   ]
+  },
+  {
+   "id": "biblioteca.organizar",
+   "topic": "biblioteca",
+   "title": "Organizar a Biblioteca",
+   "aliases": [
+    "organizar biblioteca",
+    "filtros biblioteca",
+    "ordenar biblioteca"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A Biblioteca tem busca local, filtros como gênero, favoritos, assistindo e concluídos, e ordenação.",
+    "Coleções pessoais e Organizar por gêneros ajudam a agrupar sem mover arquivos."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/library/ReiAnixLibraryRoute",
+    "ui/organize/"
+   ]
+  },
+  {
+   "id": "busca.local-e-anilist",
+   "topic": "busca",
+   "title": "Buscar na biblioteca e no AniList",
+   "aliases": [
+    "buscar",
+    "busca anilist",
+    "pesquisar anime"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A aba Buscar procura na sua biblioteca e também no AniList.",
+    "Resultado do AniList abre detalhes de dados, como sinopse e nota."
+   ],
+   "limitations": [
+    "Resultado do AniList não cria item na biblioteca nem traz episódio para assistir."
+   ],
+   "sourceRefs": [
+    "ui/search/ReiAnixSearchRoute"
+   ]
+  },
+  {
+   "id": "detalhes.episodios",
+   "topic": "detalhes",
+   "title": "Detalhes e episódios",
+   "aliases": [
+    "detalhes do anime",
+    "lista de episodios",
+    "temporadas"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Nos detalhes ficam temporadas, especiais e arquivos, com progresso de cada episódio.",
+    "Episódio conta como concluído quando marcado ou com pelo menos 90% assistido."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/details/ReiAnixDetails.kt",
+    "data/sqlite/ReiAnixConsumptionService.kt"
+   ]
+  },
+  {
+   "id": "minha-lista",
+   "topic": "minha-lista",
+   "title": "Minha Lista e favoritos",
+   "aliases": [
+    "minha lista",
+    "favorito",
+    "favoritar",
+    "desfavoritar"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Favoritar coloca o anime na Minha Lista.",
+    "Tirar da Minha Lista não exclui arquivo e não tira o anime da Biblioteca."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "data/sqlite/ReiAnixPersonalListService.kt",
+    "ui/mylist/"
+   ]
+  },
+  {
+   "id": "colecoes",
+   "topic": "colecoes",
+   "title": "Coleções pessoais",
+   "aliases": [
+    "colecoes",
+    "criar colecao",
+    "lista personalizada"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Coleções são listas nomeadas suas, separadas da Minha Lista, com ordem e capa.",
+    "Excluir uma coleção apaga só a coleção, nenhum vídeo ou anime é excluído."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "data/collections/ReiAnixPersonalCollectionsRepository.kt"
+   ]
+  },
+  {
+   "id": "continuar-assistindo",
+   "topic": "continuar-assistindo",
+   "title": "Continuar assistindo",
+   "aliases": [
+    "continuar assistindo",
+    "de onde parei",
+    "retomar"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O progresso de cada episódio fica salvo e o Início mostra Continuar assistindo.",
+    "Dá para ligar ou desligar e mudar o limite em Ajustes, em Geral."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:appearance_library"
+   ]
+  },
+  {
+   "id": "historico",
+   "topic": "historico",
+   "title": "Histórico",
+   "aliases": [
+    "historico",
+    "o que assisti",
+    "assistidos recentemente"
+   ],
+   "status": "verified",
+   "steps": [
+    "Na aba Início, toque no avatar para abrir o Perfil.",
+    "Toque em Histórico."
+   ],
+   "facts": [
+    "O histórico vem do progresso e da última reprodução de cada episódio, guardados no aparelho."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/profile/ReiAnixProfile.kt:history"
+   ]
+  },
+  {
+   "id": "player.velocidade",
+   "topic": "player",
+   "title": "Mudar a velocidade do vídeo",
+   "aliases": [
+    "velocidade",
+    "acelerar",
+    "desacelerar",
+    "2x",
+    "assistir rapido",
+    "camera lenta"
+   ],
+   "status": "verified",
+   "steps": [
+    "Abra o episódio e toque na tela para mostrar os controles do player.",
+    "Toque no botão de velocidade, que mostra a velocidade atual.",
+    "Escolha uma opção: 0,50x, 0,75x, 1,00x, 1,25x, 1,50x, 1,75x ou 2,00x."
+   ],
+   "facts": [
+    "A velocidade escolhida fica salva como padrão dos próximos episódios.",
+    "Também dá para definir em Ajustes, em Player, em Velocidade padrão."
+   ],
+   "limitations": [
+    "Não há velocidade acima de 2,00x nem valor digitado livremente."
+   ],
+   "sourceRefs": [
+    "NativePlayerActivity.showSpeedSelection",
+    "data/settings/ReiAnixSettingsContract.kt:player.default_speed"
+   ]
+  },
+  {
+   "id": "player.controles",
+   "topic": "player",
+   "title": "Controles do player",
+   "aliases": [
+    "controles player",
+    "pausar",
+    "proximo episodio",
+    "pular abertura",
+    "aniskip"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "No player dá para pausar, avançar e retroceder, ir ao próximo ou anterior e usar reprodução automática do próximo episódio.",
+    "Pular abertura e encerramento usa o AniSkip e pode ser ligado ou desligado em Ajustes, em Player."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "NativePlayerActivity.kt",
+    "ui/settings/ReiAnixSettingsNavigation.kt:player_playback"
+   ]
+  },
+  {
+   "id": "player.audio-legendas",
+   "topic": "player",
+   "title": "Áudio e legendas",
+   "aliases": [
+    "legenda",
+    "audio",
+    "faixa de audio",
+    "idioma legenda"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O player usa as faixas de áudio e legenda que existem no arquivo.",
+    "Em Ajustes, em Player, em Áudio e legendas, dá para escolher idioma preferido e aparência da legenda."
+   ],
+   "limitations": [
+    "Legenda que não existe no arquivo não é criada pelo app."
+   ],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:player_audio"
+   ]
+  },
+  {
+   "id": "player.gestos",
+   "topic": "player",
+   "title": "Gestos do player",
+   "aliases": [
+    "gestos",
+    "toque duplo",
+    "pressao longa",
+    "deslize volume brilho"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Toque duplo vem ligado; deslize para brilho e volume, deslize para avançar e pressão longa para acelerar vêm desligados.",
+    "Eles ligam em Ajustes, em Player, em Controles e gestos."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:player_controls"
+   ]
+  },
+  {
+   "id": "player.pip",
+   "topic": "player",
+   "title": "Janela flutuante (PiP)",
+   "aliases": [
+    "pip",
+    "janela flutuante",
+    "picture in picture",
+    "minimizar video"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O player tem Picture-in-Picture, a janelinha flutuante, configurável em Ajustes, em Player, em Tela e Picture-in-Picture."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:player_display"
+   ]
+  },
+  {
+   "id": "colecionador.conquistas",
+   "topic": "colecionador",
+   "title": "Onde ficam as conquistas",
+   "aliases": [
+    "conquistas",
+    "trofeus",
+    "colecionador",
+    "jornada"
+   ],
+   "status": "verified",
+   "steps": [
+    "Na aba Início, toque no seu avatar para abrir o Perfil.",
+    "Toque em Conquistas.",
+    "Você entra na Jornada do Colecionador, com nível, XP, conquistas, títulos e missões."
+   ],
+   "facts": [],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/profile/ReiAnixProfile.kt",
+    "ui/collector/"
+   ]
+  },
+  {
+   "id": "colecionador.xp",
+   "topic": "colecionador",
+   "title": "XP e nível do Colecionador",
+   "aliases": [
+    "xp",
+    "nivel colecionador",
+    "como subir de nivel",
+    "missoes"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Assistir e usar a biblioteca gera XP por conquistas, missões diárias e bingo semanal; XP sobe o nível do Colecionador.",
+    "Título desbloqueado pode ser exibido no perfil."
+   ],
+   "limitations": [
+    "XP e nível são calculados do seu consumo local; não dá para comprar nível."
+   ],
+   "sourceRefs": [
+    "data/collector/ReiAnixCollectorJourneyService.kt",
+    "data/collector/ReiAnixCollectorProgression.kt"
+   ]
+  },
+  {
+   "id": "personalizacao.perfil",
+   "topic": "personalizacao",
+   "title": "Personalização do perfil",
+   "aliases": [
+    "personalizacao",
+    "trocar avatar",
+    "moldura",
+    "wallpaper perfil",
+    "precisa de nivel",
+    "liberada"
+   ],
+   "status": "verified",
+   "steps": [
+    "Na aba Início, toque no avatar para abrir o Perfil.",
+    "Toque em Editar perfil para trocar nome, avatar, moldura e anime em destaque."
+   ],
+   "facts": [
+    "A personalização está liberada: avatares, molduras e papéis de parede do catálogo estão no nível 1, sem precisar subir de nível.",
+    "Molduras incluem Sem moldura, Sakura mágica e Dourada royal, entre outras."
+   ],
+   "limitations": [
+    "Não há banners de perfil no ReiAnix."
+   ],
+   "sourceRefs": [
+    "data/collector/ReiAnixCollectorRewards.kt:level=1",
+    "data/profile/ReiAnixProfileStore.kt:removeLegacyBanner"
+   ]
+  },
+  {
+   "id": "personalizacao.wallpaper",
+   "topic": "personalizacao",
+   "title": "Trocar o papel de parede",
+   "aliases": [
+    "wallpaper",
+    "papel de parede",
+    "fundo do app",
+    "trocar fundo"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Os papéis de parede do catálogo estão liberados, sem trava de nível.",
+    "São 15 papéis de parede no catálogo atual."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "data/profile/ReiAnixArtPack.kt:wallpapers",
+    "assets/personalization/wallpapers"
+   ]
+  },
+  {
+   "id": "personalizacao.aparencia",
+   "topic": "personalizacao",
+   "title": "Tema e aparência",
+   "aliases": [
+    "tema",
+    "modo escuro",
+    "cor de destaque",
+    "paleta",
+    "escala interface",
+    "estilo navegacao"
+   ],
+   "status": "verified",
+   "steps": [
+    "Abra Ajustes e depois Geral.",
+    "Lá ficam Modo de exibição, Cor de destaque, Dimensionamento da interface e Estilo da barra de navegação."
+   ],
+   "facts": [],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:appearance_theme"
+   ]
+  },
+  {
+   "id": "ajustes.mapa",
+   "topic": "ajustes",
+   "title": "Mapa dos Ajustes",
+   "aliases": [
+    "ajustes",
+    "configuracoes",
+    "onde fica nos ajustes"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A aba Ajustes tem: Geral, Player, Metadados e Capas, Dados e Backup, Rede, Contas e Avançado, Pastas e Sobre.",
+    "Também há busca de ajustes dentro da tela."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:SettingsRootCategories"
+   ]
+  },
+  {
+   "id": "ajustes.player",
+   "topic": "ajustes",
+   "title": "Ajustes do Player",
+   "aliases": [
+    "ajustes player",
+    "configurar player"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Em Ajustes, em Player, ficam Reprodução, Vídeo e qualidade, Controles e gestos, Áudio e legendas e Tela e Picture-in-Picture."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt"
+   ]
+  },
+  {
+   "id": "dados.backup",
+   "topic": "dados",
+   "title": "Backup e restauração",
+   "aliases": [
+    "backup",
+    "restaurar",
+    "exportar configuracoes"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Backup e restauração ficam em Ajustes, em Dados e Backup.",
+    "Também dá para exportar e importar configurações em Configurações locais."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:data_backup"
+   ]
+  },
+  {
+   "id": "privacidade.trace-moe",
+   "topic": "privacidade",
+   "title": "Identificação por imagem",
+   "aliases": [
+    "trace moe",
+    "identificacao por imagem",
+    "reconhecer cena"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A identificação por imagem é opcional e com consentimento; ela envia imagens extraídas de episódios ao serviço externo.",
+    "Dá para recusar e revogar em Ajustes, em Metadados e Capas, em Identificação por imagem."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:privacy:trace_moe"
+   ]
+  },
+  {
+   "id": "tv.rede",
+   "topic": "tv",
+   "title": "TV e rede Wi-Fi",
+   "aliases": [
+    "tv",
+    "cast",
+    "compartilhar biblioteca rede",
+    "wifi"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Compartilhar a biblioteca pela rede Wi-Fi fica em Ajustes, em Rede."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:Rede"
+   ]
+  },
+  {
+   "id": "remover.desambiguar",
+   "topic": "remover",
+   "title": "Remover: coisas diferentes",
+   "aliases": [
+    "remover anime",
+    "tirar da biblioteca",
+    "excluir anime",
+    "apagar anime"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Remover da Minha Lista só desfavorita: não exclui arquivo nem tira da Biblioteca.",
+    "Remover da biblioteca, nos detalhes do anime, tira ele da biblioteca junto com progresso, favorito, nota e tags; os arquivos de vídeo no aparelho não são apagados, e ele não volta nas próximas varreduras da pasta.",
+    "Excluir episódio apaga o arquivo do aparelho e pede confirmação."
+   ],
+   "limitations": [
+    "Hoje não há tela para desfazer a lista de ignorados do Remover da biblioteca."
+   ],
+   "sourceRefs": [
+    "strings.xml:details_remove_from_library_warning",
+    "data/sqlite/ReiAnixSqliteLibraryMutations.kt"
+   ]
+  },
+  {
+   "id": "remover.pasta",
+   "topic": "remover",
+   "title": "Remover uma pasta",
+   "aliases": [
+    "remover pasta",
+    "remover fonte",
+    "tirar pasta"
+   ],
+   "status": "verified",
+   "steps": [
+    "Abra Ajustes e depois Pastas.",
+    "Remova a pasta que não quer mais como fonte da biblioteca."
+   ],
+   "facts": [
+    "Os animes daquela pasta saem da biblioteca."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:folders"
+   ]
+  },
+  {
+   "id": "limites.sem-streaming",
+   "topic": "limites",
+   "title": "Sem streaming nem download",
+   "aliases": [
+    "baixar episodio",
+    "download",
+    "assistir online",
+    "streaming"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O ReiAnix reproduz os arquivos locais das pastas que você autorizou."
+   ],
+   "limitations": [
+    "Ele não assiste online nem baixa episódios."
+   ],
+   "sourceRefs": [
+    "app.visao-geral"
+   ]
+  },
+  {
+   "id": "limites.anilist",
+   "topic": "limites",
+   "title": "AniList é só dados",
+   "aliases": [
+    "anilist assistir",
+    "anilist baixar",
+    "conta anilist"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O AniList fornece dados, capas e conta para sincronizar sua lista do AniList."
+   ],
+   "limitations": [
+    "O AniList não fornece vídeo nem cria item na sua biblioteca local."
+   ],
+   "sourceRefs": [
+    "data/anilist/"
+   ]
+  },
+  {
+   "id": "limites.assistente",
+   "topic": "limites",
+   "title": "O que a Rei IA faz nesta fase",
+   "aliases": [
+    "o que voce faz",
+    "rei ia pode",
+    "assistente ajuda"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Nesta fase a Rei IA conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura.",
+    "Ela não altera sua biblioteca nem seus arquivos: quem toca para favoritar, excluir ou mudar ajuste é você, e ela explica onde fica."
+   ],
+   "limitations": [
+    "Ela não abre telas nem episódios por você nesta fase, e não tem voz."
+   ],
+   "sourceRefs": [
+    "ui/reiia/ReiIaScreen.kt"
+   ]
+  },
+  {
+   "id": "limites.local",
+   "topic": "limites",
+   "title": "Dados ficam no aparelho",
+   "aliases": [
+    "sincronizar aparelhos",
+    "nuvem",
+    "conta reianix"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Progresso, favoritos e conquistas são locais, guardados no aparelho.",
+    "Backup é manual, em Ajustes, em Dados e Backup."
+   ],
+   "limitations": [
+    "Não há conta ReiAnix em nuvem para sincronizar entre aparelhos."
+   ],
+   "sourceRefs": [
+    "dados.backup"
+   ]
+  },
+  {
+   "id": "biblioteca.varredura",
+   "topic": "biblioteca",
+   "title": "Varredura e atualização",
+   "aliases": [
+    "varredura",
+    "atualizar biblioteca",
+    "escaneando",
+    "scan"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A varredura lê as pastas autorizadas e atualiza a biblioteca com os vídeos encontrados.",
+    "Enquanto ela roda, a biblioteca pode ainda estar incompleta."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "scanner/"
+   ]
+  },
+  {
+   "id": "detalhes.status-nota",
+   "topic": "detalhes",
+   "title": "Status e nota pessoal",
+   "aliases": [
+    "status pessoal",
+    "nota pessoal",
+    "avaliacao",
+    "quero assistir",
+    "abandonado"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Nos detalhes dá para marcar status como Quero assistir, Assistindo, Concluído, Pausado ou Abandonado, e dar sua nota de 0 a 10.",
+    "Isso é seu, separado da nota pública do AniList."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "data/personal/ReiAnixPersonalAnimeService.kt"
+   ]
+  },
+  {
+   "id": "detalhes.identificacao",
+   "topic": "detalhes",
+   "title": "Corrigir identificação",
+   "aliases": [
+    "identificacao errada",
+    "capa errada",
+    "nome errado",
+    "corrigir identificacao"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Se um anime entrou com nome ou capa errados, nos detalhes dá para corrigir a identificação e associar ao AniList."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "strings.xml:ui_correct_identity",
+    "strings.xml:ui_link_anilist"
+   ]
+  },
+  {
+   "id": "cenas-favoritas",
+   "topic": "cenas-favoritas",
+   "title": "Cenas favoritas",
+   "aliases": [
+    "cenas favoritas",
+    "cena favorita"
+   ],
+   "status": "verified",
+   "steps": [
+    "Na aba Início, toque no avatar para abrir o Perfil.",
+    "Toque em Cenas favoritas."
+   ],
+   "facts": [],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/profile/ReiAnixProfile.kt:scenes"
+   ]
+  },
+  {
+   "id": "estatisticas",
+   "topic": "estatisticas",
+   "title": "Estatísticas do perfil",
+   "aliases": [
+    "estatisticas",
+    "tempo assistido perfil"
+   ],
+   "status": "verified",
+   "steps": [
+    "Na aba Início, toque no avatar para abrir o Perfil.",
+    "Toque em Estatísticas."
+   ],
+   "facts": [],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/profile/ReiAnixProfile.kt:stats"
+   ]
+  },
+  {
+   "id": "ajustes.continuar-limite",
+   "topic": "ajustes",
+   "title": "Limite de Continuar assistindo",
+   "aliases": [
+    "limite continuar assistindo",
+    "quantos continuar"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O limite de Continuar assistindo fica em Ajustes, em Geral, em Home e Biblioteca."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:appearance_library"
+   ]
+  },
+  {
+   "id": "ajustes.ordenacao",
+   "topic": "ajustes",
+   "title": "Ordenação padrão da biblioteca",
+   "aliases": [
+    "ordenacao padrao",
+    "ordenar por padrao"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A Ordenação padrão fica em Ajustes, em Geral, na organização da biblioteca."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:Biblioteca"
+   ]
+  },
+  {
+   "id": "metadados.capas",
+   "topic": "metadados",
+   "title": "Capas e metadados",
+   "aliases": [
+    "baixar capas",
+    "capas internet",
+    "usar anilist",
+    "identificar automaticamente"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Em Ajustes, em Metadados e Capas, ficam Usar AniList, Identificar automaticamente pelo AniList e Baixar capas pela internet."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:Metadados e Capas"
+   ]
+  },
+  {
+   "id": "sobre.versao",
+   "topic": "sobre",
+   "title": "Versão e licenças",
+   "aliases": [
+    "versao do app",
+    "licencas",
+    "politica de privacidade",
+    "termos"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Versão, licenças, política de privacidade e termos ficam em Ajustes, em Sobre."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:Sobre"
+   ]
+  },
+  {
+   "id": "player.retomada",
+   "topic": "player",
+   "title": "Continuar reprodução e retomada",
+   "aliases": [
+    "retomada inteligente",
+    "voltar 5 segundos",
+    "continuar reproducao"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Continuar reprodução e Retomada inteligente ficam em Ajustes, em Player, em Reprodução."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:player_playback"
+   ]
+  },
+  {
+   "id": "player.proporcao",
+   "topic": "player",
+   "title": "Proporção do vídeo",
+   "aliases": [
+    "proporcao video",
+    "esticar video",
+    "preencher tela",
+    "modo de video"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "O Modo de vídeo, em Ajustes, em Player, em Vídeo e qualidade, ajusta como o vídeo ocupa a tela."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:player_video"
+   ]
+  },
+  {
+   "id": "contas.anilist",
+   "topic": "contas",
+   "title": "Conta AniList",
+   "aliases": [
+    "conta anilist",
+    "login anilist",
+    "conectar anilist"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A conta AniList fica em Ajustes, em Contas e Avançado."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/settings/ReiAnixSettingsNavigation.kt:Contas e Avançado"
+   ]
+  },
+  {
+   "id": "biblioteca.generos",
+   "topic": "biblioteca",
+   "title": "Organizar por gêneros",
+   "aliases": [
+    "generos",
+    "organizar generos"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "Organizar agrupa sua biblioteca por gêneros, sem mover arquivos."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "ui/organize/",
+    "data/organize/"
+   ]
+  },
+  {
+   "id": "reiia.privacidade",
+   "topic": "reiia",
+   "title": "Privacidade da Rei IA",
+   "aliases": [
+    "privacidade rei ia",
+    "meus dados rei ia",
+    "apagar conversa rei ia"
+   ],
+   "status": "verified",
+   "steps": [],
+   "facts": [
+    "A conversa e a memória da Rei IA ficam num arquivo próprio no aparelho, fora da biblioteca.",
+    "Na própria tela da Rei IA dá para apagar a conversa, ver e apagar memórias e apagar tudo da Rei IA.",
+    "O modo online vem desligado; se um dia for ligado, ele pede consentimento nomeando o provedor antes de qualquer envio."
+   ],
+   "limitations": [],
+   "sourceRefs": [
+    "data/reiia/ReiIaStore.kt"
+   ]
+  }
+ ]
+}

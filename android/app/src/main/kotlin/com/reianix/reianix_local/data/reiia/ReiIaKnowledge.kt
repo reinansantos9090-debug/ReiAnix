@@ -1,0 +1,101 @@
+package com.reianix.reianix_local.data.reiia
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+data class KnowledgeEntry(
+    val id: String, val title: String, val aliases: List<String>,
+    val steps: List<String>, val facts: List<String>, val limitations: List<String>,
+) {
+    fun render(): String = buildString {
+        if (steps.isNotEmpty()) {
+            append(title).append(":\n")
+            steps.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\n") }
+        }
+        facts.forEach { append(it).append("\n") }
+        limitations.forEach { append(it).append("\n") }
+    }.trim()
+}
+
+/**
+ * Base de conhecimento JSON versionada em assets (juiz §5.1). Parse preguiçoso
+ * com org.json; falha degrada para "não sei", nunca quebra o app.
+ * Recuperação lexical com limiar: abaixo dele, nenhuma entrada é injetada.
+ */
+class ReiIaKnowledge(private val context: Context) {
+    @Volatile private var cache: List<KnowledgeEntry>? = null
+
+    suspend fun entries(): List<KnowledgeEntry> {
+        cache?.let { return it }
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val text = context.assets.open(ASSET).bufferedReader().use { it.readText() }
+                val root = JSONObject(text)
+                val array = root.optJSONArray("entries") ?: return@runCatching emptyList()
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        if (item.optString("status") != "verified") continue
+                        add(
+                            KnowledgeEntry(
+                                id = item.optString("id"),
+                                title = item.optString("title"),
+                                aliases = strings(item, "aliases"),
+                                steps = strings(item, "steps"),
+                                facts = strings(item, "facts"),
+                                limitations = strings(item, "limitations"),
+                            ),
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+        cache = loaded
+        return loaded
+    }
+
+    /** Melhor entrada acima do limiar, ou null (anti-invenção). */
+    suspend fun bestFor(normalizedQuestion: String): KnowledgeEntry? {
+        if (normalizedQuestion.isBlank()) return null
+        var best: KnowledgeEntry? = null
+        var bestScore = 0
+        for (entry in entries()) {
+            var score = 0
+            for (alias in entry.aliases) {
+                val normalizedAlias = AiLibraryGateway.normalize(alias)
+                if (normalizedAlias.isBlank()) continue
+                if (normalizedQuestion.contains(normalizedAlias)) {
+                    score = maxOf(score, 60 + normalizedAlias.length)
+                } else {
+                    val aliasTokens = normalizedAlias.split(" ").filter { it.length >= 4 }
+                    val questionTokens = normalizedQuestion.split(" ").toSet()
+                    val hits = aliasTokens.count { it in questionTokens }
+                    if (aliasTokens.isNotEmpty() && hits == aliasTokens.size) score = maxOf(score, 55)
+                }
+            }
+            val titleTokens = AiLibraryGateway.normalize(entry.title).split(" ")
+                .filter { it.length >= 5 }
+            val questionTokens = normalizedQuestion.split(" ").toSet()
+            score += titleTokens.count { it in questionTokens } * 8
+            if (score > bestScore) { bestScore = score; best = entry }
+        }
+        return if (bestScore >= THRESHOLD) best else null
+    }
+
+    private fun strings(item: JSONObject, key: String): List<String> {
+        val array = item.optJSONArray(key) ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val value = array.optString(i).trim()
+                if (value.isNotBlank()) add(value)
+            }
+        }
+    }
+
+    companion object {
+        const val ASSET = "reiia/knowledge-ptbr-v1.json"
+        const val THRESHOLD = 55
+    }
+}

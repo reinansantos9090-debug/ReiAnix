@@ -1,0 +1,592 @@
+package com.reianix.reianix_local.data.reiia
+
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Adapter online atrás de flag desligada. O portão de verificação do provedor
+ * grátis (juiz §7) ainda não tem resultado aprovado: nenhum adapter é codado
+ * nem ligado nesta fase, sem troca silenciosa de provedor e sem chave embutida.
+ * Quando o portão passar, um único provedor entra aqui, com consentimento
+ * nomeando o provedor e biblioteca só com interruptor separado.
+ */
+interface ReiIaOnlineBrain {
+    val providerName: String
+    suspend fun reply(prompt: String): String
+}
+
+object ReiIaOnlineGate {
+    const val VERIFIED = false
+    val brain: ReiIaOnlineBrain? = null
+}
+
+data class ReiIaSession(
+    val focusAnimeId: Long? = null,
+    val focusTitle: String? = null,
+    val pendingCandidates: List<AiAnimeCard> = emptyList(),
+)
+
+/**
+ * Cérebro local seletivo: normalização pt-BR informal, intenções do domínio
+ * (biblioteca/conquistas/histórico/ajuda), contas/conversões/hora, contexto de
+ * sessão e ambiguidade virando pergunta. Fora do padrão: admite e oferece
+ * chips que funcionam — nunca chute. Número de biblioteca só de consulta.
+ */
+class ReiIaBrain(
+    private val gateway: AiLibraryGateway,
+    private val knowledge: ReiIaKnowledge,
+) {
+    suspend fun reply(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+    ): ReiIaReply {
+        val question = rawQuestion.trim().take(1000)
+        val q = normalizeInformal(question)
+
+        if (ReiIaStore.looksSensitive(question)) {
+            return ReiIaReply(
+                "Isso parece dado sensível (chave, senha ou documento). Não vou guardar esse trecho. " +
+                    "Evita colar esse tipo de coisa na conversa, tá?",
+                chips = defaultChips(),
+            )
+        }
+
+        // Memória: só pedido explícito vira proposta confirmável. Nunca automática.
+        Regex("""^(lembra|guarda|anota) que (.+)$""").find(q)?.let { match ->
+            val fact = question.substringAfter("que ", "").trim().trimEnd('.').take(200)
+            if (fact.length >= 3 && !ReiIaStore.looksSensitive(fact)) {
+                return ReiIaReply(
+                    "Posso guardar isso na minha memória neste aparelho: “$fact”. Confirma?",
+                    memoryProposal = fact,
+                    chips = listOf("O que você lembra de mim?"),
+                )
+            }
+        }
+        if (containsAny(q, "o que voce lembra", "suas memorias", "o que guardou de mim")) {
+            return if (memories.isEmpty()) ReiIaReply(
+                "Ainda não guardei nada de você. Se quiser, fala “lembra que …” e eu peço sua confirmação antes de guardar.",
+                chips = defaultChips(),
+            ) else ReiIaReply(
+                "O que você confirmou para eu lembrar:\n" + memories.joinToString("\n") { "• $it" },
+                chips = defaultChips(),
+            )
+        }
+
+        // Pedido de ação: fase 1 é zero ação sobre biblioteca/dados do app.
+        if (isActionRequest(q)) {
+            val help = knowledge.bestFor(q)
+            return ReiIaReply(
+                "Nesta fase eu só consulto e explico: não altero sua biblioteca nem seus arquivos, " +
+                    "e não abro telas nem episódios por você." +
+                    (help?.let { "\n\n" + it.render() } ?: "\nMe pergunta onde fica que eu te mostro o caminho."),
+                sourceLabel = help?.let { "Da ajuda do ReiAnix" },
+                chips = listOf("O que a Rei IA pode fazer?", "Quantos animes eu tenho?"),
+            )
+        }
+
+        // Resolução de ambiguidade pendente.
+        if (session.pendingCandidates.isNotEmpty()) {
+            resolveCandidate(q, session.pendingCandidates)?.let { chosen ->
+                return detailsReply(chosen.animeId)
+            }
+        }
+
+        // Contexto de sessão: "e quantos faltam?", "e a segunda temporada dele?"
+        if (session.focusAnimeId != null && isFollowUp(q)) {
+            return detailsReply(session.focusAnimeId, followUp = q)
+        }
+
+        if ((q.split(" ").firstOrNull() in setOf("oi", "ola") || containsAny(q, "bom dia", "boa tarde", "boa noite")) && q.split(" ").size <= 4) {
+            return ReiIaReply(
+                when (personality) {
+                    ReiIaPersonality.DIRETO -> "Oi. Pergunta sobre sua biblioteca, progresso, conquistas ou como usar o ReiAnix."
+                    ReiIaPersonality.CRIATIVO -> "Oi! Que tal a gente caçar o próximo anime da sua biblioteca?"
+                    ReiIaPersonality.TECNICO -> "Oi. Consulto sua biblioteca local, progresso, coleções e conquistas, somente leitura."
+                    ReiIaPersonality.AMIGAVEL -> "Oi! Pergunta sobre seus animes, seu progresso ou como usar o ReiAnix que eu te ajudo."
+                },
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(q, "quem e voce", "seu nome", "o que voce e")) {
+            return ReiIaReply(
+                "Eu sou a Rei IA, a assistente do ReiAnix. Conheço sua biblioteca neste aparelho, " +
+                    "explico o app sem inventar e, nesta fase, só consulto: não altero nada.",
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(q, "o que a rei ia pode fazer", "o que voce pode fazer", "o que voce sabe fazer", "suas capacidades")) {
+            return ReiIaReply(
+                "Posso: contar seus animes e episódios, dizer onde você parou, buscar na biblioteca, " +
+                    "mostrar favoritos e coleções, recomendar do seu acervo, falar das conquistas, " +
+                    "explicar como usar o ReiAnix e fazer contas e conversões.\n" +
+                    "Não posso nesta fase: alterar biblioteca ou ajustes, abrir telas ou episódios, " +
+                    "baixar ou assistir online, nem falar por voz.",
+                sourceLabel = "Da ajuda do ReiAnix",
+                chips = defaultChips(),
+            )
+        }
+
+        // Contas / conversões / hora antes do domínio (são inequívocas).
+        mathReply(q)?.let { return it }
+        conversionReply(q)?.let { return it }
+        timeReply(q)?.let { return it }
+
+        // Conquistas: loadJourney só aqui, sob pergunta explícita.
+        if (containsAny(q, "conquista", "colecionador", "meu nivel", "meu xp", "trofeu", "missao", "bingo")) {
+            return when (val result = gateway.colecionador()) {
+                is AiResult.Ok -> {
+                    val c = result.value
+                    ReiIaReply(
+                        "Você está no nível ${c.level}, com ${c.xp} XP" +
+                            (if (c.xpToNext > 0) " (faltam ${c.xpToNext} XP para o próximo nível)" else "") +
+                            ".\nConquistas: ${c.unlocked} de ${c.total} desbloqueadas." +
+                            (if (c.next.isNotEmpty()) "\nMais perto de desbloquear:\n" +
+                                c.next.joinToString("\n") { "• $it" } else "") +
+                            "\nEpisódios concluídos: ${c.episodesCompleted} · Animes concluídos: ${c.animesCompleted}." +
+                            "\nO caminho manual é Perfil → Conquistas.",
+                        sourceLabel = "Na sua biblioteca",
+                        chips = listOf("O que eu estava assistindo?", "Quantos animes eu tenho?"),
+                    )
+                }
+                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+            }
+        }
+
+        if (containsAny(
+                q, "quantos animes", "quantos episodios", "tamanho da biblioteca",
+                "quantos favoritos", "quantos assistindo", "minha biblioteca tem",
+            )
+        ) {
+            return when (val result = gateway.contagens()) {
+                is AiResult.Ok -> {
+                    val c = result.value
+                    ReiIaReply(
+                        "Na sua biblioteca: ${c.animes} animes, ${c.availableEpisodes} episódios disponíveis, " +
+                            "${c.favorites} favoritos e ${c.watching} assistindo." +
+                            (if (c.scanInProgress) "\nA varredura está rodando, então esses números ainda podem mudar." else ""),
+                        sourceLabel = "Na sua biblioteca",
+                        chips = listOf("O que eu estava assistindo?", "Quais são meus favoritos?", "Recomenda um anime da minha biblioteca"),
+                    )
+                }
+                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+            }
+        }
+
+        if (containsAny(
+                q, "estava assistindo", "continuar assistindo", "onde parei", "de onde parei",
+                "historico", "assisti recentemente", "ultimos assistidos", "o que assisti",
+            ) && extractTitle(q) == null
+        ) {
+            return when (val result = gateway.continuarEHistorico()) {
+                is AiResult.Ok -> ReiIaReply(
+                    "Você parou nestes:\n" + result.value.joinToString("\n") { "• ${it.card.title} — ${it.where}" },
+                    sourceLabel = "Na sua biblioteca",
+                    cards = result.value.map { it.card },
+                    chips = listOf("Recomenda algo parecido", "Quais são meus favoritos?"),
+                    focusAnimeId = result.value.firstOrNull()?.card?.animeId,
+                    focusTitle = result.value.firstOrNull()?.card?.title,
+                )
+                is AiResult.Empty -> ReiIaReply(
+                    result.message + " Quer uma recomendação da sua biblioteca?",
+                    chips = listOf("Recomenda um anime da minha biblioteca", "Como adiciono meus animes?"),
+                )
+                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+            }
+        }
+
+        if (containsAny(q, "meus favoritos", "minha lista", "minhas colecoes", "quais colecoes")) {
+            return when (val result = gateway.favoritosEColecoes()) {
+                is AiResult.Ok -> {
+                    val fav = result.value
+                    val text = buildString {
+                        if (fav.cards.isEmpty()) append("Sua Minha Lista ainda está vazia.")
+                        else append("Na sua Minha Lista:\n").append(fav.cards.joinToString("\n") { "• ${it.title}" })
+                        if (fav.collections.isNotEmpty()) {
+                            append("\n\nSuas coleções:\n")
+                            append(fav.collections.joinToString("\n") { "• ${it.first} (${it.second} animes)" })
+                        }
+                    }
+                    ReiIaReply(
+                        text, sourceLabel = "Na sua biblioteca", cards = fav.cards,
+                        chips = listOf("Recomenda um anime da minha biblioteca", "O que eu estava assistindo?"),
+                    )
+                }
+                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+            }
+        }
+
+        if (containsAny(q, "recomenda", "recomendacao", "sugere", "o que assistir", "algo parecido")) {
+            val genre = genreOf(q)
+            val shortOnly = containsAny(q, "curto", "curta", "poucos episodios")
+            val seedTitle = extractAfter(q, listOf("parecido com", "parecida com", "tipo", "igual a"))
+            var seedId: Long? = null
+            if (seedTitle != null) {
+                when (val found = gateway.buscar(seedTitle, 3)) {
+                    is AiResult.Ok -> seedId = found.value.firstOrNull()?.animeId
+                    else -> Unit
+                }
+            }
+            if (seedId == null && containsAny(q, "parecido", "parecida")) {
+                seedId = session.focusAnimeId
+            }
+            return when (val result = gateway.recomendar(seedId, genre, shortOnly)) {
+                is AiResult.Ok -> ReiIaReply(
+                    (if (shortOnly) "Curtos da sua biblioteca (poucos episódios disponíveis):\n"
+                    else "Da sua biblioteca, eu iria nestes:\n") +
+                        result.value.joinToString("\n") { "• ${it.title}" + (it.detail?.let { d -> " — $d" } ?: "") },
+                    sourceLabel = "Na sua biblioteca",
+                    cards = result.value,
+                    chips = listOf("Recomenda um romance curto", "O que eu estava assistindo?"),
+                    focusAnimeId = result.value.firstOrNull()?.animeId,
+                    focusTitle = result.value.firstOrNull()?.title,
+                )
+                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+            }
+        }
+
+        // Detalhes/progresso/sinopse de um título, ou busca explícita.
+        val title = extractTitle(q)
+        val wantsDetails = containsAny(
+            q, "quantos faltam", "onde parei", "meu progresso", "sinopse", "sobre o anime",
+            "fala sobre", "detalhes de", "proximo episodio de", "quantos episodios tem",
+        )
+        if (title != null && (wantsDetails || containsAny(q, "procura", "busca", "tem na biblioteca", "acha"))) {
+            return when (val found = gateway.buscar(title, 6)) {
+                is AiResult.Ok -> {
+                    val exact = found.value.firstOrNull {
+                        AiLibraryGateway.normalize(it.title) == AiLibraryGateway.normalize(title)
+                    }
+                    when {
+                        exact != null -> detailsReply(exact.animeId)
+                        found.value.size == 1 -> detailsReply(found.value.first().animeId)
+                        wantsDetails -> ReiIaReply(
+                            "Achei mais de um parecido com “$title”. Qual deles?",
+                            sourceLabel = "Na sua biblioteca",
+                            cards = found.value,
+                            chips = found.value.take(3).map { it.title },
+                            pendingCandidates = found.value,
+                        )
+                        else -> ReiIaReply(
+                            "Achei estes na sua biblioteca:\n" + found.value.joinToString("\n") { "• ${it.title}" },
+                            sourceLabel = "Na sua biblioteca",
+                            cards = found.value,
+                            chips = listOf("Quantos animes eu tenho?", "Recomenda um anime da minha biblioteca"),
+                            focusAnimeId = found.value.firstOrNull()?.animeId,
+                            focusTitle = found.value.firstOrNull()?.title,
+                        )
+                    }
+                }
+                is AiResult.Empty -> ReiIaReply(
+                    found.message + " Se o arquivo estiver numa pasta autorizada, confere em Ajustes → Pastas e roda Atualizar biblioteca.",
+                    sourceLabel = "Na sua biblioteca",
+                    chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
+                )
+                is AiResult.Failure -> ReiIaReply(found.message, chips = defaultChips())
+            }
+        }
+
+        // Ajuda do app: conhecimento verificado ou nada (anti-invenção).
+        val entry = knowledge.bestFor(q)
+        if (entry != null) {
+            return ReiIaReply(
+                entry.render(),
+                sourceLabel = "Da ajuda do ReiAnix",
+                chips = listOf("Como adiciono meus animes?", "Como troco o wallpaper?", "Quantos animes eu tenho?"),
+            )
+        }
+
+        if (containsAny(q, "obrigado", "obrigada", "valeu")) {
+            return ReiIaReply(
+                when (personality) {
+                    ReiIaPersonality.DIRETO -> "De nada."
+                    else -> "De nada! Se quiser, pergunta do seu progresso ou pede uma recomendação."
+                },
+                chips = defaultChips(),
+            )
+        }
+
+        // Fora do padrão: admite, sem inventar. Online desligado/não verificado.
+        return ReiIaReply(
+            "Isso eu não sei te responder com certeza aqui. " +
+                "Eu respondo da sua biblioteca, das conquistas e da ajuda do ReiAnix; " +
+                "o modo online vem desligado nesta fase. Tenta um destes:",
+            chips = defaultChips(),
+        )
+    }
+
+    private suspend fun detailsReply(animeId: Long, followUp: String? = null): ReiIaReply =
+        when (val result = gateway.detalhesEProgresso(animeId)) {
+            is AiResult.Ok -> {
+                val d = result.value
+                val seasonAsked = followUp?.let { seasonNumberOf(it) }
+                val text = buildString {
+                    append(d.card.title)
+                    d.card.year?.let { append(" (").append(it).append(")") }
+                    append(":\n")
+                    append("• ${d.available} episódios disponíveis, ${d.watched} concluídos, faltam ${d.remaining}.\n")
+                    d.nextLabel?.let { append("• Próximo não assistido: ").append(it).append(".\n") }
+                    if (d.missingNumbers.isNotEmpty()) {
+                        append("• Números faltando na sequência: ")
+                            .append(d.missingNumbers.joinToString(", ")).append(".\n")
+                    }
+                    d.statusLabel?.let { append("• Seu status: ").append(it).append(".\n") }
+                    d.personalRating?.let { append("• Sua nota: ").append(it).append(".\n") }
+                    if (seasonAsked != null) {
+                        append(
+                            if (seasonAsked in d.seasons) "• A temporada $seasonAsked está na sua biblioteca.\n"
+                            else "• Não vejo a temporada $seasonAsked nos arquivos deste anime.\n",
+                        )
+                    }
+                    d.synopsis?.let { append("\nSegundo o AniList: ").append(it) }
+                }.trim()
+                ReiIaReply(
+                    text,
+                    sourceLabel = if (d.synopsis != null) "Na sua biblioteca · Segundo o AniList" else "Na sua biblioteca",
+                    cards = listOf(d.card),
+                    chips = listOf("E quantos faltam?", "Recomenda algo parecido"),
+                    focusAnimeId = d.card.animeId,
+                    focusTitle = d.card.title,
+                )
+            }
+            is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+            is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+        }
+
+    private fun resolveCandidate(q: String, candidates: List<AiAnimeCard>): AiAnimeCard? {
+        val ordinal = when {
+            containsAny(q, "primeiro", "primeira", "um") && q.split(" ").size <= 3 -> 0
+            containsAny(q, "segundo", "segunda", "dois") && q.split(" ").size <= 3 -> 1
+            containsAny(q, "terceiro", "terceira", "tres") && q.split(" ").size <= 3 -> 2
+            else -> null
+        }
+        if (ordinal != null) return candidates.getOrNull(ordinal)
+        return candidates.firstOrNull { AiLibraryGateway.normalize(it.title) in q || q in AiLibraryGateway.normalize(it.title) }
+            ?.takeIf { q.length >= 3 }
+    }
+
+    private fun isFollowUp(q: String): Boolean =
+        containsAny(
+            q, "quantos faltam", "e o proximo", "proximo episodio", "segunda temporada",
+            "terceira temporada", "temporada dele", "temporada dela", "e ele", "e esse",
+            "sinopse dele", "quantos episodios",
+        ) && extractTitle(q) == null
+
+    private fun seasonNumberOf(q: String): Int? = when {
+        "segunda temporada" in q -> 2
+        "terceira temporada" in q -> 3
+        "quarta temporada" in q -> 4
+        "primeira temporada" in q -> 1
+        else -> Regex("""temporada (\d+)""").find(q)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    private fun isActionRequest(q: String): Boolean {
+        if (containsAny(q, "como ", "onde ", "da pra", "posso ")) return false
+        return containsAny(
+            q, "favorita esse", "favorita ele", "marca como assistido", "marca assistido",
+            "exclui esse", "apaga esse", "remove esse", "muda a velocidade pra mim",
+            "muda o ajuste", "abre o episodio", "abre esse anime", "toca o episodio",
+            "da play", "baixa esse", "adiciona na minha lista pra mim",
+        )
+    }
+
+    private fun extractTitle(q: String): String? {
+        val patterns = listOf(
+            "quantos faltam de ", "quantos faltam em ", "onde parei em ", "onde parei de ",
+            "meu progresso em ", "meu progresso de ", "sinopse de ", "sinopse do ",
+            "fala sobre ", "detalhes de ", "proximo episodio de ", "quantos episodios tem ",
+            "procura ", "busca ", "acha ", "tem ", "sobre ",
+        )
+        for (pattern in patterns) {
+            val index = q.indexOf(pattern)
+            if (index >= 0) {
+                var rest = q.substring(index + pattern.length).trim()
+                rest = rest.removeSuffix(" na biblioteca").removeSuffix(" na minha biblioteca")
+                    .removePrefix("o anime ").removePrefix("anime ").trim()
+                if (rest.length >= 2 && rest !in setOf("ele", "esse", "isso")) return rest
+            }
+        }
+        return null
+    }
+
+    private fun extractAfter(q: String, markers: List<String>): String? {
+        for (marker in markers) {
+            val index = q.indexOf(marker)
+            if (index >= 0) {
+                val rest = q.substring(index + marker.length).trim()
+                    .removePrefix("o ").removePrefix("a ").trim()
+                if (rest.length >= 2) return rest
+            }
+        }
+        return null
+    }
+
+    private fun genreOf(q: String): String? {
+        val genres = mapOf(
+            "romance" to "Romance", "comedia" to "Comedy", "acao" to "Action",
+            "drama" to "Drama", "fantasia" to "Fantasy", "ficcao" to "Sci-Fi",
+            "terror" to "Horror", "misterio" to "Mystery", "aventura" to "Adventure",
+            "esporte" to "Sports", "musica" to "Music", "psicologico" to "Psychological",
+            "suspense" to "Thriller", "sobrenatural" to "Supernatural",
+            "fatia de vida" to "Slice of Life",
+        )
+        return genres.entries.firstOrNull { it.key in q }?.value
+    }
+
+    private fun mathReply(q: String): ReiIaReply? {
+        var expr = q.removePrefix("quanto e ").removePrefix("calcula ").removePrefix("quanto da ")
+            .replace("vezes", "*").replace("dividido por", "/").replace("mais", "+")
+            .replace("menos", "-").replace(",", ".").trim()
+        // "7 episodios de 24 minutos" / "7 x 24"
+        Regex("""(\d+(?:\.\d+)?)\s*(?:episodios|eps|ep)\s+de\s+(\d+(?:\.\d+)?)""").find(expr)?.let {
+            val total = it.groupValues[1].toDouble() * it.groupValues[2].toDouble()
+            return ReiIaReply("${format(it.groupValues[1].toDouble())} × ${format(it.groupValues[2].toDouble())} = ${format(total)} minutos.")
+        }
+        if (!Regex("""^[\d\s.+\-*/()]+$""").matches(expr) || !expr.any { it in "+-*/" }) return null
+        val value = runCatching { MathParser(expr).parse() }.getOrNull() ?: return null
+        if (!value.isFinite()) return ReiIaReply("Essa conta não tem resultado finito.")
+        return ReiIaReply("$expr = ${format(value)}")
+    }
+
+    private fun conversionReply(q: String): ReiIaReply? {
+        val match = Regex(
+            """(\d+(?:[.,]\d+)?)\s*(km|m|cm|kg|g|litros|litro|l|ml|horas|hora|h|minutos|minuto|min|segundos|segundo|s|gb|mb|celsius|fahrenheit)\s+(?:em|para|pra)\s+(km|m|cm|kg|g|litros|litro|l|ml|horas|hora|h|minutos|minuto|min|segundos|segundo|s|gb|mb|celsius|fahrenheit)""",
+        ).find(q) ?: return null
+        val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return null
+        val from = match.groupValues[2]; val to = match.groupValues[3]
+        val result = convert(value, from, to) ?: return ReiIaReply("Não sei converter $from para $to.")
+        return ReiIaReply("${format(value)} $from = ${format(result)} $to")
+    }
+
+    private fun convert(value: Double, from: String, to: String): Double? {
+        fun base(unit: String): Pair<String, Double>? = when (unit) {
+            "km" -> "dist" to 1000.0; "m" -> "dist" to 1.0; "cm" -> "dist" to 0.01
+            "kg" -> "mass" to 1000.0; "g" -> "mass" to 1.0
+            "litros", "litro", "l" -> "vol" to 1000.0; "ml" -> "vol" to 1.0
+            "horas", "hora", "h" -> "time" to 3600.0; "minutos", "minuto", "min" -> "time" to 60.0
+            "segundos", "segundo", "s" -> "time" to 1.0
+            "gb" -> "data" to 1024.0; "mb" -> "data" to 1.0
+            else -> null
+        }
+        if (from == "celsius" && to == "fahrenheit") return value * 9 / 5 + 32
+        if (from == "fahrenheit" && to == "celsius") return (value - 32) * 5 / 9
+        val a = base(from) ?: return null
+        val b = base(to) ?: return null
+        if (a.first != b.first) return null
+        return value * a.second / b.second
+    }
+
+    private fun timeReply(q: String): ReiIaReply? {
+        val now = Date()
+        return when {
+            containsAny(q, "que horas", "hora agora", "horas sao") -> ReiIaReply(
+                "Agora são " + SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(now) + ".",
+            )
+            containsAny(q, "que dia e hoje", "data de hoje", "dia da semana") -> ReiIaReply(
+                "Hoje é " + SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("pt", "BR")).format(now) + ".",
+            )
+            containsAny(q, "quantos dias faltam para o ano novo", "dias para o ano novo") -> {
+                val calendar = Calendar.getInstance()
+                val end = Calendar.getInstance().apply {
+                    set(Calendar.MONTH, Calendar.DECEMBER); set(Calendar.DAY_OF_MONTH, 31)
+                }
+                val days = ((end.timeInMillis - calendar.timeInMillis) / 86_400_000L).toInt()
+                ReiIaReply("Faltam $days dias para 31 de dezembro.")
+            }
+            else -> null
+        }
+    }
+
+    private fun format(value: Double): String =
+        if (value == value.roundToInt().toDouble() && kotlin.math.abs(value) < 1e15) {
+            value.roundToInt().toString()
+        } else {
+            String.format(Locale("pt", "BR"), "%.4f", value).trimEnd('0').trimEnd(',')
+        }
+
+    private fun containsAny(q: String, vararg parts: String): Boolean = parts.any { it in q }
+
+    companion object {
+        fun normalizeInformal(raw: String): String {
+            var q = AiLibraryGateway.normalize(raw)
+            val slang = mapOf(
+                " vc " to " voce ", " pq " to " porque ", " tb " to " tambem ",
+                " ep " to " episodio ", " eps " to " episodios ", " fav " to " favorito ",
+                " qtos " to " quantos ", " qto " to " quanto ", " ta " to " esta ",
+                " pra " to " para ", " pro " to " para o ",
+            )
+            q = " $q "
+            slang.forEach { (from, to) -> q = q.replace(from, to) }
+            return q.trim()
+        }
+
+        fun defaultChips(): List<String> = listOf(
+            "O que eu estava assistindo?",
+            "Quantos animes eu tenho?",
+            "Recomenda um romance curto",
+            "Quais são meus favoritos?",
+            "Como troco o wallpaper?",
+            "Como estou no Colecionador?",
+        )
+    }
+}
+
+/** Parser aritmético seguro (sem eval): + - * / parênteses e unário. */
+private class MathParser(private val text: String) {
+    private var pos = 0
+    fun parse(): Double {
+        val value = expression()
+        skipSpaces()
+        require(pos == text.length) { "trailing" }
+        return value
+    }
+    private fun expression(): Double {
+        var value = term()
+        while (true) {
+            skipSpaces()
+            when (peek()) {
+                '+' -> { pos++; value += term() }
+                '-' -> { pos++; value -= term() }
+                else -> return value
+            }
+        }
+    }
+    private fun term(): Double {
+        var value = factor()
+        while (true) {
+            skipSpaces()
+            when (peek()) {
+                '*' -> { pos++; value *= factor() }
+                '/' -> { pos++; value /= factor() }
+                else -> return value
+            }
+        }
+    }
+    private fun factor(): Double {
+        skipSpaces()
+        return when (peek()) {
+            '-' -> { pos++; -factor() }
+            '+' -> { pos++; factor() }
+            '(' -> {
+                pos++; val value = expression(); skipSpaces()
+                require(peek() == ')') { "paren" }; pos++; value
+            }
+            else -> {
+                val start = pos
+                while (pos < text.length && (text[pos].isDigit() || text[pos] == '.')) pos++
+                require(pos > start) { "number" }
+                text.substring(start, pos).toDouble()
+            }
+        }
+    }
+    private fun peek(): Char? = text.getOrNull(pos)
+    private fun skipSpaces() { while (pos < text.length && text[pos] == ' ') pos++ }
+}
