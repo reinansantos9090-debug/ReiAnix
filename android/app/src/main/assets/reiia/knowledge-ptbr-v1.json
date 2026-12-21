@@ -88,7 +88,7 @@
    "status": "verified",
    "steps": [
     "Na aba Início, toque no seu avatar para abrir o Perfil.",
-    "Lá ficam Estatísticas, Favoritos, Minhas coleções, Cenas favoritas, Listas de acompanhamento, Conquistas, Histórico, Anix e Configurações gerais."
+    "Lá ficam Estatísticas, Favoritos, Minhas coleções, Cenas favoritas, Listas de acompanhamento, Conquistas, Histórico, Rei e Configurações gerais."
    ],
    "facts": [],
    "limitations": [],
@@ -742,9 +742,10 @@
   {
    "id": "limites.assistente",
    "topic": "limites",
-   "title": "O que a Anix faz nesta fase",
+   "title": "O que o Rei faz nesta fase",
    "aliases": [
     "o que voce faz",
+    "rei pode",
     "anix pode",
     "rei ia pode",
     "assistente ajuda"
@@ -1042,8 +1043,11 @@
   {
    "id": "reiia.privacidade",
    "topic": "reiia",
-   "title": "Privacidade da Anix",
+   "title": "Privacidade do Rei",
    "aliases": [
+    "privacidade rei",
+    "meus dados rei",
+    "apagar conversa rei",
     "privacidade anix",
     "privacidade rei ia",
     "meus dados rei ia",
@@ -1052,8 +1056,8 @@
    "status": "verified",
    "steps": [],
    "facts": [
-    "A conversa e a memória da Anix ficam num arquivo próprio no aparelho, fora da biblioteca.",
-    "Na própria tela da Anix dá para apagar a conversa, ver e apagar memórias e apagar tudo da Anix.",
+    "A conversa e a memória do Rei ficam num arquivo próprio no aparelho, fora da biblioteca.",
+    "Na própria tela do Rei dá para apagar a conversa, ver e apagar memórias e apagar tudo do Rei.",
     "Quando você pede busca ou recomendação fora da biblioteca, só o termo ou o gênero do pedido é consultado no AniList (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos); biblioteca, histórico e dados pessoais não saem do aparelho."
    ],
    "limitations": [],
