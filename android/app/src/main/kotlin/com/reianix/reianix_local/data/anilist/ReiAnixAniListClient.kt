@@ -132,6 +132,37 @@ class ReiAnixAniListClient(
         }
     }
 
+    /**
+     * Read-only AniList community recommendations for one seed anime
+     * (Rei IA "parecido com X"): ordered by recommendation rating, adult
+     * titles filtered while parsing. Only the seed id leaves the device.
+     */
+    suspend fun recommendedAnime(seedId: Int, limit: Int = 20): AniListResult<List<AniListAnime>> {
+        require(seedId > 0) { "AniList seed ID must be positive." }
+        require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
+        val gql = """
+            query RecommendedAnime(${'$'}id: Int, ${'$'}perPage: Int) {
+              Media(id: ${'$'}id, type: ANIME, isAdult: false) {
+                recommendations(sort: RATING_DESC, perPage: ${'$'}perPage) {
+                  nodes { rating mediaRecommendation { $MEDIA_FIELDS } }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", seedId).put("perPage", limit)) { data ->
+            val nodes = data.objectOrNull("Media")
+                ?.objectOrNull("recommendations")?.arrayOrNull("nodes")
+                ?: return@execute AniListResult.Success(emptyList())
+            val results = ArrayList<AniListAnime>(nodes.length())
+            for (i in 0 until nodes.length()) {
+                val item = nodes.optJSONObject(i)?.objectOrNull("mediaRecommendation") ?: continue
+                if (item.optBoolean("isAdult", false)) continue
+                parseAnime(item)?.let { results += it }
+            }
+            AniListResult.Success(results)
+        }
+    }
+
     /** Explicit repair only: query a bounded set of aliases in one HTTP request.
      * The ordinary search API and its rate limiting remain unchanged. */
     suspend fun searchAnimeAliases(terms: List<String>, limit: Int = 20): AniListResult<List<AniListAnime>> {
