@@ -161,6 +161,7 @@ class AiLibraryGateway(
     suspend fun recomendar(
         seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
         excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         if (seedAnimeId != null) {
@@ -182,6 +183,7 @@ class AiLibraryGateway(
             else -> return@guard AiResult.Failure(UNAVAILABLE)
         }
         var records = page.mapNotNull { anime(it) }.filter { it.id !in excludeLocalIds }
+            .filter { rec -> avoidGenres.none { g -> rec.genresJson.contains(g, ignoreCase = true) } }
         if (shortOnly || longOnly) {
             // "Curto" = poucos episódios disponíveis, dito assim — sem duração inventada.
             val withCount = records.map { rec ->
@@ -251,6 +253,7 @@ class AiLibraryGateway(
         limit: Int = REI_DEFAULT_CARDS,
         excludeAniListIds: Set<Int> = emptySet(),
         longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         val sort = when {
@@ -269,6 +272,7 @@ class AiLibraryGateway(
                 for (anime in r.value) {
                     if (anime.id == excludeAniListId || anime.id in excludeAniListIds) continue
                     if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
+                    if (anime.genres.any { it in avoidGenres }) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
                     if (fresh.size >= cap) break
@@ -290,6 +294,7 @@ class AiLibraryGateway(
         limit: Int = REI_DEFAULT_CARDS,
         excludeAniListIds: Set<Int> = emptySet(),
         longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         when (val r = deps.aniListIntegrationService.recommended(seedAniListId, 40)) {
@@ -301,6 +306,7 @@ class AiLibraryGateway(
                     if (anime.format == "MUSIC" || anime.format == "SPECIAL") continue
                     if (shortOnly && (anime.episodes == null || anime.episodes > 30)) continue
                     if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
+                    if (anime.genres.any { it in avoidGenres }) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
                     if (fresh.size >= cap) break
