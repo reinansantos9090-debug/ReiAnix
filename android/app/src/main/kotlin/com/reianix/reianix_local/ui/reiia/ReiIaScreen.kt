@@ -1,6 +1,8 @@
 package com.reianix.reianix_local.ui.reiia
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,11 +36,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +76,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,7 +93,6 @@ import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiIaSession
 import com.reianix.reianix_local.data.reiia.ReiIaState
 import com.reianix.reianix_local.data.reiia.ReiIaStore
-import com.reianix.reianix_local.ui.ReiAnixChip
 import com.reianix.reianix_local.ui.ReiAnixProgressIndicator
 import com.reianix.reianix_local.ui.ReiAnixTopBar
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -234,22 +240,22 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        // Cabeçalho limpo, sem barra colorida: foto do Rei redonda
-        // centralizado no topo, nome "Rei" embaixo, voltar e ações nas pontas.
+        // Cabeçalho à esquerda, estilo CloudStream organizado (mockup do
+        // Reinan): voltar, foto redonda do Rei, nome + subtítulo ao lado,
+        // ⋮ à direita e divisória fina embaixo. Sem barra colorida.
         Row(
             Modifier.fillMaxWidth()
                 // safeDrawing inclui o recorte da câmera (furo no topo do
-                // Galaxy A15); statusBarsPadding sozinho deixava a foto
-                // centralizada por cima da câmera. Folga extra no topo
-                // garante a foto abaixo do recorte em qualquer aparelho.
+                // Galaxy A15); statusBarsPadding sozinho deixava o topo
+                // por cima da câmera.
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .padding(
-                    start = ReiAnixTokens.Spacing.sm,
-                    end = ReiAnixTokens.Spacing.sm,
-                    top = ReiAnixTokens.Spacing.lg,
+                    start = ReiAnixTokens.Spacing.xs,
+                    end = ReiAnixTokens.Spacing.xs,
+                    top = ReiAnixTokens.Spacing.sm,
                     bottom = ReiAnixTokens.Spacing.sm,
                 ),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
@@ -257,27 +263,32 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     contentDescription = stringResource(R.string.ui_back),
                 )
             }
+            Image(
+                painter = painterResource(R.drawable.rei_mascote),
+                contentDescription = null,
+                modifier = Modifier.size(46.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(10.dp))
             Column(
                 Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                Image(
-                    painter = painterResource(R.drawable.rei_mascote),
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp).clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
                 Text(
                     stringResource(R.string.reiia_title),
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     if (busy) stringResource(R.string.reiia_consulting)
                     else stringResource(R.string.reiia_subtitle),
                     style = ReiAnixTokens.TypographyTokens.secondary,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             IconButton(
@@ -287,6 +298,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
 
         if (state == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -306,34 +318,42 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
         ) {
             if (messages.isEmpty()) {
-                // Abertura estilo Nyx: tela limpa, mensagem do Rei no topo
-                // em balão cinza arredondado, chips só neste começo.
+                // Abertura do mockup: avatarzinho do Rei à esquerda do
+                // balão cinza, rodapé "Rei · agora" dentro do balão.
+                // Sugestões ficam acima do campo, só neste começo.
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                    ) {
+                        ReiAvatar(32.dp)
+                        Spacer(Modifier.width(ReiAnixTokens.Spacing.sm))
                         Surface(
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            shape = RoundedCornerShape(
-                                topStart = 20.dp, topEnd = 20.dp,
-                                bottomStart = 6.dp, bottomEnd = 20.dp,
-                            ),
-                            modifier = Modifier.widthIn(max = 640.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Text(
-                                stringResource(R.string.reiia_empty_body),
-                                style = ReiAnixTokens.TypographyTokens.body,
-                                modifier = Modifier.padding(ReiAnixTokens.Spacing.md),
-                            )
+                            Column(
+                                Modifier.padding(
+                                    horizontal = 14.dp,
+                                    vertical = ReiAnixTokens.Spacing.md,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.reiia_empty_body),
+                                    style = ReiAnixTokens.TypographyTokens.body,
+                                )
+                                Text(
+                                    stringResource(R.string.reiia_now),
+                                    style = ReiAnixTokens.TypographyTokens.secondary,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
-                }
-                item {
-                    val chips = if (presentation.animeCount == 0) {
-                        listOf("Como adiciono meus animes?", "O que você pode fazer?", "Como troco o wallpaper?")
-                    } else {
-                        ReiIaBrain.defaultChips()
-                    }
-                    ChipRow(chips, enabled = !busy) { send(it) }
                 }
             }
             items(messages, key = { it.id }) { message ->
@@ -394,6 +414,51 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             item { Spacer(Modifier.height(ReiAnixTokens.Spacing.sm)) }
         }
 
+        // Seção SUGESTÕES do mockup: chips com ícone acima do campo,
+        // só no começo da conversa; somem depois do primeiro envio.
+        if (messages.isEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+            Column(
+                Modifier.fillMaxWidth().padding(
+                    start = ReiAnixTokens.Spacing.md,
+                    end = ReiAnixTokens.Spacing.md,
+                    top = ReiAnixTokens.Spacing.md,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    stringResource(R.string.reiia_suggestions),
+                    style = ReiAnixTokens.TypographyTokens.secondary,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
+                    item {
+                        SuggestionChip(
+                            icon = Icons.Filled.Search,
+                            label = stringResource(R.string.reiia_chip_find),
+                            enabled = !busy,
+                        ) { send("Recomenda um anime") }
+                    }
+                    item {
+                        SuggestionChip(
+                            icon = Icons.Filled.LibraryBooks,
+                            label = stringResource(R.string.reiia_chip_library),
+                            enabled = !busy,
+                        ) { send("Quantos animes eu tenho?") }
+                    }
+                    item {
+                        SuggestionChip(
+                            icon = Icons.Filled.HelpOutline,
+                            label = stringResource(R.string.reiia_chip_help),
+                            enabled = !busy,
+                        ) { send("O que você pode fazer?") }
+                    }
+                }
+            }
+        }
+
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
@@ -409,7 +474,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     modifier = Modifier.weight(1f).heightIn(max = 140.dp),
                     placeholder = { Text(stringResource(R.string.reiia_placeholder)) },
                     maxLines = 5,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(26.dp),
                 )
                 IconButton(
                     onClick = {
@@ -418,7 +483,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     enabled = busy || draft.isNotBlank(),
                     modifier = Modifier
                         .size(ReiAnixTokens.Dimensions.touchTarget)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(CircleShape)
                         .background(
                             if (busy || draft.isNotBlank()) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.surfaceVariant,
@@ -513,23 +578,52 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 }
 
+/** Foto redonda do Rei (a que o Reinan enviou), sem deformar. */
 @Composable
-private fun ChipRow(
-    chips: List<String>,
+private fun ReiAvatar(size: androidx.compose.ui.unit.Dp) {
+    Image(
+        painter = painterResource(R.drawable.rei_mascote),
+        contentDescription = null,
+        modifier = Modifier.size(size).clip(CircleShape),
+        contentScale = ContentScale.Crop,
+    )
+}
+
+/** Chip de sugestão do mockup: ícone azul + texto, arredondado, borda fina. */
+@Composable
+private fun SuggestionChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
     enabled: Boolean,
-    selected: String? = null,
-    onClick: (String) -> Unit,
+    onClick: () -> Unit,
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
-        items(chips) { chip ->
-            ReiAnixChip(
-                text = chip,
-                onClick = { onClick(chip) },
-                enabled = enabled,
-                selected = chip == selected,
-                modifier = Modifier.heightIn(min = ReiAnixTokens.Dimensions.touchTarget),
+    Row(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(22.dp),
             )
-        }
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            label,
+            style = ReiAnixTokens.TypographyTokens.body,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -543,23 +637,28 @@ private fun MessageBubble(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
     ) {
+        // Avatarzinho do Rei à esquerda do balão dele; usuário sem avatar.
+        if (!message.fromUser) {
+            ReiAvatar(32.dp)
+            Spacer(Modifier.width(ReiAnixTokens.Spacing.sm))
+        }
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
             contentColor = if (message.fromUser) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(
-                topStart = 20.dp, topEnd = 20.dp,
-                bottomStart = if (message.fromUser) 20.dp else 6.dp,
-                bottomEnd = if (message.fromUser) 6.dp else 20.dp,
-            ),
+            shape = RoundedCornerShape(18.dp),
             // Balão limpo estilo chat: sem borda/quadrado, largura
             // acompanhando o texto (cards de capa usam quase toda a largura).
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .then(
-                    if (message.cards.isNotEmpty()) Modifier.fillMaxWidth(0.94f)
-                    else Modifier,
+                    when {
+                        // Balão do Rei ocupa quase toda a largura restante
+                        // (mockup); cards de capa idem.
+                        !message.fromUser -> Modifier.weight(1f)
+                        else -> Modifier
+                    },
                 )
         ) {
             Column(
@@ -582,6 +681,14 @@ private fun MessageBubble(
                     ) {
                         items(message.cards) { card -> PosterCard(card) }
                     }
+                }
+                if (!message.fromUser) {
+                    Text(
+                        stringResource(R.string.reiia_now),
+                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 message.memoryProposal?.let { fact ->
                     Row(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
