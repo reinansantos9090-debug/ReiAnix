@@ -225,6 +225,14 @@ class ReiIaBrain(
                 context = ctx.copy(pendingQuantity = null),
             )
         }
+        if (q in setOf("so um", "so um por favor", "so uma", "apenas um", "so 1", "so um anime")) {
+            return synthesizeRecommend(
+                personality, session, memories, memoryEnabled,
+                quantity = 1, genre = ctx.genre, source = ctx.source ?: "anilist",
+                seedTitle = ctx.seedTitle, shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
+                trending = ctx.trending, excludeShown = ctx.intent == "recommend",
+            )
+        }
         // Gênero curto após saudação/oferta: "romance" / "um romance entao"
         val g = genreOf(q)
         if (g != null && tokens.size <= 4 && containsAny(q, "entao", "pode ser") &&
@@ -342,6 +350,8 @@ class ReiIaBrain(
             "vinte" to 20, "cem" to 100, "mil" to 1000,
         )
         if ("meia duzia" in q) return 6
+        Regex("""\b(mais|consegue) (-?\d+|um|uma|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)\b""").find(q)
+            ?.let { return it.groupValues[2].toIntOrNull() ?: mapOf("um" to 1,"uma" to 1,"dois" to 2,"tres" to 3,"quatro" to 4,"cinco" to 5,"seis" to 6,"sete" to 7,"oito" to 8,"nove" to 9,"dez" to 10)[it.groupValues[2]] }
         Regex("""\b(-?\d+|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|vinte) por vez\b""").find(q)
             ?.let { return it.groupValues[1].toIntOrNull() ?: mapOf("dois" to 2,"tres" to 3,"quatro" to 4,"cinco" to 5,"seis" to 6,"sete" to 7,"oito" to 8,"nove" to 9,"dez" to 10,"vinte" to 20)[it.groupValues[1]] }
         val num = """(-?\d+|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|cem|mil)"""
@@ -617,7 +627,7 @@ class ReiIaBrain(
         )
         if ((asksDownloadPlaces || asksWhereToWatch) &&
             !containsAny(q, "como o reianix funciona", "como funciona o reianix") &&
-            !containsAny(q, "nao e para baixar", "nao e pra baixar", "nao quero baixar", "nao e download")
+            !containsAny(q, "nao e para baixar", "nao e pra baixar", "nao quero baixar", "nao e download", "sem baixar")
         ) {
             val apology = if (isCorrection) "Você tem razão, desculpa — eu entendi errado. " else ""
             return ReiIaReply(
@@ -767,7 +777,7 @@ class ReiIaBrain(
                     )
                 }
             var seedId: Long? = null
-            if (seedTitle != null) {
+            if (seedTitle != null && seedTitle !in setOf("ele", "ela", "esse", "essa", "outro", "outra")) {
                 when (val found = gateway.buscar(seedTitle, 3)) {
                     is AiResult.Ok -> seedId = found.value.firstOrNull()?.animeId
                     else -> Unit
@@ -948,7 +958,7 @@ class ReiIaBrain(
         if (title != null && (wantsDetails || asksInLibrary || wantsAniList ||
                 containsAny(q, "procura", "busca", "tem na biblioteca", "acha"))
         ) {
-            if (containsAny(q, "hentai", "ecchi", "pornograf") || "+18" in rawQuestion) {
+            if (containsAny(q, "hentai", "ecchi", "pornograf", "anime adulto", "adulto no anilist") || "+18" in rawQuestion) {
                 return ReiIaReply(
                     "Busca adulta eu não faço. Posso procurar outro anime na sua biblioteca ou no AniList.",
                     chips = defaultChips(),
