@@ -90,6 +90,7 @@ import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIaMessage
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
+import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
 import com.reianix.reianix_local.data.reiia.ReiIaState
 import com.reianix.reianix_local.data.reiia.ReiIaStore
@@ -105,10 +106,9 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Tela de conversa da Rei IA (fase 1). Vive dentro do tema/wallpaper/escala
- * ORIGINAL da rota secundária. Cards são informativos e NÃO clicáveis,
- * inclusive os do AniList (capa remota pública via Coil): abrir tela,
- * episódio ou adicionar à biblioteca é ação desativada nesta fase.
+ * Tela de conversa do Rei. Cards são clicáveis só para leitura (pedido do
+ * Reinan): AniList abre a tela Detalhes do AniList existente; biblioteca
+ * abre os detalhes locais. Nada adiciona, baixa ou favorita por aqui.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,6 +167,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 },
             )
         }
+        session = session.copy(context = loaded.context)
         state = loaded.copy(messages = checked)
     }
 
@@ -204,6 +205,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     focusTitle = if (reply.clearFocus) null
                     else reply.focusTitle ?: session.focusTitle,
                     pendingCandidates = reply.pendingCandidates,
+                    context = reply.context ?: session.context,
                 )
                 val cleanText = reply.text
                     .replace(Regex("""\[\[retenir:[^\]]*]]"""), "")
@@ -222,6 +224,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     withUser.copy(
                         messages = (withUser.messages + assistantMessage)
                             .takeLast(ReiIaStore.MAX_MESSAGES),
+                        context = session.context,
                     ),
                 )
             } catch (cancelled: CancellationException) {
@@ -391,6 +394,20 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                                 },
                             ),
                         )
+                    },
+                    onOpenCard = { card ->
+                        when {
+                            card.aniListId != null && card.aniListId > 0 ->
+                                navController.navigate(
+                                    com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
+                                        .aniListDetails(card.aniListId, com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
+                                )
+                            card.animeId > 0 && !card.gone ->
+                                navController.navigate(
+                                    com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
+                                        .details(card.animeId.toString(), com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
+                                )
+                        }
                     },
                 )
             }
@@ -566,7 +583,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearMemories = false
-                    state?.let { persist(it.copy(memories = emptyList())) }
+                    session = session.copy(context = ReiConversationContext())
+                    state?.let { persist(it.copy(memories = emptyList(), context = ReiConversationContext())) }
                 }) { Text(stringResource(R.string.reiia_clear)) }
             },
             dismissButton = {
@@ -632,6 +650,7 @@ private fun MessageBubble(
     message: ReiIaMessage,
     onConfirmMemory: (String) -> Unit,
     onDismissMemory: () -> Unit,
+    onOpenCard: (AiAnimeCard) -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -679,7 +698,7 @@ private fun MessageBubble(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        items(message.cards) { card -> PosterCard(card) }
+                        items(message.cards) { card -> PosterCard(card) { onOpenCard(card) } }
                     }
                 }
                 if (!message.fromUser) {
@@ -706,11 +725,13 @@ private fun MessageBubble(
 }
 
 
-/** Capa grande da fileira de recomendação (não clicável, fase 1). */
+/** Capa grande da fileira: tocar abre os detalhes (leitura). */
 @Composable
-private fun PosterCard(card: AiAnimeCard) {
+private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
     Column(
-        Modifier.width(132.dp).semantics { contentDescription = card.title },
+        Modifier.width(132.dp)
+            .clickable { onClick() }
+            .semantics { contentDescription = card.title },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
