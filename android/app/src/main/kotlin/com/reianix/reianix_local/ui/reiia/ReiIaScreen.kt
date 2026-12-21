@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.reiia
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -54,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -226,21 +230,53 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        ReiAnixTopBar(
-            title = stringResource(R.string.reiia_title),
-            subtitle = if (busy) stringResource(R.string.reiia_consulting)
-            else stringResource(R.string.reiia_subtitle),
-            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
-            onNavigationClick = { navController.popBackStack() },
-            actions = {
+        // Faixa no topo estilo MyAnimes, na cor azul do ReiAnix (primary):
+        // voltar, mascote, nome e subtítulo, ações.
+        Surface(color = MaterialTheme.colorScheme.primary) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding()
+                    .padding(horizontal = ReiAnixTokens.Spacing.sm, vertical = ReiAnixTokens.Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+            ) {
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.ui_back),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+                Image(
+                    painter = painterResource(R.drawable.profile_avatar_raposa_curiosa),
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.reiia_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Text(
+                        if (busy) stringResource(R.string.reiia_consulting)
+                        else stringResource(R.string.reiia_subtitle),
+                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                    )
+                }
                 IconButton(
                     onClick = { showSheet = true },
                     modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget),
                 ) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.reiia_options),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
                 }
-            },
-        )
+            }
+        }
 
         if (state == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
