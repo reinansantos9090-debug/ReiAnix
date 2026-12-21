@@ -361,6 +361,22 @@ class ReiAnixAniListIntegrationService(
     }
 
     /**
+     * Read-only discovery for recommendations (Rei IA). Same settings gate as
+     * search(); never creates a local row, association or artwork download.
+     */
+    suspend fun discover(
+        genre: String?,
+        sort: AniListDiscoverSort = AniListDiscoverSort.POPULARITY_DESC,
+        limit: Int = 10,
+        maxEpisodes: Int? = null,
+    ): AniListResult<List<AniListAnime>> {
+        if (!isAniListEnabled()) {
+            return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
+        }
+        return client.discoverAnime(genre, sort, limit, maxEpisodes)
+    }
+
+    /**
      * Read-only lookup for a remote catalogue result. It never creates a local
      * anime row or association; persistence remains an explicit user/domain action.
      */
