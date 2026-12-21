@@ -307,7 +307,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 }
                 item {
                     val chips = if (presentation.animeCount == 0) {
-                        listOf("Como adiciono meus animes?", "O que o Rei pode fazer?", "Como troco o wallpaper?")
+                        listOf("Como adiciono meus animes?", "O que você pode fazer?", "Como troco o wallpaper?")
                     } else {
                         ReiIaBrain.defaultChips()
                     }
@@ -366,11 +366,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         )
                     }
                 }
-            } else {
-                messages.lastOrNull { !it.fromUser }?.chips?.takeIf { it.isNotEmpty() }?.let { chips ->
-                    item { ChipRow(chips, enabled = true) { send(it) } }
-                }
             }
+            // Chips de sugestão só no começo da conversa (conversa vazia,
+            // acima): depois que a conversa anda, somem — pedido do Reinan.
             item { Spacer(Modifier.height(ReiAnixTokens.Spacing.sm)) }
         }
 
@@ -577,19 +575,20 @@ private fun MessageBubble(
     ) {
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
             contentColor = if (message.fromUser) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(
-                topStart = 16.dp, topEnd = 16.dp,
-                bottomStart = if (message.fromUser) 16.dp else 4.dp,
-                bottomEnd = if (message.fromUser) 4.dp else 16.dp,
+                topStart = 20.dp, topEnd = 20.dp,
+                bottomStart = if (message.fromUser) 20.dp else 6.dp,
+                bottomEnd = if (message.fromUser) 6.dp else 20.dp,
             ),
+            // Balão limpo estilo chat: sem borda/quadrado, largura
+            // acompanhando o texto (cards de capa usam quase toda a largura).
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .then(
-                    if (message.fromUser) Modifier.fillMaxWidth(0.82f)
-                    else if (message.cards.isNotEmpty()) Modifier.fillMaxWidth(0.94f)
+                    if (message.cards.isNotEmpty()) Modifier.fillMaxWidth(0.94f)
                     else Modifier,
                 )
         ) {
