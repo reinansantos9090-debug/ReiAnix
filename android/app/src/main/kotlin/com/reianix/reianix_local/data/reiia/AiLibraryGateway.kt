@@ -12,6 +12,7 @@ import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryQueryResult
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import kotlinx.coroutines.CancellationException
+import java.io.File
 import org.json.JSONArray
 import java.text.Normalizer
 import java.util.Locale
@@ -228,7 +229,10 @@ class AiLibraryGateway(
     // 8) AniList: busca por nome fora da biblioteca (somente leitura).
     // Só o termo digitado sai do aparelho. Resultado já na biblioteca é
     // marcado como tal; nada é adicionado, baixado ou aberto.
-    suspend fun buscarAniList(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
+    suspend fun buscarAniList(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> =
+        cachedAniList("search:" + term.trim().lowercase() + ":" + limit) { buscarAniListUncached(term, limit) }
+
+    private suspend fun buscarAniListUncached(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
         val clean = term.trim().take(80)
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
         when (val r = deps.aniListIntegrationService.search(clean, (limit.coerceIn(1, REI_MAX_CARDS) + 2).coerceAtMost(10))) {
@@ -246,6 +250,22 @@ class AiLibraryGateway(
     // Só o gênero sai do aparelho. Quem já está na biblioteca fica de fora
     // da recomendação (conferência local, sem enviar a biblioteca).
     suspend fun recomendarAniList(
+        genre: String?,
+        trending: Boolean = false,
+        shortOnly: Boolean = false,
+        excludeAniListId: Int? = null,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+    ): AiResult<List<AiAnimeCard>> = cachedAniList(
+        "discover:$genre:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
+            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(","),
+    ) {
+        recomendarAniListUncached(genre, trending, shortOnly, excludeAniListId, limit, excludeAniListIds, longOnly, avoidGenres)
+    }
+
+    private suspend fun recomendarAniListUncached(
         genre: String?,
         trending: Boolean = false,
         shortOnly: Boolean = false,
@@ -289,6 +309,20 @@ class AiLibraryGateway(
     // do AniList). Exclui a própria semente e quem já está na biblioteca;
     // "curtinho" filtra por episódios conhecidos. Somente leitura.
     suspend fun parecidosAniList(
+        seedAniListId: Int,
+        shortOnly: Boolean = false,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+    ): AiResult<List<AiAnimeCard>> = cachedAniList(
+        "similar:$seedAniListId:$shortOnly:$longOnly:$limit:" +
+            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(","),
+    ) {
+        parecidosAniListUncached(seedAniListId, shortOnly, limit, excludeAniListIds, longOnly, avoidGenres)
+    }
+
+    private suspend fun parecidosAniListUncached(
         seedAniListId: Int,
         shortOnly: Boolean = false,
         limit: Int = REI_DEFAULT_CARDS,
@@ -446,9 +480,53 @@ class AiLibraryGateway(
             detail = detail,
             progressFraction = progress,
             favorite = rec.favorite == true,
-            // Capa só local e respeitando a política de arte adulta existente.
-            coverPath = rec.coverCache?.takeIf { it.isNotBlank() && !ReiAnixAdultArtworkPolicy.blocked(genres) },
+            // Capa local quando o arquivo existe; senão a URL já gravada no
+            // registro (coverUrl) — sem isso o card vinha preto/vazio.
+            // Política de arte adulta existente respeitada nos dois caminhos.
+            coverPath = rec.coverCache?.takeIf {
+                it.isNotBlank() && !ReiAnixAdultArtworkPolicy.blocked(genres) &&
+                    runCatching { File(it).isFile && File(it).length() > 0L }.getOrDefault(false)
+            },
+            coverUrl = rec.coverUrl?.takeIf {
+                it.startsWith("http") && !ReiAnixAdultArtworkPolicy.blocked(genres)
+            },
         )
+    }
+
+    /**
+     * Cache curto em memória das consultas AniList do Rei: repetir o mesmo
+     * pedido (ou "mais" com os mesmos filtros) não bate de novo na API —
+     * menos rate limit (429). Só sucesso é guardado; erro nunca fica preso.
+     */
+    private suspend fun cachedAniList(
+        key: String,
+        block: suspend () -> AiResult<List<AiAnimeCard>>,
+    ): AiResult<List<AiAnimeCard>> {
+        val now = System.currentTimeMillis()
+        if (now < aniListCooldownUntil) {
+            return AiResult.Failure(
+                "O AniList pediu uma pausa de uns " +
+                    ((aniListCooldownUntil - now) / 1000).coerceAtLeast(1) +
+                    "s. Espera um pouquinho e pede de novo.",
+            )
+        }
+        synchronized(aniListCache) {
+            val hit = aniListCache[key]
+            if (hit != null && now - hit.first < ANILIST_CACHE_TTL_MS) return hit.second
+        }
+        val result = block()
+        if (result is AiResult.Failure && "pediu uma pausa" in result.message) {
+            val seconds = Regex("uns (\d+)s").find(result.message)
+                ?.groupValues?.get(1)?.toLongOrNull() ?: 30L
+            aniListCooldownUntil = System.currentTimeMillis() + seconds * 1000L
+        }
+        if (result is AiResult.Ok) {
+            synchronized(aniListCache) {
+                if (aniListCache.size > 40) aniListCache.clear()
+                aniListCache[key] = now to result
+            }
+        }
+        return result
     }
 
     private suspend fun <T> guard(block: suspend () -> AiResult<T>): AiResult<T> = try {
@@ -460,6 +538,11 @@ class AiLibraryGateway(
     }
 
     companion object {
+        private const val ANILIST_CACHE_TTL_MS = 10 * 60 * 1000L
+        private val aniListCache =
+            mutableMapOf<String, Pair<Long, AiResult<List<AiAnimeCard>>>>()
+        @Volatile private var aniListCooldownUntil: Long = 0L
+
         /** Gêneros AniList aceitos para consulta externa (lista fechada). */
         val ANILIST_GENRES = setOf(
             "Romance", "Comedy", "Action", "Drama", "Fantasy", "Sci-Fi", "Horror",
