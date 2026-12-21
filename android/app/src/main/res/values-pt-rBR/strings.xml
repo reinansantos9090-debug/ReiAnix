@@ -1323,7 +1323,7 @@
     <string name="reiia_what_can_do">O que eu posso fazer</string>
     <string name="reiia_personality">Personalidade</string>
     <string name="reiia_memory">Memória</string>
-    <string name="reiia_memory_desc">Desligada por padrão. Um fato só é guardado quando você confirma.</string>
+    <string name="reiia_memory_desc">Um fato só é guardado quando você confirma.</string>
     <string name="reiia_delete_memory">Apagar memórias</string>
     <string name="reiia_delete_memories_body">Apagar todas as memórias que eu guardei? Isso não apaga nada da sua biblioteca.</string>
     <string name="reiia_local_only">Conversa e memória ficam neste aparelho. Busca/recomendação no AniList envia só o termo, o gênero ou o código do anime de referência do pedido (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos).</string>
