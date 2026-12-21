@@ -10,6 +10,28 @@ package com.reianix.reianix_local.data.reiia
  */
 
 /** Tom apenas: muda o jeito de falar, nunca fato, número ou regra. */
+const val REI_MAX_CARDS = 8
+const val REI_DEFAULT_CARDS = 3
+
+/** Contexto da conversa (só neste aparelho): última intenção/fonte/gênero/
+ * semente/quantidade e cards já mostrados, para continuações ("mais",
+ * "no AniList", "e da biblioteca?") sem repetir nem perder o assunto. */
+data class ReiConversationContext(
+    val intent: String? = null,
+    val source: String? = null,
+    val genre: String? = null,
+    val seedTitle: String? = null,
+    val shortOnly: Boolean = false,
+    val longOnly: Boolean = false,
+    val trending: Boolean = false,
+    val preferredQuantity: Int? = null,
+    val lastQuantity: Int? = null,
+    val pendingQuantity: Int? = null,
+    val shownAniListIds: List<Int> = emptyList(),
+    val shownLocalIds: List<Long> = emptyList(),
+    val excludeShownNext: Boolean = false,
+)
+
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
     AMIGAVEL("amigavel", "Amigável", "caloroso e paciente"),
     DIRETO("direto", "Direto", "curto e objetivo"),
@@ -70,6 +92,8 @@ data class ReiIaReply(
     val pendingCandidates: List<AiAnimeCard> = emptyList(),
     /** Resposta externa limpa o foco local: follow-up não mistura os dois. */
     val clearFocus: Boolean = false,
+    /** Novo contexto da conversa; null = preservar o atual. */
+    val context: ReiConversationContext? = null,
 )
 
 /** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */
