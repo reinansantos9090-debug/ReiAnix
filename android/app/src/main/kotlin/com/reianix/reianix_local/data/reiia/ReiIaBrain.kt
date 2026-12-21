@@ -6,22 +6,10 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Adapter online atrás de flag desligada. O portão de verificação do provedor
- * grátis (juiz §7) ainda não tem resultado aprovado: nenhum adapter é codado
- * nem ligado nesta fase, sem troca silenciosa de provedor e sem chave embutida.
- * Quando o portão passar, um único provedor entra aqui, com consentimento
- * nomeando o provedor e biblioteca só com interruptor separado.
- */
-interface ReiIaOnlineBrain {
-    val providerName: String
-    suspend fun reply(prompt: String): String
-}
-
-object ReiIaOnlineGate {
-    const val VERIFIED = false
-    val brain: ReiIaOnlineBrain? = null
-}
+// Fase 1 SÓ LOCAL: o portão de verificação do provedor grátis reprovou ao vivo
+// em 2026-12-21 (HTTP 400 em todas as tentativas, modelo inconsistente,
+// limites 45s/100 dia por IP). Sem adapter online, sem substituto silencioso,
+// sem chave embutida. Online só volta com novo portão e decisão do Reinan.
 
 data class ReiIaSession(
     val focusAnimeId: Long? = null,
@@ -314,11 +302,11 @@ class ReiIaBrain(
             )
         }
 
-        // Fora do padrão: admite, sem inventar. Online desligado/não verificado.
+        // Fora do padrão: admite, sem inventar.
         return ReiIaReply(
             "Isso eu não sei te responder com certeza aqui. " +
                 "Eu respondo da sua biblioteca, das conquistas e da ajuda do ReiAnix; " +
-                "o modo online vem desligado nesta fase. Tenta um destes:",
+                "nesta fase eu funciono só no aparelho, sem enviar nada para fora. Tenta um destes:",
             chips = defaultChips(),
         )
     }

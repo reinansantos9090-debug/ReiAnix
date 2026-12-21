@@ -13,8 +13,6 @@ import java.util.UUID
 data class ReiIaSettings(
     val personality: ReiIaPersonality = ReiIaPersonality.AMIGAVEL,
     val memoryEnabled: Boolean = false,
-    val onlineEnabled: Boolean = false,
-    val libraryInOnline: Boolean = false,
     val transparencySeen: Boolean = false,
 )
 
@@ -64,8 +62,6 @@ class ReiIaStore(context: Context) {
                     settings = ReiIaSettings(
                         personality = ReiIaPersonality.fromId(settingsJson.optString("personality")),
                         memoryEnabled = settingsJson.optBoolean("memoryEnabled", false),
-                        onlineEnabled = settingsJson.optBoolean("onlineEnabled", false),
-                        libraryInOnline = settingsJson.optBoolean("libraryInOnline", false),
                         transparencySeen = settingsJson.optBoolean("transparencySeen", false),
                     ),
                 )
@@ -107,8 +103,6 @@ class ReiIaStore(context: Context) {
                         JSONObject()
                             .put("personality", state.settings.personality.id)
                             .put("memoryEnabled", state.settings.memoryEnabled)
-                            .put("onlineEnabled", state.settings.onlineEnabled)
-                            .put("libraryInOnline", state.settings.libraryInOnline)
                             .put("transparencySeen", state.settings.transparencySeen),
                     )
                     file.parentFile?.mkdirs()

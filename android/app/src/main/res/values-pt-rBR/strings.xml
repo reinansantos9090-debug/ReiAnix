@@ -1318,15 +1318,14 @@
     <string name="reiia_empty_body">Pergunte sobre seus animes, seu progresso e como usar o ReiAnix.</string>
     <string name="reiia_empty_transparency">Ela só consulta sua biblioteca. Não altera sua biblioteca nem seus arquivos. Não escreva dados pessoais aqui.</string>
     <string name="reiia_transparency_title">O que a Rei IA pode fazer</string>
-    <string name="reiia_transparency_body">Nesta fase, a Rei IA conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura. Ela não altera sua biblioteca nem seus arquivos e não abre telas nem episódios por você. A conversa e a memória ficam neste aparelho, num arquivo próprio da Rei IA. O modo online vem desligado; se um dia for ligado, ele pede consentimento nomeando o provedor antes de qualquer envio, e sua biblioteca só iria com um interruptor separado. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
+    <string name="reiia_transparency_body">Nesta fase, a Rei IA conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura. Ela não altera sua biblioteca nem seus arquivos e não abre telas nem episódios por você. A conversa e a memória ficam neste aparelho, num arquivo próprio da Rei IA. Nesta fase ela funciona só neste aparelho: nada da conversa sai daqui. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
     <string name="reiia_understood">Entendi</string>
     <string name="reiia_what_can_do">O que a Rei IA pode fazer</string>
     <string name="reiia_personality">Personalidade</string>
     <string name="reiia_memory">Memória</string>
     <string name="reiia_memory_desc">Desligada por padrão. Um fato só é guardado quando você confirma.</string>
     <string name="reiia_delete_memory">Apagar memória</string>
-    <string name="reiia_online">Modo online</string>
-    <string name="reiia_online_desc">Desligado nesta fase: o provedor gratuito ainda não passou pela verificação. Nada sai do aparelho.</string>
+    <string name="reiia_local_only">Nesta fase a Rei IA funciona só neste aparelho: nada da conversa sai daqui.</string>
     <string name="reiia_clear_conversation">Apagar conversa</string>
     <string name="reiia_clear_conversation_body">Apagar toda a conversa com a Rei IA? Isso não apaga nada da sua biblioteca.</string>
     <string name="reiia_clear_all">Apagar tudo da Rei IA</string>

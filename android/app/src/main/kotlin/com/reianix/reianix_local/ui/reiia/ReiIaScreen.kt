@@ -460,21 +460,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                             }
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.reiia_online))
-                            Text(
-                                stringResource(R.string.reiia_online_desc),
-                                style = ReiAnixTokens.TypographyTokens.secondary,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        // Portão do provedor não verificado: desligado e sem promessa.
-                        Switch(checked = false, onCheckedChange = null, enabled = false)
-                    }
+                    Text(
+                        stringResource(R.string.reiia_local_only),
+                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     TextButton(onClick = { showSheet = false; confirmClearConversation = true }) {
                         Text(stringResource(R.string.reiia_clear_conversation))
                     }

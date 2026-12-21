@@ -34,7 +34,7 @@ data class AiCollector(
 
 /**
  * As 7 consultas internas somente leitura da fase 1 (juiz §6). Interface
- * interna do código local — nunca ferramentas expostas a um modelo.
+ * interna do código local.
  * Nenhuma função de escrita é alcançável daqui; loadJourney() só é chamado
  * em colecionador(), sob pergunta explícita de conquistas/nível.
  */

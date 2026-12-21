@@ -24,7 +24,7 @@ enum class ReiIaPersonality(val id: String, val label: String, val tone: String)
 
 /**
  * DTO mínimo de anime para a conversa. O id é interno, só para a UI local
- * montar/revalidar o card informativo: nunca vai em prompt online.
+ * montar/revalidar o card informativo. Fase 1 é só local: nada sai do aparelho.
  * Sem caminho, URI, nome de arquivo/pasta ou qualquer identificador externo.
  */
 data class AiAnimeCard(
