@@ -1,7 +1,6 @@
 package com.reianix.reianix_local.ui.reiia
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -589,11 +588,6 @@ private fun MessageBubble(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth(if (message.fromUser) 0.82f else 0.94f)
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                    RoundedCornerShape(16.dp),
-                ),
         ) {
             Column(
                 Modifier.padding(ReiAnixTokens.Spacing.md),
@@ -615,15 +609,6 @@ private fun MessageBubble(
                             Text(stringResource(R.string.reiia_memory_dismiss))
                         }
                     }
-                }
-                val footer = listOfNotNull(message.sourceLabel, message.originLabel)
-                    .joinToString(" · ")
-                if (!message.fromUser && footer.isNotBlank()) {
-                    Text(
-                        footer,
-                        style = ReiAnixTokens.TypographyTokens.metadata,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
