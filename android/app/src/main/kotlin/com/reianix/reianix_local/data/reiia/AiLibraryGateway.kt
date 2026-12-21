@@ -273,6 +273,35 @@ class AiLibraryGateway(
         }
     }
 
+    // 10) AniList: parecidos com uma semente (recomendações da comunidade
+    // do AniList). Exclui a própria semente e quem já está na biblioteca;
+    // "curtinho" filtra por episódios conhecidos. Somente leitura.
+    suspend fun parecidosAniList(
+        seedAniListId: Int,
+        shortOnly: Boolean = false,
+        limit: Int = 3,
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, 8)
+        when (val r = deps.aniListIntegrationService.recommended(seedAniListId, 25)) {
+            is AniListResult.Success -> {
+                val fresh = mutableListOf<AiAnimeCard>()
+                val seen = mutableSetOf<Int>()
+                for (anime in r.value) {
+                    if (anime.id == seedAniListId || !seen.add(anime.id)) continue
+                    if (shortOnly && (anime.episodes == null || anime.episodes > 30)) continue
+                    if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
+                    fresh += aniListCard(anime)
+                    if (fresh.size >= cap) break
+                }
+                if (fresh.isEmpty()) AiResult.Empty(
+                    "O AniList não trouxe parecidos fora da sua biblioteca" +
+                        if (shortOnly) " e curtinhos o bastante." else ".",
+                ) else AiResult.Ok(fresh)
+            }
+            is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+        }
+    }
+
     /**
      * Gênero que mais aparece nos favoritos, calculado só neste aparelho.
      * Serve para recomendação genérica: o que sai é só o nome do gênero.
