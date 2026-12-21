@@ -81,6 +81,57 @@ class ReiAnixAniListClient(
         }
     }
 
+    /**
+     * Read-only discovery for recommendations (Rei IA): public catalogue only,
+     * adult titles excluded in the query and again while parsing. Sort is a
+     * closed enum and the genre travels as a GraphQL variable, never as
+     * interpolated text. A null variable makes AniList ignore that argument.
+     */
+    suspend fun discoverAnime(
+        genre: String? = null,
+        sort: AniListDiscoverSort = AniListDiscoverSort.POPULARITY_DESC,
+        limit: Int = 10,
+        maxEpisodes: Int? = null,
+    ): AniListResult<List<AniListAnime>> {
+        require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
+        require(maxEpisodes == null || maxEpisodes in 1..500) { "Episode cap out of range." }
+        val gql = """
+            query DiscoverAnime(${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                media(type: ANIME, isAdult: false, format_not: MUSIC,
+                      genre_in: ${'$'}genres, episodes_lesser: ${'$'}episodesLesser, sort: ${'$'}sort) {
+                  $MEDIA_FIELDS
+                }
+              }
+            }
+        """.trimIndent()
+        val variables = JSONObject()
+            .put("perPage", limit)
+            .put("sort", JSONArray(listOf(sort.name)))
+        genre?.trim()?.takeIf { it.isNotEmpty() }?.let { variables.put("genres", JSONArray(listOf(it))) }
+        maxEpisodes?.let { variables.put("episodesLesser", it + 1) }
+        return execute(gql, variables) { data ->
+            val media = data.objectOrNull("Page")?.arrayOrNull("media")
+                ?: return@execute AniListResult.Failure(
+                    AniListError.InvalidResponse("Missing media array in AniList discovery response"),
+                )
+            val results = ArrayList<AniListAnime>(media.length())
+            for (i in 0 until media.length()) {
+                val item = media.optJSONObject(i)
+                    ?: return@execute AniListResult.Failure(
+                        AniListError.InvalidResponse("Invalid anime item in AniList discovery response"),
+                    )
+                if (item.optBoolean("isAdult", false)) continue
+                val anime = parseAnime(item)
+                    ?: return@execute AniListResult.Failure(
+                        AniListError.InvalidResponse("Anime item is missing a valid AniList ID"),
+                    )
+                results += anime
+            }
+            AniListResult.Success(results)
+        }
+    }
+
     /** Explicit repair only: query a bounded set of aliases in one HTTP request.
      * The ordinary search API and its rate limiting remain unchanged. */
     suspend fun searchAnimeAliases(terms: List<String>, limit: Int = 20): AniListResult<List<AniListAnime>> {
@@ -647,6 +698,9 @@ data class AniListAnime(
     val preferredTitle: String
         get() = titleEnglish ?: titleRomaji ?: titleNative ?: synonyms.firstOrNull().orEmpty()
 }
+
+/** Closed sort set for discovery; user text never becomes a sort value. */
+enum class AniListDiscoverSort { POPULARITY_DESC, SCORE_DESC, TRENDING_DESC }
 
 sealed interface AniListResult<out T> {
     data class Success<T>(val value: T) : AniListResult<T>
