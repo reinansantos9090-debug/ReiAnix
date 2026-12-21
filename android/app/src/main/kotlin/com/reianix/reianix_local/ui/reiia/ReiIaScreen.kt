@@ -130,8 +130,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var showSheet by remember { mutableStateOf(false) }
-    var confirmClearConversation by remember { mutableStateOf(false) }
-    var confirmClearAll by remember { mutableStateOf(false) }
+    var confirmClearMemories by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     fun persist(next: ReiIaState) {
@@ -250,21 +249,6 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             return@Column
         }
         val current = state!!
-
-        if (!current.settings.transparencySeen) {
-            AlertDialog(
-                onDismissRequest = {
-                    persist(current.copy(settings = current.settings.copy(transparencySeen = true)))
-                },
-                title = { Text(stringResource(R.string.reiia_transparency_title)) },
-                text = { Text(stringResource(R.string.reiia_transparency_body)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        persist(current.copy(settings = current.settings.copy(transparencySeen = true)))
-                    }) { Text(stringResource(R.string.reiia_understood)) }
-                },
-            )
-        }
 
         LazyColumn(
             state = listState,
@@ -425,27 +409,6 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         .navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
                 ) {
-                    Text(
-                        stringResource(R.string.reiia_what_can_do),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        stringResource(R.string.reiia_transparency_body),
-                        style = ReiAnixTokens.TypographyTokens.body,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        stringResource(R.string.reiia_personality),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    ChipRow(
-                        ReiIaPersonality.entries.map { it.label },
-                        enabled = true,
-                        selected = current.settings.personality.label,
-                    ) { label ->
-                        val personality = ReiIaPersonality.entries.first { it.label == label }
-                        persist(current.copy(settings = current.settings.copy(personality = personality)))
-                    }
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -473,27 +436,17 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                             },
                         )
                     }
-                    current.memories.forEach { memory ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("• $memory", Modifier.weight(1f), style = ReiAnixTokens.TypographyTokens.body)
-                            IconButton(onClick = {
-                                persist(current.copy(memories = current.memories - memory))
-                            }) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.reiia_delete_memory))
-                            }
-                        }
-                    }
                     Text(
                         stringResource(R.string.reiia_local_only),
                         style = ReiAnixTokens.TypographyTokens.secondary,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = { showSheet = false; confirmClearConversation = true }) {
-                        Text(stringResource(R.string.reiia_clear_conversation))
-                    }
-                    TextButton(onClick = { showSheet = false; confirmClearAll = true }) {
+                    TextButton(
+                        onClick = { showSheet = false; confirmClearMemories = true },
+                        enabled = current.memories.isNotEmpty(),
+                    ) {
                         Text(
-                            stringResource(R.string.reiia_clear_all),
+                            stringResource(R.string.reiia_delete_memory),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -502,40 +455,19 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         }
     }
 
-    if (confirmClearConversation) {
+    if (confirmClearMemories) {
         AlertDialog(
-            onDismissRequest = { confirmClearConversation = false },
-            title = { Text(stringResource(R.string.reiia_clear_conversation)) },
-            text = { Text(stringResource(R.string.reiia_clear_conversation_body)) },
+            onDismissRequest = { confirmClearMemories = false },
+            title = { Text(stringResource(R.string.reiia_delete_memory)) },
+            text = { Text(stringResource(R.string.reiia_delete_memories_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmClearConversation = false
-                    state?.let { persist(it.copy(messages = emptyList())) }
-                    session = ReiIaSession()
+                    confirmClearMemories = false
+                    state?.let { persist(it.copy(memories = emptyList())) }
                 }) { Text(stringResource(R.string.reiia_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClearConversation = false }) {
-                    Text(stringResource(R.string.reiia_cancel))
-                }
-            },
-        )
-    }
-    if (confirmClearAll) {
-        AlertDialog(
-            onDismissRequest = { confirmClearAll = false },
-            title = { Text(stringResource(R.string.reiia_clear_all)) },
-            text = { Text(stringResource(R.string.reiia_clear_all_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClearAll = false
-                    scope.launch { store.clearAll() }
-                    state = ReiIaState(settings = ReiIaState().settings.copy(transparencySeen = true))
-                    session = ReiIaSession()
-                }) { Text(stringResource(R.string.reiia_clear)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClearAll = false }) {
+                TextButton(onClick = { confirmClearMemories = false }) {
                     Text(stringResource(R.string.reiia_cancel))
                 }
             },
