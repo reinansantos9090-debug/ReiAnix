@@ -187,8 +187,10 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     withUser.settings.memoryEnabled,
                 )
                 session = ReiIaSession(
-                    focusAnimeId = reply.focusAnimeId ?: session.focusAnimeId,
-                    focusTitle = reply.focusTitle ?: session.focusTitle,
+                    focusAnimeId = if (reply.clearFocus) null
+                    else reply.focusAnimeId ?: session.focusAnimeId,
+                    focusTitle = if (reply.clearFocus) null
+                    else reply.focusTitle ?: session.focusTitle,
                     pendingCandidates = reply.pendingCandidates,
                 )
                 val cleanText = reply.text
