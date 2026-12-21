@@ -587,7 +587,11 @@ private fun MessageBubble(
             ),
             modifier = Modifier
                 .widthIn(max = 640.dp)
-                .fillMaxWidth(if (message.fromUser) 0.82f else 0.94f)
+                .then(
+                    if (message.fromUser) Modifier.fillMaxWidth(0.82f)
+                    else if (message.cards.isNotEmpty()) Modifier.fillMaxWidth(0.94f)
+                    else Modifier,
+                )
         ) {
             Column(
                 Modifier.padding(ReiAnixTokens.Spacing.md),
