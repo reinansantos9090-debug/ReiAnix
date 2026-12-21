@@ -132,7 +132,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Eu sou a Anix, a assistente virtual do ReiAnix! Estou aqui para te ajudar " +
+                "Eu sou a Anix, o mascote e assistente virtual do ReiAnix! Estou aqui para te ajudar " +
                     "a encontrar animes, organizar sua biblioteca, tirar dúvidas sobre o " +
                     "aplicativo e muito mais.",
                 chips = defaultChips(),
