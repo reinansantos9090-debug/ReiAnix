@@ -51,7 +51,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +74,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
@@ -240,6 +244,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         }
     }
 
+    CompositionLocalProvider(
+        LocalTextStyle provides TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
+    ) {
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         // Cabeçalho à esquerda, estilo CloudStream organizado (mockup do
         // Reinan): voltar, foto redonda do Rei, nome + subtítulo ao lado,
@@ -277,7 +284,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             ) {
                 Text(
                     stringResource(R.string.reiia_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 17.sp),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
@@ -286,7 +293,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 Text(
                     if (busy) stringResource(R.string.reiia_consulting)
                     else stringResource(R.string.reiia_subtitle),
-                    style = ReiAnixTokens.TypographyTokens.secondary,
+                    style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -344,11 +351,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                             ) {
                                 Text(
                                     stringResource(R.string.reiia_empty_body),
-                                    style = ReiAnixTokens.TypographyTokens.body,
+                                    style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
                                 )
                                 Text(
                                     stringResource(R.string.reiia_now),
-                                    style = ReiAnixTokens.TypographyTokens.secondary,
+                                    style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -418,7 +425,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text(
                             stringResource(R.string.reiia_consulting),
-                            style = ReiAnixTokens.TypographyTokens.secondary,
+                            style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -442,7 +449,14 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     value = draft,
                     onValueChange = { draft = it.take(1000) },
                     modifier = Modifier.weight(1f).heightIn(max = 140.dp),
-                    placeholder = { Text(stringResource(R.string.reiia_placeholder)) },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.reiia_placeholder),
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 16.sp,
+                        )
+                    },
+                    textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
                     maxLines = 5,
                     shape = RoundedCornerShape(26.dp),
                 )
@@ -490,7 +504,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                             Text(stringResource(R.string.reiia_memory))
                             Text(
                                 stringResource(R.string.reiia_memory_desc),
-                                style = ReiAnixTokens.TypographyTokens.secondary,
+                                style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -511,7 +525,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     }
                     Text(
                         stringResource(R.string.reiia_local_only),
-                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(
@@ -546,6 +560,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 }
             },
         )
+    }
     }
 }
 
@@ -602,7 +617,7 @@ private fun MessageBubble(
                 SelectionContainer {
                     Text(
                         boldText(message.text),
-                        style = ReiAnixTokens.TypographyTokens.body,
+                        style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
                     )
                 }
                 if (message.cards.isNotEmpty()) {
@@ -619,7 +634,7 @@ private fun MessageBubble(
                 if (!message.fromUser) {
                     Text(
                         stringResource(R.string.reiia_now),
-                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -682,7 +697,7 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
         if (meta.isNotBlank()) {
             Text(
                 meta,
-                style = ReiAnixTokens.TypographyTokens.secondary,
+                style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -692,7 +707,7 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
         card.detail?.substringBefore("\n")?.takeIf { it.isNotBlank() }?.let { detail ->
             Text(
                 detail,
-                style = ReiAnixTokens.TypographyTokens.secondary,
+                style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -757,7 +772,7 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                 if (meta.isNotBlank()) {
                     Text(
                         meta,
-                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -766,12 +781,12 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                 when {
                     card.gone -> Text(
                         stringResource(R.string.reiia_card_gone),
-                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                         color = MaterialTheme.colorScheme.error,
                     )
                     !card.detail.isNullOrBlank() -> Text(
                         card.detail,
-                        style = ReiAnixTokens.TypographyTokens.secondary,
+                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
