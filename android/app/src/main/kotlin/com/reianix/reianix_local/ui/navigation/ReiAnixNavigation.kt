@@ -435,7 +435,7 @@ fun ReiAnixNavigationHost(
             if (television) {
                 // TV fora da fase 1: rota registrada sem quebrar o NavHost,
                 // entrada não oferecida.
-                androidx.compose.material3.Text("Rei indisponível na TV nesta fase.")
+                androidx.compose.material3.Text("Eu ainda não estou disponível na TV.")
             } else {
                 ReiIaRoute(navController = navController, viewModel = homeViewModel)
             }
