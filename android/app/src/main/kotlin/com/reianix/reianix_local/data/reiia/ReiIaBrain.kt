@@ -17,6 +17,9 @@ data class ReiIaSession(
     val focusTitle: String? = null,
     val pendingCandidates: List<AiAnimeCard> = emptyList(),
     val context: ReiConversationContext = ReiConversationContext(),
+    /** Histórico da conversa (sem a pergunta atual): memória de conversa do
+     * Rei para meta-perguntas, correções e resumo. Só neste aparelho. */
+    val history: List<ReiIaMessage> = emptyList(),
 )
 
 /**
@@ -41,6 +44,16 @@ class ReiIaBrain(
         if (ReiIaStore.looksSensitive(rawQuestion)) {
             return replyInternal(rawQuestion, personality, session, memories, memoryEnabled)
         }
+        // Correção de palavra: "foi no lugar de remover é recomendar" —
+        // reinterpreta a pergunta anterior trocando a palavra e responde ELA.
+        wordSwapCorrection(q, session)?.let { corrected ->
+            val inner = reply(corrected, personality, session, memories, memoryEnabled)
+            return if (inner.text.startsWith("Ah,")) inner
+            else inner.copy(text = "Ah, entendi, desculpa a confusão! " + inner.text)
+        }
+        // Meta-perguntas sobre a conversa: lembrar o que foi perguntado/dito,
+        // repetir e resumir — nunca genérico.
+        metaMemoryReply(q, session)?.let { return it }
         // Correção: separa a bronca do pedido/pergunta real e reprocessa o
         // resto com desculpa — nunca repete a resposta errada.
         correctionRest(q)?.let { rest ->
@@ -78,6 +91,21 @@ class ReiIaBrain(
                     "Se quiser outro número num pedido é só falar, ou dizer “volta ao normal”.",
                 chips = listOf("Recomenda um anime", "Recomenda um anime da minha biblioteca"),
                 context = ctx.copy(preferredQuantity = n, pendingQuantity = null),
+            )
+        }
+        // Erro de digitação provável: "remover quantos animes no total?"
+        // perto de "recomendar" — confirma com a resposta certa junto.
+        if (containsAny(q, "remover", "removendo") &&
+            containsAny(q, "quantos", "quanto", "total", "por vez") &&
+            containsAny(q, "consegue", "pode", "voce")
+        ) {
+            return ReiIaReply(
+                "Você quis dizer recomendar? Se for isso: eu consigo recomendar até $REI_MAX_CARDS " +
+                    "animes por vez (normalmente separo $REI_DEFAULT_CARDS). " +
+                    "Remover da biblioteca eu não faço por você, mas te mostro o caminho se precisar. " +
+                    "Quer que eu separe quantos, e de qual gênero?",
+                chips = listOf("Recomenda 5 romances no AniList", "Como removo um anime da biblioteca?"),
+                context = ctx.copy(intent = "limit", pendingQuantity = null),
             )
         }
         // Pergunta meta/limite/capacidade: conversa, NÃO executa.
@@ -283,11 +311,216 @@ class ReiIaBrain(
         return replyInternal(request, personality, nextSession, memories, memoryEnabled)
     }
 
+
+    /** Últimas mensagens do usuário (sem correções/meta), mais recente primeiro. */
+    private fun userQuestions(session: ReiIaSession): List<String> =
+        session.history.filter { it.fromUser }.map { it.text.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("[trecho") }
+
+    private fun assistantTexts(session: ReiIaSession): List<String> =
+        session.history.filter { !it.fromUser }.map { it.text.trim() }.filter { it.isNotBlank() }
+
+    /**
+     * Correção de palavra digitada: "foi no lugar de remover é recomendar",
+     * "não é remover, é recomendar", "troca remover por recomendar",
+     * "quis dizer recomendar". Reescreve a pergunta anterior do usuário com
+     * a palavra certa para ela ser respondida — não executa outra coisa.
+     */
+    private fun wordSwapCorrection(q: String, session: ReiIaSession): String? {
+        val patterns = listOf(
+            Regex("""(?:foi )?no lugar de (\w+) (?:e|era) (\w+)"""),
+            Regex("""nao e (\w+)[, ]+e (\w+)"""),
+            Regex("""troca (\w+) por (\w+)"""),
+            Regex("""em vez de (\w+) (?:e|era) (\w+)"""),
+            Regex("""onde (?:eu )?(?:falei|escrevi) (\w+) (?:e|era) (\w+)"""),
+        )
+        for (pattern in patterns) {
+            val m = pattern.find(q) ?: continue
+            val wrong = m.groupValues[1]
+            val right = m.groupValues[2]
+            if (wrong == right) continue
+            val previous = userQuestions(session).lastOrNull {
+                val n = normalizeInformal(it)
+                Regex("""\b$wrong\b""").containsMatchIn(n)
+            } ?: continue
+            return normalizeInformal(previous).replace(Regex("""\b$wrong\b"""), right)
+        }
+        // "quis dizer recomendar" / "era recomendar" com uma palavra só:
+        // troca o verbo parecido da pergunta anterior.
+        val single = Regex("""^(?:quis dizer|era|corrigindo:?|falei errado,? era) (\w+)$""").find(q)
+        if (single != null) {
+            val right = single.groupValues[1]
+            val previous = userQuestions(session).lastOrNull() ?: return null
+            val prevNorm = normalizeInformal(previous)
+            if (Regex("""\b$right\b""").containsMatchIn(prevNorm)) return prevNorm
+            val verb = prevNorm.split(" ").firstOrNull { token ->
+                token.length >= 5 && token != right &&
+                    (token.commonPrefixWith(right).length >= 3)
+            } ?: return null
+            return prevNorm.replace(Regex("""\b$verb\b"""), right)
+        }
+        return null
+    }
+
+    /** Resumo curto de uma pergunta do usuário, nas palavras dele. */
+    private fun summarizeQuestion(raw: String): String {
+        val q = normalizeInformal(raw)
+        return when {
+            isMetaQuestion(q) || containsAny(q, "quantos", "ate quanto") &&
+                containsAny(q, "recomend", "remover", "por vez") ->
+                "até quantos animes eu consigo recomendar por vez"
+            containsAny(q, "lugares", "baixar", "abaixar") ->
+                "os lugares para baixar anime"
+            containsAny(q, "quem e voce", "oque e voce", "o que e voce") ->
+                "quem eu sou"
+            containsAny(q, "estilo de", "que nem", "parecido") ->
+                "uma recomendação de anime parecido" +
+                    (extractTitle(q)?.let { " com $it" } ?: "")
+            genreOf(q) != null && containsAny(q, "recomend", "indica", "queria", "quero") ->
+                "uma recomendação de ${genrePt(genreOf(q)!!)}"
+            containsAny(q, "recomend", "indica") -> "uma recomendação de anime"
+            containsAny(q, "quantos animes eu tenho", "quantos animes") ->
+                "quantos animes você tem na biblioteca"
+            containsAny(q, "onde parei", "estava assistindo") ->
+                "onde você parou de assistir"
+            containsAny(q, "favoritos", "minha lista") -> "seus favoritos"
+            containsAny(q, "conquista", "colecionador") -> "suas conquistas"
+            containsAny(q, "internet") -> "se eu consigo pesquisar na internet"
+            containsAny(q, "o que voce pode fazer", "o que voce faz") ->
+                "o que eu consigo fazer"
+            else -> "“" + raw.trim().trimEnd('?', '.').take(90) + "”"
+        }
+    }
+
+    /**
+     * Memória de conversa: meta-perguntas respondidas com o histórico real,
+     * estilo Nyx. Nunca cai no genérico.
+     */
+    private fun metaMemoryReply(q: String, session: ReiIaSession): ReiIaReply? {
+        val questions = userQuestions(session)
+        val answers = assistantTexts(session)
+        val lastQuestion = questions.lastOrNull()
+        val substantive = questions.lastOrNull {
+            val n = normalizeInformal(it)
+            !containsAny(
+                n, "no lugar de", "lembrar do que", "o que eu perguntei",
+                "falei errado", "quis dizer",
+            ) && n.split(" ").size >= 3
+        } ?: lastQuestion
+
+        if (containsAny(q, "voce disse ate", "voce falou ate", "disse que era ate") &&
+            (parseQuantity(q) ?: 0) > REI_MAX_CARDS
+        ) {
+            return ReiIaReply(
+                "Não foi isso não: eu disse que consigo recomendar até $REI_MAX_CARDS animes por vez " +
+                    "(normalmente separo $REI_DEFAULT_CARDS). Quer que eu separe $REI_MAX_CARDS agora?",
+                chips = defaultChips(),
+                context = session.context.copy(intent = "limit", pendingQuantity = REI_MAX_CARDS),
+            )
+        }
+        if (containsAny(q, "penultima pergunta", "pergunta anterior a ultima", "antes dessa pergunta")) {
+            val penultimate = questions.dropLast(1).lastOrNull()
+                ?: return ReiIaReply(
+                    "Antes dessa, você ainda não tinha me perguntado outra coisa nesta conversa.",
+                    chips = defaultChips(),
+                )
+            return ReiIaReply(
+                "Antes, você perguntou sobre " + summarizeQuestion(penultimate) + ": “" +
+                    penultimate.trim().take(120) + "”",
+                chips = defaultChips(),
+            )
+        }
+        val asksRecall = containsAny(
+            q, "lembrar do que perguntei", "lembra do que perguntei",
+            "lembra o que eu perguntei", "lembrar o que eu perguntei",
+            "o que eu perguntei", "o que eu te perguntei", "minha pergunta",
+            "o que eu falei", "o que eu disse", "voce lembra", "consegue se lembrar",
+            "consegue lembrar", "se lembra", "lembra de mim",
+        ) && !containsAny(q, "lembra que", "guarda que", "anota que")
+        if (asksRecall) {
+            if (substantive == null) {
+                return ReiIaReply(
+                    "Lembro sim! Só que a gente ainda não conversou quase nada por aqui — " +
+                        "me faz uma pergunta, tipo uma recomendação ou algo da sua biblioteca, " +
+                        "que eu guardo o fio da conversa.",
+                    chips = defaultChips(),
+                )
+            }
+            val summary = summarizeQuestion(substantive)
+            val limitAnswer = if (summary.startsWith("até quantos"))
+                " Posso recomendar até $REI_MAX_CARDS animes de uma vez só " +
+                    "(normalmente separo $REI_DEFAULT_CARDS). Quer que eu separe quantos, e de qual gênero?"
+            else ""
+            val apologetic = containsAny(q, "falei errado", "me confundi", "desculpa")
+            return ReiIaReply(
+                (if (apologetic) "Desculpa, me confundi! " else "Lembro sim! ") +
+                    "Você perguntou $summary." + limitAnswer,
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(
+                q, "o que voce disse", "o que voce respondeu", "o que voce falou",
+                "repete", "repete ai", "fala de novo", "diz de novo",
+            )
+        ) {
+            val last = answers.lastOrNull()
+                ?: return ReiIaReply(
+                    "Ainda não respondi nada nesta conversa. Me pergunta alguma coisa que eu respondo — " +
+                        "e lembro do que a gente conversou.",
+                    chips = defaultChips(),
+                )
+            return ReiIaReply(
+                "Claro! Eu disse: “" + last.take(500) + "”",
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(
+                q, "resume", "resumo da conversa", "nossa conversa",
+                "do que a gente tava falando", "do que estavamos falando",
+                "do que a gente falou", "sobre o que falamos", "o que conversamos",
+            )
+        ) {
+            if (questions.isEmpty()) {
+                return ReiIaReply(
+                    "A gente ainda não conversou quase nada. Quer começar pedindo uma recomendação " +
+                        "ou olhando sua biblioteca?",
+                    chips = defaultChips(),
+                )
+            }
+            val topics = questions.map { summarizeQuestion(it) }.distinct().takeLast(4)
+            val cards = session.history.flatMap { it.cards }.map { it.title }.distinct().takeLast(6)
+            return ReiIaReply(
+                "A gente falou de: " + topics.joinToString("; ") + "." +
+                    (if (cards.isNotEmpty())
+                        "\nAnimes que apareceram aqui: " + cards.joinToString(", ") + "." else "") +
+                    "\nQuer continuar de onde a gente parou?",
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(q, "primeira pergunta", "primeira coisa que perguntei")) {
+            val first = questions.firstOrNull()
+                ?: return ReiIaReply("Você ainda não me perguntou nada nesta conversa.", chips = defaultChips())
+            return ReiIaReply(
+                "Sua primeira pergunta foi sobre " + summarizeQuestion(first) + ": “" +
+                    first.trim().take(120) + "”",
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(q, "voltando", "volta pra", "volta para") && substantive != null) {
+            return ReiIaReply(
+                "Voltando então: a gente estava falando de " + summarizeQuestion(substantive) +
+                    ". Quer que eu continue daí?",
+                chips = defaultChips(),
+            )
+        }
+        return null
+    }
+
     private fun correctionRest(q: String): String? {
         val markers = listOf(
             "eu perguntei", "nao foi isso", "voce entendeu errado", "entendeu errado",
             "nao e isso que eu", "eu fiz uma pergunta", "fiz uma pergunta",
-            "nao era isso", "eu quis dizer", "quis dizer",
+            "nao era isso", "eu quis dizer", "quis dizer", "falei errado", "escrevi errado", "digitei errado",
         )
         val hasLaughterNo = Regex("""^nao( k+| haha+| rs+)+\b""").containsMatchIn(q)
         if (!hasLaughterNo && markers.none { it in q }) return null
@@ -1031,11 +1264,22 @@ class ReiIaBrain(
             )
         }
 
-        // Fora do padrão: admite, sem inventar.
+        // Fora do padrão: pergunta de volta específica com o contexto da
+        // conversa — nunca genérico seco, nunca chute.
+        val lastTopic = userQuestions(session).lastOrNull()?.let { summarizeQuestion(it) }
+        val genreGuess = genreOf(q)
         return ReiIaReply(
-            "Hmm, essa eu não entendi direito — e prefiro não chutar. Me conta um pouco mais? " +
-                "Posso procurar um anime pelo nome, recomendar pelo seu gosto, dizer onde você parou " +
-                "ou explicar qualquer parte do ReiAnix. Por exemplo:",
+            when {
+                genreGuess != null ->
+                    "Você quer uma recomendação de " + genrePt(genreGuess) +
+                        ", da sua biblioteca ou do AniList? Me fala a fonte e quantos, de 1 até $REI_MAX_CARDS."
+                lastTopic != null ->
+                    "Quero te responder certinho: isso é continuação do que a gente falava, sobre " +
+                        lastTopic + ", ou é outra coisa? Me conta um pouco mais — pode ser do seu jeito mesmo."
+                else ->
+                    "Me conta um pouco mais do seu jeito? Eu consigo procurar um anime pelo nome, " +
+                        "recomendar pelo seu gosto, dizer onde você parou e explicar qualquer parte do ReiAnix."
+            },
             chips = defaultChips(),
         )
     }
