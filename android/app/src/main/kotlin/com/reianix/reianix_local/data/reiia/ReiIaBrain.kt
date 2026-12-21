@@ -85,7 +85,7 @@ class ReiIaBrain(
                     "e não abro telas nem episódios por você." +
                     (help?.let { "\n\n" + it.render() } ?: "\nMe pergunta onde fica que eu te mostro o caminho."),
                 sourceLabel = help?.let { "Da ajuda do ReiAnix" },
-                chips = listOf("O que a Rei IA pode fazer?", "Quantos animes eu tenho?"),
+                chips = listOf("O que a Anix pode fazer?", "Quantos animes eu tenho?"),
             )
         }
 
@@ -119,22 +119,26 @@ class ReiIaBrain(
                     ReiIaPersonality.DIRETO -> "Oi. Pergunta sobre sua biblioteca, progresso, conquistas ou como usar o ReiAnix."
                     ReiIaPersonality.CRIATIVO -> "Oi! Que tal a gente caçar o próximo anime da sua biblioteca?"
                     ReiIaPersonality.TECNICO -> "Oi. Consulto sua biblioteca local, progresso, coleções e conquistas, somente leitura."
-                    ReiIaPersonality.AMIGAVEL -> "Oi! Eu sou a Rei IA. Posso procurar um anime pelo nome " +
+                    ReiIaPersonality.AMIGAVEL -> "Oi! Eu sou a Anix. Posso procurar um anime pelo nome " +
                         "na sua biblioteca ou no AniList, recomendar por gênero, dizer onde você parou, " +
                         "falar das suas conquistas e explicar como usar o ReiAnix. O que você gosta de assistir?"
                 },
                 chips = defaultChips(),
             )
         }
-        if (containsAny(q, "quem e voce", "seu nome", "o que voce e")) {
+        if (containsAny(
+                q, "quem e voce", "seu nome", "o que voce e", "oque voce e",
+                "quem e vc", "o que e voce", "se apresenta", "se apresente",
+            )
+        ) {
             return ReiIaReply(
-                "Eu sou a Rei IA, a assistente do ReiAnix. Conheço sua biblioteca neste aparelho, " +
-                    "explico o app sem inventar, pesquiso e recomendo pelo AniList quando você pede " +
-                    "e, nesta fase, só consulto: não altero nada.",
+                "Eu sou a Anix, a assistente virtual do ReiAnix! Estou aqui para te ajudar " +
+                    "a encontrar animes, organizar sua biblioteca, tirar dúvidas sobre o " +
+                    "aplicativo e muito mais.",
                 chips = defaultChips(),
             )
         }
-        if (containsAny(q, "o que a rei ia pode fazer", "o que voce pode fazer", "o que voce sabe fazer", "suas capacidades")) {
+        if (containsAny(q, "o que a anix pode fazer", "o que a rei ia pode fazer", "o que voce pode fazer", "o que voce sabe fazer", "suas capacidades")) {
             return ReiIaReply(
                 "Posso: contar seus animes e episódios, dizer onde você parou, buscar na biblioteca, " +
                     "mostrar favoritos e coleções, recomendar do seu acervo ou pesquisar e recomendar " +
