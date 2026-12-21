@@ -376,6 +376,17 @@ class ReiAnixAniListIntegrationService(
         return client.discoverAnime(genre, sort, limit, maxEpisodes)
     }
 
+    /** Read-only AniList recommendations for a seed (Rei IA), same gate. */
+    suspend fun recommended(seedId: Int, limit: Int = 20): AniListResult<List<AniListAnime>> {
+        if (!isAniListEnabled()) {
+            return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
+        }
+        if (seedId <= 0) {
+            return AniListResult.Failure(AniListError.InvalidRequest("AniList ID must be positive."))
+        }
+        return client.recommendedAnime(seedId, limit)
+    }
+
     /**
      * Read-only lookup for a remote catalogue result. It never creates a local
      * anime row or association; persistence remains an explicit user/domain action.
