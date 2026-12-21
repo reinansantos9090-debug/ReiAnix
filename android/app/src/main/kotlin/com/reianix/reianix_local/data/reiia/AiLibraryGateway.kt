@@ -516,7 +516,7 @@ class AiLibraryGateway(
         }
         val result = block()
         if (result is AiResult.Failure && "pediu uma pausa" in result.message) {
-            val seconds = Regex("uns (\d+)s").find(result.message)
+            val seconds = Regex("uns (\\d+)s").find(result.message)
                 ?.groupValues?.get(1)?.toLongOrNull() ?: 30L
             aniListCooldownUntil = System.currentTimeMillis() + seconds * 1000L
         }
