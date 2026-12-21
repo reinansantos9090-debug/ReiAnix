@@ -12,7 +12,7 @@ import java.util.UUID
 
 data class ReiIaSettings(
     val personality: ReiIaPersonality = ReiIaPersonality.AMIGAVEL,
-    val memoryEnabled: Boolean = false,
+    val memoryEnabled: Boolean = true,
     val transparencySeen: Boolean = false,
 )
 
@@ -66,7 +66,7 @@ class ReiIaStore(context: Context) {
                     memories = memories.take(MAX_MEMORIES),
                     settings = ReiIaSettings(
                         personality = ReiIaPersonality.fromId(settingsJson.optString("personality")),
-                        memoryEnabled = settingsJson.optBoolean("memoryEnabled", false),
+                        memoryEnabled = settingsJson.optBoolean("memoryEnabled", true),
                         transparencySeen = settingsJson.optBoolean("transparencySeen", false),
                     ),
                     context = parseContext(root.optJSONObject("context")),
