@@ -110,8 +110,34 @@ class ReiIaBrain(
         }
         // Pergunta meta/limite/capacidade: conversa, NÃO executa.
         if (isMetaQuestion(q)) return limitReply(q, ctx)
-        if (containsAny(q, "consegue so isso", "so consegue isso", "voce consegue fazer coisa", "consegue fazer coisa aqui", "com minha autorizacao")) {
-            return replyInternal("o que voce pode fazer", personality, session, memories, memoryEnabled)
+        // Pergunta específica sobre memória/autorização: responde ELA,
+        // curto estilo Nyx — nunca o texto genérico de capacidades.
+        if (containsAny(q, "memoria", "salva coisas", "salvar coisas", "guarda coisas", "guardar coisas") &&
+            containsAny(q, "autorizacao", "permissao", "confirm", "verdade", "consegue", "pode", "salva", "guarda", "recurso")
+        ) {
+            return ReiIaReply(
+                "É verdade! Eu consigo guardar um fato que você me contar, mas só com a sua " +
+                    "autorização: eu peço sua confirmação antes, e você pode apagar quando quiser " +
+                    "no menu ⋮ aqui em cima. Quer testar? É só falar “lembra que …”.",
+                chips = listOf("O que você lembra de mim?"),
+            )
+        }
+        if (containsAny(q, "consegue so isso", "so consegue isso")) {
+            return ReiIaReply(
+                "Eu faço bastante coisa por aqui! Posso buscar animes na sua biblioteca e no " +
+                    "AniList, recomendar pelo seu gosto e tirar dúvidas do ReiAnix. " +
+                    "O que você quer explorar hoje?",
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(q, "com minha autorizacao", "com minha permissao") &&
+            containsAny(q, "fazer coisa", "faz coisa", "consegue fazer", "alterar", "mudar", "favoritar", "salvar")
+        ) {
+            return ReiIaReply(
+                "Por aqui eu ainda não altero nada, nem com autorização: eu consulto e te mostro " +
+                    "o caminho, e quem toca é você. O que você queria fazer?",
+                chips = defaultChips(),
+            )
         }
         // Continuações com contexto.
         continuationReply(q, personality, session, memories, memoryEnabled)?.let { return it }
