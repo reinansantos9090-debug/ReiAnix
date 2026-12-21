@@ -311,4 +311,49 @@ class ReiAnixAniListClientTest {
         assertTrue((malformedGenreItem as AniListResult.Failure).error is AniListError.InvalidResponse)
     }
 
+    @Test
+    fun discoverAnimeSendsGenreSortAndEpisodeCapAsVariablesAndExcludesAdult() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Page":{"media":[
+              {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
+               "averageScore":82,"episodes":12,"seasonYear":2020,
+               "coverImage":{"large":"https://img.example/a.jpg"}},
+              {"id":102,"isAdult":true,"title":{"romaji":"Adult B"},"genres":["Romance"]}
+            ]}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Romance",
+            sort = AniListDiscoverSort.POPULARITY_DESC,
+            limit = 12,
+            maxEpisodes = 14,
+        )
+        assertTrue(result is AniListResult.Success)
+        val anime = (result as AniListResult.Success).value
+        assertEquals(listOf(101), anime.map { it.id })
+        assertEquals(82, anime.single().averageScore)
+        val body = transport.requestBody!!
+        val query = body.getString("query")
+        assertTrue(query.contains("genre_in: \$genres"))
+        assertTrue(query.contains("isAdult: false"))
+        assertFalse(query.contains("Romance"))
+        val variables = body.getJSONObject("variables")
+        assertEquals("Romance", variables.getJSONArray("genres").getString(0))
+        assertEquals("POPULARITY_DESC", variables.getJSONArray("sort").getString(0))
+        assertEquals(15, variables.getInt("episodesLesser"))
+        assertEquals(12, variables.getInt("perPage"))
+    }
+
+    @Test
+    fun discoverAnimeWithoutGenreOmitsOptionalVariables() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """{"data":{"Page":{"media":[]}}}"""))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            sort = AniListDiscoverSort.TRENDING_DESC,
+            limit = 8,
+        )
+        assertEquals(AniListResult.Success<List<AniListAnime>>(emptyList()), result)
+        val variables = transport.requestBody!!.getJSONObject("variables")
+        assertFalse(variables.has("genres"))
+        assertFalse(variables.has("episodesLesser"))
+        assertEquals("TRENDING_DESC", variables.getJSONArray("sort").getString(0))
+    }
 }
