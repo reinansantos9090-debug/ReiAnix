@@ -119,7 +119,9 @@ class ReiIaBrain(
                     ReiIaPersonality.DIRETO -> "Oi. Pergunta sobre sua biblioteca, progresso, conquistas ou como usar o ReiAnix."
                     ReiIaPersonality.CRIATIVO -> "Oi! Que tal a gente caçar o próximo anime da sua biblioteca?"
                     ReiIaPersonality.TECNICO -> "Oi. Consulto sua biblioteca local, progresso, coleções e conquistas, somente leitura."
-                    ReiIaPersonality.AMIGAVEL -> "Oi! Pergunta sobre seus animes, seu progresso ou como usar o ReiAnix que eu te ajudo."
+                    ReiIaPersonality.AMIGAVEL -> "Oi! Eu sou a Rei IA. Posso procurar um anime pelo nome " +
+                        "na sua biblioteca ou no AniList, recomendar por gênero, dizer onde você parou, " +
+                        "falar das suas conquistas e explicar como usar o ReiAnix. O que você gosta de assistir?"
                 },
                 chips = defaultChips(),
             )
@@ -235,6 +237,69 @@ class ReiIaBrain(
                 is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
                 is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
             }
+        }
+
+        // Correção do usuário / download / onde assistir / internet: entender
+        // a pergunta de verdade antes de qualquer recomendação (teste do
+        // Reinan 2026-12-21: "quais lugares você recomenda pra baixar?" caía
+        // em recomendação de biblioteca por causa da palavra "recomenda").
+        val isCorrection = containsAny(
+            q, "eu perguntei", "nao foi isso", "voce entendeu errado", "entendeu errado",
+            "nao e isso que eu", "eu quis dizer", "quis dizer",
+        )
+        val asksDownloadPlaces = containsAny(q, "baixar", "abaixar", "download") &&
+            containsAny(
+                q, "lugar", "site", "onde", "quais", "como", "quero", "recomenda",
+                "pra assistir", "para assistir",
+            )
+        val asksWhereToWatch = containsAny(
+            q, "onde assistir", "onde assisto", "plataforma", "streaming",
+            "anime online", "animes online", "video online", "assistir online", "online para assistir", "online pra assistir",
+        )
+        if ((asksDownloadPlaces || asksWhereToWatch) &&
+            !containsAny(q, "como o reianix funciona", "como funciona o reianix")
+        ) {
+            val apology = if (isCorrection) "Você tem razão, desculpa — eu entendi errado. " else ""
+            return ReiIaReply(
+                apology + "Eu entendo que você quer praticidade pra assistir, mas não posso recomendar " +
+                    "sites ou links para baixar animes de forma não oficial. O ReiAnix também não baixa " +
+                    "nem transmite episódios: ele organiza os vídeos que já estão no seu aparelho.\n\n" +
+                    "O que eu posso fazer é te ajudar a encontrar qualquer obra na sua biblioteca ou no " +
+                    "catálogo do AniList, conferir sinopse, nota e gêneros, e te orientar a procurar nas " +
+                    "plataformas oficiais de streaming. Se você já tem os arquivos no aparelho, eu te " +
+                    "explico como adicionar a pasta no ReiAnix. Qual anime você está procurando?",
+                chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
+                clearFocus = true,
+            )
+        }
+        if (containsAny(
+                q, "pesquisar na internet", "pesquisa na internet", "acessa a internet",
+                "voce tem internet", "navegar na internet", "navega na internet",
+            )
+        ) {
+            return ReiIaReply(
+                "Eu não navego livremente pela internet, mas uso a busca interna do AniList, que já faz " +
+                    "parte do ReiAnix, para procurar títulos, sinopses, notas e gêneros fora da sua " +
+                    "biblioteca. Se você lembrar de alguma história ou cena de um anime que quer achar, " +
+                    "me conta os detalhes que eu tento descobrir qual é para você.",
+                chips = listOf("Recomenda um anime no AniList", "O que está em alta no AniList?"),
+                clearFocus = true,
+            )
+        }
+        if (isCorrection) {
+            return ReiIaReply(
+                "Você tem razão, desculpa — eu entendi errado. Me fala de novo do seu jeito que eu " +
+                    "respondo a pergunta certa: é sobre um anime específico, uma recomendação, seu " +
+                    "progresso ou como usar alguma parte do ReiAnix?",
+                chips = defaultChips(),
+            )
+        }
+        if (q in setOf("mas to", "to sim", "aham", "entendi", "beleza", "ta bom", "ok")) {
+            return ReiIaReply(
+                "Então me conta: o que você gosta de assistir? Posso recomendar algo do AniList pelo " +
+                    "seu gosto, ou a gente olha onde você parou na sua biblioteca.",
+                chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
+            )
         }
 
         if (containsAny(q, "recomenda", "recomendacao", "sugere", "o que assistir", "algo parecido", "em alta", "trending")) {
@@ -459,9 +524,9 @@ class ReiIaBrain(
 
         // Fora do padrão: admite, sem inventar.
         return ReiIaReply(
-            "Isso eu não sei te responder com certeza aqui. " +
-                "Eu respondo da sua biblioteca, das conquistas e da ajuda do ReiAnix, " +
-                "e pesquiso/recomendo no AniList quando você pede. Tenta um destes:",
+            "Hmm, essa eu não entendi direito — e prefiro não chutar. Me conta um pouco mais? " +
+                "Posso procurar um anime pelo nome, recomendar pelo seu gosto, dizer onde você parou " +
+                "ou explicar qualquer parte do ReiAnix. Por exemplo:",
             chips = defaultChips(),
         )
     }
