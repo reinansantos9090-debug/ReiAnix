@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -233,9 +237,19 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         // Cabeçalho limpo, sem barra colorida: foto do Rei redonda
         // centralizado no topo, nome "Rei" embaixo, voltar e ações nas pontas.
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding()
-                .padding(horizontal = ReiAnixTokens.Spacing.sm, vertical = ReiAnixTokens.Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth()
+                // safeDrawing inclui o recorte da câmera (furo no topo do
+                // Galaxy A15); statusBarsPadding sozinho deixava a foto
+                // centralizada por cima da câmera. Folga extra no topo
+                // garante a foto abaixo do recorte em qualquer aparelho.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(
+                    start = ReiAnixTokens.Spacing.sm,
+                    end = ReiAnixTokens.Spacing.sm,
+                    top = ReiAnixTokens.Spacing.lg,
+                    bottom = ReiAnixTokens.Spacing.sm,
+                ),
+            verticalAlignment = Alignment.Top,
         ) {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(
@@ -251,7 +265,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 Image(
                     painter = painterResource(R.drawable.rei_mascote),
                     contentDescription = null,
-                    modifier = Modifier.size(44.dp).clip(CircleShape),
+                    modifier = Modifier.size(64.dp).clip(CircleShape),
                     contentScale = ContentScale.Crop,
                 )
                 Text(
