@@ -202,7 +202,7 @@ class ReiIaBrain(
         ) {
             return when (val result = gateway.continuarEHistorico()) {
                 is AiResult.Ok -> ReiIaReply(
-                    "Você parou nestes:\n" + result.value.joinToString("\n") { "• ${it.card.title} — ${it.where}" },
+                    "Você parou nestes aqui, é só escolher por onde continuar:",
                     sourceLabel = "Na sua biblioteca",
                     cards = result.value.map { it.card },
                     chips = listOf("Recomenda algo parecido", "Quais são meus favoritos?"),
@@ -223,7 +223,7 @@ class ReiIaBrain(
                     val fav = result.value
                     val text = buildString {
                         if (fav.cards.isEmpty()) append("Sua Minha Lista ainda está vazia.")
-                        else append("Na sua Minha Lista:\n").append(fav.cards.joinToString("\n") { "• ${it.title}" })
+                        else append("Na sua Minha Lista tem estes aqui:")
                         if (fav.collections.isNotEmpty()) {
                             append("\n\nSuas coleções:\n")
                             append(fav.collections.joinToString("\n") { "• ${it.first} (${it.second} animes)" })
@@ -521,7 +521,7 @@ class ReiIaBrain(
                             pendingCandidates = found.value,
                         )
                         else -> ReiIaReply(
-                            "Achei estes na sua biblioteca:\n" + found.value.joinToString("\n") { "• ${it.title}" },
+                            "Achei ${found.value.size} na sua biblioteca:",
                             sourceLabel = "Na sua biblioteca",
                             cards = found.value,
                             chips = listOf("Quantos animes eu tenho?", "Recomenda um anime no AniList"),
@@ -583,10 +583,9 @@ class ReiIaBrain(
         notInLibraryPrefix: Boolean = false,
     ): ReiIaReply = when (val result = gateway.buscarAniList(title, 4)) {
         is AiResult.Ok -> ReiIaReply(
-            (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca. No AniList eu achei:\n"
-            else "No AniList eu achei:\n") +
-                result.value.joinToString("\n") { "• ${it.title}" } +
-                "\nÉ do catálogo do AniList: não está na sua biblioteca (salvo o que o card indicar) " +
+            (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca. No AniList eu achei estes:\n"
+            else "No AniList eu achei estes:\n") +
+                "É do catálogo do AniList: não está na sua biblioteca (salvo o que o card indicar) " +
                 "e eu não adiciono nem baixo nada nesta fase.",
             sourceLabel = "Segundo o AniList",
             originLabel = "Consulta ao AniList",
@@ -615,8 +614,7 @@ class ReiIaBrain(
         shortOnly: Boolean,
     ): ReiIaReply = when (val local = gateway.recomendar(null, genre, shortOnly)) {
         is AiResult.Ok -> ReiIaReply(
-            message + "\n\nEnquanto isso, da sua biblioteca eu iria nestes:\n" +
-                local.value.joinToString("\n") { "• ${it.title}" },
+            message + "\n\nEnquanto isso, da sua biblioteca eu iria nestes aqui:",
             sourceLabel = "Na sua biblioteca",
             cards = local.value,
             chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
