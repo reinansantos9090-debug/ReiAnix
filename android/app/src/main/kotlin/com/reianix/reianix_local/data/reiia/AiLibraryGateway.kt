@@ -150,7 +150,7 @@ class AiLibraryGateway(
             is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> r.value
             else -> return@guard AiResult.Failure(UNAVAILABLE)
         }
-        val cards = favs.take(limit.coerceIn(1, 12)).mapNotNull { anime(it.animeId) }
+        val cards = favs.take(limit.coerceIn(1, REI_MAX_CARDS) + 4).mapNotNull { anime(it.animeId) }.take(limit.coerceIn(1, REI_MAX_CARDS))
             .map { card(it, "Na Minha Lista") }
         val collections = runCatching { deps.personalCollectionsRepository.load() }
             .getOrDefault(emptyList()).take(12).map { it.name.take(60) to it.animeIds.size }
@@ -158,17 +158,21 @@ class AiLibraryGateway(
     }
 
     // 6) recomendar (recommendLocal com semente e/ou gênero; só biblioteca)
-    suspend fun recomendar(seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
-        val cap = limit.coerceIn(1, 8)
+    suspend fun recomendar(
+        seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
+        excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
         if (seedAnimeId != null) {
-            val recs = runCatching { deps.personalAnimeService.recommendLocal(seedAnimeId, cap) }
+            val recs = runCatching { deps.personalAnimeService.recommendLocal(seedAnimeId, cap + excludeLocalIds.size + 4) }
                 .getOrElse { return@guard AiResult.Failure(UNAVAILABLE) }
-            val cards = recs.mapNotNull { rec -> anime(rec.animeId)?.let { card(it, rec.reason.take(90)) } }
+            val cards = recs.filter { it.animeId !in excludeLocalIds && it.animeId != seedAnimeId }
+                .mapNotNull { rec -> anime(rec.animeId)?.let { card(it, rec.reason.take(90)) } }.take(cap)
             return@guard if (cards.isEmpty()) AiResult.Empty("Não achei nada parecido o bastante na sua biblioteca.")
             else AiResult.Ok(cards)
         }
         val page = when (val r = deps.libraryQueryService.searchAnime(
-            "", genreKey = genre?.takeIf { it.isNotBlank() }, limit = 40,
+            "", genreKey = genre?.takeIf { it.isNotBlank() }, limit = 60,
         )) {
             is ReiAnixLibraryQueryResult.Success -> r.value.animeIds
             is ReiAnixLibraryQueryResult.Empty -> return@guard AiResult.Empty(
@@ -177,8 +181,8 @@ class AiLibraryGateway(
             )
             else -> return@guard AiResult.Failure(UNAVAILABLE)
         }
-        var records = page.mapNotNull { anime(it) }
-        if (shortOnly) {
+        var records = page.mapNotNull { anime(it) }.filter { it.id !in excludeLocalIds }
+        if (shortOnly || longOnly) {
             // "Curto" = poucos episódios disponíveis, dito assim — sem duração inventada.
             val withCount = records.map { rec ->
                 val count = when (val r = deps.libraryQueryService.episodesForAnime(rec.id)) {
@@ -186,7 +190,8 @@ class AiLibraryGateway(
                     else -> Int.MAX_VALUE
                 }
                 rec to count
-            }.filter { it.second in 1..14 }.sortedBy { it.second }
+            }.filter { if (longOnly) it.second >= 24 else it.second in 1..14 }
+                .sortedBy { if (longOnly) -it.second else it.second }
             records = withCount.map { it.first }
             val cards = withCount.take(cap).map { (rec, count) ->
                 card(rec, "$count episódios disponíveis" + (genre?.let { " · $it" } ?: ""))
@@ -224,10 +229,10 @@ class AiLibraryGateway(
     suspend fun buscarAniList(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
         val clean = term.trim().take(80)
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
-        when (val r = deps.aniListIntegrationService.search(clean, limit.coerceIn(1, 10))) {
+        when (val r = deps.aniListIntegrationService.search(clean, (limit.coerceIn(1, REI_MAX_CARDS) + 2).coerceAtMost(10))) {
             is AniListResult.Success -> {
                 val cards = mutableListOf<AiAnimeCard>()
-                for (anime in r.value) cards += aniListCard(anime)
+                for (anime in r.value) { cards += aniListCard(anime); if (cards.size >= limit.coerceIn(1, REI_MAX_CARDS)) break }
                 if (cards.isEmpty()) AiResult.Empty("Não achei “$clean” no AniList.")
                 else AiResult.Ok(cards)
             }
@@ -243,9 +248,11 @@ class AiLibraryGateway(
         trending: Boolean = false,
         shortOnly: Boolean = false,
         excludeAniListId: Int? = null,
-        limit: Int = 4,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
-        val cap = limit.coerceIn(1, 8)
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
         val sort = when {
             trending -> AniListDiscoverSort.TRENDING_DESC
             genre.isNullOrBlank() -> AniListDiscoverSort.SCORE_DESC
@@ -254,13 +261,14 @@ class AiLibraryGateway(
         when (val r = deps.aniListIntegrationService.discover(
             genre = genre?.takeIf { it.isNotBlank() },
             sort = sort,
-            limit = (cap + 6).coerceAtMost(10),
+            limit = (cap * 2 + 6 + excludeAniListIds.size).coerceAtMost(50),
             maxEpisodes = if (shortOnly) 14 else null,
         )) {
             is AniListResult.Success -> {
                 val fresh = mutableListOf<AiAnimeCard>()
                 for (anime in r.value) {
-                    if (anime.id == excludeAniListId) continue
+                    if (anime.id == excludeAniListId || anime.id in excludeAniListIds) continue
+                    if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
                     if (fresh.size >= cap) break
@@ -279,17 +287,20 @@ class AiLibraryGateway(
     suspend fun parecidosAniList(
         seedAniListId: Int,
         shortOnly: Boolean = false,
-        limit: Int = 3,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
-        val cap = limit.coerceIn(1, 8)
-        when (val r = deps.aniListIntegrationService.recommended(seedAniListId, 25)) {
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        when (val r = deps.aniListIntegrationService.recommended(seedAniListId, 40)) {
             is AniListResult.Success -> {
                 val fresh = mutableListOf<AiAnimeCard>()
                 val seen = mutableSetOf<Int>()
                 for (anime in r.value) {
-                    if (anime.id == seedAniListId || !seen.add(anime.id)) continue
+                    if (anime.id == seedAniListId || anime.id in excludeAniListIds || !seen.add(anime.id)) continue
                     if (anime.format == "MUSIC" || anime.format == "SPECIAL") continue
                     if (shortOnly && (anime.episodes == null || anime.episodes > 30)) continue
+                    if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
                     if (fresh.size >= cap) break
