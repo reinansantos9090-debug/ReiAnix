@@ -230,7 +230,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        // Cabeçalho limpo, sem barra colorida: ícone do ReiAnix redondo
+        // Cabeçalho limpo, sem barra colorida: foto do Rei redonda
         // centralizado no topo, nome "Rei" embaixo, voltar e ações nas pontas.
         Row(
             Modifier.fillMaxWidth().statusBarsPadding()
@@ -249,7 +249,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Image(
-                    painter = painterResource(R.mipmap.ic_launcher),
+                    painter = painterResource(R.drawable.rei_mascote),
                     contentDescription = null,
                     modifier = Modifier.size(44.dp).clip(CircleShape),
                     contentScale = ContentScale.Crop,
