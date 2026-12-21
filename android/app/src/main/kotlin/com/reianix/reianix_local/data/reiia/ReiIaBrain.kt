@@ -247,7 +247,8 @@ class ReiIaBrain(
             q, "eu perguntei", "nao foi isso", "voce entendeu errado", "entendeu errado",
             "nao e isso que eu", "eu quis dizer", "quis dizer",
         )
-        val asksDownloadPlaces = containsAny(q, "baixar", "abaixar", "download") &&
+        val asksDownloadPlaces = (containsAny(q, "baixar", "abaixar", "download", "baixo um anime", "baixo anime") ||
+            (containsAny(q, "site", "lugares", "lugar") && containsAny(q, "assistir", "anime"))) &&
             containsAny(
                 q, "lugar", "site", "onde", "quais", "como", "quero", "recomenda",
                 "pra assistir", "para assistir",
@@ -280,8 +281,8 @@ class ReiIaBrain(
             return ReiIaReply(
                 "Eu não navego livremente pela internet, mas uso a busca interna do AniList, que já faz " +
                     "parte do ReiAnix, para procurar títulos, sinopses, notas e gêneros fora da sua " +
-                    "biblioteca. Se você lembrar de alguma história ou cena de um anime que quer achar, " +
-                    "me conta os detalhes que eu tento descobrir qual é para você.",
+                    "biblioteca. Se você lembrar o nome ou o gênero de um anime que quer achar, " +
+                    "me fala que eu procuro para você.",
                 chips = listOf("Recomenda um anime no AniList", "O que está em alta no AniList?"),
                 clearFocus = true,
             )
