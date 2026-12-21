@@ -1343,14 +1343,14 @@
     <string name="reiia_empty_body">Posso procurar um anime pelo nome na sua biblioteca ou no AniList, recomendar por gênero, contar quantos episódios você tem, dizer onde parou, falar das conquistas e explicar como usar o ReiAnix. O que você gosta de assistir?</string>
     <string name="reiia_empty_transparency">Ela só consulta: sua biblioteca e, quando você pede, o catálogo do AniList. Não altera sua biblioteca nem seus arquivos. Não escreva dados pessoais aqui.</string>
     <string name="reiia_transparency_title">O que a Rei IA pode fazer</string>
-    <string name="reiia_transparency_body">Nesta fase, a Rei IA conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura. Ela não altera sua biblioteca nem seus arquivos e não abre telas nem episódios por você. A conversa e a memória ficam neste aparelho, num arquivo próprio da Rei IA. Quando você pede busca ou recomendação fora da biblioteca, só o termo ou o gênero do pedido é consultado no AniList (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos); sua biblioteca, histórico e dados pessoais não saem do aparelho. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
+    <string name="reiia_transparency_body">Nesta fase, a Rei IA conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura. Ela não altera sua biblioteca nem seus arquivos e não abre telas nem episódios por você. A conversa e a memória ficam neste aparelho, num arquivo próprio da Rei IA. Quando você pede busca ou recomendação fora da biblioteca, só o termo, o gênero ou o código do anime de referência do pedido é consultado no AniList (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos); sua biblioteca, histórico e dados pessoais não saem do aparelho. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
     <string name="reiia_understood">Entendi</string>
     <string name="reiia_what_can_do">O que a Rei IA pode fazer</string>
     <string name="reiia_personality">Personalidade</string>
     <string name="reiia_memory">Memória</string>
     <string name="reiia_memory_desc">Desligada por padrão. Um fato só é guardado quando você confirma.</string>
     <string name="reiia_delete_memory">Apagar memória</string>
-    <string name="reiia_local_only">Conversa e memória ficam neste aparelho. Busca/recomendação no AniList envia só o termo ou o gênero do pedido (ou, numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos).</string>
+    <string name="reiia_local_only">Conversa e memória ficam neste aparelho. Busca/recomendação no AniList envia só o termo, o gênero ou o código do anime de referência do pedido (ou, numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos).</string>
     <string name="reiia_clear_conversation">Apagar conversa</string>
     <string name="reiia_clear_conversation_body">Apagar toda a conversa com a Rei IA? Isso não apaga nada da sua biblioteca.</string>
     <string name="reiia_clear_all">Apagar tudo da Rei IA</string>
