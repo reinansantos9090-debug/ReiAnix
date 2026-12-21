@@ -6,10 +6,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// Fase 1 SÓ LOCAL: o portão de verificação do provedor grátis reprovou ao vivo
-// em 2026-12-21 (HTTP 400 em todas as tentativas, modelo inconsistente,
-// limites 45s/100 dia por IP). Sem adapter online, sem substituto silencioso,
-// sem chave embutida. Online só volta com novo portão e decisão do Reinan.
+// Fase 1: conversa e consultas locais + consulta externa SOMENTE LEITURA ao
+// AniList (integração que o ReiAnix já tem), a pedido do Reinan em 2026-12-21.
+// Só o termo ou o gênero pedido sai do aparelho; biblioteca, histórico e
+// dados pessoais nunca saem. LLM online continua reprovado no portão de
+// verificação (HTTP 400 ao vivo) — sem adapter, sem chave embutida.
 
 data class ReiIaSession(
     val focusAnimeId: Long? = null,
@@ -126,17 +127,19 @@ class ReiIaBrain(
         if (containsAny(q, "quem e voce", "seu nome", "o que voce e")) {
             return ReiIaReply(
                 "Eu sou a Rei IA, a assistente do ReiAnix. Conheço sua biblioteca neste aparelho, " +
-                    "explico o app sem inventar e, nesta fase, só consulto: não altero nada.",
+                    "explico o app sem inventar, pesquiso e recomendo pelo AniList quando você pede " +
+                    "e, nesta fase, só consulto: não altero nada.",
                 chips = defaultChips(),
             )
         }
         if (containsAny(q, "o que a rei ia pode fazer", "o que voce pode fazer", "o que voce sabe fazer", "suas capacidades")) {
             return ReiIaReply(
                 "Posso: contar seus animes e episódios, dizer onde você parou, buscar na biblioteca, " +
-                    "mostrar favoritos e coleções, recomendar do seu acervo, falar das conquistas, " +
+                    "mostrar favoritos e coleções, recomendar do seu acervo ou pesquisar e recomendar " +
+                    "no AniList (só o termo ou o gênero pedido sai do aparelho), falar das conquistas, " +
                     "explicar como usar o ReiAnix e fazer contas e conversões.\n" +
-                    "Não posso nesta fase: alterar biblioteca ou ajustes, abrir telas ou episódios, " +
-                    "baixar ou assistir online, nem falar por voz.",
+                    "Não posso nesta fase: alterar biblioteca ou ajustes, adicionar anime, abrir telas " +
+                    "ou episódios, baixar ou assistir online, nem falar por voz.",
                 sourceLabel = "Da ajuda do ReiAnix",
                 chips = defaultChips(),
             )
@@ -234,10 +237,22 @@ class ReiIaBrain(
             }
         }
 
-        if (containsAny(q, "recomenda", "recomendacao", "sugere", "o que assistir", "algo parecido")) {
+        if (containsAny(q, "recomenda", "recomendacao", "sugere", "o que assistir", "algo parecido", "em alta", "trending")) {
+            if (containsAny(q, "hentai", "ecchi", "adulto", "pornograf")) {
+                return ReiIaReply(
+                    "Recomendação adulta eu não faço. Posso recomendar romance, comédia, ação, " +
+                        "fantasia e outros gêneros, da sua biblioteca ou do AniList.",
+                    chips = listOf("Recomenda um romance no AniList", "Recomenda um anime da minha biblioteca"),
+                )
+            }
             val genre = genreOf(q)
             val shortOnly = containsAny(q, "curto", "curta", "poucos episodios")
+            val trending = containsAny(q, "em alta", "trending", "bombando")
+            val wantsLibraryOnly = containsAny(
+                q, "da minha biblioteca", "do meu acervo", "que eu ja tenho", "que eu tenho",
+            )
             val seedTitle = extractAfter(q, listOf("parecido com", "parecida com", "tipo", "igual a"))
+                ?.removeSuffix(" no anilist")?.trim()
             var seedId: Long? = null
             if (seedTitle != null) {
                 when (val found = gateway.buscar(seedTitle, 3)) {
@@ -245,22 +260,106 @@ class ReiIaBrain(
                     else -> Unit
                 }
             }
-            if (seedId == null && containsAny(q, "parecido", "parecida")) {
+            if (seedId == null && containsAny(q, "parecido", "parecida") && seedTitle == null) {
                 seedId = session.focusAnimeId
             }
-            return when (val result = gateway.recomendar(seedId, genre, shortOnly)) {
+
+            // Semente na biblioteca e sem pedido externo: parecido local, como antes.
+            if (seedId != null && !containsAny(q, "anilist", "fora da biblioteca", "fora da minha biblioteca")) {
+                return when (val result = gateway.recomendar(seedId, genre, shortOnly)) {
+                    is AiResult.Ok -> ReiIaReply(
+                        "Parecidos na sua biblioteca:\n" +
+                            result.value.joinToString("\n") { "• ${it.title}" + (it.detail?.let { d -> " — $d" } ?: "") },
+                        sourceLabel = "Na sua biblioteca",
+                        cards = result.value,
+                        chips = listOfNotNull(
+                            seedTitle?.let { "Recomenda algo parecido com $it no AniList" },
+                            "Recomenda um anime no AniList",
+                        ),
+                        focusAnimeId = result.value.firstOrNull()?.animeId,
+                        focusTitle = result.value.firstOrNull()?.title,
+                    )
+                    is AiResult.Empty -> ReiIaReply(
+                        result.message + " Quer que eu procure parecidos no AniList?",
+                        chips = listOfNotNull(
+                            seedTitle?.let { "Recomenda algo parecido com $it no AniList" },
+                            "Recomenda um anime no AniList",
+                        ),
+                    )
+                    is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+                }
+            }
+
+            if (wantsLibraryOnly) {
+                return when (val result = gateway.recomendar(null, genre, shortOnly)) {
+                    is AiResult.Ok -> ReiIaReply(
+                        (if (shortOnly) "Curtos da sua biblioteca (poucos episódios disponíveis):\n"
+                        else "Da sua biblioteca, eu iria nestes:\n") +
+                            result.value.joinToString("\n") { "• ${it.title}" + (it.detail?.let { d -> " — $d" } ?: "") },
+                        sourceLabel = "Na sua biblioteca",
+                        cards = result.value,
+                        chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
+                        focusAnimeId = result.value.firstOrNull()?.animeId,
+                        focusTitle = result.value.firstOrNull()?.title,
+                    )
+                    is AiResult.Empty -> ReiIaReply(
+                        result.message + " Quer uma recomendação do AniList, fora da biblioteca?",
+                        chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
+                    )
+                    is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+                }
+            }
+
+            // Recomendação externa: AniList, somente leitura. Semente fora da
+            // biblioteca vira busca do título no AniList e o gênero dela guia
+            // a descoberta (só o título/gênero sai do aparelho).
+            var effectiveGenre = genre
+            var excludeId: Int? = null
+            var seedNote: String? = null
+            if (seedTitle != null) {
+                when (val seed = gateway.buscarAniList(seedTitle, 1)) {
+                    is AiResult.Ok -> {
+                        val first = seed.value.firstOrNull()
+                        excludeId = first?.aniListId
+                        if (effectiveGenre == null) effectiveGenre = first?.genres?.firstOrNull()
+                        seedNote = first?.let { "Parecidos com ${it.title}, pelo AniList" }
+                    }
+                    is AiResult.Empty -> return ReiIaReply(
+                        "Não achei “$seedTitle” na sua biblioteca nem no AniList, então não vou chutar parecido. " +
+                            "Confere o nome ou pede por gênero, tipo “recomenda um romance”.",
+                        chips = listOf("Recomenda um romance no AniList", "Recomenda um anime da minha biblioteca"),
+                    )
+                    is AiResult.Failure -> return aniListFailureWithLocalFallback(seed.message, genre, shortOnly)
+                }
+            }
+            val tasteGenre = if (effectiveGenre == null && !trending) gateway.generoFavoritoLocal() else null
+            val result = gateway.recomendarAniList(
+                genre = effectiveGenre ?: tasteGenre,
+                trending = trending,
+                shortOnly = shortOnly,
+                excludeAniListId = excludeId,
+            )
+            return when (result) {
                 is AiResult.Ok -> ReiIaReply(
-                    (if (shortOnly) "Curtos da sua biblioteca (poucos episódios disponíveis):\n"
-                    else "Da sua biblioteca, eu iria nestes:\n") +
-                        result.value.joinToString("\n") { "• ${it.title}" + (it.detail?.let { d -> " — $d" } ?: "") },
-                    sourceLabel = "Na sua biblioteca",
+                    (seedNote?.let { "$it:\n" }
+                        ?: if (trending) "Em alta no AniList agora:\n"
+                        else if (effectiveGenre != null) "Do AniList, fora da sua biblioteca:\n"
+                        else if (tasteGenre != null) "Do AniList, no gênero que mais aparece nos seus favoritos:\n"
+                        else "Bem avaliados no AniList, fora da sua biblioteca:\n") +
+                        result.value.joinToString("\n") { "• ${it.title}" } +
+                        "\nEstes são do catálogo do AniList: não estão na sua biblioteca e eu não adiciono nem baixo nada nesta fase.",
+                    sourceLabel = "Segundo o AniList",
+                    originLabel = "Consulta ao AniList",
                     cards = result.value,
-                    chips = listOf("Recomenda um romance curto", "O que eu estava assistindo?"),
-                    focusAnimeId = result.value.firstOrNull()?.animeId,
-                    focusTitle = result.value.firstOrNull()?.title,
+                    chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
                 )
-                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
-                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+                is AiResult.Empty -> ReiIaReply(
+                    result.message,
+                    sourceLabel = "Segundo o AniList",
+                    originLabel = "Consulta ao AniList",
+                    chips = listOf("Recomenda um anime da minha biblioteca", "O que está em alta no AniList?"),
+                )
+                is AiResult.Failure -> aniListFailureWithLocalFallback(result.message, genre, shortOnly)
             }
         }
 
@@ -272,7 +371,20 @@ class ReiIaBrain(
         )
         // "tem naruto na biblioteca?": o título vem entre "tem" e "na biblioteca".
         val asksInLibrary = q.startsWith("tem ") && "biblioteca" in q
-        if (title != null && (wantsDetails || asksInLibrary || containsAny(q, "procura", "busca", "tem na biblioteca", "acha"))) {
+        val wantsAniList = containsAny(q, "anilist", "fora da biblioteca", "fora da minha biblioteca")
+        if (title != null && (wantsDetails || asksInLibrary || wantsAniList ||
+                containsAny(q, "procura", "busca", "tem na biblioteca", "acha"))
+        ) {
+            if (containsAny(q, "hentai", "pornograf")) {
+                return ReiIaReply(
+                    "Busca adulta eu não faço. Posso procurar outro anime na sua biblioteca ou no AniList.",
+                    chips = defaultChips(),
+                )
+            }
+            // Pedido explícito de AniList: direto ao catálogo, somente leitura.
+            if (wantsAniList && !asksInLibrary) {
+                return aniListSearchReply(title)
+            }
             return when (val found = gateway.buscar(title, 6)) {
                 is AiResult.Ok -> {
                     val exact = found.value.firstOrNull {
@@ -292,17 +404,17 @@ class ReiIaBrain(
                             "Achei estes na sua biblioteca:\n" + found.value.joinToString("\n") { "• ${it.title}" },
                             sourceLabel = "Na sua biblioteca",
                             cards = found.value,
-                            chips = listOf("Quantos animes eu tenho?", "Recomenda um anime da minha biblioteca"),
+                            chips = listOf("Quantos animes eu tenho?", "Recomenda um anime no AniList"),
                             focusAnimeId = found.value.firstOrNull()?.animeId,
                             focusTitle = found.value.firstOrNull()?.title,
                         )
                     }
                 }
-                is AiResult.Empty -> ReiIaReply(
-                    found.message + " Se o arquivo estiver numa pasta autorizada, confere em Ajustes → Pastas e roda Atualizar biblioteca.",
-                    sourceLabel = "Na sua biblioteca",
-                    chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
-                )
+                is AiResult.Empty -> {
+                    // Não está na biblioteca: consulta o AniList e deixa claro
+                    // que é catálogo externo, sem adicionar/baixar nada.
+                    aniListSearchReply(title, notInLibraryPrefix = true)
+                }
                 is AiResult.Failure -> ReiIaReply(found.message, chips = defaultChips())
             }
         }
@@ -330,9 +442,60 @@ class ReiIaBrain(
         // Fora do padrão: admite, sem inventar.
         return ReiIaReply(
             "Isso eu não sei te responder com certeza aqui. " +
-                "Eu respondo da sua biblioteca, das conquistas e da ajuda do ReiAnix; " +
-                "nesta fase eu funciono só no aparelho, sem enviar nada para fora. Tenta um destes:",
+                "Eu respondo da sua biblioteca, das conquistas e da ajuda do ReiAnix, " +
+                "e pesquiso/recomendo no AniList quando você pede. Tenta um destes:",
             chips = defaultChips(),
+        )
+    }
+
+    /** Busca externa no AniList: catálogo somente leitura, card não clicável. */
+    private suspend fun aniListSearchReply(
+        title: String,
+        notInLibraryPrefix: Boolean = false,
+    ): ReiIaReply = when (val result = gateway.buscarAniList(title, 4)) {
+        is AiResult.Ok -> ReiIaReply(
+            (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca. No AniList eu achei:\n"
+            else "No AniList eu achei:\n") +
+                result.value.joinToString("\n") { "• ${it.title}" } +
+                "\nÉ do catálogo do AniList: não está na sua biblioteca (salvo o que o card indicar) " +
+                "e eu não adiciono nem baixo nada nesta fase.",
+            sourceLabel = "Segundo o AniList",
+            originLabel = "Consulta ao AniList",
+            cards = result.value,
+            chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
+        )
+        is AiResult.Empty -> ReiIaReply(
+            (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca nem no AniList. " else "") +
+                result.message +
+                " Se o arquivo estiver numa pasta autorizada, confere em Ajustes → Pastas e roda Atualizar biblioteca.",
+            sourceLabel = "Segundo o AniList",
+            originLabel = "Consulta ao AniList",
+            chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
+        )
+        is AiResult.Failure -> ReiIaReply(
+            (if (notInLibraryPrefix) "Não achei “$title” na sua biblioteca. " else "") + result.message,
+            chips = listOf("Como adiciono meus animes?", "Recomenda um anime da minha biblioteca"),
+        )
+    }
+
+    /** AniList indisponível: avisa honesto e oferece o que dá localmente. */
+    private suspend fun aniListFailureWithLocalFallback(
+        message: String,
+        genre: String?,
+        shortOnly: Boolean,
+    ): ReiIaReply = when (val local = gateway.recomendar(null, genre, shortOnly)) {
+        is AiResult.Ok -> ReiIaReply(
+            message + "\n\nEnquanto isso, da sua biblioteca eu iria nestes:\n" +
+                local.value.joinToString("\n") { "• ${it.title}" },
+            sourceLabel = "Na sua biblioteca",
+            cards = local.value,
+            chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
+            focusAnimeId = local.value.firstOrNull()?.animeId,
+            focusTitle = local.value.firstOrNull()?.title,
+        )
+        else -> ReiIaReply(
+            message,
+            chips = listOf("Recomenda um anime da minha biblioteca", "Quantos animes eu tenho?"),
         )
     }
 
@@ -439,6 +602,8 @@ class ReiIaBrain(
             if (index >= 0) {
                 var rest = q.substring(index + pattern.length).trim()
                 rest = rest.removeSuffix(" na biblioteca").removeSuffix(" na minha biblioteca")
+                    .removeSuffix(" no anilist").removeSuffix(" fora da biblioteca")
+                    .removeSuffix(" fora da minha biblioteca")
                     .removePrefix("o anime ").removePrefix("anime ").trim()
                 if (rest.length >= 2 && rest !in setOf("ele", "esse", "isso")) return rest
             }
@@ -560,7 +725,8 @@ class ReiIaBrain(
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",
             "Quantos animes eu tenho?",
-            "Recomenda um romance curto",
+            "Recomenda um romance curto no AniList",
+            "Recomenda um anime da minha biblioteca",
             "Quais são meus favoritos?",
             "Como troco o wallpaper?",
             "Como estou no Colecionador?",
