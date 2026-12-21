@@ -1,6 +1,10 @@
 package com.reianix.reianix_local.data.reiia
 
 import com.reianix.reianix_local.ReiAnixAppDependencies
+import com.reianix.reianix_local.data.anilist.AniListAnime
+import com.reianix.reianix_local.data.anilist.AniListDiscoverSort
+import com.reianix.reianix_local.data.anilist.AniListError
+import com.reianix.reianix_local.data.anilist.AniListResult
 import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
 import com.reianix.reianix_local.data.sqlite.ReiAnixAnimeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixEpisodeRecord
@@ -33,7 +37,11 @@ data class AiCollector(
 )
 
 /**
- * As 7 consultas internas somente leitura da fase 1 (juiz §6). Interface
+ * As 7 consultas internas somente leitura da fase 1 (juiz §6), mais a
+ * consulta externa somente leitura ao AniList (busca/recomendação), que usa
+ * o serviço AniList existente do ReiAnix e só envia o termo ou o gênero
+ * pedido — biblioteca, histórico e dados pessoais nunca saem do aparelho.
+ * Interface
  * interna do código local.
  * Nenhuma função de escrita é alcançável daqui; loadJourney() só é chamado
  * em colecionador(), sob pergunta explícita de conquistas/nível.
@@ -208,6 +216,139 @@ class AiLibraryGateway(
                 journey.episodesCompleted, journey.animesCompleted,
             ),
         )
+    }
+
+    // 8) AniList: busca por nome fora da biblioteca (somente leitura).
+    // Só o termo digitado sai do aparelho. Resultado já na biblioteca é
+    // marcado como tal; nada é adicionado, baixado ou aberto.
+    suspend fun buscarAniList(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
+        val clean = term.trim().take(80)
+        if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
+        when (val r = deps.aniListIntegrationService.search(clean, limit.coerceIn(1, 10))) {
+            is AniListResult.Success -> {
+                val cards = mutableListOf<AiAnimeCard>()
+                for (anime in r.value) cards += aniListCard(anime)
+                if (cards.isEmpty()) AiResult.Empty("Não achei “$clean” no AniList.")
+                else AiResult.Ok(cards)
+            }
+            is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+        }
+    }
+
+    // 9) AniList: recomendação por gênero/popularidade (somente leitura).
+    // Só o gênero sai do aparelho. Quem já está na biblioteca fica de fora
+    // da recomendação (conferência local, sem enviar a biblioteca).
+    suspend fun recomendarAniList(
+        genre: String?,
+        trending: Boolean = false,
+        shortOnly: Boolean = false,
+        excludeAniListId: Int? = null,
+        limit: Int = 4,
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, 8)
+        val sort = when {
+            trending -> AniListDiscoverSort.TRENDING_DESC
+            genre.isNullOrBlank() -> AniListDiscoverSort.SCORE_DESC
+            else -> AniListDiscoverSort.POPULARITY_DESC
+        }
+        when (val r = deps.aniListIntegrationService.discover(
+            genre = genre?.takeIf { it.isNotBlank() },
+            sort = sort,
+            limit = cap + 8,
+            maxEpisodes = if (shortOnly) 14 else null,
+        )) {
+            is AniListResult.Success -> {
+                val fresh = mutableListOf<AiAnimeCard>()
+                for (anime in r.value) {
+                    if (anime.id == excludeAniListId) continue
+                    if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
+                    fresh += aniListCard(anime)
+                    if (fresh.size >= cap) break
+                }
+                if (fresh.isEmpty()) AiResult.Empty(
+                    "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro.",
+                ) else AiResult.Ok(fresh)
+            }
+            is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+        }
+    }
+
+    /**
+     * Gênero que mais aparece nos favoritos, calculado só neste aparelho.
+     * Serve para recomendação genérica: o que sai é só o nome do gênero.
+     */
+    suspend fun generoFavoritoLocal(): String? = guard {
+        val favs = when (val r = deps.personalListService.list()) {
+            is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> r.value
+            else -> return@guard AiResult.Empty("")
+        }
+        val counts = mutableMapOf<String, Int>()
+        for (fav in favs.take(40)) {
+            val rec = anime(fav.animeId) ?: continue
+            parseGenres(rec.genresJson).forEach { genre ->
+                if (!ReiAnixAdultArtworkPolicy.blocked(listOf(genre))) {
+                    counts[genre] = (counts[genre] ?: 0) + 1
+                }
+            }
+        }
+        val best = counts.maxByOrNull { it.value }?.key
+        if (best.isNullOrBlank()) AiResult.Empty("") else AiResult.Ok(best)
+    }.let { (it as? AiResult.Ok)?.value }
+
+    private suspend fun aniListCard(anime: AniListAnime): AiAnimeCard {
+        val inLibrary = deps.aniListIntegrationService
+            .findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()
+        val detail = buildString {
+            val parts = listOfNotNull(
+                anime.episodes?.takeIf { it > 0 }?.let { "$it episódios" },
+                anime.format,
+                if (inLibrary) "Já está na sua biblioteca" else "Fora da sua biblioteca",
+            )
+            append(parts.joinToString(" · "))
+            cleanSynopsis(anime.description)?.let {
+                append("\nSinopse do AniList (em inglês): ").append(it)
+            }
+        }
+        return AiAnimeCard(
+            animeId = 0,
+            title = anime.preferredTitle.ifBlank { "Sem título no AniList" }.take(120),
+            year = anime.seasonYear,
+            genres = anime.genres.take(3),
+            scoreLabel = anime.averageScore?.takeIf { it > 0 }?.let {
+                String.format(Locale("pt", "BR"), "★ %.1f", it / 10.0)
+            },
+            detail = detail,
+            coverUrl = anime.coverLargeUrl
+                ?.takeIf { !ReiAnixAdultArtworkPolicy.blocked(anime.genres) },
+            aniListId = anime.id,
+        )
+    }
+
+    /** Sinopse curta e limpa: sem HTML/markdown, sem inventar tradução. */
+    private fun cleanSynopsis(raw: String?): String? {
+        val text = raw.orEmpty()
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\[(.*?)\\]\\([^)]*\\)"), "$1")
+            .replace("**", "").replace("__", "").replace("~!", "").replace("!~", "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (text.length < 20) return null
+        return if (text.length <= 240) text else text.take(237).trimEnd() + "…"
+    }
+
+    private fun aniListErrorMessage(error: AniListError): String = when (error) {
+        is AniListError.Network ->
+            "Não consegui consultar o AniList agora — parece que você está sem internet. " +
+                "Não vou inventar recomendação; tenta de novo quando a conexão voltar."
+        is AniListError.RateLimited ->
+            "O AniList pediu uma pausa" +
+                (error.retryAfterSeconds?.let { " de uns ${it}s" } ?: "") +
+                ". Espera um pouquinho e pede de novo."
+        is AniListError.InvalidRequest ->
+            "O AniList está desativado nos Ajustes do ReiAnix (Metadados e Capas → Usar AniList), " +
+                "então não consigo pesquisar fora da biblioteca."
+        else ->
+            "O AniList não respondeu direito agora. Não vou inventar resultado; tenta de novo daqui a pouco."
     }
 
     suspend fun existe(animeId: Long): Boolean = anime(animeId) != null
