@@ -27,6 +27,8 @@ enum class ReiIaPersonality(val id: String, val label: String, val tone: String)
  * montar/revalidar o card informativo. Fase 1 é só local: nada sai do aparelho.
  * coverPath é caminho local da capa, usado só pela UI e pelo histórico próprio
  * da Rei IA neste aparelho; nunca vai para prompt, rede ou identificador externo.
+ * Card externo (AniList): animeId = 0, aniListId preenchido e coverUrl remota
+ * pública do AniList. Nunca misturar id AniList com id local da biblioteca.
  */
 data class AiAnimeCard(
     val animeId: Long,
@@ -39,6 +41,8 @@ data class AiAnimeCard(
     val favorite: Boolean = false,
     val coverPath: String? = null,
     val gone: Boolean = false,
+    val aniListId: Int? = null,
+    val coverUrl: String? = null,
 )
 
 data class ReiIaMessage(
