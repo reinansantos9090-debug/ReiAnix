@@ -36,9 +36,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.LibraryBooks
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -432,51 +429,6 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             item { Spacer(Modifier.height(ReiAnixTokens.Spacing.sm)) }
         }
 
-        // Seção SUGESTÕES do mockup: chips com ícone acima do campo,
-        // só no começo da conversa; somem depois do primeiro envio.
-        if (messages.isEmpty()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-            Column(
-                Modifier.fillMaxWidth().padding(
-                    start = ReiAnixTokens.Spacing.md,
-                    end = ReiAnixTokens.Spacing.md,
-                    top = ReiAnixTokens.Spacing.md,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    stringResource(R.string.reiia_suggestions),
-                    style = ReiAnixTokens.TypographyTokens.secondary,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.8.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
-                    item {
-                        SuggestionChip(
-                            icon = Icons.Filled.Search,
-                            label = stringResource(R.string.reiia_chip_find),
-                            enabled = !busy,
-                        ) { send("Recomenda um anime") }
-                    }
-                    item {
-                        SuggestionChip(
-                            icon = Icons.Filled.LibraryBooks,
-                            label = stringResource(R.string.reiia_chip_library),
-                            enabled = !busy,
-                        ) { send("Quantos animes eu tenho?") }
-                    }
-                    item {
-                        SuggestionChip(
-                            icon = Icons.Filled.HelpOutline,
-                            label = stringResource(R.string.reiia_chip_help),
-                            enabled = !busy,
-                        ) { send("O que você pode fazer?") }
-                    }
-                }
-            }
-        }
-
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
@@ -606,44 +558,6 @@ private fun ReiAvatar(size: androidx.compose.ui.unit.Dp) {
         modifier = Modifier.size(size).clip(CircleShape),
         contentScale = ContentScale.Crop,
     )
-}
-
-/** Chip de sugestão do mockup: ícone azul + texto, arredondado, borda fina. */
-@Composable
-private fun SuggestionChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(22.dp),
-            )
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            label,
-            style = ReiAnixTokens.TypographyTokens.body,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 @Composable
