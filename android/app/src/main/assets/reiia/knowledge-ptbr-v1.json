@@ -742,7 +742,7 @@
   {
    "id": "limites.assistente",
    "topic": "limites",
-   "title": "O que o Rei faz nesta fase",
+   "title": "O que eu posso fazer",
    "aliases": [
     "o que voce faz",
     "rei pode",
@@ -753,11 +753,11 @@
    "status": "verified",
    "steps": [],
    "facts": [
-    "Nesta fase a Anix conversa, explica o ReiAnix e consulta sua biblioteca, progresso, favoritos, coleções e conquistas, sempre somente leitura.",
-    "Ela não altera sua biblioteca nem seus arquivos: quem toca para favoritar, excluir ou mudar ajuste é você, e ela explica onde fica."
+    "Eu converso com você, explico o ReiAnix e consulto sua biblioteca, progresso, favoritos, coleções e conquistas — eu só leio, não mexo em nada.",
+    "Eu não altero sua biblioteca nem seus arquivos: quem toca para favoritar, excluir ou mudar um ajuste é você, e eu te explico onde fica."
    ],
    "limitations": [
-    "Ela não abre telas nem episódios por você nesta fase, e não tem voz."
+    "Eu também não abro telas nem episódios por você e ainda não falo por voz."
    ],
    "sourceRefs": [
     "ui/reiia/ReiIaScreen.kt"
@@ -1056,8 +1056,8 @@
    "status": "verified",
    "steps": [],
    "facts": [
-    "A conversa e a memória do Rei ficam num arquivo próprio no aparelho, fora da biblioteca.",
-    "Na própria tela do Rei dá para apagar a conversa, ver e apagar memórias e apagar tudo do Rei.",
+    "Nossa conversa e minha memória ficam num arquivo meu no aparelho, fora da biblioteca.",
+    "Aqui na minha tela você pode apagar a conversa, ver e apagar memórias e apagar tudo do Rei.",
     "Quando você pede busca ou recomendação fora da biblioteca, só o termo ou o gênero do pedido é consultado no AniList (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos); biblioteca, histórico e dados pessoais não saem do aparelho."
    ],
    "limitations": [],
