@@ -9,6 +9,15 @@ data class KnowledgeEntry(
     val id: String, val title: String, val aliases: List<String>,
     val steps: List<String>, val facts: List<String>, val limitations: List<String>,
 ) {
+    /** Curto estilo Nyx: caminho em poucas frases, sem limitações não pedidas. */
+    fun renderCurto(): String = buildString {
+        if (steps.isNotEmpty()) {
+            append(steps.joinToString(" → ")).append(".")
+        } else if (facts.isNotEmpty()) {
+            append(facts.first())
+        }
+    }.trim()
+
     fun render(): String = buildString {
         if (steps.isNotEmpty()) {
             append(title).append(":\n")
