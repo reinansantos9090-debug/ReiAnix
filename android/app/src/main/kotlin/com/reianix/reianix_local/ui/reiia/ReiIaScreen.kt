@@ -603,7 +603,17 @@ private fun MessageBubble(
                         style = ReiAnixTokens.TypographyTokens.body,
                     )
                 }
-                message.cards.forEach { card -> AnimeInfoCard(card) }
+                if (message.cards.isNotEmpty()) {
+                    // Toda lista de animes (biblioteca, favoritos, histórico,
+                    // busca local e AniList): fileira horizontal de capas
+                    // grandes com título embaixo, estilo Nyx, sem caixa.
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(message.cards) { card -> PosterCard(card) }
+                    }
+                }
                 message.memoryProposal?.let { fact ->
                     Row(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
                         TextButton(onClick = { onConfirmMemory(fact) }) {
@@ -615,6 +625,66 @@ private fun MessageBubble(
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Capa grande da fileira de recomendação (não clicável, fase 1). */
+@Composable
+private fun PosterCard(card: AiAnimeCard) {
+    Column(
+        Modifier.width(132.dp).semantics { contentDescription = card.title },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier.size(width = 132.dp, height = 190.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
+                AsyncImage(
+                    model = card.coverPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                        ?: card.coverUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Icon(
+                    Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            card.title,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val meta = listOfNotNull(card.year?.toString(), card.scoreLabel)
+            .joinToString(" · ")
+        if (meta.isNotBlank()) {
+            Text(
+                meta,
+                style = ReiAnixTokens.TypographyTokens.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        card.progressFraction?.let { progress -> ReiAnixProgressIndicator(progress = progress) }
+        card.detail?.substringBefore("\n")?.takeIf { it.isNotBlank() }?.let { detail ->
+            Text(
+                detail,
+                style = ReiAnixTokens.TypographyTokens.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -635,7 +705,7 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(width = 48.dp, height = 72.dp)
+                Modifier.size(width = 64.dp, height = 96.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
