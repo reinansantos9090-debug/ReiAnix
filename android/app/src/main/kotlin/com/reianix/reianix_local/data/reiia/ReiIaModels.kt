@@ -30,6 +30,7 @@ data class ReiConversationContext(
     val shownAniListIds: List<Int> = emptyList(),
     val shownLocalIds: List<Long> = emptyList(),
     val excludeShownNext: Boolean = false,
+    val avoidGenres: List<String> = emptyList(),
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
