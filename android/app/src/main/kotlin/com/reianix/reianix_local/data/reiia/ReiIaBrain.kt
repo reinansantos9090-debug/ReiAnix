@@ -2240,7 +2240,7 @@ class ReiIaBrain(
             )
         }
         // Esquecer um fato só (não a memória toda).
-        Regex("^(?:esquece|apaga|remove|tira)(?:\s+da\s+(?:sua\s+)?memoria)?\s+(?:que\s+)?(.+)$")
+        Regex("^(?:esquece|apaga|remove|tira)(?:\\s+da\\s+(?:sua\\s+)?memoria)?\\s+(?:que\\s+)?(.+)$")
             .find(q)?.let { m ->
                 val target = m.groupValues[1].trim()
                 val memoryMarker = containsAny(
