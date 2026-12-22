@@ -650,7 +650,7 @@ class ReiIaBrain(
             chips = listOf("Recomenda 5 romances no AniList", "Recomenda um anime da minha biblioteca"),
             context = ctx.copy(
                 intent = "limit", source = source,
-                pendingQuantity = asked?.coerceIn(1, REI_MAX_CARDS),
+                pendingQuantity = asked?.takeIf { it > 0 }?.coerceAtMost(REI_MAX_CARDS),
             ),
         )
     }
