@@ -590,7 +590,14 @@ class ReiIaBrain(
             session.history.asReversed().flatMap { it.cards }
                 .firstOrNull { it.title != ctx.communityTitle }?.title
         } else null
+        val ordinalPhrase = containsAny(
+            q, "do primeiro", "da primeira", "do segundo", "da segunda",
+            "do terceiro", "da terceira",
+        )
         val title = if (explicitGeneral || generalContinuation) null
+            else if (ordinalPhrase && ordinalTitle == null &&
+                extractCommunityTitle(q, kind) == null
+            ) null
             else otherTitle ?: extractCommunityTitle(q, kind)
                 ?: ordinalTitle
                 ?: if (pronounTitle) lastCardTitle ?: ctx.communityTitle
@@ -636,7 +643,7 @@ class ReiIaBrain(
             if (generalContinuation && isRetryPhrase && ctx.communityKind == "forum") {
                 return communityForumGeneralReply(limit, capNote, ctx, 0)
             }
-            if (kind == "feed" || (generalContinuation && kind == "feed")) {
+            if (kind == "feed" && !ordinalPhrase) {
                 return communityFeedReply(null, limit, capNote, ctx, shownOffset)
             }
             if (kind == "forum" && (explicitGeneral || generalContinuation)) {
