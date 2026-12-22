@@ -2938,8 +2938,7 @@ class ReiIaBrain(
             ) || containsAny(
                 q, "nao quero do anilist", "sem ser do anilist", "nada de anilist",
                 "nao do anilist", "nao no anilist", "sem anilist",
-            )
-            )
+            )))
         val sourceSwitch = when {
             containsAny(q, "fora do anilist", "fora do catalogo") && shortPhrase -> "library"
             wantsOutside -> "anilist"
