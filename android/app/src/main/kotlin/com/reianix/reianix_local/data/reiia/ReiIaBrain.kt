@@ -76,6 +76,26 @@ class ReiIaBrain(
                 "Confirmando o que eu disse: ",
                 "É isso mesmo que eu tinha falado: ",
             )[turn % 3] + result.text
+            // Assunto de comunidade repetido: próximo passo útil do
+            // próprio assunto, nunca pergunta genérica colada na lista
+            // (print 2026-12-22 20:44: lista do fórum + "procure um
+            // anime ou veja sua biblioteca?").
+            result.context?.communityKind in setOf("forum", "episodio") ->
+                result.text + "\n" + listOf(
+                    "Quer que eu abra as discussões de um episódio específico, ou veja as reviews dele?",
+                    "Fala “mais tópicos” que eu trago outros sem repetir esses, ou pede um episódio.",
+                    "Se quiser, resumo um tópico e te digo se o pessoal tá gostando ou reclamando.",
+                )[turn % 3]
+            result.context?.communityKind == "review" ->
+                result.text + "\n" + listOf(
+                    "Fala “mais reviews” que eu trago outras sem repetir essas.",
+                    "Quer que eu veja o fórum ou a nota dele agora?",
+                )[turn % 2]
+            result.context?.communityKind != null ->
+                result.text + "\n" + listOf(
+                    "Quer que eu siga daí: reviews, fórum ou nota dele?",
+                    "Fala “mais” que eu continuo sem repetir.",
+                )[turn % 2]
             else -> result.text + " " + listOf(
                 "Se quiser, eu sigo daí: me fala um gênero ou um nome.",
                 "Quer que eu procure um anime ou veja sua biblioteca?",
@@ -1131,6 +1151,11 @@ class ReiIaBrain(
             "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
             "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
             "reclamando de que", "falou do final",
+            // Sentimento do tópico é fórum/comentários, mesmo sem a
+            // palavra fórum: "o pessoal ta gostando ou reclamando?"
+            "gostando ou reclamando", "ta gostando", "estao gostando",
+            "pessoal gostou", "galera gostou", "tao reclamando",
+            "estao reclamando", "resume esse topico", "resume o topico",
         )
         val hasFeed = containsAny(
             q, "feed", "atividades", "atividade recente", "o que ta rolando na comunidade",
@@ -1154,7 +1179,14 @@ class ReiIaBrain(
             q, "comunidade", "o que o pessoal acha", "o que acham de", "o que acham do",
             "o que acham da", "o que acha de", "o que acha do", "o que acha da",
         )
-        val wantsComments = containsAny(q, "comentarios", "comentario", "resume esse topico", "resume o topico") &&
+        val wantsComments = (containsAny(
+            q, "comentarios", "comentario", "resume esse topico", "resume o topico",
+            "resumo desse topico", "resumo do topico", "resumir esse topico",
+            "gostando ou reclamando", "ta gostando", "estao gostando",
+            "pessoal gostou", "galera gostou", "tao reclamando",
+            "estao reclamando",
+        ) || (containsAny(q, "resume", "resumo", "resumir") &&
+            containsAny(q, "topico", "topicos"))) &&
             !containsAny(q, "quantos comentarios", "quantos comentario")
         // Kind negado sai do pedido: "a nota, nao a review" é só nota.
         fun negKind(vararg words: String): Boolean = words.any { w ->
@@ -1486,6 +1518,14 @@ class ReiIaBrain(
                         communityKind = "episodio", pendingSlot = "communityTitle",
                     ),
                 )
+            }
+            // "Resume esse tópico" depois da lista geral do fórum:
+            // resume o tópico geral em foco, sem perguntar anime.
+            if (wantsComments && ctx.communityGeneral &&
+                ctx.intent == "community"
+            ) {
+                val offset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
+                return communityCommentsGeneralReply(limit, capNote, ctx, offset, semSpoiler)
             }
             if (generalContinuation && (wantsComments || ctx.communityKind == "comentarios" &&
                     !containsAny(q, "topicos", "discussoes"))
@@ -2444,6 +2484,22 @@ class ReiIaBrain(
         is AiResult.Ok -> {
             val batch = result.value.comments.drop(shownOffset).take(limit)
             val en = ctx.language == "en"
+            val sentiment = run {
+                val text = batch.joinToString(" ") { AiLibraryGateway.normalize(it.comment) }
+                val pos = listOf("amei", "adoro", "gostei", "lindo", "perfeito", "love", "great", "amazing", "beautiful", "best")
+                    .sumOf { w -> Regex("""\b$w\b""").findAll(text).count() }
+                val neg = listOf("odeio", "ruim", "pessimo", "reclam", "hate", "bad", "boring", "worst", "disappoint")
+                    .sumOf { w -> Regex("""\b$w""").findAll(text).count() }
+                when {
+                    batch.isEmpty() -> ""
+                    en && pos > neg -> "In short: people are enjoying it more than complaining. "
+                    en && neg > pos -> "In short: there is more complaining than praise there. "
+                    en -> "In short: people are split in that topic. "
+                    pos > neg -> "Resumindo: o pessoal tá gostando mais do que reclamando. "
+                    neg > pos -> "Resumindo: tem mais reclamação do que elogio aí. "
+                    else -> "Resumindo: o pessoal tá dividido nesse tópico. "
+                }
+            }
             ReiIaReply(
                 when {
                     batch.isEmpty() && en -> "Those were the comments I found in that topic."
@@ -2457,14 +2513,14 @@ class ReiIaBrain(
                             "movimentado do fórum do AniList, mas escondi o título e os " +
                             "comentários pra não te dar spoiler. Fala “pode com spoiler” que eu mostro."
                     en ->
-                        capNote + "In the busiest AniList forum topic, " +
+                        capNote + sentiment + "In the busiest AniList forum topic, " +
                             "\"${result.value.threadTitle}\" (may contain spoilers):\n" +
                             batch.joinToString("\n") { comment ->
                                 "• \"${comment.comment}\"" +
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     else ->
-                        capNote + "No tópico mais movimentado do fórum do AniList, " +
+                        capNote + sentiment + "No tópico mais movimentado do fórum do AniList, " +
                             "“${result.value.threadTitle}” (comentários em inglês; pode ter spoiler):\n" +
                             batch.joinToString("\n") { comment ->
                                 "• “${comment.comment}”" +
@@ -2618,6 +2674,14 @@ class ReiIaBrain(
             "movimentado", "mais", "outro", "outra", "outros", "outras",
             "continua", "continuar", "spoiler", "spoilers", "sem", "com",
             "para", "pra", "voce", "consegue", "pode", "da", "quantos",
+            // Pronome nunca é título: "eu quero ver as discussões do
+            // episódio 6" é episódio do anime em foco, não anime "eu"
+            // (print 2026-12-22 20:44).
+            "eu", "tu", "nos", "voces", "eles", "elas", "mim", "comigo",
+            "contigo", "conosco", "vos", "te", "lhe", "lhes", "gente", "vc",
+            "quer", "querem", "queremos", "queria", "queriam", "gostaria",
+            "gostariam", "meu", "minha", "meus", "minhas", "sua", "suas",
+            "nosso", "nossa",
             "quantas", "quanto", "ano", "lancou", "acabou", "terminou",
             "estudio", "quem", "fez", "criou", "genero", "generos", "vale",
             "pena", "assistir", "presta", "devo", "recomenda", "parecido",
@@ -2737,6 +2801,7 @@ class ReiIaBrain(
         if (!quoted && toks.firstOrNull() in setOf(
                 "comunidade", "anilist", "biblioteca", "assistir", "ver",
                 "quero", "mostra", "manda", "episodio", "nem",
+                "eu", "tu", "voce", "voces", "nos", "eles", "elas", "mim",
             )
         ) return null
         if (!quoted) {
@@ -2773,8 +2838,23 @@ class ReiIaBrain(
             title = title.substring(2).trim()
         }
         if (title.length < 2) return null
+        // Trava central: titulo so de pronome/funcao nunca e titulo
+        // ("eu", "gente quer", "queremos") - manda o contexto.
+        val functionOnly = setOf(
+            "eu", "tu", "vc", "voce", "voces", "nos", "ele", "ela", "eles",
+            "elas", "mim", "ti", "si", "comigo", "contigo", "consigo",
+            "quem", "alguem", "ninguem", "tudo", "nada", "gente", "mesmo",
+            "mesma", "meu", "minha", "meus", "minhas", "seu", "sua", "seus",
+            "suas", "nosso", "nossa", "este", "esta", "estes", "estas",
+            "aquele", "aquela", "aquilo", "quer", "querem", "queremos",
+            "queria", "gostaria", "o", "a", "os", "as", "um", "uma", "e",
+            "ou", "de", "do", "da", "dos", "das", "em", "no", "na",
+        )
+        if (title.split(" ").all { it in functionOnly }) return null
         if (title in setOf(
                 "ele", "ela", "dele", "dela", "esse", "essa", "desse", "dessa",
+                "eu", "tu", "voce", "voces", "nos", "eles", "elas", "mim",
+                "comigo", "contigo", "te", "lhe", "lhes",
                 "isso", "anime", "animes", "review", "reviews", "forum", "feed",
                 "comunidade", "discussao", "nota", "episodio", "anilist",
                 "outro", "outra", "primeiro", "segundo", "terceiro",
@@ -5417,6 +5497,52 @@ class ReiIaBrain(
         // Assunto era comunidade: título solto entrega nota/comunidade,
         // não só card (ressalva do juiz/agente Rei no print).
         if (ctx.intent == "community" && ctx.pendingSlot == null) {
+            // Mesmo título de novo, logo depois da resposta dele:
+            // reconhece a repetição e oferece o próximo passo, sem
+            // repetir a mesma lista (print 2026-12-22 20:44).
+            val ctxTitle = ctx.communityTitle
+            if (ctxTitle != null) {
+                val a = AiLibraryGateway.normalize(ctxTitle)
+                val b = AiLibraryGateway.normalize(
+                    ReiIaFuzzy.correctKnownTitle(term).corrected,
+                )
+                val prevUser = session.history.lastOrNull { it.fromUser }?.text
+                    ?.let { normalizeInformal(it) }
+                val sameTitle = a == b || a.endsWith(" " + b) || b.endsWith(" " + a)
+                // Compara corrigido dos dois lados: "Pragon..." repetido
+                // casa com o termo já corrigido "dragon...".
+                val repeatedAsk = prevUser != null &&
+                    AiLibraryGateway.normalize(
+                        ReiIaFuzzy.correctKnownTitle(prevUser).corrected,
+                    ) == b
+                if (sameTitle && repeatedAsk) {
+                    val en = ctx.language == "en"
+                    val text = when {
+                        en -> "That is the same $ctxTitle we were just looking at. " +
+                            "Want a specific episode discussion, the reviews, or more topics?"
+                        ctx.communityKind in setOf("forum", "episodio") ->
+                            "Esse é o mesmo $ctxTitle que a gente acabou de ver no fórum. " +
+                                "Quer as discussões de um episódio específico (fala o número), " +
+                                "mais tópicos, ou que eu resuma um tópico e diga se o pessoal " +
+                                "tá gostando ou reclamando?"
+                        ctx.communityKind == "review" ->
+                            "Esse é o mesmo $ctxTitle das reviews de agora há pouco. " +
+                                "Fala “mais reviews” que eu trago outras, ou quer o fórum dele?"
+                        else ->
+                            "Esse é o mesmo $ctxTitle de agora há pouco. " +
+                                "Quer a nota, as reviews ou o fórum dele?"
+                    }
+                    return ReiIaReply(
+                        text,
+                        sourceLabel = "Comunidade do AniList",
+                        originLabel = "Consulta ao AniList",
+                        chips = if (en) listOf("More topics", "What about the reviews?")
+                        else listOf("Mais tópicos", "E as reviews?", "Resume esse tópico"),
+                        clearFocus = true,
+                        context = ctx.copy(pendingSlot = null, fallbackStreak = 0),
+                    )
+                }
+            }
             // Troca de anime mantém o assunto: estava nas reviews, o título
             // novo entrega reviews dele; no fórum, fórum dele.
             return when (ctx.communityKind) {
