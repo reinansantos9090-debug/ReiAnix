@@ -567,6 +567,8 @@ private fun LibraryHeader(
     ReiAnixTopBar(
         title = stringResource(R.string.nav_library),
         actions = {
+            val actionIconColor = MaterialTheme.colorScheme.onSurface
+            val actionSurfaceColor = MaterialTheme.colorScheme.surface
             val missingCoversDescription = stringResource(R.string.ui_missing_covers)
             val libraryFiltersDescription = stringResource(R.string.ui_library_filters)
             IconButton(
@@ -585,13 +587,13 @@ private fun LibraryHeader(
                     Canvas(Modifier.size(ReiAnixTokens.Dimensions.iconMedium)) {
                         val u = size.width / 32f
                         val stroke = 2f * u
-                        val white = Color.White
+                        val white = actionIconColor
                         drawRoundRect(white, Offset(3*u,4*u), Size(24*u,22*u),
                             cornerRadius = CornerRadius(2*u), style = Stroke(stroke))
                         drawLine(white, Offset(3*u,21*u), Offset(11*u,13*u), stroke, StrokeCap.Round)
                         drawLine(white, Offset(11*u,13*u), Offset(17*u,19*u), stroke, StrokeCap.Round)
                         drawCircle(white, 2*u, Offset(20*u,10*u), style = Stroke(stroke))
-                        drawRoundRect(Color.Black, Offset(16*u,16*u), Size(16*u,16*u), CornerRadius(2*u))
+                        drawRoundRect(actionSurfaceColor, Offset(16*u,16*u), Size(16*u,16*u), CornerRadius(2*u))
                         drawLine(white, Offset(24*u,18*u), Offset(24*u,29*u), stroke, StrokeCap.Round)
                         drawLine(white, Offset(19*u,24*u), Offset(24*u,29*u), stroke, StrokeCap.Round)
                         drawLine(white, Offset(29*u,24*u), Offset(24*u,29*u), stroke, StrokeCap.Round)
@@ -613,9 +615,9 @@ private fun LibraryHeader(
                 Canvas(Modifier.size(ReiAnixTokens.Dimensions.iconMedium)) {
                     val u = size.width / 48f
                     val stroke = 3.5f * u
-                    drawLine(Color.White, Offset(8*u,12*u), Offset(40*u,12*u), stroke, StrokeCap.Round)
-                    drawLine(Color.White, Offset(14*u,24*u), Offset(34*u,24*u), stroke, StrokeCap.Round)
-                    drawLine(Color.White, Offset(21*u,36*u), Offset(27*u,36*u), stroke, StrokeCap.Round)
+                    drawLine(actionIconColor, Offset(8*u,12*u), Offset(40*u,12*u), stroke, StrokeCap.Round)
+                    drawLine(actionIconColor, Offset(14*u,24*u), Offset(34*u,24*u), stroke, StrokeCap.Round)
+                    drawLine(actionIconColor, Offset(21*u,36*u), Offset(27*u,36*u), stroke, StrokeCap.Round)
                 }
             }
         },
@@ -631,7 +633,7 @@ private fun LibraryWhiteIconButton(icon: ImageVector, description: String, onCli
             contentDescription = description
         },
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White,
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(ReiAnixTokens.Dimensions.iconMedium))
     }
 }

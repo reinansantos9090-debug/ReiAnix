@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,11 +58,11 @@ fun ReiAnixLibraryFolderOnboarding(
     val pickerOpen = state.equals("folder_picker_open", ignoreCase = true)
     val errorMessage = error?.trim()?.takeIf { it.isNotBlank() && it.any(Char::isWhitespace) }
     val selected = !selectedFolderPath.isNullOrBlank()
-    val blue = Color(0xFF2874EA)
-    val muted = Color(0xFFA0A0A0)
-    val white = Color.White
+    val blue = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val white = MaterialTheme.colorScheme.onSurface
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color.Black, contentColor = white) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(
@@ -114,10 +115,10 @@ fun ReiAnixLibraryFolderOnboarding(
                         onClick = onSelectFolder,
                         enabled = !pickerOpen,
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFF0D0D0D),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = white,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Color(0xFF282828)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 78.dp)
@@ -128,7 +129,7 @@ fun ReiAnixLibraryFolderOnboarding(
                             Icon(
                                 imageVector = Icons.Filled.FolderOpen,
                                 contentDescription = null,
-                                tint = Color(0xFF5796FF),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(38.dp),
                             )
                             Column(Modifier.weight(1f)) {
@@ -155,7 +156,7 @@ fun ReiAnixLibraryFolderOnboarding(
                                 imageVector = if (selected) Icons.Filled.CheckCircle
                                     else Icons.Filled.ChevronRight,
                                 contentDescription = if (selected) stringResource(R.string.welcome_authorized) else null,
-                                tint = if (selected) Color(0xFF65C987) else Color(0xFF777777),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
@@ -184,7 +185,7 @@ fun ReiAnixLibraryFolderOnboarding(
                             fontFamily = FontFamily.SansSerif,
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
-                            color = Color(0xFFFFA8A8),
+                            color = MaterialTheme.colorScheme.error,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -211,7 +212,7 @@ fun ReiAnixLibraryFolderOnboarding(
                     enabled = !pickerOpen,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = blue, contentColor = white),
+                    colors = ButtonDefaults.buttonColors(containerColor = blue, contentColor = MaterialTheme.colorScheme.onPrimary),
                 ) {
                     Text(stringResource(R.string.welcome_start), fontFamily = FontFamily.SansSerif,
                         fontSize = 17.sp, fontWeight = FontWeight.SemiBold)

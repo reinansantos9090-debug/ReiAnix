@@ -520,7 +520,7 @@ internal fun Modifier.detailsButtonInteraction(
     return this
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .onFocusChanged { focused = it.isFocused }
-        .then(if (focused && enabled) Modifier.border(3.dp, Color.White, shape) else Modifier)
+        .then(if (focused && enabled) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
         .clip(shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
 }
@@ -792,7 +792,7 @@ private fun CharacterVoicePreview(
     ) {
         if (loading) {
             Box(Modifier.fillMaxWidth().height(108.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
             }
         } else {
             details?.actors?.takeIf { it.isNotEmpty() }?.let { CharacterVoiceActors(it) }
@@ -808,7 +808,7 @@ private fun CharacterVoiceActors(actors: List<ReiAnixVoiceActor>) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.details_voice_actors_title),
-            color = Color.White, style = MaterialTheme.typography.titleMedium)
+            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -819,7 +819,7 @@ private fun CharacterVoiceActors(actors: List<ReiAnixVoiceActor>) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(Modifier.size(62.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)),
+                    Box(Modifier.size(62.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center) {
                         AsyncImage(
                             model = actor.imageUrl.takeIf { allowRemote },
@@ -829,7 +829,7 @@ private fun CharacterVoiceActors(actors: List<ReiAnixVoiceActor>) {
                         )
                     }
                     Text(actor.name, style = MaterialTheme.typography.labelSmall,
-                        color = Color.White, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     actor.language?.let { language ->
                         val tag = when (language.lowercase(Locale.ROOT)) {
@@ -849,7 +849,7 @@ private fun CharacterVoiceActors(actors: List<ReiAnixVoiceActor>) {
                         val label = tag?.let { Locale.forLanguageTag(it).getDisplayName(locale) }
                             ?.takeIf { it.isNotBlank() } ?: language
                         Text(label.replaceFirstChar { it.titlecase(locale) },
-                            color = Color(0xFFAAAAAA), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
