@@ -1269,7 +1269,7 @@ private fun HomeHero(
                                             (score / 10.0).coerceIn(0.0, 10.0),
                                         ),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFFFD54F),
+                                    color = Color(0xFFFFB300),
                                     maxLines = 1,
                                 )
                             }
