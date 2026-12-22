@@ -464,7 +464,7 @@ class ReiIaBrain(
             }
         }
         if (kind == null) return null
-        val effectiveEpisode = when {
+        var effectiveEpisode = when {
             kind == "comentarios" -> episode ?: ctx.communityEpisode
             kind != "episodio" -> episode
             episode != null -> episode
@@ -487,7 +487,7 @@ class ReiIaBrain(
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = kind,
                     communityTitle = extractCommunityTitle(q, kind) ?: ctx.communityTitle,
-                    communityGeneral = extractCommunityTitle(q, kind) == null && ctx.communityGeneral,
+                    communityGeneral = containsAny(q, "feed do anilist", "feed da comunidade", "rolando no feed", "topicos mais movimentados"),
                     communityEpisode = effectiveEpisode, communityShown = 0,
                 ),
             )
@@ -584,16 +584,22 @@ class ReiIaBrain(
                 ?: ordinalTitle
                 ?: if (pronounTitle) lastCardTitle ?: ctx.communityTitle
                 else ctx.communityTitle ?: session.focusTitle ?: lastCardTitle
-        if (explicitTitle != null) {
+        if (title != null) {
+            // Pedido específico resolvido (explícito, contexto, card,
+            // pronome ou ordinal) limpa a marca geral sempre.
             val ctxNorm = ctx.communityTitle?.let { AiLibraryGateway.normalize(it) }
-            val explicitNorm = AiLibraryGateway.normalize(explicitTitle)
+            val titleNorm = AiLibraryGateway.normalize(title)
+            // Mesmo anime: igual ou nome curto no fim do nome completo
+            // (frieren em "sousou no frieren"); franquia não confunde
+            // (naruto em "boruto naruto next generations" não é o fim).
             val sameAnime = ctxNorm != null &&
-                (ctxNorm.contains(explicitNorm) || explicitNorm.contains(ctxNorm))
-            if (!sameAnime) {
-                // Título novo (inclusive vindo do geral) zera o offset;
-                // mesmo anime pelo nome curto avança sem repetir.
+                (ctxNorm == titleNorm || ctxNorm.endsWith(" " + titleNorm))
+            val titleChanged = explicitTitle != null || ordinalTitle != null ||
+                otherTitle != null
+            if (titleChanged && !sameAnime) {
                 shownOffset = 0
                 isMoreBatch = false
+                if (episode == null) effectiveEpisode = null
             }
             ctx = ctx.copy(communityGeneral = false)
         }
@@ -1025,7 +1031,7 @@ class ReiIaBrain(
                     context = if (card != null) communityContext(ctx, "feed", card, null, 0)
                     else ctx.copy(
                         intent = "community", source = "anilist", communityKind = "feed",
-                        communityGeneral = true, communityTitle = null, communityShown = 0,
+                        communityGeneral = true, communityTitle = null, communityEpisode = null, communityShown = 0,
                     ),
                 )
             } else {
@@ -1164,7 +1170,7 @@ class ReiIaBrain(
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = "forum",
                     communityTitle = null, communityAniListId = null,
-                    communityGeneral = true,
+                    communityEpisode = null, communityGeneral = true,
                     communityShown = shownOffset + batch.size,
                 ),
             )
@@ -1173,7 +1179,7 @@ class ReiIaBrain(
             result.message, chips = defaultChips(),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "forum",
-                communityGeneral = true, communityTitle = null, communityShown = 0,
+                communityGeneral = true, communityTitle = null, communityEpisode = null, communityShown = 0,
             ),
         )
         is AiResult.Failure -> ReiIaReply(
@@ -1181,7 +1187,7 @@ class ReiIaBrain(
             chips = defaultChips(),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "forum",
-                communityGeneral = true, communityTitle = null, communityShown = 0,
+                communityGeneral = true, communityTitle = null, communityEpisode = null, communityShown = 0,
             ),
         )
     }
@@ -1212,7 +1218,7 @@ class ReiIaBrain(
                 clearFocus = true,
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = "comentarios",
-                    communityGeneral = true, communityTitle = null,
+                    communityGeneral = true, communityTitle = null, communityEpisode = null,
                     communityShown = shownOffset + batch.size,
                 ),
             )
@@ -1221,7 +1227,7 @@ class ReiIaBrain(
             result.message, chips = defaultChips(),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "comentarios",
-                communityGeneral = true, communityTitle = null, communityShown = 0,
+                communityGeneral = true, communityTitle = null, communityEpisode = null, communityShown = 0,
             ),
         )
         is AiResult.Failure -> ReiIaReply(
@@ -1229,7 +1235,7 @@ class ReiIaBrain(
             chips = defaultChips(),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "comentarios",
-                communityGeneral = true, communityTitle = null, communityShown = 0,
+                communityGeneral = true, communityTitle = null, communityEpisode = null, communityShown = 0,
             ),
         )
     }
