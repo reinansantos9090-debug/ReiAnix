@@ -376,9 +376,9 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                         Text(profile.bio.ifBlank { stringResource(R.string.profile_default_bio) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center)
                         OutlinedButton(onClick = { section = "edit" }, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-                            Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp), tint = Color.White)
+                            Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.extra_profile_edit), color = Color.White)
+                            Text(stringResource(R.string.extra_profile_edit), color = MaterialTheme.colorScheme.onSurface)
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
@@ -388,7 +388,7 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                         }
                         val featured = records.firstOrNull { it.id == profile.featuredAnimeId && it.favorite == true }
                         if (featured != null) {
-                            Text(stringResource(R.string.extra_profile_featured), color = Color(0xFFAAAAAA), style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.extra_profile_featured), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                             AnimeProfileRow(featured, onClick = { openAnime(featured.id) })
                         }
                         Spacer(Modifier.height(10.dp))
@@ -419,7 +419,7 @@ private fun ProfileNumber(value: String, label: String, modifier: Modifier) {
     Column(modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(value, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(label, color = Color(0xFFAAAAAA), style = MaterialTheme.typography.bodyMedium)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
 @Composable
@@ -489,8 +489,8 @@ internal fun ProfileStatisticsContent(stats: ProfileStats?, loading: Boolean) {
 @Composable
 private fun ProfileMetric(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, Modifier.weight(1f), color = Color.White)
-        Text(value, color = Color(0xFFAAAAAA))
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+        Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 @Composable
@@ -498,7 +498,7 @@ private fun ProfileRow(icon: ImageVector, label: String, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = click).padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-        Text(label, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
 }
@@ -513,7 +513,7 @@ private fun AnimeProfileRow(anime: ReiAnixAnimeRecord, onClick: () -> Unit) {
                 AsyncImage(model = File(it), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
-        Text(anime.title, Modifier.weight(1f), color = Color.White)
+        Text(anime.title, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -854,7 +854,7 @@ internal fun ProfileCustomization(
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        HorizontalDivider(color = Color(0xFF292929))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(Modifier.height(4.dp))
                         CustomizationCategory(Icons.Outlined.Person, stringResource(R.string.profile_custom_avatars),
                             stringResource(R.string.profile_avatar_hint), !busy) { leaveMenu { page = "photo" } }
@@ -975,7 +975,7 @@ private fun ProfileScenes(viewModel: ReiAnixLibraryViewModel, onBack: () -> Unit
                             Icon(Icons.Outlined.PlayCircleOutline, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
                             note.clipEndMs?.let { end ->
                                 Text(sceneTime((end - note.timestampMs).coerceAtLeast(0L)),
-                                    color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
                                         .background(Color.Black.copy(alpha = .75f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
                             }
