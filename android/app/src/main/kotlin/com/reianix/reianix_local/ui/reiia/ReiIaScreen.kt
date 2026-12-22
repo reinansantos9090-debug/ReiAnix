@@ -34,7 +34,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
@@ -390,21 +394,53 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 ) {
                     Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
                 }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                // Menu flutuante arredondado no canto superior direito,
+                // ícone + texto, apagar em vermelho no fim (print dele).
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    shape = RoundedCornerShape(16.dp),
+                ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.reiia_new_conversation)) },
+                        leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         onClick = { showMenu = false; newConversation() },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.reiia_conversation_history)) },
+                        leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) },
                         onClick = { showMenu = false; showHistory = true },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.reiia_delete_conversation)) },
+                        text = {
+                            Text(
+                                stringResource(R.string.reiia_delete_conversation),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
                         onClick = { showMenu = false; confirmDeleteConversation = true },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.reiia_delete_memory)) },
+                        text = {
+                            Text(
+                                stringResource(R.string.reiia_delete_memory),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.DeleteSweep,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
                         onClick = { showMenu = false; confirmClearMemories = true },
                     )
                 }
