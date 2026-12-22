@@ -1298,8 +1298,16 @@ class ReiIaBrain(
         if (rest in setOf("", "voce", "eu") && containsAny(q, "responde minha pergunta", "responde o que",
                 "foi isso que perguntei", "eu fiz uma pergunta", "fiz uma pergunta",
                 "nao respondeu")) {
-            return userQuestions(session).lastOrNull()
-                ?.let { normalizeInformal(it) } ?: rest
+            // Pula reclamações repetidas: reprocessar a própria bronca
+            // recursaria sem fim. Vale a última pergunta de verdade.
+            return userQuestions(session).lastOrNull {
+                val n = normalizeInformal(it)
+                !containsAny(
+                    n, "nao respondeu", "responde minha pergunta",
+                    "responde o que", "perguntei se", "foi isso que perguntei",
+                    "eu fiz uma pergunta", "fiz uma pergunta",
+                )
+            }?.let { normalizeInformal(it) } ?: rest
         }
         // "os lugares pra eu abaixar nao os animes da biblioteca" precisa
         // manter a pergunta de lugares: reconstrói se sobrou só o objeto.
