@@ -3402,7 +3402,11 @@ class ReiIaBrain(
                             ?.cards?.any { it.title == card.title } == true &&
                             session.history.lastOrNull { it.fromUser }?.text
                                 ?.let { normalizeInformal(it) } != null
-                        val note = if (repeatedLib)
+                        val thirdLib = session.history.lastOrNull { !it.fromUser }?.text
+                            ?.startsWith("Esse mesmo") == true
+                        val note = if (repeatedLib && thirdLib)
+                            "Continua sendo ${card.title} aqui na sua biblioteca. Quer nota, reviews ou fórum dele?"
+                        else if (repeatedLib)
                             "Esse mesmo que eu achei agora há pouco: ${card.title}. Quer a nota ou as reviews dele?"
                         else if (AiLibraryGateway.normalize(card.title) !=
                             AiLibraryGateway.normalize(term)
@@ -3457,7 +3461,10 @@ class ReiIaBrain(
                     val repeated = session.history.lastOrNull { it.cards.isNotEmpty() }
                         ?.cards?.any { it.title == card.title } == true
                     return ReiIaReply(
-                        if (repeated) "Esse mesmo que eu achei agora há pouco: ${card.title}. " +
+                        if (repeated && session.history.lastOrNull { !it.fromUser }?.text
+                                ?.startsWith("Esse mesmo") == true)
+                            "Continua sendo ${card.title}. Quer nota, reviews ou fórum dele?"
+                        else if (repeated) "Esse mesmo que eu achei agora há pouco: ${card.title}. " +
                             "Quer a nota, as reviews ou o fórum dele?"
                         else note,
                         sourceLabel = "Segundo o AniList",
@@ -3630,10 +3637,12 @@ class ReiIaBrain(
         if (tokens.size > 8) return null
         val variants = { list: List<String> -> list[session.history.size % list.size] }
         return when {
+            (q == "mais ai" && session.history.none { it.cards.isNotEmpty() } &&
+                session.context.intent == null) ||
             q in setOf(
                 "e ai", "eai", "fala comigo", "oi rei", "ola rei", "eae",
                 "salve", "opa", "e ai rei", "kkk", "kkkk", "oi", "ola",
-                "oii", "oiii", "conversa comigo", "mais ai", "porque", "por que",
+                "oii", "oiii", "conversa comigo", "porque", "por que",
                 "voce dorme", "estou cansado", "estou cansada", "estou sozinho",
                 "estou sozinha", "seu burro", "seu burro kkk", "burro",
             ) || containsAny(q, "seu burro", "conversa comigo") ->
@@ -3762,7 +3771,7 @@ class ReiIaBrain(
                             chips = listOf("Qual a nota dele?", "E as reviews?"),
                             context = ctx.copy(
                                 intent = "community", communityKind = "geral",
-                                communityTitle = ani.value.first().title,
+                                communityTitle = ani.value[aniBest.first].title,
                                 pendingSlot = null, fallbackStreak = 0,
                             ),
                         ) else ReiIaReply(
