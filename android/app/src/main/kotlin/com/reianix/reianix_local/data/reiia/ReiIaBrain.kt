@@ -2847,6 +2847,13 @@ class ReiIaBrain(
         )
         if (!negRec) return null
         if (containsAny(q, "quantos", "por vez", "limite", "maximo")) return null
+        // Pedido concreto junto (nota/reviews/fórum) executa: "reviews de
+        // Frieren, não quero recomendação" é reviews, não conversa.
+        if (containsAny(
+                q, "nota", "review", "forum", "discussao", "discussoes",
+                "feed", "comunidade", "episodio", "anilist", "biblioteca",
+            )
+        ) return null
         val sad = containsAny(
             q, "briguei", "namorada", "namorado", "malzao", "to mal",
             "estou mal", "triste", "na bad", "chorando", "conversa comigo",
@@ -3354,7 +3361,12 @@ class ReiIaBrain(
                 "abrir", "mostrar", "exibir", "tocar", "reproduzir", "dar play",
                 "favoritado", "favoritada", "marcado como visto",
                 "marcado como assistido", "deixar",
-            )
+            ) && !(
+                // "você pode me mostrar 3 romances?" é recomendação.
+                containsAny(q, "mostrar", "exibir") &&
+                    (genreOf(q) != null || parseQuantity(q) != null) &&
+                    !containsAny(q, "episodio")
+                )
         ) {
             return ReiIaReply(
                 "Isso é contigo: eu acho o anime e te mostro onde tocar. Quer que eu procure ele pra você?",
