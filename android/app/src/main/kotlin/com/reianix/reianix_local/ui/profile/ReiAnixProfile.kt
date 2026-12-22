@@ -268,8 +268,7 @@ private fun normalizedMedia(path: String): String = if (path.startsWith("/")) Ur
 
 @Composable
 fun ReiAnixProfileRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewModel) {
-    // Profile deliberately follows the supplied black reference, independently
-    // of the optional app-wide light theme. Keep inherited content colors readable.
+    // Reuse the app-wide theme so profile surfaces and content adapt together.
     Surface(
         color = reiAnixScreenBackground(),
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -975,7 +974,7 @@ private fun ProfileScenes(viewModel: ReiAnixLibraryViewModel, onBack: () -> Unit
                             Icon(Icons.Outlined.PlayCircleOutline, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(28.dp))
                             note.clipEndMs?.let { end ->
                                 Text(sceneTime((end - note.timestampMs).coerceAtLeast(0L)),
-                                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White, style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
                                         .background(Color.Black.copy(alpha = .75f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
                             }
