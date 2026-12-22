@@ -415,6 +415,7 @@ class AiLibraryGateway(
     suspend fun comunidadeNota(
         title: String,
         knownId: Int? = null,
+        language: String = "pt",
     ): AiResult<AiCommunityStats> {
         val card = when (val found = resolveAniListCard(title, knownId)) {
             is AiResult.Ok -> found.value
@@ -422,7 +423,7 @@ class AiLibraryGateway(
             is AiResult.Failure -> return found
         }
         val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
-        return cachedAniList("community-stats:$id") {
+        return cachedAniList("community-stats:$id:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityStats(id)) {
                     is AniListResult.Success -> AiResult.Ok(
@@ -434,7 +435,7 @@ class AiLibraryGateway(
                             favourites = r.value.favourites,
                             scoreDistribution = r.value.scoreDistribution,
                             statusDistribution = r.value.statusDistribution,
-                            topReviews = translateReviews(r.value.topReviews.map { it.toAi() }),
+                            topReviews = translateReviews(r.value.topReviews.map { it.toAi() }, language),
                         ),
                     )
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
@@ -447,6 +448,7 @@ class AiLibraryGateway(
         title: String,
         limit: Int = 8,
         knownId: Int? = null,
+        language: String = "pt",
     ): AiResult<AiCommunityReviews> {
         val card = when (val found = resolveAniListCard(title, knownId)) {
             is AiResult.Ok -> found.value
@@ -454,11 +456,11 @@ class AiLibraryGateway(
             is AiResult.Failure -> return found
         }
         val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
-        val full = cachedAniList("community-reviews:$id") {
+        val full = cachedAniList("community-reviews:$id:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityReviews(id, 8)) {
                     is AniListResult.Success -> AiResult.Ok(
-                        AiCommunityReviews(card, translateReviews(r.value.map { it.toAi() })),
+                        AiCommunityReviews(card, translateReviews(r.value.map { it.toAi() }, language)),
                     )
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
                 }
@@ -477,6 +479,7 @@ class AiLibraryGateway(
         title: String,
         episode: Int? = null,
         knownId: Int? = null,
+        language: String = "pt",
     ): AiResult<AiCommunityThreads> {
         val card = when (val found = resolveAniListCard(title, knownId)) {
             is AiResult.Ok -> found.value
@@ -484,7 +487,7 @@ class AiLibraryGateway(
             is AiResult.Failure -> return found
         }
         val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
-        return cachedAniList("community-threads:$id:${episode ?: 0}") {
+        return cachedAniList("community-threads:$id:${episode ?: 0}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreads(id, episode, 15)) {
                     is AniListResult.Success -> AiResult.Ok(
@@ -493,7 +496,7 @@ class AiLibraryGateway(
                             r.value.map {
                                 AiCommunityThread(
                                     id = it.id,
-                                    title = cleanCommunityText(it.title, 140),
+                                    title = translateCommunityTitle(it.title, language),
                                     replyCount = it.replyCount,
                                     userName = it.userName,
                                 )
@@ -541,15 +544,15 @@ class AiLibraryGateway(
     }
 
 
-    suspend fun comunidadeForumGeral(): AiResult<List<AiCommunityThread>> =
-        cachedAniList("community-forum-general") {
+    suspend fun comunidadeForumGeral(language: String = "pt"): AiResult<List<AiCommunityThread>> =
+        cachedAniList("community-forum-general:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityForumGeneral(8)) {
                     is AniListResult.Success -> AiResult.Ok(
                         r.value.map {
                             AiCommunityThread(
                                 id = it.id,
-                                title = cleanCommunityText(it.title, 140),
+                                title = translateCommunityTitle(it.title, language),
                                 replyCount = it.replyCount,
                                 userName = it.userName,
                             )
@@ -565,8 +568,9 @@ class AiLibraryGateway(
         title: String,
         episode: Int? = null,
         knownId: Int? = null,
+        language: String = "pt",
     ): AiResult<AiCommunityComments> {
-        val threads = when (val r = comunidadeForum(title, episode, knownId)) {
+        val threads = when (val r = comunidadeForum(title, episode, knownId, language)) {
             is AiResult.Ok -> r.value
             is AiResult.Empty -> return r
             is AiResult.Failure -> return r
@@ -585,7 +589,7 @@ class AiLibraryGateway(
             ?: return AiResult.Empty(
                 "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora.",
             )
-        return cachedAniList("community-comments:${thread.id}") {
+        return cachedAniList("community-comments:${thread.id}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
                     is AniListResult.Success -> AiResult.Ok(
@@ -594,7 +598,7 @@ class AiLibraryGateway(
                             threadTitle = thread.title,
                             comments = r.value.map {
                                 AiCommunityComment(
-                                    comment = cleanCommunityText(it.comment, 220),
+                                    comment = translateCommunityTitle(it.comment, language, 220),
                                     userName = it.userName,
                                 )
                             },
@@ -606,30 +610,53 @@ class AiLibraryGateway(
         }
     }
 
-    /** Traduz os resumos principais; sem tradução, original rotulado. */
+    /**
+     * Traduz para o idioma do usuário (pt/en); sem tradução, original
+     * rotulado pelo cérebro — nunca finge que traduziu. Resumo cortado
+     * antes de traduzir para não queimar a cota diária à toa.
+     */
     private suspend fun translateReviews(
         reviews: List<AiCommunityReview>,
+        language: String = "pt",
     ): List<AiCommunityReview> = reviews.mapIndexed { index, review ->
         if (index >= 8) review else {
+            val target = if (language == "en") "en" else "pt-BR"
             val translated = runCatching {
-                deps.aniListIntegrationService.translateCommunityText(review.summary)
+                deps.aniListIntegrationService.translateCommunityText(
+                    review.summary.take(180), target,
+                )
             }.getOrNull()?.takeIf { it.isNotBlank() && it != review.summary }
             if (translated == null) review
             else review.copy(summary = cleanCommunityText(translated, 220), translated = true)
         }
     }
 
+    /** Título de tópico/comentário no idioma do usuário; falha = original. */
+    private suspend fun translateCommunityTitle(
+        raw: String,
+        language: String,
+        max: Int = 140,
+    ): String {
+        val clean = cleanCommunityText(raw, max)
+        if (clean.isBlank()) return clean
+        val target = if (language == "en") "en" else "pt-BR"
+        val translated = runCatching {
+            deps.aniListIntegrationService.translateCommunityText(clean, target)
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != clean }
+        return translated?.let { cleanCommunityText(it, max) } ?: clean
+    }
+
 
     /** Comentários do tópico mais movimentado do fórum geral. */
-    suspend fun comunidadeComentariosGeral(): AiResult<AiCommunityComments> {
-        val threads = when (val r = comunidadeForumGeral()) {
+    suspend fun comunidadeComentariosGeral(language: String = "pt"): AiResult<AiCommunityComments> {
+        val threads = when (val r = comunidadeForumGeral(language)) {
             is AiResult.Ok -> r.value
             is AiResult.Empty -> return r
             is AiResult.Failure -> return r
         }
         val thread = threads.firstOrNull { it.id != null }
             ?: return AiResult.Empty("Não achei tópico movimentado no fórum do AniList agora.")
-        return cachedAniList("community-comments:${thread.id}") {
+        return cachedAniList("community-comments:${thread.id}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
                     is AniListResult.Success -> AiResult.Ok(
@@ -638,7 +665,7 @@ class AiLibraryGateway(
                             threadTitle = thread.title,
                             comments = r.value.map {
                                 AiCommunityComment(
-                                    comment = cleanCommunityText(it.comment, 220),
+                                    comment = translateCommunityTitle(it.comment, language, 220),
                                     userName = it.userName,
                                 )
                             },

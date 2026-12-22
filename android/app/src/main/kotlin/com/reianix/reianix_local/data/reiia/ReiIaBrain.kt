@@ -853,12 +853,36 @@ class ReiIaBrain(
      * é recusado curto. Sem genérico: título ausente usa o contexto, e
      * pergunta de volta só específica, quando falta o essencial.
      */
+    /** pt/en pela pergunta; frase curta ambígua herda o idioma da conversa. */
+    private fun detectUserLanguage(q: String, ctx: ReiConversationContext): String {
+        val en = containsAny(
+            q, "what do people", "what are people", "show me", "tell me",
+            "reviews of", "in english", "english please", "translate",
+            "what is the score", "forum posts", "discussions about",
+            "recommend me", "more reviews", "more topics", "what about",
+        ) || Regex("""^(what|show|tell|give me|and the|more)\b""").containsMatchIn(q)
+        val pt = containsAny(
+            q, "qual", "quais", "me fala", "mostra", "o que", "falam de",
+            "discussoes", "topicos", "em portugues", "traduz", "mais reviews",
+            "mais topicos", "e as reviews", "e no forum",
+        )
+        return when {
+            en && !pt -> "en"
+            pt -> "pt"
+            else -> ctx.language ?: "pt"
+        }
+    }
+
     private suspend fun communityReply(
         q: String,
         session: ReiIaSession,
         quotedTitle: String? = null,
     ): ReiIaReply? {
-        var ctx = session.context
+        // Idioma do usuário manda na resposta da comunidade: perguntou em
+        // português, reviews/tópicos traduzidos pra português; em inglês,
+        // em inglês (ordem Reinan 2026-12-22 16:39). Guardado no contexto
+        // para "mais"/continuações acompanharem.
+        var ctx = session.context.copy(language = detectUserLanguage(q, session.context))
         // Escrita na comunidade: nunca executa, nunca finge. Sujeito importa:
         // "posso comentar?" é ele; "comenta lá pra mim" sou eu.
         val writeVerb = containsAny(
@@ -1101,8 +1125,8 @@ class ReiIaBrain(
             val a = cleanCommunityTitle(compare.groupValues[1])
             val b = cleanCommunityTitle(compare.groupValues[2])
             if (a != null && b != null) {
-                val ra = gateway.comunidadeNota(a)
-                val rb = gateway.comunidadeNota(b)
+                val ra = gateway.comunidadeNota(a, language = session.context.language ?: "pt")
+                val rb = gateway.comunidadeNota(b, language = session.context.language ?: "pt")
                 if (ra is AiResult.Ok && rb is AiResult.Ok) {
                     val sa = ra.value.averageScore
                     val sb = rb.value.averageScore
@@ -1386,6 +1410,7 @@ class ReiIaBrain(
         val result = gateway.comunidadeNota(
             title,
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
+            language = ctx.language ?: "pt",
         )
     ) {
         is AiResult.Ok -> {
@@ -1500,7 +1525,7 @@ class ReiIaBrain(
         semSpoiler: Boolean = false,
     ): ReiIaReply = when (
         val result = gateway.comunidadeReviews(
-            title, 8,
+            title, 8, language = ctx.language ?: "pt",
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
         )
     ) {
@@ -1530,15 +1555,22 @@ class ReiIaBrain(
                         context = communityContext(ctx, "review", result.value.card, null, shownOffset),
                     )
                 } else {
+                    val en = ctx.language == "en"
                     val allTranslated = batch.all { it.translated }
                     val langNote = when {
+                        en && allTranslated -> "translated for you"
+                        en -> "as written on AniList"
                         allTranslated -> "traduzi os resumos pra você"
                         batch.any { it.translated } -> "parte traduzida, parte em inglês (marcado em cada um)"
                         else -> "resumos como estão no AniList, em inglês"
                     }
-                    val intro = if (isMoreBatch) "Mais reviews de $name ($langNote; pode ter spoiler):"
-                    else "O que o pessoal fala de $name nas reviews do AniList " +
-                        "($langNote; pode ter spoiler):"
+                    val intro = when {
+                        en && isMoreBatch -> "More reviews of $name ($langNote; may contain spoilers):"
+                        en -> "What people say about $name in AniList reviews ($langNote; may contain spoilers):"
+                        isMoreBatch -> "Mais reviews de $name ($langNote; pode ter spoiler):"
+                        else -> "O que o pessoal fala de $name nas reviews do AniList " +
+                            "($langNote; pode ter spoiler):"
+                    }
                     ReiIaReply(
                         if (semSpoiler) {
                             "Sem spoiler garantido eu não consigo nas reviews, porque o resumo " +
@@ -1593,7 +1625,7 @@ class ReiIaBrain(
         ultimo: Boolean = false,
     ): ReiIaReply = when (
         val result = gateway.comunidadeForum(
-            title, episode,
+            title, episode, language = ctx.language ?: "pt",
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
         )
     ) {
@@ -1785,6 +1817,7 @@ class ReiIaBrain(
         val result = gateway.comunidadeComentarios(
             title, episode,
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
+            language = ctx.language ?: "pt",
         )
     ) {
         is AiResult.Ok -> {
@@ -1850,7 +1883,7 @@ class ReiIaBrain(
         capNote: String,
         ctx: ReiConversationContext,
         shownOffset: Int,
-    ): ReiIaReply = when (val result = gateway.comunidadeForumGeral()) {
+    ): ReiIaReply = when (val result = gateway.comunidadeForumGeral(ctx.language ?: "pt")) {
         is AiResult.Ok -> {
             val batch = result.value.drop(shownOffset).take(limit)
             ReiIaReply(
@@ -1900,7 +1933,7 @@ class ReiIaBrain(
         capNote: String,
         ctx: ReiConversationContext,
         shownOffset: Int,
-    ): ReiIaReply = when (val result = gateway.comunidadeComentariosGeral()) {
+    ): ReiIaReply = when (val result = gateway.comunidadeComentariosGeral(ctx.language ?: "pt")) {
         is AiResult.Ok -> {
             val batch = result.value.comments.drop(shownOffset).take(limit)
             ReiIaReply(
@@ -3818,6 +3851,7 @@ class ReiIaBrain(
                 ?.replace(" mais bem curtinho", "")?.replace(" bem curtinho", "")
                 ?.replace(" mais curtinho", "")?.replace(" curtinho", "")
                 ?.replace(" mais curto", "")?.replace(" curto", "")
+                ?.replace(Regex("""\b(so que|mas|porem|bem menor|menor|mais curto|mais curtinho)\b.*$"""), "")
                 ?.replace(Regex("""\b\d+ animes\b"""), "")
                 ?.replace(" da minha biblioteca", "")?.replace(" no anilist", "")
                 ?.replace(" mais longo", "")?.replace(" longo", "")
@@ -4265,7 +4299,9 @@ class ReiIaBrain(
         if (tokens.isEmpty() || tokens.size > 12) return null
         // Pedido explícito novo manda; slot não sequestra.
         if (containsAny(
-                q, "recomenda", "quantos", "como ", "o que voce", "qual a nota",
+                q, "recomenda", "tanto faz", "surpreende", "surpreenda",
+                "me fala um anime", "tipo ", "estilo de", "que nem",
+                "parecido com", "quantos", "como ", "o que voce", "qual a nota",
                 "reviews", "forum", "feed", "sem internet", "consegue",
                 "o que eu estava", "meus favoritos", "conquista",
                 "guarda que", "lembra que", "anota que", "obrigado", "valeu",
@@ -4497,6 +4533,17 @@ class ReiIaBrain(
 
     /** Opinião/vale a pena: veredito direto com lastro da nota real. */
     private suspend fun opinionReply(q: String, session: ReiIaSession): ReiIaReply? {
+        // Pedido de recomendação nunca é opinião sobre título: "me fala um
+        // anime bom aí tanto faz surpreende, mas curtinho tipo one piece só
+        // que bem menor" é estilo One Piece curto — "anime bom" contém
+        // "e bom" e o resíduo virava título pesquisado (2026-12-22 16:39).
+        if (containsAny(
+                q, "tanto faz", "surpreende", "surpreenda", "me fala um anime",
+                "fala um anime", "manda um anime", "qualquer um serve",
+                "escolhe um anime", "escolhe para mim", "recomenda", "sugere",
+                "tipo ", "estilo de", "que nem", "parecido com",
+            )
+        ) return null
         // Comparação: "qual e melhor, naruto ou bleach?" / "naruto ou bleach, qual presta mais?"
         val compare = Regex("^(?:qual (?:e|eh) melhor,? )?(.+?) ou (.+?)(?:,? qual (?:e melhor|presta mais|vale mais))?$")
             .find(q)?.takeIf { containsAny(q, "melhor", "presta mais", "vale mais") }
@@ -4511,8 +4558,8 @@ class ReiIaBrain(
                     // aqui busca as duas notas e compara direto.
                     first
                 }.let {
-                    val ra = gateway.comunidadeNota(a)
-                    val rb = gateway.comunidadeNota(b)
+                    val ra = gateway.comunidadeNota(a, language = session.context.language ?: "pt")
+                    val rb = gateway.comunidadeNota(b, language = session.context.language ?: "pt")
                     if (ra is AiResult.Ok && rb is AiResult.Ok &&
                         ra.value.averageScore != null && rb.value.averageScore != null
                     ) {
@@ -4551,7 +4598,9 @@ class ReiIaBrain(
                 "devo assistir ", "devo ver ", "posso assistir ",
             ),
         )?.removeSuffix(" e bom")?.removeSuffix(" bom")?.trim()
-            ?: (if (containsAny(q, "acha", "vale a pena", "presta", "e bom", "devo")) {
+            ?: (if (containsAny(q, "acha", "vale a pena", "presta", "devo") ||
+                Regex("""\be bom\b""").containsMatchIn(q)
+            ) {
                 extractTitleResidual(q)
             } else null)
             ?: Regex("""^(.+?) e bom$""").find(q)?.groupValues?.get(1)?.trim()

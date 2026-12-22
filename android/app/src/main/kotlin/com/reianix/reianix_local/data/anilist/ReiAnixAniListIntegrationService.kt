@@ -449,8 +449,8 @@ class ReiAnixAniListIntegrationService(
     /** Traduz texto público da comunidade com o localizador já existente
      * das sinopses (cache + cota). Falha vira null: quem chama mostra o
      * original rotulado, nunca inventa tradução. */
-    suspend fun translateCommunityText(text: String): String? =
-        descriptionLocalizer?.localizeToPtBr(text)
+    suspend fun translateCommunityText(text: String, targetLanguage: String = "pt-BR"): String? =
+        descriptionLocalizer?.localizeTo(text, targetLanguage)
 
     /** Exact ID lookup; remote titles are never used to invent or select a local record. */
     suspend fun findLocalAnimeIdsByAniListId(anilistId: Int): List<Long> {

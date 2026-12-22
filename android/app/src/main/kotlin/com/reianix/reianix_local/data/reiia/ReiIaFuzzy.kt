@@ -589,6 +589,7 @@ object ReiIaFuzzy {
         "parecido", "parecida", "semelhante", "igual", "tipo", "que",
         "quem", "cade", "estava", "assistindo", "fazendo", "sabe",
         "tenta", "tentar", "denovo", "novamente", "repete", "repetir", "retry",
+        "tanto", "surpreende", "surpreenda", "curtinho", "curtinha", "menor",
         "popular", "curtinho", "curtinha", "engracado", "engracada",
         "parecidos", "parecidas", "bora",
         "conhece", "vale", "pena", "sera", "acho", "acha", "acham",

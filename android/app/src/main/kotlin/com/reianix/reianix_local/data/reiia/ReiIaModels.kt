@@ -57,6 +57,8 @@ data class ReiConversationContext(
      * pesquisar a frase "tenta de novo" como título (print 2026-12-22
      * 15:38). Limpo ao executar com sucesso ou trocar de assunto. */
     val pendingRequest: String? = null,
+    /** Idioma do usuário na conversa ("pt"/"en") para a comunidade. */
+    val language: String? = null,
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {

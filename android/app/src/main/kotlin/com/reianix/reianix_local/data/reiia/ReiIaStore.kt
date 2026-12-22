@@ -279,6 +279,7 @@ class ReiIaStore(context: Context) {
         .put("fallbackStreak", c.fallbackStreak.coerceIn(0, 9))
         .put("pendingRequest", c.pendingRequest?.take(1000) ?: "")
         .put("excludeShownNext", c.excludeShownNext)
+        .put("language", c.language ?: "")
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
@@ -312,6 +313,7 @@ class ReiIaStore(context: Context) {
             pendingRequest = json.optString("pendingRequest").take(1000)
                 .ifBlank { null }?.takeUnless { looksSensitive(it) },
             excludeShownNext = json.optBoolean("excludeShownNext"),
+            language = json.optString("language").takeIf { it in setOf("pt", "en") },
         )
     }
 
