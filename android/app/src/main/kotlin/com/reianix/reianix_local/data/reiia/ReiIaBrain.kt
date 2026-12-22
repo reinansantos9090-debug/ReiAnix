@@ -1153,8 +1153,9 @@ class ReiIaBrain(
             "reclamando de que", "falou do final",
             // Sentimento do tópico é fórum/comentários, mesmo sem a
             // palavra fórum: "o pessoal ta gostando ou reclamando?"
-            "gostando ou reclamando", "ta gostando", "estao gostando",
-            "pessoal gostou", "galera gostou", "tao reclamando",
+            "gostando ou reclamando", "ta gostando", "esta gostando",
+            "estao gostando", "tao gostando", "pessoal gostou",
+            "galera gostou", "tao reclamando", "esta reclamando",
             "estao reclamando", "resume esse topico", "resume o topico",
         )
         val hasFeed = containsAny(
@@ -1182,8 +1183,9 @@ class ReiIaBrain(
         val wantsComments = (containsAny(
             q, "comentarios", "comentario", "resume esse topico", "resume o topico",
             "resumo desse topico", "resumo do topico", "resumir esse topico",
-            "gostando ou reclamando", "ta gostando", "estao gostando",
-            "pessoal gostou", "galera gostou", "tao reclamando",
+            "gostando ou reclamando", "ta gostando", "esta gostando",
+            "estao gostando", "tao gostando", "pessoal gostou",
+            "galera gostou", "tao reclamando", "esta reclamando",
             "estao reclamando",
         ) || (containsAny(q, "resume", "resumo", "resumir") &&
             containsAny(q, "topico", "topicos"))) &&
@@ -1304,6 +1306,10 @@ class ReiIaBrain(
         if (kind == null) return null
         var effectiveEpisode = when {
             kind == "comentarios" -> episode ?: ctx.communityEpisode
+            // Resumo/comentários do tópico em foco herda o episódio dele.
+            wantsComments && episode == null &&
+                ctx.communityKind in setOf("episodio", "comentarios") ->
+                ctx.communityEpisode
             kind != "episodio" -> episode
             episode != null -> episode
             containsAny(q, "ultimo episodio") -> null
@@ -1475,7 +1481,10 @@ class ReiIaBrain(
             "do ultimo", "da ultima", "ultimo da lista", "ultima da lista",
             "quarto da lista", "quinto da lista",
         )
-        val title = if ((explicitGeneral || generalContinuation) && explicitTitle == null) null
+        val title = if ((wantsComments && ctx.communityGeneral &&
+                explicitTitle == null) ||
+            (explicitGeneral || generalContinuation) && explicitTitle == null
+        ) null
             else if (ordinalPhrase && ordinalTitle == null &&
                 extractCommunityTitle(q, kind) == null
             ) null
@@ -5511,10 +5520,21 @@ class ReiIaBrain(
                 val sameTitle = a == b || a.endsWith(" " + b) || b.endsWith(" " + a)
                 // Compara corrigido dos dois lados: "Pragon..." repetido
                 // casa com o termo já corrigido "dragon...".
-                val repeatedAsk = prevUser != null &&
+                val prevResidual = prevUser?.let {
+                    extractTitleResidual(it) ?: extractCommunityTitle(it, "geral")
+                }
+                val repeatedAsk = (prevUser != null &&
                     AiLibraryGateway.normalize(
                         ReiIaFuzzy.correctKnownTitle(prevUser).corrected,
-                    ) == b
+                    ) == b) ||
+                    (prevResidual != null && AiLibraryGateway.normalize(
+                        ReiIaFuzzy.correctKnownTitle(prevResidual).corrected,
+                    ) == b) ||
+                    // "reviews de X" -> lista -> "X": mesmo anime em
+                    // assunto de comunidade é repetição, não pedido novo.
+                    ctx.communityKind in setOf(
+                        "forum", "episodio", "review", "comentarios", "feed",
+                    )
                 if (sameTitle && repeatedAsk) {
                     val en = ctx.language == "en"
                     val text = when {
@@ -5536,8 +5556,16 @@ class ReiIaBrain(
                         text,
                         sourceLabel = "Comunidade do AniList",
                         originLabel = "Consulta ao AniList",
-                        chips = if (en) listOf("More topics", "What about the reviews?")
-                        else listOf("Mais tópicos", "E as reviews?", "Resume esse tópico"),
+                        chips = when {
+                            en -> listOf("More topics", "What about the reviews?")
+                            ctx.communityKind == "review" ->
+                                listOf("Mais reviews", "E no fórum?", "Qual a nota dele?")
+                            ctx.communityKind == "feed" ->
+                                listOf("Mais atividades", "E as reviews?", "E no fórum?")
+                            else -> listOf(
+                                "Mais tópicos", "E as reviews?", "Resume esse tópico",
+                            )
+                        },
                         clearFocus = true,
                         context = ctx.copy(pendingSlot = null, fallbackStreak = 0),
                     )
