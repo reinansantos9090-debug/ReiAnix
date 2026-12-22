@@ -188,16 +188,40 @@ class AiLibraryGateway(
     suspend fun recomendar(
         seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
         excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
-        avoidGenres: Set<String> = emptySet(),
+        avoidGenres: Set<String> = emptySet(), extraGenre: String? = null,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         if (seedAnimeId != null) {
-            val recs = runCatching { deps.personalAnimeService.recommendLocal(seedAnimeId, cap + excludeLocalIds.size + 4) }
+            // Semente respeita TODOS os filtros pedidos (gênero composto,
+            // avoid, curto/longo): lote maior e filtro antes do corte;
+            // se zerar, Empty honesto nomeando o filtro (treino50-1 #9).
+            val recs = runCatching { deps.personalAnimeService.recommendLocal(seedAnimeId, cap + excludeLocalIds.size + 40) }
                 .getOrElse { return@guard AiResult.Failure(UNAVAILABLE) }
-            val cards = recs.filter { it.animeId !in excludeLocalIds && it.animeId != seedAnimeId }
-                .mapNotNull { rec -> anime(rec.animeId)?.let { card(it, rec.reason.take(90)) } }.take(cap)
-            return@guard if (cards.isEmpty()) AiResult.Empty("Não achei nada parecido o bastante na sua biblioteca.")
-            else AiResult.Ok(cards)
+            var pairs = recs.filter { it.animeId !in excludeLocalIds && it.animeId != seedAnimeId }
+                .mapNotNull { rec -> anime(rec.animeId)?.let { rec to it } }
+                .filter { (_, rec) ->
+                    (genre.isNullOrBlank() || rec.genresJson?.contains(genre, ignoreCase = true) == true) &&
+                        (extraGenre.isNullOrBlank() || rec.genresJson?.contains(extraGenre, ignoreCase = true) == true) &&
+                        avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true }
+                }
+            if (shortOnly || longOnly) {
+                pairs = pairs.map { (rec, record) ->
+                    val count = when (val r = deps.libraryQueryService.episodesForAnime(record.id)) {
+                        is ReiAnixLibraryQueryResult.Success -> r.value.count { it.missing != true }
+                        else -> Int.MAX_VALUE
+                    }
+                    Triple(rec, record, count)
+                }.filter { if (longOnly) it.third >= 24 else it.third in 1..14 }
+                    .map { it.first to it.second }
+            }
+            val cards = pairs.take(cap).map { (rec, record) -> card(record, rec.reason.take(90)) }
+            return@guard if (cards.isEmpty()) AiResult.Empty(
+                "Não achei parecidos na sua biblioteca" +
+                    (genre?.let { " de $it" } ?: "") +
+                    (extraGenre?.let { " e $it" } ?: "") +
+                    (if (avoidGenres.isNotEmpty()) " sem ${avoidGenres.joinToString(", ")}" else "") +
+                    (if (shortOnly) " curtinhos" else if (longOnly) " longos" else "") + ".",
+            ) else AiResult.Ok(cards)
         }
         val page = when (val r = deps.libraryQueryService.searchAnime(
             "", genreKey = genre?.takeIf { it.isNotBlank() }, limit = 60,
@@ -210,6 +234,7 @@ class AiLibraryGateway(
             else -> return@guard AiResult.Failure(UNAVAILABLE)
         }
         var records = page.mapNotNull { anime(it) }.filter { it.id !in excludeLocalIds }
+            .filter { rec -> extraGenre.isNullOrBlank() || rec.genresJson?.contains(extraGenre, ignoreCase = true) == true }
             .filter { rec -> avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } }
         if (shortOnly || longOnly) {
             // "Curto" = poucos episódios disponíveis, dito assim — sem duração inventada.
@@ -308,12 +333,13 @@ class AiLibraryGateway(
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
         scoreSort: Boolean = false,
+        extraGenre: String? = null,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
-        "discover:$genre:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
+        "discover:$genre:$extraGenre:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":score=$scoreSort",
     ) {
-        recomendarAniListUncached(genre, trending, shortOnly, excludeAniListId, limit, excludeAniListIds, longOnly, avoidGenres, scoreSort)
+        recomendarAniListUncached(genre, trending, shortOnly, excludeAniListId, limit, excludeAniListIds, longOnly, avoidGenres, scoreSort, extraGenre)
     }
 
     private suspend fun recomendarAniListUncached(
@@ -326,6 +352,7 @@ class AiLibraryGateway(
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
         scoreSort: Boolean = false,
+        extraGenre: String? = null,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         val sort = when {
@@ -338,7 +365,7 @@ class AiLibraryGateway(
         when (val r = deps.aniListIntegrationService.discover(
             genre = genre?.takeIf { it.isNotBlank() },
             sort = sort,
-            limit = (cap * 2 + 6 + excludeAniListIds.size).coerceAtMost(50),
+            limit = (cap * 2 + 6 + excludeAniListIds.size + if (extraGenre.isNullOrBlank()) 0 else 24).coerceAtMost(50),
             maxEpisodes = if (shortOnly) 14 else null,
         )) {
             is AniListResult.Success -> {
@@ -346,6 +373,7 @@ class AiLibraryGateway(
                 for (anime in r.value) {
                     if (anime.id == excludeAniListId || anime.id in excludeAniListIds) continue
                     if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
+                    if (!extraGenre.isNullOrBlank() && extraGenre !in anime.genres) continue
                     if (anime.genres.any { it in avoidGenres }) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
@@ -369,11 +397,13 @@ class AiLibraryGateway(
         excludeAniListIds: Set<Int> = emptySet(),
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
+        genre: String? = null,
+        extraGenre: String? = null,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
-        "similar:$seedAniListId:$shortOnly:$longOnly:$limit:" +
+        "similar:$seedAniListId:$genre:$extraGenre:$shortOnly:$longOnly:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(","),
     ) {
-        parecidosAniListUncached(seedAniListId, shortOnly, limit, excludeAniListIds, longOnly, avoidGenres)
+        parecidosAniListUncached(seedAniListId, shortOnly, limit, excludeAniListIds, longOnly, avoidGenres, genre, extraGenre)
     }
 
     private suspend fun parecidosAniListUncached(
@@ -383,6 +413,8 @@ class AiLibraryGateway(
         excludeAniListIds: Set<Int> = emptySet(),
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
+        genre: String? = null,
+        extraGenre: String? = null,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         when (val r = deps.aniListIntegrationService.recommended(seedAniListId, 40)) {
@@ -394,6 +426,8 @@ class AiLibraryGateway(
                     if (anime.format == "MUSIC" || anime.format == "SPECIAL") continue
                     if (shortOnly && (anime.episodes == null || anime.episodes > 30)) continue
                     if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
+                    if (!genre.isNullOrBlank() && genre !in anime.genres) continue
+                    if (!extraGenre.isNullOrBlank() && extraGenre !in anime.genres) continue
                     if (anime.genres.any { it in avoidGenres }) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
@@ -401,6 +435,8 @@ class AiLibraryGateway(
                 }
                 if (fresh.isEmpty()) AiResult.Empty(
                     "O AniList não trouxe parecidos fora da sua biblioteca" +
+                        (genre?.let { " de $it" } ?: "") +
+                        (if (avoidGenres.isNotEmpty()) " sem ${avoidGenres.joinToString(", ")}" else "") +
                         if (shortOnly) " e curtinhos o bastante." else ".",
                 ) else AiResult.Ok(fresh)
             }
