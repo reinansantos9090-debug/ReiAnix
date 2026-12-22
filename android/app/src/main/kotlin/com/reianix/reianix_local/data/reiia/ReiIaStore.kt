@@ -284,7 +284,7 @@ class ReiIaStore(context: Context) {
             shownLocalIds = parseStrings(json.optJSONArray("shownLocalIds")).mapNotNull { it.toLongOrNull() }.takeLast(64),
             avoidGenres = parseStrings(json.optJSONArray("avoidGenres")).filter { it in genres }.take(8),
             communityKind = json.optString("communityKind")
-                .takeIf { it in setOf("nota", "review", "forum", "feed", "episodio", "geral") },
+                .takeIf { it in setOf("nota", "review", "forum", "feed", "episodio", "geral", "comentarios") },
             communityTitle = json.optString("communityTitle").take(80).ifBlank { null },
             communityAniListId = json.optInt("communityAniListId", 0).takeIf { it > 0 },
             communityEpisode = json.optInt("communityEpisode", 0).takeIf { it in 1..5000 },
