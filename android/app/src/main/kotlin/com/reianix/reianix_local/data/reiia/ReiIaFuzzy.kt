@@ -1,0 +1,627 @@
+package com.reianix.reianix_local.data.reiia
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Tolerância a erro de digitação do Rei (rodada Inteligência Máxima).
+ *
+ * Motivação (falha real, 2026-12-22): "dragon ball berus",
+ * "Pragon Ball Super: Beerus" e até "dragon Ball Super: Beerus" caíram na
+ * resposta genérica. Eram DOIS buracos, não um:
+ *  1. título solto (sem verbo de intenção) não tinha caminho nenhum no
+ *     cérebro — nem com a grafia certa;
+ *  2. nenhum matching tolerava letra errada fora da biblioteca local
+ *     (o fuzzy do gateway só roda se `buscar` for chamado).
+ *
+ * Este arquivo é puro (sem Android, sem rede, sem estado): só pontua,
+ * corrige token de intenção, corrige título conhecido, reconhece título
+ * solto e monta a escada de termos para retry de busca. Quem chama decide
+ * o que fazer com o resultado. Nenhuma função aqui executa ação no app.
+ *
+ * Regra de ouro: fuzzy NUNCA sequestra frase normal. Para isso cada
+ * correção passa por portões independentes (comprimento, distância máxima
+ * por palavra, similaridade mínima, margem sobre a 2ª opção, blocklist de
+ * palavras reais do português, posição do token na frase). Se qualquer
+ * portão reprova, o texto fica como o usuário escreveu.
+ */
+object ReiIaFuzzy {
+
+    /** Resultado de uma correção: texto final + se mudou + confiança 0..1. */
+    data class Correction(
+        val original: String,
+        val corrected: String,
+        val changed: Boolean,
+        val confidence: Double,
+    )
+
+    // ------------------------------------------------------------------
+    // Núcleo: distância, trigramas, similaridade
+    // ------------------------------------------------------------------
+
+    /**
+     * Damerau-Levenshtein (optimal string alignment: inserção, remoção,
+     * substituição e transposição de vizinhos custam 1) com banda e corte
+     * antecipado. Se a distância passar de [maxDistance], devolve
+     * `maxDistance + 1` sem terminar a matriz — é o que mantém o custo
+     * baixo ao varrer vocabulário/biblioteca. Memória: 3 linhas.
+     */
+    fun damerauLevenshtein(a: String, b: String, maxDistance: Int = Int.MAX_VALUE): Int {
+        if (a == b) return 0
+        val la = a.length
+        val lb = b.length
+        if (la == 0) return lb
+        if (lb == 0) return la
+        if (abs(la - lb) > maxDistance) return maxDistance + 1
+        val band = if (maxDistance == Int.MAX_VALUE) max(la, lb) else maxDistance
+        var prevPrev = IntArray(lb + 1) { Int.MAX_VALUE / 2 }
+        var prev = IntArray(lb + 1) { it }
+        var curr = IntArray(lb + 1)
+        for (i in 1..la) {
+            curr[0] = i
+            val jFrom = max(1, i - band)
+            val jTo = min(lb, i + band)
+            if (jFrom > 1) curr[jFrom - 1] = Int.MAX_VALUE / 2
+            var rowMin = curr[0]
+            for (j in jFrom..jTo) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var best = min(
+                    min(prev[j] + 1, curr[j - 1] + 1),
+                    prev[j - 1] + cost,
+                )
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                    best = min(best, prevPrev[j - 2] + 1)
+                }
+                curr[j] = best
+                if (best < rowMin) rowMin = best
+            }
+            if (jTo < lb) curr[jTo + 1] = Int.MAX_VALUE / 2
+            // Linha inteira acima do teto: nenhuma continuação volta.
+            if (rowMin > maxDistance) return maxDistance + 1
+            val tmp = prevPrev; prevPrev = prev; prev = curr; curr = tmp
+        }
+        return prev[lb]
+    }
+
+    /** Colapsa letras repetidas: "beerus" -> "berus", "notta" -> "nota". */
+    fun squeeze(s: String): String {
+        if (s.length < 2) return s
+        val out = StringBuilder(s.length)
+        for (c in s) if (out.isEmpty() || out[out.length - 1] != c) out.append(c)
+        return out.toString()
+    }
+
+    private fun trigrams(s: String): Set<String> {
+        val padded = "  $s "
+        if (padded.length < 3) return setOf(padded)
+        val out = HashSet<String>(padded.length)
+        for (i in 0..padded.length - 3) out.add(padded.substring(i, i + 3))
+        return out
+    }
+
+    /** Dice sobre trigramas com padding estilo pg_trgm. 0..1. */
+    fun trigramDice(a: String, b: String): Double {
+        if (a == b) return 1.0
+        val ta = trigrams(a)
+        val tb = trigrams(b)
+        if (ta.isEmpty() || tb.isEmpty()) return 0.0
+        val (small, large) = if (ta.size <= tb.size) ta to tb else tb to ta
+        var hits = 0
+        for (t in small) if (t in large) hits++
+        return 2.0 * hits / (ta.size + tb.size)
+    }
+
+    private fun commonPrefixRatio(a: String, b: String): Double {
+        val limit = min(a.length, b.length)
+        var n = 0
+        while (n < limit && a[n] == b[n]) n++
+        return n.toDouble() / max(a.length, b.length)
+    }
+
+    /**
+     * Similaridade combinada de UMA palavra, 0..1.
+     * Pesos calibrados nos casos reais: edição manda (0,65), trigramas
+     * desempatam (0,25), prefixo comum ajuda truncamento (0,10).
+     * Igualdade após squeeze ("berus"/"beerus") vale 0,96: letra dobrada
+     * faltando/sobrando é o typo mais comum em nome estrangeiro.
+     * Exemplos medidos: pragon/dragon 0,69 · reviu/review 0,65 ·
+     * anilis/anilist 0,84 · forma/forum 0,58 · animes/anilist 0,51.
+     */
+    fun similarity(a: String, b: String): Double {
+        if (a == b) return 1.0
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        val edit = 1.0 - damerauLevenshtein(a, b).toDouble() / max(a.length, b.length)
+        var score = 0.65 * edit + 0.25 * trigramDice(a, b) + 0.10 * commonPrefixRatio(a, b)
+        if (min(a.length, b.length) >= 4 && squeeze(a) == squeeze(b)) {
+            score = max(score, 0.96)
+        }
+        return score.coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * Score de título inteiro (várias palavras), 0..1.
+     * Cobertura dos tokens da BUSCA (cada token casa no máximo um token do
+     * título, guloso pelo melhor par), com penalidade leve para título
+     * muito mais longo que a busca — "naruto" não vira certeza em
+     * "boruto naruto next generations" (0,85, faixa "parecido"), mas
+     * continua achável. Token só conta se similaridade >= 0,55.
+     * Faixas de uso: >= 0,85 afirma; 0,60..0,85 mostra como parecido;
+     * 0,50..0,60 só entra em lista de candidatos; < 0,50 não afirma nada.
+     */
+    fun titleScore(query: String, title: String): Double {
+        val q = AiLibraryGateway.normalize(query)
+        val t = AiLibraryGateway.normalize(title)
+        if (q.isEmpty() || t.isEmpty()) return 0.0
+        if (q == t) return 1.0
+        val qTokens = q.split(" ")
+        val tTokens = t.split(" ")
+        val used = BooleanArray(tTokens.size)
+        var total = 0.0
+        for (qt in qTokens) {
+            var best = 0.0
+            var bestIdx = -1
+            for (j in tTokens.indices) {
+                if (used[j]) continue
+                val s = similarity(qt, tTokens[j])
+                if (s > best) { best = s; bestIdx = j }
+            }
+            if (bestIdx >= 0 && best >= 0.55) {
+                used[bestIdx] = true
+                total += best
+            }
+        }
+        val coverage = total / qTokens.size
+        val lengthFactor = 0.80 + 0.20 * min(1.0, qTokens.size.toDouble() / tTokens.size)
+        val whole = similarity(q.replace(" ", ""), t.replace(" ", "")) * 0.98
+        return max(coverage * lengthFactor, whole).coerceIn(0.0, 1.0)
+    }
+
+    /** Distância máxima tolerável pelo comprimento (título/vocabulário). */
+    fun maxEditsForLength(length: Int): Int = when {
+        length <= 3 -> 0
+        length <= 5 -> 1
+        length <= 8 -> 2
+        else -> 3
+    }
+
+    // ------------------------------------------------------------------
+    // Palavras reais que NUNCA viram outra coisa
+    // ------------------------------------------------------------------
+
+    /**
+     * Português (e inglês de título) de verdade, perto de alguma palavra-
+     * chave: sem esta lista, "death note" viraria "death nota" e dispararia
+     * intenção de nota; "índio" viraria "indica"; "forma" viraria "forum".
+     * Token nesta lista nunca é reescrito — nem por intenção, nem por título.
+     */
+    private val NEVER_REWRITE = setOf(
+        // perto de nota/review/forum/feed
+        "note", "death", "nada", "novo", "nova", "nora", "mota", "rota",
+        "forma", "forno", "foro", "forte", "fede", "fome", "revista",
+        "rever", "revela", "noticia", "noticias",
+        // perto de indica/sugere/busca
+        "indio", "india", "indica", "indice", "sujeira", "busco", "buscou",
+        // perto de anilist/biblioteca/anime
+        "animes", "anime", "biblia", "biblias", "lista", "listas",
+        // palavras comuns que são/foram vocabulário de título
+        "super", "solo", "sola", "sala", "bola", "ball", "saga", "zero",
+        "hero", "heroi", "familia", "familias", "demonio", "dragao",
+        "acao", "acai", "drama", "romance", "comedia", "terror",
+        // conversa normal
+        "quero", "queria", "assistir", "assistindo", "hoje", "agora",
+        "obrigado", "obrigada", "valeu", "tchau", "mais", "outro", "outra",
+        "outros", "outras", "continua", "sim", "nao", "pode", "guardar",
+        "primeiro", "primeira", "segundo", "segunda", "terceiro", "terceira",
+        "esse", "essa", "isso", "ele", "ela", "dele", "dela", "voce",
+        "como", "onde", "quando", "porque", "qual", "quais", "quanto",
+        "quantos", "quantas", "tem", "tenho", "fala", "falar", "diz",
+        "gostei", "gosto", "bom", "boa", "muito", "pouco", "casa",
+        "tempo", "dia", "noite", "manha", "tarde", "coisa", "coisas",
+    )
+
+    // ------------------------------------------------------------------
+    // Fuzzy de intenção: notta, reviu, forun, anilis, recomeda...
+    // ------------------------------------------------------------------
+
+    /** Forma canônica (a que os gatilhos atuais já reconhecem) + teto de edição. */
+    private data class Keyword(val form: String, val maxEdits: Int)
+
+    /**
+     * Tetos por palavra, não genéricos: palavra curta ou com vizinha real
+     * perigosa tem teto baixo. "feed" e "acao" são exatas (fede/açaí);
+     * "indica"/"sugere" teto 1 (índio); "review" teto 2 porque "reviu"
+     * (fonético) está a 2 e não tem vizinha real.
+     */
+    private val INTENT_KEYWORDS = listOf(
+        Keyword("nota", 1), Keyword("notas", 1),
+        Keyword("avaliacao", 2), Keyword("avaliado", 2), Keyword("score", 1),
+        Keyword("review", 2), Keyword("reviews", 2), Keyword("resenha", 1),
+        Keyword("resenhas", 1),
+        Keyword("forum", 1), Keyword("discussao", 2), Keyword("discussoes", 2),
+        Keyword("topico", 1), Keyword("topicos", 1),
+        Keyword("comentario", 2), Keyword("comentarios", 2),
+        Keyword("feed", 0), Keyword("comunidade", 2),
+        Keyword("recomenda", 2), Keyword("recomendar", 2),
+        Keyword("recomendacao", 2), Keyword("indica", 1), Keyword("indicar", 1),
+        Keyword("sugere", 1), Keyword("sugerir", 1),
+        Keyword("biblioteca", 2), Keyword("anilist", 2),
+        Keyword("busca", 1), Keyword("buscar", 1),
+        Keyword("procura", 2), Keyword("procurar", 2),
+        Keyword("pesquisa", 2), Keyword("pesquisar", 2),
+        Keyword("episodio", 2), Keyword("episodios", 2),
+        Keyword("sinopse", 1), Keyword("favorito", 2), Keyword("favoritos", 2),
+        Keyword("genero", 1), Keyword("temporada", 2),
+        Keyword("colecionador", 2), Keyword("historico", 2),
+        Keyword("memoria", 1), Keyword("ajuda", 1),
+        Keyword("romance", 1), Keyword("comedia", 1), Keyword("acao", 0),
+        Keyword("fantasia", 1), Keyword("terror", 1), Keyword("aventura", 1),
+        Keyword("misterio", 1), Keyword("suspense", 1), Keyword("drama", 0),
+    )
+
+    /** Typos conhecidos que os portões numéricos não pegam (transposição curta etc.). */
+    private val KNOWN_INTENT_TYPOS = mapOf(
+        "ntoa" to "nota", "forun" to "forum", "reviu" to "review",
+        "revil" to "review", "anilis" to "anilist", "anilits" to "anilist",
+        "recomeda" to "recomenda", "rcomenda" to "recomenda",
+        "bibloteca" to "biblioteca", "discusao" to "discussao",
+        "feedi" to "feed", "sinopce" to "sinopse",
+    )
+
+    private val INTENT_FORMS: Set<String> = INTENT_KEYWORDS.map { it.form }.toSet()
+
+    /**
+     * Casa um token com uma palavra-chave de intenção, ou null.
+     * Portões: token >= 4 letras, sem dígito, fora da blocklist, não é já
+     * uma forma exata; distância <= teto da palavra; similaridade >= 0,62
+     * (0,55 se distância 1 em palavra curta — "ntoa" já está no mapa, mas
+     * "forun"/"notta" passam folgados); primeira letra igual, salvo typo
+     * de 1 edição em palavra longa ("enilist"); margem >= 0,07 sobre a
+     * segunda palavra-chave. Truncamento ("bibliotec", "anilis") e
+     * squeeze-igual ("notta") também casam.
+     */
+    private fun matchIntentToken(token: String): Pair<String, Double>? {
+        if (token.length < 4 || token.any { it.isDigit() }) return null
+        if (token in NEVER_REWRITE || token in INTENT_FORMS) return null
+        KNOWN_INTENT_TYPOS[token]?.let { return it to 0.95 }
+        var best: Pair<String, Double>? = null
+        var secondScore = 0.0
+        for (kw in INTENT_KEYWORDS) {
+            val form = kw.form
+            if (abs(token.length - form.length) > max(kw.maxEdits, 3)) continue
+            val truncated = token.length >= 5 && form.startsWith(token) &&
+                form.length - token.length <= 3
+            val squeezed = squeeze(token) == squeeze(form)
+            val distance = damerauLevenshtein(token, form, max(kw.maxEdits, 1))
+            val withinEdits = distance <= kw.maxEdits ||
+                (squeezed && kw.maxEdits >= 1) || truncated
+            if (!withinEdits) continue
+            if (token[0] != form[0] && !(distance == 1 && form.length >= 6)) continue
+            var score = similarity(token, form)
+            if (truncated) score = max(score, 0.85)
+            val floor = if (distance <= 1 && form.length <= 5) 0.55 else 0.62
+            if (score < floor) continue
+            if (best == null || score > best.second) {
+                secondScore = best?.second ?: 0.0
+                best = form to score
+            } else if (score > secondScore) {
+                secondScore = score
+            }
+        }
+        val winner = best ?: return null
+        if (winner.second < 0.90 && winner.second - secondScore < 0.07) return null
+        return winner
+    }
+
+    /** O token anterior sugere que este é palavra de intenção, não título. */
+    private val INTENT_PREV = setOf(
+        "qual", "que", "me", "mostra", "mostrar", "ve", "ver", "e", "no",
+        "na", "o", "a", "um", "uma", "quero", "tem", "manda",
+        "procura", "busca", "pesquisa", "sobre", "nas", "nos",
+    )
+
+    /** O token seguinte sugere intenção: "reviu de X", "recomeda um romance". */
+    private val INTENT_NEXT = setOf(
+        "de", "do", "da", "dos", "das", "no", "na", "um", "uma", "anime",
+        "animes", "pra", "para",
+    )
+
+    /**
+     * Reescreve SÓ os tokens de intenção com typo, na frase já normalizada
+     * (minúsculas, sem acento — saída de `normalizeInformal`). O resto da
+     * frase fica byte a byte igual, então todos os `containsAny` atuais
+     * passam a disparar sem tocar em nenhum despachante.
+     *
+     * Portão de posição (anti-sequestro de título): token só é corrigido
+     * se estiver entre os 6 primeiros OU cercado de contexto de intenção.
+     * "death note" não muda (blocklist + posição); "qual a notta de
+     * dragon ball" vira "qual a nota de dragon ball".
+     *
+     * [protectedTokens]: tokens normalizados que vieram com maiúscula no
+     * meio da frase original (provável título) — nunca reescrever.
+     */
+    fun correctIntentTokens(
+        q: String,
+        protectedTokens: Set<String> = emptySet(),
+    ): Correction {
+        val tokens = q.split(" ").filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return Correction(q, q, false, 1.0)
+        var changed = false
+        var minConfidence = 1.0
+        val out = tokens.mapIndexed { index, token ->
+            if (token in protectedTokens) return@mapIndexed token
+            val inIntentPosition = index <= 5 ||
+                tokens.getOrNull(index - 1) in INTENT_PREV ||
+                tokens.getOrNull(index + 1) in INTENT_NEXT
+            if (!inIntentPosition) return@mapIndexed token
+            val match = matchIntentToken(token) ?: return@mapIndexed token
+            changed = true
+            minConfidence = min(minConfidence, match.second)
+            match.first
+        }
+        val corrected = out.joinToString(" ")
+        return Correction(q, corrected, changed, if (changed) minConfidence else 1.0)
+    }
+
+    /**
+     * Sem reescrever: a frase contém a intenção [form] exata ou com typo?
+     * Para despachantes que preferem perguntar em vez de confiar na
+     * reescrita (ex.: `hasFuzzyIntent(q, "anilist")`).
+     */
+    fun hasFuzzyIntent(q: String, form: String): Boolean {
+        val tokens = q.split(" ").filter { it.isNotEmpty() }
+        if (form in tokens) return true
+        return tokens.any { matchIntentToken(it)?.first == form }
+    }
+
+    // ------------------------------------------------------------------
+    // Títulos conhecidos: vocabulário + apelidos
+    // ------------------------------------------------------------------
+
+    /**
+     * Apelido/frase inteira -> termo de busca canônico. Inclui romaji que
+     * o AniList responde com título em inglês (senão o score de conferência
+     * despenca e um re-rank ingênuo rejeitaria o anime certo).
+     */
+    private val TITLE_ALIASES = mapOf(
+        "dbz" to "dragon ball z",
+        "dbs" to "dragon ball super",
+        "dbgt" to "dragon ball gt",
+        "aot" to "attack on titan",
+        "shingeki no kyojin" to "attack on titan",
+        "kimetsu no yaiba" to "demon slayer",
+        "boku no hero" to "my hero academia",
+        "boku no hero academia" to "my hero academia",
+        "mha" to "my hero academia",
+        "jjk" to "jujutsu kaisen",
+        "fma" to "fullmetal alchemist",
+        "hxh" to "hunter x hunter",
+        "sao" to "sword art online",
+        "rezero" to "re zero",
+        "opm" to "one punch man",
+        "sousou no frieren" to "frieren",
+        "dungeon meshi" to "delicious in dungeon",
+        "spy x family" to "spy x family",
+        "one piece" to "one piece",
+        "dragon ball" to "dragon ball",
+    )
+
+    /**
+     * Vocabulário de franquias/personagens populares para correção token a
+     * token. Não é catálogo: é só o que permite "pragon"->"dragon" e
+     * "berus"->"beerus" antes de buscar. Título fora daqui continua
+     * buscável pelo termo original e pelo fuzzy da biblioteca/AniList.
+     */
+    private val TITLE_VOCAB = setOf(
+        "dragon", "ball", "super", "beerus", "goku", "vegeta", "gohan",
+        "piccolo", "frieza", "broly", "naruto", "boruto", "shippuden",
+        "sasuke", "sakura", "kakashi", "piece", "luffy", "zoro", "sanji",
+        "jujutsu", "kaisen", "gojo", "yuji", "itadori", "sukuna",
+        "demon", "slayer", "kimetsu", "yaiba", "tanjiro", "nezuko",
+        "attack", "titan", "shingeki", "kyojin", "eren", "mikasa", "levi",
+        "hero", "academia", "midoriya", "deku", "bakugo", "chainsaw",
+        "denji", "makima", "spy", "family", "anya", "loid", "frieren",
+        "sousou", "solo", "leveling", "sung", "jinwoo", "death", "note",
+        "bleach", "ichigo", "hunter", "gon", "killua", "fullmetal",
+        "alchemist", "brotherhood", "evangelion", "cowboy", "bebop",
+        "vinland", "saga", "berserk", "vagabond", "monster", "pluto",
+        "cyberpunk", "edgerunners", "dungeon", "meshi", "delicious",
+        "punch", "saitama", "mob", "psycho", "black", "clover", "asta",
+        "fairy", "tail", "natsu", "sword", "online", "kirito", "zero",
+        "re", "subaru", "emilia", "rem", "konosuba", "kazuma", "aqua",
+        "overlord", "ainz", "slime", "rimuru", "shield", "naofumi",
+        "mushoku", "tensei", "rudeus", "oregairu", "toradora", "clannad",
+        "violet", "evergarden", "your", "name", "kimi", "weathering",
+        "ghibli", "totoro", "spirited", "away", "akira", "ghost", "shell",
+        "steins", "gate", "code", "geass", "lelouch", "gundam", "macross",
+        "pokemon", "pikachu", "digimon", "yugioh", "beyblade", "inuyasha",
+        "ranma", "sailor", "moon", "cardcaptor", "sakura", "doraemon",
+        "shinchan", "gintama", "gintoki", "haikyuu", "kuroko", "basket",
+        "slam", "dunk", "initial", "hajime", "ippo", "jojo", "bizarre",
+        "adventure", "jotaro", "dio", "fist", "north", "star", "kenshiro",
+        "saint", "seiya", "knights", "zodiac", "cavaleiros", "zodiaco",
+    )
+
+    /** Personagem solto -> franquia, só como variante de busca (não substitui). */
+    private val CHARACTER_FRANCHISE = mapOf(
+        "beerus" to "dragon ball super beerus",
+        "goku" to "dragon ball",
+        "vegeta" to "dragon ball",
+        "luffy" to "one piece",
+        "gojo" to "jujutsu kaisen",
+        "tanjiro" to "demon slayer",
+        "eren" to "attack on titan",
+        "anya" to "spy x family",
+        "denji" to "chainsaw man",
+        "saitama" to "one punch man",
+        "ichigo" to "bleach",
+        "pikachu" to "pokemon",
+    )
+
+    /**
+     * Corrige um TERMO DE TÍTULO já extraído (ou título solto) token a
+     * token contra o vocabulário. Diferente da intenção, aqui a primeira
+     * letra PODE estar errada ("pragon" -> "dragon", distância 1,
+     * similaridade 0,69) — por isso isto só roda sobre termo que já se
+     * sabe ser título, nunca sobre a frase inteira.
+     * Portões: token >= 4, fora da blocklist, distância <= teto pelo
+     * comprimento, similaridade >= 0,60, margem >= 0,06 sobre o 2º.
+     * "naruto" nunca vira "boruto" (exato no vocabulário; e a
+     * similaridade cruzada é 0,54, abaixo do piso).
+     */
+    fun correctKnownTitle(title: String): Correction {
+        val normalized = AiLibraryGateway.normalize(title)
+        TITLE_ALIASES[normalized]?.let { alias ->
+            return Correction(title, alias, alias != normalized, 0.97)
+        }
+        val tokens = normalized.split(" ").filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return Correction(title, title, false, 1.0)
+        var changed = false
+        var minConfidence = 1.0
+        val out = tokens.map { token ->
+            if (token.length < 4 || token in NEVER_REWRITE || token in TITLE_VOCAB ||
+                token.any { it.isDigit() }
+            ) {
+                return@map token
+            }
+            val maxEdits = maxEditsForLength(token.length)
+            var best: Pair<String, Double>? = null
+            var secondScore = 0.0
+            for (word in TITLE_VOCAB) {
+                if (abs(word.length - token.length) > maxEdits + 1) continue
+                val distance = damerauLevenshtein(token, word, maxEdits)
+                val squeezed = squeeze(token) == squeeze(word)
+                if (distance > maxEdits && !squeezed) continue
+                val score = similarity(token, word)
+                if (score < 0.60) continue
+                if (best == null || score > best.second) {
+                    secondScore = best?.second ?: 0.0
+                    best = word to score
+                } else if (score > secondScore) {
+                    secondScore = score
+                }
+            }
+            val winner = best ?: return@map token
+            if (winner.second < 0.90 && winner.second - secondScore < 0.06) {
+                return@map token
+            }
+            changed = true
+            minConfidence = min(minConfidence, winner.second)
+            winner.first
+        }
+        val corrected = out.joinToString(" ")
+        return Correction(title, corrected, changed, if (changed) minConfidence else 1.0)
+    }
+
+    // ------------------------------------------------------------------
+    // Título solto: "dragon ball berus" sem verbo nenhum
+    // ------------------------------------------------------------------
+
+    /** Verbos/perguntas/conversa que denunciam que NÃO é título solto. */
+    private val NOT_BARE_TITLE = setOf(
+        "quero", "queria", "assistir", "recomenda", "recomendar", "indica",
+        "sugere", "busca", "buscar", "procura", "procurar", "pesquisa",
+        "pesquisar", "mostra", "mostrar", "manda", "qual", "quais", "como",
+        "onde", "quando", "porque", "quanto", "quantos", "quantas", "tem",
+        "tenho", "fala", "falar", "diz", "conta", "explica", "ajuda",
+        "obrigado", "obrigada", "valeu", "tchau", "mais", "continua",
+        "outro", "outra", "outros", "outras", "sim", "nao", "pode",
+        "guardar", "salva", "salvar", "lembra", "esquece", "cancela",
+        "primeiro", "primeira", "segundo", "segunda", "terceiro",
+        "terceira", "esse", "essa", "isso", "ele", "ela", "dele", "dela",
+        "voce", "eu", "me", "minha", "meu", "biblioteca", "anilist",
+        "nota", "review", "reviews", "forum", "feed", "comunidade",
+        "episodio", "episodios", "sinopse", "favorito", "favoritos",
+        "genero", "temporada", "historico", "colecionador", "memoria",
+        "hoje", "agora", "gostei", "gosto", "bom", "boa", "muito",
+        "romance", "comedia", "acao", "drama", "fantasia", "terror",
+        "aventura", "misterio", "suspense", "curto", "curta", "longo",
+        "parecido", "parecida", "semelhante", "igual", "tipo", "que",
+        "quem", "cade", "estava", "assistindo", "fazendo", "sabe",
+        "conhece", "vale", "pena", "sera", "acho", "acha", "acham",
+    )
+
+    /**
+     * A frase é só um nome de anime (1 a 8 tokens, nenhum verbo/pergunta/
+     * intenção — nem com typo — e pelo menos um token "de título")?
+     * É o caminho que faltava: título solto vira busca, não genérico.
+     * Frase com intenção com typo ("reviu dragon ball") NÃO é título
+     * solto: o token de intenção é detectado antes e a frase segue para
+     * o despachante certo já corrigida.
+     */
+    fun looksLikeBareTitle(q: String): Boolean {
+        var tokens = q.split(" ").filter { it.isNotEmpty() }
+        // "anime dragon ball" / "o anime dragon ball": filler na frente.
+        if (tokens.firstOrNull() == "o" || tokens.firstOrNull() == "a") {
+            tokens = tokens.drop(1)
+        }
+        if (tokens.firstOrNull() == "anime") tokens = tokens.drop(1)
+        if (tokens.isEmpty() || tokens.size > 8) return false
+        if (tokens.any { it in NOT_BARE_TITLE }) return false
+        if (tokens.any { matchIntentToken(it) != null }) return false
+        // Pelo menos um token com cara de título (não só "de/no/x").
+        return tokens.any { it.length >= 3 }
+    }
+
+    /**
+     * Termo de busca do título solto, já corrigido, ou null se não for
+     * título solto. "pragon ball super beerus" -> "dragon ball super beerus";
+     * "dragon ball berus" -> "dragon ball beerus".
+     */
+    fun bareTitleTerm(q: String): String? {
+        if (!looksLikeBareTitle(q)) return null
+        var tokens = q.split(" ").filter { it.isNotEmpty() }
+        if (tokens.firstOrNull() == "o" || tokens.firstOrNull() == "a") {
+            tokens = tokens.drop(1)
+        }
+        if (tokens.firstOrNull() == "anime") tokens = tokens.drop(1)
+        if (tokens.isEmpty()) return null
+        return correctKnownTitle(tokens.joinToString(" ")).corrected
+    }
+
+    // ------------------------------------------------------------------
+    // Escada de retry de busca (biblioteca e AniList)
+    // ------------------------------------------------------------------
+
+    /**
+     * Termos para tentar em ordem, do mais fiel ao mais largo, sem repetir.
+     * Quem chama só desce a escada quando o degrau anterior volta VAZIO —
+     * nunca troca um resultado bom por um mais largo.
+     * Ex.: "dragon ball berus" ->
+     *   [dragon ball beerus, dragon ball berus, dragon ball]
+     * "beerus" -> [beerus, dragon ball super beerus]
+     * O último degrau (sem o token final) é o que acha a franquia quando
+     * o arco/personagem pedido ainda não existe no catálogo — aí o card
+     * volta com score de "parecido" e a resposta diz isso, sem fingir
+     * que achou exatamente o pedido.
+     */
+    fun searchTermVariants(term: String): List<String> {
+        val normalized = AiLibraryGateway.normalize(term)
+        if (normalized.isBlank()) return emptyList()
+        val corrected = correctKnownTitle(normalized).corrected
+        val out = LinkedHashSet<String>()
+        out.add(corrected)
+        out.add(normalized)
+        CHARACTER_FRANCHISE[corrected]?.let { out.add(it) }
+        val tokens = corrected.split(" ").filter { it.isNotEmpty() }
+        if (tokens.size >= 3) out.add(tokens.dropLast(1).joinToString(" "))
+        if (tokens.size >= 4) out.add(tokens.take(2).joinToString(" "))
+        return out.filter { it.isNotBlank() }.take(4)
+    }
+
+    /**
+     * Melhor título de uma lista para o termo: índice + score, ou null se
+     * nem o melhor chega a 0,50. Para reordenar resultado de busca e para
+     * decidir a faixa da resposta (afirma / parecido / não afirma).
+     */
+    fun bestTitleMatch(term: String, titles: List<String>): Pair<Int, Double>? {
+        var bestIdx = -1
+        var bestScore = 0.0
+        titles.forEachIndexed { index, title ->
+            val score = titleScore(term, title)
+            if (score > bestScore) { bestScore = score; bestIdx = index }
+        }
+        return if (bestIdx >= 0 && bestScore >= 0.50) bestIdx to bestScore else null
+    }
+}
+

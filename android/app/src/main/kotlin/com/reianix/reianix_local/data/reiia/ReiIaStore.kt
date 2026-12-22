@@ -264,6 +264,9 @@ class ReiIaStore(context: Context) {
         .put("communityEpisode", c.communityEpisode ?: 0)
         .put("communityShown", c.communityShown.coerceIn(0, 40))
         .put("communityGeneral", c.communityGeneral)
+        .put("pendingSlot", c.pendingSlot ?: "")
+        .put("lastAttemptedTitle", c.lastAttemptedTitle?.take(80) ?: "")
+        .put("fallbackStreak", c.fallbackStreak.coerceIn(0, 9))
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
@@ -290,6 +293,10 @@ class ReiIaStore(context: Context) {
             communityEpisode = json.optInt("communityEpisode", 0).takeIf { it in 1..5000 },
             communityShown = json.optInt("communityShown", 0).coerceIn(0, 40),
             communityGeneral = json.optBoolean("communityGeneral"),
+            pendingSlot = json.optString("pendingSlot")
+                .takeIf { it in setOf("communityTitle", "title", "genre", "episode", "titleOrGenre") },
+            lastAttemptedTitle = json.optString("lastAttemptedTitle").take(80).ifBlank { null },
+            fallbackStreak = json.optInt("fallbackStreak", 0).coerceIn(0, 9),
         )
     }
 

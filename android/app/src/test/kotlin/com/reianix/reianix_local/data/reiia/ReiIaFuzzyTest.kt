@@ -1,0 +1,75 @@
+package com.reianix.reianix_local.data.reiia
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Inteligência máxima do Rei: entender mesmo com letra errada.
+ * Casos do print do Reinan (2026-12-22) e anti-sequestro.
+ * Teste JVM manual (regra do AGENTS.md): não dispara sozinho no CI.
+ */
+class ReiIaFuzzyTest {
+
+    @Test
+    fun `titulo solto com typo vira busca corrigida`() {
+        assertEquals("dragon ball beerus", ReiIaFuzzy.bareTitleTerm("dragon ball berus"))
+        assertEquals(
+            "dragon ball super beerus",
+            ReiIaFuzzy.bareTitleTerm("pragon ball super beerus"),
+        )
+        assertEquals(
+            "dragon ball super beerus",
+            ReiIaFuzzy.bareTitleTerm("dragon ball super beerus"),
+        )
+    }
+
+    @Test
+    fun `intencao com typo nao vira titulo solto`() {
+        assertNull(ReiIaFuzzy.bareTitleTerm("reviu dragon ball"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("romance"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("mais"))
+    }
+
+    @Test
+    fun `typo de intencao e corrigido sem tocar no titulo`() {
+        assertEquals(
+            "qual a nota de death note",
+            ReiIaFuzzy.correctIntentTokens("qual a notta de death note").corrected,
+        )
+        assertEquals(
+            "me recomenda um romance no anilist",
+            ReiIaFuzzy.correctIntentTokens("me recomeda um romance no anilis").corrected,
+        )
+        assertEquals(
+            "o que falam no forum de one piece",
+            ReiIaFuzzy.correctIntentTokens("o que falam no forun de one piece").corrected,
+        )
+    }
+
+    @Test
+    fun `frase normal nao e sequestrada`() {
+        assertEquals(false, ReiIaFuzzy.correctIntentTokens("de que forma eu vejo").changed)
+        assertEquals("naruto", ReiIaFuzzy.correctKnownTitle("naruto").corrected)
+    }
+
+    @Test
+    fun `escada de variantes desce do fiel ao largo`() {
+        assertEquals(
+            listOf("dragon ball beerus", "dragon ball berus", "dragon ball"),
+            ReiIaFuzzy.searchTermVariants("dragon ball berus"),
+        )
+    }
+
+    @Test
+    fun `transposicao custa uma edicao`() {
+        assertEquals(1, ReiIaFuzzy.damerauLevenshtein("anilits", "anilist"))
+    }
+
+    @Test
+    fun `score de titulo parecido fica na faixa honesta`() {
+        val score = ReiIaFuzzy.titleScore("dragon ball super beerus", "dragon ball super")
+        assertTrue("score=$score", score in 0.60..0.90)
+    }
+}

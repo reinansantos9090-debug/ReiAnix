@@ -40,6 +40,18 @@ data class ReiConversationContext(
     val communityEpisode: Int? = null,
     val communityShown: Int = 0,
     val communityGeneral: Boolean = false,
+    /** Pergunta pendente do Rei (inteligência máxima): o que ele pediu e
+     * espera na próxima fala curta — "communityTitle", "title", "genre",
+     * "episode" ou "titleOrGenre". Resposta curta preenche o slot e age,
+     * nunca cai no genérico (print 2026-12-22: "me fala um anime" →
+     * "dragon ball berus"). */
+    val pendingSlot: String? = null,
+    /** Último título tentado numa busca que não achou, para repetir/
+     * corrigir mudar de estratégia em vez de repetir o genérico. */
+    val lastAttemptedTitle: String? = null,
+    /** Quantas vezes seguidas caiu no último recurso; nunca repetir a
+     * mesma resposta genérica. */
+    val fallbackStreak: Int = 0,
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {

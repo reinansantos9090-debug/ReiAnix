@@ -263,17 +263,36 @@ class AiLibraryGateway(
         cachedAniList("search:" + term.trim().lowercase() + ":" + limit) { buscarAniListUncached(term, limit) }
 
     private suspend fun buscarAniListUncached(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
-        val clean = term.trim().take(80)
+        val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(80)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
-        when (val r = deps.aniListIntegrationService.search(clean, (limit.coerceIn(1, REI_MAX_CARDS) + 2).coerceAtMost(10))) {
-            is AniListResult.Success -> {
-                val cards = mutableListOf<AiAnimeCard>()
-                for (anime in r.value) { cards += aniListCard(anime); if (cards.size >= limit.coerceIn(1, REI_MAX_CARDS)) break }
-                if (cards.isEmpty()) AiResult.Empty("Não achei “$clean” no AniList.")
-                else AiResult.Ok(cards)
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        // Inteligência máxima: AniList não faz fuzzy — se o termo com typo
+        // voltar vazio, desce a escada de variantes (corrigida, sem último
+        // token, franquia) antes de desistir. Erro de rede/429 nunca vira
+        // "não achei". Título limpo continua custando 1 requisição.
+        var lastFailure: String? = null
+        for (variant in ReiIaFuzzy.searchTermVariants(clean)) {
+            when (val r = deps.aniListIntegrationService.search(variant, (cap + 4).coerceAtMost(12))) {
+                is AniListResult.Success -> {
+                    val cards = r.value.map { aniListCard(it) }
+                    if (cards.isNotEmpty()) {
+                        // Re-ranqueia pelo parecido com o pedido só quando há
+                        // casamento confiável; romaji legítimo mantém a
+                        // ordem do AniList. Nunca descarta card por score.
+                        val best = ReiIaFuzzy.bestTitleMatch(clean, cards.map { it.title })
+                        val ordered = if (best != null && best.second >= 0.60) {
+                            cards.sortedByDescending { ReiIaFuzzy.titleScore(clean, it.title) }
+                        } else cards
+                        return@guard AiResult.Ok(ordered.take(cap))
+                    }
+                }
+                is AniListResult.Failure -> {
+                    lastFailure = aniListErrorMessage(r.error)
+                    return@guard AiResult.Failure(lastFailure)
+                }
             }
-            is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
         }
+        AiResult.Empty("Não achei “$term” no AniList, mesmo procurando por nomes parecidos.")
     }
 
     // 9) AniList: recomendação por gênero/popularidade (somente leitura).
@@ -615,7 +634,10 @@ class AiLibraryGateway(
     }
 
     private suspend fun resolveAniListCard(title: String): AiResult<AiAnimeCard> =
-        when (val found = buscarAniList(title, 1)) {
+        // Pool maior + melhor parecido com o pedido (buscarAniList já
+        // re-ranqueia): nota/review/fórum nunca saem do anime errado por
+        // pegar o 1º resultado cru de um termo com typo.
+        when (val found = buscarAniList(title, 4)) {
             is AiResult.Ok -> found.value.firstOrNull()
                 ?.let { AiResult.Ok(it) }
                 ?: AiResult.Empty("Não achei “$title” no AniList.")
