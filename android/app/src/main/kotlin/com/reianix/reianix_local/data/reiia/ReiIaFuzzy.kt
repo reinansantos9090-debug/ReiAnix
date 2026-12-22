@@ -317,7 +317,7 @@ object ReiIaFuzzy {
     private val INTENT_PREV = setOf(
         "qual", "que", "me", "mostra", "mostrar", "ve", "ver", "e", "no",
         "na", "o", "a", "um", "uma", "quero", "tem", "manda",
-        "procura", "busca", "pesquisa", "sobre", "nas", "nos",
+        "procura", "busca", "pesquisa", "sobre", "nas", "nos", "da", "do", "de", "dos", "das",
     )
 
     /** O token seguinte sugere intenção: "reviu de X", "recomeda um romance". */
