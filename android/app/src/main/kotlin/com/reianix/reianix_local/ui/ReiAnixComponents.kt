@@ -312,32 +312,43 @@ fun ReiAnixSecondaryButton(
             },
         shape = ReiAnixTokens.Shapes.button,
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (revealWallpaper) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface,
-            contentColor = if (revealWallpaper) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface,
+            containerColor = androidx.compose.ui.graphics.Color.Transparent.takeIf { revealWallpaper }
+                ?: MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = ReiAnixTokens.Colors.disabledTextAlpha),
         ),
         border = androidx.compose.foundation.BorderStroke(
             width = ReiAnixTokens.Dimensions.borderWidth,
-            color = if (revealWallpaper && enabled) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f)
+            color = if (revealWallpaper && enabled) MaterialTheme.colorScheme.primary
                 else if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
         ),
     ) {
-        leadingIcon?.let {
-            Icon(
-                imageVector = it,
-                contentDescription = null,
-                modifier = Modifier.size(ReiAnixTokens.Dimensions.iconSmall),
-            )
-            androidx.compose.foundation.layout.Spacer(
-                modifier = Modifier.width(ReiAnixTokens.Spacing.sm),
+        Row(
+            modifier = if (revealWallpaper) {
+                Modifier.clip(ReiAnixTokens.Shapes.button)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            } else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            leadingIcon?.let {
+                Icon(
+                    imageVector = it,
+                    contentDescription = null,
+                    modifier = Modifier.size(ReiAnixTokens.Dimensions.iconSmall),
+                )
+                androidx.compose.foundation.layout.Spacer(
+                    modifier = Modifier.width(ReiAnixTokens.Spacing.sm),
+                )
+            }
+            Text(
+                text = text,
+                style = ReiAnixTokens.TypographyTokens.button,
+                maxLines = 2,
+                overflow = TextOverflow.Clip,
             )
         }
-        Text(
-            text = text,
-            style = ReiAnixTokens.TypographyTokens.button,
-            maxLines = 2,
-            overflow = TextOverflow.Clip,
-        )
     }
 }
 
