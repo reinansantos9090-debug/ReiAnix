@@ -715,6 +715,8 @@ class AiLibraryGateway(
             coverUrl = anime.coverLargeUrl
                 ?.takeIf { !ReiAnixAdultArtworkPolicy.blocked(anime.genres) },
             aniListId = anime.id,
+            statusLabel = anime.status,
+            studio = anime.studios.firstOrNull(),
         )
     }
 

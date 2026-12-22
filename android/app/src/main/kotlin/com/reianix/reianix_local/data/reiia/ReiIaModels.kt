@@ -87,6 +87,9 @@ data class AiAnimeCard(
     val gone: Boolean = false,
     val aniListId: Int? = null,
     val coverUrl: String? = null,
+    /** Status AniList (FINISHED/RELEASING/...) e estúdio, p/ factual. */
+    val statusLabel: String? = null,
+    val studio: String? = null,
 )
 
 data class ReiIaMessage(
