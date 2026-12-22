@@ -3011,6 +3011,7 @@ class ReiIaBrain(
         trending: Boolean,
         excludeShown: Boolean,
         avoidGenre: String? = null,
+        bemAvaliado: Boolean = false,
     ): ReiIaReply {
         val genrePtName = genre?.let { genrePt(it) }
         val request = buildString {
@@ -3018,6 +3019,7 @@ class ReiIaBrain(
             if (seedTitle != null) append(" parecido com ").append(seedTitle)
             else if (genrePtName != null) append(" de ").append(genrePtName)
             if (trending) append(" em alta")
+            if (bemAvaliado) append(" bem avaliados")
             if (shortOnly) append(" curtinho")
             if (longOnly) append(" longo")
             when (source) {
@@ -3800,6 +3802,10 @@ class ReiIaBrain(
                         .filter { it != genre }).distinct().take(8),
                 )
             val trending = containsAny(q, "em alta", "trending", "bombando")
+            // "Bem avaliados" é nota, não popularidade nem "em alta".
+            val bemAvaliado = containsAny(
+                q, "bem avaliado", "bem avaliados", "nota alta", "melhor nota",
+            )
             val wantsLibraryOnly = sourceOf(q) == "library"
             // "tipo" coloquial ("tipo, se eu quiser…") não é título-semente:
             // semente longa ou com verbo de pedido é descartada, nunca vira
@@ -3886,7 +3892,7 @@ class ReiIaBrain(
                     aniQty = (REI_MAX_CARDS - localQty).coerceAtLeast(1)
                 }
                 val localCards = (gateway.recomendar(null, genre, shortOnly, localQty, excludeLocal, longOnly, avoidedGenres(q)) as? AiResult.Ok)?.value.orEmpty()
-                val aniCards = (gateway.recomendarAniList(genre, trending, shortOnly, null, aniQty, excludeAni, longOnly, avoidedGenres(q)) as? AiResult.Ok)?.value.orEmpty()
+                val aniCards = (gateway.recomendarAniList(genre, trending, shortOnly, null, aniQty, excludeAni, longOnly, avoidedGenres(q), bemAvaliado) as? AiResult.Ok)?.value.orEmpty()
                 val all = localCards + aniCards
                 if (all.isNotEmpty()) {
                     return ReiIaReply(
@@ -3984,6 +3990,7 @@ class ReiIaBrain(
                 excludeAniListIds = excludeAni,
                 longOnly = longOnly,
                 avoidGenres = avoidedGenres(q),
+                scoreSort = bemAvaliado,
             )
             return when (result) {
                 is AiResult.Ok -> ReiIaReply(
@@ -4589,13 +4596,23 @@ class ReiIaBrain(
         if (containsAny(
                 q, "nota", "review", "forum", "quantos", "quantas",
                 "sinopse", "episodio", "discussao",
+                "parecido com", "parecida com", "estilo de", "que nem",
             )
         ) return null
+        // Humor negado não dispara: "não to entediado, quero rir" é rir.
+        val mq = listOf(
+            "nao to entediado", "nao estou entediado", "nao to entediada",
+            "nao estou entediada", "nao quero chorar", "nao quero rir",
+            "nao to triste", "nao estou triste", "nao to ansioso",
+            "nao estou ansioso", "sem tedio",
+        ).fold(q) { acc, negated -> acc.replace(negated, " ") }
+        // Desejo específico manda no clima: "entediado e quero chorar" é
+        // chorar, não ação (teste Reinan 2026-12-22 16:27).
         val mood = when {
-            containsAny(q, "entediado", "entediada", "sem nada para fazer", "sem nada para fazer", "tedio") ->
-                "Action" to "Tédio a gente resolve com ação boa. Separei esses pra te prender:"
-            containsAny(q, "quero chorar", "para chorar", "emocionante") ->
+            containsAny(mq, "quero chorar", "para chorar", "emocionante") ->
                 "Drama" to "Pra chorar de verdade, esses aqui pegam forte:"
+            containsAny(mq, "entediado", "entediada", "sem nada para fazer", "sem nada para fazer", "tedio") ->
+                "Action" to "Tédio a gente resolve com ação boa. Separei esses pra te prender:"
             containsAny(
                 q, "estou triste", "tou triste", "to triste", "meio triste", "deprimido",
                 "na bad", "depre", "me animar", "levantar o astral",
@@ -4607,26 +4624,57 @@ class ReiIaBrain(
                 "me faz rir", "faz rir", "algo leve",
             ) ->
                 "Comedy" to "Pra rir, esses aqui são certeiros:"
-            containsAny(q, "para dormir", "antes de dormir", "relaxar", "calminho", "tranquilo") ->
+            containsAny(mq, "para dormir", "antes de dormir", "relaxar", "calminho", "tranquilo") ->
                 "Slice of Life" to "Pra relaxar, esses calminhos aqui:"
-            containsAny(q, "ansioso", "ansiosa", "estressado", "estressada") ->
+            containsAny(mq, "ansioso", "ansiosa", "estressado", "estressada") ->
                 "Slice of Life" to "Respira. Separei uns bem tranquilos pra você:"
             else -> null
         } ?: return null
         // Gênero explícito respeita negação e ordem ("triste, sem comédia,
         // quero drama" é drama): genreOf já faz isso.
         val explicitGenre = genreOf(q.replace(Regex("""\b(triste|chorar|engracado|engracada)\b"""), " "))
-        val source = sourceOf(q) ?: session.context.source
+        val explicitSource = sourceOf(q)
+        val source = explicitSource ?: session.context.source
         val inner = synthesizeRecommend(
             personality, session, memories, memoryEnabled,
             quantity = parseQuantity(q) ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS,
             genre = explicitGenre ?: mood.first, source = source, seedTitle = null,
-            shortOnly = containsAny(q, "dormir", "curto", "curtinho"),
-            longOnly = false, trending = containsAny(q, "entediado", "tedio"),
+            shortOnly = containsAny(mq, "dormir", "curto", "curtinho") &&
+                !containsAny(q, "longo", "longa", "bem longo"),
+            // Humor não sequestra pedido explícito: com gênero/fonte na
+            // frase, nada de "em alta" trocando o que foi pedido.
+            longOnly = containsAny(q, "longo", "longa", "bem longo"),
+            trending = containsAny(mq, "entediado", "tedio") &&
+                explicitGenre == null && explicitSource == null &&
+                !containsAny(mq, "bem avaliado", "bem avaliados"),
             excludeShown = true,
+            avoidGenre = avoidedGenre(q),
+            bemAvaliado = containsAny(q, "bem avaliado", "bem avaliados", "nota alta"),
         )
-        return if (inner.cards.isNotEmpty()) inner.copy(text = mood.second)
-        else inner
+        if (inner.cards.isEmpty()) return inner
+        // Com gênero ou fonte explícitos, o texto da recomendação (que diz
+        // gênero, fonte e quantidade certos) fica; o humor só acolhe antes.
+        // Sem pedido explícito, vale a frase do clima.
+        return if (explicitGenre != null || explicitSource != null) {
+            val ack = when {
+                containsAny(mq, "quero chorar", "para chorar", "emocionante") ->
+                    "Pra chorar de verdade, "
+                containsAny(mq, "entediado", "entediada", "tedio") ->
+                    "Pra sair do tédio, "
+                containsAny(mq, "triste", "deprimido", "na bad", "depre") ->
+                    "Poxa, espero que melhore. "
+                containsAny(mq, "quero rir", "para rir", "dar risada", "engracado") ->
+                    "Pra rir, "
+                containsAny(mq, "dormir", "relaxar", "calminho", "tranquilo") ->
+                    "Pra relaxar, "
+                containsAny(mq, "ansioso", "ansiosa", "estressado", "estressada") ->
+                    "Respira. "
+                else -> ""
+            }
+            inner.copy(text = ack + inner.text.replaceFirstChar { it.lowercase() })
+        } else {
+            inner.copy(text = mood.second)
+        }
     }
 
     /** Conversa social natural: nunca genérico, nunca rouba pedido. */
@@ -5169,29 +5217,45 @@ class ReiIaBrain(
             "da minha colecao", "dos meus", "so os meus", "os que eu tenho",
             "que eu ja tenho", "de dentro", "no meu celular",
             "que eu tenho aqui", "da minha mesmo",
+            "sem ser do anilist", "sem ser no anilist", "nada de anilist",
+            "nao quero do anilist", "que nao seja do anilist",
         )
         val ani = listOf(
             "no anilist", "do anilist", "pelo anilist", "anilist",
             "fora da biblioteca", "fora da minha biblioteca", "de fora",
             "fora dela", "fora dai", "externo", "que eu nao tenho",
             "que nao tenho", "novos para mim", "novidade",
+            // Negação da biblioteca É pedido de AniList, mesmo no fim de
+            // frase longa: "de fora da biblioteca, mas sem ser da minha
+            // biblioteca mesmo" (teste Reinan 2026-12-22 16:27).
+            "sem ser da biblioteca", "sem ser da minha biblioteca",
+            "sem ser de la", "nada da biblioteca", "nada da minha biblioteca",
+            "nao quero da biblioteca", "nao quero da minha biblioteca",
+            "que nao seja da biblioteca", "que nao seja da minha biblioteca",
         )
         fun lastHit(terms: List<String>): Pair<Int, Boolean>? {
-            var best: Pair<Int, Boolean>? = null
+            // Coleta todas as menções: quando uma frase longa contém a
+            // curta ("sem ser do anilist" contém "anilist"), a negação da
+            // frase inteira manda, não a do pedaço.
+            val hits = mutableListOf<Triple<Int, Boolean, Int>>()
             for (t in terms) {
                 var i = q.indexOf(t)
                 while (i >= 0) {
                     val before = q.substring(maxOf(0, i - 22), i)
                     val after = q.substring(i + t.length).take(12)
                     val neg = Regex(
-                        """(nao quero|que nao seja|nao seja|nada d\w*|menos|nao|sem)\s*$""",
+                        """(nao quero|que nao seja|nao seja|sem ser( mesmo)?|sem vir|nada d\w*|menos|nao|sem|exceto|fora)\s*$""",
                     ).containsMatchIn(before) ||
                         Regex("""^ (nao|nunca)\b""").containsMatchIn(after)
-                    if (best == null || i > best!!.first) best = i to neg
+                    hits += Triple(i, neg, t.length)
                     i = q.indexOf(t, i + t.length)
                 }
             }
-            return best
+            val last = hits.maxByOrNull { it.first } ?: return null
+            val phrase = hits
+                .filter { it.first <= last.first && it.first + it.third >= last.first }
+                .minByOrNull { it.first } ?: last
+            return last.first to phrase.second
         }
         val l = lastHit(lib)
         val a = lastHit(ani)

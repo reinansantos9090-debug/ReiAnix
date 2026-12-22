@@ -307,11 +307,13 @@ class AiLibraryGateway(
         excludeAniListIds: Set<Int> = emptySet(),
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
+        scoreSort: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
-            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(","),
+            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
+            ":score=$scoreSort",
     ) {
-        recomendarAniListUncached(genre, trending, shortOnly, excludeAniListId, limit, excludeAniListIds, longOnly, avoidGenres)
+        recomendarAniListUncached(genre, trending, shortOnly, excludeAniListId, limit, excludeAniListIds, longOnly, avoidGenres, scoreSort)
     }
 
     private suspend fun recomendarAniListUncached(
@@ -323,9 +325,12 @@ class AiLibraryGateway(
         excludeAniListIds: Set<Int> = emptySet(),
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
+        scoreSort: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         val sort = when {
+            // "Bem avaliados" ordena por nota, não por popularidade.
+            scoreSort -> AniListDiscoverSort.SCORE_DESC
             trending -> AniListDiscoverSort.TRENDING_DESC
             genre.isNullOrBlank() -> AniListDiscoverSort.SCORE_DESC
             else -> AniListDiscoverSort.POPULARITY_DESC
