@@ -583,6 +583,37 @@ class AiLibraryGateway(
         }
     }
 
+
+    /** Comentários do tópico mais movimentado do fórum geral. */
+    suspend fun comunidadeComentariosGeral(): AiResult<AiCommunityComments> {
+        val threads = when (val r = comunidadeForumGeral()) {
+            is AiResult.Ok -> r.value
+            is AiResult.Empty -> return r
+            is AiResult.Failure -> return r
+        }
+        val thread = threads.firstOrNull { it.id != null }
+            ?: return AiResult.Empty("Não achei tópico movimentado no fórum do AniList agora.")
+        return cachedAniList("community-comments:${thread.id}") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityComments(
+                            card = AiAnimeCard(animeId = 0, title = "Fórum do AniList"),
+                            threadTitle = thread.title,
+                            comments = r.value.map {
+                                AiCommunityComment(
+                                    comment = cleanCommunityText(it.comment, 220),
+                                    userName = it.userName,
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
     private suspend fun resolveAniListCard(title: String): AiResult<AiAnimeCard> =
         when (val found = buscarAniList(title, 1)) {
             is AiResult.Ok -> found.value.firstOrNull()
