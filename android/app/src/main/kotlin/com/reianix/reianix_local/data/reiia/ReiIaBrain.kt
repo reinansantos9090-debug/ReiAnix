@@ -952,7 +952,11 @@ class ReiIaBrain(
             "o que dizem nas", "opiniao escrita", "opiniao do pessoal", "bem falado",
             "bem falada",
         )
-        val hasForum = containsAny(
+        val hasForumEn = containsAny(
+            q, "discussions about", "discussion about", "what do people say",
+            "people say about", "forum about", "threads about",
+        )
+        val hasForum = hasForumEn || containsAny(
             q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios", "comentario",
             "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
             "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
@@ -1030,9 +1034,17 @@ class ReiIaBrain(
         if (kind == null && containsAny(q, "pode com spoiler", "com spoiler mesmo") &&
             ctx.communityTitle != null
         ) {
-            return communityReviewsReply(
-                ctx.communityTitle, 3, "", ctx, 0, false, semSpoiler = false,
-            )
+            return when (ctx.communityKind) {
+                "forum", "episodio" -> communityForumReply(
+                    ctx.communityTitle,
+                    if (ctx.communityKind == "episodio") ctx.communityEpisode else null,
+                    3, "", ctx, 0, false, semSpoiler = false,
+                )
+                "feed" -> communityFeedReply(ctx.communityTitle, 3, "", ctx, 0)
+                else -> communityReviewsReply(
+                    ctx.communityTitle, 3, "", ctx, 0, false, semSpoiler = false,
+                )
+            }
         }
         if (kind == null && ctx.intent == "community" && ctx.communityKind != null) {
             val isMore = q in setOf(
@@ -1223,6 +1235,9 @@ class ReiIaBrain(
             else if (ordinalPhrase && ordinalTitle == null &&
                 extractCommunityTitle(q, kind) == null
             ) null
+            else if (containsAny(q, "da lista", "do card", "da lista que voce mandou") &&
+                ordinalTitle != null
+            ) ordinalTitle
             else otherTitle ?: explicitTitle ?: extractCommunityTitle(q, kind)
                 ?: ordinalTitle
                 ?: if (pronounTitle) lastCardTitle ?: ctx.communityTitle
@@ -1778,7 +1793,7 @@ class ReiIaBrain(
                 val intro = if (card != null) "No feed do AniList, o pessoal anda fazendo isso com ${card.title}:"
                 else "No feed público do AniList, o pessoal anda assim:"
                 ReiIaReply(
-                    capNote + intro + "\n" + batch.joinToString("\n") { activity ->
+                    capNote + if (batch.isEmpty()) "Essas eram as atividades mais recentes no AniList." else intro + "\n" + batch.joinToString("\n") { activity ->
                         "• " + communityActivityText(activity, card == null)
                     },
                     sourceLabel = "Comunidade do AniList",
@@ -2126,6 +2141,8 @@ class ReiIaBrain(
             // reclamando" -> contexto, nunca título "se" (treinamento).
             "what", "do", "does", "people", "say", "about", "more", "show",
             "tell", "give", "of", "the", "is", "are", "and", "se", "ta",
+            "please", "discussions", "discussion", "threads", "lista",
+            "primeiro", "primeira", "segundo", "segunda", "terceiro", "terceira",
             "gostando", "reclamando", "reclamam", "gostam", "ou",
         )
         val edge = setOf(
@@ -2282,7 +2299,9 @@ class ReiIaBrain(
             val nameText = nameFact?.let { fact ->
                 val n = AiLibraryGateway.normalize(fact)
                 val value = when {
-                    "eu sou" in n -> fact.substringAfterLast("sou ").trim()
+                    "me chamo" in n -> fact.substringAfterLast("chamo ").trim()
+                    "sou" in n -> fact.substringAfterLast("sou ").trim()
+                        .removePrefix("o ").removePrefix("a ")
                     "é " in fact -> fact.substringAfterLast("é ").trim()
                     else -> fact
                 }.trimEnd('.')
@@ -2871,7 +2890,7 @@ class ReiIaBrain(
         // "de fora da biblioteca" = pesquisar no AniList, sem perguntar de
         // volta (caso Reinan 2026-12-21 21:31). Negação de uma fonte é
         // pedido da outra.
-        val shortPhrase = tokens.size <= 8 &&
+        val shortPhrase = (tokens.size <= 8 || containsAny(q, "sem ser da minha biblioteca")) &&
             !Regex("""^(quantos|quantas|qual|quais|tem|o que|quem|quando|onde)\b""").containsMatchIn(q)
         val wantsOutside = shortPhrase && (
             containsAny(
@@ -2934,7 +2953,8 @@ class ReiIaBrain(
             Regex("""^mais (\d+|um|uma|dois|tres|quatro|cinco|seis|sete|oito)$""").matches(q)
         if (isMore) {
             val pendingMixed = ctx.pendingRequest?.takeIf {
-                it.contains("da biblioteca e") && it.contains("do anilist")
+                it.startsWith("recomenda ") &&
+                    (it.contains("biblioteca") || it.contains("anilist"))
             }
             if (pendingMixed != null) {
                 return replyDispatch(
@@ -3978,8 +3998,11 @@ class ReiIaBrain(
                 // e o corte é avisado, nunca silencioso.
                 val mixedClamped = localQty + aniQty > REI_MAX_CARDS
                 if (mixedClamped) {
-                    localQty = (REI_MAX_CARDS / 2).coerceAtLeast(1)
-                    aniQty = (REI_MAX_CARDS - localQty).coerceAtLeast(1)
+                    // Proporcional ao pedido, nunca além do pedido de cada
+                    // fonte: 7+2 entrega 6+2, resto 1 local (treinamento).
+                    localQty = minOf(localQty, REI_MAX_CARDS - minOf(aniQty, REI_MAX_CARDS / 2))
+                        .coerceAtLeast(1)
+                    aniQty = minOf(aniQty, REI_MAX_CARDS - localQty).coerceAtLeast(1)
                 }
                 val localCards = (gateway.recomendar(null, genre, shortOnly, localQty, excludeLocal, longOnly, avoidedGenres(q)) as? AiResult.Ok)?.value.orEmpty()
                 val aniCards = (gateway.recomendarAniList(genre, trending, shortOnly, null, aniQty, excludeAni, longOnly, avoidedGenres(q), bemAvaliado) as? AiResult.Ok)?.value.orEmpty()
@@ -4003,9 +4026,13 @@ class ReiIaBrain(
                                     .coerceIn(0, REI_MAX_CARDS)
                                 val restAni = (mixed.groupValues[2].toInt() - aniQty)
                                     .coerceIn(0, REI_MAX_CARDS)
-                                if (restLocal > 0 && restAni > 0)
-                                    "recomenda $restLocal da biblioteca e $restAni do anilist"
-                                else null
+                                when {
+                                    restLocal > 0 && restAni > 0 ->
+                                        "recomenda $restLocal da biblioteca e $restAni do anilist"
+                                    restLocal > 0 -> "recomenda $restLocal da minha biblioteca"
+                                    restAni > 0 -> "recomenda $restAni do anilist"
+                                    else -> null
+                                }
                             } else null,
                         ),
                     )
