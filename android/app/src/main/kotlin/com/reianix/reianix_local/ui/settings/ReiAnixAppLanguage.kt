@@ -133,7 +133,7 @@ internal fun ReiAnixAppLanguageRow() {
         AlertDialog(
             onDismissRequest = { showDialog = false },
             shape = RoundedCornerShape(18.dp),
-            containerColor = MaterialTheme.colorScheme.surface, 
+            containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
