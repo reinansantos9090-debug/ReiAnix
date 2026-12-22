@@ -2165,7 +2165,7 @@ class ReiIaBrain(
             "tell", "give", "of", "the", "is", "are", "and", "se", "ta",
             "please", "discussions", "discussion", "threads", "lista",
             "ontem", "daquele", "daquela", "quarto", "quinta", "quinto",
-            "nao", "so", "quero", "penultimo", "penultima", "pt", "portugues", "ingles",
+            "nao", "so", "quero", "penultimo", "penultima", "pt", "portugues", "ingles", "en",
             "primeiro", "primeira", "segundo", "segunda", "terceiro", "terceira",
             "gostando", "reclamando", "reclamam", "gostam", "ou",
         )
@@ -2279,7 +2279,15 @@ class ReiIaBrain(
                 "sem spoiler", "spoiler",
             )
         ) return null
-        if (containsAny(title, "ingles", "traduz", "portugues") || title in setOf("pt", "pt-br", "en")) return null
+        // Idioma em qualquer posição não é título: "frieren em pt" e
+        // "pt de frieren" viram "frieren" (juiz/agente Rei).
+        if (!quoted) {
+            val langToks = setOf("pt", "pt-br", "en", "portugues", "ingles", "traduz")
+            title = title.split(" ").filter { it !in langToks }
+                .joinToString(" ").trim()
+                .removeSuffix(" em").removePrefix("em ").trim()
+            if (title.length < 2) return null
+        }
         // Título inglês longo do AniList passa de 12 tokens; teto 20.
         if (title.split(" ").size > 20) return null
         if (genreOf(title) != null && title.split(" ").size <= 2) return null
