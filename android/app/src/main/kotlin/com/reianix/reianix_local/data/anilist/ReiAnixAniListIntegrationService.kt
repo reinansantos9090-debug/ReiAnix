@@ -2064,7 +2064,7 @@ class ReiAnixAniListIntegrationService(
         if (isAniListEnabled()) client.getHomeRanks(ids)
         else AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled."))
 
-    private suspend fun isAniListEnabled(): Boolean =
+    internal suspend fun isAniListEnabled(): Boolean =
         settingEnabled("metadata.anilist_enabled", defaultValue = true)
 
     private suspend fun settingEnabled(key: String, defaultValue: Boolean): Boolean =

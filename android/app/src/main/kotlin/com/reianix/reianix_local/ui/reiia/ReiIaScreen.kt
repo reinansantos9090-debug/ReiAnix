@@ -422,7 +422,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     else -> 1100L
                 }
                 // Variação determinística ±12%: nada de metrômetro robótico.
-                val jitter = 1.0 + ((question.hashCode() % 25) - 12) / 100.0
+                val jitter = 1.0 + ((kotlin.math.abs(question.hashCode()) % 25) - 12) / 100.0
                 val thinkingBudgetMs = (baseBudgetMs * jitter).toLong()
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
                 if (thinkingElapsed < thinkingBudgetMs) delay(thinkingBudgetMs - thinkingElapsed)

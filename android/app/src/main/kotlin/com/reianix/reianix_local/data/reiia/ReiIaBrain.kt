@@ -48,13 +48,24 @@ class ReiIaBrain(
         val result = replyDispatch(rawQuestion, personality, session, memories, memoryEnabled)
         val lastAssistant = session.history.lastOrNull { !it.fromUser }?.text?.trim()
         if (lastAssistant.isNullOrBlank() || result.text.trim() != lastAssistant) return result
+        val turn = session.history.size
         val varied = when {
-            result.cards.isNotEmpty() ->
-                result.text + "\nQuer que eu continue daí ou prefere outro caminho?"
-            result.text.trimEnd().endsWith("?") ->
-                "Mesma coisa de agora há pouco, só pra confirmar: " + result.text
-            else ->
-                result.text + " Se quiser, eu sigo daí: me fala um gênero ou um nome."
+            result.cards.isNotEmpty() -> result.text + "\n" + listOf(
+                "Quer que eu continue daí ou prefere outro caminho?",
+                "Fala “mais” que eu separo outros sem repetir esses.",
+                "Se quiser, vejo nota e reviews de algum deles.",
+                "Posso trocar o gênero ou a fonte, é só falar.",
+            )[turn % 4]
+            result.text.trimEnd().endsWith("?") -> listOf(
+                "Mesma coisa de agora há pouco, só pra confirmar: ",
+                "Confirmando o que eu disse: ",
+                "É isso mesmo que eu tinha falado: ",
+            )[turn % 3] + result.text
+            else -> result.text + " " + listOf(
+                "Se quiser, eu sigo daí: me fala um gênero ou um nome.",
+                "Quer que eu procure um anime ou veja sua biblioteca?",
+                "Me fala um nome ou gênero que eu já ajo.",
+            )[turn % 3]
         }
         return result.copy(text = varied)
     }
@@ -851,7 +862,12 @@ class ReiIaBrain(
         ctx: ReiConversationContext,
         repeated: Boolean = false,
         thirdRepeat: Boolean = false,
-    ): ReiIaReply = when (val result = gateway.comunidadeNota(title)) {
+    ): ReiIaReply = when (
+        val result = gateway.comunidadeNota(
+            title,
+            knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
+        )
+    ) {
         is AiResult.Ok -> {
             val s = result.value
             val name = s.card.title
@@ -962,7 +978,12 @@ class ReiIaBrain(
         shownOffset: Int,
         isMoreBatch: Boolean,
         semSpoiler: Boolean = false,
-    ): ReiIaReply = when (val result = gateway.comunidadeReviews(title, 8)) {
+    ): ReiIaReply = when (
+        val result = gateway.comunidadeReviews(
+            title, 8,
+            knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
+        )
+    ) {
         is AiResult.Ok -> {
             val all = result.value.reviews
             val name = result.value.card.title
@@ -1050,7 +1071,12 @@ class ReiIaBrain(
         shownOffset: Int,
         isMoreBatch: Boolean,
         ultimo: Boolean = false,
-    ): ReiIaReply = when (val result = gateway.comunidadeForum(title, episode)) {
+    ): ReiIaReply = when (
+        val result = gateway.comunidadeForum(
+            title, episode,
+            knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
+        )
+    ) {
         is AiResult.Ok -> {
             val name = result.value.card.title
             val all = result.value.threads
@@ -1160,7 +1186,12 @@ class ReiIaBrain(
         capNote: String,
         ctx: ReiConversationContext,
         shownOffset: Int,
-    ): ReiIaReply = when (val result = gateway.comunidadeFeed(title)) {
+    ): ReiIaReply = when (
+        val result = gateway.comunidadeFeed(
+            title,
+            knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
+        )
+    ) {
         is AiResult.Ok -> {
             val all = result.value.activities
             val card = result.value.card
@@ -1230,7 +1261,12 @@ class ReiIaBrain(
         capNote: String,
         ctx: ReiConversationContext,
         shownOffset: Int,
-    ): ReiIaReply = when (val result = gateway.comunidadeComentarios(title, episode)) {
+    ): ReiIaReply = when (
+        val result = gateway.comunidadeComentarios(
+            title, episode,
+            knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
+        )
+    ) {
         is AiResult.Ok -> {
             val all = result.value.comments
             val batch = all.drop(shownOffset).take(limit)
@@ -1494,6 +1530,7 @@ class ReiIaBrain(
             "estudio", "quem", "fez", "criou", "genero", "generos", "vale",
             "pena", "assistir", "presta", "devo", "recomenda", "parecido",
             "parecida", "estilo", "tipo", "ultimo", "ultima", "novidades",
+            "resume", "resumo", "resumir", "repete", "repita",
             "recente", "recentes", "bem", "muito", "mesmo", "esse", "essa",
             "isso", "ele", "ela", "anime", "animes",
         )
@@ -1526,6 +1563,13 @@ class ReiIaBrain(
 
     private fun cleanCommunityTitle(raw: String): String? {
         var title = raw.trim()
+        // "reviews da segunda temporada (de naruto)": temporada não é
+        // título; com "de X" preserva X, sem X cai no contexto.
+        title = title.replace(
+            Regex("^(primeira|segunda|terceira) temporada( de| do| da)? ?"), "",
+        ).replace(
+            Regex(" (primeira|segunda|terceira) temporada$"), "",
+        ).trim()
         title = title.replace(Regex("""\bepisodio \d+\b"""), " ").trim()
         val suffixes = listOf(
             "no anilist", "do anilist", "na comunidade", "da comunidade",
@@ -3035,7 +3079,11 @@ class ReiIaBrain(
                 "surpreenda", "anime bom ai", "um anime bom", "algo para assistir",
                 "algo para assistir", "nao sei o que assistir", "me ajuda a escolher",
                 "escolhe um anime", "escolhe para mim", "quero ver algo", "quero assistir algo",
-            ) || (parseQuantity(q) != null && genreOf(q) != null &&
+            ) || Regex("""\d+ (da minha biblioteca|da biblioteca) e \d+ (do anilist|de fora)""")
+                .containsMatchIn(q)
+            || (Regex("""\d+ de cada""").containsMatchIn(q) &&
+                containsAny(q, "biblioteca", "anilist"))
+            || (parseQuantity(q) != null && genreOf(q) != null &&
                 (containsAny(q, "agora", "quero", "manda", "mostra", "separa") ||
                     q.split(" ").size <= 4)) || (
                 parseQuantity(q) != null && containsAny(q, "opcoes", "animes") &&
@@ -3192,8 +3240,10 @@ class ReiIaBrain(
             if (mixed != null) {
                 var localQty = mixed.groupValues[1].toInt().coerceIn(1, REI_MAX_CARDS)
                 var aniQty = mixed.groupValues[2].toInt().coerceIn(1, REI_MAX_CARDS)
-                // Teto total por vez vale também no misto (nunca 16 cards).
-                if (localQty + aniQty > REI_MAX_CARDS) {
+                // Teto total por vez vale também no misto (nunca 16 cards),
+                // e o corte é avisado, nunca silencioso.
+                val mixedClamped = localQty + aniQty > REI_MAX_CARDS
+                if (mixedClamped) {
                     localQty = (REI_MAX_CARDS / 2).coerceAtLeast(1)
                     aniQty = (REI_MAX_CARDS - localQty).coerceAtLeast(1)
                 }
@@ -3202,7 +3252,11 @@ class ReiIaBrain(
                 val all = localCards + aniCards
                 if (all.isNotEmpty()) {
                     return ReiIaReply(
-                        "Separei ${localCards.size} da sua biblioteca e ${aniCards.size} do AniList, fora da sua biblioteca:",
+                        (if (mixedClamped) {
+                            "Consigo separar até $REI_MAX_CARDS por vez no total, " +
+                                "então aqui vão ${localCards.size} + ${aniCards.size}. "
+                        } else "") +
+                            "Separei ${localCards.size} da sua biblioteca e ${aniCards.size} do AniList, fora da sua biblioteca:",
                         sourceLabel = "Na sua biblioteca · Segundo o AniList",
                         cards = all,
                         chips = listOf("Recomenda um anime no AniList", "Recomenda um anime da minha biblioteca"),

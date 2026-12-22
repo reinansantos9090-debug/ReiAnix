@@ -407,8 +407,11 @@ class AiLibraryGateway(
     // nota/estatísticas, reviews, fórum/discussões, feed e discussão de
     // episódio. Só o título pedido e o id público saem do aparelho; nada
     // de postar, comentar ou dar nota por aqui.
-    suspend fun comunidadeNota(title: String): AiResult<AiCommunityStats> {
-        val card = when (val found = resolveAniListCard(title)) {
+    suspend fun comunidadeNota(
+        title: String,
+        knownId: Int? = null,
+    ): AiResult<AiCommunityStats> {
+        val card = when (val found = resolveAniListCard(title, knownId)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
@@ -435,8 +438,12 @@ class AiLibraryGateway(
         }
     }
 
-    suspend fun comunidadeReviews(title: String, limit: Int = 8): AiResult<AiCommunityReviews> {
-        val card = when (val found = resolveAniListCard(title)) {
+    suspend fun comunidadeReviews(
+        title: String,
+        limit: Int = 8,
+        knownId: Int? = null,
+    ): AiResult<AiCommunityReviews> {
+        val card = when (val found = resolveAniListCard(title, knownId)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
@@ -464,8 +471,9 @@ class AiLibraryGateway(
     suspend fun comunidadeForum(
         title: String,
         episode: Int? = null,
+        knownId: Int? = null,
     ): AiResult<AiCommunityThreads> {
-        val card = when (val found = resolveAniListCard(title)) {
+        val card = when (val found = resolveAniListCard(title, knownId)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
@@ -493,8 +501,11 @@ class AiLibraryGateway(
         }
     }
 
-    suspend fun comunidadeFeed(title: String?): AiResult<AiCommunityFeed> {
-        val card = if (title.isNullOrBlank()) null else when (val found = resolveAniListCard(title)) {
+    suspend fun comunidadeFeed(
+        title: String?,
+        knownId: Int? = null,
+    ): AiResult<AiCommunityFeed> {
+        val card = if (title.isNullOrBlank()) null else when (val found = resolveAniListCard(title, knownId)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
@@ -548,8 +559,9 @@ class AiLibraryGateway(
     suspend fun comunidadeComentarios(
         title: String,
         episode: Int? = null,
+        knownId: Int? = null,
     ): AiResult<AiCommunityComments> {
-        val threads = when (val r = comunidadeForum(title, episode)) {
+        val threads = when (val r = comunidadeForum(title, episode, knownId)) {
             is AiResult.Ok -> r.value
             is AiResult.Empty -> return r
             is AiResult.Failure -> return r
@@ -633,7 +645,15 @@ class AiLibraryGateway(
         }
     }
 
-    private suspend fun resolveAniListCard(title: String): AiResult<AiAnimeCard> =
+    private suspend fun resolveAniListCard(
+        title: String,
+        knownId: Int? = null,
+    ): AiResult<AiAnimeCard> =
+        // Id guardado no contexto da conversa manda: continuação nunca
+        // re-resolve por título nem cai em outro anime.
+        if (knownId != null) {
+            AiResult.Ok(AiAnimeCard(animeId = 0, title = title, aniListId = knownId))
+        } else
         // Pool maior + melhor parecido com o pedido (buscarAniList já
         // re-ranqueia): nota/review/fórum nunca saem do anime errado por
         // pegar o 1º resultado cru de um termo com typo.
@@ -830,6 +850,14 @@ class AiLibraryGateway(
         key: String,
         block: suspend () -> AiResult<T>,
     ): AiResult<T> {
+        // Gate antes do cache: AniList desligado nas configurações não
+        // entrega nem resposta guardada.
+        if (!deps.aniListIntegrationService.isAniListEnabled()) {
+            return AiResult.Failure(
+                "O AniList está desligado nas configurações do ReiAnix, " +
+                    "então não consigo consultar a comunidade agora.",
+            )
+        }
         val now = System.currentTimeMillis()
         synchronized(aniListCache) {
             val hit = aniListCache[key]

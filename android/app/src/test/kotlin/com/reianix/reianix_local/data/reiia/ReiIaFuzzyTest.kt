@@ -105,4 +105,22 @@ class ReiIaFuzzyTest {
         assertTrue("dragon ball" in ReiIaFuzzy.searchTermVariants("dragonball"))
         assertTrue("death note" in ReiIaFuzzy.searchTermVariants("deathnote"))
     }
+
+    @Test
+    fun `normalizacao entende o jeito do usuario`() {
+        assertEquals(
+            "the seven knights of the marronnier kingdom como as discussoes no comunidade",
+            ReiIaBrain.normalizeInformal(
+                "The Seven Knights of the Marronnier Kingdom como as discussões no comunidade?",
+            ),
+        )
+        assertEquals(
+            "sinco romances de fora da biblioteca".replace("sinco", "cinco"),
+            ReiIaBrain.normalizeInformal("sinco romances de fora da biblioteca"),
+        )
+        assertEquals(
+            "voce consegue me responder mesmo sem internet",
+            ReiIaBrain.normalizeInformal("voce consegue me responder mesmo sem Internet?"),
+        )
+    }
 }
