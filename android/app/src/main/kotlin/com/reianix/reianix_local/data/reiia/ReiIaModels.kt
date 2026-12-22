@@ -31,6 +31,14 @@ data class ReiConversationContext(
     val shownLocalIds: List<Long> = emptyList(),
     val excludeShownNext: Boolean = false,
     val avoidGenres: List<String> = emptyList(),
+    /** Comunidade AniList: subtipo (nota/review/forum/feed/episodio),
+     * anime em foco e quantos itens já mostrados, para "e as reviews?",
+     * "mais" e "e o episodio 6?" agirem sem perguntar de volta. */
+    val communityKind: String? = null,
+    val communityTitle: String? = null,
+    val communityAniListId: Int? = null,
+    val communityEpisode: Int? = null,
+    val communityShown: Int = 0,
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {

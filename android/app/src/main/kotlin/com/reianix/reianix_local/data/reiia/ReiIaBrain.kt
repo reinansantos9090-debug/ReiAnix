@@ -91,6 +91,9 @@ class ReiIaBrain(
                 inner.text.startsWith("Ah, entendi")
             ) inner else inner.copy(text = prefix + inner.text)
         }
+        // Comunidade AniList: diferenciar nota/review/fórum/feed/discussão
+        // de recomendação e busca, entendendo antes de responder.
+        communityReply(q, session)?.let { return it }
         // Preferência de quantidade na conversa / cancelamento.
         if (containsAny(q, "volta ao normal", "esquece isso de so", "esquece o limite", "tira o limite", "cancela a preferencia", "sem limite de") &&
             (ctx.preferredQuantity != null || "volta ao normal" in q || "esquece" in q)
@@ -151,7 +154,7 @@ class ReiIaBrain(
         if (containsAny(q, "consegue so isso", "so consegue isso")) {
             return ReiIaReply(
                 "Eu faço bastante coisa por aqui! Posso buscar animes na sua biblioteca e no " +
-                    "AniList, recomendar pelo seu gosto e tirar dúvidas do ReiAnix. " +
+                    "AniList, ver o que a comunidade fala dele e tirar dúvidas do ReiAnix. " +
                     "O que você quer explorar hoje?",
                 chips = defaultChips(),
             )
@@ -299,6 +302,652 @@ class ReiIaBrain(
      * sim/não direto primeiro e curto, estilo Nyx. Pedido de verdade com
      * objeto concreto executa (cards/busca), não só diz sim.
      */
+    /**
+     * Comunidade AniList (2026-12-22): entender o pedido antes de responder.
+     * Nota/review/fórum/feed/discussão de episódio são intenções próprias,
+     * diferentes de recomendação e de busca comum — por isso este
+     * despachante roda antes de capacidade, limite e continuações, que
+     * roubariam a frase. Só leitura, sem conta: postar/comentar/dar nota
+     * é recusado curto. Sem genérico: título ausente usa o contexto, e
+     * pergunta de volta só específica, quando falta o essencial.
+     */
+    private suspend fun communityReply(q: String, session: ReiIaSession): ReiIaReply? {
+        val ctx = session.context
+        // Escrita na comunidade: nunca executa, nunca finge. Sujeito importa:
+        // "posso comentar?" é ele; "comenta lá pra mim" sou eu.
+        val writeVerb = containsAny(
+            q, "postar", "posta la", "comentar", "comenta la", "responder no forum",
+            "responde la", "curtir", "curte", "seguir o usuario", "segue ele",
+            "dar nota", "da nota", "publicar review", "publica uma review",
+            "marcar como assistido no anilist", "favoritar no anilist",
+        )
+        if (writeVerb && containsAny(q, "anilist", "forum", "comunidade", "review", "la")) {
+            return if (containsAny(q, "posso ", "eu consigo", "eu posso", "da para eu")) {
+                ReiIaReply(
+                    "Pode sim, direto no AniList com a sua conta. Eu aqui só leio a comunidade " +
+                        "e te resumo — não posto, comento nem dou nota por você.",
+                    chips = listOf("Qual a nota dele?", "E as reviews?"),
+                )
+            } else {
+                ReiIaReply(
+                    "Isso eu não faço: eu só pesquiso e leio a comunidade do AniList pra você, " +
+                        "sem conta. Postar, comentar ou dar nota é direto lá no AniList.",
+                    chips = listOf("E as reviews?", "E no fórum?"),
+                )
+            }
+        }
+        if (containsAny(q, "me avisa quando", "avisa quando sair", "me alerta quando") &&
+            containsAny(q, "review", "discussao", "forum", "episodio", "comunidade")
+        ) {
+            return ReiIaReply(
+                "Avisar eu não consigo, não fico monitorando o AniList. Mas posso ver agora " +
+                    "o que já tem — me fala o anime.",
+                chips = defaultChips(),
+            )
+        }
+        // "Minha nota" é detalhe local, não comunidade.
+        if (containsAny(q, "minha nota", "nota que eu dei", "nota que dei", "eu avaliei")) return null
+        // Recomendação continua recomendação, mesmo citando nota/review.
+        if (containsAny(q, "recomenda", "recomendacao", "indica", "sugere", "parecido com")) return null
+
+        val episode = Regex("""episodio (\d+)""").find(q)?.groupValues?.get(1)?.toIntOrNull()
+        val hasReview = containsAny(
+            q, "review", "revil", "resenha", "criticas de", "o que dizem nas",
+            "opiniao escrita",
+        )
+        val hasForum = containsAny(
+            q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios",
+            "o que falam", "o que estao falando", "o que o pessoal fala",
+            "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
+        )
+        val hasFeed = containsAny(
+            q, "feed", "atividades", "atividade recente", "o que ta rolando na comunidade",
+            "o que esta rolando na comunidade", "rolando na comunidade",
+        )
+        val hasNota = containsAny(
+            q, "nota", "avaliacao", "avaliado", "avaliaram", "score", "estrelas",
+            "popularidade", "quantas pessoas assistiram", "quantas pessoas favoritaram",
+            "distribuicao", "distribuido", "bem avaliado",
+        ) || (containsAny(q, "vale a pena") &&
+            containsAny(q, "pessoal", "comunidade", "review", "nota", "falam", "anilist"))
+        val hasGeral = containsAny(
+            q, "comunidade", "o que o pessoal acha", "o que acham de", "o que acham do",
+            "o que acham da",
+        )
+        var kind = when {
+            episode != null && (hasForum || containsAny(q, "falam", "comentarios")) -> "episodio"
+            hasReview && hasForum -> "geral"
+            hasReview -> "review"
+            hasForum -> "forum"
+            hasFeed -> "feed"
+            hasNota -> "nota"
+            hasGeral -> "geral"
+            else -> null
+        }
+        // Continuações próprias da comunidade (antes das de recomendação).
+        var shownOffset = 0
+        var isMoreBatch = false
+        if (kind == null && ctx.intent == "community" && ctx.communityKind != null) {
+            val isMore = q in setOf(
+                "mais", "outros", "outras", "continua", "outra", "outro",
+                "mais reviews", "mais topicos", "mais discussoes", "mais atividades",
+                "outra review", "outras reviews",
+            ) || Regex("""^(me )?(manda |mostra )?mais( \d+)?$""").matches(q)
+            val isRetry = containsAny(
+                q, "tenta de novo", "tenta ai", "tenta novamente", "de novo", "denovo",
+            ) && q.split(" ").size <= 5
+            when {
+                isMore -> {
+                    kind = ctx.communityKind
+                    shownOffset = ctx.communityShown
+                    isMoreBatch = true
+                }
+                isRetry -> kind = ctx.communityKind
+                episode != null && q.split(" ").size <= 6 -> kind = "episodio"
+                else -> return null
+            }
+        }
+        if (kind == null) return null
+        val effectiveEpisode = if (kind == "episodio") episode ?: ctx.communityEpisode else episode
+
+        // Comunidade é online: pedido offline é respondido honesto, sem
+        // trocar por recomendação da biblioteca.
+        if (containsAny(
+                q, "sem internet", "offline", "sem conexao", "sem wifi", "sem wi fi",
+                "modo aviao", "sem rede", "sem net",
+            )
+        ) {
+            return ReiIaReply(
+                "Nota, review e fórum da comunidade eu só consigo ver com internet, " +
+                    "porque busco no AniList na hora. Sem conexão, eu converso e recomendo " +
+                    "da sua biblioteca normalmente.",
+                chips = listOf("Recomenda um anime da minha biblioteca"),
+                context = ctx.copy(
+                    intent = "community", source = "anilist", communityKind = kind,
+                    communityEpisode = effectiveEpisode, communityShown = 0,
+                ),
+            )
+        }
+
+        val quantity = communityQuantity(q)
+        val capNote = if ((quantity ?: 0) > REI_MAX_CARDS)
+            "Consigo mostrar até $REI_MAX_CARDS por vez, então aqui vão $REI_MAX_CARDS. " else ""
+        val limit = (quantity ?: 3).coerceIn(1, REI_MAX_CARDS)
+
+        // Comparação de nota entre dois títulos.
+        val compare = Regex("""^(.+?) ou (.+?) qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|mais bem avaliado)""")
+            .find(q) ?: Regex("""qual (?:tem|e) (?:a )?(?:nota maior|melhor nota),? (.+?) ou (.+)$""").find(q)
+        if (kind == "nota" && compare != null) {
+            val a = cleanCommunityTitle(compare.groupValues[1])
+            val b = cleanCommunityTitle(compare.groupValues[2])
+            if (a != null && b != null) {
+                val ra = gateway.comunidadeNota(a)
+                val rb = gateway.comunidadeNota(b)
+                if (ra is AiResult.Ok && rb is AiResult.Ok) {
+                    val sa = ra.value.averageScore
+                    val sb = rb.value.averageScore
+                    val text = when {
+                        sa == null || sb == null ->
+                            "Um dos dois ainda não tem nota no AniList, então não dá pra comparar direito."
+                        sa == sb ->
+                            "Empate: ${ra.value.card.title} e ${rb.value.card.title} estão com " +
+                                "★ ${communityScore(sa)} no AniList."
+                        sa > sb ->
+                            "${ra.value.card.title} tem a nota maior: ★ ${communityScore(sa)} " +
+                                "contra ★ ${communityScore(sb)} de ${rb.value.card.title}, no AniList."
+                        else ->
+                            "${rb.value.card.title} tem a nota maior: ★ ${communityScore(sb)} " +
+                                "contra ★ ${communityScore(sa)} de ${ra.value.card.title}, no AniList."
+                    }
+                    return ReiIaReply(
+                        text,
+                        sourceLabel = "Comunidade do AniList",
+                        originLabel = "Consulta ao AniList",
+                        chips = listOf("E as reviews?", "E no fórum?"),
+                        clearFocus = true,
+                        context = communityContext(ctx, "nota", rb.value.card, null, 0),
+                    )
+                }
+                val failure = listOf(ra, rb).firstOrNull { it is AiResult.Failure } as? AiResult.Failure
+                val empty = listOf(ra, rb).firstOrNull { it is AiResult.Empty } as? AiResult.Empty
+                return ReiIaReply(
+                    failure?.message ?: empty?.message ?: "Não consegui comparar agora.",
+                    chips = defaultChips(),
+                    context = ctx.copy(intent = "community", source = "anilist", communityKind = "nota"),
+                )
+            }
+        }
+
+        val title = extractCommunityTitle(q, kind)
+            ?: ctx.communityTitle
+            ?: session.focusTitle
+            ?: session.history.lastOrNull { it.cards.isNotEmpty() }?.cards?.firstOrNull()?.title
+        if (title.isNullOrBlank()) {
+            if (kind == "feed") return communityFeedReply(null, limit, capNote, ctx, shownOffset)
+            if (kind == "geral") {
+                return ReiIaReply(
+                    "Tem sim! No AniList o pessoal dá nota, escreve review, discute no fórum " +
+                        "e aparece no feed de atividades. Eu leio tudo isso pra você, sem conta — " +
+                        "me fala um anime que eu vejo o que estão falando dele.",
+                    chips = listOf("Qual a nota de One Piece?", "E as reviews?"),
+                )
+            }
+            val what = when (kind) {
+                "nota" -> "a nota"
+                "review" -> "as reviews"
+                "forum" -> "o que estão falando no fórum"
+                "episodio" -> "a discussão do episódio"
+                else -> "isso"
+            }
+            val capFrame = containsAny(q, "consegue", "voce pode", "da para", "tem como")
+            return ReiIaReply(
+                (if (capFrame) "Consigo sim! " else "") +
+                    "De qual anime? Me fala o nome que eu vejo $what dele no AniList.",
+                chips = listOf("Qual a nota de One Piece?", "Recomenda um anime no AniList"),
+                context = ctx.copy(
+                    intent = "community", source = "anilist", communityKind = kind,
+                    communityEpisode = effectiveEpisode, communityShown = 0,
+                ),
+            )
+        }
+
+        return when (kind) {
+            "nota", "geral" -> communityNotaReply(q, title, kind, ctx)
+            "review" -> communityReviewsReply(title, limit, capNote, ctx, shownOffset, isMoreBatch)
+            "forum", "episodio" -> communityForumReply(
+                title, if (kind == "episodio") effectiveEpisode else null,
+                limit, capNote, ctx, shownOffset, isMoreBatch,
+            )
+            "feed" -> communityFeedReply(title, limit, capNote, ctx, shownOffset)
+            else -> null
+        }
+    }
+
+    private fun communityContext(
+        ctx: ReiConversationContext,
+        kind: String,
+        card: AiAnimeCard,
+        episode: Int?,
+        shown: Int,
+    ): ReiConversationContext = ctx.copy(
+        intent = "community", source = "anilist", seedTitle = null,
+        communityKind = kind, communityTitle = card.title,
+        communityAniListId = card.aniListId, communityEpisode = episode,
+        communityShown = shown, pendingQuantity = null,
+        shownAniListIds = (ctx.shownAniListIds + listOfNotNull(card.aniListId))
+            .distinct().takeLast(64),
+    )
+
+    private suspend fun communityNotaReply(
+        q: String,
+        title: String,
+        kind: String,
+        ctx: ReiConversationContext,
+    ): ReiIaReply = when (val result = gateway.comunidadeNota(title)) {
+        is AiResult.Ok -> {
+            val s = result.value
+            val name = s.card.title
+            val votes = s.scoreDistribution.values.sum()
+            val text = buildString {
+                if (s.averageScore == null) {
+                    append("$name ainda não tem nota da comunidade no AniList")
+                    if (s.popularity != null && s.popularity > 0) {
+                        append(", mas ${communityCount(s.popularity)} pessoas têm ele na lista")
+                    }
+                    append(".")
+                } else {
+                    val bemAvaliado = containsAny(q, "bem avaliado", "vale a pena", "e bom", "eh bom")
+                    if (bemAvaliado) {
+                        append(
+                            when {
+                                s.averageScore >= 75 -> "Pelo pessoal, vale sim: "
+                                s.averageScore >= 60 -> "O pessoal acha mediano: "
+                                else -> "Pelo pessoal, não empolgou muito: "
+                            },
+                        )
+                    }
+                    append("$name tá com ★ ${communityScore(s.averageScore)} no AniList")
+                    if (votes > 0) append(", com ${communityCount(votes)} avaliações")
+                    append(".")
+                    val topBucket = s.scoreDistribution.maxByOrNull { it.value }
+                    if (topBucket != null && votes > 0 && containsAny(q, "distribu", "como ta")) {
+                        val pct = topBucket.value * 100 / votes
+                        append(" A nota mais dada foi ${topBucket.key} ($pct% das avaliações).")
+                    }
+                    val watching = s.statusDistribution["CURRENT"] ?: 0
+                    val completed = s.statusDistribution["COMPLETED"] ?: 0
+                    if (watching > 0 || completed > 0) {
+                        append(
+                            " São ${communityCount(watching)} assistindo e " +
+                                "${communityCount(completed)} que já terminaram",
+                        )
+                        if (s.favourites != null && s.favourites > 0) {
+                            append(", e ${communityCount(s.favourites)} favoritaram")
+                        }
+                        append(".")
+                    }
+                }
+                if (kind == "geral" && s.topReviews.isNotEmpty()) {
+                    val top = s.topReviews.first()
+                    append(
+                        "\nNa review mais votada" +
+                            (top.userName?.let { ", do $it" } ?: "") +
+                            (top.score?.let { " (nota ${communityScore(it)})" } ?: "") +
+                            ": “${top.summary}” (em inglês, como está no AniList).",
+                    )
+                }
+            }
+            ReiIaReply(
+                text,
+                sourceLabel = "Comunidade do AniList",
+                originLabel = "Consulta ao AniList",
+                chips = listOf("E as reviews?", "E no fórum?", "E o feed dele?"),
+                clearFocus = true,
+                context = communityContext(ctx, kind, s.card, null, 0),
+            )
+        }
+        is AiResult.Empty -> ReiIaReply(
+            result.message, chips = defaultChips(),
+            context = ctx.copy(intent = "community", source = "anilist", communityKind = kind),
+        )
+        is AiResult.Failure -> ReiIaReply(
+            result.message + " Fala “tenta de novo” que eu pesquiso outra vez.",
+            chips = defaultChips(),
+            context = ctx.copy(
+                intent = "community", source = "anilist", communityKind = kind,
+                communityTitle = title, communityShown = 0,
+            ),
+        )
+    }
+
+    private suspend fun communityReviewsReply(
+        title: String,
+        limit: Int,
+        capNote: String,
+        ctx: ReiConversationContext,
+        shownOffset: Int,
+        isMoreBatch: Boolean,
+    ): ReiIaReply = when (val result = gateway.comunidadeReviews(title, 8)) {
+        is AiResult.Ok -> {
+            val all = result.value.reviews
+            val name = result.value.card.title
+            if (all.isEmpty()) {
+                ReiIaReply(
+                    "$name ainda não tem review pública no AniList. Quer que eu veja " +
+                        "a nota dele ou o que falam no fórum?",
+                    sourceLabel = "Comunidade do AniList",
+                    originLabel = "Consulta ao AniList",
+                    chips = listOf("Qual a nota dele?", "E no fórum?"),
+                    clearFocus = true,
+                    context = communityContext(ctx, "review", result.value.card, null, 0),
+                )
+            } else {
+                val batch = all.drop(shownOffset).take(limit)
+                if (batch.isEmpty()) {
+                    ReiIaReply(
+                        "Essas eram as reviews mais votadas de $name que eu achei no AniList. " +
+                            "Quer ver o fórum dele?",
+                        sourceLabel = "Comunidade do AniList",
+                        originLabel = "Consulta ao AniList",
+                        chips = listOf("E no fórum?", "Qual a nota dele?"),
+                        clearFocus = true,
+                        context = communityContext(ctx, "review", result.value.card, null, shownOffset),
+                    )
+                } else {
+                    val intro = if (isMoreBatch) "Mais reviews de $name:"
+                    else "O que o pessoal fala de $name nas reviews do AniList " +
+                        "(resumos em inglês, como estão lá):"
+                    ReiIaReply(
+                        capNote + intro + "\n" + batch.joinToString("\n") { review ->
+                            "• “${review.summary}”" +
+                                (review.userName?.let { " — $it" } ?: "") +
+                                (review.score?.let { ", nota ${communityScore(it)}" } ?: "")
+                        },
+                        sourceLabel = "Comunidade do AniList",
+                        originLabel = "Consulta ao AniList",
+                        chips = listOf("Mais reviews", "E no fórum?", "Qual a nota dele?"),
+                        clearFocus = true,
+                        context = communityContext(
+                            ctx, "review", result.value.card, null, shownOffset + batch.size,
+                        ),
+                    )
+                }
+            }
+        }
+        is AiResult.Empty -> ReiIaReply(
+            result.message, chips = defaultChips(),
+            context = ctx.copy(intent = "community", source = "anilist", communityKind = "review"),
+        )
+        is AiResult.Failure -> ReiIaReply(
+            result.message + " Fala “tenta de novo” que eu pesquiso outra vez.",
+            chips = defaultChips(),
+            context = ctx.copy(
+                intent = "community", source = "anilist", communityKind = "review",
+                communityTitle = title, communityShown = 0,
+            ),
+        )
+    }
+
+    private suspend fun communityForumReply(
+        title: String,
+        episode: Int?,
+        limit: Int,
+        capNote: String,
+        ctx: ReiConversationContext,
+        shownOffset: Int,
+        isMoreBatch: Boolean,
+    ): ReiIaReply = when (val result = gateway.comunidadeForum(title, episode)) {
+        is AiResult.Ok -> {
+            val name = result.value.card.title
+            val all = result.value.threads
+            val kind = if (episode != null) "episodio" else "forum"
+            val episodeThreads = if (episode == null) all else all.filter { thread ->
+                val t = AiLibraryGateway.normalize(thread.title)
+                Regex("""\b(episode|ep|episodio) $episode\b""").containsMatchIn(t) ||
+                    "#$episode" in thread.title
+            }
+            when {
+                all.isEmpty() -> ReiIaReply(
+                    "Não achei discussão de $name no fórum do AniList. Quer que eu veja " +
+                        "as reviews ou a nota dele?",
+                    sourceLabel = "Comunidade do AniList",
+                    originLabel = "Consulta ao AniList",
+                    chips = listOf("E as reviews?", "Qual a nota dele?"),
+                    clearFocus = true,
+                    context = communityContext(ctx, kind, result.value.card, episode, 0),
+                )
+                episode != null && episodeThreads.isEmpty() -> ReiIaReply(
+                    "Não achei discussão do episódio $episode de $name entre os tópicos do " +
+                        "fórum do AniList. Os mais recentes dele são:\n" +
+                        all.take(3).joinToString("\n") { "• ${it.title}" },
+                    sourceLabel = "Comunidade do AniList",
+                    originLabel = "Consulta ao AniList",
+                    chips = listOf("E as reviews?", "Qual a nota dele?"),
+                    clearFocus = true,
+                    context = communityContext(ctx, kind, result.value.card, episode, 0),
+                )
+                else -> {
+                    val pool = if (episode != null) episodeThreads else all
+                    val batch = pool.drop(shownOffset).take(limit)
+                    if (batch.isEmpty()) {
+                        ReiIaReply(
+                            "Esses eram os tópicos mais recentes de $name no fórum do AniList.",
+                            sourceLabel = "Comunidade do AniList",
+                            originLabel = "Consulta ao AniList",
+                            chips = listOf("E as reviews?", "Qual a nota dele?"),
+                            clearFocus = true,
+                            context = communityContext(ctx, kind, result.value.card, episode, shownOffset),
+                        )
+                    } else {
+                        val intro = when {
+                            episode != null ->
+                                "Achei a discussão do episódio $episode de $name no fórum do " +
+                                    "AniList — cuidado com spoiler, tá?"
+                            isMoreBatch -> "Mais tópicos de $name no fórum:"
+                            else -> "No fórum do AniList, o pessoal tá falando de $name nestes tópicos:"
+                        }
+                        ReiIaReply(
+                            capNote + intro + "\n" + batch.joinToString("\n") { thread ->
+                                "• ${thread.title}" +
+                                    (thread.replyCount?.let { " — $it respostas" } ?: "")
+                            },
+                            sourceLabel = "Comunidade do AniList",
+                            originLabel = "Consulta ao AniList",
+                            chips = listOf("E as reviews?", "Qual a nota dele?", "E o feed dele?"),
+                            clearFocus = true,
+                            context = communityContext(
+                                ctx, kind, result.value.card, episode, shownOffset + batch.size,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        is AiResult.Empty -> ReiIaReply(
+            result.message, chips = defaultChips(),
+            context = ctx.copy(
+                intent = "community", source = "anilist",
+                communityKind = if (episode != null) "episodio" else "forum",
+                communityEpisode = episode,
+            ),
+        )
+        is AiResult.Failure -> ReiIaReply(
+            result.message + " Fala “tenta de novo” que eu pesquiso outra vez.",
+            chips = defaultChips(),
+            context = ctx.copy(
+                intent = "community", source = "anilist",
+                communityKind = if (episode != null) "episodio" else "forum",
+                communityTitle = title, communityEpisode = episode, communityShown = 0,
+            ),
+        )
+    }
+
+    private suspend fun communityFeedReply(
+        title: String?,
+        limit: Int,
+        capNote: String,
+        ctx: ReiConversationContext,
+        shownOffset: Int,
+    ): ReiIaReply = when (val result = gateway.comunidadeFeed(title)) {
+        is AiResult.Ok -> {
+            val all = result.value.activities
+            val card = result.value.card
+            if (all.isEmpty()) {
+                ReiIaReply(
+                    if (card != null) "Não vi atividade recente de ${card.title} no feed do AniList."
+                    else "Não vi atividade pública recente no feed do AniList agora.",
+                    sourceLabel = "Comunidade do AniList",
+                    originLabel = "Consulta ao AniList",
+                    chips = listOf("E as reviews?", "E no fórum?"),
+                    clearFocus = true,
+                    context = if (card != null) communityContext(ctx, "feed", card, null, 0)
+                    else ctx.copy(intent = "community", source = "anilist", communityKind = "feed"),
+                )
+            } else {
+                val batch = all.drop(shownOffset).take(limit)
+                val intro = if (card != null) "No feed do AniList, o pessoal anda fazendo isso com ${card.title}:"
+                else "No feed público do AniList, o pessoal anda assim:"
+                ReiIaReply(
+                    capNote + intro + "\n" + batch.joinToString("\n") { activity ->
+                        "• " + communityActivityText(activity, card == null)
+                    },
+                    sourceLabel = "Comunidade do AniList",
+                    originLabel = "Consulta ao AniList",
+                    chips = listOf("E as reviews?", "E no fórum?", "Qual a nota dele?"),
+                    clearFocus = true,
+                    context = if (card != null) {
+                        communityContext(ctx, "feed", card, null, shownOffset + batch.size)
+                    } else {
+                        ctx.copy(
+                            intent = "community", source = "anilist", communityKind = "feed",
+                            communityShown = shownOffset + batch.size,
+                        )
+                    },
+                )
+            }
+        }
+        is AiResult.Empty -> ReiIaReply(
+            result.message, chips = defaultChips(),
+            context = ctx.copy(intent = "community", source = "anilist", communityKind = "feed"),
+        )
+        is AiResult.Failure -> ReiIaReply(
+            result.message + " Fala “tenta de novo” que eu pesquiso outra vez.",
+            chips = defaultChips(),
+            context = ctx.copy(
+                intent = "community", source = "anilist", communityKind = "feed",
+                communityTitle = title, communityShown = 0,
+            ),
+        )
+    }
+
+    private fun communityActivityText(activity: AiCommunityActivity, withTitle: Boolean): String {
+        if (!activity.text.isNullOrBlank() && activity.status.isNullOrBlank()) {
+            return "${activity.userName} postou: “${activity.text}”"
+        }
+        val status = activity.status.orEmpty().lowercase()
+        val action = when {
+            "completed" in status -> "terminou"
+            "plans" in status || "planning" in status -> "quer assistir"
+            "paused" in status -> "pausou"
+            "dropped" in status -> "dropou"
+            "rewatching" in status || "repeating" in status -> "tá revendo"
+            "watching" in status || "current" in status -> "tá assistindo"
+            status.isNotBlank() -> status
+            else -> "mexeu na lista"
+        }
+        val progress = activity.progress?.takeIf { it.isNotBlank() }
+            ?.let { " (ep. $it)" } ?: ""
+        val media = if (withTitle && !activity.mediaTitle.isNullOrBlank()) {
+            " ${activity.mediaTitle}"
+        } else ""
+        return "${activity.userName} $action$media$progress"
+    }
+
+    private fun communityScore(score: Int): String =
+        String.format(Locale("pt", "BR"), "%.1f", score / 10.0)
+
+    private fun communityCount(value: Int): String = when {
+        value >= 1_000_000 -> String.format(Locale("pt", "BR"), "%.1f mi", value / 1_000_000.0)
+        value >= 10_000 -> String.format(Locale("pt", "BR"), "%.0f mil", value / 1_000.0)
+        value >= 1_000 -> String.format(Locale("pt", "BR"), "%.1f mil", value / 1_000.0)
+        else -> value.toString()
+    }
+
+    private fun communityQuantity(q: String): Int? {
+        val words = mapOf(
+            "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3,
+            "quatro" to 4, "cinco" to 5, "seis" to 6, "sete" to 7, "oito" to 8,
+            "nove" to 9, "dez" to 10, "vinte" to 20,
+        )
+        val num = """(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|vinte)"""
+        Regex("""\b$num (reviews|resenhas|topicos|discussoes|atividades|comentarios)\b""")
+            .find(q)?.let { return it.groupValues[1].toIntOrNull() ?: words[it.groupValues[1]] }
+        Regex("""\b(manda|mostra|separa|quero) (os |as )?$num\b(?! episodio)""")
+            .find(q)?.let {
+                val v = it.groupValues[3].toIntOrNull() ?: words[it.groupValues[3]]
+                if (v == 1 && it.groupValues[3] in setOf("um", "uma")) return@let
+                if (v != null) return v
+            }
+        Regex("""\b(so|apenas) $num\b""").find(q)
+            ?.let { return it.groupValues[2].toIntOrNull() ?: words[it.groupValues[2]] }
+        return null
+    }
+
+    private fun extractCommunityTitle(q: String, kind: String): String? {
+        val patterns = listOf(
+            Regex("""episodio \d+ (?:de|do|da) (.+)$"""),
+            Regex("""(?:nota|avaliacao|reviews?|resenhas?|criticas?|forum|discussoes|discussao|feed|atividades) (?:de|do|da|dos|das|sobre) (.+)$"""),
+            Regex("""(?:falam|acha|acham|dizem|opiniao) (?:de|sobre) (.+)$"""),
+            Regex("""avaliaram (.+)$"""),
+            Regex("""(?:deu|deram) para (.+)$"""),
+            Regex("""vale a pena (?:assistir|ver) (.+)$"""),
+            Regex("""^(.+?) (?:tem review|tem discussao|e bem avaliado|qual a nota|tem forum)\b"""),
+            Regex("""sobre (.+)$"""),
+        )
+        for (pattern in patterns) {
+            val raw = pattern.find(q)?.groupValues?.get(1) ?: continue
+            cleanCommunityTitle(raw)?.let { return it }
+        }
+        return null
+    }
+
+    private fun cleanCommunityTitle(raw: String): String? {
+        var title = raw.trim()
+        title = title.replace(Regex("""\bepisodio \d+\b"""), " ").trim()
+        val suffixes = listOf(
+            "no anilist", "do anilist", "na comunidade", "da comunidade",
+            "no forum", "do forum", "nas reviews", "das reviews", "sem spoiler",
+            "por favor", "pow", "kkk", "la", "ai", "mesmo",
+        )
+        var changed = true
+        while (changed) {
+            changed = false
+            for (suffix in suffixes) {
+                if (title.endsWith(" $suffix")) {
+                    title = title.removeSuffix(" $suffix").trim()
+                    changed = true
+                }
+            }
+        }
+        title = title.removePrefix("o anime ").removePrefix("anime ")
+            .removePrefix("o ").removePrefix("a ").trim()
+        if (title.length < 2) return null
+        if (title in setOf(
+                "ele", "ela", "dele", "dela", "esse", "essa", "desse", "dessa",
+                "isso", "anime", "animes", "review", "reviews", "forum", "feed",
+                "comunidade", "discussao", "nota", "episodio",
+            )
+        ) return null
+        if (containsAny(
+                title, "recomenda", "biblioteca", "comunidade", "forum", "review",
+                "discussao", "episodio",
+            )
+        ) return null
+        if (title.split(" ").size > 8) return null
+        if (genreOf(title) != null && title.split(" ").size <= 2) return null
+        return title
+    }
+
     private suspend fun capabilityReply(
         q: String,
         personality: ReiIaPersonality,
@@ -605,7 +1254,8 @@ class ReiIaBrain(
             q, "recomend", "indic", "busca", "procura", "acha", "biblioteca",
             "anilist", "favorito", "historico", "parei", "quantos", "horas",
             "conta de", "fazer conta", "calcula", "quem", "lembra", "genero", "assistindo",
-            "nome desse", "qual anime", "que anime",
+            "nome desse", "qual anime", "que anime", "forum", "review", "discussao",
+            "feed", "comunidade", "nota de",
             "ver ", "assistir", "mostrar", "mostra",
         ) || genreOf(q) != null
         if (!knownDomain && !containsAny(q, "falar sobre", "sobre ") &&
@@ -1438,6 +2088,9 @@ class ReiIaBrain(
             )
         }
 
+        // Comunidade também aqui: o desvio de dado sensível pula reply().
+        communityReply(q, session)?.let { return it }
+
         // Pedido de ação: fase 1 é zero ação sobre biblioteca/dados do app.
         if (isActionRequest(q)) {
             val help = knowledge.bestFor(q)
@@ -1526,7 +2179,7 @@ class ReiIaBrain(
             )
             return ReiIaReply(
                 if (querDetalhe) {
-                    "Eu posso procurar animes na sua biblioteca e no AniList, recomendar pelo seu gosto, " +
+                    "Eu posso procurar animes na sua biblioteca e no AniList, ver nota, reviews, fórum e feed da comunidade do AniList, recomendar pelo seu gosto, " +
                         "dizer onde você parou, mostrar favoritos, coleções e conquistas, e tirar dúvidas " +
                         "sobre o ReiAnix. Recomendo até $REI_MAX_CARDS animes por vez (normalmente " +
                         "$REI_DEFAULT_CARDS), e tocar num card abre os detalhes dele.\n" +

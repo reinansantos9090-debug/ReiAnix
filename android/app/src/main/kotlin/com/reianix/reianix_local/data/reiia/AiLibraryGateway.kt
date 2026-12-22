@@ -38,6 +38,24 @@ data class AiCollector(
     val episodesCompleted: Int, val animesCompleted: Int,
 )
 
+
+/** Comunidade AniList (somente leitura): o que o Rei resume no chat. */
+data class AiCommunityReview(val summary: String, val score: Int?, val userName: String?)
+data class AiCommunityThread(val title: String, val replyCount: Int?, val userName: String?)
+data class AiCommunityActivity(
+    val userName: String, val status: String?, val progress: String?,
+    val mediaTitle: String?, val text: String?,
+)
+data class AiCommunityStats(
+    val card: AiAnimeCard, val averageScore: Int?, val meanScore: Int?,
+    val popularity: Int?, val favourites: Int?,
+    val scoreDistribution: Map<Int, Int>, val statusDistribution: Map<String, Int>,
+    val topReviews: List<AiCommunityReview>,
+)
+data class AiCommunityReviews(val card: AiAnimeCard, val reviews: List<AiCommunityReview>)
+data class AiCommunityThreads(val card: AiAnimeCard, val threads: List<AiCommunityThread>)
+data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommunityActivity>)
+
 /**
  * As 7 consultas internas somente leitura da fase 1 (juiz §6), mais a
  * consulta externa somente leitura ao AniList (busca/recomendação), que usa
@@ -364,6 +382,148 @@ class AiLibraryGateway(
         }
     }
 
+    // 11) Comunidade AniList, somente leitura e sem conta (2026-12-22):
+    // nota/estatísticas, reviews, fórum/discussões, feed e discussão de
+    // episódio. Só o título pedido e o id público saem do aparelho; nada
+    // de postar, comentar ou dar nota por aqui.
+    suspend fun comunidadeNota(title: String): AiResult<AiCommunityStats> {
+        val card = when (val found = resolveAniListCard(title)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
+        return cachedAniList("community-stats:$id") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityStats(id)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityStats(
+                            card = card,
+                            averageScore = r.value.averageScore,
+                            meanScore = r.value.meanScore,
+                            popularity = r.value.popularity,
+                            favourites = r.value.favourites,
+                            scoreDistribution = r.value.scoreDistribution,
+                            statusDistribution = r.value.statusDistribution,
+                            topReviews = r.value.topReviews.map { it.toAi() },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    suspend fun comunidadeReviews(title: String, limit: Int = 8): AiResult<AiCommunityReviews> {
+        val card = when (val found = resolveAniListCard(title)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
+        return cachedAniList("community-reviews:$id") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityReviews(id, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityReviews(card, r.value.map { it.toAi() }.take(limit.coerceIn(1, 8))),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    suspend fun comunidadeForum(
+        title: String,
+        episode: Int? = null,
+    ): AiResult<AiCommunityThreads> {
+        val card = when (val found = resolveAniListCard(title)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
+        return cachedAniList("community-threads:$id:${episode ?: 0}") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityThreads(id, episode, 15)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityThreads(
+                            card,
+                            r.value.map {
+                                AiCommunityThread(
+                                    title = cleanCommunityText(it.title, 140),
+                                    replyCount = it.replyCount,
+                                    userName = it.userName,
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    suspend fun comunidadeFeed(title: String?): AiResult<AiCommunityFeed> {
+        val card = if (title.isNullOrBlank()) null else when (val found = resolveAniListCard(title)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card?.aniListId
+        if (title != null && id == null) return AiResult.Empty("Não achei “$title” no AniList.")
+        return cachedAniList("community-feed:${id ?: 0}") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityActivities(id, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityFeed(
+                            card,
+                            r.value.map {
+                                AiCommunityActivity(
+                                    userName = it.userName,
+                                    status = it.status,
+                                    progress = it.progress,
+                                    mediaTitle = it.mediaTitle,
+                                    text = it.text?.let { text -> cleanCommunityText(text, 160) },
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    private suspend fun resolveAniListCard(title: String): AiResult<AiAnimeCard> =
+        when (val found = buscarAniList(title, 1)) {
+            is AiResult.Ok -> found.value.firstOrNull()
+                ?.let { AiResult.Ok(it) }
+                ?: AiResult.Empty("Não achei “$title” no AniList.")
+            is AiResult.Empty -> found
+            is AiResult.Failure -> found
+        }
+
+    private fun com.reianix.reianix_local.data.anilist.AniListCommunityReview.toAi() =
+        AiCommunityReview(
+            summary = cleanCommunityText(summary, 220),
+            score = score,
+            userName = userName,
+        )
+
+    /** Texto de terceiro: limpa HTML/markdown/spoiler e corta, sem traduzir. */
+    private fun cleanCommunityText(raw: String, max: Int): String {
+        val text = raw
+            .replace(Regex("~!.*?!~", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\[(.*?)]\\([^)]*\\)"), "$1")
+            .replace(Regex("https?://\\S+"), " ")
+            .replace("**", "").replace("__", "").replace("`", "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (text.length <= max) text else text.take(max - 1).trimEnd() + "…"
+    }
+
     /**
      * Gênero que mais aparece nos favoritos, calculado só neste aparelho.
      * Serve para recomendação genérica: o que sai é só o nome do gênero.
@@ -433,14 +593,14 @@ class AiLibraryGateway(
     private fun aniListErrorMessage(error: AniListError): String = when (error) {
         is AniListError.Network ->
             "Não consegui consultar o AniList agora — parece que você está sem internet. " +
-                "Não vou inventar recomendação; tenta de novo quando a conexão voltar."
+                "Não vou inventar resultado; tenta de novo quando a conexão voltar."
         is AniListError.RateLimited ->
             "O AniList pediu uma pausa" +
                 (error.retryAfterSeconds?.let { " de uns ${it}s" } ?: "") +
                 ". Espera um pouquinho e pede de novo."
         is AniListError.InvalidRequest ->
             "O AniList está desativado nos Ajustes do ReiAnix (Metadados e Capas → Usar AniList), " +
-                "então não consigo pesquisar fora da biblioteca."
+                "então não consigo pesquisar no AniList agora."
         else ->
             "O AniList não respondeu direito agora. Não vou inventar resultado; tenta de novo daqui a pouco."
     }
@@ -508,14 +668,17 @@ class AiLibraryGateway(
      * pedido (ou "mais" com os mesmos filtros) não bate de novo na API —
      * menos rate limit (429). Só sucesso é guardado; erro nunca fica preso.
      */
-    private suspend fun cachedAniList(
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T> cachedAniList(
         key: String,
-        block: suspend () -> AiResult<List<AiAnimeCard>>,
-    ): AiResult<List<AiAnimeCard>> {
+        block: suspend () -> AiResult<T>,
+    ): AiResult<T> {
         val now = System.currentTimeMillis()
         synchronized(aniListCache) {
             val hit = aniListCache[key]
-            if (hit != null && now - hit.first < ANILIST_CACHE_TTL_MS) return hit.second
+            if (hit != null && now - hit.first < ANILIST_CACHE_TTL_MS) {
+                return hit.second as AiResult<T>
+            }
         }
         // Pausa pedida pelo AniList: em vez de devolver erro/fallback e o
         // usuário ter que insistir, espera a pausa acabar e pesquisa de
@@ -557,7 +720,7 @@ class AiLibraryGateway(
     companion object {
         private const val ANILIST_CACHE_TTL_MS = 10 * 60 * 1000L
         private val aniListCache =
-            mutableMapOf<String, Pair<Long, AiResult<List<AiAnimeCard>>>>()
+            mutableMapOf<String, Pair<Long, AiResult<*>>>()
         @Volatile private var aniListCooldownUntil: Long = 0L
 
         /** Gêneros AniList aceitos para consulta externa (lista fechada). */

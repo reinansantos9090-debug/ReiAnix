@@ -401,6 +401,40 @@ class ReiAnixAniListIntegrationService(
         return client.getAnime(anilistId)
     }
 
+
+    /**
+     * Comunidade AniList somente leitura (nota/reviews/fórum/feed), mesmo
+     * gate dos Ajustes que search/discover. Sem conta, sem mutation: só o
+     * id público do anime sai do aparelho.
+     */
+    suspend fun communityStats(anilistId: Int) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityStats(anilistId)
+
+    suspend fun communityReviews(anilistId: Int, limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityReviews(anilistId, limit)
+
+    suspend fun communityThreads(anilistId: Int, episode: Int? = null, limit: Int = 15) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityThreads(anilistId, episode, limit)
+
+    suspend fun communityActivities(anilistId: Int? = null, limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId != null && anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityActivities(anilistId, limit)
+
     /** Exact ID lookup; remote titles are never used to invent or select a local record. */
     suspend fun findLocalAnimeIdsByAniListId(anilistId: Int): List<Long> {
         require(anilistId > 0) { "AniList ID must be positive." }

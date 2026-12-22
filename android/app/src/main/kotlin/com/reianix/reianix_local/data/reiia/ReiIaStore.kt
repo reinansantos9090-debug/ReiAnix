@@ -258,13 +258,18 @@ class ReiIaStore(context: Context) {
         .put("shownAniListIds", JSONArray(c.shownAniListIds.takeLast(64)))
         .put("shownLocalIds", JSONArray(c.shownLocalIds.takeLast(64)))
         .put("avoidGenres", JSONArray(c.avoidGenres.take(8)))
+        .put("communityKind", c.communityKind ?: "")
+        .put("communityTitle", c.communityTitle?.take(80) ?: "")
+        .put("communityAniListId", c.communityAniListId ?: 0)
+        .put("communityEpisode", c.communityEpisode ?: 0)
+        .put("communityShown", c.communityShown.coerceIn(0, 40))
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
         fun qty(key: String) = json.optInt(key, 0).takeIf { it in 1..REI_MAX_CARDS }
         val genres = setOf("Action","Adventure","Comedy","Drama","Fantasy","Horror","Music","Mystery","Psychological","Romance","Sci-Fi","Slice of Life","Sports","Supernatural","Thriller")
         return ReiConversationContext(
-            intent = json.optString("intent").takeIf { it in setOf("limit","recommend") },
+            intent = json.optString("intent").takeIf { it in setOf("limit","recommend","community") },
             source = json.optString("source").takeIf { it in setOf("anilist","library") },
             genre = json.optString("genre").takeIf { it in genres },
             seedTitle = json.optString("seedTitle").take(80).ifBlank { null },
@@ -277,6 +282,12 @@ class ReiIaStore(context: Context) {
             shownAniListIds = parseStrings(json.optJSONArray("shownAniListIds")).mapNotNull { it.toIntOrNull() }.takeLast(64),
             shownLocalIds = parseStrings(json.optJSONArray("shownLocalIds")).mapNotNull { it.toLongOrNull() }.takeLast(64),
             avoidGenres = parseStrings(json.optJSONArray("avoidGenres")).filter { it in genres }.take(8),
+            communityKind = json.optString("communityKind")
+                .takeIf { it in setOf("nota", "review", "forum", "feed", "episodio", "geral") },
+            communityTitle = json.optString("communityTitle").take(80).ifBlank { null },
+            communityAniListId = json.optInt("communityAniListId", 0).takeIf { it > 0 },
+            communityEpisode = json.optInt("communityEpisode", 0).takeIf { it in 1..5000 },
+            communityShown = json.optInt("communityShown", 0).coerceIn(0, 40),
         )
     }
 

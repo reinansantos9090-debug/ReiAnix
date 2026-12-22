@@ -163,6 +163,226 @@ class ReiAnixAniListClient(
         }
     }
 
+    /**
+     * Comunidade AniList, somente leitura e sem conta (pedido do Reinan
+     * 2026-12-22): nota/estatísticas do anime + reviews mais votadas numa
+     * consulta só. Nenhuma mutation, nenhum dado do usuário sai daqui —
+     * só o id público do anime.
+     */
+    suspend fun communityStats(id: Int): AniListResult<AniListCommunityStats> {
+        require(id > 0) { "AniList ID must be positive." }
+        val gql = """
+            query CommunityStats(${'$'}id: Int) {
+              Media(id: ${'$'}id, type: ANIME, isAdult: false) {
+                id averageScore meanScore popularity favourites
+                stats {
+                  scoreDistribution { score amount }
+                  statusDistribution { status amount }
+                }
+                reviews(sort: [RATING_DESC], page: 1, perPage: 3) {
+                  nodes { summary score rating ratingAmount user { name } }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", id)) { data ->
+            val media = data.objectOrNull("Media")
+                ?: return@execute AniListResult.Success(
+                    AniListCommunityStats(id, null, null, null, null, emptyMap(), emptyMap(), emptyList()),
+                )
+            val stats = media.objectOrNull("stats")
+            val scoreDist = linkedMapOf<Int, Int>()
+            stats?.arrayOrNull("scoreDistribution")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val score = item.intOrNull("score") ?: continue
+                    val amount = item.intOrNull("amount") ?: continue
+                    if (score in 0..100 && amount >= 0) scoreDist[score] = amount
+                }
+            }
+            val statusDist = linkedMapOf<String, Int>()
+            stats?.arrayOrNull("statusDistribution")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val status = item.stringOrNull("status")?.takeIf { it.isNotBlank() } ?: continue
+                    val amount = item.intOrNull("amount") ?: continue
+                    if (amount >= 0) statusDist[status] = amount
+                }
+            }
+            AniListResult.Success(
+                AniListCommunityStats(
+                    mediaId = media.intOrNull("id")?.takeIf { it > 0 } ?: id,
+                    averageScore = media.intOrNull("averageScore")?.takeIf { it in 1..100 },
+                    meanScore = media.intOrNull("meanScore")?.takeIf { it in 1..100 },
+                    popularity = media.intOrNull("popularity")?.takeIf { it >= 0 },
+                    favourites = media.intOrNull("favourites")?.takeIf { it >= 0 },
+                    scoreDistribution = scoreDist,
+                    statusDistribution = statusDist,
+                    topReviews = parseReviews(
+                        media.objectOrNull("reviews")?.arrayOrNull("nodes"),
+                    ),
+                ),
+            )
+        }
+    }
+
+    /** Reviews públicas do anime, mais votadas primeiro. Somente leitura. */
+    suspend fun communityReviews(id: Int, limit: Int = 8): AniListResult<List<AniListCommunityReview>> {
+        require(id > 0) { "AniList ID must be positive." }
+        require(limit in 1..20) { "AniList result limit must be between 1 and 20." }
+        val gql = """
+            query CommunityReviews(${'$'}mediaId: Int, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                reviews(mediaId: ${'$'}mediaId, sort: [RATING_DESC]) {
+                  summary score rating ratingAmount user { name }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(
+            gql,
+            JSONObject().put("mediaId", id).put("perPage", limit),
+        ) { data ->
+            AniListResult.Success(
+                parseReviews(data.objectOrNull("Page")?.arrayOrNull("reviews")),
+            )
+        }
+    }
+
+    /**
+     * Discussões do fórum ligadas ao anime, mais ativas primeiro. Com
+     * episódio, busca textual "Episode N" (não há campo estruturado) e o
+     * filtro fino do título é feito por quem chama. Somente leitura.
+     */
+    suspend fun communityThreads(
+        id: Int,
+        episode: Int? = null,
+        limit: Int = 15,
+    ): AniListResult<List<AniListCommunityThread>> {
+        require(id > 0) { "AniList ID must be positive." }
+        require(limit in 1..25) { "AniList result limit must be between 1 and 25." }
+        require(episode == null || episode in 1..5000) { "Episode out of range." }
+        val gql = """
+            query CommunityThreads(${'$'}mediaId: Int, ${'$'}perPage: Int, ${'$'}search: String) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                threads(mediaCategoryId: ${'$'}mediaId, search: ${'$'}search, sort: [REPLIED_AT_DESC]) {
+                  title replyCount viewCount likeCount user { name }
+                  categories { name }
+                }
+              }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("mediaId", id).put("perPage", limit)
+        episode?.let { variables.put("search", "Episode $it") }
+        return execute(gql, variables) { data ->
+            val arr = data.objectOrNull("Page")?.arrayOrNull("threads")
+            val threads = buildList {
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val title = item.stringOrNull("title")?.takeIf { it.isNotBlank() } ?: continue
+                    val categories = item.arrayOrNull("categories")
+                    add(
+                        AniListCommunityThread(
+                            title = title.take(200),
+                            replyCount = item.intOrNull("replyCount")?.takeIf { it >= 0 },
+                            viewCount = item.intOrNull("viewCount")?.takeIf { it >= 0 },
+                            userName = item.objectOrNull("user")?.stringOrNull("name")
+                                ?.takeIf { it.isNotBlank() },
+                            categories = buildList {
+                                if (categories != null) for (j in 0 until categories.length()) {
+                                    categories.optJSONObject(j)?.stringOrNull("name")
+                                        ?.takeIf { it.isNotBlank() }?.let(::add)
+                                }
+                            },
+                        ),
+                    )
+                }
+            }
+            AniListResult.Success(threads)
+        }
+    }
+
+    /**
+     * Feed público de atividades: do anime (id) ou geral (id nulo). Só
+     * atividade de lista e texto público — mensagem entre usuários fica
+     * fora de propósito. Somente leitura, sem conta.
+     */
+    suspend fun communityActivities(
+        id: Int? = null,
+        limit: Int = 8,
+    ): AniListResult<List<AniListCommunityActivity>> {
+        require(id == null || id > 0) { "AniList ID must be positive." }
+        require(limit in 1..20) { "AniList result limit must be between 1 and 20." }
+        val gql = if (id != null) """
+            query CommunityActivities(${'$'}mediaId: Int, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                activities(mediaId: ${'$'}mediaId, type: MEDIA_LIST, sort: [ID_DESC]) {
+                  ... on ListActivity {
+                    status progress user { name }
+                    media { title { romaji english } }
+                  }
+                }
+              }
+            }
+        """.trimIndent() else """
+            query CommunityFeed(${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                activities(type_in: [MEDIA_LIST, TEXT], sort: [ID_DESC]) {
+                  ... on ListActivity {
+                    status progress user { name }
+                    media { title { romaji english } }
+                  }
+                  ... on TextActivity {
+                    text(asHtml: false) user { name }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("perPage", limit)
+        id?.let { variables.put("mediaId", it) }
+        return execute(gql, variables) { data ->
+            val arr = data.objectOrNull("Page")?.arrayOrNull("activities")
+            val activities = buildList {
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val userName = item.objectOrNull("user")?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() } ?: continue
+                    val mediaTitle = item.objectOrNull("media")?.objectOrNull("title")
+                    add(
+                        AniListCommunityActivity(
+                            userName = userName.take(60),
+                            status = item.stringOrNull("status")?.takeIf { it.isNotBlank() },
+                            progress = item.stringOrNull("progress")?.takeIf { it.isNotBlank() },
+                            mediaTitle = (mediaTitle?.stringOrNull("english")
+                                ?: mediaTitle?.stringOrNull("romaji"))
+                                ?.takeIf { it.isNotBlank() }?.take(120),
+                            text = item.stringOrNull("text")?.takeIf { it.isNotBlank() }?.take(300),
+                        ),
+                    )
+                }
+            }
+            AniListResult.Success(activities)
+        }
+    }
+
+    private fun parseReviews(arr: JSONArray?): List<AniListCommunityReview> = buildList {
+        if (arr != null) for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val summary = item.stringOrNull("summary")?.takeIf { it.isNotBlank() } ?: continue
+            add(
+                AniListCommunityReview(
+                    summary = summary.take(400),
+                    score = item.intOrNull("score")?.takeIf { it in 0..100 },
+                    rating = item.intOrNull("rating"),
+                    ratingAmount = item.intOrNull("ratingAmount")?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                ),
+            )
+        }
+    }
+
     /** Explicit repair only: query a bounded set of aliases in one HTTP request.
      * The ordinary search API and its rate limiting remain unchanged. */
     suspend fun searchAnimeAliases(terms: List<String>, limit: Int = 20): AniListResult<List<AniListAnime>> {
@@ -729,6 +949,43 @@ data class AniListAnime(
     val preferredTitle: String
         get() = titleEnglish ?: titleRomaji ?: titleNative ?: synonyms.firstOrNull().orEmpty()
 }
+
+
+/** Comunidade AniList (somente leitura, sem conta): DTOs públicos. */
+data class AniListCommunityReview(
+    val summary: String,
+    val score: Int?,
+    val rating: Int?,
+    val ratingAmount: Int?,
+    val userName: String?,
+)
+
+data class AniListCommunityThread(
+    val title: String,
+    val replyCount: Int?,
+    val viewCount: Int?,
+    val userName: String?,
+    val categories: List<String>,
+)
+
+data class AniListCommunityActivity(
+    val userName: String,
+    val status: String?,
+    val progress: String?,
+    val mediaTitle: String?,
+    val text: String?,
+)
+
+data class AniListCommunityStats(
+    val mediaId: Int,
+    val averageScore: Int?,
+    val meanScore: Int?,
+    val popularity: Int?,
+    val favourites: Int?,
+    val scoreDistribution: Map<Int, Int>,
+    val statusDistribution: Map<String, Int>,
+    val topReviews: List<AniListCommunityReview>,
+)
 
 /** Closed sort set for discovery; user text never becomes a sort value. */
 enum class AniListDiscoverSort { POPULARITY_DESC, SCORE_DESC, TRENDING_DESC }
