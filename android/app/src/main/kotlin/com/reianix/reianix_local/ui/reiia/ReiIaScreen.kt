@@ -234,6 +234,14 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var session by remember { mutableStateOf(ReiIaSession()) }
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var thinkingLong by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        thinkingLong = false
+        if (busy) {
+            delay(3000)
+            thinkingLong = true
+        }
+    }
     var job by remember { mutableStateOf<Job?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -390,13 +398,32 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 // assim a resposta for pergunta de esclarecimento (último
                 // recurso), o "pensando" dura mais antes de perguntar, para
                 // não parecer resposta automática sem entender.
-                val asksBack = reply.cards.isEmpty() && reply.text.trimEnd().endsWith("?") && (
-                    reply.text.contains("Me conta") || reply.text.contains("Me fala") ||
-                        reply.text.contains("Mais do quê") || reply.text.contains("De qual") ||
-                        reply.text.contains("Qual deles") || reply.text.contains("qual gênero") ||
-                        reply.text.contains("quantos você quer")
+                val asksBack = reply.cards.isEmpty() && (
+                    (reply.text.trimEnd().endsWith("?") && (
+                        reply.text.contains("Me conta") || reply.text.contains("Me fala") ||
+                            reply.text.contains("Mais do quê") || reply.text.contains("De qual") ||
+                            reply.text.contains("Qual deles") || reply.text.contains("qual gênero") ||
+                            reply.text.contains("quantos você quer") ||
+                            reply.text.contains("O que você procura") ||
+                            reply.text.contains("Qual episódio")
+                        )) ||
+                        reply.text.contains("não fechei") ||
+                        reply.text.contains("não achei")
                     )
-                val thinkingBudgetMs = if (asksBack) 3500L else 1100L
+                // Pensar antes de responder (ordem do Reinan): esclarecimento
+                // e "não achei" só depois de pensar de verdade (5s); busca
+                // com cards mostra trabalho (2,2s); direto local é rápido.
+                val searched = reply.cards.isNotEmpty() ||
+                    (reply.sourceLabel?.contains("AniList") == true)
+                val baseBudgetMs = when {
+                    asksBack -> 5000L
+                    searched -> 2200L
+                    question.length > 60 -> 1800L
+                    else -> 1100L
+                }
+                // Variação determinística ±12%: nada de metrômetro robótico.
+                val jitter = 1.0 + ((question.hashCode() % 25) - 12) / 100.0
+                val thinkingBudgetMs = (baseBudgetMs * jitter).toLong()
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
                 if (thinkingElapsed < thinkingBudgetMs) delay(thinkingBudgetMs - thinkingElapsed)
                 val cleanText = reply.text
@@ -491,7 +518,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (busy) stringResource(R.string.reiia_consulting)
+                    if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
+                    else if (busy) stringResource(R.string.reiia_consulting)
                     else stringResource(R.string.reiia_subtitle),
                     style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -714,7 +742,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     ) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text(
-                            stringResource(R.string.reiia_consulting),
+                            if (thinkingLong) {
+                                stringResource(R.string.reiia_thinking_more)
+                            } else {
+                                stringResource(R.string.reiia_consulting)
+                            },
                             style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -72,4 +72,37 @@ class ReiIaFuzzyTest {
         val score = ReiIaFuzzy.titleScore("dragon ball super beerus", "dragon ball super")
         assertTrue("score=$score", score in 0.60..0.90)
     }
+
+    @Test
+    fun `comunidade exata nao vira titulo solto`() {
+        // Equipe nova 2026-12-22: palavra de comunidade correta tem que
+        // chegar ao despachante de comunidade, nunca virar busca do termo.
+        assertNull(ReiIaFuzzy.bareTitleTerm("discussao de naruto"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("resenha de naruto"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("topicos de naruto"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("comentarios de naruto"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("avaliacao de naruto"))
+    }
+
+    @Test
+    fun `truncamento nao sequestra palavra real`() {
+        assertEquals(
+            "nota de naruto por favor",
+            ReiIaFuzzy.correctIntentTokens("nota de naruto por favor").corrected,
+        )
+        assertEquals(
+            "comenta la para mim no anilist",
+            ReiIaFuzzy.correctIntentTokens("comenta la para mim no anilist").corrected,
+        )
+        assertEquals(
+            "me conta a historia de naruto",
+            ReiIaFuzzy.correctIntentTokens("me conta a historia de naruto").corrected,
+        )
+    }
+
+    @Test
+    fun `palavra colada conhecida tenta separado`() {
+        assertTrue("dragon ball" in ReiIaFuzzy.searchTermVariants("dragonball"))
+        assertTrue("death note" in ReiIaFuzzy.searchTermVariants("deathnote"))
+    }
 }

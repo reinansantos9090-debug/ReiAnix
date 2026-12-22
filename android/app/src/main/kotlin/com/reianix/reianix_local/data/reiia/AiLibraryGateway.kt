@@ -638,9 +638,21 @@ class AiLibraryGateway(
         // re-ranqueia): nota/review/fórum nunca saem do anime errado por
         // pegar o 1º resultado cru de um termo com typo.
         when (val found = buscarAniList(title, 4)) {
-            is AiResult.Ok -> found.value.firstOrNull()
-                ?.let { AiResult.Ok(it) }
-                ?: AiResult.Empty("Não achei “$title” no AniList.")
+            is AiResult.Ok -> {
+                // Limiar de semelhança: comunidade nunca sai do anime
+                // errado por aceitar qualquer primeiro resultado.
+                val best = ReiIaFuzzy.bestTitleMatch(
+                    title, found.value.map { it.title },
+                )
+                if (best == null || best.second < 0.50) {
+                    AiResult.Empty(
+                        "Procurei “$title” no AniList e só achei nomes bem " +
+                            "diferentes, então não vou afirmar nada de outro anime.",
+                    )
+                } else {
+                    AiResult.Ok(found.value[best.first])
+                }
+            }
             is AiResult.Empty -> found
             is AiResult.Failure -> found
         }
@@ -656,6 +668,8 @@ class AiLibraryGateway(
     private fun cleanCommunityText(raw: String, max: Int): String {
         val text = raw
             .replace(Regex("~!.*?!~", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("~!.*", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("\\|\\|.*?\\|\\|", RegexOption.DOT_MATCHES_ALL), " ")
             .replace(Regex("<[^>]+>"), " ")
             .replace(Regex("\\[(.*?)]\\([^)]*\\)"), "$1")
             .replace(Regex("https?://\\S+"), " ")

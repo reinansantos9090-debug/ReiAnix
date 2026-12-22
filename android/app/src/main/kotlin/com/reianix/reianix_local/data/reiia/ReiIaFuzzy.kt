@@ -209,6 +209,8 @@ object ReiIaFuzzy {
         "hero", "heroi", "familia", "familias", "demonio", "dragao",
         "acao", "acai", "drama", "romance", "comedia", "terror",
         // conversa normal
+        "favor", "comenta", "comentar", "historia", "historias",
+        "favorita", "favoritas", "favoritar",
         "quero", "queria", "assistir", "assistindo", "hoje", "agora",
         "obrigado", "obrigada", "valeu", "tchau", "mais", "outro", "outra",
         "outros", "outras", "continua", "sim", "nao", "pode", "guardar",
@@ -268,6 +270,12 @@ object ReiIaFuzzy {
         "feedi" to "feed", "sinopce" to "sinopse",
     )
 
+    /** Truncamentos legítimos que a regra genérica segura não pega. */
+    private val KNOWN_TRUNCATIONS = mapOf(
+        "anili" to "anilist", "tempor" to "temporada", "episo" to "episodio",
+        "biblio" to "biblioteca", "comu" to "comunidade",
+    )
+
     private val INTENT_FORMS: Set<String> = INTENT_KEYWORDS.map { it.form }.toSet()
 
     /**
@@ -284,13 +292,16 @@ object ReiIaFuzzy {
         if (token.length < 4 || token.any { it.isDigit() }) return null
         if (token in NEVER_REWRITE || token in INTENT_FORMS) return null
         KNOWN_INTENT_TYPOS[token]?.let { return it to 0.95 }
+        KNOWN_TRUNCATIONS[token]?.let { return it to 0.92 }
         var best: Pair<String, Double>? = null
-        var secondScore = 0.0
+        val candidateScores = mutableListOf<Pair<String, Double>>()
         for (kw in INTENT_KEYWORDS) {
             val form = kw.form
             if (abs(token.length - form.length) > max(kw.maxEdits, 3)) continue
-            val truncated = token.length >= 5 && form.startsWith(token) &&
-                form.length - token.length <= 3
+            // Truncamento seguro: "por favor" nunca vira "favorito",
+            // "comenta" nunca vira "comentario" (blocklist + teto menor).
+            val truncated = token.length >= 6 && form.startsWith(token) &&
+                form.length - token.length <= 2
             val squeezed = squeeze(token) == squeeze(form)
             val distance = damerauLevenshtein(token, form, max(kw.maxEdits, 1))
             val withinEdits = distance <= kw.maxEdits ||
@@ -298,17 +309,24 @@ object ReiIaFuzzy {
             if (!withinEdits) continue
             if (token[0] != form[0] && !(distance == 1 && form.length >= 6)) continue
             var score = similarity(token, form)
-            if (truncated) score = max(score, 0.85)
+            if (truncated) {
+                score = max(score, 0.70 + 0.30 * token.length.toDouble() / form.length)
+            }
             val floor = if (distance <= 1 && form.length <= 5) 0.55 else 0.62
             if (score < floor) continue
-            if (best == null || score > best.second) {
-                secondScore = best?.second ?: 0.0
-                best = form to score
-            } else if (score > secondScore) {
-                secondScore = score
-            }
+            candidateScores += form to score
+            if (best == null || score > best.second) best = form to score
         }
         val winner = best ?: return null
+        // Margem só contra família diferente: singular/plural da mesma
+        // palavra (review/reviews, favorito/favoritos) não são rivais.
+        fun family(form: String): String = when (form) {
+            "discussoes" -> "discussao"
+            else -> form.removeSuffix("s")
+        }
+        val secondScore = candidateScores
+            .filter { family(it.first) != family(winner.first) }
+            .maxOfOrNull { it.second } ?: 0.0
         if (winner.second < 0.90 && winner.second - secondScore < 0.07) return null
         return winner
     }
@@ -530,7 +548,12 @@ object ReiIaFuzzy {
         "primeiro", "primeira", "segundo", "segunda", "terceiro",
         "terceira", "esse", "essa", "isso", "ele", "ela", "dele", "dela",
         "voce", "eu", "me", "minha", "meu", "biblioteca", "anilist",
-        "nota", "review", "reviews", "forum", "feed", "comunidade",
+        "nota", "notas", "review", "reviews", "forum", "feed", "comunidade",
+        "discussao", "discussoes", "resenha", "resenhas", "topico", "topicos",
+        "comentario", "comentarios", "avaliacao", "avaliacoes", "score",
+        "popularidade", "atividade", "atividades", "indicacao", "sugestao",
+        "recomendacao", "consegue", "galera", "pessoal", "separa", "separar",
+        "odiei", "detestei", "assisti", "assistiu", "favorita",
         "episodio", "episodios", "sinopse", "favorito", "favoritos",
         "genero", "temporada", "historico", "colecionador", "memoria",
         "hoje", "agora", "gostei", "gosto", "bom", "boa", "muito",
@@ -556,7 +579,7 @@ object ReiIaFuzzy {
             tokens = tokens.drop(1)
         }
         if (tokens.firstOrNull() == "anime") tokens = tokens.drop(1)
-        if (tokens.isEmpty() || tokens.size > 8) return false
+        if (tokens.isEmpty() || tokens.size > 12) return false
         if (tokens.any { it in NOT_BARE_TITLE }) return false
         if (tokens.any { matchIntentToken(it) != null }) return false
         // Pelo menos um token com cara de título (não só "de/no/x").
@@ -600,6 +623,8 @@ object ReiIaFuzzy {
         if (normalized.isBlank()) return emptyList()
         val corrected = correctKnownTitle(normalized).corrected
         val out = LinkedHashSet<String>()
+        // Palavra colada conhecida: "dragonball" também tenta separado.
+        GLUED_TITLES[normalized.replace(" ", "")]?.let { out.add(it) }
         out.add(corrected)
         out.add(normalized)
         CHARACTER_FRANCHISE[corrected]?.let { out.add(it) }
@@ -614,6 +639,14 @@ object ReiIaFuzzy {
      * nem o melhor chega a 0,50. Para reordenar resultado de busca e para
      * decidir a faixa da resposta (afirma / parecido / não afirma).
      */
+    private val GLUED_TITLES = mapOf(
+        "dragonball" to "dragon ball", "deathnote" to "death note",
+        "onepiece" to "one piece", "narutoshippuden" to "naruto shippuden",
+        "attackontitan" to "attack on titan", "demonslayer" to "demon slayer",
+        "jujutsukaisen" to "jujutsu kaisen", "spyxfamily" to "spy x family",
+        "chainsawman" to "chainsaw man", "blackclover" to "black clover",
+    )
+
     fun bestTitleMatch(term: String, titles: List<String>): Pair<Int, Double>? {
         var bestIdx = -1
         var bestScore = 0.0
