@@ -1416,7 +1416,6 @@ class ReiIaBrain(
                 limit, capNote, ctx, shownOffset, isMoreBatch,
                 ultimo = kind == "episodio" && containsAny(q, "ultimo episodio"),
                 semSpoiler = containsAny(q, "sem spoiler", "sem spoilers"),
-                temporadaPedida = containsAny(q, "temporada"),
             )
             "feed" -> communityFeedReply(title, limit, capNote, ctx, shownOffset)
             "comentarios" -> communityCommentsReply(
