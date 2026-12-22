@@ -582,7 +582,7 @@ class ReiIaBrain(
             q, "tenta de novo", "tenta ai", "tenta novamente", "de novo", "denovo",
         ) && q.split(" ").size <= 5
         val generalContinuation = ctx.intent == "community" && ctx.communityGeneral &&
-            explicitTitle == null &&
+            explicitTitle == null && !pronounTitle && ordinalTitle == null &&
             (isMoreBatch || isRetryPhrase || q in setOf("continua", "mais") ||
                 Regex("""^(me )?(manda |mostra )?(mais|outra|outras|outro|outros)\b""").containsMatchIn(q))
         val otherTitle = if (containsAny(q, "do outro", "da outra")) {
@@ -1074,7 +1074,7 @@ class ReiIaBrain(
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "feed",
                 communityTitle = title, communityGeneral = title == null,
-                communityEpisode = if (title == null) null else ctx.communityEpisode,
+                communityEpisode = null,
             ),
         )
         is AiResult.Failure -> ReiIaReply(
@@ -1084,7 +1084,7 @@ class ReiIaBrain(
                 intent = "community", source = "anilist", communityKind = "feed",
                 communityTitle = title, communityShown = 0,
                 communityGeneral = title == null,
-                communityEpisode = if (title == null) null else ctx.communityEpisode,
+                communityEpisode = null,
             ),
         )
     }
