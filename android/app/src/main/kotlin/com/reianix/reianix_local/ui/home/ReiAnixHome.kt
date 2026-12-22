@@ -1282,7 +1282,7 @@ private fun HomeHero(
                             Text(
                                 text = description,
                                 style = ReiAnixTokens.TypographyTokens.bodySecondary,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
