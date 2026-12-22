@@ -1357,6 +1357,13 @@
     <string name="reiia_no_conversations">Nenhuma conversa anterior ainda.</string>
     <string name="reiia_untitled_conversation">Conversa sem título</string>
     <string name="reiia_close">Fechar</string>
+    <string name="reiia_history_today">Hoje</string>
+    <string name="reiia_history_yesterday">Ontem</string>
+    <string name="reiia_history_earlier">Anteriores</string>
+    <string name="reiia_history_current">Atual</string>
+    <string name="reiia_history_hint">Toque numa conversa para abrir.</string>
+    <string name="reiia_history_messages">%1$d mensagens</string>
+    <string name="reiia_shared_link">Link do</string>
     <string name="reiia_saved_facts">Fatos guardados</string>
     <string name="reiia_no_saved_facts">Nenhum fato guardado ainda.</string>
     <string name="reiia_delete_memories_body">Apagar todas as memórias que eu guardei? Isso não apaga nada da sua biblioteca.</string>
