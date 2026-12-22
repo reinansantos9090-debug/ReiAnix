@@ -1368,6 +1368,7 @@ class ReiIaBrain(
                 "isso", "anime", "animes", "review", "reviews", "forum", "feed",
                 "comunidade", "discussao", "nota", "episodio", "anilist",
                 "outro", "outra", "primeiro", "segundo", "terceiro",
+                "primeira", "segunda", "terceira",
                 "sem spoiler", "spoiler",
             )
         ) return null
