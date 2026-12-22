@@ -1187,12 +1187,8 @@ private fun HomeHero(
                             0f to if (header != null) Color.Black.copy(alpha = .72f) else Color.Transparent,
                             .25f to Color.Black.copy(alpha = .12f),
                             .40f to Color.Transparent,
-                            // Keep the white hero copy readable over bright artwork in light mode.
-                            // The lower edge then fades back into the active theme surface.
-                            .52f to Color.Black.copy(alpha = .56f),
-                            .70f to Color.Black.copy(alpha = .64f),
-                            .82f to background.copy(alpha = .42f),
-                            .92f to background.copy(alpha = .86f),
+                            .66f to background.copy(alpha = .22f),
+                            .84f to background.copy(alpha = .76f),
                             1f to background.copy(alpha = if (wallpaperVisible) .82f else 1f),
                         ),
                     ),
@@ -1228,7 +1224,7 @@ private fun HomeHero(
                     Text(
                         text = anime.title,
                         style = ReiAnixTokens.TypographyTokens.heroTitle,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1258,7 +1254,7 @@ private fun HomeHero(
                                 Text(
                                     text = metadata.joinToString(" • "),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f, fill = false),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1286,7 +1282,7 @@ private fun HomeHero(
                             Text(
                                 text = description,
                                 style = ReiAnixTokens.TypographyTokens.bodySecondary,
-                                color = Color.White.copy(alpha = 0.92f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
