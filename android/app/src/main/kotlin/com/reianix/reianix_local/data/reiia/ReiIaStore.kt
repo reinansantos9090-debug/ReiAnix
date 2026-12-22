@@ -257,6 +257,7 @@ class ReiIaStore(context: Context) {
         .put("pendingQuantity", c.pendingQuantity ?: 0)
         .put("shownAniListIds", JSONArray(c.shownAniListIds.takeLast(64)))
         .put("shownLocalIds", JSONArray(c.shownLocalIds.takeLast(64)))
+        .put("avoidGenres", JSONArray(c.avoidGenres.take(8)))
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
@@ -275,6 +276,7 @@ class ReiIaStore(context: Context) {
             pendingQuantity = qty("pendingQuantity"),
             shownAniListIds = parseStrings(json.optJSONArray("shownAniListIds")).mapNotNull { it.toIntOrNull() }.takeLast(64),
             shownLocalIds = parseStrings(json.optJSONArray("shownLocalIds")).mapNotNull { it.toLongOrNull() }.takeLast(64),
+            avoidGenres = parseStrings(json.optJSONArray("avoidGenres")).filter { it in genres }.take(8),
         )
     }
 
