@@ -484,12 +484,22 @@ class ReiIaBrain(
                     "porque busco no AniList na hora. Sem conexão, eu converso e recomendo " +
                     "da sua biblioteca normalmente.",
                 chips = listOf("Recomenda um anime da minha biblioteca"),
-                context = ctx.copy(
-                    intent = "community", source = "anilist", communityKind = kind,
-                    communityTitle = extractCommunityTitle(q, kind) ?: ctx.communityTitle,
-                    communityGeneral = containsAny(q, "feed do anilist", "feed da comunidade", "rolando no feed", "topicos mais movimentados"),
-                    communityEpisode = effectiveEpisode, communityShown = 0,
-                ),
+                context = run {
+                    val offlineGeneral = containsAny(
+                        q, "feed do anilist", "feed da comunidade",
+                        "rolando na comunidade", "rolando no feed",
+                        "topicos mais movimentados", "forum do anilist hoje",
+                        "discussoes do anilist hoje",
+                    )
+                    ctx.copy(
+                        intent = "community", source = "anilist", communityKind = kind,
+                        communityTitle = if (offlineGeneral) null
+                            else extractCommunityTitle(q, kind) ?: ctx.communityTitle,
+                        communityGeneral = offlineGeneral,
+                        communityEpisode = if (offlineGeneral) null else effectiveEpisode,
+                        communityShown = 0,
+                    )
+                },
             )
         }
 
@@ -595,7 +605,7 @@ class ReiIaBrain(
             val sameAnime = ctxNorm != null &&
                 (ctxNorm == titleNorm || ctxNorm.endsWith(" " + titleNorm))
             val titleChanged = explicitTitle != null || ordinalTitle != null ||
-                otherTitle != null
+                otherTitle != null || pronounTitle || ctx.communityTitle == null
             if (titleChanged && !sameAnime) {
                 shownOffset = 0
                 isMoreBatch = false
@@ -1052,7 +1062,7 @@ class ReiIaBrain(
                         ctx.copy(
                             intent = "community", source = "anilist", communityKind = "feed",
                             communityTitle = null, communityAniListId = null,
-                            communityGeneral = true,
+                            communityEpisode = null, communityGeneral = true,
                             communityShown = shownOffset + batch.size,
                         )
                     },
@@ -1064,6 +1074,7 @@ class ReiIaBrain(
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "feed",
                 communityTitle = title, communityGeneral = title == null,
+                communityEpisode = if (title == null) null else ctx.communityEpisode,
             ),
         )
         is AiResult.Failure -> ReiIaReply(
@@ -1073,6 +1084,7 @@ class ReiIaBrain(
                 intent = "community", source = "anilist", communityKind = "feed",
                 communityTitle = title, communityShown = 0,
                 communityGeneral = title == null,
+                communityEpisode = if (title == null) null else ctx.communityEpisode,
             ),
         )
     }
