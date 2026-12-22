@@ -263,16 +263,17 @@ class ReiAnixAniListClient(
         require(limit in 1..25) { "AniList result limit must be between 1 and 25." }
         require(episode == null || episode in 1..5000) { "Episode out of range." }
         val gql = """
-            query CommunityThreads(${'$'}mediaId: Int, ${'$'}perPage: Int, ${'$'}search: String) {
+            query CommunityThreads(${'$'}mediaId: Int, ${'$'}perPage: Int, ${'$'}search: String, ${'$'}sort: [ThreadSort]) {
               Page(page: 1, perPage: ${'$'}perPage) {
-                threads(mediaCategoryId: ${'$'}mediaId, search: ${'$'}search, sort: [REPLIED_AT_DESC]) {
-                  title replyCount viewCount likeCount user { name }
+                threads(mediaCategoryId: ${'$'}mediaId, search: ${'$'}search, sort: ${'$'}sort) {
+                  id title replyCount viewCount likeCount user { name }
                   categories { name }
                 }
               }
             }
         """.trimIndent()
         val variables = JSONObject().put("mediaId", id).put("perPage", limit)
+            .put("sort", JSONArray(listOf(if (episode != null) "SEARCH_MATCH" else "REPLIED_AT_DESC")))
         episode?.let { variables.put("search", "Episode $it") }
         return execute(gql, variables) { data ->
             val arr = data.objectOrNull("Page")?.arrayOrNull("threads")
@@ -283,6 +284,7 @@ class ReiAnixAniListClient(
                     val categories = item.arrayOrNull("categories")
                     add(
                         AniListCommunityThread(
+                            id = item.intOrNull("id")?.takeIf { it > 0 },
                             title = title.take(200),
                             replyCount = item.intOrNull("replyCount")?.takeIf { it >= 0 },
                             viewCount = item.intOrNull("viewCount")?.takeIf { it >= 0 },
@@ -363,6 +365,87 @@ class ReiAnixAniListClient(
                 }
             }
             AniListResult.Success(activities)
+        }
+    }
+
+
+    /** Fórum geral do AniList: tópicos mais movimentados. Somente leitura. */
+    suspend fun communityForumGeneral(limit: Int = 8): AniListResult<List<AniListCommunityThread>> {
+        require(limit in 1..25) { "AniList result limit must be between 1 and 25." }
+        val gql = """
+            query CommunityForumGeneral(${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                threads(sort: [REPLY_COUNT_DESC]) {
+                  id title replyCount viewCount likeCount user { name }
+                  categories { name }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("perPage", limit)) { data ->
+            AniListResult.Success(parseThreads(data.objectOrNull("Page")?.arrayOrNull("threads")))
+        }
+    }
+
+    /** Comentários públicos de um tópico do fórum. Somente leitura. */
+    suspend fun communityThreadComments(
+        threadId: Int,
+        limit: Int = 8,
+    ): AniListResult<List<AniListCommunityComment>> {
+        require(threadId > 0) { "Thread ID must be positive." }
+        require(limit in 1..20) { "AniList result limit must be between 1 and 20." }
+        val gql = """
+            query CommunityThreadComments(${'$'}threadId: Int, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                threadComments(threadId: ${'$'}threadId) {
+                  comment(asHtml: false) likeCount user { name }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(
+            gql,
+            JSONObject().put("threadId", threadId).put("perPage", limit),
+        ) { data ->
+            val arr = data.objectOrNull("Page")?.arrayOrNull("threadComments")
+            AniListResult.Success(buildList {
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val comment = item.stringOrNull("comment")?.takeIf { it.isNotBlank() } ?: continue
+                    add(
+                        AniListCommunityComment(
+                            comment = comment.take(500),
+                            likeCount = item.intOrNull("likeCount")?.takeIf { it >= 0 },
+                            userName = item.objectOrNull("user")?.stringOrNull("name")
+                                ?.takeIf { it.isNotBlank() },
+                        ),
+                    )
+                }
+            })
+        }
+    }
+
+    private fun parseThreads(arr: JSONArray?): List<AniListCommunityThread> = buildList {
+        if (arr != null) for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val title = item.stringOrNull("title")?.takeIf { it.isNotBlank() } ?: continue
+            val categories = item.arrayOrNull("categories")
+            add(
+                AniListCommunityThread(
+                    id = item.intOrNull("id")?.takeIf { it > 0 },
+                    title = title.take(200),
+                    replyCount = item.intOrNull("replyCount")?.takeIf { it >= 0 },
+                    viewCount = item.intOrNull("viewCount")?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                    categories = buildList {
+                        if (categories != null) for (j in 0 until categories.length()) {
+                            categories.optJSONObject(j)?.stringOrNull("name")
+                                ?.takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    },
+                ),
+            )
         }
     }
 
@@ -961,11 +1044,18 @@ data class AniListCommunityReview(
 )
 
 data class AniListCommunityThread(
+    val id: Int?,
     val title: String,
     val replyCount: Int?,
     val viewCount: Int?,
     val userName: String?,
     val categories: List<String>,
+)
+
+data class AniListCommunityComment(
+    val comment: String,
+    val likeCount: Int?,
+    val userName: String?,
 )
 
 data class AniListCommunityActivity(

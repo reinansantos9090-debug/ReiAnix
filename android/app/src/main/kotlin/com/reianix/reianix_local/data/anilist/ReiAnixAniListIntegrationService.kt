@@ -435,6 +435,23 @@ class ReiAnixAniListIntegrationService(
             AniListError.InvalidRequest("AniList ID must be positive."),
         ) else client.communityActivities(anilistId, limit)
 
+
+    suspend fun communityForumGeneral(limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else client.communityForumGeneral(limit)
+
+    suspend fun communityThreadComments(threadId: Int, limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else client.communityThreadComments(threadId, limit)
+
+    /** Traduz texto público da comunidade com o localizador já existente
+     * das sinopses (cache + cota). Falha vira null: quem chama mostra o
+     * original rotulado, nunca inventa tradução. */
+    suspend fun translateCommunityText(text: String): String? =
+        descriptionLocalizer?.localizeToPtBr(text)
+
     /** Exact ID lookup; remote titles are never used to invent or select a local record. */
     suspend fun findLocalAnimeIdsByAniListId(anilistId: Int): List<Long> {
         require(anilistId > 0) { "AniList ID must be positive." }

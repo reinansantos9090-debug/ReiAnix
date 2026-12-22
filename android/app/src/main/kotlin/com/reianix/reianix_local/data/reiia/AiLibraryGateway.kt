@@ -40,8 +40,10 @@ data class AiCollector(
 
 
 /** Comunidade AniList (somente leitura): o que o Rei resume no chat. */
-data class AiCommunityReview(val summary: String, val score: Int?, val userName: String?)
-data class AiCommunityThread(val title: String, val replyCount: Int?, val userName: String?)
+data class AiCommunityReview(val summary: String, val score: Int?, val userName: String?, val translated: Boolean = false)
+data class AiCommunityThread(val id: Int?, val title: String, val replyCount: Int?, val userName: String?)
+data class AiCommunityComment(val comment: String, val userName: String?)
+data class AiCommunityComments(val card: AiAnimeCard, val threadTitle: String, val comments: List<AiCommunityComment>)
 data class AiCommunityActivity(
     val userName: String, val status: String?, val progress: String?,
     val mediaTitle: String?, val text: String?,
@@ -405,7 +407,7 @@ class AiLibraryGateway(
                             favourites = r.value.favourites,
                             scoreDistribution = r.value.scoreDistribution,
                             statusDistribution = r.value.statusDistribution,
-                            topReviews = r.value.topReviews.map { it.toAi() },
+                            topReviews = translateReviews(r.value.topReviews.map { it.toAi() }),
                         ),
                     )
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
@@ -421,15 +423,22 @@ class AiLibraryGateway(
             is AiResult.Failure -> return found
         }
         val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
-        return cachedAniList("community-reviews:$id") {
+        val full = cachedAniList("community-reviews:$id") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityReviews(id, 8)) {
                     is AniListResult.Success -> AiResult.Ok(
-                        AiCommunityReviews(card, r.value.map { it.toAi() }.take(limit.coerceIn(1, 8))),
+                        AiCommunityReviews(card, translateReviews(r.value.map { it.toAi() })),
                     )
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
                 }
             }
+        }
+        return when (full) {
+            is AiResult.Ok -> AiResult.Ok(
+                full.value.copy(reviews = full.value.reviews.take(limit.coerceIn(1, 8))),
+            )
+            is AiResult.Empty -> full
+            is AiResult.Failure -> full
         }
     }
 
@@ -451,6 +460,7 @@ class AiLibraryGateway(
                             card,
                             r.value.map {
                                 AiCommunityThread(
+                                    id = it.id,
                                     title = cleanCommunityText(it.title, 140),
                                     replyCount = it.replyCount,
                                     userName = it.userName,
@@ -492,6 +502,78 @@ class AiLibraryGateway(
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
                 }
             }
+        }
+    }
+
+
+    suspend fun comunidadeForumGeral(): AiResult<List<AiCommunityThread>> =
+        cachedAniList("community-forum-general") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityForumGeneral(8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        r.value.map {
+                            AiCommunityThread(
+                                id = it.id,
+                                title = cleanCommunityText(it.title, 140),
+                                replyCount = it.replyCount,
+                                userName = it.userName,
+                            )
+                        },
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+
+    /** Comentários do tópico mais ativo (ou do episódio pedido). */
+    suspend fun comunidadeComentarios(
+        title: String,
+        episode: Int? = null,
+    ): AiResult<AiCommunityComments> {
+        val threads = when (val r = comunidadeForum(title, episode)) {
+            is AiResult.Ok -> r.value
+            is AiResult.Empty -> return r
+            is AiResult.Failure -> return r
+        }
+        val pool = if (episode == null) threads.threads else threads.threads.filter { thread ->
+            Regex("""\b(episode|ep|episodio) $episode\b""")
+                .containsMatchIn(normalize(thread.title))
+        }.ifEmpty { threads.threads }
+        val thread = pool.firstOrNull { it.id != null }
+            ?: return AiResult.Empty(
+                "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora.",
+            )
+        return cachedAniList("community-comments:${thread.id}") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityComments(
+                            card = threads.card,
+                            threadTitle = thread.title,
+                            comments = r.value.map {
+                                AiCommunityComment(
+                                    comment = cleanCommunityText(it.comment, 220),
+                                    userName = it.userName,
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    /** Traduz os resumos principais; sem tradução, original rotulado. */
+    private suspend fun translateReviews(
+        reviews: List<AiCommunityReview>,
+    ): List<AiCommunityReview> = reviews.mapIndexed { index, review ->
+        if (index >= 3) review else {
+            val translated = runCatching {
+                deps.aniListIntegrationService.translateCommunityText(review.summary)
+            }.getOrNull()?.takeIf { it.isNotBlank() && it != review.summary }
+            if (translated == null) review
+            else review.copy(summary = cleanCommunityText(translated, 220), translated = true)
         }
     }
 
