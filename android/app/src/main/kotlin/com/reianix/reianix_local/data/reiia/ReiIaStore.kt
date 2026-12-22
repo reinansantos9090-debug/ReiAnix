@@ -263,6 +263,7 @@ class ReiIaStore(context: Context) {
         .put("communityAniListId", c.communityAniListId ?: 0)
         .put("communityEpisode", c.communityEpisode ?: 0)
         .put("communityShown", c.communityShown.coerceIn(0, 40))
+        .put("communityGeneral", c.communityGeneral)
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
@@ -288,6 +289,7 @@ class ReiIaStore(context: Context) {
             communityAniListId = json.optInt("communityAniListId", 0).takeIf { it > 0 },
             communityEpisode = json.optInt("communityEpisode", 0).takeIf { it in 1..5000 },
             communityShown = json.optInt("communityShown", 0).coerceIn(0, 40),
+            communityGeneral = json.optBoolean("communityGeneral"),
         )
     }
 

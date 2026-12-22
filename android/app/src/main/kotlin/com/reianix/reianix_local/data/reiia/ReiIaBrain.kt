@@ -325,8 +325,8 @@ class ReiIaBrain(
         ) && !containsAny(q, "quantas pessoas", "o pessoal deu", "nota mais alta")
         val writeObject = containsAny(
             q, "anilist", "forum", "forun", "comunidade", "review", "topico",
-            "usuario", "pra mim", "para mim", "como assistido",
-        ) || Regex("""^(posta|comenta|curte|segue|marca|publica)\b""").containsMatchIn(q)
+            "usuario", "pra mim", "para mim", "como assistido", "o cara", "ele falando",
+        ) || Regex("""^(posta|comenta|curte|segue|marca|publica|responde)\b""").containsMatchIn(q)
         if (writeVerb && writeObject) {
             return if (containsAny(q, "posso ", "eu consigo", "eu posso", "da para eu")) {
                 ReiIaReply(
@@ -410,6 +410,11 @@ class ReiIaBrain(
         if (ctx.intent == "community" && ctx.communityKind != null &&
             Regex("""^(me )?(manda |mostra )?(mais|outra|outras|outro|outros)\b""").containsMatchIn(q)
         ) {
+            if (wantsComments && ctx.communityKind in setOf("forum", "episodio")) {
+                kind = ctx.communityKind
+                shownOffset = ctx.communityShown
+                isMoreBatch = true
+            }
             when {
                 kind == null || kind == ctx.communityKind -> {
                     kind = ctx.communityKind
@@ -447,7 +452,12 @@ class ReiIaBrain(
             }
         }
         if (kind == null) return null
-        val effectiveEpisode = if (kind == "episodio") episode ?: ctx.communityEpisode else episode
+        val effectiveEpisode = when {
+            kind != "episodio" -> episode
+            episode != null -> episode
+            containsAny(q, "ultimo episodio") -> null
+            else -> ctx.communityEpisode
+        }
 
         // Comunidade é online: pedido offline é respondido honesto, sem
         // trocar por recomendação da biblioteca.
@@ -463,6 +473,7 @@ class ReiIaBrain(
                 chips = listOf("Recomenda um anime da minha biblioteca"),
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = kind,
+                    communityTitle = extractCommunityTitle(q, kind) ?: ctx.communityTitle,
                     communityEpisode = effectiveEpisode, communityShown = 0,
                 ),
             )
@@ -537,13 +548,29 @@ class ReiIaBrain(
             "rolando no feed", "topicos mais movimentados", "forum do anilist hoje",
             "discussoes do anilist hoje",
         )
-        val title = if (explicitGeneral) null else extractCommunityTitle(q, kind)
+        val generalContinuation = ctx.intent == "community" && ctx.communityGeneral &&
+            (isMoreBatch || q in setOf("continua", "mais"))
+        val otherTitle = if (containsAny(q, "do outro", "da outra")) {
+            session.history.asReversed().flatMap { it.cards }
+                .firstOrNull { it.title != ctx.communityTitle }?.title
+        } else null
+        val title = if (explicitGeneral || generalContinuation) null
+            else otherTitle ?: extractCommunityTitle(q, kind)
             ?: ordinalTitle
             ?: if (pronounTitle) lastCardTitle ?: ctx.communityTitle
             else ctx.communityTitle ?: session.focusTitle ?: lastCardTitle
         if (title.isNullOrBlank()) {
+            if (kind == "episodio" && effectiveEpisode == null &&
+                !containsAny(q, "ultimo episodio")
+            ) {
+                return ReiIaReply(
+                    "De qual anime e qual episódio? Me fala os dois que eu procuro a discussão no fórum do AniList.",
+                    chips = listOf("Discussão do episódio 5 de One Piece"),
+                    context = ctx.copy(intent = "community", source = "anilist", communityKind = "episodio"),
+                )
+            }
             if (kind == "feed") return communityFeedReply(null, limit, capNote, ctx, shownOffset)
-            if (kind == "forum" && explicitGeneral) {
+            if (kind == "forum" && (explicitGeneral || generalContinuation)) {
                 return communityForumGeneralReply(limit, capNote, ctx, shownOffset)
             }
             if (kind == "geral") {
@@ -597,7 +624,7 @@ class ReiIaBrain(
         intent = "community", source = "anilist", seedTitle = null,
         communityKind = kind, communityTitle = card.title,
         communityAniListId = card.aniListId, communityEpisode = episode,
-        communityShown = shown, pendingQuantity = null,
+        communityShown = shown, pendingQuantity = null, communityGeneral = false,
         shownAniListIds = (ctx.shownAniListIds + listOfNotNull(card.aniListId))
             .distinct().takeLast(64),
     )
@@ -678,7 +705,7 @@ class ReiIaBrain(
                             (top.userName?.let { ", do $it" } ?: "") +
                             (top.score?.let { " (nota ${communityScore(it)})" } ?: "") +
                             ": “${top.summary}”" +
-                            (if (top.translated) " (traduzi pra você)." else " (em inglês, como está no AniList)."),
+                            (if (top.translated) " (traduzi pra você; pode ter spoiler)." else " (em inglês, como está no AniList; pode ter spoiler)."),
                     )
                 }
             }
@@ -739,11 +766,12 @@ class ReiIaBrain(
                         context = communityContext(ctx, "review", result.value.card, null, shownOffset),
                     )
                 } else {
-                    val anyTranslated = batch.any { it.translated }
-                    val intro = if (isMoreBatch) "Mais reviews de $name:"
-                    else "O que o pessoal fala de $name nas reviews do AniList" +
-                        (if (anyTranslated) " (traduzi os resumos pra você; pode ter spoiler):"
-                        else " (resumos em inglês, como estão lá; pode ter spoiler):")
+                    val allTranslated = batch.all { it.translated }
+                    val langNote = if (allTranslated) "traduzi os resumos pra você"
+                    else "resumos como estão no AniList, em inglês"
+                    val intro = if (isMoreBatch) "Mais reviews de $name ($langNote; pode ter spoiler):"
+                    else "O que o pessoal fala de $name nas reviews do AniList " +
+                        "($langNote; pode ter spoiler):"
                     ReiIaReply(
                         capNote + intro + "\n" + batch.joinToString("\n") { review ->
                             "• “${review.summary}”" +
@@ -857,7 +885,7 @@ class ReiIaBrain(
             context = ctx.copy(
                 intent = "community", source = "anilist",
                 communityKind = if (episode != null) "episodio" else "forum",
-                communityEpisode = episode,
+                communityTitle = title, communityEpisode = episode,
             ),
         )
         is AiResult.Failure -> ReiIaReply(
@@ -910,6 +938,7 @@ class ReiIaBrain(
                         ctx.copy(
                             intent = "community", source = "anilist", communityKind = "feed",
                             communityTitle = null, communityAniListId = null,
+                            communityGeneral = true,
                             communityShown = shownOffset + batch.size,
                         )
                     },
@@ -918,7 +947,10 @@ class ReiIaBrain(
         }
         is AiResult.Empty -> ReiIaReply(
             result.message, chips = defaultChips(),
-            context = ctx.copy(intent = "community", source = "anilist", communityKind = "feed"),
+            context = ctx.copy(
+                intent = "community", source = "anilist", communityKind = "feed",
+                communityTitle = title,
+            ),
         )
         is AiResult.Failure -> ReiIaReply(
             result.message + " Fala “tenta de novo” que eu pesquiso outra vez.",
@@ -961,7 +993,8 @@ class ReiIaBrain(
             } else {
                 ReiIaReply(
                     capNote + "No tópico “${result.value.threadTitle}” do fórum do AniList" +
-                        (if (episode != null) " — cuidado com spoiler do episódio $episode, tá?" else ":") +
+                        " (comentários como estão lá, em inglês; pode ter spoiler" +
+                        (if (episode != null) " do episódio $episode" else "") + "):" +
                         "\n" + batch.joinToString("\n") { comment ->
                             "• “${comment.comment}”" +
                                 (comment.userName?.let { " — $it" } ?: "")
@@ -1021,6 +1054,7 @@ class ReiIaBrain(
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = "forum",
                     communityTitle = null, communityAniListId = null,
+                    communityGeneral = true,
                     communityShown = shownOffset + batch.size,
                 ),
             )
@@ -1144,7 +1178,7 @@ class ReiIaBrain(
         ) return null
         if (containsAny(
                 title, "recomenda", "biblioteca", "comunidade", "forum", "review",
-                "discussao", "episodio",
+                "discussao", "episodio", "ingles", "traduz",
             )
         ) return null
         if (title.split(" ").size > 8) return null

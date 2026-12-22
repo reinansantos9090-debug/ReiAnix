@@ -39,6 +39,7 @@ data class ReiConversationContext(
     val communityAniListId: Int? = null,
     val communityEpisode: Int? = null,
     val communityShown: Int = 0,
+    val communityGeneral: Boolean = false,
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {

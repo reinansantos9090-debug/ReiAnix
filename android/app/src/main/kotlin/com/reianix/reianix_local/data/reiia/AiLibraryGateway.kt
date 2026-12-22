@@ -538,7 +538,13 @@ class AiLibraryGateway(
         val pool = if (episode == null) threads.threads else threads.threads.filter { thread ->
             Regex("""\b(episode|ep|episodio) $episode\b""")
                 .containsMatchIn(normalize(thread.title))
-        }.ifEmpty { threads.threads }
+        }
+        if (episode != null && pool.isEmpty()) {
+            return AiResult.Empty(
+                "Não achei discussão do episódio $episode de ${threads.card.title} " +
+                    "no fórum do AniList, então não vou te mostrar comentário de outro tópico.",
+            )
+        }
         val thread = pool.firstOrNull { it.id != null }
             ?: return AiResult.Empty(
                 "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora.",
@@ -568,7 +574,7 @@ class AiLibraryGateway(
     private suspend fun translateReviews(
         reviews: List<AiCommunityReview>,
     ): List<AiCommunityReview> = reviews.mapIndexed { index, review ->
-        if (index >= 3) review else {
+        if (index >= 8) review else {
             val translated = runCatching {
                 deps.aniListIntegrationService.translateCommunityText(review.summary)
             }.getOrNull()?.takeIf { it.isNotBlank() && it != review.summary }
