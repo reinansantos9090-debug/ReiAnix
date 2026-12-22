@@ -53,7 +53,7 @@ class ReiIaBrain(
         wordSwapCorrection(q, session)?.let { corrected ->
             val inner = reply(corrected, personality, session, memories, memoryEnabled)
             return if (inner.text.startsWith("Ah,")) inner
-            else inner.copy(text = "Ah, entendi, desculpa a confusão! " + inner.text)
+            else inner.copy(text = "Ah, entendi! " + inner.text)
         }
         // Meta-perguntas sobre a conversa: lembrar o que foi perguntado/dito,
         // repetir e resumir — nunca genérico.
@@ -70,15 +70,15 @@ class ReiIaBrain(
                         shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
                         trending = ctx.trending, excludeShown = true,
                     )
-                    return redo.copy(text = "Você tem razão, desculpa — eu entendi errado. " + redo.text)
+                    return redo.copy(text = "Foi mal! " + redo.text)
                 }
                 return ReiIaReply(
-                    "Você tem razão, desculpa — eu entendi errado. Me fala do seu jeito o que você queria que eu respondo a pergunta certa.",
+                    "Foi mal, entendi errado. Me manda de novo do seu jeito que eu respondo direto.",
                     chips = defaultChips(),
                 )
             }
             val inner = reply(rest, personality, session, memories, memoryEnabled)
-            val prefix = "Ah, agora entendi — desculpa, eu tinha entendido errado! "
+            val prefix = "Ah, entendi! "
             // Repetição da pergunta ("perguntei se…", "responde minha
             // pergunta"): resposta limpa pela origem, sem whitelist nem
             // recap (teste Reinan 2026-12-22).
@@ -87,8 +87,8 @@ class ReiIaBrain(
                 "nao respondeu", "foi isso que perguntei", "eu fiz uma pergunta",
             ) || inner.text.startsWith("Consigo sim") || inner.text.startsWith("Não") ||
                 inner.text.startsWith("Precisa sim") || inner.text.startsWith("Tenho sim")
-            return if (directYesNo || inner.text.startsWith("Você tem razão") ||
-                inner.text.startsWith("Ah, agora")
+            return if (directYesNo || inner.text.startsWith("Foi mal") ||
+                inner.text.startsWith("Ah, entendi")
             ) inner else inner.copy(text = prefix + inner.text)
         }
         // Preferência de quantidade na conversa / cancelamento.
@@ -125,7 +125,7 @@ class ReiIaBrain(
                 "Você quis dizer recomendar? Se for isso: eu consigo recomendar até $REI_MAX_CARDS " +
                     "animes por vez (normalmente separo $REI_DEFAULT_CARDS). " +
                     "Remover da biblioteca eu não faço por você, mas te mostro o caminho se precisar. " +
-                    "Quer que eu separe quantos, e de qual gênero?",
+                    "Fala um gênero que eu já mando.",
                 chips = listOf("Recomenda 5 romances no AniList", "Como removo um anime da biblioteca?"),
                 context = ctx.copy(intent = "limit", pendingQuantity = null),
             )
@@ -160,8 +160,8 @@ class ReiIaBrain(
             containsAny(q, "fazer coisa", "faz coisa", "consegue fazer", "alterar", "mudar", "favoritar", "salvar")
         ) {
             return ReiIaReply(
-                "Por aqui eu ainda não altero nada, nem com autorização: eu consulto e te mostro " +
-                    "o caminho, e quem toca é você. O que você queria fazer?",
+                "Isso eu não altero por você, nem com autorização — mas te mostro o caminho " +
+                    "rapidinho. O que você queria fazer?",
                 chips = defaultChips(),
             )
         }
@@ -286,7 +286,7 @@ class ReiIaBrain(
         val lastTopic = userQuestions(session).lastOrNull()?.let { summarizeQuestion(it) }
         return ReiIaReply(
             if (lastTopic != null)
-                "A gente estava falando de $lastTopic. Quer que eu continue daí?"
+                "Ainda não separei nada. Quer que eu separe agora?"
             else
                 "Ainda não fiz nada nesta conversa. Me pede uma recomendação ou algo da sua biblioteca que eu faço.",
             chips = defaultChips(),
@@ -361,13 +361,13 @@ class ReiIaBrain(
                 if (title != null) {
                     return when (val found = gateway.buscar(title, 4)) {
                         is AiResult.Ok -> ReiIaReply(
-                            "Consigo sim — sem internet mesmo, achei na sua biblioteca: " +
+                            "Achei sim — sem internet mesmo, na sua biblioteca: " +
                                 found.value.joinToString(", ") { it.title } + ".",
                             chips = listOf("Quantos animes eu tenho?"),
                             cards = found.value,
                         )
                         else -> ReiIaReply(
-                            "Consigo sim — conferi sem internet e não achei “$title” na sua biblioteca.",
+                            "Conferi sem internet e não achei “$title” na sua biblioteca.",
                             chips = listOf("Recomenda um anime da minha biblioteca"),
                         )
                     }
@@ -435,8 +435,7 @@ class ReiIaBrain(
         if ("anilist" in q && containsAny(q, "em alta", "trending", "popular")) return null
         if ("anilist" in q && containsAny(q, "buscar", "pesquisar", "procurar", "ver", "consultar")) {
             return ReiIaReply(
-                "Consigo sim! Eu busco títulos e dados no AniList pra você. " +
-                    "Me fala o nome ou o gênero que eu procuro.",
+                "Busco sim! Me fala o nome ou o gênero que eu procuro no AniList pra você.",
                 chips = listOf("Recomenda um anime no AniList", "O que está em alta no AniList?"),
             )
         }
@@ -463,7 +462,7 @@ class ReiIaBrain(
         }
         if ("falar comigo" in q && !containsAny(q, "voz", "audio")) {
             return ReiIaReply(
-                "Consigo sim! A gente conversa por texto mesmo — me fala o que você procura.",
+                "Falo sim, por texto mesmo. Me conta o que você procura.",
                 chips = defaultChips(),
             )
         }
@@ -519,7 +518,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Não consigo fazer isso por você ainda. Eu consulto e te mostro o caminho, e quem toca é você.",
+                "Isso é contigo: eu acho o anime e te mostro onde tocar. Quer que eu procure ele pra você?",
                 chips = defaultChips(),
             )
         }
@@ -530,13 +529,13 @@ class ReiIaBrain(
             if (title.length >= 2) {
                 return when (val found = gateway.buscar(title, 4)) {
                     is AiResult.Ok -> ReiIaReply(
-                        "Consigo sim — e achei: " +
+                        "Deixa eu ver… achei: " +
                             found.value.joinToString(", ") { it.title } + ".",
                         chips = listOf("Quantos animes eu tenho?"),
                         cards = found.value,
                     )
                     else -> ReiIaReply(
-                        "Consigo sim — conferi e não achei “$title” na sua biblioteca.",
+                        "Conferi aqui e não achei “$title” na sua biblioteca.",
                         chips = listOf("Recomenda um anime no AniList"),
                     )
                 }
@@ -550,14 +549,14 @@ class ReiIaBrain(
             "biblioteca" in q
         ) {
             return ReiIaReply(
-                "Consigo sim! Eu vejo sua biblioteca, seus favoritos e onde você parou, tudo aqui no aparelho.",
+                "Vejo sim! Seus animes, favoritos e onde você parou — tudo aqui no aparelho. Quer olhar o quê?",
                 chips = listOf("Quantos animes eu tenho?", "O que eu estava assistindo?"),
             )
         }
         if (containsAny(q, "me ajudar", "ajudar", "me ajuda", "voce ajuda")) {
             if (containsAny(q, "matematica", "conta", "calculo")) {
                 return ReiIaReply(
-                    "Consigo sim! Conta simples eu faço — me manda a conta que eu resolvo.",
+                    "Faço sim! Manda a conta que eu resolvo.",
                     chips = defaultChips(),
                 )
             }
@@ -569,10 +568,10 @@ class ReiIaBrain(
                     seedTitle = null, shortOnly = "curt" in q, longOnly = false,
                     trending = false, excludeShown = true,
                 )
-                return done.copy(text = "Consigo sim! " + done.text)
+                return done
             }
             return ReiIaReply(
-                "Consigo sim! Me fala o que você procura que eu te ajudo a achar um anime ou tirar uma dúvida do ReiAnix.",
+                "Claro! Que estilo você tá a fim hoje, ou é uma dúvida do ReiAnix?",
                 chips = defaultChips(),
             )
         }
@@ -581,7 +580,7 @@ class ReiIaBrain(
             if (title != null) {
                 return when (val found = gateway.buscar(title, 4)) {
                     is AiResult.Ok -> ReiIaReply(
-                        "Consigo sim! Achei na sua biblioteca: " +
+                        "Achei na sua biblioteca: " +
                             found.value.joinToString(", ") { it.title } + ".",
                         chips = listOf("Recomenda algo parecido"),
                         cards = found.value,
@@ -597,10 +596,10 @@ class ReiIaBrain(
             )
         }
         if ("namorada" in q || "namorado" in q) {
-            return ReiIaReply("Não tenho. Sou o Rei, o assistente do ReiAnix.", chips = defaultChips())
+            return ReiIaReply("Não tenho não. Sou só o Rei mesmo — e aí, o que vamos assistir?", chips = defaultChips())
         }
         if ("aniversario" in q) {
-            return ReiIaReply("Não faço aniversário. Sou o Rei, o assistente do ReiAnix.", chips = defaultChips())
+            return ReiIaReply("Aniversário eu não faço não. Sou só o Rei mesmo — quer uma recomendação?", chips = defaultChips())
         }
         val knownDomain = containsAny(
             q, "recomend", "indic", "busca", "procura", "acha", "biblioteca",
@@ -636,11 +635,15 @@ class ReiIaBrain(
         }
         val text = when {
             asked != null && asked > REI_MAX_CARDS ->
-                "Consigo sim, até $REI_MAX_CARDS por vez$sourceText. Quer que eu separe $REI_MAX_CARDS agora? É só falar o gênero."
+                "Até $REI_MAX_CARDS por vez$sourceText. Quer que eu separe $REI_MAX_CARDS agora? Fala o gênero que eu mando."
+            asked != null && asked <= 0 ->
+                "Zero não dá — eu separo de 1 até $REI_MAX_CARDS por vez. Quantos vão ser?"
+            asked != null && asked >= REI_MAX_CARDS ->
+                "Consigo sim, $REI_MAX_CARDS é meu máximo por vez$sourceText. De qual gênero?"
             asked != null ->
-                "Consigo sim! Quer que eu separe $asked agora? É só me dizer o gênero."
+                "Consigo sim — e mais: vou de 1 até $REI_MAX_CARDS por vez, o padrão é $REI_DEFAULT_CARDS. Quer os $asked de qual gênero?"
             else ->
-                "Consigo sim! Até $REI_MAX_CARDS por vez$sourceText. Quer quantos, e de qual gênero?"
+                "Até $REI_MAX_CARDS por vez$sourceText — normalmente separo $REI_DEFAULT_CARDS. Fala um gênero que eu já mando."
         }
         return ReiIaReply(
             text,
@@ -1207,12 +1210,12 @@ class ReiIaBrain(
             val summary = summarizeQuestion(substantive)
             val limitAnswer = if (summary.startsWith("até quantos"))
                 " Posso recomendar até $REI_MAX_CARDS animes de uma vez só " +
-                    "(normalmente separo $REI_DEFAULT_CARDS). Quer que eu separe quantos, e de qual gênero?"
+                    "(normalmente separo $REI_DEFAULT_CARDS). Fala um gênero que eu já mando."
             else ""
             val apologetic = containsAny(q, "falei errado", "me confundi", "desculpa")
             return ReiIaReply(
-                (if (apologetic) "Desculpa, me confundi! " else "Lembro sim! ") +
-                    "Você perguntou $summary." + limitAnswer,
+                if (apologetic) "Desculpa, me confundi! Você perguntou $summary." + limitAnswer
+                else summary.replaceFirstChar { it.uppercase() } + "." + limitAnswer,
                 chips = defaultChips(),
             )
         }
@@ -1266,8 +1269,7 @@ class ReiIaBrain(
         }
         if (containsAny(q, "voltando", "volta pra", "volta para") && substantive != null) {
             return ReiIaReply(
-                "Voltando então: a gente estava falando de " + summarizeQuestion(substantive) +
-                    ". Quer que eu continue daí?",
+                "Beleza! Quer que eu continue de onde a gente parou?",
                 chips = defaultChips(),
             )
         }
@@ -1481,6 +1483,18 @@ class ReiIaBrain(
                 chips = defaultChips(),
             )
         }
+        if (containsAny(q, "voce e humano", "voce e uma pessoa", "voce e de verdade")) {
+            return ReiIaReply(
+                "Não sou humano não. Sou o Rei, seu assistente aqui no ReiAnix — mas converso contigo de boa. O que você procura?",
+                chips = defaultChips(),
+            )
+        }
+        if (containsAny(q, "voce e uma ia", "voce e um robo", "voce e ia", "voce e robo")) {
+            return ReiIaReply(
+                "Sou sim, uma IA — o Rei, assistente do ReiAnix. Te ajudo a achar anime e cuidar da sua biblioteca.",
+                chips = defaultChips(),
+            )
+        }
         if (containsAny(
                 q, "quem e voce", "quem voce e", "seu nome", "como voce se chama",
                 "o que voce e", "oque voce e", "o que e voce", "oque e voce",
@@ -1492,9 +1506,8 @@ class ReiIaBrain(
             ) && "reianix" !in q && "pirata" !in q
         ) {
             return ReiIaReply(
-                "Eu sou o Rei, o mascote e assistente virtual do ReiAnix! Estou aqui para te ajudar " +
-                    "a encontrar animes, organizar sua biblioteca, tirar dúvidas sobre o " +
-                    "aplicativo e muito mais.",
+                "Eu sou o Rei, seu assistente aqui no ReiAnix! Te ajudo a achar anime, " +
+                    "lembrar onde você parou e cuidar da sua biblioteca.",
                 chips = defaultChips(),
             )
         }
@@ -1518,7 +1531,7 @@ class ReiIaBrain(
                         "sobre o ReiAnix. Recomendo até $REI_MAX_CARDS animes por vez (normalmente " +
                         "$REI_DEFAULT_CARDS), e tocar num card abre os detalhes dele.\n" +
                         "Eu ainda não abro episódios nem altero sua biblioteca ou ajustes por você — " +
-                        "quem toca e decide é você, e eu te mostro o caminho."
+                        "quem toca é você, e eu te mostro o caminho."
                 } else {
                     "Consigo te ajudar a achar um anime, ver onde você parou e tirar dúvidas " +
                         "do ReiAnix. O que você procura?"
@@ -1643,7 +1656,7 @@ class ReiIaBrain(
             !containsAny(q, "como o reianix funciona", "como funciona o reianix") &&
             !containsAny(q, "nao e para baixar", "nao e pra baixar", "nao quero baixar", "nao e download", "sem baixar")
         ) {
-            val apology = if (isCorrection) "Você tem razão, desculpa — eu entendi errado. " else ""
+            val apology = if (isCorrection) "Foi mal, entendi errado. " else ""
             return ReiIaReply(
                 apology + "Eu não recomendo sites de download não oficial, e o ReiAnix não baixa nem " +
                     "transmite episódios. Mas posso te ajudar a encontrar o anime aqui ou no AniList, " +
@@ -1678,9 +1691,7 @@ class ReiIaBrain(
         }
         if (isCorrection) {
             return ReiIaReply(
-                "Você tem razão, desculpa — eu entendi errado. Me fala de novo do seu jeito que eu " +
-                    "respondo a pergunta certa: é sobre um anime específico, uma recomendação, seu " +
-                    "progresso ou como usar alguma parte do ReiAnix?",
+                "Foi mal, entendi errado. Me manda de novo do seu jeito que eu respondo direto.",
                 chips = defaultChips(),
             )
         }
@@ -1717,7 +1728,7 @@ class ReiIaBrain(
             val requestedQty = if (Regex("""-\d""").containsMatchIn(rawQuestion)) -1 else parseQuantity(q)
             if (requestedQty != null && requestedQty <= 0) {
                 return ReiIaReply(
-                    "Zero eu não consigo separar, Rei. Me pede de 1 até $REI_MAX_CARDS animes por vez — quantos você quer?",
+                    "Zero não dá. Me pede de 1 até $REI_MAX_CARDS por vez — quantos vão ser?",
                     chips = listOf("Recomenda 3 animes", "Recomenda 5 romances no AniList"),
                 )
             }
@@ -1852,7 +1863,11 @@ class ReiIaBrain(
                 return when (val result = gateway.recomendar(null, genre, shortOnly, quantity, excludeLocal, longOnly, avoidedGenres(q))) {
                     is AiResult.Ok -> ReiIaReply(
                         clampNote + if (shortOnly) "Separei ${result.value.size} ${if (result.value.size == 1) "opção curtinha" else "opções curtinhas"} da sua biblioteca, com poucos episódios disponíveis:"
-                        else "Da sua biblioteca, eu iria nestes ${result.value.size}:",
+                        else listOf(
+                            "Da sua biblioteca, eu iria nestes ${result.value.size}:",
+                            "Olha esses da sua biblioteca:",
+                            "Achei esses aqui na sua biblioteca pra você:",
+                        )[session.history.size % 3],
                         sourceLabel = "Na sua biblioteca",
                         cards = result.value,
                         chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
@@ -1932,10 +1947,14 @@ class ReiIaBrain(
                     clampNote + when {
                         seedNote != null -> "Separei ${result.value.size} ${if (result.value.size == 1) "opção" else "opções"} que nem $seedNote" +
                             (if (shortOnly) ", mas bem mais curtinhas, pelo AniList:" else ", pelo AniList:")
-                        trending -> "Separei ${result.value.size} opções que estão em alta no AniList agora:"
-                        effectiveGenre != null -> "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)} do AniList, fora da sua biblioteca:"
+                        trending -> "Olha o que tá em alta no AniList agora:"
+                        effectiveGenre != null -> listOf(
+                            "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)} do AniList, fora da sua biblioteca:",
+                            "Achei esses de ${genrePt(effectiveGenre)} pra você, de fora da biblioteca:",
+                            "Olha esses de ${genrePt(effectiveGenre)} que eu achei no AniList:",
+                        )[session.history.size % 3]
                         tasteGenre != null -> "Separei ${result.value.size} opções do AniList no gênero que mais aparece nos seus favoritos:"
-                        else -> "Separei ${result.value.size} opções bem avaliadas do AniList, fora da sua biblioteca:"
+                        else -> "Achei esses bem avaliados no AniList, fora da sua biblioteca:"
                     },
                     sourceLabel = "Segundo o AniList",
                     originLabel = "Consulta ao AniList",
@@ -2096,14 +2115,16 @@ class ReiIaBrain(
                 excludeShown = true,
             )
         }
-        val lastTopic = userQuestions(session).lastOrNull()?.let { summarizeQuestion(it) }
+        // Último recurso, depois de pensar pelo contexto: admitir curto e
+        // específico, sem recap nem menu — variando a formulação para não
+        // soar robô repetindo a mesma frase (ordem do Reinan 2026-12-22).
+        val fallbackVariants = listOf(
+            "Hmm, essa eu não peguei. É de algum anime específico?",
+            "Não peguei direito. Me fala o nome do anime ou o gênero que eu procuro pra você.",
+            "Essa passou batida pra mim. Me manda do seu jeito que eu tento de novo.",
+        )
         return ReiIaReply(
-            if (lastTopic != null)
-                "A gente estava falando de $lastTopic. Me fala o nome de um anime ou um gênero " +
-                    "que eu procuro na hora, na sua biblioteca ou no AniList."
-            else
-                "Me conta um pouco mais do que você procura: um anime pelo nome, " +
-                    "uma recomendação ou ajuda no ReiAnix?",
+            fallbackVariants[session.history.size % fallbackVariants.size],
             chips = defaultChips(),
         )
     }
