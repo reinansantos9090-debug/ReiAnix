@@ -227,7 +227,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     LaunchedEffect(store) {
         val loaded = store.load()
         // Card antigo degrada se o anime saiu da biblioteca.
-        fun checkCards(list: List<ReiIaMessage>) = list.map { message ->
+        suspend fun checkCards(list: List<ReiIaMessage>) = list.map { message ->
             if (message.cards.isEmpty()) message
             else message.copy(
                 cards = message.cards.map { card ->

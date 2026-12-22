@@ -801,8 +801,8 @@ class ReiIaBrain(
                 "Ainda não guardei nada de você. Se quiser, fala “lembra que …” e eu peço sua confirmação antes de guardar.",
                 chips = defaultChips(),
             ) else ReiIaReply(
-                "O que você confirmou para eu lembrar:\n" + memories.joinToString("\n") { "• $it" } +
-""",
+                "O que você confirmou para eu lembrar:\n" +
+                    memories.joinToString("\n") { "• $it" },
                 chips = defaultChips(),
             )
         }
