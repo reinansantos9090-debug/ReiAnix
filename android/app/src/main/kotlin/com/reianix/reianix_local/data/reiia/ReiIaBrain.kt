@@ -867,6 +867,8 @@ class ReiIaBrain(
             "mais topicos", "e as reviews", "e no forum",
         )
         return when {
+            containsAny(q, "in english", "em ingles", "traduz pra ingles", "english please") -> "en"
+            containsAny(q, "em portugues", "traduz pra portugues", "in portuguese") -> "pt"
             en && !pt -> "en"
             pt -> "pt"
             else -> ctx.language ?: "pt"
@@ -983,9 +985,13 @@ class ReiIaBrain(
         val wantsComments = containsAny(q, "comentarios", "comentario", "resume esse topico", "resume o topico") &&
             !containsAny(q, "quantos comentarios", "quantos comentario")
         // Kind negado sai do pedido: "a nota, nao a review" é só nota.
-        val negReview = containsAny(q, "nao a review", "nao as reviews", "nao review", "sem review")
-        val negForum = containsAny(q, "nao o forum", "nao forum", "sem forum", "nao a discussao")
-        val negNota = containsAny(q, "nao a nota", "nao nota", "sem nota")
+        fun negKind(vararg words: String): Boolean = words.any { w ->
+            Regex("""(nao quero|nao|sem|nada de|evita|dispensa)( [a-z]+){0,2} $w\b""")
+                .containsMatchIn(q)
+        }
+        val negReview = negKind("review", "reviews", "resenha", "resenhas")
+        val negForum = negKind("forum", "discussao", "discussoes", "topico", "topicos")
+        val negNota = negKind("nota", "avaliacao", "score")
         var kind = when {
             episode != null && (hasForum || containsAny(q, "falam", "falaram", "comentarios", "gostou")) -> "episodio"
             containsAny(q, "ultimo episodio") &&
@@ -1187,6 +1193,14 @@ class ReiIaBrain(
                     q.replace("segundo da lista", "").replace("segunda da lista", ""),
                 ) || containsAny(q, "segundo da lista", "segunda da lista") -> 1
             containsAny(q, "terceiro da lista", "terceira da lista", "do terceiro", "da terceira") -> 2
+            containsAny(q, "do quarto", "da quarta", "quarto da lista") -> 3
+            containsAny(q, "do quinto", "da quinta", "quinto da lista") -> 4
+            containsAny(q, "do sexto", "da sexta") -> 5
+            containsAny(q, "do setimo", "da setima") -> 6
+            containsAny(q, "do oitavo", "da oitava") -> 7
+            containsAny(q, "penultimo", "penultima") ->
+                (session.history.asReversed().firstOrNull { it.cards.size >= 2 }
+                    ?.cards?.size ?: 2) - 2
             else -> null
         }?.let { idx ->
             session.history.lastOrNull { it.cards.isNotEmpty() }?.cards?.getOrNull(idx)?.title
@@ -1347,7 +1361,7 @@ class ReiIaBrain(
         val wantedKinds = buildList {
             if (hasNota && !negNota) add("nota")
             if (hasReview && !negReview) add("review")
-            if (hasForum && !negForum && kind != "episodio") add("forum")
+            if (hasForum && !negForum) add(if (kind == "episodio") "episodio" else "forum")
             if (hasFeed && !negFeed && title != null) add("feed")
         }.distinct().sortedBy { k ->
             val words = when (k) {
@@ -1358,7 +1372,7 @@ class ReiIaBrain(
             }
             words.map { q.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
         }
-        if (wantedKinds.size >= 2 && kind != "episodio") {
+        if (wantedKinds.size >= 2) {
             val parts = mutableListOf<ReiIaReply>()
             for ((index, k) in wantedKinds.withIndex()) {
                 val note = if (index == 0) capNote else ""
@@ -1368,7 +1382,9 @@ class ReiIaBrain(
                         title, limit, note, ctx, 0, false,
                         semSpoiler = containsAny(q, "sem spoiler", "sem spoilers"),
                     )
-                    "forum" -> communityForumReply(title, null, limit, note, ctx, 0, false, semSpoiler = containsAny(q, "sem spoiler", "sem spoilers"))
+                    "forum", "episodio" -> communityForumReply(
+                        title, if (k == "episodio") effectiveEpisode else null,
+                        limit, note, ctx, 0, false, semSpoiler = containsAny(q, "sem spoiler", "sem spoilers"))
                     else -> communityFeedReply(title, limit, note, ctx, 0)
                 }
                 // Pausa longa do AniList: não espera cooldown nos próximos;
@@ -2142,6 +2158,7 @@ class ReiIaBrain(
             "what", "do", "does", "people", "say", "about", "more", "show",
             "tell", "give", "of", "the", "is", "are", "and", "se", "ta",
             "please", "discussions", "discussion", "threads", "lista",
+            "ontem", "daquele", "daquela", "quarto", "quinta", "quinto",
             "primeiro", "primeira", "segundo", "segunda", "terceiro", "terceira",
             "gostando", "reclamando", "reclamam", "gostam", "ou",
         )
@@ -2846,7 +2863,8 @@ class ReiIaBrain(
             val lastCards = session.history.asReversed()
                 .firstOrNull { it.cards.size > 1 }?.cards
                 ?: session.history.lastOrNull { it.cards.isNotEmpty() }?.cards.orEmpty()
-            val chosen = if (containsAny(q, "ultimo", "ultima")) lastCards.lastOrNull()
+            val chosen = if (containsAny(q, "penultimo", "penultima")) lastCards.getOrNull(lastCards.size - 2)
+                else if (containsAny(q, "ultimo", "ultima")) lastCards.lastOrNull()
                 else ordinal?.let { lastCards.getOrNull(it) }
             if (chosen != null) {
                 return if (chosen.animeId > 0) detailsReply(chosen.animeId)
@@ -3530,7 +3548,7 @@ class ReiIaBrain(
 
         // Memória: só pedido explícito vira proposta confirmável. Nunca automática.
         // Interruptor desligado controla de verdade: nem propõe nem confirma.
-        Regex("""^(lembra|guarda|anota) que (.+)$""").find(q)?.let { match ->
+        Regex("""^(rei[ ,]+)?(lembra|guarda|anota) que (.+)$""").find(q)?.let { match ->
             val fact = question.substringAfter("que ", "").trim().trimEnd('.').take(200)
             if (fact.length >= 3 && !ReiIaStore.looksSensitive(fact)) {
                 if (!memoryEnabled) {
@@ -3921,7 +3939,7 @@ class ReiIaBrain(
             // termo de busca local/AniList.
             val seedTitle = extractAfter(
                 q,
-                listOf("no estilo de", "estilo de", "parecido com", "parecida com", "que nem", "igual a", "tipo"),
+                listOf("no estilo de", "estilo de", "parecido com", "parecida com", "semelhantes a", "semelhante a", "similar to", "na vibe de", "que nem", "igual a", "tipo"),
             )
                 ?.replace(" qual voce recomenda", "")
                 ?.replace(" mais bem curtinho", "")?.replace(" bem curtinho", "")
@@ -4746,7 +4764,7 @@ class ReiIaBrain(
         if (containsAny(
                 q, "nota", "review", "forum", "quantos", "quantas",
                 "sinopse", "episodio", "discussao",
-                "parecido com", "parecida com", "estilo de", "que nem",
+                "parecido com", "parecida com", "semelhantes a", "semelhante a", "similar to", "na vibe de", "estilo de", "que nem",
             )
         ) return null
         // Humor negado não dispara: "não to entediado, quero rir" é rir.
@@ -4764,13 +4782,13 @@ class ReiIaBrain(
             containsAny(mq, "entediado", "entediada", "sem nada para fazer", "sem nada para fazer", "tedio") ->
                 "Action" to "Tédio a gente resolve com ação boa. Separei esses pra te prender:"
             containsAny(
-                q, "estou triste", "tou triste", "to triste", "meio triste", "deprimido",
+                mq, "estou triste", "tou triste", "to triste", "meio triste", "deprimido",
                 "na bad", "depre", "me animar", "levantar o astral",
                 "estou mal", "to mal", "dia ruim", "estou para baixo",
             ) ->
                 "Comedy" to "Poxa, espero que melhore. Separei uns leves pra levantar o astral:"
             containsAny(
-                q, "quero rir", "para rir", "dar risada", "algo engracado",
+                mq, "quero rir", "para rir", "dar risada", "algo engracado",
                 "me faz rir", "faz rir", "algo leve",
             ) ->
                 "Comedy" to "Pra rir, esses aqui são certeiros:"
@@ -5402,7 +5420,7 @@ class ReiIaBrain(
                     val before = q.substring(maxOf(0, i - 22), i)
                     val after = q.substring(i + t.length).take(12)
                     val neg = Regex(
-                        """(nao quero|que nao seja|nao seja|sem ser( mesmo)?|sem vir|nada d\w*|menos|nao|sem|exceto)\s*$""",
+                        """(nao quero|que nao seja|nao seja|sem ser( mesmo)?|sem vir|nada d\w*|menos|nao|sem|exceto|fora d\w*|longe d\w*|evita( o| a)?)\s*$""",
                     ).containsMatchIn(before) ||
                         Regex("""^ (nao|nunca)\b""").containsMatchIn(after)
                     hits += Triple(i, neg, t.length)
@@ -5437,6 +5455,8 @@ class ReiIaBrain(
     private fun genreOf(q: String): String? {
         val genres = mapOf(
             "romance" to "Romance", "romances" to "Romance",
+            "comedy" to "Comedy", "action" to "Action", "asao" to "Action",
+            "assao" to "Action", "dramma" to "Drama",
             "comedia" to "Comedy", "comedias" to "Comedy",
             "acao" to "Action", "acoes" to "Action",
             "drama" to "Drama", "dramas" to "Drama",
