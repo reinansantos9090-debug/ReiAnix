@@ -447,7 +447,7 @@ class ReiIaBrain(
                 ctx.communityKind == "nota" && kind == "review" -> Unit
             }
             // "mais" depois de nota: próximo passo é review, não repetir nota.
-            if (q in setOf("mais", "continua") && ctx.communityKind == "nota") {
+            if (q in setOf("mais", "mais ai", "continua") && ctx.communityKind == "nota") {
                 kind = "review"
                 shownOffset = 0
                 isMoreBatch = false
