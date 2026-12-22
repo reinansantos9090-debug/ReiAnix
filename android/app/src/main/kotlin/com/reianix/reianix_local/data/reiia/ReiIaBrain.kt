@@ -582,7 +582,8 @@ class ReiIaBrain(
             q, "tenta de novo", "tenta ai", "tenta novamente", "de novo", "denovo",
         ) && q.split(" ").size <= 5
         val generalContinuation = ctx.intent == "community" && ctx.communityGeneral &&
-            explicitTitle == null && !pronounTitle && ordinalTitle == null &&
+            explicitTitle == null && !pronounTitle &&
+            !containsAny(q, "do primeiro", "da primeira", "do segundo", "da segunda", "do terceiro", "da terceira") &&
             (isMoreBatch || isRetryPhrase || q in setOf("continua", "mais") ||
                 Regex("""^(me )?(manda |mostra )?(mais|outra|outras|outro|outros)\b""").containsMatchIn(q))
         val otherTitle = if (containsAny(q, "do outro", "da outra")) {
