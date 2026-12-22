@@ -1383,6 +1383,7 @@ class ReiIaBrain(
                     "review" -> communityReviewsReply(
                         title, limit, note, ctx, 0, false,
                         semSpoiler = containsAny(q, "sem spoiler", "sem spoilers"),
+                        temporadaPedida = containsAny(q, "temporada"),
                     )
                     "forum", "episodio" -> communityForumReply(
                         title, if (k == "episodio") effectiveEpisode else null,
@@ -1406,6 +1407,7 @@ class ReiIaBrain(
             "review" -> communityReviewsReply(
                 title, limit, capNote, ctx, shownOffset, isMoreBatch,
                 semSpoiler = containsAny(q, "sem spoiler", "sem spoilers"),
+                temporadaPedida = containsAny(q, "temporada"),
             )
             "forum", "episodio" -> if (wantsComments) {
                 communityCommentsReply(title, effectiveEpisode, limit, capNote, ctx, shownOffset)
@@ -1414,6 +1416,7 @@ class ReiIaBrain(
                 limit, capNote, ctx, shownOffset, isMoreBatch,
                 ultimo = kind == "episodio" && containsAny(q, "ultimo episodio"),
                 semSpoiler = containsAny(q, "sem spoiler", "sem spoilers"),
+                temporadaPedida = containsAny(q, "temporada"),
             )
             "feed" -> communityFeedReply(title, limit, capNote, ctx, shownOffset)
             "comentarios" -> communityCommentsReply(
@@ -1563,6 +1566,7 @@ class ReiIaBrain(
         shownOffset: Int,
         isMoreBatch: Boolean,
         semSpoiler: Boolean = false,
+        temporadaPedida: Boolean = false,
     ): ReiIaReply = when (
         val result = gateway.comunidadeReviews(
             title, 8, language = ctx.language ?: "pt",
@@ -1604,11 +1608,7 @@ class ReiIaBrain(
                         batch.any { it.translated } -> "parte traduzida, parte em inglês (marcado em cada um)"
                         else -> "resumos como estão no AniList, em inglês"
                     }
-                    val seasonNote = if (containsAny(
-                            AiLibraryGateway.normalize(session.history.lastOrNull { it.role == "user" }?.text.orEmpty()),
-                            "segunda temporada", "terceira temporada", "primeira temporada",
-                        )
-                    ) "As reviews do AniList são da entrada do anime e podem não separar a temporada pedida. " else ""
+                    val seasonNote = if (temporadaPedida) "As reviews do AniList são da entrada do anime e podem não separar a temporada pedida. " else ""
                     val intro = seasonNote + when {
                         en && isMoreBatch -> "More reviews of $name ($langNote; may contain spoilers):"
                         en -> "What people say about $name in AniList reviews ($langNote; may contain spoilers):"
