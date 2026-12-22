@@ -178,14 +178,14 @@ internal fun EditableProfileAvatar(
             modifier = Modifier.align(Alignment.BottomEnd)
                 .offset(x = -inset, y = -inset)
                 .size(badgeSize)
-                .background(Color(0xFF2675EF), CircleShape)
-                .border(1.5.dp, Color.Black, CircleShape),
+                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.PhotoCamera,
                 contentDescription = null,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -270,10 +270,12 @@ private fun normalizedMedia(path: String): String = if (path.startsWith("/")) Ur
 fun ReiAnixProfileRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewModel) {
     // Profile deliberately follows the supplied black reference, independently
     // of the optional app-wide light theme. Keep inherited content colors readable.
-    com.reianix.reianix_local.ui.theme.ReiAnixComposeTheme(themeMode = "dark") {
-        Surface(color = reiAnixScreenBackground(), contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
-            ProfileContent(navController, viewModel)
-        }
+    Surface(
+        color = reiAnixScreenBackground(),
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        ProfileContent(navController, viewModel)
     }
 }
 
@@ -370,10 +372,10 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         ProfileHeader(profile, store, onEditPhoto = { section = "edit" })
-                        Text(profile.name.ifBlank { stringResource(R.string.extra_profile_username) }, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
-                        Text(profile.bio.ifBlank { stringResource(R.string.profile_default_bio) }, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFAAAAAA),
+                        Text(profile.name.ifBlank { stringResource(R.string.extra_profile_username) }, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                        Text(profile.bio.ifBlank { stringResource(R.string.profile_default_bio) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center)
-                        OutlinedButton(onClick = { section = "edit" }, border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF454545))) {
+                        OutlinedButton(onClick = { section = "edit" }, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                             Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp), tint = Color.White)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.extra_profile_edit), color = Color.White)
@@ -390,7 +392,7 @@ private fun ProfileContent(navController: NavHostController, viewModel: ReiAnixL
                             AnimeProfileRow(featured, onClick = { openAnime(featured.id) })
                         }
                         Spacer(Modifier.height(10.dp))
-                        HorizontalDivider(color = Color(0xFF292929))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
                 item {
@@ -495,9 +497,9 @@ private fun ProfileMetric(label: String, value: String) {
 private fun ProfileRow(icon: ImageVector, label: String, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = click).padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(icon, null, tint = Color(0xFFE0E0E0), modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Text(label, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodyLarge)
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color(0xFF707070), modifier = Modifier.size(20.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -505,14 +507,14 @@ private fun ProfileRow(icon: ImageVector, label: String, click: () -> Unit) {
 private fun AnimeProfileRow(anime: ReiAnixAnimeRecord, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(48.dp, 70.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF171717)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp, 70.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Movie, null)
             anime.coverCache?.takeIf { it.isNotBlank() && !ReiAnixAdultArtworkPolicy.blockedJson(anime.genresJson) }?.let {
                 AsyncImage(model = File(it), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
         Text(anime.title, Modifier.weight(1f), color = Color.White)
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.Gray)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -787,10 +789,10 @@ internal fun ProfileCustomization(
                             Row(
                                 Modifier.fillMaxWidth()
                                     .clip(shape)
-                                    .background(if (selected) Color(0xFF101C32) else Color.Transparent)
+                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                                     .border(
                                         if (selected) 1.dp else 0.dp,
-                                        if (selected) Color(0xFF3E84FF) else Color.Transparent,
+                                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                                         shape,
                                     )
                                     .clickable(enabled = !busy && !locked) {
