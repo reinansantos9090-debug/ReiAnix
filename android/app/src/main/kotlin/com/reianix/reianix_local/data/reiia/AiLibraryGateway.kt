@@ -12,6 +12,7 @@ import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryQueryResult
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import java.io.File
 import org.json.JSONArray
 import java.text.Normalizer
@@ -65,7 +66,11 @@ class AiLibraryGateway(
 
     // 2) continuar + histórico recente
     suspend fun continuarEHistorico(limit: Int = 5): AiResult<List<AiContinueItem>> = guard {
-        val items = continueWatching().take(limit.coerceIn(1, 10)).map { cw ->
+        val watching = continueWatching().take(limit.coerceIn(1, 10))
+        val coverUrls = watching.associate { cw ->
+            cw.animeId to anime(cw.animeId)?.coverUrl?.takeIf { it.startsWith("http") }
+        }
+        val items = watching.map { cw ->
             val where = buildString {
                 cw.seasonNumber?.let { append("T").append(it).append(" ") }
                 cw.number?.let { append("E").append(formatNumber(it)) }
@@ -77,6 +82,7 @@ class AiLibraryGateway(
                     animeId = cw.animeId, title = cw.animeTitle, detail = where,
                     progressFraction = fraction(cw.progressSeconds, cw.durationSeconds),
                     coverPath = cw.artwork?.localPath,
+                    coverUrl = coverUrls[cw.animeId],
                 ), where,
             )
         }
@@ -203,7 +209,11 @@ class AiLibraryGateway(
             else AiResult.Ok(cards)
         }
         val cards = records
-            .sortedWith(compareByDescending<ReiAnixAnimeRecord> { it.score ?: 0 }.thenBy { it.title.lowercase() })
+            .sortedWith(
+                compareByDescending<ReiAnixAnimeRecord> {
+                    if (!it.coverCache.isNullOrBlank() || it.coverUrl?.startsWith("http") == true) 1 else 0
+                }.thenByDescending { it.score ?: 0 }.thenBy { it.title.lowercase() },
+            )
             .take(cap).map { card(it, genre?.let { g -> "Gênero: $g" }) }
         if (cards.isEmpty()) AiResult.Empty("Sua biblioteca ainda está vazia para eu recomendar.")
         else AiResult.Ok(cards)
@@ -503,16 +513,23 @@ class AiLibraryGateway(
         block: suspend () -> AiResult<List<AiAnimeCard>>,
     ): AiResult<List<AiAnimeCard>> {
         val now = System.currentTimeMillis()
-        if (now < aniListCooldownUntil) {
-            return AiResult.Failure(
-                "O AniList pediu uma pausa de uns " +
-                    ((aniListCooldownUntil - now) / 1000).coerceAtLeast(1) +
-                    "s. Espera um pouquinho e pede de novo.",
-            )
-        }
         synchronized(aniListCache) {
             val hit = aniListCache[key]
             if (hit != null && now - hit.first < ANILIST_CACHE_TTL_MS) return hit.second
+        }
+        // Pausa pedida pelo AniList: em vez de devolver erro/fallback e o
+        // usuário ter que insistir, espera a pausa acabar e pesquisa de
+        // verdade ("Rei está pensando…" pode demorar — ordem do Reinan
+        // 2026-12-21 21:31). Pausa longa demais vira aviso honesto.
+        val waitMs = aniListCooldownUntil - System.currentTimeMillis()
+        if (waitMs > 0) {
+            if (waitMs > 70_000L) {
+                return AiResult.Failure(
+                    "O AniList pediu uma pausa de uns " + (waitMs / 1000) +
+                        "s. Espera um pouquinho e pede de novo.",
+                )
+            }
+            delay(waitMs + 250L)
         }
         val result = block()
         if (result is AiResult.Failure && "pediu uma pausa" in result.message) {
