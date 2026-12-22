@@ -864,7 +864,8 @@ class ReiIaBrain(
         val pt = containsAny(
             q, "qual", "quais", "me fala", "mostra", "o que", "falam de",
             "discussoes", "topicos", "em portugues", "traduz", "mais reviews",
-            "mais topicos", "e as reviews", "e no forum",
+            "mais topicos", "e as reviews", "e no forum", "reviews de", "nota de",
+            "forum de", "reviews do", "reviews da",
         )
         return when {
             containsAny(q, "in english", "em ingles", "traduz pra ingles", "english please") -> "en"
@@ -1028,7 +1029,7 @@ class ReiIaBrain(
             // "mais/continua/outra/mais 5" depois de nota: próximo passo é
             // review, não repetir a mesma nota.
             if (ctx.communityKind in setOf("nota", "geral") &&
-                Regex("""^(me )?(manda |mostra )?(mais|continua|outra|outro|outras|outros)( ai)?( \d+)?$""")
+                Regex("""^(me )?(manda |mostra )?(mais|more|continua|outra|outro|outras|outros|other|others)( ai| please)?( \d+)?( please)?$""")
                     .matches(q)
             ) {
                 kind = "review"
@@ -1037,7 +1038,7 @@ class ReiIaBrain(
             }
         }
         // Continuações próprias da comunidade (antes das de recomendação).
-        if (kind == null && containsAny(q, "pode com spoiler", "com spoiler mesmo") &&
+        if (kind == null && containsAny(q, "pode com spoiler", "com spoiler mesmo", "pode mostrar com spoiler", "mostra com spoiler", "com spoiler pode") &&
             ctx.communityTitle != null
         ) {
             return when (ctx.communityKind) {
@@ -1058,6 +1059,7 @@ class ReiIaBrain(
                 "outra", "outro", "mais um", "mais uma", "quero mais",
                 "mais reviews", "mais topicos", "mais discussoes", "mais atividades",
                 "more reviews", "more topics", "more discussions", "more",
+                "show me more", "please more", "more please", "other", "others",
                 "outra review", "outras reviews",
             ) || Regex("""^(me )?(manda |mostra |quero |separa )?(mais|more|continua)( ai)?( \d+| um| uma)?$""").matches(q)
             val bareNum = q.toIntOrNull()
@@ -1602,7 +1604,12 @@ class ReiIaBrain(
                         batch.any { it.translated } -> "parte traduzida, parte em inglês (marcado em cada um)"
                         else -> "resumos como estão no AniList, em inglês"
                     }
-                    val intro = when {
+                    val seasonNote = if (containsAny(
+                            AiLibraryGateway.normalize(session.history.lastOrNull { it.role == "user" }?.text.orEmpty()),
+                            "segunda temporada", "terceira temporada", "primeira temporada",
+                        )
+                    ) "As reviews do AniList são da entrada do anime e podem não separar a temporada pedida. " else ""
+                    val intro = seasonNote + when {
                         en && isMoreBatch -> "More reviews of $name ($langNote; may contain spoilers):"
                         en -> "What people say about $name in AniList reviews ($langNote; may contain spoilers):"
                         isMoreBatch -> "Mais reviews de $name ($langNote; pode ter spoiler):"
@@ -2159,6 +2166,7 @@ class ReiIaBrain(
             "tell", "give", "of", "the", "is", "are", "and", "se", "ta",
             "please", "discussions", "discussion", "threads", "lista",
             "ontem", "daquele", "daquela", "quarto", "quinta", "quinto",
+            "nao", "so", "quero", "penultimo", "penultima",
             "primeiro", "primeira", "segundo", "segunda", "terceiro", "terceira",
             "gostando", "reclamando", "reclamam", "gostam", "ou",
         )
@@ -2920,7 +2928,8 @@ class ReiIaBrain(
             ) || q in setOf("no anilist", "e no anilist", "anilist", "do anilist", "e do anilist", "pelo anilist", "busca no anilist", "pesquisa no anilist", "procura no anilist") ||
                 containsAny(q, "no anilist mais", "anilist mais")
             ) && !containsAny(q, "nao do anilist", "nao no anilist", "sem anilist", "nada de anilist")
-        val wantsInside = shortPhrase && !wantsOutside && (
+        val wantsInside = shortPhrase && (
+            containsAny(q, "fora do anilist", "fora do catalogo") || !wantsOutside && (
             q in setOf(
                 "e da biblioteca", "da biblioteca", "na biblioteca", "e na biblioteca",
                 "da minha biblioteca", "e da minha biblioteca", "so da biblioteca",
@@ -2932,6 +2941,7 @@ class ReiIaBrain(
             )
             )
         val sourceSwitch = when {
+            containsAny(q, "fora do anilist", "fora do catalogo") && shortPhrase -> "library"
             wantsOutside -> "anilist"
             wantsInside -> "library"
             else -> null
@@ -4003,7 +4013,11 @@ class ReiIaBrain(
 
             val mixed = Regex(
                 """(\d+) (?:da minha biblioteca|da biblioteca|de dentro) e (\d+) (?:do anilist|de fora|do catalogo)""",
-            ).find(q) ?: Regex("""(\d+) de cada""").find(q)?.let { m ->
+            ).find(q) ?: Regex(
+                """(\d+) (?:do anilist|de fora|do catalogo) e (\d+) (?:da minha biblioteca|da biblioteca|de dentro)""",
+            ).find(q)?.let { m ->
+                Regex("""(\d+) (\d+)""").find(m.groupValues[2] + " " + m.groupValues[1])
+            } ?: Regex("""(\d+) de cada""").find(q)?.let { m ->
                 // "2 de cada" = 2 da biblioteca + 2 do AniList.
                 Regex("""(\d+) (\d+)""").find(
                     m.groupValues[1] + " " + m.groupValues[1],
