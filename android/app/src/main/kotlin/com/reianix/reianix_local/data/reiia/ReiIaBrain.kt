@@ -463,7 +463,7 @@ class ReiIaBrain(
         }
         if (kind == null && ctx.intent == "community" && ctx.communityKind != null) {
             val isMore = q in setOf(
-                "mais", "outros", "outras", "continua", "outra", "outro",
+                "mais", "mais ai", "outros", "outras", "continua", "outra", "outro",
                 "mais reviews", "mais topicos", "mais discussoes", "mais atividades",
                 "outra review", "outras reviews",
             ) || Regex("""^(me )?(manda |mostra )?mais( \d+)?$""").matches(q)
@@ -765,6 +765,7 @@ class ReiIaBrain(
         kind: String,
         ctx: ReiConversationContext,
         repeated: Boolean = false,
+        thirdRepeat: Boolean = false,
     ): ReiIaReply = when (val result = gateway.comunidadeNota(title)) {
         is AiResult.Ok -> {
             val s = result.value
@@ -841,7 +842,11 @@ class ReiIaBrain(
                 }
             }
             ReiIaReply(
-                if (repeated) "Esse mesmo de agora há pouco. $text" else text,
+                when {
+                    repeated && thirdRepeat -> "Continua sendo ${s.card.title}. $text"
+                    repeated -> "Esse mesmo de agora há pouco. $text"
+                    else -> text
+                },
                 sourceLabel = "Comunidade do AniList",
                 originLabel = "Consulta ao AniList",
                 cards = listOf(s.card),
@@ -3359,7 +3364,13 @@ class ReiIaBrain(
                         q.removePrefix("o anime ").removePrefix("anime ").trim(),
                     ).corrected
                     if (ctx.intent == "community") {
-                        communityNotaReply(q, title, ctx.communityKind ?: "geral", ctx, repeated = ctx.communityTitle?.let { AiLibraryGateway.normalize(it) == AiLibraryGateway.normalize(title) } == true)
+                        communityNotaReply(q, title, ctx.communityKind ?: "geral", ctx, repeated = ctx.communityTitle?.let {
+                            val a = AiLibraryGateway.normalize(it)
+                            val b = AiLibraryGateway.normalize(title)
+                            a == b || a.endsWith(" " + b) || b.endsWith(" " + a)
+                        } == true,
+                        thirdRepeat = session.history.lastOrNull { !it.fromUser }?.text
+                            ?.startsWith("Esse mesmo") == true)
                     } else bareTitleReply(title, session)
                 }
             }
@@ -3370,7 +3381,13 @@ class ReiIaBrain(
                 ).corrected
                 if (title.length < 2) null
                 else if (slot == "communityTitle" || ctx.intent == "community") {
-                    communityNotaReply(q, title, ctx.communityKind ?: "geral", ctx, repeated = ctx.communityTitle?.let { AiLibraryGateway.normalize(it) == AiLibraryGateway.normalize(title) } == true)
+                    communityNotaReply(q, title, ctx.communityKind ?: "geral", ctx, repeated = ctx.communityTitle?.let {
+                            val a = AiLibraryGateway.normalize(it)
+                            val b = AiLibraryGateway.normalize(title)
+                            a == b || a.endsWith(" " + b) || b.endsWith(" " + a)
+                        } == true,
+                        thirdRepeat = session.history.lastOrNull { !it.fromUser }?.text
+                            ?.startsWith("Esse mesmo") == true)
                 } else bareTitleReply(title, session)
             }
         }
@@ -3729,57 +3746,57 @@ class ReiIaBrain(
                 .removeSuffix(" no anilist").trim()
             if (title.length >= 2 && title !in setOf("algum", "alguma", "anime", "animes")) {
                 val clean = ReiIaFuzzy.correctKnownTitle(title).corrected
+                suspend fun aniListTem(): ReiIaReply {
+                    val ani = gateway.buscarAniList(clean, 3)
+                    val aniBest = (ani as? AiResult.Ok)?.value?.let {
+                        ReiIaFuzzy.bestTitleMatch(clean, it.map { c -> c.title })
+                    }
+                    return if (ani is AiResult.Ok && aniBest != null && aniBest.second >= 0.50) ReiIaReply(
+                        if (aniBest.second < 0.60)
+                            "Na sua biblioteca não achei; no AniList os mais parecidos são estes:"
+                        else "Na sua biblioteca não achei, mas no AniList tem estes:",
+                        sourceLabel = "Segundo o AniList",
+                        originLabel = "Consulta ao AniList",
+                        cards = ani.value,
+                        chips = listOf("Qual a nota dele?", "E as reviews?"),
+                        context = if (aniBest.second >= 0.60) ctx.copy(
+                            intent = "community", communityKind = "geral",
+                            communityTitle = ani.value[aniBest.first].title,
+                            pendingSlot = null, fallbackStreak = 0,
+                        ) else ctx.copy(pendingSlot = "titleOrGenre", lastAttemptedTitle = title),
+                    ) else ReiIaReply(
+                        "Procurei “$title” na sua biblioteca e no AniList e não achei com esse nome.",
+                        chips = listOf("Recomenda um anime no AniList"),
+                        context = ctx.copy(pendingSlot = "titleOrGenre", lastAttemptedTitle = title),
+                    )
+                }
                 return when (val found = gateway.buscar(clean, 4)) {
                     is AiResult.Ok -> {
                         val libBest = ReiIaFuzzy.bestTitleMatch(clean, found.value.map { it.title })
                         if (libBest == null || libBest.second < 0.50) {
-                            return ReiIaReply(
-                                "Na sua biblioteca só achei nomes bem diferentes de “$title”, " +
-                                    "então não vou afirmar que tem. Me fala do seu jeito de novo.",
-                                chips = listOf("Recomenda um anime no AniList"),
-                                context = ctx.copy(pendingSlot = "titleOrGenre", lastAttemptedTitle = title),
+                            aniListTem()
+                        } else {
+                            val bestCard = found.value[libBest.first]
+                            ReiIaReply(
+                                if (libBest.second < 0.60)
+                                    "Exatamente esse não achei, mas os mais parecidos na sua biblioteca são estes:"
+                                else "Tem sim! Achei na sua biblioteca:",
+                                sourceLabel = "Na sua biblioteca",
+                                cards = found.value,
+                                chips = listOf("Qual a nota dele?", "E as reviews?"),
+                                focusAnimeId = if (libBest.second >= 0.60) bestCard.animeId else null,
+                                focusTitle = if (libBest.second >= 0.60) bestCard.title else null,
+                                context = if (libBest.second >= 0.60) ctx.copy(
+                                    intent = "community", communityKind = "geral",
+                                    communityTitle = bestCard.title,
+                                    pendingSlot = null, fallbackStreak = 0,
+                                ) else ctx.copy(
+                                    pendingSlot = "titleOrGenre", lastAttemptedTitle = title,
+                                ),
                             )
                         }
-                        ReiIaReply(
-                        if (libBest.second < 0.60)
-                            "Exatamente esse não achei, mas os mais parecidos na sua biblioteca são estes:"
-                        else "Tem sim! Achei na sua biblioteca:",
-                        sourceLabel = "Na sua biblioteca",
-                        cards = found.value,
-                        chips = listOf("Qual a nota dele?", "E as reviews?"),
-                        focusAnimeId = found.value.first().animeId,
-                        focusTitle = found.value.first().title,
-                        context = ctx.copy(
-                            intent = "community", communityKind = "geral",
-                            communityTitle = found.value.first().title,
-                            pendingSlot = null, fallbackStreak = 0,
-                        ),
-                        )
                     }
-                    else -> {
-                        val ani = gateway.buscarAniList(clean, 3)
-                        val aniBest = (ani as? AiResult.Ok)?.value?.let {
-                            ReiIaFuzzy.bestTitleMatch(clean, it.map { c -> c.title })
-                        }
-                        if (ani is AiResult.Ok && aniBest != null && aniBest.second >= 0.50) ReiIaReply(
-                            if (aniBest.second < 0.60)
-                                "Na sua biblioteca não achei; no AniList os mais parecidos são estes:"
-                            else "Na sua biblioteca não achei, mas no AniList tem estes:",
-                            sourceLabel = "Segundo o AniList",
-                            originLabel = "Consulta ao AniList",
-                            cards = ani.value,
-                            chips = listOf("Qual a nota dele?", "E as reviews?"),
-                            context = ctx.copy(
-                                intent = "community", communityKind = "geral",
-                                communityTitle = ani.value[aniBest.first].title,
-                                pendingSlot = null, fallbackStreak = 0,
-                            ),
-                        ) else ReiIaReply(
-                            "Procurei “$title” na sua biblioteca e no AniList e não achei com esse nome.",
-                            chips = listOf("Recomenda um anime no AniList"),
-                            context = ctx.copy(pendingSlot = "titleOrGenre", lastAttemptedTitle = title),
-                        )
-                    }
+                    else -> aniListTem()
                 }
             }
         }
@@ -3807,7 +3824,27 @@ class ReiIaBrain(
         val clean = ReiIaFuzzy.correctKnownTitle(rawTitle).corrected
         return when (val found = gateway.buscarAniList(clean, 3)) {
             is AiResult.Ok -> {
-                val card = found.value.first()
+                val factBest = ReiIaFuzzy.bestTitleMatch(clean, found.value.map { it.title })
+                if (factBest == null || factBest.second < 0.50) {
+                    return ReiIaReply(
+                        "Procurei “$clean” no AniList e só achei nomes bem diferentes, " +
+                            "então não vou afirmar detalhe de outro anime.",
+                        chips = listOf("Recomenda um anime no AniList"),
+                        context = ctx.copy(pendingSlot = "titleOrGenre", lastAttemptedTitle = clean),
+                    )
+                }
+                if (factBest.second < 0.60) {
+                    return ReiIaReply(
+                        "Não achei exatamente “$clean”; os mais parecidos no AniList são estes. " +
+                            "Me confirma qual é que eu respondo o detalhe dele.",
+                        sourceLabel = "Segundo o AniList",
+                        originLabel = "Consulta ao AniList",
+                        cards = found.value,
+                        chips = listOf("Recomenda um anime no AniList"),
+                        context = ctx.copy(pendingSlot = "titleOrGenre", lastAttemptedTitle = clean),
+                    )
+                }
+                val card = found.value[factBest.first]
                 val statusPt = when (card.statusLabel) {
                     "FINISHED" -> "já acabou (finalizado no AniList)"
                     "RELEASING" -> "ainda está lançando"
