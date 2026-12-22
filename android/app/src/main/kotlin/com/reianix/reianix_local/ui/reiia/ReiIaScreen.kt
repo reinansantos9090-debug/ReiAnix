@@ -3,6 +3,7 @@ package com.reianix.reianix_local.ui.reiia
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,6 +88,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
@@ -235,6 +240,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var confirmClearMemories by remember { mutableStateOf(false) }
     var confirmDeleteConversation by remember { mutableStateOf(false) }
     var historyDeleteTarget by remember { mutableStateOf<ReiConversation?>(null) }
+    var historyQuery by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
     fun persist(next: ReiIaState) {
@@ -584,7 +590,6 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
                         onClick = { showMenu = false; confirmClearMemories = true },
                     )
-                    )
                 }
             }
         }
@@ -778,194 +783,269 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             val todayLabel = stringResource(R.string.reiia_history_today)
             val yesterdayLabel = stringResource(R.string.reiia_history_yesterday)
             val earlierLabel = stringResource(R.string.reiia_history_earlier)
-            // Histórico organizado e na cor do menu do player de vídeo:
-            // grupos Hoje/Ontem/Anteriores, título legível sem URL crua,
-            // prévia da última mensagem, data/hora, contagem, atual
-            // destacada, tocar abre e lixeira apaga aquela conversa.
-            AlertDialog(
+            val untitled = stringResource(R.string.reiia_untitled_conversation)
+            val linkLabel = stringResource(R.string.reiia_shared_link)
+            val query = historyQuery.trim()
+            val filtered = if (query.isBlank()) all else all.filter { conversation ->
+                val title = reiConversationTitle(
+                    conversation.messages.firstOrNull { it.fromUser }?.text, untitled, linkLabel,
+                )
+                val preview = reiConversationPreview(conversation.messages.lastOrNull()?.text)
+                title.contains(query, ignoreCase = true) ||
+                    preview.contains(query, ignoreCase = true)
+            }
+            // Histórico estilo ChatGPT: painel limpo lá em cima, à direita,
+            // como uma extensão interativa do menu ⋮ — busca, nova conversa
+            // e lista simples agrupada (Hoje/Ontem/Anteriores), na cor do
+            // menu do player de vídeo.
+            Dialog(
                 onDismissRequest = { showHistory = false },
-                shape = ReiHistoryShape,
-                containerColor = ReiPanelColor,
-                tonalElevation = 0.dp,
-                title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            stringResource(R.string.reiia_conversation_history),
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ReiPanelTextColor,
-                        )
-                        Text(
-                            stringResource(R.string.reiia_history_hint),
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 13.sp,
-                            color = ReiPanelSecondaryColor,
-                        )
-                    }
-                },
-                text = {
-                    if (all.isEmpty()) {
-                        Text(
-                            stringResource(R.string.reiia_no_conversations),
-                            fontFamily = FontFamily.SansSerif,
-                            color = ReiPanelSecondaryColor,
-                        )
-                    } else {
-                        LazyColumn(
-                            Modifier.heightIn(max = 460.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            var lastGroup = -1
-                            all.forEach { conversation ->
-                                val group = reiHistoryGroup(conversation.updatedAtMs)
-                                if (group != lastGroup) {
-                                    lastGroup = group
-                                    item(key = "group-$group") {
-                                        Text(
-                                            when (group) {
-                                                0 -> todayLabel
-                                                1 -> yesterdayLabel
-                                                else -> earlierLabel
-                                            },
-                                            fontFamily = FontFamily.SansSerif,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = ReiPanelSecondaryColor,
-                                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                                        )
-                                    }
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .clickable { showHistory = false }
+                        .padding(horizontal = 12.dp)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                        .padding(top = 64.dp, bottom = 24.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 380.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {},
+                        shape = ReiHistoryShape,
+                        color = ReiPanelColor,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 16.dp,
+                    ) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.reiia_conversation_history),
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ReiPanelTextColor,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        showHistory = false
+                                        newConversation()
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = stringResource(
+                                            R.string.reiia_new_conversation,
+                                        ),
+                                        tint = ReiPanelTextColor,
+                                    )
                                 }
-                                item(key = conversation.id) {
-                                    val isCurrent = conversation.id == current.activeConversationId
-                                    val title = reiConversationTitle(
-                                        conversation.messages.firstOrNull { it.fromUser }?.text,
-                                        stringResource(R.string.reiia_untitled_conversation),
-                                        stringResource(R.string.reiia_shared_link),
+                                IconButton(
+                                    onClick = { showHistory = false },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.reiia_close),
+                                        tint = ReiPanelSecondaryColor,
                                     )
-                                    val preview = reiConversationPreview(
-                                        conversation.messages.lastOrNull()?.text,
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = historyQuery,
+                                onValueChange = { historyQuery = it },
+                                singleLine = true,
+                                placeholder = {
+                                    Text(
+                                        stringResource(R.string.reiia_history_search),
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 14.sp,
+                                        color = ReiPanelSecondaryColor,
                                     )
-                                    val dateLabel = reiHistoryDateLabel(
-                                        conversation.updatedAtMs,
-                                        todayLabel.lowercase(),
-                                        yesterdayLabel.lowercase(),
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Search,
+                                        contentDescription = null,
+                                        tint = ReiPanelSecondaryColor,
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                    Row(
-                                        Modifier.fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(
-                                                if (isCurrent) ReiPanelAccentColor.copy(alpha = 0.16f)
-                                                else ReiHistoryCardColor,
-                                            )
-                                            .clickable {
-                                                showHistory = false
-                                                openConversation(conversation)
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            Modifier.size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(ReiPanelTextColor.copy(alpha = 0.10f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.History,
-                                                contentDescription = null,
-                                                tint = ReiPanelTextColor,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(
-                                            Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
+                                },
+                                textStyle = TextStyle(
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 15.sp,
+                                    color = ReiPanelTextColor,
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = ReiHistoryCardColor,
+                                    unfocusedContainerColor = ReiHistoryCardColor,
+                                    focusedBorderColor = ReiPanelTextColor.copy(alpha = 0.25f),
+                                    unfocusedBorderColor = Color.Transparent,
+                                    cursorColor = ReiPanelTextColor,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            if (filtered.isEmpty()) {
+                                Text(
+                                    stringResource(
+                                        if (all.isEmpty()) R.string.reiia_no_conversations
+                                        else R.string.reiia_history_no_results,
+                                    ),
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 14.sp,
+                                    color = ReiPanelSecondaryColor,
+                                    modifier = Modifier.padding(vertical = 18.dp),
+                                )
+                            } else {
+                                LazyColumn(
+                                    Modifier.heightIn(max = 440.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    var lastGroup = -1
+                                    filtered.forEach { conversation ->
+                                        val group = reiHistoryGroup(conversation.updatedAtMs)
+                                        if (group != lastGroup) {
+                                            lastGroup = group
+                                            item(key = "group-$group") {
                                                 Text(
-                                                    title,
+                                                    when (group) {
+                                                        0 -> todayLabel
+                                                        1 -> yesterdayLabel
+                                                        else -> earlierLabel
+                                                    },
                                                     fontFamily = FontFamily.SansSerif,
-                                                    fontSize = 15.sp,
-                                                    fontWeight = if (isCurrent) FontWeight.SemiBold
-                                                    else FontWeight.Normal,
-                                                    color = ReiPanelTextColor,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = ReiPanelSecondaryColor,
+                                                    modifier = Modifier.padding(
+                                                        top = 12.dp, bottom = 4.dp, start = 10.dp,
+                                                    ),
                                                 )
-                                                if (isCurrent) {
-                                                    Text(
-                                                        stringResource(R.string.reiia_history_current),
-                                                        fontFamily = FontFamily.SansSerif,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = ReiPanelAccentColor,
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(50))
-                                                            .background(
-                                                                ReiPanelAccentColor.copy(alpha = 0.20f),
+                                            }
+                                        }
+                                        item(key = conversation.id) {
+                                            val isCurrent =
+                                                conversation.id == current.activeConversationId
+                                            val title = reiConversationTitle(
+                                                conversation.messages
+                                                    .firstOrNull { it.fromUser }?.text,
+                                                untitled, linkLabel,
+                                            )
+                                            val preview = reiConversationPreview(
+                                                conversation.messages.lastOrNull()?.text,
+                                            )
+                                            val dateLabel = reiHistoryDateLabel(
+                                                conversation.updatedAtMs,
+                                                todayLabel.lowercase(),
+                                                yesterdayLabel.lowercase(),
+                                            )
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(
+                                                        if (isCurrent)
+                                                            ReiPanelAccentColor.copy(alpha = 0.16f)
+                                                        else Color.Transparent,
+                                                    )
+                                                    .clickable {
+                                                        showHistory = false
+                                                        openConversation(conversation)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(
+                                                    Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment =
+                                                            Alignment.CenterVertically,
+                                                        horizontalArrangement =
+                                                            Arrangement.spacedBy(8.dp),
+                                                    ) {
+                                                        Text(
+                                                            title,
+                                                            fontFamily = FontFamily.SansSerif,
+                                                            fontSize = 15.sp,
+                                                            fontWeight = if (isCurrent)
+                                                                FontWeight.SemiBold
+                                                            else FontWeight.Normal,
+                                                            color = ReiPanelTextColor,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f, fill = false),
+                                                        )
+                                                        if (isCurrent) {
+                                                            Text(
+                                                                stringResource(
+                                                                    R.string.reiia_history_current,
+                                                                ),
+                                                                fontFamily = FontFamily.SansSerif,
+                                                                fontSize = 11.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = ReiPanelAccentColor,
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(50))
+                                                                    .background(
+                                                                        ReiPanelAccentColor
+                                                                            .copy(alpha = 0.20f),
+                                                                    )
+                                                                    .padding(
+                                                                        horizontal = 8.dp,
+                                                                        vertical = 2.dp,
+                                                                    ),
                                                             )
-                                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                                        }
+                                                    }
+                                                    Text(
+                                                        listOf(
+                                                            preview.takeIf { it != title }.orEmpty(),
+                                                            dateLabel,
+                                                            stringResource(
+                                                                R.string.reiia_history_messages,
+                                                                conversation.messages.size,
+                                                            ),
+                                                        ).filter { it.isNotBlank() }
+                                                            .joinToString(" · "),
+                                                        fontFamily = FontFamily.SansSerif,
+                                                        fontSize = 12.sp,
+                                                        color = ReiPanelSecondaryColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { historyDeleteTarget = conversation },
+                                                    modifier = Modifier.size(38.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.Delete,
+                                                        contentDescription = stringResource(
+                                                            R.string.reiia_delete_conversation,
+                                                        ),
+                                                        tint = ReiPanelSecondaryColor,
+                                                        modifier = Modifier.size(19.dp),
                                                     )
                                                 }
                                             }
-                                            if (preview.isNotBlank() && preview != title) {
-                                                Text(
-                                                    preview,
-                                                    fontFamily = FontFamily.SansSerif,
-                                                    fontSize = 13.sp,
-                                                    color = ReiPanelSecondaryColor,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            Text(
-                                                listOf(
-                                                    dateLabel,
-                                                    stringResource(
-                                                        R.string.reiia_history_messages,
-                                                        conversation.messages.size,
-                                                    ),
-                                                ).filter { it.isNotBlank() }.joinToString(" · "),
-                                                fontFamily = FontFamily.SansSerif,
-                                                fontSize = 12.sp,
-                                                color = ReiPanelSecondaryColor,
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { historyDeleteTarget = conversation },
-                                            modifier = Modifier.size(40.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Delete,
-                                                contentDescription = stringResource(
-                                                    R.string.reiia_delete_conversation,
-                                                ),
-                                                tint = ReiPanelSecondaryColor,
-                                                modifier = Modifier.size(20.dp),
-                                            )
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showHistory = false }) {
-                        Text(
-                            stringResource(R.string.reiia_close),
-                            fontFamily = FontFamily.SansSerif,
-                            color = ReiPanelTextColor,
-                        )
-                    }
-                },
-            )
+                }
+            }
         }
     }
 
