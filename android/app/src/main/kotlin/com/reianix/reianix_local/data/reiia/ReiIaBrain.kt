@@ -869,7 +869,7 @@ class ReiIaBrain(
         )
         return when {
             containsAny(q, "in english", "em ingles", "traduz pra ingles", "english please") -> "en"
-            containsAny(q, "em portugues", "traduz pra portugues", "in portuguese") -> "pt"
+            containsAny(q, "em portugues", "traduz pra portugues", "in portuguese", "em pt", "pra pt", "para pt") -> "pt"
             en && !pt -> "en"
             pt -> "pt"
             else -> ctx.language ?: "pt"
@@ -2166,7 +2166,7 @@ class ReiIaBrain(
             "tell", "give", "of", "the", "is", "are", "and", "se", "ta",
             "please", "discussions", "discussion", "threads", "lista",
             "ontem", "daquele", "daquela", "quarto", "quinta", "quinto",
-            "nao", "so", "quero", "penultimo", "penultima",
+            "nao", "so", "quero", "penultimo", "penultima", "pt", "portugues", "ingles",
             "primeiro", "primeira", "segundo", "segunda", "terceiro", "terceira",
             "gostando", "reclamando", "reclamam", "gostam", "ou",
         )
@@ -2280,7 +2280,7 @@ class ReiIaBrain(
                 "sem spoiler", "spoiler",
             )
         ) return null
-        if (containsAny(title, "ingles", "traduz")) return null
+        if (containsAny(title, "ingles", "traduz", "portugues") || title in setOf("pt", "pt-br", "en")) return null
         // Título inglês longo do AniList passa de 12 tokens; teto 20.
         if (title.split(" ").size > 20) return null
         if (genreOf(title) != null && title.split(" ").size <= 2) return null
