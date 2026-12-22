@@ -1364,6 +1364,8 @@
     <string name="reiia_history_hint">Toque numa conversa para abrir.</string>
     <string name="reiia_history_messages">%1$d mensagens</string>
     <string name="reiia_shared_link">Link do</string>
+    <string name="reiia_history_search">Buscar conversas</string>
+    <string name="reiia_history_no_results">Nenhuma conversa encontrada.</string>
     <string name="reiia_saved_facts">Fatos guardados</string>
     <string name="reiia_no_saved_facts">Nenhum fato guardado ainda.</string>
     <string name="reiia_delete_memories_body">Apagar todas as memórias que eu guardei? Isso não apaga nada da sua biblioteca.</string>
