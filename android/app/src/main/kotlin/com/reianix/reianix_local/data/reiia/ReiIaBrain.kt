@@ -695,7 +695,11 @@ class ReiIaBrain(
             session.history.asReversed().flatMap { it.cards }
                 .firstOrNull { it.title != ctx.communityTitle }?.title
         } else null
-        val ordinalPhrase = containsAny(
+        // "da segunda temporada" não é ordinal de card: título cai no
+        // contexto em vez de zerar e perguntar "de qual anime?".
+        val ordinalPhrase = !containsAny(
+            q, "primeira temporada", "segunda temporada", "terceira temporada",
+        ) && containsAny(
             q, "do primeiro", "da primeira", "do segundo", "da segunda",
             "do terceiro", "da terceira",
         )
