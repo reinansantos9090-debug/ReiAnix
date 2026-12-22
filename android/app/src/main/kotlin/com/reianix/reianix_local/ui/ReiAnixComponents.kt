@@ -330,7 +330,7 @@ fun ReiAnixSecondaryButton(
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             } else Modifier,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
             leadingIcon?.let {
                 Icon(
