@@ -285,8 +285,19 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     pendingCandidates = reply.pendingCandidates,
                     context = reply.context ?: session.context,
                 )
+                // Tempinho limite de pensar (Reinan 21:34): ele pensa de
+                // verdade primeiro — contexto e interpretações. Se mesmo
+                // assim a resposta for pergunta de esclarecimento (último
+                // recurso), o "pensando" dura mais antes de perguntar, para
+                // não parecer resposta automática sem entender.
+                val asksBack = reply.cards.isEmpty() && (
+                    reply.text.contains("Me conta um pouco mais") ||
+                        reply.text.contains("Mais do quê") ||
+                        reply.text.contains("De qual anime?")
+                    )
+                val thinkingBudgetMs = if (asksBack) 3500L else 1100L
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
-                if (thinkingElapsed < 1100) delay(1100 - thinkingElapsed)
+                if (thinkingElapsed < thinkingBudgetMs) delay(thinkingBudgetMs - thinkingElapsed)
                 val cleanText = reply.text
                     .replace(Regex("""\[\[retenir:[^\]]*]]"""), "")
                     .trim()
@@ -839,12 +850,22 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
             contentAlignment = Alignment.Center,
         ) {
             if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
+                var coverModel by remember(card.coverPath, card.coverUrl) {
+                    mutableStateOf<Any?>(
+                        card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }
+                            ?.let { File(it) } ?: card.coverUrl,
+                    )
+                }
                 AsyncImage(
-                    model = card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }?.let { File(it) }
-                        ?: card.coverUrl,
+                    model = coverModel,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    onError = {
+                        if (coverModel is File && !card.coverUrl.isNullOrBlank()) {
+                            coverModel = card.coverUrl
+                        }
+                    },
                 )
             } else {
                 Icon(
@@ -906,12 +927,22 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                 contentAlignment = Alignment.Center,
             ) {
                 if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
+                    var coverModel by remember(card.coverPath, card.coverUrl) {
+                        mutableStateOf<Any?>(
+                            card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }
+                                ?.let { File(it) } ?: card.coverUrl,
+                        )
+                    }
                     AsyncImage(
-                        model = card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }?.let { File(it) }
-                            ?: card.coverUrl,
+                        model = coverModel,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
+                        onError = {
+                            if (coverModel is File && !card.coverUrl.isNullOrBlank()) {
+                                coverModel = card.coverUrl
+                            }
+                        },
                     )
                 } else {
                     Icon(
