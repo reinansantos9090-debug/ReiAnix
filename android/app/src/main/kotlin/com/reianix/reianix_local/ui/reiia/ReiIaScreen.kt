@@ -290,10 +290,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 // assim a resposta for pergunta de esclarecimento (último
                 // recurso), o "pensando" dura mais antes de perguntar, para
                 // não parecer resposta automática sem entender.
-                val asksBack = reply.cards.isEmpty() && (
-                    reply.text.contains("Me conta um pouco mais") ||
-                        reply.text.contains("Mais do quê") ||
-                        reply.text.contains("De qual anime?")
+                val asksBack = reply.cards.isEmpty() && reply.text.trimEnd().endsWith("?") && (
+                    reply.text.contains("Me conta") || reply.text.contains("Me fala") ||
+                        reply.text.contains("Mais do quê") || reply.text.contains("De qual") ||
+                        reply.text.contains("Qual deles") || reply.text.contains("qual gênero") ||
+                        reply.text.contains("quantos você quer")
                     )
                 val thinkingBudgetMs = if (asksBack) 3500L else 1100L
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
@@ -856,7 +857,14 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
                             ?.let { File(it) } ?: card.coverUrl,
                     )
                 }
-                AsyncImage(
+                var coverFailed by remember(card.coverPath, card.coverUrl) { mutableStateOf(false) }
+                if (coverFailed) {
+                    Icon(
+                        Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else AsyncImage(
                     model = coverModel,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
@@ -864,6 +872,8 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
                     onError = {
                         if (coverModel is File && !card.coverUrl.isNullOrBlank()) {
                             coverModel = card.coverUrl
+                        } else {
+                            coverFailed = true
                         }
                     },
                 )
@@ -933,7 +943,14 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                                 ?.let { File(it) } ?: card.coverUrl,
                         )
                     }
-                    AsyncImage(
+                    var coverFailed by remember(card.coverPath, card.coverUrl) { mutableStateOf(false) }
+                    if (coverFailed) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else AsyncImage(
                         model = coverModel,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
@@ -941,6 +958,8 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                         onError = {
                             if (coverModel is File && !card.coverUrl.isNullOrBlank()) {
                                 coverModel = card.coverUrl
+                            } else {
+                                coverFailed = true
                             }
                         },
                     )
