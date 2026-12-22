@@ -244,6 +244,29 @@ fun NavHostController.navigateToCollector() {
     )
 }
 
+/**
+ * Rei flutuante global (ordem Reinan 2026-12-22): aparece nas telas
+ * principais e some na conversa do Rei, no player/tela cheia, na
+ * recuperação, no armazenamento (ação própria no mesmo canto) e na TV.
+ * Whitelist: rota nova não ganha o botão sem entrar aqui de propósito.
+ */
+internal fun shouldShowReiFloatingButton(route: String?, television: Boolean): Boolean =
+    !television && route in setOf(
+        ReiAnixRoutes.HOME,
+        ReiAnixRoutes.LIBRARY,
+        ReiAnixRoutes.MY_LIST,
+        ReiAnixRoutes.COLLECTIONS,
+        ReiAnixRoutes.ORGANIZE,
+        ReiAnixRoutes.SEARCH,
+        ReiAnixRoutes.SETTINGS,
+        ReiAnixRoutes.SETTINGS_GENERAL,
+        ReiAnixRoutes.PROFILE,
+        ReiAnixRoutes.COLLECTOR,
+        ReiAnixRoutes.TIMELINE,
+        ReiAnixRoutes.DETAILS,
+        ReiAnixRoutes.ANILIST_DETAILS,
+    )
+
 fun NavHostController.navigateToReiIa() {
     navigate(
         ReiAnixRoutes.REI_IA,
@@ -552,6 +575,8 @@ fun ReiAnixNavigationHost(
         lightweightCards = testSurface && performanceMode != RenderPerformanceMode.ORIGINAL,
         flatCards = testSurface && (performanceMode == RenderPerformanceMode.FLAT_CARDS || hideBarForComparison),
         hideBarForComparison = hideBarForComparison,
+        showReiFloatingButton = shouldShowReiFloatingButton(currentRoute, television),
+        onReiFloatingButtonClick = navController::navigateToReiIa,
         navigationContent = { innerPadding ->
         val posterSelection = androidx.compose.runtime.remember {
             com.reianix.reianix_local.ui.motion.PosterMotionSelection()

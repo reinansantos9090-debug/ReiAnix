@@ -129,7 +129,7 @@ class AiLibraryGateway(
 
     // 3) buscar (busca existente + tolerância a apelido/erro sobre títulos locais)
     suspend fun buscar(term: String, limit: Int = 6): AiResult<List<AiAnimeCard>> = guard {
-        val clean = term.trim().take(80)
+        val clean = term.trim().take(140)
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz um pedaço do nome que eu procuro na sua biblioteca.")
         when (val r = deps.libraryQueryService.searchAnime(clean, limit = limit.coerceIn(1, 10))) {
             is ReiAnixLibraryQueryResult.Success -> {
@@ -263,7 +263,7 @@ class AiLibraryGateway(
         cachedAniList("search:" + term.trim().lowercase() + ":" + limit) { buscarAniListUncached(term, limit) }
 
     private suspend fun buscarAniListUncached(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
-        val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(80)).corrected
+        val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // Inteligência máxima: AniList não faz fuzzy — se o termo com typo

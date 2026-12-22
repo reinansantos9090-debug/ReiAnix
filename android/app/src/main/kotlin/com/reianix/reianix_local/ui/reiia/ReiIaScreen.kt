@@ -103,6 +103,8 @@ import com.reianix.reianix_local.data.reiia.ReiIaMessage
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
+import com.reianix.reianix_local.data.reiia.ReiIaThinking
+import com.reianix.reianix_local.data.reiia.ReiReplyKind
 import com.reianix.reianix_local.data.reiia.ReiConversation
 import com.reianix.reianix_local.data.reiia.ReiIaState
 import com.reianix.reianix_local.data.reiia.ReiIaStore
@@ -251,9 +253,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var historyQuery by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
+    // Saves em ordem garantida: clique rápido não sobrescreve fato salvo.
+    var saveJob by remember { mutableStateOf<Job?>(null) }
     fun persist(next: ReiIaState) {
         state = next
-        scope.launch { store.save(next) }
+        val prev = saveJob
+        saveJob = scope.launch { prev?.join(); store.save(next) }
     }
 
     // Menu ⋮ (itens definidos pelo Reinan): Nova conversa, Histórico de
@@ -391,39 +396,24 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     focusTitle = if (reply.clearFocus) null
                     else reply.focusTitle ?: session.focusTitle,
                     pendingCandidates = reply.pendingCandidates,
-                    context = reply.context ?: session.context,
+                    context = reply.context ?: session.context.copy(pendingSlot = null),
                 )
-                // Tempinho limite de pensar (Reinan 21:34): ele pensa de
-                // verdade primeiro — contexto e interpretações. Se mesmo
-                // assim a resposta for pergunta de esclarecimento (último
-                // recurso), o "pensando" dura mais antes de perguntar, para
-                // não parecer resposta automática sem entender.
-                val asksBack = reply.cards.isEmpty() && (
-                    (reply.text.trimEnd().endsWith("?") && (
-                        reply.text.contains("Me conta") || reply.text.contains("Me fala") ||
-                            reply.text.contains("Mais do quê") || reply.text.contains("De qual") ||
-                            reply.text.contains("Qual deles") || reply.text.contains("qual gênero") ||
-                            reply.text.contains("quantos você quer") ||
-                            reply.text.contains("O que você procura") ||
-                            reply.text.contains("Qual episódio")
-                        )) ||
-                        reply.text.contains("não fechei") ||
-                        reply.text.contains("não achei")
-                    )
-                // Pensar antes de responder (ordem do Reinan): esclarecimento
-                // e "não achei" só depois de pensar de verdade (5s); busca
-                // com cards mostra trabalho (2,2s); direto local é rápido.
-                val searched = reply.cards.isNotEmpty() ||
-                    (reply.sourceLabel?.contains("AniList") == true)
-                val baseBudgetMs = when {
-                    asksBack -> 5000L
-                    searched -> 2200L
-                    question.length > 60 -> 1800L
-                    else -> 1100L
+                // Pensar antes de responder (ordem do Reinan 2026-12-22
+                // 15:43): o cérebro já tentou de novo por dentro se a
+                // resposta era incerta (ReiIaBrain.rethink). Aqui só o
+                // piso de exibição por complexidade: conversa simples
+                // rápida, busca mostra trabalho, resolvido pensando mais
+                // demora um pouco mais, pergunta de volta só depois do
+                // pensar longo. Piso é mínimo, não soma: busca real que
+                // já demorou não ganha espera extra.
+                val replyKind = ReiIaThinking.classify(question, reply)
+                if (replyKind == ReiReplyKind.ASKS_BACK ||
+                    replyKind == ReiReplyKind.UNCERTAIN || reply.rethought
+                ) {
+                    // "pensando mais um pouco…" já, sem esperar os 3s.
+                    thinkingLong = true
                 }
-                // Variação determinística ±12%: nada de metrômetro robótico.
-                val jitter = 1.0 + ((kotlin.math.abs(question.hashCode()) % 25) - 12) / 100.0
-                val thinkingBudgetMs = (baseBudgetMs * jitter).toLong()
+                val thinkingBudgetMs = ReiIaThinking.floorMs(question, reply, replyKind)
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
                 if (thinkingElapsed < thinkingBudgetMs) delay(thinkingBudgetMs - thinkingElapsed)
                 val cleanText = reply.text
@@ -444,10 +434,14 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 val resolvedFact = reply.memorySave ?: reply.memoryDismiss
                 persist(
                     withUser.copy(
-                        memories = if (reply.memorySave != null)
-                            (withUser.memories + reply.memorySave).distinct()
-                                .take(ReiIaStore.MAX_MEMORIES)
-                        else withUser.memories,
+                        memories = when {
+                            reply.memorySave != null ->
+                                (withUser.memories + reply.memorySave).distinct()
+                                    .takeLast(ReiIaStore.MAX_MEMORIES)
+                            reply.memoryForget != null ->
+                                withUser.memories - reply.memoryForget
+                            else -> withUser.memories
+                        },
                         messages = (withUser.messages.map {
                             if (resolvedFact != null && it.memoryProposal == resolvedFact)
                                 it.copy(memoryProposal = null) else it
@@ -683,6 +677,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 MessageBubble(
                     message = message,
                     onConfirmMemory = { fact ->
+                        if (busy) return@MessageBubble
                         val base = state ?: return@MessageBubble
                         // Confirmação visível na conversa: apertar Guardar
                         // nunca é silencioso. Interruptor desligado = não
@@ -696,7 +691,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         persist(
                             base.copy(
                                 memories = (base.memories + fact).distinct()
-                                    .take(ReiIaStore.MAX_MEMORIES),
+                                    .takeLast(ReiIaStore.MAX_MEMORIES),
                                 messages = (base.messages.map {
                                     if (it.id == message.id) it.copy(memoryProposal = null) else it
                                 } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
@@ -704,6 +699,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         )
                     },
                     onDismissMemory = {
+                        if (busy) return@MessageBubble
                         val base = state ?: return@MessageBubble
                         val confirmation = ReiIaMessage(
                             id = UUID.randomUUID().toString(),
@@ -1157,6 +1153,13 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                             it.copy(
                                 memories = emptyList(),
                                 messages = it.messages.map { m -> m.copy(memoryProposal = null) },
+                                // Proposta antiga em conversa arquivada não
+                                // ressuscita o fato pelo botão Guardar.
+                                conversations = it.conversations.map { c ->
+                                    c.copy(messages = c.messages.map { m ->
+                                        m.copy(memoryProposal = null)
+                                    })
+                                },
                             ),
                         )
                     }

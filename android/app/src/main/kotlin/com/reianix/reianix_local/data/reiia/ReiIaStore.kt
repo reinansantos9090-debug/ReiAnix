@@ -91,7 +91,17 @@ class ReiIaStore(context: Context) {
                     conversations = conversations.takeLast(MAX_CONVERSATIONS),
                     activeConversationId = activeId,
                 )
-            }.getOrDefault(ReiIaState())
+            }.getOrElse {
+                // Arquivo ilegível: preserva cópia antes de qualquer save
+                // sobrescrever memória/histórico em silêncio.
+                runCatching {
+                    if (file.isFile) {
+                        val bak = File(file.parentFile, "rei_ia_state_v1.json.bak")
+                        if (!bak.exists()) file.copyTo(bak)
+                    }
+                }
+                ReiIaState()
+            }
         }
     }
 
@@ -267,6 +277,8 @@ class ReiIaStore(context: Context) {
         .put("pendingSlot", c.pendingSlot ?: "")
         .put("lastAttemptedTitle", c.lastAttemptedTitle?.take(80) ?: "")
         .put("fallbackStreak", c.fallbackStreak.coerceIn(0, 9))
+        .put("pendingRequest", c.pendingRequest?.take(1000) ?: "")
+        .put("excludeShownNext", c.excludeShownNext)
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
@@ -297,6 +309,9 @@ class ReiIaStore(context: Context) {
                 .takeIf { it in setOf("communityTitle", "title", "genre", "episode", "titleOrGenre") },
             lastAttemptedTitle = json.optString("lastAttemptedTitle").take(80).ifBlank { null },
             fallbackStreak = json.optInt("fallbackStreak", 0).coerceIn(0, 9),
+            pendingRequest = json.optString("pendingRequest").take(1000)
+                .ifBlank { null }?.takeUnless { looksSensitive(it) },
+            excludeShownNext = json.optBoolean("excludeShownNext"),
         )
     }
 

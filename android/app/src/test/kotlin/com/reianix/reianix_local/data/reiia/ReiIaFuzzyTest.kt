@@ -123,4 +123,42 @@ class ReiIaFuzzyTest {
             ReiIaBrain.normalizeInformal("voce consegue me responder mesmo sem Internet?"),
         )
     }
+
+    @Test
+    fun `comando de repeticao nunca vira titulo solto`() {
+        // Print 2026-12-22 15:38: Rei mandou falar "tenta de novo" e
+        // depois pesquisou a frase como anime no AniList.
+        assertNull(ReiIaFuzzy.bareTitleTerm("tenta de novo"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("tenta denovo"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("de novo"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("denovo"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("novamente"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("outra vez"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("repete"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("tenta novamente"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("tenta outra vez"))
+    }
+    @Test
+    fun `intencao informal e titulo com typo nao se sequestram`() {
+        assertEquals("death note", ReiIaFuzzy.bareTitleTerm("death notta"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("slice of life"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("isekai"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("minhas conquitas"))
+        assertNull(ReiIaFuzzy.bareTitleTerm("resumo de naruto"))
+        assertEquals(
+            "qual a nota de naruto",
+            ReiIaFuzzy.correctIntentTokens("qual a mota de naruto").corrected,
+        )
+        assertEquals(
+            "qual o feed de naruto",
+            ReiIaFuzzy.correctIntentTokens("qual o fed de naruto").corrected,
+        )
+        assertEquals(
+            "me indica um romance",
+            ReiIaFuzzy.correctIntentTokens("me indique um romance").corrected,
+        )
+        assertEquals("to love ru", ReiIaBrain.normalizeInformal("to love ru"))
+        assertEquals("nao quero romance", ReiIaBrain.normalizeInformal("naoo quero romance"))
+        assertEquals("quatro romances", ReiIaBrain.normalizeInformal("quato romances"))
+    }
 }

@@ -52,6 +52,11 @@ data class ReiConversationContext(
     /** Quantas vezes seguidas caiu no último recurso; nunca repetir a
      * mesma resposta genérica. */
     val fallbackStreak: Int = 0,
+    /** Pedido completo que falhou por pausa/offline/erro e o Rei mandou
+     * repetir ("tenta de novo"): guardado para reexecutar ELE, nunca
+     * pesquisar a frase "tenta de novo" como título (print 2026-12-22
+     * 15:38). Limpo ao executar com sucesso ou trocar de assunto. */
+    val pendingRequest: String? = null,
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
@@ -115,6 +120,8 @@ data class ReiIaReply(
     val memorySave: String? = null,
     /** Recusa por texto ("não guarda") de proposta pendente: fato a descartar. */
     val memoryDismiss: String? = null,
+    /** Esquecer um fato guardado ("esquece que eu gosto de terror"). */
+    val memoryForget: String? = null,
     /** Anime em foco na sessão, para "e quantos faltam?" / "e a segunda temporada dele?" */
     val focusAnimeId: Long? = null,
     val focusTitle: String? = null,
@@ -123,6 +130,9 @@ data class ReiIaReply(
     val clearFocus: Boolean = false,
     /** Novo contexto da conversa; null = preservar o atual. */
     val context: ReiConversationContext? = null,
+    /** Resolvida na segunda passada (pensar mais, ordem 2026-12-22):
+     * a UI usa piso de "pensando" mais longo para mostrar o esforço. */
+    val rethought: Boolean = false,
 )
 
 /** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */

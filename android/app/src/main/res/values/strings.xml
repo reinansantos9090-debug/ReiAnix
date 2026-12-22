@@ -1333,6 +1333,7 @@
     <string name="collector_legacy_achievement_title">Conquista preservada: %1$s</string>
     <string name="collector_legacy_achievement_desc">Desbloqueada antes da reformulação. O XP histórico foi mantido.</string>
     <string name="reiia_title">Rei</string>
+    <string name="reiia_floating_open">Abrir o Rei, assistente do ReiAnix</string>
     <string name="reiia_subtitle">Assistente do ReiAnix</string>
     <string name="reiia_consulting">Rei está pensando…</string>
     <string name="reiia_thinking_more">Rei está pensando mais um pouco…</string>

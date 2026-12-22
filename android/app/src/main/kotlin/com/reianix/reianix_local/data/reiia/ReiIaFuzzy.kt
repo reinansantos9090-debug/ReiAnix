@@ -209,7 +209,7 @@ object ReiIaFuzzy {
         "hero", "heroi", "familia", "familias", "demonio", "dragao",
         "acao", "acai", "drama", "romance", "comedia", "terror",
         // conversa normal
-        "favor", "comenta", "comentar", "historia", "historias",
+        "favor", "comenta", "comentar", "slice", "life", "love", "school",
         "favorita", "favoritas", "favoritar",
         "quero", "queria", "assistir", "assistindo", "hoje", "agora",
         "obrigado", "obrigada", "valeu", "tchau", "mais", "outro", "outra",
@@ -257,6 +257,11 @@ object ReiIaFuzzy {
         Keyword("colecionador", 2), Keyword("historico", 2),
         Keyword("memoria", 1), Keyword("ajuda", 1),
         Keyword("romance", 1), Keyword("comedia", 1), Keyword("acao", 0),
+        Keyword("avaliacoes", 2), Keyword("pontuacao", 1), Keyword("estrela", 1),
+        Keyword("conquista", 2), Keyword("conquistas", 2), Keyword("resumo", 1),
+        Keyword("historia", 1), Keyword("progresso", 1), Keyword("assistindo", 2),
+        Keyword("trofeu", 1), Keyword("missao", 1), Keyword("mostra", 1),
+        Keyword("separa", 1), Keyword("romances", 1),
         Keyword("fantasia", 1), Keyword("terror", 1), Keyword("aventura", 1),
         Keyword("misterio", 1), Keyword("suspense", 1), Keyword("drama", 0),
     )
@@ -268,6 +273,8 @@ object ReiIaFuzzy {
         "recomeda" to "recomenda", "rcomenda" to "recomenda",
         "bibloteca" to "biblioteca", "discusao" to "discussao",
         "feedi" to "feed", "sinopce" to "sinopse",
+        "indique" to "indica", "sugira" to "sugere", "busque" to "busca",
+        "riviu" to "review", "revius" to "reviews",
     )
 
     /** Truncamentos legítimos que a regra genérica segura não pega. */
@@ -336,12 +343,14 @@ object ReiIaFuzzy {
         "qual", "que", "me", "mostra", "mostrar", "ve", "ver", "e", "no",
         "na", "o", "a", "um", "uma", "quero", "tem", "manda",
         "procura", "busca", "pesquisa", "sobre", "nas", "nos", "da", "do", "de", "dos", "das",
+        "as", "os", "uns", "umas", "esse", "essa", "desse", "dessa", "dele",
+        "dela", "ai", "la",
     )
 
     /** O token seguinte sugere intenção: "reviu de X", "recomeda um romance". */
     private val INTENT_NEXT = setOf(
         "de", "do", "da", "dos", "das", "no", "na", "um", "uma", "anime",
-        "animes", "pra", "para",
+        "animes", "pra", "para", "dele", "dela", "desse", "dessa", "ai", "la",
     )
 
     /**
@@ -372,6 +381,16 @@ object ReiIaFuzzy {
                 tokens.getOrNull(index - 1) in INTENT_PREV ||
                 tokens.getOrNull(index + 1) in INTENT_NEXT
             if (!inIntentPosition) return@mapIndexed token
+            // Contextual curto: "qual a mota de naruto" é nota; "mota"
+            // fora desse cercado continua palavra real (blocklist).
+            val contextual = mapOf("mota" to "nota", "fed" to "feed")[token]?.takeIf {
+                tokens.getOrNull(index - 1) in setOf("a", "o", "no", "na", "qual") &&
+                    tokens.getOrNull(index + 1) in setOf("de", "do", "da", "dele", "dela")
+            }
+            if (contextual != null) {
+                changed = true
+                return@mapIndexed contextual
+            }
             val match = matchIntentToken(token) ?: return@mapIndexed token
             changed = true
             minConfidence = min(minConfidence, match.second)
@@ -386,6 +405,9 @@ object ReiIaFuzzy {
      * Para despachantes que preferem perguntar em vez de confiar na
      * reescrita (ex.: `hasFuzzyIntent(q, "anilist")`).
      */
+    /** Typo de intenção do token, para desproteger maiúscula errada. */
+    fun intentTypoOf(token: String): String? = matchIntentToken(token)?.first
+
     fun hasFuzzyIntent(q: String, form: String): Boolean {
         val tokens = q.split(" ").filter { it.isNotEmpty() }
         if (form in tokens) return true
@@ -422,6 +444,11 @@ object ReiIaFuzzy {
         "spy x family" to "spy x family",
         "one piece" to "one piece",
         "dragon ball" to "dragon ball",
+        // Título que parece frase com verbo (QA 2026-12-22): busca ele,
+        // não trata como pedido genérico.
+        "quero comer seu pancreas" to "i want to eat your pancreas",
+        "86" to "86 eighty six",
+        "k on" to "k-on",
     )
 
     /**
@@ -487,7 +514,7 @@ object ReiIaFuzzy {
      * "naruto" nunca vira "boruto" (exato no vocabulário; e a
      * similaridade cruzada é 0,54, abaixo do piso).
      */
-    fun correctKnownTitle(title: String): Correction {
+    fun correctKnownTitle(title: String, floor: Double = 0.60): Correction {
         val normalized = AiLibraryGateway.normalize(title)
         TITLE_ALIASES[normalized]?.let { alias ->
             return Correction(title, alias, alias != normalized, 0.97)
@@ -511,7 +538,7 @@ object ReiIaFuzzy {
                 val squeezed = squeeze(token) == squeeze(word)
                 if (distance > maxEdits && !squeezed) continue
                 val score = similarity(token, word)
-                if (score < 0.60) continue
+                if (score < floor) continue
                 if (best == null || score > best.second) {
                     secondScore = best?.second ?: 0.0
                     best = word to score
@@ -561,7 +588,21 @@ object ReiIaFuzzy {
         "aventura", "misterio", "suspense", "curto", "curta", "longo",
         "parecido", "parecida", "semelhante", "igual", "tipo", "que",
         "quem", "cade", "estava", "assistindo", "fazendo", "sabe",
+        "tenta", "tentar", "denovo", "novamente", "repete", "repetir", "retry",
+        "popular", "curtinho", "curtinha", "engracado", "engracada",
+        "parecidos", "parecidas", "bora",
         "conhece", "vale", "pena", "sera", "acho", "acha", "acham",
+        "minhas", "conquista", "conquistas", "resumo", "historia",
+        "historias", "sobre", "opa", "eai", "eae", "salve", "beleza",
+        "slice", "isekai", "shounen", "shonen", "shoujo", "seinen",
+        "mecha", "escolar", "esporte", "musica", "psicologico",
+        "sobrenatural", "ficcao", "triste",
+        "novo", "vez", "dois", "duas", "tres", "quatro", "cinco", "seis",
+        "sete", "oito", "divertido", "divertida", "fora", "dentro",
+        "meus", "minhas", "troca", "muda", "esses", "essas", "nenhum",
+        "nenhuma", "quarto", "quarta", "quinto", "quinta", "sexto",
+        "sexta", "setimo", "setima", "oitavo", "oitava", "ultimo",
+        "ultima", "spoiler", "spoilers", "novidade", "externo",
     )
 
     /**
@@ -579,11 +620,30 @@ object ReiIaFuzzy {
             tokens = tokens.drop(1)
         }
         if (tokens.firstOrNull() == "anime") tokens = tokens.drop(1)
-        if (tokens.isEmpty() || tokens.size > 12) return false
+        // Título só número ("86") é título solto.
+        if (tokens.size == 1 && tokens[0].all { it.isDigit() } &&
+            tokens[0].length in 2..4
+        ) return true
+        if (tokens.isEmpty() || tokens.size > 20) return false
+        // Comando de repetição nunca é título: "tenta de novo" reexecuta
+        // o pedido pendente (print 2026-12-22 15:38).
+        if (tokens.firstOrNull() in setOf("tenta", "tentar", "repete", "repetir", "retry")) return false
+        if (tokens.joinToString(" ") in setOf(
+                "de novo", "denovo", "novamente", "outra vez", "mais uma vez",
+                "tenta de novo", "tenta denovo", "tenta novamente",
+                "tenta outra vez", "try again",
+            )
+        ) return false
+        // Título conhecido que parece frase ("quero comer seu
+        // pancreas") é título, mesmo com verbo dentro.
+        if (tokens.joinToString(" ") in TITLE_ALIASES) return true
         if (tokens.any { it in NOT_BARE_TITLE }) return false
         if (tokens.any { matchIntentToken(it) != null }) return false
-        // Pelo menos um token com cara de título (não só "de/no/x").
-        return tokens.any { it.length >= 3 }
+        // Pelo menos um token com cara de título (não só "de/no/x");
+        // título curto/numérico ("86", "k on") também é título.
+        return tokens.any { it.length >= 3 } ||
+            tokens.joinToString("").length >= 2 &&
+            tokens.all { it.length <= 2 }
     }
 
     /**
@@ -592,7 +652,20 @@ object ReiIaFuzzy {
      * "dragon ball berus" -> "dragon ball beerus".
      */
     fun bareTitleTerm(q: String): String? {
-        if (!looksLikeBareTitle(q)) return null
+        if (!looksLikeBareTitle(q)) {
+            // Resgate: "death notta" é título com letra errada, não nota.
+            // Só fecha se o resto é 100% vocabulário de título conhecido;
+            // "reviu dragon ball" não fecha e segue intenção.
+            val tokens = q.split(" ").filter { it.isNotEmpty() }
+            if (tokens.size in 2..8 &&
+                tokens.dropLast(1).all { it in TITLE_VOCAB } &&
+                matchIntentToken(tokens.last()) != null
+            ) {
+                val rescued = correctKnownTitle(q, floor = 0.55).corrected
+                if (rescued.split(" ").all { it in TITLE_VOCAB }) return rescued
+            }
+            return null
+        }
         var tokens = q.split(" ").filter { it.isNotEmpty() }
         if (tokens.firstOrNull() == "o" || tokens.firstOrNull() == "a") {
             tokens = tokens.drop(1)
