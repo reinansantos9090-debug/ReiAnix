@@ -465,6 +465,7 @@ class ReiIaBrain(
         }
         if (kind == null) return null
         val effectiveEpisode = when {
+            kind == "comentarios" -> episode ?: ctx.communityEpisode
             kind != "episodio" -> episode
             episode != null -> episode
             containsAny(q, "ultimo episodio") -> null
@@ -501,6 +502,7 @@ class ReiIaBrain(
         val compare = Regex("""^(.+?) ou (.+?) qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|mais bem avaliado)""")
             .find(q) ?: Regex("""qual (?:tem|e) (?:a )?(?:nota maior|melhor nota),? (.+?) ou (.+)$""").find(q)
         if (kind == "nota" && compare != null) {
+            ctx = ctx.copy(communityGeneral = false)
             val a = cleanCommunityTitle(compare.groupValues[1])
             val b = cleanCommunityTitle(compare.groupValues[2])
             if (a != null && b != null) {
@@ -579,16 +581,22 @@ class ReiIaBrain(
         } else null
         val title = if (explicitGeneral || generalContinuation) null
             else otherTitle ?: extractCommunityTitle(q, kind)
-        if (title != null && ctx.communityTitle != null &&
-            !title.equals(ctx.communityTitle, ignoreCase = true)
-        ) {
-            shownOffset = 0
-            isMoreBatch = false
+                ?: ordinalTitle
+                ?: if (pronounTitle) lastCardTitle ?: ctx.communityTitle
+                else ctx.communityTitle ?: session.focusTitle ?: lastCardTitle
+        if (explicitTitle != null) {
+            val ctxNorm = ctx.communityTitle?.let { AiLibraryGateway.normalize(it) }
+            val explicitNorm = AiLibraryGateway.normalize(explicitTitle)
+            val sameAnime = ctxNorm != null &&
+                (ctxNorm.contains(explicitNorm) || explicitNorm.contains(ctxNorm))
+            if (!sameAnime) {
+                // Título novo (inclusive vindo do geral) zera o offset;
+                // mesmo anime pelo nome curto avança sem repetir.
+                shownOffset = 0
+                isMoreBatch = false
+            }
+            ctx = ctx.copy(communityGeneral = false)
         }
-        if (title != null) ctx = ctx.copy(communityGeneral = false)
-            ?: ordinalTitle
-            ?: if (pronounTitle) lastCardTitle ?: ctx.communityTitle
-            else ctx.communityTitle ?: session.focusTitle ?: lastCardTitle
         if (title.isNullOrBlank()) {
             if (kind == "episodio" && effectiveEpisode == null &&
                 !containsAny(q, "ultimo episodio")
@@ -990,7 +998,7 @@ class ReiIaBrain(
             chips = defaultChips(),
             context = ctx.copy(
                 intent = "community", source = "anilist",
-                communityKind = "comentarios",
+                communityKind = if (episode != null) "episodio" else "forum",
                 communityTitle = title, communityEpisode = episode, communityShown = 0,
             ),
         )
@@ -1114,7 +1122,7 @@ class ReiIaBrain(
             result.message, chips = defaultChips(),
             context = ctx.copy(
                 intent = "community", source = "anilist",
-                communityKind = if (episode != null) "episodio" else "forum",
+                communityKind = "comentarios",
                 communityTitle = title, communityEpisode = episode, communityShown = 0,
             ),
         )
@@ -1123,7 +1131,7 @@ class ReiIaBrain(
             chips = defaultChips(),
             context = ctx.copy(
                 intent = "community", source = "anilist",
-                communityKind = if (episode != null) "episodio" else "forum",
+                communityKind = "comentarios",
                 communityTitle = title, communityEpisode = episode, communityShown = 0,
             ),
         )
@@ -1164,7 +1172,7 @@ class ReiIaBrain(
         is AiResult.Empty -> ReiIaReply(
             result.message, chips = defaultChips(),
             context = ctx.copy(
-                intent = "community", source = "anilist", communityKind = "comentarios",
+                intent = "community", source = "anilist", communityKind = "forum",
                 communityGeneral = true, communityTitle = null, communityShown = 0,
             ),
         )
@@ -1172,7 +1180,7 @@ class ReiIaBrain(
             result.message + " Fala “tenta de novo” que eu pesquiso outra vez.",
             chips = defaultChips(),
             context = ctx.copy(
-                intent = "community", source = "anilist", communityKind = "comentarios",
+                intent = "community", source = "anilist", communityKind = "forum",
                 communityGeneral = true, communityTitle = null, communityShown = 0,
             ),
         )
