@@ -6826,7 +6826,25 @@ class ReiIaBrain(
         // 1. Título plausível na própria frase, em qualquer posição
         //    ("The Seven Knights… como as discussões na comunidade?").
         if (!foraDoMapa) {
-            (extractTitleResidual(q) ?: extractCommunityTitle(q, "geral"))
+            // Estado de humor nao e titulo: residual
+            // so de estado ("to meio triste" de
+            // "to meio triste nao") re-despachado
+            // acolhia o humor NEGADO e trocava a
+            // resposta certa da primeira passada.
+            val estadoHumor = setOf(
+                "to", "estou", "tou", "meio", "triste",
+                "mal", "bem", "pra", "para", "baixo",
+                "entediado", "entediada", "ansioso",
+                "ansiosa", "cansado", "cansada", "feliz",
+                "deprimido", "deprimida", "hoje", "agora",
+            )
+            (extractTitleResidual(q)
+                ?: extractCommunityTitle(q, "geral"))
+                ?.takeIf { titulo ->
+                    titulo.split(" ").any {
+                        it !in estadoHumor
+                    }
+                }
                 ?.let { attempts += withKind(it) }
         }
         // 2. Título do contexto/foco ("e as reviews dele?" sem título).
@@ -6847,7 +6865,7 @@ class ReiIaBrain(
         if (!foraDoMapa && (qTokens.size <= 5 || requestVerb)) {
             // pBB juiz6-2: quantidade e fonte pedidas
             // nao achatam na tentativa de genero.
-            genreOf(q)?.let {
+            genreOfSemHumor(q)?.let {
                 attempts += "recomenda$qtyMod " +
                     "${genrePt(it)}$sourceMod"
             }
@@ -6873,7 +6891,7 @@ class ReiIaBrain(
         if (!foraDoMapa && clf.isConfident) {
             val clfAttempt = when (clf.intent) {
                 ReiIntent.RECOMENDACAO ->
-                    genreOf(q)?.let {
+                    genreOfSemHumor(q)?.let {
                         // pBB juiz6-2: qtyMod entra (era
                         // calculado e nunca usado).
                         "recomenda$qtyMod " +
@@ -11503,7 +11521,7 @@ class ReiIaBrain(
                 // (com meio) + negacao posposta.
                 "nao to meio triste", "nao estou meio triste",
                 "nao tou meio triste", "meio triste nao",
-            ) && genreOf(q) == null && parseQuantity(q) == null
+            ) && genreOfSemHumor(q) == null && parseQuantity(q) == null
         ) {
             return ReiIaReply(
                 "Poxa, entendi. Quer só conversar um pouco ou " +
@@ -12278,7 +12296,7 @@ class ReiIaBrain(
                 q, "indica", "sugere", "quero", "queria",
                 "assistir", "ver um", "ver algo", "algo leve",
                 "curtinho", "de fora", "biblioteca", "anilist",
-            ) && genreOf(q) == null && parseQuantity(q) == null
+            ) && genreOfSemHumor(q) == null && parseQuantity(q) == null
             if (semPedido) {
                 return ReiIaReply(
                     "Poxa, entendi. Quer só conversar um pouco ou " +
@@ -26946,13 +26964,21 @@ class ReiIaBrain(
                 .any { it in setOf("episodio", "episodios", "episode", "episodes", "ep") } ||
                 tokens.getOrNull(index + 1) in
                 setOf("episodio", "episodios", "episode", "episodes", "ep")
-            val isEpisodeNumber = (tok.all { it.isDigit() } &&
+            val isEpisodeNumber = ((tok.all { it.isDigit() } &&
                 tokens.getOrNull(index - 1) in setOf(
                     "episodio", "episodios", "episode", "episodes", "nota", "score",
                 )) ||
                 (tok in episodeNumberWords && nearEpisode) ||
                 (tok == "e" && nearEpisode &&
-                    tokens.getOrNull(index + 1) in episodeNumberWords)
+                    tokens.getOrNull(index + 1) in episodeNumberWords)) &&
+                // Titulo conhecido vence o numero: "one"
+                // de "one piece" perto de "episodios"
+                // nao e numero de episodio (multi
+                // opiniao+episodios+autor buscava
+                // "piece" e faltavam os episodios).
+                !ReiIaFuzzy.startsKnownTitlePhrase(
+                    tokens, index,
+                )
             // Dígito dentro do título fica ("the 100 girlfriends…", "86");
             // número de episódio sai.
             // Ponte inglesa: the/of/in/and/a/an/to/on/is/it/for entre
@@ -36361,7 +36387,7 @@ class ReiIaBrain(
                 "indica", "sugere", "quero", "assistir",
                 "ver um", "ver algo", "algo leve", "curtinho",
                 "de fora", "biblioteca", "anilist",
-            ) && genreOf(q) == null &&
+            ) && genreOfSemHumor(q) == null &&
             parseQuantity(q) == null
         ) {
             return ReiIaReply(
@@ -36477,7 +36503,7 @@ class ReiIaBrain(
         // quero drama" é drama): genreOf já faz isso.
         // p20: explicito moodAvoids — drama/terror explicito com
         // familia/nada pesado cai pro levinhos, nao entrega pesado.
-        val explicitGenre = genreOf(q.replace(Regex("""\b(triste|chorar|engracado|engracada|apaixonado|apaixonada|suspirar)\b"""), " "))
+        val explicitGenre = genreOfSemHumor(q)
             ?.takeIf { it !in moodAvoids }
         // Nunca sintetizar gênero == avoid: cai para humor compatível.
         val moodGenre = mood.first.takeIf { it !in moodAvoids }
@@ -38277,6 +38303,23 @@ class ReiIaBrain(
         "musical" to "Music",
         "historical" to "Drama",
     )
+
+    /** Genero explicito sem contar a palavra de
+     * humor: "triste" tambem e alias de Drama, mas
+     * "oi rei, to meio triste hoje" e estado, nao
+     * pedido de drama — com genreOf cru o acolhe-
+     * sem-pedido nunca disparava e o moodReply
+     * empurrava card. Genero de verdade na frase
+     * ("to triste, quero drama") continua contando. */
+    private fun genreOfSemHumor(q: String): String? =
+        genreOf(
+            q.replace(
+                Regex(
+                    """\b(triste|chorar|engracado|engracada|engracados|engracadas|apaixonado|apaixonada|suspirar)\b""",
+                ),
+                " ",
+            ),
+        )
 
     private fun genreOf(q: String): String? {
         val genres = genreAliases

@@ -601,6 +601,25 @@ object ReiIaFuzzy {
             .firstOrNull { " ${it.key} " in padded }?.value
     }
 
+    /** Titulo conhecido comecando neste token: o
+     * primeiro token dele nao e numero de episodio
+     * nem funcao ("quantos episodios ele tem one
+     * piece" — o "one" perto de "episodios" era
+     * mascarado como numero e sobrava "piece"). */
+    fun startsKnownTitlePhrase(
+        tokens: List<String>,
+        index: Int,
+    ): Boolean {
+        if (index !in tokens.indices) return false
+        val rest = tokens.drop(index)
+        return (KNOWN_TITLE_PHRASES +
+            TITLE_ALIASES.keys).any { phrase ->
+            val parts = phrase.split(" ")
+            parts.size > 1 && rest.size >= parts.size &&
+                rest.take(parts.size) == parts
+        }
+    }
+
     // p18: hasTitleVocab — token conhecido de titulo/alias e sinal
     // de dominio pra fronteira ("onde assisto frieren" nunca e
     // assunto fora do mapa, treinopro-r4b N6).
