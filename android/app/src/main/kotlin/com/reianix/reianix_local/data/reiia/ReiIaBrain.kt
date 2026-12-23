@@ -64,6 +64,9 @@ class ReiIaBrain(
         // dispatch (falha no assunto novo nao
         // ressuscita nem sobrescreve o pedido
         // velho); retry/mais/social preservam.
+        // pAP: orcamento reset — crashes de
+        // parte contam por frase (B5).
+        pAPParteCrashes = 0
         val pAJQ = normalizeInformal(rawQuestion)
         val entrySession =
             if (session.context.pendingRequest != null &&
@@ -168,11 +171,14 @@ class ReiIaBrain(
         // pAK: executavel fonte unica (companion).
         if (pAKExecutablePending(raw)) raw else null
 
-    // pAN: parte segura — excecao/StackOverflow
-    // numa parte pesada loga (tag ReiIa, sem
-    // texto do usuario) e devolve null pra
-    // proxima parte/handler responder, nunca
-    // Travei da frase inteira por uma parte.
+    // pAP: parte segura orcamento — SOE
+    // relanca pra borda (Travei variado +
+    // log; pilha exaurida nao varre as
+    // partes seguintes); excecao comum
+    // isola 1x, 2a parte crashada na mesma
+    // frase aborta pra borda (B5).
+    private var pAPParteCrashes = 0
+
     private suspend fun pANParteSegura(
         label: String,
         block: suspend () -> ReiIaReply?,
@@ -187,6 +193,8 @@ class ReiIaBrain(
                 e.javaClass.simpleName + ": " +
                 (e.message ?: ""),
         )
+        pAPParteCrashes++
+        if (pAPParteCrashes >= 2) throw e
         null
     } catch (e: StackOverflowError) {
         Log.e(
@@ -195,7 +203,7 @@ class ReiIaBrain(
                 "StackOverflowError: " +
                 (e.message ?: ""),
         )
-        null
+        throw e
     }
 
     private fun pAECrashReply(
@@ -317,8 +325,12 @@ class ReiIaBrain(
                 "dessa lista", "na lista",
             ) && !rival)
         ) return null
+        // pAP: lote ordinal — ultima msg com
+        // >=2 cards (B3): resposta de nota com
+        // 1 card nao sombreia o lote em cadeia
+        // (segundo -> terceiro da lista).
         val cards = session.history.asReversed()
-            .firstOrNull { it.cards.isNotEmpty() }
+            .firstOrNull { it.cards.size >= 2 }
             ?.cards.orEmpty()
         val starts = kindMatches.map {
             kindName(it.groupValues[1]) to it.range.first
@@ -393,11 +405,13 @@ class ReiIaBrain(
                     it, "temporada", "segundo",
                     "terceiro", "ultimo", "primeiro",
                     "da lista", "dele", "dela",
-                    // pAN: titulo literal — ordinal/
-                    // lista/card nunca vira titulo.
-                    "quarto", "quinto", "lista",
-                    "card", "cards",
-                ) || it in setOf(
+                ) || Regex(
+                    // pAP: titulo fronteira — palavra
+                    // inteira (B4): cardcaptor nao e
+                    // card, lista/quarto idem.
+                    """\b(quarto|quinto|lista|""" +
+                        """card|cards)\b""",
+                ).containsMatchIn(it) || it in setOf(
                     "ele", "ela", "isso", "anime",
                 )
             }
@@ -419,13 +433,14 @@ class ReiIaBrain(
         for ((kind, seg) in kinds) {
             val title = titleFor(seg, inherit)
             if (title.isNullOrBlank()) {
+                // pAP: copy falhas — kind so, sem
+                // parenteses duplicado (Copy 4).
                 falhas += when (kind) {
-                    "nota" -> "a nota (de qual anime?)"
-                    "forum" -> "o fórum (de qual anime?)"
-                    "feed" -> "o feed (de qual anime?)"
-                    "sinopse" ->
-                        "a sinopse (de qual anime?)"
-                    else -> "as reviews (de qual anime?)"
+                    "nota" -> "a nota"
+                    "forum" -> "o fórum"
+                    "feed" -> "o feed"
+                    "sinopse" -> "a sinopse"
+                    else -> "as reviews"
                 }
                 continue
             }
@@ -487,15 +502,16 @@ class ReiIaBrain(
                 )
                 null
             } catch (e: StackOverflowError) {
-                // pAN: kind soe — um kind que
-                // estoura nao derruba o outro.
+                // pAP: kind soe relanca — SOE vai
+                // pra borda (Travei + log), nao
+                // segue na pilha exaurida (B5).
                 Log.e(
                     "ReiIa",
                     "direct kind crash " +
                         "StackOverflowError: " +
                         (e.message ?: ""),
                 )
-                null
+                throw e
             }
             if (part != null) parts += part
             else falhas += when (kind) {
@@ -508,9 +524,11 @@ class ReiIaBrain(
         }
         if (parts.isEmpty()) {
             return ReiIaReply(
-                "Qual anime você quer? Me fala o " +
-                    "nome ou o número dele na lista " +
-                    "que eu vejo " +
+                // pAP: copy sem titulo (Copy 4).
+                "Não sei de qual anime você " +
+                    "falou. Me fala o nome ou o " +
+                    "número dele na lista que eu " +
+                    "vejo " +
                     falhas.joinToString(" e ") +
                     " direto, sem chutar outro.",
                 chips = defaultChips(),
@@ -524,10 +542,15 @@ class ReiIaBrain(
             text = parts.joinToString("\n\n") {
                 it.text
             } + if (falhas.isEmpty()) "" else
-                "\n\nSó " +
-                    falhas.joinToString(" e ") +
-                    " eu não fechei agora; me pede " +
-                    "essa parte de novo que eu tento.",
+                // pAP: copy parcial (Copy 4).
+                "\n\n" +
+                    falhas.joinToString(" e ")
+                        .replaceFirstChar {
+                            it.uppercase()
+                        } +
+                    " eu não fechei agora. Me " +
+                    "pede essa parte de novo que " +
+                    "eu tento outra vez.",
             cards = parts.flatMap { it.cards }
                 .distinctBy {
                     (it.aniListId?.toString()
@@ -537,6 +560,52 @@ class ReiIaBrain(
             context = (last.context ?: session.context)
                 .copy(pendingRequest = null),
         )
+    }
+
+    // pAP: meta vocativo — capacidade/
+    // identidade/ajuda ancorados aceitam
+    // vocativo/filler real dele (rei no fim,
+    // me diz ai, aqui no app) sem sequestrar
+    // pedido concreto ao lado (B6). Fonte
+    // unica: direto + turno intermediario.
+    private fun pAPMetaKind(q: String): String? {
+        var pAPSimples = q.trim()
+        for (prefix in listOf(
+            "rei ", "me diz ai ", "me fala ai ",
+            "rei ", "me diz ai ", "me fala ai ",
+        )) pAPSimples = pAPSimples
+            .removePrefix(prefix).trim()
+        for (suffix in listOf(
+            " aqui no app", " rei", " ai",
+            " aqui no app", " rei", " ai",
+        )) pAPSimples = pAPSimples
+            .removeSuffix(suffix).trim()
+        return when {
+            Regex(
+                """^(?:me (?:fala|diz) )?(?:o que|que) """ +
+                    """(?:voce )?(?:consegue|sabe|pode) """ +
+                    """fazer(?: ai| aqui| por mim)?$|""" +
+                    """^(?:voce )?consegue fazer o que$|""" +
+                    """^(?:quais|qual) (?:sao )?(?:as )?""" +
+                    """suas (?:funcoes|capacidades|""" +
+                    """habilidades)$|^suas funcoes$|""" +
+                    """^o que voce faz$|""" +
+                    """^como voce pode me ajudar$|""" +
+                    """^me ajuda com o que$""",
+            ).containsMatchIn(pAPSimples) -> "cap"
+            Regex(
+                """^(?:quem e voce|voce e quem|""" +
+                    """qual (?:e )?seu nome|""" +
+                    """como voce se chama|o que voce e|""" +
+                    """se apresenta|se apresente)$""",
+            ).containsMatchIn(pAPSimples) -> "ident"
+            Regex(
+                """^(?:ajuda|me ajuda|""" +
+                    """preciso de ajuda|quero ajuda|""" +
+                    """me da uma ajuda)$""",
+            ).containsMatchIn(pAPSimples) -> "ajuda"
+            else -> null
+        }
     }
 
     private suspend fun pAIfixDirectReply(
@@ -549,39 +618,14 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply? {
-        // pAN: direto simples — capacidade/
-        // identidade/ajuda simples responde AQUI,
-        // antes das partes pesadas (print "oque
-        // voce consegue fazer?" virava Travei
-        // nas partes antes do handler fundo).
-        // Forma ancorada: pedido concreto ao
-        // lado nao e sequestrado; sem internet
-        // continua no direct offline abaixo.
-        val pANSimples = q.trim()
-            .removePrefix("rei ").trim()
-        val pANCap = Regex(
-            """^(?:me (?:fala|diz) )?(?:o que|que) """ +
-                """(?:voce )?(?:consegue|sabe|pode) """ +
-                """fazer(?: ai| aqui| por mim)?$|""" +
-                """^(?:voce )?consegue fazer o que$|""" +
-                """^(?:quais|qual) (?:sao )?(?:as )?""" +
-                """suas (?:funcoes|capacidades|""" +
-                """habilidades)$|^suas funcoes$|""" +
-                """^o que voce faz$|""" +
-                """^como voce pode me ajudar$|""" +
-                """^me ajuda com o que$""",
-        ).containsMatchIn(pANSimples)
-        val pANIdent = Regex(
-            """^(?:quem e voce|voce e quem|""" +
-                """qual (?:e )?seu nome|""" +
-                """como voce se chama|o que voce e|""" +
-                """se apresenta|se apresente)$""",
-        ).containsMatchIn(pANSimples)
-        val pANAjuda = Regex(
-            """^(?:ajuda|me ajuda|""" +
-                """preciso de ajuda|quero ajuda|""" +
-                """me da uma ajuda)$""",
-        ).containsMatchIn(pANSimples)
+        // pAP: direto meta — capacidade/
+        // identidade/ajuda simples (com
+        // vocativo, pAPMetaKind) responde AQUI,
+        // antes das partes pesadas (B6).
+        val pAPMeta = pAPMetaKind(q)
+        val pANCap = pAPMeta == "cap"
+        val pANIdent = pAPMeta == "ident"
+        val pANAjuda = pAPMeta == "ajuda"
         if (pANCap || pANIdent || pANAjuda) {
             return ReiIaReply(
                 when {
@@ -598,18 +642,24 @@ class ReiIaBrain(
                             "biblioteca ou de fora, " +
                             "você escolhe."
                     else ->
-                        "Consigo te ajudar a achar " +
-                            "um anime, recomendar da " +
-                            "sua biblioteca ou do " +
-                            "AniList, ver nota, " +
-                            "reviews e fórum, e " +
-                            "lembrar onde você parou. " +
-                            "Quer que eu ache um pra " +
-                            "você?"
+                        // pAP: copy capacidade
+                        // (Copy 1, saida concreta).
+                        "Eu acho anime pra você, " +
+                            "recomendo da sua " +
+                            "biblioteca ou do AniList, " +
+                            "vejo nota, reviews e " +
+                            "fórum, e lembro onde você " +
+                            "parou. Me fala um gênero " +
+                            "ou um nome que eu já começo."
                 },
                 chips = defaultChips(),
                 context = session.context.copy(
-                    pendingRequest = null,
+                    // pAP: meta preserva — pergunta
+                    // meta nao apaga resto pendente
+                    // do misto (B6): "mais" depois
+                    // ainda traz o resto prometido.
+                    pendingRequest =
+                        session.context.pendingRequest,
                     fallbackStreak = 0,
                 ),
             )
@@ -922,27 +972,32 @@ class ReiIaBrain(
                     "pesquisar", "procurar",
                     "de fora",
                 ) ->
+                    // pAP: copy offline anilist
+                    // (Copy 5).
                     "Não consigo buscar no AniList " +
-                        "sem internet — a busca de " +
-                        "fora precisa de conexão. " +
-                        "Da sua biblioteca eu " +
-                        "respondo e recomendo mesmo " +
-                        "offline."
+                        "sem internet, isso precisa " +
+                        "de conexão. Da sua " +
+                        "biblioteca eu respondo e " +
+                        "recomendo offline."
                 // pAL: cap generico — baixar/
                 // sincronizar/assistir online/
                 // comentarios sem internet: nao
                 // consigo direto, sem inversao.
                 pedeAniList ->
-                    "Não consigo fazer isso sem " +
-                        "internet — isso precisa de " +
+                    // pAP: copy offline rede
+                    // (Copy 5).
+                    "Isso eu não faço sem " +
+                        "internet, precisa de " +
                         "conexão. Da sua biblioteca " +
                         "eu respondo e recomendo " +
-                        "mesmo offline."
+                        "offline."
                 else ->
-                    "Consigo sim! Eu respondo e " +
+                    // pAP: copy offline local
+                    // (Copy 5).
+                    "Consigo sim! Respondo e " +
                         "recomendo da sua biblioteca " +
-                        "mesmo sem internet. Só a " +
-                        "busca no AniList precisa " +
+                        "mesmo sem internet — só " +
+                        "buscar no AniList precisa " +
                         "de conexão."
             }
             // pAL: rest sempre — clausula
@@ -1115,62 +1170,174 @@ class ReiIaBrain(
             )
             if (pANParts.isEmpty()) {
                 return ReiIaReply(
-                    "Não fechei nenhuma das duas " +
-                        "metades agora — me pede só " +
-                        "uma fonte por vez que eu " +
-                        "separo na hora.",
+                    // pAP: copy misto tudo falha
+                    // (Copy 3).
+                    "Não fechei nem a biblioteca " +
+                        "nem o AniList agora. Me " +
+                        "pede uma fonte por vez que " +
+                        "eu tento de novo.",
                     chips = defaultChips(),
                     context = session.context.copy(
                         pendingRequest = q,
                     ),
                 )
             }
-            val pANRestLocal = pANAskLocal -
-                (pANPartLocal?.cards?.size ?: 0)
-            val pANRestAni = pANAskAni -
-                (pANPartAni?.cards?.size ?: 0)
+            // pAP: misto finais — cards finais pos
+            // distinct por fonte (B2): resto e
+            // numeros do texto saem do exibido,
+            // nunca do pedido a metade.
+            val pAPTagged = (
+                pANPartLocal?.cards.orEmpty()
+                    .map { it to true } +
+                    pANPartAni?.cards.orEmpty()
+                        .map { it to false }
+                ).distinctBy {
+                    (it.first.aniListId?.toString()
+                        ?: it.first.animeId.toString()) +
+                        AiLibraryGateway.normalize(
+                            it.first.title,
+                        )
+                }.take(REI_MAX_CARDS)
+            val pAPCards = pAPTagged.map { it.first }
+            val pAPDeliveredLocal =
+                pAPTagged.count { it.second }
+            val pAPDeliveredAni =
+                pAPCards.size - pAPDeliveredLocal
+            // pAP: misto curto crash — metade sem
+            // crash que entregou menos que o
+            // pedido da rodada esgotou a fonte:
+            // declara e zera o resto (sem loop de
+            // "mais"); metade crashada idem, sem
+            // promessa de "mais" pra ela (B2).
+            val pAPCrashLocal = pANPartLocal == null
+            val pAPCrashAni = pANPartAni == null
+            val pAPShortLocal = !pAPCrashLocal &&
+                (pANPartLocal?.cards?.size ?: 0) <
+                pANQtyLocal
+            val pAPShortAni = !pAPCrashAni &&
+                (pANPartAni?.cards?.size ?: 0) <
+                pANQtyAni
+            val pAPRestLocal = if (
+                pAPCrashLocal || pAPShortLocal
+            ) 0 else (pANAskLocal - pAPDeliveredLocal)
+                .coerceAtLeast(0)
+            val pAPRestAni = if (
+                pAPCrashAni || pAPShortAni
+            ) 0 else (pANAskAni - pAPDeliveredAni)
+                .coerceAtLeast(0)
+            val pAPRestTotal =
+                pAPRestLocal + pAPRestAni
             val pANPending = when {
-                pANRestLocal > 0 && pANRestAni > 0 ->
-                    "recomenda $pANRestLocal" +
+                pAPRestLocal > 0 && pAPRestAni > 0 ->
+                    "recomenda $pAPRestLocal" +
                         "${pANMixed[1]} da minha " +
-                        "biblioteca e $pANRestAni" +
+                        "biblioteca e $pAPRestAni" +
                         "${pANMixed[3]} do anilist"
-                pANRestLocal > 0 ->
-                    "recomenda $pANRestLocal" +
+                pAPRestLocal > 0 ->
+                    "recomenda $pAPRestLocal" +
                         "${pANMixed[1]} da minha " +
                         "biblioteca"
-                pANRestAni > 0 ->
-                    "recomenda $pANRestAni" +
+                pAPRestAni > 0 ->
+                    "recomenda $pAPRestAni" +
                         "${pANMixed[3]} do anilist"
+                // pAP: misto sem promessa — curto/
+                // crash sem resto nao guarda
+                // pendencia ("mais" nao repete o
+                // pedido impossivel); completo
+                // continua no "mais" como antes.
+                pAPCrashLocal || pAPCrashAni ||
+                    pAPShortLocal || pAPShortAni ->
+                    null
                 else -> q
             }
+            val pAPNotes = mutableListOf<String>()
+            if (pAPRestTotal > 0) {
+                // pAP: copy misto corte — pediu/
+                // vai agora/falta, numeros de
+                // variavel (Copy 3).
+                pAPNotes += if (pANCapped) {
+                    "Você pediu $pANTotal e eu " +
+                        "mostro $REI_MAX_CARDS por " +
+                        "vez: aqui vão " +
+                        "$pAPDeliveredLocal da sua " +
+                        "biblioteca e " +
+                        "$pAPDeliveredAni do " +
+                        "AniList. Fala \u201cmais\u201d " +
+                        "que eu mando os outros " +
+                        "$pAPRestTotal, sem repetir."
+                } else {
+                    "Aqui vão $pAPDeliveredLocal " +
+                        "da sua biblioteca e " +
+                        "$pAPDeliveredAni do " +
+                        "AniList. Fala \u201cmais\u201d " +
+                        "que eu mando os outros " +
+                        "$pAPRestTotal, sem repetir."
+                }
+            }
+            if (pAPShortLocal) pAPNotes +=
+                "Da sua biblioteca só achei " +
+                    "$pAPDeliveredLocal — não " +
+                    "tem resto dela pra mandar."
+            if (pAPShortAni) pAPNotes +=
+                "Do AniList só achei " +
+                    "$pAPDeliveredAni — não tem " +
+                    "resto dele pra mandar."
+            if (pAPCrashLocal) pAPNotes +=
+                // pAP: copy metade falha nomeada
+                // (Copy 3), sem promessa de mais.
+                "A parte da sua biblioteca eu " +
+                    "não fechei agora — me pede " +
+                    "essa parte de novo que eu " +
+                    "tento outra vez."
+            if (pAPCrashAni) pAPNotes +=
+                "A parte do AniList eu não " +
+                    "fechei agora — me pede essa " +
+                    "parte de novo que eu tento " +
+                    "outra vez."
             val pANLastPart = pANParts.last()
             return pANLastPart.copy(
                 text = pANParts.joinToString("\n\n") {
                     it.text
-                } + (if (pANPartLocal == null ||
-                    pANPartAni == null
-                ) {
-                    "\n\nUma das metades eu não " +
-                        "fechei agora; fala " +
-                        "\u201cmais\u201d que eu tento o resto."
-                } else if (pANCapped) {
-                    "\n\nConsigo separar até " +
-                        "$REI_MAX_CARDS por vez no " +
-                        "total, então aqui vão os " +
-                        "primeiros — fala " +
-                        "\u201cmais\u201d que eu mando o resto."
-                } else ""),
-                cards = pANParts.flatMap { it.cards }
-                    .distinctBy {
-                        (it.aniListId?.toString()
-                            ?: it.animeId.toString()) +
-                            AiLibraryGateway
-                                .normalize(it.title)
-                    }.take(REI_MAX_CARDS),
+                } + if (pAPNotes.isEmpty()) "" else
+                    "\n\n" + pAPNotes
+                        .joinToString("\n\n"),
+                cards = pAPCards,
+                // pAP: misto fusao shown — shown
+                // das duas metades + sessao +
+                // cards finais (B1, igual misto
+                // antigo): "mais" exclui
+                // biblioteca E AniList ja
+                // exibidos, sem repetir.
                 context = (pANLastPart.context
                     ?: session.context).copy(
                     pendingRequest = pANPending,
+                    lastQuantity = pAPCards.size,
+                    shownAniListIds = (
+                        session.context
+                            .shownAniListIds +
+                            pANPartLocal?.context
+                                ?.shownAniListIds
+                                .orEmpty() +
+                            pANPartAni?.context
+                                ?.shownAniListIds
+                                .orEmpty() +
+                            pAPCards.mapNotNull {
+                                it.aniListId
+                            }
+                        ).distinct().takeLast(64),
+                    shownLocalIds = (
+                        session.context
+                            .shownLocalIds +
+                            pANPartLocal?.context
+                                ?.shownLocalIds
+                                .orEmpty() +
+                            pANPartAni?.context
+                                ?.shownLocalIds
+                                .orEmpty() +
+                            pAPCards.map {
+                                it.animeId
+                            }.filter { it > 0 }
+                        ).distinct().takeLast(64),
                 ),
             )
         }
@@ -1187,8 +1354,12 @@ class ReiIaBrain(
         if ((!querNota && !querReviews) || !anaforico ||
             !containsAny(q, "temporada", "da lista", "dessa lista")
         ) return null
+        // pAP: lote ordinal — ultima msg com
+        // >=2 cards (B3): resposta de nota com
+        // 1 card nao sombreia o lote em cadeia
+        // (segundo -> terceiro da lista).
         val cards = session.history.asReversed()
-            .firstOrNull { it.cards.isNotEmpty() }
+            .firstOrNull { it.cards.size >= 2 }
             ?.cards.orEmpty()
         val idx = if (cards.isNotEmpty()) {
             pAEOrdinalIndex(q, cards.size)
@@ -1236,17 +1407,25 @@ class ReiIaBrain(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                // pAP: fallback kind log — excecao
+                // comum loga igual SOE (juiz).
+                Log.e(
+                    "ReiIa",
+                    "fallback kind crash " +
+                        e.javaClass.simpleName +
+                        ": " + (e.message ?: ""),
+                )
                 null
             } catch (e: StackOverflowError) {
-                // pAN: fallback kind soe — idem
-                // helper, metade nao derruba.
+                // pAP: fallback kind soe relanca
+                // pra borda (B5).
                 Log.e(
                     "ReiIa",
                     "fallback kind crash " +
                         "StackOverflowError: " +
                         (e.message ?: ""),
                 )
-                null
+                throw e
             }
             if (part != null) parts += part
             else falhas += "a nota"
@@ -1257,17 +1436,25 @@ class ReiIaBrain(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                // pAP: fallback kind log — excecao
+                // comum loga igual SOE (juiz).
+                Log.e(
+                    "ReiIa",
+                    "fallback kind crash " +
+                        e.javaClass.simpleName +
+                        ": " + (e.message ?: ""),
+                )
                 null
             } catch (e: StackOverflowError) {
-                // pAN: fallback kind soe — idem
-                // helper, metade nao derruba.
+                // pAP: fallback kind soe relanca
+                // pra borda (B5).
                 Log.e(
                     "ReiIa",
                     "fallback kind crash " +
                         "StackOverflowError: " +
                         (e.message ?: ""),
                 )
-                null
+                throw e
             }
             if (part != null) parts += part
             else falhas += "as reviews"
@@ -1289,9 +1476,16 @@ class ReiIaBrain(
         return last.copy(
             text = parts.joinToString("\n\n") { it.text } +
                 if (falhas.isEmpty()) "" else
-                    "\n\nSó " + falhas.joinToString(" e ") +
-                        " eu não fechei agora; me pede " +
-                        "essa parte de novo que eu tento.",
+                    // pAP: copy parcial fallback
+                    // (Copy 4, mesma familia).
+                    "\n\n" +
+                        falhas.joinToString(" e ")
+                            .replaceFirstChar {
+                                it.uppercase()
+                            } +
+                        " eu não fechei agora. Me " +
+                        "pede essa parte de novo " +
+                        "que eu tento outra vez.",
             cards = parts.flatMap { it.cards }
                 .distinctBy {
                     (it.aniListId?.toString()
@@ -15274,6 +15468,11 @@ class ReiIaBrain(
     /** Turno intermediário social/meta/estado não mata a pendência. */
     private fun isIntermediateTurn(raw: String, session: ReiIaSession): Boolean {
         val q = normalizeInformal(raw)
+        // pAP: meta intermediaria — capacidade/
+        // identidade/ajuda (com vocativo) e
+        // turno intermediario: nao limpa a
+        // pendencia na entrada (B6).
+        if (pAPMetaKind(q) != null) return true
         if (q in setOf(
                 "oi", "ola", "beleza", "ok", "entendi", "obrigado", "obrigada",
                 "valeu", "espera", "esperai", "ta bom", "aham", "sim", "nao",
@@ -31255,33 +31454,30 @@ class ReiIaBrain(
         // crash (sem teto: 3a, 4a, 5a... nunca
         // repetem) e o MESMO executavel
         // (normalizado, acento nao escapa).
+        // pAP: copy travei — prefixo "Travei"
+        // intacto (streak), textos curtos
+        // (Copy 2), streak>=2 varia pelo numero.
         fun pAKCrashText(streak: Int): String =
             when {
                 streak >= 2 ->
                     "Travei pela ${streak + 1}ª vez " +
-                        "nessa parte — parei de " +
-                        "tentar o mesmo caminho pra " +
-                        "não ficar repetindo. Me " +
-                        "fala só um pedaço por vez " +
-                        "(só o nome do anime, ou só " +
-                        "o que você quer dele) que " +
-                        "eu respondo esse pedaço " +
-                        "direto."
+                        "nessa parte. Me manda um " +
+                        "pedaço por vez — só o nome " +
+                        "do anime, ou só o que você " +
+                        "quer dele — que eu " +
+                        "respondo direto."
                 streak == 1 ->
-                    "Travei de novo nessa — não vou " +
-                        "repetir o mesmo pedido do " +
-                        "mesmo jeito. Me fala só a " +
-                        "parte que você quer agora " +
-                        "(o anime, a nota ou as " +
-                        "reviews) que eu respondo " +
-                        "direto daí."
+                    "Travei de novo no mesmo " +
+                        "pedido, então não vou " +
+                        "repetir o mesmo caminho. " +
+                        "Me fala só a parte que " +
+                        "importa agora: o anime, a " +
+                        "nota ou as reviews."
                 else ->
-                    "Travei tentando responder isso " +
-                        "agora — não vou fingir que " +
-                        "deu certo. Fala \u201ctenta " +
-                        "de novo\u201d que eu tento " +
-                        "outra vez, ou manda de " +
-                        "outro jeito que eu sigo daí."
+                    "Travei nessa agora. Fala " +
+                        "\u201ctenta de novo\u201d que eu " +
+                        "tento outra vez — ou manda " +
+                        "de outro jeito que eu sigo."
             }
 
         fun pAKExecutablePending(raw: String): Boolean {
