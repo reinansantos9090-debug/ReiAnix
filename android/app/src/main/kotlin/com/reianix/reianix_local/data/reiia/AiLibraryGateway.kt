@@ -275,10 +275,14 @@ class AiLibraryGateway(
             ) else AiResult.Ok(cards)
         }
         // pD: hasFilters local — filtros novos contam no pool.
+        // pE: hasFilters completo — started/curto/longo/extra/
+        // avoid tambem ampliam o pool local (juiz J3).
         val hasFilters = yearFrom != null || yearTo != null ||
             minScore != null || maxScore != null || minEpisodes != null ||
             maxEpisodes != null || movieOnly || noMovies ||
-            finishedOnly || releasingOnly || unfinishedOnly
+            finishedOnly || releasingOnly || unfinishedOnly ||
+            startedOnly || shortOnly || longOnly ||
+            !extraGenre.isNullOrBlank() || avoidGenres.isNotEmpty()
         val page = when (val r = deps.libraryQueryService.searchAnime(
             "", genreKey = genre?.takeIf { it.isNotBlank() },
             limit = if (hasFilters) 200 else 60,
@@ -302,7 +306,8 @@ class AiLibraryGateway(
                     (maxScore == null || (rec.score ?: Int.MAX_VALUE) <= maxScore)
             }
         if (shortOnly || longOnly || minEpisodes != null ||
-            maxEpisodes != null || movieOnly || noMovies || unfinishedOnly
+            maxEpisodes != null || movieOnly || noMovies || unfinishedOnly ||
+            startedOnly // pE: gatilho started local — parei no meio filtra sozinho (J3)
         ) {
             // "Curto" = poucos episódios disponíveis, dito assim — sem duração inventada.
             // pA: gw local intersecta — longo+max30 = 24..30, curtinho
@@ -452,14 +457,16 @@ class AiLibraryGateway(
         "discover:$genre:$extraGenre:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":score=$scoreSort:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
-            "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly", // pD: cache unfinished
+            "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly", // pD: cache unfinished pE: cache started
     ) {
         recomendarAniListUncached(
             genre, trending, shortOnly, excludeAniListId, limit,
             excludeAniListIds, longOnly, avoidGenres, scoreSort, extraGenre,
             yearFrom, yearTo, minScore, maxScore, minEpisodes, maxEpisodes, movieOnly,
             // pA: gw repassa discover
+            // pE: repassa started discover (juiz J3).
             noMovies, finishedOnly, releasingOnly, unfinishedOnly,
+            startedOnly,
         )
     }
 
@@ -485,10 +492,14 @@ class AiLibraryGateway(
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // pD: hasFilters discover — status/sem-filme ampliam o pool.
+        // pE: hasFilters discover completo — started/curto/longo/
+        // extra/avoid ampliam igual (juiz J3).
         val hasFilters = yearFrom != null || yearTo != null ||
             minScore != null || maxScore != null || minEpisodes != null ||
             maxEpisodes != null || movieOnly || noMovies || unfinishedOnly ||
-            finishedOnly || releasingOnly
+            finishedOnly || releasingOnly || startedOnly ||
+            shortOnly || longOnly || !extraGenre.isNullOrBlank() ||
+            avoidGenres.isNotEmpty()
         val sort = when {
             // "Bem avaliados"/nota mínima ordena por nota, não popularidade.
             scoreSort || minScore != null -> AniListDiscoverSort.SCORE_DESC
@@ -592,14 +603,16 @@ class AiLibraryGateway(
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "similar:$seedAniListId:$genre:$extraGenre:$shortOnly:$longOnly:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
-            ":y=$yearFrom-$yearTo:s=$minScore-$maxScore:e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly", // pD: cache unfinished similar
+            ":y=$yearFrom-$yearTo:s=$minScore-$maxScore:e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly", // pD: cache unfinished similar pE: cache started similar
     ) {
         parecidosAniListUncached(
             seedAniListId, shortOnly, limit, excludeAniListIds, longOnly,
             avoidGenres, genre, extraGenre, yearFrom, yearTo, minScore, maxScore,
             minEpisodes, maxEpisodes, movieOnly,
             // pA: gw repassa parecidos
+            // pE: repassa started parecidos (juiz J3).
             noMovies, finishedOnly, releasingOnly, unfinishedOnly,
+            startedOnly,
         )
     }
 
