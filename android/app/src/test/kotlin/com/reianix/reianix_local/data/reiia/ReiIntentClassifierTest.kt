@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.data.reiia
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -145,6 +146,110 @@ class ReiIntentClassifierTest {
         assertTrue(
             "vocab=${ReiIntentClassifier.vocabularySize}",
             ReiIntentClassifier.vocabularySize in 1_000..6_000,
+        )
+    }
+
+    // pBB juiz6: bateria seletiva held-out (frases que NAO
+    // sao exemplo de treino): confiante => intencao certa;
+    // ambiguo/cobertura baixa/en => null (regra decide).
+    @Test
+    fun `seletiva held-out confiante certo ambiguo null`() {
+        val confiantes = mapOf(
+            ReiIntent.RECOMENDACAO to listOf(
+                "quero um drama pra chorar hoje a noite",
+                "me indica algo",
+            ),
+            ReiIntent.COMUNIDADE to listOf(
+                "o pessoal gostou do final desse anime",
+                "qual nota dele",
+            ),
+            ReiIntent.CONTEXTO_CONTINUACAO to listOf(
+                "e os proximos da lista",
+                "segue a lista",
+            ),
+            ReiIntent.CAPACIDADE to listOf(
+                "voce funciona sem wifi",
+                "sem internet funciona",
+            ),
+            ReiIntent.FACTUAL to listOf(
+                "quantas temporadas esse anime tem",
+            ),
+            ReiIntent.OPINIAO to listOf(
+                "esse anime e bom mesmo",
+                "vale a pena ver",
+            ),
+            ReiIntent.SOCIAL to listOf("oi rei sumiu"),
+            ReiIntent.AJUDA_APP to listOf(
+                "onde ficam meus favoritos no app",
+            ),
+            ReiIntent.MEMORIA to listOf(
+                "lembra que eu prefiro dublado",
+            ),
+            ReiIntent.OUTRO to listOf(
+                "qual o maior pais do mundo",
+                "capital da franca",
+            ),
+        )
+        for ((esperada, frases) in confiantes) {
+            for (q in frases) {
+                val r = ReiIntentClassifier.classify(q)
+                assertEquals("$q intencao", esperada, r.intent)
+                assertTrue(
+                    "$q conf=${r.confidence} " +
+                        "margem=${r.margin} " +
+                        "cobertura=${r.coverage}",
+                    r.isConfident,
+                )
+            }
+        }
+        // Ambiguo de forma, genero solto e ingles curto:
+        // nunca confiante (regra/idioma decidem).
+        for (q in listOf(
+            "vc consegue ver as reviews dele",
+            "romance",
+            "recommend me a romance anime please",
+        )) {
+            assertNull(
+                "$q nao pode ser confiante",
+                ReiIntentClassifier.classifyOrNull(q),
+            )
+        }
+        // Cobertura: 1 palavra conhecida em frase longa
+        // fora do dominio nao vira confianca da palavra
+        // sozinha (juiz6 portao de cobertura).
+        for (q in listOf(
+            "recomenda blorpt xyzqw zzzqq wwww",
+            "nota blorpt xyzqw zzzqq wwww",
+        )) {
+            val r = ReiIntentClassifier.classify(q)
+            assertTrue(
+                "$q cobertura=${r.coverage}",
+                r.coverage <
+                    ReiIntentClassifier.COVERAGE_THRESHOLD,
+            )
+            assertFalse("$q confiante", r.isConfident)
+            assertNull(ReiIntentClassifier.classifyOrNull(q))
+        }
+        // Espanhol de recomendacao classifica a intencao
+        // (idioma da resposta e do Brain, nao daqui).
+        assertEquals(
+            ReiIntent.RECOMENDACAO,
+            intentOf("dame dos animes de terror por favor"),
+        )
+    }
+
+    // pBB juiz6-3: alongamento colapsa de verdade
+    // ("maisss" -> "mais"); byte de controle nao volta.
+    @Test
+    fun `alongamento colapsa no classificador cru`() {
+        val r = ReiIntentClassifier.classify("manda maisss ai")
+        assertEquals(
+            ReiIntent.CONTEXTO_CONTINUACAO, r.intent,
+        )
+        assertTrue("conf=${r.confidence}", r.isConfident)
+        assertEquals(
+            ReiIntent.SOCIAL,
+            intentOf("muitooo obrigado rei"),
         )
     }
 }

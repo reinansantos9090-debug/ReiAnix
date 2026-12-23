@@ -58,16 +58,30 @@ data class ReiIntentResult(
     val margin: Double,
     /** Distribuição completa, para depuração/teste. */
     val scores: Map<ReiIntent, Double>,
+    /** pBB juiz6: fração de tokens conhecidos (unigrama no
+     * vocabulário). Sem ela, frase longa fora do domínio com
+     * 1-2 palavras conhecidas tinha a mesma confiança da
+     * palavra sozinha (score é média só das conhecidas). */
+    val coverage: Double = 0.0,
 ) {
     /** Portão de uso como sinal auxiliar; abaixo dele, regras atuais. */
     val isConfident: Boolean
         get() = confidence >= ReiIntentClassifier.CONFIDENCE_THRESHOLD &&
-            margin >= ReiIntentClassifier.MARGIN_THRESHOLD
+            margin >= ReiIntentClassifier.MARGIN_THRESHOLD &&
+            coverage >= ReiIntentClassifier.COVERAGE_THRESHOLD
 }
 
 object ReiIntentClassifier {
     const val CONFIDENCE_THRESHOLD = 0.45
     const val MARGIN_THRESHOLD = 0.15
+    /** pBB juiz6: cobertura mínima de tokens conhecidos. */
+    const val COVERAGE_THRESHOLD = 0.5
+
+    // pBB juiz6: regex de normalize em constantes (não
+    // recompila a cada chamada nem 670x no treino).
+    private val DIACRITICS = Regex("\\p{Mn}+")
+    private val NON_ALNUM = Regex("[^a-z0-9 ]")
+    private val ELONGATION = Regex("""(.)\1{2,}""")
 
     private const val ALPHA = 0.1
 
@@ -841,10 +855,15 @@ object ReiIntentClassifier {
         for (f in features(tokens)) {
             if (f in m.idf) counts[f] = (counts[f] ?: 0) + 1
         }
+        // pBB juiz6: cobertura = tokens conhecidos / total.
+        val coverage = if (tokens.isEmpty()) 0.0 else
+            tokens.count { it in m.idf }.toDouble() /
+                tokens.size
         if (counts.isEmpty()) {
             return ReiIntentResult(
                 ReiIntent.OUTRO, 0.0, 0.0,
                 ReiIntent.entries.associateWith { 0.0 },
+                coverage,
             )
         }
         // Peso TF-IDF por feature: (1 + ln tf) * idf.
@@ -873,6 +892,7 @@ object ReiIntentClassifier {
             confidence = ranked[0].value,
             margin = ranked[0].value - ranked[1].value,
             scores = probs,
+            coverage = coverage,
         )
     }
 
@@ -946,10 +966,10 @@ object ReiIntentClassifier {
     private fun normalize(raw: String): List<String> {
         val lowered = Normalizer.normalize(
             raw.lowercase(), Normalizer.Form.NFD,
-        ).replace(Regex("\\p{Mn}+"), "")
+        ).replace(DIACRITICS, "")
         val cleaned = lowered
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("""(.)\1{2,}""")) { match ->
+            .replace(NON_ALNUM, " ")
+            .replace(ELONGATION) { match ->
                 if (match.groupValues[1] == "k") "kkk"
                 else match.groupValues[1]
             }

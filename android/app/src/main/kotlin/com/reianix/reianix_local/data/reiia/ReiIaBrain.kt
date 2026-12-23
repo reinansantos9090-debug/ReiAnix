@@ -106,13 +106,22 @@ class ReiIaBrain(
                 "so sim ou nao", "responde so",
             )
         ) {
+            // pBB juiz6: brevidade e ordem, veredito
+            // inventado nao — so corta quando a
+            // resposta ja abre com sim/nao claro;
+            // "depende/nao sei" mantem a 1a frase.
             val n = normalizeInformal(t)
-            val nao = n.startsWith("nao") ||
-                containsAny(
-                    n, "nao vale", "nao recomendo",
-                    "nao e bom", "nao presta", "fraco",
+            return when {
+                Regex("""^sim\\b""").containsMatchIn(n) ->
+                    r.copy(text = "Sim.")
+                Regex("""^nao\\b""").containsMatchIn(n) ->
+                    r.copy(text = "Não.")
+                else -> r.copy(
+                    text = t.split(
+                        Regex("(?<=[.!?]) "),
+                    ).first().trim(),
                 )
-            return r.copy(text = if (nao) "Não." else "Sim.")
+            }
         }
         if (containsAny(
                 q, "sem explicacao nenhuma",
@@ -2770,9 +2779,15 @@ class ReiIaBrain(
             if (containsAny(q, "em portugues", "portugues")) append(" em portugues")
             append(epMod)
         }
-        val sourceMod = when {
-            containsAny(q, "de fora", "fora da biblioteca", "no anilist") -> " no anilist"
-            "biblioteca" in q -> " da minha biblioteca"
+        // pBB juiz6-2: fonte canonica via sourceOf
+        // (fonte unica c/ negacao/ultima mencao):
+        // "que eu nao tenho", "minha colecao",
+        // "nada da biblioteca", "sem ser do
+        // anilist" nao somem mais da tentativa
+        // nem do sourceOk do aceite abaixo.
+        val sourceMod = when (sourceOf(q)) {
+            "anilist" -> " no anilist"
+            "library" -> " da minha biblioteca"
             else -> ""
         }
         val qtyMod = parseQuantity(q)?.let { " $it" } ?: ""
@@ -2843,7 +2858,12 @@ class ReiIaBrain(
         // 4. Gênero solto vira recomendação de verdade — so quando e o foco
         //    (frase curta ou verbo de pedido), nunca mencao de passagem.
         if (!foraDoMapa && (qTokens.size <= 5 || requestVerb)) {
-            genreOf(q)?.let { attempts += "recomenda ${genrePt(it)}" }
+            // pBB juiz6-2: quantidade e fonte pedidas
+            // nao achatam na tentativa de genero.
+            genreOf(q)?.let {
+                attempts += "recomenda$qtyMod " +
+                    "${genrePt(it)}$sourceMod"
+            }
         }
         // 5. Classificador de intenção (sinal auxiliar, 2026-12-23):
         //    só entra aqui, onde as regras já responderam incerto e o
@@ -2857,12 +2877,20 @@ class ReiIaBrain(
         //    título/gênero/fonte. As outras intenções (capacidade,
         //    factual, opinião, social, ajuda_app, memória, outro) não
         //    geram tentativa: quem responde por elas é a regra.
+        // pBB juiz6: classificador nao fura
+        // foraDoMapa (p05/p16) — fora do mapa
+        // continua fora; ele so desempata dentro
+        // do dominio. Cobertura minima mora no
+        // isConfident do classificador.
         val clf = ReiIntentClassifier.classify(q)
-        if (clf.isConfident) {
+        if (!foraDoMapa && clf.isConfident) {
             val clfAttempt = when (clf.intent) {
                 ReiIntent.RECOMENDACAO ->
                     genreOf(q)?.let {
-                        "recomenda ${genrePt(it)}$sourceMod"
+                        // pBB juiz6-2: qtyMod entra (era
+                        // calculado e nunca usado).
+                        "recomenda$qtyMod " +
+                            "${genrePt(it)}$sourceMod"
                     }
                 ReiIntent.COMUNIDADE ->
                     if (kindWord == null) {
@@ -2870,20 +2898,61 @@ class ReiIaBrain(
                             ?: extractCommunityTitle(q, "geral"))
                             ?.let { "discussoes de $it$mods" }
                     } else null
-                ReiIntent.CONTEXTO_CONTINUACAO ->
-                    if (qTokenList.size <= 6 &&
+                ReiIntent.CONTEXTO_CONTINUACAO -> {
+                    // pBB juiz6-1: "mais" so com marca
+                    // explicita de continuacao e sem
+                    // ordinal/retry/volta/episodio —
+                    // "e o terceiro ai", "tenta de
+                    // novo", "volta pra lista
+                    // anterior" nunca viram lote
+                    // "mais" (regra decide). kindWord
+                    // presente = comunidade, nao lote.
+                    val marcaMais = qTokens.any {
+                        it in setOf(
+                            "mais", "continua",
+                            "continuar", "segue",
+                            "seguir", "outros",
+                            "outras", "proximos",
+                            "proximas", "resto",
+                            "completa", "completar",
+                        )
+                    }
+                    val achata = kindWord != null ||
+                        qTokens.any {
+                            it in setOf(
+                                "primeiro", "primeira",
+                                "segundo", "segunda",
+                                "terceiro", "terceira",
+                                "quarto", "quarta",
+                                "quinto", "quinta",
+                                "sexto", "sexta",
+                                "setimo", "setima",
+                                "oitavo", "oitava",
+                                "ultimo", "ultima",
+                                "volta", "voltar",
+                                "anterior", "episodio",
+                                "repete", "repetir",
+                            )
+                        } || containsAny(
+                            q, "de novo", "outra vez",
+                            "tenta de novo",
+                        )
+                    if (marcaMais && !achata &&
+                        qTokenList.size <= 6 &&
                         (ctx.genre != null ||
                             ctx.communityKind != null ||
                             ctx.seedTitle != null)
                     ) "mais" else null
+                }
                 else -> null
             }
             if (clfAttempt != null &&
                 normalizeInformal(clfAttempt) != q
             ) {
-                // Confiante vai primeiro: é a paráfrase que as
-                // heurísticas acima bloquearam (foraDoMapa etc.);
-                // as tentativas das regras seguem atrás, intactas.
+                // Confiante vai primeiro dentro do
+                // dominio (foraDoMapa barra acima);
+                // as tentativas das regras seguem
+                // atrás, intactas.
                 val reordered = linkedSetOf(clfAttempt)
                 reordered += attempts
                 attempts.clear()
@@ -33509,7 +33578,7 @@ class ReiIaBrain(
                 cleanCommunityTitle(left)?.let { t -> return t }
             }
         // Invertido: "frieren tem quantos episodios" — título antes.
-        Regex("""^(.+?) (?:tem quantos episodios|quantos episodios tem|onde parei|quantos faltam)""")
+        Regex("""^(.+?) (?:tem quantos episodios|quantos episodios tem|onde parei|quantos faltam)\b""")
             .find(q)?.groupValues?.get(1)?.let {
                 cleanCommunityTitle(it)?.let { t -> return t }
             }
@@ -33521,7 +33590,7 @@ class ReiIaBrain(
             "procurar ", "buscar ", "pesquisar ", "procura ", "busca ", "acha ", "mostra ", "tem ", "sobre ",
         )
         for (pattern in patterns) {
-            val match = Regex("""""" + Regex.escape(pattern)).find(q) ?: continue
+            val match = Regex("""\b""" + Regex.escape(pattern)).find(q) ?: continue
             var rest = q.substring(match.range.last + 1).trim()
             // "busca no anilist frieren": fonte antes do titulo e ordem,
             // nao titulo; "procura death note para mim": moldura sai.

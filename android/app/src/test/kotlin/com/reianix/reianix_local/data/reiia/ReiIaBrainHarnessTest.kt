@@ -3068,6 +3068,108 @@ class ReiIaBrainHarnessTest {
         println("HARNESS Q-rodada7 PASS")
     }
 
+    // pBB R8 (juiz6 1-3 + cobertura/foraDoMapa +
+    // pR6Breve): held-out novo, familia inteira.
+    @Test
+    fun `R8 juiz6 classificador nao achata nem fura mapa`() {
+        run { // foraDoMapa: bolo/capital nao recomendam
+            val gw = FakeGateway()
+            for (q in listOf(
+                "meu bolo de romance deu errado",
+                "meu bolo de romance de cenoura " +
+                    "queimou no forno ontem",
+                "qual a capital da franca",
+            )) {
+                val r = ask(gw, q)
+                assertTrue(
+                    "$q nao recomenda: ${r.text} " +
+                        "${r.cards}",
+                    r.cards.isEmpty(),
+                )
+            }
+        }
+        run { // juiz6-1: terceiro nao vira lote mais
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance de fora", s); s = s1
+            val terceiro = r1.cards[2].title
+            val (r2, _) = turn(gw, "e o terceiro ai", s)
+            assertSemGenerico(r2)
+            assertEquals("terceiro: ${r2.text}",
+                terceiro, r2.cards.single().title)
+        }
+        run { // juiz6-1: tenta de novo repete o pedido
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "qual a nota de frieren", s); s = s1
+            assertContem("nota frieren", r1, "★")
+            val (r2, _) = turn(gw, "tenta de novo ai", s)
+            assertSemGenerico(r2)
+            assertContem("retry nota", r2, "★")
+            assertTrue("retry nao vira lote: ${r2.cards}",
+                r2.cards.size <= 1)
+        }
+        run { // juiz6-1: volta nao vira lote mais
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance da biblioteca",
+                s); s = s1
+            val loteBib = r1.cards.map { it.title }
+            val (r2, s2) = turn(gw,
+                "recomenda 3 de comedia de fora", s); s = s2
+            val (r3, _) = turn(gw,
+                "volta pra lista anterior", s)
+            assertSemGenerico(r3)
+            assertEquals("volta: ${r3.text}",
+                loteBib, r3.cards.map { it.title })
+        }
+        run { // juiz6-2: quantidade + fonte sao ordem
+            val gw = FakeGateway()
+            val r1 = ask(gw,
+                "manda 3 romances que eu não tenho")
+            assertSemGenerico(r1)
+            assertFora(r1, 3, "R8 3 que nao tenho")
+            val r2 = ask(gw,
+                "manda 2 romances da minha coleção")
+            assertSemGenerico(r2)
+            assertEquals("R8 colecao qty: ${r2.text}",
+                2, r2.cards.size)
+            assertTrue("R8 colecao so biblioteca",
+                r2.cards.all { it.aniListId == null })
+            val r3 = ask(gw,
+                "solta 2 de misterio que eu nao " +
+                    "tenho ai")
+            assertSemGenerico(r3)
+            assertFora(r3, 2, "R8 misterio fora")
+            val r4 = ask(gw,
+                "manda 2 de drama nada da biblioteca")
+            assertSemGenerico(r4)
+            assertFora(r4, 2, "R8 nada da biblioteca")
+            val r5 = ask(gw,
+                "manda 2 de drama sem ser do anilist")
+            assertSemGenerico(r5)
+            assertEquals("R8 sem anilist qty",
+                2, r5.cards.size)
+            assertTrue("R8 sem anilist so biblioteca",
+                r5.cards.all { it.aniListId == null })
+        }
+        run { // pR6Breve: sem veredito inventado
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "sim ou não, sem explicar: romance " +
+                    "ou ação, qual é melhor?")
+            assertFalse(
+                "breve nao inventa Sim: ${r.text}",
+                r.text.trim() == "Sim.",
+            )
+            assertFalse(
+                "breve nao inventa Nao: ${r.text}",
+                r.text.trim() == "Não.",
+            )
+        }
+        println("HARNESS R8-juiz6 PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
