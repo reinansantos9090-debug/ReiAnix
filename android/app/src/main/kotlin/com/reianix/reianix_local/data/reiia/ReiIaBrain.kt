@@ -1548,9 +1548,13 @@ class ReiIaBrain(
             // interno seguro: teto 8 TOTAL proporcional
             // com aviso e resto pendente, nunca 16
             // cards nem contexto so da 2a metade.
+            // pAG: misto divisor extenso — quarenta/
+            // extenso completo e metade com 4+
+            // palavras vao pro interno (genero da
+            // metade nao some no divisor).
             val pAEMixedQty = Regex(
-                """\b(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta)(?: [a-z]+){0,3}? (?:da minha biblioteca|da biblioteca|de dentro) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta)(?: [a-z]+){0,3}? (?:do anilist|de fora|do catalogo)\b""" +
-                    """|\b(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta)(?: [a-z]+){0,3}? (?:do anilist|de fora|do catalogo) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta)(?: [a-z]+){0,3}? (?:da minha biblioteca|da biblioteca|de dentro)\b""",
+                """\b(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento)(?: [a-z]+)*? (?:da minha biblioteca|da biblioteca|de dentro) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento)(?: [a-z]+)*? (?:do anilist|de fora|do catalogo)\b""" +
+                    """|\b(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento)(?: [a-z]+)*? (?:do anilist|de fora|do catalogo) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento)(?: [a-z]+)*? (?:da minha biblioteca|da biblioteca|de dentro)\b""",
             ).containsMatchIn(q)
             if (pAEMixedQty && containsAny(
                     q, "manda", "recomenda", "mostra",
@@ -1592,6 +1596,9 @@ class ReiIaBrain(
                         // reserva nao vira misto.
                         "adivinhando", "abandonada",
                         "despovoada", "vazinha",
+                        // pAG: reserva nao vira misto.
+                        "arriscando", "desabitada",
+                        "erma", "se ficar desabitada",
                         "se a biblioteca", "se ficar",
                     ) && q.split(" ").size <= 14
                 ) {
@@ -1633,8 +1640,11 @@ class ReiIaBrain(
                             """^(manda|recomenda|mostra|separa|indica|quero|solta)\b""",
                         ).containsMatchIn(text)
                     ) text else "$pGVerb $text"
+                    // pAG: misto metade qty — extenso
+                    // completo substituido, nunca
+                    // "4 quarenta".
                     val qtyMatch = Regex(
-                        """\b(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta)\b""",
+                        """\b(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento)\b""",
                     ).find(withVerb)
                     return if (qtyMatch != null) {
                         withVerb.replaceRange(
@@ -1681,20 +1691,27 @@ class ReiIaBrain(
                     if (sourceOf(text) == "library") {
                         "da biblioteca"
                     } else "do anilist"
-                val pAERestA = pAEAskA - pAEQtyA
-                val pAERestB = pAEAskB - pAEQtyB
+                // pAG: misto divisor resto — pelo
+                // ENTREGUE (metade curta nao some do
+                // total) e metade inteira no pendente
+                // (genero/extra nao somem do resto).
+                val pAERestA = pAEAskA -
+                    pGPartA.cards.size
+                val pAERestB = pAEAskB -
+                    pGPartB.cards.size
                 val pAEPending = when {
                     pAERestA > 0 && pAERestB > 0 ->
-                        "recomenda $pAERestA " +
-                            pAESrcPhrase(pGFirstRaw) +
-                            " e $pAERestB " +
-                            pAESrcPhrase(pGSecondRaw)
-                    pAERestA > 0 ->
-                        "recomenda $pAERestA " +
-                            pAESrcPhrase(pGFirstRaw)
-                    pAERestB > 0 ->
-                        "recomenda $pAERestB " +
-                            pAESrcPhrase(pGSecondRaw)
+                        pAEHalfQty(
+                            pGFirstRaw, pAERestA,
+                        ) + " e " + pAEHalfQty(
+                            pGSecondRaw, pAERestB,
+                        ).removePrefix("$pGVerb ")
+                    pAERestA > 0 -> pAEHalfQty(
+                        pGFirstRaw, pAERestA,
+                    )
+                    pAERestB > 0 -> pAEHalfQty(
+                        pGSecondRaw, pAERestB,
+                    )
                     // pAF: misto pendente continuacao
                     // — sem corte, "mais" continua das
                     // duas fontes igual ao misto com
@@ -5731,7 +5748,11 @@ class ReiIaBrain(
             // na MESMA classe (AD1/QA30-1).
             "torpede|bazuc|granade|garimp|pesc|fuzil|" +
             "arremet|canone|metralh|bombarde|fisg|" +
-            "farej|rastre)" +
+            // pAG: entrega busca gerundio — sondar/
+            // vasculhar/esquadrinhar/explorar sao
+            // busca na MESMA classe de entrega.
+            "farej|rastre|sond|vasculh|esquadrinh|" +
+            "explor|cavuc|revir|peneir|varr)" +
             "(?:a|e|am|em|ando|endo|ar|er|ou|eu|ava|ia|" +
             "aria|eria|asse|esse|assem|essem|ai|ei|ue)|" +
             "(?:suger|escolh|serv|oferec)" +
@@ -5809,7 +5830,7 @@ class ReiIaBrain(
     // de milhoes e vinte e cinco mil milhoes na
     // MESMA tabela (correcao nunca repete rejeitado).
     private val pABNumAlt =
-        """(?:(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento) duzias(?: de)?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))? mil|(?:meia duzia|uma duzia|duzia|metade d[ae] duzia)(?: de)?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos) mil|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|mil|mei[oa]|\d+)"""
+        """(?:(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) duzias(?: de)?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))? mil|(?:meia duzia|uma duzia|duzia|metade d[ae] duzia)(?: de)?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas) mil|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|mil|mei[oa]|\d+)"""
     private val pABUnitAlt =
         "nota|lista|historia|serie|filme|temporada|" +
             "episodio|capitulo|parte|metade|duzia|" +
@@ -5829,7 +5850,11 @@ class ReiIaBrain(
             "saga|jornal|diario|manual|guia|catalogo|franquia|trilogia|universo|franquias|" +
             // pAE: unidade box pack — um box/pack de
             // genero e unidade singular, nao vira uns.
-            "box|pack|bundle|caixa|kit|lote|pacote|caixas|kits|lotes|pacotes"
+            // pAG: unidade recipiente singular —
+            // cesta/fardo/sacola/bolsa igual caixa:
+            // unidade singular, nao quantificador.
+            "box|pack|bundle|caixa|kit|lote|pacote|caixas|kits|lotes|pacotes|" +
+            "cesta|fardo|sacola|bolsa|cestas|fardos|sacolas|bolsas"
 
     // pAA: gerundio pedido fonte — gerundio qualquer
     // + qty + genero + fonte explicita e pedido por
@@ -5859,6 +5884,13 @@ class ReiIaBrain(
             .filter { it.isNotBlank() }
         val verb = words.firstOrNull() ?: return false
         if (!verb.endsWith("ndo")) return false
+        // pAG: gerundio papel — so busca/entrega
+        // da MESMA classe entrega (sondando/
+        // vasculhando/garimpando); acao cotidiana
+        // (malhando/passeando/mergulhando/
+        // banhando/mastigando/cochilando) nao
+        // entrega, sem denylist nova por sitio.
+        if (!pODeliveryVerb(verb)) return false
         if (pQOpinionVerb(verb)) return false
         if (listOf(
                 "ach", "pens", "julg", "opin", "coment",
@@ -5979,7 +6011,7 @@ class ReiIaBrain(
             "(?:um|uma) (?:punhado|bocado|porcao|monte|" +
             "montao|penca|ruma|carrada|porrada|montonada|" +
             "batelada|enxurrada|tonelada|pilha|montanha|" +
-            "avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|pacote|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|sacola|cesta|caixa|" +
+            "avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|" +
             "saco|sacola|balde|bacia|bandeja|tigela|" +
             "panela|pote|jarra|garrafa|mala|tsunami|" +
             "mare|onda|chuva|tempestade|furacao|enxame|" +
@@ -5989,7 +6021,7 @@ class ReiIaBrain(
             "montaozinho) de" +
             "(?! (?:fora|biblioteca|anilist)\\b)|" +
             "(?:punhado|bocado|porcao|batelada|" +
-            "avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|pacote|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|sacola|tsunami|enxame|" +
+            "avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|tsunami|enxame|" +
             "enxurrada|tonelada|pilha|montanha) de" +
             "(?! (?:fora|biblioteca|anilist)\\b)|" +
             "uma porrada de|porrada de|montes de|" +
@@ -6001,7 +6033,7 @@ class ReiIaBrain(
             "um alguidar|uma cuia|um barril|" +
             "uma mochila|uma revoada|uma fruteira|" +
             "uma estante|um armario|" +
-            "uma cesta|uma caixa|um saco|um balde|" +
+            "um saco|um balde|" +
             "uma enxurrada|uma tonelada|uma pilha|" +
             "oodles of|a ton of|ton of|a heap of|" +
             "a slew of|slew of|scads of|a stack of|" +
@@ -6094,7 +6126,7 @@ class ReiIaBrain(
             "centenas|milhares|porcao|bocado|tantos|" +
             "tantas|diversos|diversas|inumeros|inumeras|" +
             "penca|ruma|carrada|batelada|enxurrada|" +
-            "avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|pacote|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|sacola|cesta|caixa|saco|" +
+            "avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|saco|" +
             "balde|bacia|tsunami|enxame|multidao|legiao|" +
             "tonelada|pilha|montanha|montaozinho|" +
             "montinho|punhadinho|bocadinho|selecao|" +
@@ -6139,7 +6171,7 @@ class ReiIaBrain(
             "conjecturando|antecipando|estimando|" +
             // pAE: reserva conjeturando — grafia
             // conjeturando abre igual a conjecturando.
-            "conjeturando|adivinhando|chutando|palpitando|" +
+            "arriscando|conjeturando|adivinhando|chutando|palpitando|" +
             "calculando|deduzindo|meditando|especulando|" +
             "teorizando|filosofando|inferindo|divagando|" +
             "ruminando|contemplando|matutando|sonhando|" +
@@ -6160,7 +6192,9 @@ class ReiIaBrain(
         // pAE: reserva escassez deserta —
         // deserta/esmirrada/pele e osso na mesma
         // morfologia; abarrotada continua fora.
-        "(?:pele e oss|abandonad|despovoad|vazinh|desert|esmirr|sec|esvazi|mingu|esgot|rare|rar|acab|sum|" +
+        // pAG: reserva desabitada erma — escassez
+        // de habitacao na mesma morfologia.
+        "(?:pele e oss|abandonad|despovoad|desabitad|inabitad|erm|vazinh|desert|esmirr|sec|esvazi|mingu|esgot|rare|rar|acab|sum|" +
             "diminu|murch|desfalc|defas|empobrec|" +
             "enfraquec|capeng|mirrad|enxut|frac|fraqu|" +
             "pobr|depauper|definh|escasse|precari|" +
@@ -6324,7 +6358,7 @@ class ReiIaBrain(
             else pOQtyWord(rest) ?: 0
         }
         Regex(
-            """^(cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)(?: e (vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?$""",
+            """^(cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)(?: e (vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?$""",
         ).find(s)?.let { m ->
             val cent = mapOf(
                 "cento" to 100, "cem" to 100,
@@ -6335,6 +6369,14 @@ class ReiIaBrain(
                 "setecentos" to 700,
                 "oitocentos" to 800,
                 "novecentos" to 900,
+                // pAG: centena feminina mapa.
+                "duzentas" to 200, "trezentas" to 300,
+                "quatrocentas" to 400,
+                "quinhentas" to 500,
+                "seiscentas" to 600,
+                "setecentas" to 700,
+                "oitocentas" to 800,
+                "novecentas" to 900,
             )[m.groupValues[1]] ?: return@let
             val dez = mapOf(
                 "vinte" to 20, "trinta" to 30,
@@ -6427,14 +6469,15 @@ class ReiIaBrain(
         if (s == "uma duzia e meia" ||
             s == "duzia e meia"
         ) return 18
+        // pAG: qty duzias qualquer — numerador
+        // qualquer pela MESMA tabela recursiva
+        // (quinze duzias sem milhoes, duzentas
+        // duzias): correcao nunca repete rejeitado.
         Regex(
-            """^(\d+|uma|duas|tres|quatro|cinco|seis) duzias?( e meia)?$""",
+            """^(.+) duzias?( e meia)?$""",
         ).find(s)?.let { m ->
             val n = m.groupValues[1].toIntOrNull()
-                ?: mapOf(
-                    "uma" to 1, "duas" to 2, "tres" to 3,
-                    "quatro" to 4, "cinco" to 5, "seis" to 6,
-                )[m.groupValues[1]]
+                ?: pOQtyWord(m.groupValues[1])
             // pR: qty duzia e meia soma — N duzias e
             // meia = N*12+6, teto com aviso no uso.
             if (n != null) {
@@ -6512,9 +6555,18 @@ class ReiIaBrain(
             val after = q.substring(
                 mm.range.last + 1,
             ).trimStart()
+            // pAG: ordinal divisao — parte/filme/
+            // arco/volume sao divisao da obra igual
+            // temporada/episodio/capitulo, nunca
+            // card (segunda parte do ultimo =
+            // ultimo, nao card 1).
             if (after.startsWith("temporada") ||
                 after.startsWith("episodio") ||
-                after.startsWith("capitulo")
+                after.startsWith("capitulo") ||
+                after.startsWith("parte") ||
+                after.startsWith("filme") ||
+                after.startsWith("arco") ||
+                after.startsWith("volume")
             ) continue
             val word = mm.groupValues[1]
             if (word == "meio" &&
@@ -6554,6 +6606,20 @@ class ReiIaBrain(
             val n = mm.groupValues[1]
                 .ifBlank { mm.groupValues[2] }
                 .toIntOrNull() ?: continue
+            // pAG: ordinal numerico divisao — mesma
+            // guarda do extenso: 2o episodio/2a
+            // parte do terceiro/ultimo nao e card.
+            val afterNum = q.substring(
+                mm.range.last + 1,
+            ).trimStart()
+            if (afterNum.startsWith("temporada") ||
+                afterNum.startsWith("episodio") ||
+                afterNum.startsWith("capitulo") ||
+                afterNum.startsWith("parte") ||
+                afterNum.startsWith("filme") ||
+                afterNum.startsWith("arco") ||
+                afterNum.startsWith("volume")
+            ) continue
             pAFCands += mm.range.first to (n - 1)
         }
         val idx = pAFCands.minByOrNull { it.first }
@@ -6598,7 +6664,7 @@ class ReiIaBrain(
             neg.containsMatchIn(head) ||
                 aff.containsMatchIn(head)
         Regex(
-            """\be (?:uma? )?+([a-z]+)(?: [a-z]+)*? (?:[a-z]+(?:ar|er|ir|ando|endo|indo)) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era) (?:o |a )?($gen)|(?:o |a )?($gen))\b""",
+            """\be (?:uma? )?+([a-z]+)(?: [a-z]+)*? (?:[a-z]+(?:ar|er|ir|ando|endo|indo)) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) (?:o |a )?($gen)|(?:o |a )?($gen))\b""",
         ).find(f)?.let { m ->
             if (known(m.groupValues[1])) return null
             return genreOf(
@@ -6608,7 +6674,7 @@ class ReiIaBrain(
             )
         }
         Regex(
-            """\b[a-z]+(?:ar|er|ir) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era) (?:o |a )?($gen)|(?:o |a )?($gen)) e (?:uma? )?+([a-z]+)""",
+            """\b[a-z]+(?:ar|er|ir) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) (?:o |a )?($gen)|(?:o |a )?($gen)) e (?:uma? )?+([a-z]+)""",
         ).find(f)?.let { m ->
             if (known(m.groupValues[3])) return null
             return genreOf(
@@ -6618,7 +6684,7 @@ class ReiIaBrain(
             )
         }
         Regex(
-            """\be (?:uma? )?+([a-z]+) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era) (?:o |a )?($gen)|(?:o |a )?($gen))\b""",
+            """\be (?:uma? )?+([a-z]+) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) (?:o |a )?($gen)|(?:o |a )?($gen))\b""",
         ).find(f)?.let { m ->
             if (known(m.groupValues[1])) return null
             return genreOf(
@@ -6626,6 +6692,25 @@ class ReiIaBrain(
                     m.groupValues[3]
                 },
             )
+        }
+        // pAG: externa ambigua sem verbo — cabeca
+        // desconhecida sem verbo+que (meu favorito
+        // e romance e um enigma) declara igual;
+        // conhecida (mentira/verdade) nao declara
+        // aqui, apagamento/eleicao decidem.
+        Regex(
+            """\b(?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) )?(?:o |a )?($gen) e (?:uma? )?+([a-z]+)\b""",
+        ).find(f)?.let { m ->
+            if (!known(m.groupValues[2]) &&
+                genreOf(m.groupValues[2]) == null
+            ) return genreOf(m.groupValues[1])
+        }
+        Regex(
+            """\b($gen) ser (?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) e (?:uma? )?+([a-z]+)\b""",
+        ).find(f)?.let { m ->
+            if (!known(m.groupValues[2]) &&
+                genreOf(m.groupValues[2]) == null
+            ) return genreOf(m.groupValues[1])
         }
         return null
     }
@@ -6695,9 +6780,16 @@ class ReiIaBrain(
         // favorito e romance e uma falsidade) e
         // mentira que sem uma/dizer apagam so a
         // clausula negada, nunca elegem o negado.
+            // pAG: externa sem verbo — afirmacao
+            // negada sem verbo+que (meu favorito e
+            // romance e mentira, romance ser meu
+            // favorito e uma falsidade) apaga so o
+            // negado igual a ordem invertida.
         for (invPat in listOf(
-                """\b[a-z]+(?:ar|er|ir) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era) )?(?:o |a )?(?:$gen) e (?:uma? )?+(?:mentir[a-z]*|invenc[a-z]*|ilus[a-z]*|bobag[a-z]*|tolice|idiotice|palhacada|engan[a-z]*|fals[a-z]*|absurd[a-z]*|ridicul[a-z]*|disparate|calunia|falacia|lorota|balela|delirio|alucinacao|inverdad[a-z]*|piad[a-z]*|brincadeir[a-z]*|mito|besteir[a-z]*|fraud[a-z]*|farsa|embuste|golpe|zoeir[a-z]*|sacanagem|malandragem|chatice|burrice|ficcao|fanfic)\b""",
-                """\be (?:uma? )?+(?:mentir[a-z]*|fals[a-z]*|fraud[a-z]*|invenc[a-z]*|ilus[a-z]*|absurd[a-z]*) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era) )?(?:o |a )?(?:$gen)\b""",
+                """\b(?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) )?(?:o |a )?(?:$gen) e (?:uma? )?+(?:mentir[a-z]*|invenc[a-z]*|ilus[a-z]*|bobag[a-z]*|tolice|idiotice|palhacada|engan[a-z]*|fals[a-z]*|absurd[a-z]*|ridicul[a-z]*|disparate|calunia|falacia|lorota|balela|delirio|alucinacao|inverdad[a-z]*|piad[a-z]*|brincadeir[a-z]*|mito|besteir[a-z]*|fraud[a-z]*|farsa|embuste|golpe|zoeir[a-z]*|sacanagem|malandragem|chatice|burrice|ficcao|fanfic)\b""",
+                """\b(?:$gen) ser (?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) e (?:uma? )?+(?:mentir[a-z]*|invenc[a-z]*|ilus[a-z]*|bobag[a-z]*|tolice|idiotice|palhacada|engan[a-z]*|fals[a-z]*|absurd[a-z]*|ridicul[a-z]*|disparate|calunia|falacia|lorota|balela|delirio|alucinacao|inverdad[a-z]*|piad[a-z]*|brincadeir[a-z]*|mito|besteir[a-z]*|fraud[a-z]*|farsa|embuste|golpe|zoeir[a-z]*|sacanagem|malandragem|chatice|burrice|ficcao|fanfic)\b""",
+                """\b[a-z]+(?:ar|er|ir) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) )?(?:o |a )?(?:$gen) e (?:uma? )?+(?:mentir[a-z]*|invenc[a-z]*|ilus[a-z]*|bobag[a-z]*|tolice|idiotice|palhacada|engan[a-z]*|fals[a-z]*|absurd[a-z]*|ridicul[a-z]*|disparate|calunia|falacia|lorota|balela|delirio|alucinacao|inverdad[a-z]*|piad[a-z]*|brincadeir[a-z]*|mito|besteir[a-z]*|fraud[a-z]*|farsa|embuste|golpe|zoeir[a-z]*|sacanagem|malandragem|chatice|burrice|ficcao|fanfic)\b""",
+                """\be (?:uma? )?+(?:mentir[a-z]*|fals[a-z]*|fraud[a-z]*|invenc[a-z]*|ilus[a-z]*|absurd[a-z]*) que (?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) )?(?:o |a )?(?:$gen)\b""",
             )
         ) {
             Regex(invPat).find(fWork)?.let { mm ->
@@ -6733,7 +6825,7 @@ class ReiIaBrain(
                 // (obviedade/constatacao/dado comprovado/
                 // uma coisa) nao apaga o afirmado
                 // (AG5/QA33-2).
-                """\b(?:nao e (?:bem |nem de longe |de longe |mesmo |nem )?(?:verdade|correto|correta|certo|certa|exato|exata|real|bem assim|bem isso|assim|isso)|nao (?:procede|cola|bate|se sustenta|se confirma|se comprova|se verifica|tem cabimento|faz sentido|e verdade)|e (?:uma? )?+(?:mentir[a-z]*|invenc[a-z]*|ilus[a-z]*|bobag[a-z]*|tolice|idiotice|palhacada|engano|enganos[oa]|fals[oa]|absurd[oa]|ridicul[oa]|disparate|calunia|falacia|lorota|balela|delirio|alucinacao|conversa fiada|fals[a-z]*|inverdad[a-z]*|piad[a-z]*|brincadeir[a-z]*|mito|mitos|besteir[a-z]*|fraud[a-z]*|fars[a-z]*|embuste|golpe|zoeir[a-z]*|sacanagem|malandragem|chatice|burrice|ficcao|fanfic)(?: [a-z]+)*?)(?: [a-z]+(?:ar|er|ir|ando|endo|indo))? (?:que )?(?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era) )?(?:o |a )?(?:$gen)(?: ser| e| foi| era)?(?: (?!(?:$fav)|(?:$gen)\b)[a-z]+){0,8}(?: (?:$fav))?""",
+                """\b(?:nao e (?:bem |nem de longe |de longe |mesmo |nem )?(?:verdade|correto|correta|certo|certa|exato|exata|real|bem assim|bem isso|assim|isso)|nao (?:procede|cola|bate|se sustenta|se confirma|se comprova|se verifica|tem cabimento|faz sentido|e verdade)|e (?:uma? )?+(?:mentir[a-z]*|invenc[a-z]*|ilus[a-z]*|bobag[a-z]*|tolice|idiotice|palhacada|engano|enganos[oa]|fals[oa]|absurd[oa]|ridicul[oa]|disparate|calunia|falacia|lorota|balela|delirio|alucinacao|conversa fiada|fals[a-z]*|inverdad[a-z]*|piad[a-z]*|brincadeir[a-z]*|mito|mitos|besteir[a-z]*|fraud[a-z]*|fars[a-z]*|embuste|golpe|zoeir[a-z]*|sacanagem|malandragem|chatice|burrice|ficcao|fanfic)(?: [a-z]+)*?)(?: [a-z]+(?:ar|er|ir|ando|endo|indo))? (?:que )?(?:(?:meu|minha) (?:genero )?(?:favorit[oa]|preferid[oa]) (?:e|foi|era|seja|fosse|seria) )?(?:o |a )?(?:$gen)(?: ser| e| foi| era)?(?: (?!(?:$fav)|(?:$gen)\b)[a-z]+){0,8}(?: (?:$fav))?""",
             )
         ) {
             Regex(extPat).find(fWork)?.let { m ->
@@ -6800,6 +6892,12 @@ class ReiIaBrain(
                     // ja estavam nela).
                     "cliche[a-z]*|batid[a-z]*|" +
                     "manjad[a-z]*|saturad[a-z]*|" +
+                    // pAG: predicado insosso saturante
+                    // — familia avaliativa -ante/-osso
+                    // rejeita igual cliche (macante ja
+                    // estava na fonte).
+                    "insoss[a-z]*|saturant[a-z]*|" +
+                    "enjoant[a-z]*|cansant[a-z]*|" +
                     "enjoativ[a-z]*|modorr[a-z]*|" +
                     "entediante[a-z]*|sonolent[a-z]*|" +
                     "arrastad[a-z]*|cansad[a-z]*|" +
@@ -6884,7 +6982,7 @@ class ReiIaBrain(
         // de N palavras antes/depois do verbo elege
         // igual (AA5/QA27-5).
         Regex(
-            """\b($gen) (?:(?!(?:nao|nunca|jamais|nem|meu|minha|(?:$gen)|(?:$fav))\b)[a-z]+ )*?(?:e|foi|era)(?: (?!(?:nao|nunca|jamais|nem|meu|minha|(?:$gen)|(?:$fav))\b)[a-z]+)*? (?:o |a )?(?:meu|minha)$mod (?:$fav)\b""",
+            """\b($gen) (?:(?!(?:nao|nunca|jamais|nem|meu|minha|(?:$gen)|(?:$fav))\b)[a-z]+ )*?(?:e|foi|era|seja|fosse|seria)(?: (?!(?:nao|nunca|jamais|nem|meu|minha|(?:$gen)|(?:$fav))\b)[a-z]+)*? (?:o |a )?(?:meu|minha)$mod (?:$fav)\b""",
         ).find(fWork)?.let { m ->
             genreOf(m.groupValues[1])?.let {
                 return it to m.range.first
@@ -7183,6 +7281,8 @@ class ReiIaBrain(
         // -sled/-puck) sao comum, nao ligam falso.
         if (w in setOf(
                 "frisbee", "futmesa", "bobsled", "kendama", "bets", "bet", "queimada",
+                // pAG: esporte brinquedo comum.
+                "ioio", "bambole", "pebolim", "peteca",
                 "skeleton", "curling", "badminton",
                 "squash", "padel", "beachtennis",
             ) || Regex(
@@ -7250,7 +7350,9 @@ class ReiIaBrain(
             // nem de cabeca pra baixo e de jeito
             // nenhum continuam barrando abaixo.
             (Regex(
-                """^(?:eu )?(?:nem em sonho|nem sonhando|nem em pesadelo|(?:nem|nao) (?!(?:de|a|em|por|pra|para|larguei|abandonei|desisti|deixei|parei)\b)[a-z]+)$""",
+                // pAG: nem em sonho eu — interjeicao
+                // com sujeito depois nao barra abandono.
+                """^(?:eu )?(?:(?:nem em sonho|nem sonhando|nem em pesadelo)(?: eu)?|(?:nem|nao) (?!(?:de|a|em|por|pra|para|larguei|abandonei|desisti|deixei|parei)\b)[a-z]+)$""",
             ).containsMatchIn(before) || !Regex(
                 """^(?:eu )?(?:nem\b(?: [a-z]+)*|(?:nao|nunca|jamais)\b(?: (?!(?:e|mas)\b)[a-z]+)*|de (?:jeito|forma|maneira) (?:nenhum|nenhuma|algum|alguma)(?: eu)?|em hipotese alguma(?: eu)?|por nada(?: nesse mundo)?(?: eu)?)$|\b(?:e|mas) (?:eu )?(?:nem\b(?: [a-z]+)*|(?:nao|nunca|jamais)\b(?: (?!(?:e|mas)\b)[a-z]+)*)$""",
             ).containsMatchIn(before)) &&
@@ -7805,7 +7907,7 @@ class ReiIaBrain(
             .sortedByDescending { it.length }
             .joinToString("|") { Regex.escape(it) }
         Regex(
-            """^(?:odeio|detesto|evito|nao suporto|nao aguento|(?:$pABFeelVerbAlt) (?:uma? |muita |muito |tanta |tanto )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:a|de|por|em|contra|com)|sou (?:alergic[oa]|intolerante) a) ((?:$genAlt)(?: .+)?)$""",
+            """^(?:odeio|detesto|evito|nao suporto|nao aguento|(?:$pABFeelVerbAlt) (?:uma? |muita |muito |tanta |tanto )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|que (?:veio|vem|surgiu|nasceu|partiu|saiu|chegou) (?:da|do|das|dos|de|na|no|nas|nos) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|de (?:autoria|criacao|obra) (?:da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:a|de|por|em|contra|com)|sou (?:alergic[oa]|intolerante) a) ((?:$genAlt)(?: .+)?)$""",
         ).find(clean)?.let { m ->
             // pS: declaracao odeio qualificador — idem.
             genreQual(m.groupValues[1])?.let { (g, qual) ->
@@ -7935,7 +8037,7 @@ class ReiIaBrain(
             // gozando/reclamando e acao corporal
             // (bocejando) nao entregam; busca
             // (sondando/vasculhando) continua pedido.
-            """^(glorific|deton|exalt|critic|elogi|reverenci|colecion|metralh|tach|cantarol|vener|idolatr|apreci|admir|respeit|defend|apoi|valoriz|celebr|prioriz|consum|suport|detest|odei|odi|ador|gost|curt|prefer|apaixon|encant|fascin|enjo|desgost|rejeit|evit|coment|opin|esculhamb|zomb|zoa|deboch|satiriz|ridiculariz|menosprez|desdenh|xing|insult|ofend|humilh|escrach|avacalh|sarr|caco|desprez|rebaix|ironiz|provoc|escarnec|zua|mang|aplaud|vaia|comemor|gargalh|rin|sorri|festej|vibr|torc|rezand|orand|sarr|chacot|esnob|desmerec|gozand|reclam|bocej|espirr|tossind|resmung|murmur|bufand|suspirand|choraming|lament|queixand|protest|vaiand|assobiand|gritand|dormind|comend|bebend|nadand|abomin|execr|achincalh|correndo|andando|falando|olhando|ouvindo|trabalhando|estudando|brincando|cozinhando|lavando|limpando|dirigindo|viajando|descansando|acordando|levantando|sentando|deitando|respirando|pensando|sonhando|imaginando|esperando|aguardando)""",
+            """^(glorific|deton|exalt|critic|elogi|reverenci|colecion|metralh|tach|cantarol|vener|idolatr|apreci|admir|respeit|defend|apoi|valoriz|celebr|prioriz|consum|suport|detest|odei|odi|ador|gost|curt|prefer|apaixon|encant|fascin|enjo|desgost|rejeit|evit|coment|opin|esculhamb|zomb|zoa|deboch|satiriz|ridiculariz|menosprez|desdenh|xing|insult|ofend|humilh|escrach|avacalh|sarr|caco|desprez|rebaix|ironiz|provoc|escarnec|zua|mang|aplaud|vaia|comemor|gargalh|rin|sorri|festej|vibr|torc|rezand|orand|sarr|chacot|esnob|desmerec|gozand|reclam|bocej|espirr|tossind|resmung|murmur|bufand|suspirand|choraming|lament|queixand|protest|vaiand|assobiand|gritand|dormind|comend|bebend|nadand|abomin|execr|achincalh|correndo|andando|falando|olhando|ouvindo|trabalhando|estudando|brincando|cozinhando|lavando|limpando|dirigindo|viajando|descansando|acordando|levantando|sentando|deitando|respirando|pensando|sonhando|imaginando|esperando|aguardando|malhand|passeand|mergulhand|banhand|mastigand|cochiland|roncand)""",
         ).containsMatchIn(verb)
 
     // pQ: typo verbo entrega — esqueleto consonantal ou
@@ -8857,6 +8959,8 @@ class ReiIaBrain(
                         ) || rest.split(" ").first() in
                             setOf(
                                 "season", "part", "final", "temporada", "versao", "edicao", "remaster", "spin", "estendida", "completa", "integral", "definitiva", "corte", "montagem", "cut", "directors", "extended", "remasterizada", "remasterizado", "remasterizacao", "remake", "restauracao", "restaurada", "restaurado",
+                                // pAG: extensao relancamento.
+                                "relancamento", "relancada", "relancado", "reestreia", "republicacao", "redublagem",
                                 "temporadas", "filme",
                                 "filmes", "parte",
                                 "capitulo", "episodio",
@@ -9229,6 +9333,10 @@ class ReiIaBrain(
                 // pAF: inferencia campo torcedor —
                 // torcedores = popularidade no mapa.
                 "torcedor" to "popularidade",
+                // pAG: inferencia torcida campo.
+                "torcida" to "popularidade",
+                "galera" to "popularidade",
+                "multidao" to "popularidade",
                 "prateleira" to "quantidade",
                 "estante" to "quantidade",
                 // pS: inferencia demora mais duracao —
@@ -9275,7 +9383,7 @@ class ReiIaBrain(
                     // pAE: inferencia tiragens —
                     // tiragens impressas/encadernados
                     // sao unidade igual a exemplares.
-                    """\bmais (?:exemplares|copias|reproducoes|impressoes|tiragens|encadernados|encadernacoes|folhas|prateleiras|estantes|arquivos|armarios|gavetas|caixotes|engradados|volumes|capitulos|episodios|paginas|edicoes|fasciculos|tomos|partes|arcos|sagas|temporadas|livros|revistas|numeros|itens|unidades|pecas|obras|titulos|animes|mangas|historias|contos|filmes|series|cadernos|apostilas|ficharios|pastas|caixas|pacotes|kits|conjuntos|colecoes|albuns)(?: [a-z]+)*? que\b""",
+                    """\bmais (?:exemplares|copias|reproducoes|impressoes|tiragens|encadernados|encadernacoes|folhas|prateleiras|estantes|arquivos|armarios|gavetas|caixotes|engradados|volumes|capitulos|episodios|paginas|edicoes|fasciculos|tomos|partes|arcos|sagas|temporadas|livros|revistas|numeros|itens|unidades|pecas|obras|titulos|animes|mangas|historias|contos|filmes|series|cadernos|apostilas|ficharios|pastas|caixas|pacotes|kits|conjuntos|colecoes|albuns|balaios|cestos|estojos|cestas|sacolas|mochilas|malas|bolsas)(?: [a-z]+)*? que\b""",
                 ).containsMatchIn(premiseInf)
             ) derivedFields += "episódios"
             // pAE: inferencia apoiadores — derivado
@@ -9293,7 +9401,7 @@ class ReiIaBrain(
                     // seguidores) deriva popularidade;
                     // agente de outro campo (vendedores)
                     // nao inventa par (QA33-12).
-                    """\bmais (?:admirador[a-z]*|seguidor[a-z]*|espectador[a-z]*|ouvinte[a-z]*|leitor[a-z]*|assinante[a-z]*|inscrit[a-z]*|apoiador[a-z]*|torcedor[a-z]*|adept[a-z]*|simpatizante[a-z]*|fas?|idolos?|idolas?|astros?|estrelas?|celebridades?|icones?|lendas?|divas?|musas?|famosos?|famosas?)(?: [a-z]+)*? que\b""",
+                    """\bmais (?:admirador[a-z]*|seguidor[a-z]*|espectador[a-z]*|ouvinte[a-z]*|leitor[a-z]*|assinante[a-z]*|inscrit[a-z]*|apoiador[a-z]*|torcedor[a-z]*|adept[a-z]*|simpatizante[a-z]*|fas?|idolos?|idolas?|astros?|estrelas?|celebridades?|icones?|lendas?|divas?|musas?|famosos?|famosas?|torcidas?|galera|multidao|publico)(?: [a-z]+)*? que\b""",
                 ).containsMatchIn(conclusionInf)
             ) derivedFields += "popularidade"
             if (derivedFields.isEmpty() &&
@@ -9660,7 +9768,7 @@ class ReiIaBrain(
             // em preto e branco e nota do bleach
             // declaram/executam (AC4/QA29-4).
             val tailOk = genreIdx >= 0 && Regex(
-                """^(?: ?(?:e )?(?:de fora|da biblioteca|do anilist|(?:sem|nem) (?:nenhum |nenhuma |algum |alguma )?[a-z]+(?: nenhum| nenhuma| algum| alguma| mesmo| demais| muito| viu| ta| ne| pra caramba| de (?:jeito|forma|maneira) (?:nenhum|nenhuma|algum|alguma)| em hipotese alguma| por nada)*|com (?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)(?: (?:japones|japonesa|coreano|coreana|chines|chinesa|dublado|legendado|antigo|recente))?|com (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: (?!(?:e|em|de|da|do|das|dos|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+)*(?: e (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: (?!(?:e|em|de|da|do|das|dos|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+)*)*(?: (?:em|de|da|do|das|dos) (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: [a-z]+)*)?|em (?:preto e branco|colorido|colorida|japones|coreano|portugues|ingles|espanhol)(?: [a-z]+)?|em (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+ e (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+|em (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|nota|review|reviews|forum|feed|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+(?: [a-z]+){0,6}(?=$| e (?:nota|review|reviews|forum|feed)\b)|em (?:(?:algodao|couro|vidro|papel|madeira|metal|ferro|aco|plastico|tecido|linho|seda|la|ceramica|porcelana|marmore|granito|pedra|bronze|prata|ouro|cobre|zinco|titanio|carbono|borracha|espuma|feltro|cetim|jeans|denim|palha|bambu|vime|argila|gesso|cimento|tinta)(?: [a-z]+)*|[a-z]+s(?: [a-z]+)+|(?:preto|branco|azul|verde|vermelho|amarelo|rosa|roxo|laranja|cinza|marrom|dourado|prateado|colorido|colorida)(?: [a-z]+)+|[a-z]+ [a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva|ante|ente|igo|iga|eis)|sepia|aquarela|guache|nanquim|carvao|oleo|acrilica|pastel|veludo|neon|vintage|retro|[a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva)|[a-z]+ [a-z]+(?:to|ta|tos|tas))|(?:em|de) (?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)(?: (?:japones|japonesa|coreano|coreana|chines|chinesa|dublado|legendado|antigo|recente))?|(?:muito |demais |super |bem )?(?:por favor|por gentileza|pfv|please|obrigado|obrigada|brigado|brigada|valeu|thanks|thank you)(?: (?:demais|muito|mesmo|viu|ta|ne|pra caramba|pra dedeu|um montao|[a-z]+mente)| (?:de|do|da|dos|das) (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+(?: (?!(?:e|com|sem|nem|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+)*)*|(?:e )?(?:nota|review|reviews|forum|feed) (?:de|do|da|dos|das|pro|pra|para|quanto (?:a|ao|aos|as)|sobre (?:o|a|os|as)|em relacao (?:a|ao|aos|as)|sobre|acerca (?:de|do|da|dos|das)|a respeito (?:de|do|da|dos|das)|no que toca (?:a|ao|aos|as)|voltad[oa]s? (?:para|pra|pro)(?: o| a| os| as)?|[a-z]+(?:do|da|dos|das|te|tes) (?:a|ao|aos|as|de|do|da|dos|das|para|pra|pro)(?: o| a| os| as)?) [a-z]+(?: (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|e)\b)[a-z]+)*|(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)(?: (?:japones|japonesa|coreano|coreana|chines|chinesa|dublado|dublada|legendado|legendada|antigo|antiga|recente|novo|nova|brasileiro|brasileira))?(?: em (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|nota|review|reviews|forum|feed|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+(?: [a-z]+){0,6}(?=$| e (?:nota|review|reviews|forum|feed)\b)|em (?:(?:algodao|couro|vidro|papel|madeira|metal|ferro|aco|plastico|tecido|linho|seda|la|ceramica|porcelana|marmore|granito|pedra|bronze|prata|ouro|cobre|zinco|titanio|carbono|borracha|espuma|feltro|cetim|jeans|denim|palha|bambu|vime|argila|gesso|cimento|tinta)(?: [a-z]+)*|[a-z]+s(?: [a-z]+)+|(?:preto|branco|azul|verde|vermelho|amarelo|rosa|roxo|laranja|cinza|marrom|dourado|prateado|colorido|colorida)(?: [a-z]+)+|[a-z]+ [a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva|ante|ente|igo|iga|eis)|sepia|aquarela|guache|nanquim|carvao|oleo|acrilica|pastel|veludo|neon|vintage|retro|[a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva)|[a-z]+ [a-z]+(?:to|ta|tos|tas)))?|(?:dublado|dublada|legendado|legendada|japones|japonesa|japoneses|coreano|coreana|chines|chinesa|brasileiro|brasileira|americano|americana|antigo|antiga|recente|novo|nova|classico|classica|moderno|moderna|retro|curto|curta|longo|longa|finalizado|finalizada|legendas|legenda|audio|dublagem)(?: (?:em|de|da|do) (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: [a-z]+)?| (?:brasileiro|brasileira|original|limpo|limpa|coloridas|colorida|coloridos|antiga|antigo|legendado|legendada|dublado|dublada|japones|japonesa|coreano|coreana|chines|chinesa|recente|novo|nova))?(?: e (?:legendas|legenda|audio|dublagem)(?: [a-z]+)?)*|de (?:epoca|verdade|qualidade|origem|autor|autora|estudio|temporada|anime|filme|serie)(?: [a-z]+)?|(?:que|onde) (?:(?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|manda|mostra|recomenda|nota)\b)[a-z]+)(?: (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|manda|mostra|recomenda|nota)\b)[a-z]+)*|[a-z]+(?:ado|ada|idos|idas|ido|ida|oso|osa|avel|ivel|ico|ica|eiro|eira|ense)(?: em [a-z]+(?: [a-z]+)?)?))*$""",
+                """^(?: ?(?:e )?(?:de fora|da biblioteca|do anilist|(?:sem|nem) (?:nenhum |nenhuma |algum |alguma )?[a-z]+(?: nenhum| nenhuma| algum| alguma| mesmo| demais| muito| viu| ta| ne| pra caramba| de (?:jeito|forma|maneira) (?:nenhum|nenhuma|algum|alguma)| em hipotese alguma| por nada)*|com (?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)(?: (?:japones|japonesa|coreano|coreana|chines|chinesa|dublado|legendado|antigo|recente))?|com (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: (?!(?:e|em|de|da|do|das|dos|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+)*(?: e (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: (?!(?:e|em|de|da|do|das|dos|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+)*)*(?: (?:em|de|da|do|das|dos) (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: [a-z]+)*)?|em (?:preto e branco|colorido|colorida|japones|coreano|portugues|ingles|espanhol)(?: [a-z]+)?|em (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+ e (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+|em (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|nota|review|reviews|forum|feed|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+(?: [a-z]+){0,6}(?=$| e (?:nota|review|reviews|forum|feed)\b)|em (?:(?:algodao|couro|vidro|papel|madeira|metal|ferro|aco|plastico|tecido|linho|seda|la|ceramica|porcelana|marmore|granito|pedra|bronze|prata|ouro|cobre|zinco|titanio|carbono|borracha|espuma|feltro|cetim|jeans|denim|palha|bambu|vime|argila|gesso|cimento|tinta)(?: [a-z]+)*|[a-z]+s(?: [a-z]+)+|(?:preto|branco|azul|verde|vermelho|amarelo|rosa|roxo|laranja|cinza|marrom|dourado|prateado|colorido|colorida)(?: [a-z]+)+|[a-z]+ [a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva|ante|ente|igo|iga|eis)|sepia|aquarela|guache|nanquim|carvao|oleo|acrilica|pastel|veludo|neon|vintage|retro|[a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva)|[a-z]+ [a-z]+(?:to|ta|tos|tas))|(?:em|de) (?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)(?: (?:japones|japonesa|coreano|coreana|chines|chinesa|dublado|legendado|antigo|recente))?|(?:muito |demais |super |bem )?(?:por favor|por gentileza|pfv|please|obrigado|obrigada|brigado|brigada|valeu|thanks|thank you)(?: (?:demais|muito|mesmo|viu|ta|ne|pra caramba|pra dedeu|um montao|[a-z]+mente)| (?:de|do|da|dos|das) (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+(?: (?!(?:e|com|sem|nem|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+)*)*|(?:e )?(?:nota|review|reviews|forum|feed) (?:de|do|da|dos|das|pro|pra|para|quanto (?:a|ao|aos|as)|sobre (?:o|a|os|as)|em relacao (?:a|ao|aos|as)|sobre|acerca (?:de|do|da|dos|das)|a respeito (?:de|do|da|dos|das)|no que toca (?:a|ao|aos|as)|voltad[oa]s? (?:para|pra|pro)(?: o| a| os| as)?|(?:n[oa] )?[a-z]+(?:do|da|dos|das|te|tes|iva|ivo|ivas|ivos) (?:a|ao|aos|as|de|do|da|dos|das|para|pra|pro)(?: o| a| os| as)?) [a-z]+(?: (?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|e)\b)[a-z]+)*|(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)(?: (?:japones|japonesa|coreano|coreana|chines|chinesa|dublado|dublada|legendado|legendada|antigo|antiga|recente|novo|nova|brasileiro|brasileira))?(?: em (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|nota|review|reviews|forum|feed|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)[a-z]+(?: [a-z]+){0,6}(?=$| e (?:nota|review|reviews|forum|feed)\b)|em (?:(?:algodao|couro|vidro|papel|madeira|metal|ferro|aco|plastico|tecido|linho|seda|la|ceramica|porcelana|marmore|granito|pedra|bronze|prata|ouro|cobre|zinco|titanio|carbono|borracha|espuma|feltro|cetim|jeans|denim|palha|bambu|vime|argila|gesso|cimento|tinta)(?: [a-z]+)*|[a-z]+s(?: [a-z]+)+|(?:preto|branco|azul|verde|vermelho|amarelo|rosa|roxo|laranja|cinza|marrom|dourado|prateado|colorido|colorida)(?: [a-z]+)+|[a-z]+ [a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva|ante|ente|igo|iga|eis)|sepia|aquarela|guache|nanquim|carvao|oleo|acrilica|pastel|veludo|neon|vintage|retro|[a-z]+(?:ico|ica|oso|osa|avel|ivel|ado|ada|ido|ida|eiro|eira|ense|al|ar|ivo|iva)|[a-z]+ [a-z]+(?:to|ta|tos|tas)))?|(?:dublado|dublada|legendado|legendada|japones|japonesa|japoneses|coreano|coreana|chines|chinesa|brasileiro|brasileira|americano|americana|antigo|antiga|recente|novo|nova|classico|classica|moderno|moderna|retro|curto|curta|longo|longa|finalizado|finalizada|legendas|legenda|audio|dublagem)(?: (?:em|de|da|do) (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror)\b)[a-z]+(?: [a-z]+)?| (?:brasileiro|brasileira|original|limpo|limpa|coloridas|colorida|coloridos|antiga|antigo|legendado|legendada|dublado|dublada|japones|japonesa|coreano|coreana|chines|chinesa|recente|novo|nova))?(?: e (?:legendas|legenda|audio|dublagem)(?: [a-z]+)?)*|de (?:epoca|verdade|qualidade|origem|autor|autora|estudio|temporada|anime|filme|serie)(?: [a-z]+)?|(?:que|onde) (?:(?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|manda|mostra|recomenda|nota)\b)[a-z]+)(?: (?!(?:terror|romance|comedia|drama|acao|aventura|fantasia|misterio|suspense|horror|manda|mostra|recomenda|nota)\b)[a-z]+)*|[a-z]+(?:ado|ada|idos|idas|ido|ida|oso|osa|avel|ivel|ico|ica|eiro|eira|ense)(?: em [a-z]+(?: [a-z]+)?)?))*$""",
             ).containsMatchIn(tailRest)
             val tailExtraGenres = if (genreIdx >= 0) {
                 tailWords.drop(genreIdx + 1)
@@ -9726,7 +9834,7 @@ class ReiIaBrain(
                     .sortedByDescending { it.length }
                     .joinToString("|") { Regex.escape(it) }
                 val notaExtra = Regex(
-                    """\b(nota|review|reviews|forum|feed) (?:de|do|da|dos|das|pro|pra|para|sobre (?:o|a|os|as)|sobre|quanto (?:a|ao|aos|as)|em relacao (?:a|ao|aos|as)|acerca (?:de|do|da|dos|das)|a respeito (?:de|do|da|dos|das)|no que toca (?:a|ao|aos|as)|voltad[oa]s? (?:para|pra|pro)(?: o| a| os| as)?|[a-z]+(?:do|da|dos|das|te|tes) (?:a|ao|aos|as|de|do|da|dos|das|para|pra|pro)(?: o| a| os| as)?) ([a-z]+(?: [a-z]+)*?)(?: (?:e )?(?:$genAltExtra)(?: (?!(?:e|nota|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)(?!(?:$genAltExtra)\b)[a-z]+)*(?: e (?:$genAltExtra)(?: (?!(?:e|nota|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)(?!(?:$genAltExtra)\b)[a-z]+)*)*)?$""",
+                    """\b(nota|review|reviews|forum|feed) (?:de|do|da|dos|das|pro|pra|para|sobre (?:o|a|os|as)|sobre|quanto (?:a|ao|aos|as)|em relacao (?:a|ao|aos|as)|acerca (?:de|do|da|dos|das)|a respeito (?:de|do|da|dos|das)|no que toca (?:a|ao|aos|as)|voltad[oa]s? (?:para|pra|pro)(?: o| a| os| as)?|(?:n[oa] )?[a-z]+(?:do|da|dos|das|te|tes|iva|ivo|ivas|ivos) (?:a|ao|aos|as|de|do|da|dos|das|para|pra|pro)(?: o| a| os| as)?) ([a-z]+(?: [a-z]+)*?)(?: (?:e )?(?:$genAltExtra)(?: (?!(?:e|nota|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)(?!(?:$genAltExtra)\b)[a-z]+)*(?: e (?:$genAltExtra)(?: (?!(?:e|nota|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera)\b)(?!(?:$genAltExtra)\b)[a-z]+)*)*)?$""",
                 ).find(tailRest)
                 // pAD: rabo modificador material —
                 // em algodao cru/couro legitimo/vidro
@@ -9745,7 +9853,9 @@ class ReiIaBrain(
                         // isopor (1-3 palavras, sem
                         // genero/nota/entrega) nomeado
                         // por papel, sem whitelist.
-                        (mod.split(" ").size <= 7 &&
+                        // pAG: rabo sem teto — modificador
+                        // de 9+ palavras nomeado inteiro.
+                        (mod.isNotBlank() &&
                             genreOf(mod) == null &&
                             !containsAny(
                                 mod, "nota", "review",
@@ -10111,7 +10221,7 @@ class ReiIaBrain(
             // pP: aversao alergia classe — tenho alergia a/
             // sou alergico a evitam igual a pavor/medo
             // (QA20 fam.6).
-            """^(?:tenho (?:uma? )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:de|a|por|em|contra|com)|sou alergic[oa] a|nao suporto|nao aguento|suporto nao|aguento nao) ([a-z]+(?: [a-z]+)?)(?: guarda isso| guarda| anota isso)?$""",
+            """^(?:tenho (?:uma? )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|que (?:veio|vem|surgiu|nasceu|partiu|saiu|chegou) (?:da|do|das|dos|de|na|no|nas|nos) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|de (?:autoria|criacao|obra) (?:da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:de|a|por|em|contra|com)|sou alergic[oa] a|nao suporto|nao aguento|suporto nao|aguento nao) ([a-z]+(?: [a-z]+)?)(?: guarda isso| guarda| anota isso)?$""",
         ).find(q)?.let { m ->
             val genre = genreOf(m.groupValues[1])
             if (genre != null) return factReply(
@@ -10123,7 +10233,7 @@ class ReiIaBrain(
             // pO: aversao qualquer pedido — nao aguento/
             // tenho horror a + entrega composta registra a
             // restricao E entrega, sem sumir (fam.6).
-            """^(?:nao suporto|nao aguento|tenho (?:uma? )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:de|a|por|em|contra|com)|sou alergic[oa] a|odeio|detesto|evito) ([a-z]+(?: [a-z]+)?)[ ,]+((?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|quero) .+)$""",
+            """^(?:nao suporto|nao aguento|tenho (?:uma? )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|que (?:veio|vem|surgiu|nasceu|partiu|saiu|chegou) (?:da|do|das|dos|de|na|no|nas|nos) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|de (?:autoria|criacao|obra) (?:da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:de|a|por|em|contra|com)|sou alergic[oa] a|odeio|detesto|evito) ([a-z]+(?: [a-z]+)?)[ ,]+((?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|quero) .+)$""",
         ).find(q)?.let { m ->
             val genre = genreOf(m.groupValues[1])
             if (genre != null) {
@@ -10688,7 +10798,7 @@ class ReiIaBrain(
         // seis corrige pra 24 (teto 8 com aviso abaixo),
         // nunca repete a rejeitada (QA21 fam.7).
         Regex(
-            """\bera ((?:(?:$pABNumAlt) (?:[a-z]+lhoes|[a-z]+lhao|centenas|milhares)(?: e mei[oa])?|uma centena e meia|uma centena|duas centenas|uma? milhar|(?:dois|tres|quatro|cinco|seis|sete|oito|nove) mil(?: e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos))?|mil e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)|(?:uma|duas|tres|quatro|cinco|seis|\d+) duzias?(?: e meia)?|meia duzia e meia|uma duzia e meia|duzia e meia|meia duzia|metade d[ae] duzia|duzia|(?:meia duzia|uma duzia|duzia|metade d[ae] duzia|(?:um|dois|tres|quatro|cinco|seis|sete|oito) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?) de duzia) mais (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|vinte|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|metade d[ae] duzia)|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|cem|mil|vinte|trinta|quarenta|cinquenta|\d+)) nao (?:(?:uma|duas|tres|quatro|cinco|seis|\d+) duzias?(?: e meia)?|meia duzia e meia|uma duzia e meia|duzia e meia|meia duzia|metade d[ae] duzia|duzia|(?:meia duzia|uma duzia|duzia|metade d[ae] duzia|(?:um|dois|tres|quatro|cinco|seis|sete|oito) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?) de duzia) mais (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|vinte|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|metade d[ae] duzia)|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|cem|mil|vinte|trinta|quarenta|cinquenta|\d+)\b""", // pW: correcao vinte e um duodecimo
+            """\bera ((?:(?:$pABNumAlt) (?:[a-z]+lhoes|[a-z]+lhao|centenas|milhares)(?: e mei[oa])?|uma centena e meia|uma centena|duas centenas|uma? milhar|(?:dois|tres|quatro|cinco|seis|sete|oito|nove) mil(?: e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas))?|mil e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)|(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) duzias?(?: e meia)?|meia duzia e meia|uma duzia e meia|duzia e meia|meia duzia|metade d[ae] duzia|duzia|(?:meia duzia|uma duzia|duzia|metade d[ae] duzia|(?:um|dois|tres|quatro|cinco|seis|sete|oito) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?) de duzia) mais (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|vinte|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|metade d[ae] duzia)|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|cem|mil|vinte|trinta|quarenta|cinquenta|\d+)) nao (?:(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) duzias?(?: e meia)?|meia duzia e meia|uma duzia e meia|duzia e meia|meia duzia|metade d[ae] duzia|duzia|(?:meia duzia|uma duzia|duzia|metade d[ae] duzia|(?:um|dois|tres|quatro|cinco|seis|sete|oito) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?) de duzia) mais (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|vinte|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|metade d[ae] duzia)|(?:um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) (?:quartos?|tercos?|quintos?|sextos?|setimos?|oitavos?|nonos?|decimos?|undecimos?|duodecimos?|vigesimos?|centesimos?|milesimos?) de duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|cem|mil|vinte|trinta|quarenta|cinquenta|\d+)\b""", // pW: correcao vinte e um duodecimo
         ).find(q)?.let { m ->
             val qty = pOQtyWord(m.groupValues[1]) ?: 3
             val genrePart = ctx.genre?.let {
@@ -17746,11 +17856,11 @@ class ReiIaBrain(
             // pAB: comunidade nota acerca — acerca
             // do/da e a respeito de executam igual a
             // nota de/do (AF4/QA32-4).
-            Regex("""(?:nota|notas|media|avaliacao|reviews?|revil|resenhas?|criticas?|forum|forun|discussoes|discussao|feed|atividades|topicos|comentarios)(?: (?!de |do |da |dos |das |sobre |acerca |em |no |na )[a-z]+)? (?:de|do|da|dos|das|sobre|acerca (?:de|do|da|dos|das)|a respeito (?:de|do|da|dos|das)|[a-z]+(?:do|da|dos|das|te|tes) (?:a|ao|aos|as|de|do|da|dos|das)|em) (.+)$"""),
+            Regex("""(?:nota|notas|media|avaliacao|reviews?|revil|resenhas?|criticas?|forum|forun|discussoes|discussao|feed|atividades|topicos|comentarios)(?: (?!de |do |da |dos |das |sobre |acerca |em |no |na )[a-z]+)? (?:de|do|da|dos|das|sobre|acerca (?:de|do|da|dos|das)|a respeito (?:de|do|da|dos|das)|(?:n[oa] )?[a-z]+(?:do|da|dos|das|te|tes|iva|ivo|ivas|ivos) (?:a|ao|aos|as|de|do|da|dos|das)|em) (.+)$"""),
             // pAE: nota prep toca comunidade —
             // nota no que toca ao X / voltada para
             // o X executa igual a nota de X.
-            Regex("""(?:nota|notas|reviews?|resenhas?|forum|feed) (?:no que toca (?:a|ao|aos|as)|voltad[oa]s? (?:para|pra|pro)(?: o| a| os| as)?|[a-z]+(?:do|da|dos|das|te|tes) (?:a|ao|aos|as|para|pra|pro|de|do|da)(?: o| a| os| as)?) (.+)$"""),
+            Regex("""(?:nota|notas|reviews?|resenhas?|forum|feed) (?:no que toca (?:a|ao|aos|as)|voltad[oa]s? (?:para|pra|pro)(?: o| a| os| as)?|(?:n[oa] )?[a-z]+(?:do|da|dos|das|te|tes|iva|ivo|ivas|ivos) (?:a|ao|aos|as|para|pra|pro|de|do|da)(?: o| a| os| as)?) (.+)$"""),
             Regex("""(?:falam|fala|falaram|acha|acham|dizem|opiniao) (?:de|sobre) (.+)$"""),
             Regex("""(?:falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando) (?:de|do|da|sobre) (.+)$"""),
             Regex("""falou do final (?:de|do|da) (.+)$"""),
@@ -18733,7 +18843,7 @@ class ReiIaBrain(
             // balaio/uma gamela/uma avalanche de
             // vira uns, nunca 1 silencioso.
             Regex(
-                """\b(?:uma? )?(?:penca|ruma|carrada|montonada|batelada|enxurrada|tonelada|pilha|montanha|punhado|bocado|porcao|avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|pacote|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|sacola|cesta|caixa|saco|sacola|balde|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|tsunami|mare|onda|chuva|tempestade|furacao|enxame|multidao|legiao|exercito|frota|rebanho|cardume|bando|colecao|conjunto) de (?!(?:fora|biblioteca|anilist)\b)(?=[a-z])""",
+                """\b(?:uma? )?(?:penca|ruma|carrada|montonada|batelada|enxurrada|tonelada|pilha|montanha|punhado|bocado|porcao|avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|saco|balde|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|tsunami|mare|onda|chuva|tempestade|furacao|enxame|multidao|legiao|exercito|frota|rebanho|cardume|bando|colecao|conjunto) de (?!(?:fora|biblioteca|anilist)\b)(?=[a-z])""",
             ), "uns ",
         ).replace(
             Regex(
@@ -18870,7 +18980,7 @@ class ReiIaBrain(
         // na segunda canonizacao (AA2/QA27-2).
         cur = cur.replace(
             Regex(
-                """\b(?:uma? )?(?:porrada|montes|monte|penca|ruma|carrada|montonada|punhado|bocado|porcao|batelada|enxurrada|tonelada|pilha|montanha|montao|tantao|avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|pacote|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|sacola|cesta|caixa|saco|sacola|balde|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|tsunami|mare|onda|chuva|tempestade|furacao|enxame|multidao|legiao|exercito|frota|rebanho|cardume|bando|colecao|conjunto) de (?!(?:fora|biblioteca|anilist)\b)(?=[a-z])""",
+                """\b(?:uma? )?(?:porrada|montes|monte|penca|ruma|carrada|montonada|punhado|bocado|porcao|batelada|enxurrada|tonelada|pilha|montanha|montao|tantao|avalanche|balaio|gamela|cesto|gaveta|bau|carreta|armario|estante|prateleira|arquivo|pasta|feixe|molho|cacho|buque|vagao|caminhao|barco|navio|trem|container|engradado|caixote|alguidar|cuia|barril|mochila|revoada|fruteira|manada|alcateia|matilha|ninhada|tonel|tina|gamelao|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|saco|balde|bacia|bandeja|tigela|panela|pote|jarra|garrafa|mala|tsunami|mare|onda|chuva|tempestade|furacao|enxame|multidao|legiao|exercito|frota|rebanho|cardume|bando|colecao|conjunto) de (?!(?:fora|biblioteca|anilist)\b)(?=[a-z])""",
             ), "uns ",
         ).replace(
             Regex(
@@ -18911,6 +19021,8 @@ class ReiIaBrain(
                     "franquia", "trilogia", "universo",
                     // pAE: canon unidade box — idem.
                     "box", "pack", "bundle", "caixa", "kit", "lote", "pacote",
+                    // pAG: canon unidade recipiente.
+                    "cesta", "fardo", "sacola", "bolsa",
                     "revista", "numero", "item",
                     "unidade", "peca", "obra", "titulo",
                     "anime", "animes", "story", "scene",
@@ -19012,10 +19124,15 @@ class ReiIaBrain(
                 // consome como pessoa no dativo;
                 // titulo conhecido ja barrado acima.
                 (wsDativo.size == 1 &&
-                    wsDativo[0].length >= 5 &&
+                    wsDativo[0].length >= 4 &&
                     Regex(
-                        """(?:ton|son|ley|ney|rey|van|ian|iel|ias)$""",
-                    ).containsMatchIn(wsDativo[0]))
+                        """(?:ton|son|ley|ney|rey|van|ian|iel|ias|con|ue|eu)$""",
+                    ).containsMatchIn(wsDativo[0])))
+            // pAG: dativo sintaxe — fecha o if( e o
+            // grupo && ( antes do bloco (faltava um
+            // ')': build vermelho 18981/19022);
+            // maicon/kaue pessoa pela mesma
+            // morfologia de nome (-con/-ue).
             ) {
                 // pACfix: dativo duplicata removida (build vermelho).
                 m.value
@@ -20674,7 +20791,7 @@ class ReiIaBrain(
                 // tempo/plano por familia libera (em doze
                 // vezes, no plano anual, no vale refeicao,
                 // com pontos, usando vale cultura) (V1).
-                """\brei[^a-z0-9]+(?:e\s+(?!(?:pra|para|mesmo|ai|aqui|o reianix|a ia)\b)\w+|(?!(?:reianix|verdade|mesmo|ai|aqui|ia|pra|para|que|daqui|do reianix|da reianix|de verdade|completo|completa|todo|toda|inteiro|inteira|cada|mensal|mensalmente|anual|anualmente|semanal|semanalmente|diariamente|quinzenal|quinzenalmente|trimestral|trimestralmente|semestral|semestralmente|diario|diaria|hoje|agora|amanha|ontem|parcelado|parcelada|desconto|pix|reais|total|preco|valor|assinatura|premium|gratis|(?:na|no|em|de|por|ao|a|cada|via|com|sem) (?:(?:pontos|ponto|moedas|moeda)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)))|(?:mes|semana|ano|dia|quinzena|trimestre|semestre|total|pix|fim|final|desconto|reais|cartao|boleto|dinheiro|vista|debito|credito|cupom|oferta|promocao|juros|parcelas|prazo|transferencia|fiado|entrada|carne|cashback|financiamento|prestacao|prestacoes|mensalidade|anuidade|taxa|tarifa|deposito|vale|plano|pacote|combo|assinatura|anual|mensal|vitalicio|cheque|ted|doc|nota|crediario|qr|criptomoeda|criptomoedas|cripto|bitcoin|ethereum|dogecoin|stablecoin|litecoin|solana|usdt|usdc|[a-z]+coin|ether|ethers|satoshi|satoshis|token|tokens|wei|gwei|lamport|lamports|nft|wallet|carteira|fiado)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:(?:do|da|dos|das) [a-z]+|de (?:(?:meu|minha|seu|sua|nosso|nossa) [a-z]+|outr[oa]s?(?: pessoa| gente)?|uma? [a-z]+|amig[oa]s?|colegas?|irmaos?|irmas?|mae|pai|vizinh[oa]s?|terceir[oa]s?|alguem|outrem|conhecid[oa]s?)|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))(?: [a-z]+)?|(?:em|a|por|via) (?:[a-z]+|\d+) (?:vezes|parcelas|prestacoes)|com (?:(?:pontos|ponto|moedas|moeda)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)))|(?:desconto|pix|cartao|boleto|juros|cupom|oferta|cashback|vale|cheque|transferencia|deposito|nota|ted|doc|carne|especie|dinheiro|crediario|qr|criptomoeda|criptomoedas|cripto|bitcoin|ethereum|dogecoin|stablecoin|litecoin|solana|usdt|usdc|[a-z]+coin|ether|ethers|satoshi|satoshis|token|tokens|wei|gwei|lamport|lamports|nft|wallet|carteira|fiado)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:(?:do|da|dos|das) [a-z]+|de (?:(?:meu|minha|seu|sua|nosso|nossa) [a-z]+|outr[oa]s?(?: pessoa| gente)?|uma? [a-z]+|amig[oa]s?|colegas?|irmaos?|irmas?|mae|pai|vizinh[oa]s?|terceir[oa]s?|alguem|outrem|conhecid[oa]s?)|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))|sem (?:desconto|juros|promocao|cupom|oferta|entrada|taxa)|em (?:parcelas|promocao|credito|oferta|debito)|na promocao|no credito|no debito|parcelas|credito|debito|boleto|cupom|oferta|juros|promocao|vitalicio|carne|cashback|fiado|prazo|transferencia|proximo mes|mes passado|esse fim de semana|fim de semana|(?:mes|semana|ano|quinzena) (?:seguinte|passado|passada|que vem|anterior|proximo|proxima)|de [a-z]+ em [a-z]+ (?:dias|meses|semanas|anos)|(?:esse|este|neste|nesse|naquele|naquela) (?:mes|ano|semana|quinzena|fim)|(?:mes|semana|ano) que vem|todos os (?:meses|anos|dias)|de mes em mes|mes a mes|semana a semana|[a-z]+ndo (?:hoje|agora|amanha|ja|a vista|(?:em|com|via|por) [a-z]+(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)|vizinh[oa]s?))|(?:(?:com|via|por|em|no|na|pelo|pela|a) )?(?:o |a |os |as |um |uma )?(?:meu |minha |meus |minhas |seu |sua )?(?:(?:vale|plano|pacote|pix|cartao|boleto|cupom|assinatura|dinheiro|credito|debito|aplicativo|app|celular|telefone|transferencia|deposito|cheque|conta|especie|carne|ted|doc|nota|crediario|qr|criptomoeda|criptomoedas|cripto|bitcoin|ethereum|dogecoin|stablecoin|litecoin|solana|usdt|usdc|[a-z]+coin|ether|ethers|satoshi|satoshis|token|tokens|wei|gwei|lamport|lamports|nft|wallet|carteira|fiado)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:(?:do|da|dos|das) [a-z]+|de (?:(?:meu|minha|seu|sua|nosso|nossa) [a-z]+|outr[oa]s?(?: pessoa| gente)?|uma? [a-z]+|amig[oa]s?|colegas?|irmaos?|irmas?|mae|pai|vizinh[oa]s?|terceir[oa]s?|alguem|outrem|conhecid[oa]s?)|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)))|(?:pontos|ponto|moedas|moeda)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))(?: (?!do |da |de )[a-z]+)?)|(?:plano|assinatura|vale|pacote)(?: (?:e )?(?!(?:do|da|dos|das|de|pertencentes?|pertence|cujo|cuja|cujos|cujas|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)|vizinh[oa]s?|adversario|terceiro|terceira|alheio|alheia|estrangeiro|estrangeira|estrangeiros|estrangeiras|externo|externa|externos|externas|adversaria|adversarias|adversarios|terceiros|terceiras|alheios|alheias|vizinho|vizinha|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota)\b)[a-z]+)*+(?!(?: (?:que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))|(?:no|na|em|com|via|por|pelo|pela|atraves de|por meio de|mediante) (?!(?:selva|floresta|praia|cidade|reino|castelo|trono|coroa|espada|cavalo|chamas|guerra|batalha|festa|igreja|escola|hospital|mercado|parque|rua|estrada|campo|sitio|fazenda|montanha|ilha|deserto|neve|chuva|sol|lua|mar|rio|lago|ceu|terra|inferno|paraiso|palacio|torre|ponte|navio|barco|trem|carro|moto|bicicleta|onibus|aviao|jogo|filme|livro|historia|novela|serie|anime|manga|desenho|pintura|foto|imagem|video|musica|cancao|danca|baile|show|teatro|cinema)\b)[a-z]+(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)|vizinh[oa]s?))|a (?:vista|prazo|partir))\b)\w+)""",
+                """\brei[^a-z0-9]+(?:e\s+(?!(?:pra|para|mesmo|ai|aqui|o reianix|a ia)\b)\w+|(?!(?:reianix|verdade|mesmo|ai|aqui|ia|pra|para|que|daqui|do reianix|da reianix|de verdade|completo|completa|todo|toda|inteiro|inteira|cada|mensal|mensalmente|anual|anualmente|semanal|semanalmente|diariamente|quinzenal|quinzenalmente|trimestral|trimestralmente|semestral|semestralmente|diario|diaria|hoje|agora|amanha|ontem|parcelado|parcelada|desconto|pix|reais|total|preco|valor|assinatura|premium|gratis|(?:na|no|em|de|por|ao|a|cada|via|com|sem) (?:(?:pontos|ponto|moedas|moeda)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)))|(?:mes|semana|ano|dia|quinzena|trimestre|semestre|total|pix|fim|final|desconto|reais|cartao|boleto|dinheiro|vista|debito|credito|cupom|oferta|promocao|juros|parcelas|prazo|transferencia|fiado|entrada|carne|cashback|financiamento|prestacao|prestacoes|mensalidade|anuidade|taxa|tarifa|deposito|vale|plano|pacote|combo|assinatura|anual|mensal|vitalicio|cheque|ted|doc|nota|crediario|qr|criptomoeda|criptomoedas|cripto|bitcoin|ethereum|dogecoin|stablecoin|litecoin|solana|usdt|usdc|[a-z]+coin|ether|ethers|satoshi|satoshis|token|tokens|wei|gwei|lamport|lamports|nft|wallet|carteira|fiado)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:(?:do|da|dos|das) [a-z]+|de (?:(?:meu|minha|seu|sua|nosso|nossa) [a-z]+|outr[oa]s?(?: pessoa| gente)?|uma? [a-z]+|amig[oa]s?|colegas?|irmaos?|irmas?|mae|pai|vizinh[oa]s?|terceir[oa]s?|alguem|outrem|conhecid[oa]s?)|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))(?: [a-z]+)?|(?:em|a|por|via) (?:[a-z]+|\d+) (?:vezes|parcelas|prestacoes)|com (?:(?:pontos|ponto|moedas|moeda)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)))|(?:desconto|pix|cartao|boleto|juros|cupom|oferta|cashback|vale|cheque|transferencia|deposito|nota|ted|doc|carne|especie|dinheiro|crediario|qr|criptomoeda|criptomoedas|cripto|bitcoin|ethereum|dogecoin|stablecoin|litecoin|solana|usdt|usdc|[a-z]+coin|ether|ethers|satoshi|satoshis|token|tokens|wei|gwei|lamport|lamports|nft|wallet|carteira|fiado)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:(?:do|da|dos|das) [a-z]+|de (?:(?:meu|minha|seu|sua|nosso|nossa) [a-z]+|outr[oa]s?(?: pessoa| gente)?|uma? [a-z]+|amig[oa]s?|colegas?|irmaos?|irmas?|mae|pai|vizinh[oa]s?|terceir[oa]s?|alguem|outrem|conhecid[oa]s?)|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))|sem (?:desconto|juros|promocao|cupom|oferta|entrada|taxa)|em (?:parcelas|promocao|credito|oferta|debito)|na promocao|no credito|no debito|parcelas|credito|debito|boleto|cupom|oferta|juros|promocao|vitalicio|carne|cashback|fiado|prazo|transferencia|proximo mes|mes passado|esse fim de semana|fim de semana|(?:mes|semana|ano|quinzena) (?:seguinte|passado|passada|que vem|anterior|proximo|proxima)|de [a-z]+ em [a-z]+ (?:dias|meses|semanas|anos)|(?:esse|este|neste|nesse|naquele|naquela) (?:mes|ano|semana|quinzena|fim)|(?:mes|semana|ano) que vem|todos os (?:meses|anos|dias)|de mes em mes|mes a mes|semana a semana|[a-z]+ndo (?:hoje|agora|amanha|ja|a vista|(?:em|com|via|por) [a-z]+(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)|vizinh[oa]s?))|(?:(?:com|via|por|em|no|na|pelo|pela|a) )?(?:o |a |os |as |um |uma )?(?:meu |minha |meus |minhas |seu |sua )?(?:(?:vale|plano|pacote|pix|cartao|boleto|cupom|assinatura|dinheiro|credito|debito|aplicativo|app|celular|telefone|transferencia|deposito|cheque|conta|especie|carne|ted|doc|nota|crediario|qr|criptomoeda|criptomoedas|cripto|bitcoin|ethereum|dogecoin|stablecoin|litecoin|solana|usdt|usdc|[a-z]+coin|ether|ethers|satoshi|satoshis|token|tokens|wei|gwei|lamport|lamports|nft|wallet|carteira|fiado)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:(?:do|da|dos|das) [a-z]+|de (?:(?:meu|minha|seu|sua|nosso|nossa) [a-z]+|outr[oa]s?(?: pessoa| gente)?|uma? [a-z]+|amig[oa]s?|colegas?|irmaos?|irmas?|mae|pai|vizinh[oa]s?|terceir[oa]s?|alguem|outrem|conhecid[oa]s?)|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)))|(?:pontos|ponto|moedas|moeda)(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))(?: (?!do |da |de )[a-z]+)?)|(?:plano|assinatura|vale|pacote)(?: (?:e )?(?!(?:do|da|dos|das|de|pertencentes?|pertence|cujo|cuja|cujos|cujas|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)|vizinh[oa]s?|adversario|terceiro|terceira|alheio|alheia|estrangeiro|estrangeira|estrangeiros|estrangeiras|externo|externa|externos|externas|adversaria|adversarias|adversarios|terceiros|terceiras|alheios|alheias|vizinho|vizinha|manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota)\b)[a-z]+)*+(?!(?: (?:que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|vizinh[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas))))|(?:no|na|em|com|via|por|pelo|pela|atraves de|por meio de|mediante) (?!(?:selva|floresta|praia|cidade|reino|castelo|trono|coroa|espada|cavalo|chamas|guerra|batalha|festa|igreja|escola|hospital|mercado|parque|rua|estrada|campo|sitio|fazenda|montanha|ilha|deserto|neve|chuva|sol|lua|mar|rio|lago|ceu|terra|inferno|paraiso|palacio|torre|ponte|navio|barco|trem|carro|moto|bicicleta|onibus|aviao|jogo|filme|livro|historia|novela|serie|anime|manga|desenho|pintura|foto|imagem|video|musica|cancao|danca|baile|show|teatro|cinema)\b)[a-z]+(?![a-z])(?!(?: (?:e )?(?!(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|nota|review|forum|feed)\b)[a-z]+)*? (?:que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?:me |te |lhe )?[a-z]+|(?:do|da|dos|das|de|pel[oa]s?) (?:meu |minha |seu |sua )?[a-z]+|pertencentes? (?:ao|a|aos|as) [a-z]+|que pertence (?:ao|a) [a-z]+|cuj[oa]s? (?:dono|dona|proprietario|proprietaria) (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|cuj[oa]s? [a-z]+ (?:e|seja|for|era|foi|seria|fosse) (?:o |a )?[a-z]+|rival|concorrente|adversari[oa]s?|terceir[oa]s?|alhei[oa]s?|estrangeir[oa]s?|extern[oa]s?|emprestad[oa]s?|roubad[oa]s?|furtad[oa]s?|piratas?|clonad[oa]s?|falsificad[oa]s?|desviad[oa]s?|contrabandead[oa]s?|contrabando|roubo|furto|desvio|ilega(?:l|is)|ilicit[oa]s?|alugad[oa]s?|compartilhad[oa]s?|hackead[oa]s?|cedid[oa]s?|del[ea]s?\b|seu\b|sua\b|seus\b|suas\b|(?!(?:parcelad|assinad|comprad|acumulad|guardad|dourad|pratead|colorid|ativad|liberad|renovad|contratad|suad|ganhad|conquistad|juntad|economizad|poupad|trabalhad|ralad|merecid|batalhad|lutad|sofrid|pegad no batente)[oa]s?\b)[a-z]+(?:ado|ada|ados|adas|ido|ida|idos|idas)|vizinh[oa]s?))|a (?:vista|prazo|partir))\b)\w+)""",
                 // pAB: custo meio prep — meio qualquer
                 // tambem na prep (no polkadot), dono/
                 // lugar/objeto continua barrando igual
@@ -20709,10 +20826,24 @@ class ReiIaBrain(
             // conchinhas, tampinhas e botoes;
             // virgula some na normalizacao)
             // declara todos os meios, nenhum some.
+            // pAG: custo meios sem teto — cadeia
+            // coordenada inteira declarada (5+ meios
+            // nao somem); cadeia para na relativa
+            // (que nos assinamos nao vira meio).
             val pACMeios = Regex(
-                """\b(?:em|com|via|no|na|pelo|pela|por|atraves de|por meio de|mediante) ([a-z]+(?: (?:e )?[a-z]+){0,3})\b""",
+                """\b(?:em|com|via|no|na|pelo|pela|por|atraves de|por meio de|mediante) ([a-z]+(?: (?:e )?[a-z]+)*)\b""",
             ).findAll(q).flatMap { m ->
                 m.groupValues[1].split(" ")
+                    .takeWhile {
+                        it != "que" && it !in setOf(
+                            "manda", "mostra",
+                            "recomenda", "indica",
+                            "sugere", "separa",
+                            "solta", "entrega",
+                            "libera", "nota",
+                            "review", "forum", "feed",
+                        )
+                    }
                     .filter {
                         it.isNotBlank() && it !in setOf(
                             "e", "em", "com", "via",
@@ -23555,7 +23686,7 @@ class ReiIaBrain(
                 else qtyPhrase(rest) ?: 0
             }
             Regex(
-                """^(cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)(?: e (vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?$""",
+                """^(cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)(?: e (vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?$""",
             ).find(s)?.let { m ->
                 val cent = mapOf(
                     "cento" to 100, "cem" to 100,
@@ -23675,7 +23806,7 @@ class ReiIaBrain(
         // Formatos reais (#7/#8/#24/#30): par/trio, soma e "N só".
         fun qv(s: String): Int? = qtyPhrase(s)
         // pD: qnum completo — en/es e pt longo na mesma tabela.
-        val qnum = """((?:$pABNumAlt) (?:[a-z]+lhoes|[a-z]+lhao|centenas|milhares)(?: e mei[oa])?|(?:uma?|duas|tres) (?:centenas?|milhares?)(?: e mei[oa])?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove) mil(?: e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos))?|mil e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|cem|mil|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|one|two|three|four|five|six|seven|eight|nine|ten|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|un|dos|cuatro|siete|ocho|nueve|diez)"""
+        val qnum = """((?:$pABNumAlt) (?:[a-z]+lhoes|[a-z]+lhao|centenas|milhares)(?: e mei[oa])?|(?:uma?|duas|tres) (?:centenas?|milhares?)(?: e mei[oa])?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove) mil(?: e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas))?|mil e (?:cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)|(?:cento|cem|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|duzentas|trezentas|quatrocentas|quinhentas|seiscentas|setecentas|oitocentas|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|cem|mil|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa) e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)|\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|one|two|three|four|five|six|seven|eight|nine|ten|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|un|dos|cuatro|siete|ocho|nueve|diez)"""
         // pA: qty menos elevado — subtracao e potencia por extenso/
         // simbolo ("oito menos dois" = 6, "2 elevado 3" = 8), antes
         // de soma/N+substantivo sequestrarem o segundo numero.
@@ -25010,14 +25141,12 @@ class ReiIaBrain(
             // pAE: misto numword escala — 9+9/20+20
             // e extenso grande caem no teto avisado,
             // nunca corte silencioso.
-            val numWord = """(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|vinte|trinta)"""
-            fun numValue(raw: String): Int = raw.toIntOrNull() ?: mapOf(
-                "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3,
-                "quatro" to 4, "cinco" to 5, "seis" to 6, "sete" to 7,
-                "oito" to 8, "nove" to 9, "dez" to 10,
-                "onze" to 11, "doze" to 12,
-                "vinte" to 20, "trinta" to 30,
-            )[raw] ?: 0
+            // pAG: misto numword — extenso completo
+            // na MESMA tabela pOQtyWord (quarenta
+            // nao quebra a metade).
+            val numWord = """(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento)"""
+            fun numValue(raw: String): Int =
+                pOQtyWord(raw) ?: 0
             // pA: misto resto — "6 romances, 4 da biblioteca e o
             // resto de fora" = 4+2 (resto = total - parte nomeada).
             val restoMixed = Regex(
@@ -25056,7 +25185,7 @@ class ReiIaBrain(
             var pAFLocalText = ""
             var pAFAniText = ""
             Regex(
-                "$numWord((?: [a-z]+){0,3}?) (?:da minha biblioteca|da biblioteca|de dentro) e $numWord((?: [a-z]+){0,3}?) (?:do anilist|de fora|do catalogo)",
+                "$numWord((?: [a-z]+)*?) (?:da minha biblioteca|da biblioteca|de dentro) e $numWord((?: [a-z]+)*?) (?:do anilist|de fora|do catalogo)",
             ).find(q)?.let { m ->
                 pAFAskLocal = numValue(m.groupValues[1])
                 pAFLocalText = m.groupValues[2]
@@ -25065,7 +25194,7 @@ class ReiIaBrain(
             }
             if (pAFAskLocal == null) {
                 Regex(
-                    "$numWord((?: [a-z]+){0,3}?) (?:do anilist|de fora|do catalogo) e $numWord((?: [a-z]+){0,3}?) (?:da minha biblioteca|da biblioteca|de dentro)",
+                    "$numWord((?: [a-z]+)*?) (?:do anilist|de fora|do catalogo) e $numWord((?: [a-z]+)*?) (?:da minha biblioteca|da biblioteca|de dentro)",
                 ).find(q)?.let { m ->
                     pAFAskAni = numValue(m.groupValues[1])
                     pAFAniText = m.groupValues[2]
@@ -25146,63 +25275,71 @@ class ReiIaBrain(
                         else genre
                 val aniGenre = aniGenres.firstOrNull()
                     ?: if (anyHalfGenre) null else genre
+                // pAG: misto extra metade — extraGenre
+                // global so quando nenhuma metade tem
+                // genero; com genero por metade, extra
+                // e so o 2o genero da PROPRIA metade
+                // (drama da biblioteca nao vaza pro
+                // AniList nem some do resto).
                 val localExtra =
                     localGenres.getOrNull(1)
                         ?: if (!anyHalfGenre) {
                             extraGenre
-                        } else {
-                            extraGenre?.takeIf {
-                                it != localGenre &&
-                                    localGenres
-                                        .isNotEmpty()
-                            }
-                        }
+                        } else null
                 val aniExtra = aniGenres.getOrNull(1)
                     ?: if (!anyHalfGenre) {
                         extraGenre
-                    } else {
-                        extraGenre?.takeIf {
-                            it != aniGenre &&
-                                aniGenres.isNotEmpty()
-                        }
-                    }
+                    } else null
                 val localCards = (gateway.recomendar(null, localGenre, shortOnly, localQty, excludeLocal, longOnly, recAvoidGenres - setOfNotNull(localGenre), localExtra, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
                 val aniCards = (gateway.recomendarAniList(aniGenre, trending, shortOnly, null, aniQty, excludeAni, longOnly, recAvoidGenres - setOfNotNull(aniGenre), bemAvaliado, aniExtra, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
                 val all = localCards + aniCards
                 if (all.isNotEmpty()) {
+                    // pAG: misto pendente generos —
+                    // pendente guarda genero+extra da
+                    // metade; resto pelo ENTREGUE
+                    // (biblioteca com 2 de 8: entregue
+                    // + pendente fecha 16, nao 14).
                     fun pAFHalf(
                         qty: Int,
                         g: String?,
                         src: String,
+                        extra: String? = null,
                     ): String = "recomenda $qty" +
                         (g?.let {
                             " " + genrePt(it).lowercase()
+                        } ?: "") + (extra?.let {
+                            " e " +
+                                genrePt(it).lowercase()
                         } ?: "") + " " + src
-                    val restLocal = askLocal - localQty
-                    val restAni = askAni - aniQty
+                    val restLocal = askLocal -
+                        localCards.size
+                    val restAni = askAni -
+                        aniCards.size
                     val pAFPending = when {
                         restLocal > 0 && restAni > 0 ->
                             pAFHalf(
                                 restLocal, localGenre,
                                 "da biblioteca",
+                                localExtra,
                             ) + " e " + pAFHalf(
                                 restAni, aniGenre,
-                                "do anilist",
+                                "do anilist", aniExtra,
                             ).removePrefix("recomenda ")
                         restLocal > 0 -> pAFHalf(
                             restLocal, localGenre,
                             "da minha biblioteca",
+                            localExtra,
                         )
                         restAni > 0 -> pAFHalf(
                             restAni, aniGenre,
-                            "do anilist",
+                            "do anilist", aniExtra,
                         )
                         else -> pAFHalf(
                             localQty, localGenre,
-                            "da biblioteca",
+                            "da biblioteca", localExtra,
                         ) + " e " + pAFHalf(
                             aniQty, aniGenre,
-                            "do anilist",
+                            "do anilist", aniExtra,
                         ).removePrefix("recomenda ")
                     }
                     return ReiIaReply(
@@ -25216,14 +25353,23 @@ class ReiIaBrain(
                                     "então aqui vão ${localCards.size} + ${aniCards.size}. " +
                                     "Fala “mais” que eu mando o resto. "
                             } else "") +
+                            // pAG: misto texto extra —
+                            // texto nomeia genero+extra
+                            // de cada metade.
                             "Olha: ${localCards.size}" +
                             (localGenre?.let {
                                 " de " + genrePt(it)
+                            } ?: "") +
+                            (localExtra?.let {
+                                " e " + genrePt(it)
                             } ?: "") +
                             " da sua biblioteca e " +
                             "${aniCards.size}" +
                             (aniGenre?.let {
                                 " de " + genrePt(it)
+                            } ?: "") +
+                            (aniExtra?.let {
+                                " e " + genrePt(it)
                             } ?: "") +
                             " do AniList, fora da sua biblioteca:",
                         sourceLabel = "Na sua biblioteca · Segundo o AniList",
@@ -28574,7 +28720,7 @@ class ReiIaBrain(
                             "tanta |tanto )?+" +
                             "(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?" +
                             "(?:$pABPosFeelingAlt)" +
-                            "(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:por|em|de|com) " +
+                            "(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|que (?:veio|vem|surgiu|nasceu|partiu|saiu|chegou) (?:da|do|das|dos|de|na|no|nas|nos) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|de (?:autoria|criacao|obra) (?:da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:por|em|de|com) " +
                             a + "(?: (.+))?$",
                     ) to false,
                     Regex(
@@ -28639,7 +28785,7 @@ class ReiIaBrain(
                             "(?:uma? |muita |muito )?+" +
                             "(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?" +
                             "(?:$pABNegFeelingAlt)" +
-                            "(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? " +
+                            "(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|que (?:veio|vem|surgiu|nasceu|partiu|saiu|chegou) (?:da|do|das|dos|de|na|no|nas|nos) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|de (?:autoria|criacao|obra) (?:da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? " +
                             "(?:a|de|por|em|contra|com) " +
                             a + "(?: (.+))?$",
                     ) to true,
@@ -28717,7 +28863,7 @@ class ReiIaBrain(
             // classe da declaracao (asco/ojeriza/odio
             // por) evita igual a odeio (AF3/AF10).
             val negVerbs = Regex(
-                """\b(odeio|detesto|evito|nao gosto|nao curto|(?:$pABFeelVerbAlt) (?:uma? |muita |muito )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:a|de|por|em|contra|com)|nojo de)\b""",
+                """\b(odeio|detesto|evito|nao gosto|nao curto|(?:$pABFeelVerbAlt) (?:uma? |muita |muito )?+(?:(?!(?:meu|minha|seu|sua|dele|dela|do|da|de|por|em|com|contra)\b)[a-z]+ )*?(?:$pABNegFeelingAlt)(?: (?!(?:(?:da|do|das|dos) (?:uma? |o |a )?[a-z]+|de (?!(?:verdade|alma|coracao)\b)(?:uma? )?[a-z]+|que (?!(?:eu|voce|nos|a gente)\b)(?:meu |minha |seu |sua |o |a )?[a-z]+ (?!por\b|em\b|de\b|com\b|a\b)[a-z]+\b|que (?:veio|vem|surgiu|nasceu|partiu|saiu|chegou) (?:da|do|das|dos|de|na|no|nas|nos) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|de (?:autoria|criacao|obra) (?:da|do|das|dos|de) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|alhei[oa]s?\b|de outrem\b|de terceir[oa]s?\b|(?:[a-z]+(?:ada|ado|adas|ados|ida|ido|idas|idos) (?:pel[oa]s?|por|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b|(?:pertencentes?|vind[oa]s?|oriund[oa]s?|procedentes?) (?:a|ao|aos|as|da|do|das|dos|de|na|no|nas|nos|em) (?:meu |minha |seu |sua |o |a )?[a-z]+\b)))[a-z]+)*? (?:a|de|por|em|contra|com)|nojo de)\b""",
             ).findAll(f)
             for (m in negVerbs) {
                 val before = f.substring(0, m.range.first).trimEnd()
@@ -28787,7 +28933,7 @@ class ReiIaBrain(
                 val pQNegFav = Regex(
                     """\b(?:meu|minha)(?: [a-z]+)*? (?:$pRFavAlt)(?: [a-z]+)*? (?:nao|nunca|jamais|nem)(?: foi| e| era)? ([a-z]+(?: [a-z]+)?)\b""",
                 ).find(rest) ?: Regex(
-                    """\b([a-z]+(?: [a-z]+)?) (?:nao|nunca|jamais|nem) (?:e|foi|era) (?:o |a )?(?:meu|minha)(?: [a-z]+)*? (?:$pRFavAlt)\b""",
+                    """\b([a-z]+(?: [a-z]+)?) (?:nao|nunca|jamais|nem) (?:e|foi|era|seja|fosse|seria) (?:o |a )?(?:meu|minha)(?: [a-z]+)*? (?:$pRFavAlt)\b""",
                 ).find(rest) ?: Regex(
                     // pS: favorito corte genero nunca foi
                     // — drama nunca foi (sem favorito) nao
