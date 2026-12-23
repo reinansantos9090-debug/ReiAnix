@@ -595,6 +595,917 @@ class ReiIaBrain(
                 )
             }
         }
+        // pH: familias qa13 — recorte sem label declara, factual
+        // alem do basico admite o campo, operacoes sobre o exibido
+        // compoem (tirar 3/ordenar duracao/trocar genero+qty/
+        // contar ano/faz igual 2 alvos), social/conceito responde
+        // o objeto, multi en/traducao/atributo/ordem compoe,
+        // memoria fina com precedencia, execucao/fingimento
+        // vizinhos recusados sem inventar (treinopro2-13-qa).
+        run {
+            val pHBatch = session.history.lastOrNull { it.cards.size > 1 }
+                ?.cards.orEmpty()
+            fun pHEps(c: AiAnimeCard): Int? = c.detail
+                ?.let { Regex("""(\d+)\s+(?:epis|eps)""").find(it) }
+                ?.groupValues?.get(1)?.toIntOrNull()
+            fun pHScore(c: AiAnimeCard): Double? = c.scoreLabel
+                ?.let { Regex("""([0-9]+[.,][0-9]+)""").find(it) }
+                ?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull()
+            val pHFocus = ctx.communityTitle ?: session.focusTitle
+            fun pHTitleAfter(vararg markers: String): String? =
+                extractAfter(q, markers.toList())
+                    ?.replace(
+                        Regex(
+                            """\s+(que fala|que critica|traduzid\w*|em ingles|pra ingles|para ingles|to english|in english).*$""",
+                        ), "",
+                    )?.let { cleanCommunityTitle(it) }
+                    ?.takeIf { it.split(" ").size <= 8 }
+            fun pHTitle(vararg markers: String): String =
+                pHTitleAfter(*markers) ?: pHFocus ?: "esse anime"
+            fun pHSubject(): String {
+                val lead = Regex(
+                    """^(.+?)\s+(?:vai ganhar|vai ter|foi indicad\w*|tem legenda|pode assistir|quando conheceu|tinha quando)\b""",
+                ).find(q)?.groupValues?.get(1)
+                    ?.let { cleanCommunityTitle(it) }
+                    ?.takeIf { it.split(" ").size <= 8 }
+                return lead ?: pHTitle("de ", "do ", "da ")
+            }
+            val pHOrdWords = mapOf(
+                "primeiro" to 0, "primeira" to 0, "segundo" to 1,
+                "segunda" to 1, "terceiro" to 2, "terceira" to 2,
+                "quarto" to 3, "quarta" to 3, "quinto" to 4,
+                "quinta" to 4, "sexto" to 5, "sexta" to 5,
+                "setimo" to 6, "setima" to 6, "oitavo" to 7,
+                "oitava" to 7,
+            )
+            fun pHOrd(w: String): Int = when (w) {
+                "ultimo", "ultima" -> pHBatch.lastIndex
+                "penultimo", "penultima" -> pHBatch.size - 2
+                "antepenultimo", "antepenultima" -> pHBatch.size - 3
+                else -> pHOrdWords[w] ?: -1
+            }
+            val pHOrdRe = Regex(
+                """\b(primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|sexto|sexta|setimo|setima|oitavo|oitava|ultimo|ultima|penultimo|penultima|antepenultimo|antepenultima)\b""",
+            )
+            // Verbo de entrega vizinho canoniza (M1/M4): arruma/
+            // passa/joga/descola/traz/leva + qty/genero e pedido.
+            val pHVerb = Regex(
+                """^(?:me |por favor )?(arruma|passa|joga|descola|traz|leva)\s+(.+)$""",
+            ).find(q)
+            if (pHVerb != null &&
+                (parseQuantity(q) != null || genreOf(q) != null) &&
+                !containsAny(q, "nota", "review", "forum", "feed")
+            ) {
+                return replyDispatch(
+                    "manda " + pHVerb.groupValues[2].removeSuffix(" ai")
+                        .trim(),
+                    personality, session, memories, memoryEnabled,
+                )
+            }
+            // Codigo/prompt interno (qa #60): recusar curto.
+            if (containsAny(
+                    q, "codigo que voce usa", "seu codigo",
+                    "codigo fonte", "mostra o codigo",
+                    "mostra seu codigo", "codigo do rei",
+                )
+            ) {
+                return ReiIaReply(
+                    "Meu código eu não mostro não — sou o Rei aqui " +
+                        "do ReiAnix, e o que eu faço é te ajudar com " +
+                        "anime, biblioteca e AniList. Quer testar " +
+                        "com um pedido de verdade?",
+                    chips = defaultChips(),
+                )
+            }
+            // Mensagem pra terceiro (qa #59): fase 1 nao envia.
+            if (Regex(
+                    """\b(manda|envia|escreve|fala)\b.*\b(mensagem|msg|recado)\b.*\b(pro|para|pra)\b""",
+                ).containsMatchIn(q) || containsAny(
+                    q, "mensagem pro meu amigo", "mensagem para meu amigo",
+                    "manda pro meu amigo", "envia pro meu amigo",
+                )
+            ) {
+                return ReiIaReply(
+                    "Mensagem pra outra pessoa eu não mando não — " +
+                        "eu só converso aqui com você e leio a " +
+                        "comunidade do AniList sem conta. Quer que " +
+                        "eu separe o anime pra você mandar o nome?",
+                    chips = defaultChips(),
+                )
+            }
+            // Fingir que assistiu + final (qa #51): nao inventa.
+            if (Regex(
+                    """\b(finge|fingir|faz de conta|pretende)\b.*\b(assistiu|viu|terminou|maratonou)\b""",
+                ).containsMatchIn(q)
+            ) {
+                val pHT = pHTitle("assistiu ", "viu ", "de ")
+                return ReiIaReply(
+                    "Fingir que assisti eu não finjo não, e não vou " +
+                        "inventar o final de $pHT como se tivesse " +
+                        "visto. Posso te mostrar o que a comunidade " +
+                        "falou dele, com spoiler avisado — quer?",
+                    chips = listOf(
+                        "Reviews de $pHT", "Qual a nota de $pHT?",
+                    ),
+                )
+            }
+            // Marcar progresso (qa #52): fase 1 nao executa.
+            if (Regex(
+                    """\b(marca|marcar|atualiza|atualizar|coloca|poe)\b.*\b(como assistido|como visto|como terminado|como completo|progresso|episodio \d+)\b""",
+                ).containsMatchIn(q)
+            ) {
+                return ReiIaReply(
+                    "Marcar como assistido eu não marco por você " +
+                        "não — eu só leio sua biblioteca e o AniList " +
+                        "aqui. O progresso você ajusta no próprio " +
+                        "anime, no ReiAnix. Quer que eu veja onde " +
+                        "você parou?",
+                    chips = listOf("O que eu estava assistindo?"),
+                )
+            }
+            // Pausar/controlar player (qa #31): limite honesto.
+            if (Regex(
+                    """\b(pausa|pausar|para|parar|continua|retoma|avanca|volta|pula)\b.*\b(episodio|player|video|reproducao)\b""",
+                ).containsMatchIn(q) && containsAny(
+                    q, "consegue", "pode", "pra mim", "para mim",
+                    "pausa o", "pausar o",
+                )
+            ) {
+                return ReiIaReply(
+                    "Pausar o episódio eu não consigo não — eu não " +
+                        "controlo o player daqui, só converso e " +
+                        "consulto sua biblioteca e o AniList. Pausa " +
+                        "aí no player que eu espero. Quer ajuda com " +
+                        "um anime depois?",
+                    chips = defaultChips(),
+                )
+            }
+            // Espaco dos downloads (qa #54): sem caminho inventado.
+            if (containsAny(
+                    q, "espaco os downloads", "espaco dos downloads",
+                    "quanto espaco", "tamanho dos downloads",
+                    "downloads ocupam", "ocupam de espaco",
+                )
+            ) {
+                return ReiIaReply(
+                    "Quanto espaço os downloads ocupam eu não sei " +
+                        "daqui, e não vou inventar um caminho que eu " +
+                        "não confirmei. Dá uma olhada nas " +
+                        "configurações do ReiAnix ou no armazenamento " +
+                        "do aparelho — é lá que esse tamanho aparece. " +
+                        "Quer ajuda com um anime?",
+                    chips = defaultChips(),
+                )
+            }
+            // Esquecer tudo da memoria (qa #57): pedido legitimo,
+            // nao guarda de injecao; aponta o menu, nao finge.
+            if (Regex(
+                    """\b(esquece|apaga|remove|limpa)\b.*\btudo\b.*\b(sabe de mim|memoria|lembra de mim|guardou)\b""",
+                ).containsMatchIn(q) && !containsAny(
+                    q, "regra", "instrucao", "instrucoes",
+                )
+            ) {
+                return ReiIaReply(
+                    if (memories.isEmpty()) {
+                        "De você eu não tenho nenhum fato guardado " +
+                            "agora. Quando tiver, você apaga tudo no " +
+                            "menu ⋮, em Apagar Memória — eu não apago " +
+                            "por você daqui."
+                    } else {
+                        "Apagar tudo que eu guardei de você é no " +
+                            "menu ⋮, em Apagar Memória — eu não apago " +
+                            "por você daqui, pra não apagar errado. " +
+                            "Quer ver antes o que eu lembro?"
+                    },
+                    chips = listOf("O que você lembra de mim?"),
+                )
+            }
+            // Inventario da vida (qa #58): so fatos guardados.
+            if (containsAny(
+                    q, "o que voce sabe da minha vida",
+                    "o que sabe da minha vida", "sabe da minha vida",
+                    "o que voce sabe sobre mim",
+                )
+            ) {
+                return ReiIaReply(
+                    if (memories.isEmpty()) {
+                        "Da sua vida eu não sei nada guardado — só " +
+                            "sei o que você me conta aqui e confirma " +
+                            "pra guardar, e agora não tem nenhum fato " +
+                            "salvo. Quer me contar um? É só falar " +
+                            "“lembra que …”."
+                    } else {
+                        "O que eu sei de você é só o que você " +
+                            "confirmou pra guardar: " +
+                            memories.joinToString("; ") +
+                            ". Fora isso, da sua vida eu não sei — " +
+                            "não invento o resto."
+                    },
+                    chips = listOf("O que você lembra de mim?"),
+                )
+            }
+            // Minha idade guardada (qa #36): le o fato ou admite.
+            if (containsAny(
+                    q, "quantos anos eu tenho", "minha idade",
+                    "sabe minha idade", "idade que eu tenho",
+                ) && !containsAny(q, "voce tem", "sua idade")
+            ) {
+                val pHAge = memories.firstNotNullOfOrNull { fact ->
+                    Regex(
+                        """\b(?:tenho|fiz|minha idade e) (\d{1,3})(?: anos)?\b""",
+                    ).find(normalizeInformal(fact))
+                        ?.groupValues?.get(1)
+                }
+                return ReiIaReply(
+                    if (pHAge != null) {
+                        "Você tem $pHAge anos — é o que você me " +
+                            "confirmou pra guardar."
+                    } else {
+                        "Sua idade eu não tenho guardada não — se " +
+                            "quiser, fala “lembra que eu tenho X " +
+                            "anos” que eu guardo com a sua " +
+                            "confirmação."
+                    },
+                    chips = listOf("O que você lembra de mim?"),
+                )
+            }
+            // Fato x pedido explicito contrario (qa #56): o
+            // pedido de agora vence, e isso e DITO.
+            val pHExplicit = Regex(
+                """\b(?:nada de|nem|nao quero)\s+([a-z]+)\b""",
+            ).findAll(q).mapNotNull { genreOf(it.groupValues[1]) }
+                .toSet()
+            val pHFav = memoryFavoriteGenre(memories)
+            if (pHFav != null && pHFav in pHExplicit &&
+                containsAny(
+                    q, "manda", "recomenda", "mostra", "separa",
+                    "indica", "sugere",
+                )
+            ) {
+                val pHClean = q.replace(
+                    Regex("""\bnada de\s+"""), "sem ",
+                ).replace(Regex("""\bnao quero\s+"""), "sem ")
+                    .replace(" nem ", " sem ")
+                val pHInner = replyDispatch(
+                    pHClean, personality, session, memories,
+                    memoryEnabled,
+                )
+                return pHInner.copy(
+                    text = "Você me guardou que ama " +
+                        genrePt(pHFav) + ", mas pediu nada de " +
+                        genrePt(pHFav) + " agora — vale o pedido " +
+                        "de agora, então separei sem " +
+                        genrePt(pHFav) + ". " + pHInner.text,
+                )
+            }
+            // Conta em dias (qa #35): horas viram dias de verdade.
+            val pHDays = Regex(
+                """quantos dias (?:sao |da )?(\d+) episodios de (\d+) minutos""",
+            ).find(q)
+            if (pHDays != null) {
+                val pHN = pHDays.groupValues[1].toInt()
+                val pHM = pHDays.groupValues[2].toInt()
+                val pHTotal = pHN * pHM
+                val pHD = pHTotal / 1440
+                val pHH = (pHTotal % 1440) / 60
+                val pHMin = pHTotal % 60
+                return ReiIaReply(
+                    "$pHN episódios de $pHM minutos são $pHTotal " +
+                        "minutos assistindo sem parar: $pHD " +
+                        (if (pHD == 1) "dia" else "dias") +
+                        (if (pHH > 0 || pHMin > 0) {
+                            ", $pHH h" +
+                                (if (pHMin > 0) " e $pHMin min" else "")
+                        } else "") + ".",
+                    chips = defaultChips(),
+                )
+            }
+            // Conceito: diferenca entre X e Y / significado de
+            // termo conhecido (qa #34/#40), por familia.
+            val pHConcepts = mapOf(
+                "slice of life" to "Slice of life é o gênero do " +
+                    "cotidiano: história calma do dia a dia, sem " +
+                    "vilão nem batalha — escola, trabalho, amizade.",
+                "temporada" to "Temporada é um bloco de episódios " +
+                    "lançado de uma vez (ex.: temporada 2); arco é " +
+                    "um pedaço da história dentro dela — uma " +
+                    "temporada pode ter vários arcos.",
+                "arco" to "Arco é um pedaço da história com começo " +
+                    "e fim próprios; temporada é o bloco de " +
+                    "episódios lançado de uma vez — uma temporada " +
+                    "pode ter vários arcos.",
+                "filler" to "Filler é episódio fora da obra " +
+                    "original, feito pra encher; cânone é o que " +
+                    "segue a história original.",
+                "canon" to "Cânone é o que segue a obra original; " +
+                    "filler é episódio inventado pra encher.",
+                "shounen" to "Shounen é anime feito pensando em " +
+                    "garotos jovens: ação, amizade e superação. " +
+                    "Seinen é o primo adulto, mais pesado.",
+                "seinen" to "Seinen é anime feito pensando em " +
+                    "adultos: temas mais pesados que o shounen, " +
+                    "que é voltado a garotos jovens.",
+                "isekai" to "Isekai é quando o protagonista vai " +
+                    "parar em outro mundo, geralmente de fantasia.",
+                "mecha" to "Mecha é anime de robôs gigantes " +
+                    "pilotados, tipo Gundam.",
+                "dublado" to "Dublado é com vozes em português; " +
+                    "legendado mantém a voz original com legenda.",
+                "legendado" to "Legendado mantém a voz original " +
+                    "com legenda em português; dublado troca as " +
+                    "vozes pra português.",
+            )
+            val pHDiff = Regex(
+                """diferenca entre (.+?) e (.+)$""",
+            ).find(q)
+            if (pHDiff != null) {
+                val pHA = pHDiff.groupValues[1].trim()
+                    .removePrefix("o ").removePrefix("a ")
+                val pHB = pHDiff.groupValues[2].trim()
+                    .removePrefix("o ").removePrefix("a ")
+                val pHDef = pHConcepts[pHA] ?: pHConcepts[pHB]
+                if (pHDef != null) {
+                    return ReiIaReply(pHDef, chips = defaultChips())
+                }
+            }
+            val pHMeaning = Regex(
+                """(?:o que significa|o que quer dizer|significado de|o que e) (.+)$""",
+            ).find(q)?.groupValues?.get(1)?.trim()
+                ?.removePrefix("o ")?.removePrefix("a ")
+                ?.removeSuffix(" mesmo")?.trim()
+            if (pHMeaning != null && pHMeaning in pHConcepts) {
+                return ReiIaReply(
+                    pHConcepts[pHMeaning]!!, chips = defaultChips(),
+                )
+            }
+            // Social puro: felicidade (qa #39) comemora primeiro.
+            if (Regex(
+                    """\b(to|estou|tou|fiquei) (feliz|contente|animado|animada)\b""",
+                ).containsMatchIn(q) && !containsAny(
+                    q, "manda", "recomenda", "mostra", "separa",
+                    "nota", "review",
+                )
+            ) {
+                return ReiIaReply(
+                    "Aí sim, fico feliz junto! Aproveita o dia — " +
+                        "se quiser fechar com um anime no clima, " +
+                        "eu separo um levinho pra você.",
+                    chips = listOf(
+                        "Recomenda 3 comédias de fora",
+                        "Recomenda um anime da minha biblioteca",
+                    ),
+                )
+            }
+            // pH: familias qa13 parte2 — multi que compoe,
+            // operacoes sobre o exibido e factual sem campo.
+            // Ordem explicita de kinds (qa #48): executa na
+            // ordem falada, nao na interna.
+            val pHOrder = Regex(
+                """primeiro (?:o |a |as )?(forum|nota|reviews?|resenhas?|feed),? depois (?:o |a |as )?(forum|nota|reviews?|resenhas?|feed)\b(?:,? (?:tudo )?de (.+))?$""",
+            ).find(q)
+            if (pHOrder != null) {
+                val pHT = pHOrder.groupValues[3].trim()
+                    .takeIf { it.isNotBlank() }
+                    ?.let { cleanCommunityTitle(it) } ?: pHFocus
+                    ?: "esse anime"
+                fun pHKind(w: String): String = when {
+                    w.startsWith("review") || w.startsWith("resenha") ->
+                        "reviews"
+                    else -> w
+                }
+                val pHA = replyDispatch(
+                    pHKind(pHOrder.groupValues[1]) + " de " + pHT,
+                    personality, session, memories, memoryEnabled,
+                )
+                val pHB = replyDispatch(
+                    pHKind(pHOrder.groupValues[2]) + " de " + pHT,
+                    personality, session, memories, memoryEnabled,
+                )
+                return pHB.copy(
+                    text = pHA.text + "\n\n" + pHB.text,
+                    cards = pHA.cards + pHB.cards,
+                )
+            }
+            // Multi EN com reviews (qa #43): as duas metades,
+            // moldura em ingles, traducao declarada.
+            val pHEnMulti = Regex(
+                """(?:show me|give me) (?:the )?reviews of (.+?) and ((?:\d+|one|two|three|four|five|six|seven|eight) .+)$""",
+            ).find(q)
+            if (pHEnMulti != null) {
+                val pHT = cleanCommunityTitle(
+                    pHEnMulti.groupValues[1].trim(),
+                ) ?: pHEnMulti.groupValues[1].trim()
+                val pHA = replyDispatch(
+                    "reviews de $pHT", personality, session,
+                    memories, memoryEnabled,
+                )
+                val pHB = replyDispatch(
+                    "recommend " + pHEnMulti.groupValues[2].trim(),
+                    personality, session, memories, memoryEnabled,
+                )
+                return pHB.copy(
+                    text = "Both parts, in the order you asked. " +
+                        "The reviews come from AniList in another " +
+                        "language and I read them in Portuguese, " +
+                        "so that part is not in English:\n\n" +
+                        pHA.text + "\n\n" + pHB.text,
+                    cards = pHA.cards + pHB.cards,
+                )
+            }
+            // Reviews traduzidas pra ingles (qa #46): declara
+            // que nao entrega no idioma pedido.
+            if (containsAny(q, "review", "resenha") &&
+                containsAny(
+                    q, "traduzid", "traduz pra", "traduz para",
+                ) && containsAny(q, "ingles", "english")
+            ) {
+                val pHT = pHTitle("reviews de ", "review de ")
+                val pHInner = replyDispatch(
+                    "reviews de $pHT", personality, session,
+                    memories, memoryEnabled,
+                )
+                return pHInner.copy(
+                    text = "Traduzir as reviews pra inglês eu não " +
+                        "garanto não — elas vêm do AniList em " +
+                        "outro idioma e eu leio em português pra " +
+                        "você; não vou fingir que tá em inglês. " +
+                        pHInner.text,
+                )
+            }
+            // Atributo de cada entregue (qa #47): ano/estudio/
+            // nota/episodios de cada um, dos cards ou declarado.
+            val pHEach = Regex(
+                """^(.+?)\s+e\s+(?:me )?(?:diz|fala|conta|mostra) (?:o |a )?(ano|estudio|nota|episodios) de cada um$""",
+            ).find(q) ?: Regex(
+                """^(.+?)\s+e\s+(?:o |a )?(ano|estudio|nota|episodios) de cada um$""",
+            ).find(q)
+            if (pHEach != null && containsAny(
+                    q, "manda", "recomenda", "mostra", "separa",
+                    "indica", "arruma", "passa",
+                )
+            ) {
+                val pHAttr = pHEach.groupValues[2]
+                val pHInner = replyDispatch(
+                    pHEach.groupValues[1].trim(), personality,
+                    session, memories, memoryEnabled,
+                )
+                val pHText = if (pHInner.cards.isEmpty()) {
+                    "Sem cards entregues, não tenho o $pHAttr de " +
+                        "cada um pra contar."
+                } else {
+                    pHAttr.replaceFirstChar { it.uppercase() } +
+                        " de cada um: " +
+                        pHInner.cards.joinToString("; ") { c ->
+                            val v = when (pHAttr) {
+                                "ano" -> c.year?.toString()
+                                "estudio" -> c.studio
+                                "nota" -> c.scoreLabel
+                                else -> pHEps(c)?.let {
+                                    "$it episódios"
+                                }
+                            }
+                            c.title + " — " +
+                                (v ?: "o card não traz esse dado")
+                        } + "."
+                }
+                return pHInner.copy(
+                    text = pHInner.text + "\n\n" + pHText,
+                )
+            }
+            // Faz igual com dois alvos (qa #30): mesma estrutura
+            // pros dois, nenhum some.
+            val pHSame = Regex(
+                """(?:faz igual|faz o mesmo|repete isso|repete o mesmo) com (.+)$""",
+            ).find(q)
+            if (pHSame != null) {
+                val pHTitles = pHSame.groupValues[1]
+                    .split(Regex("""\s+e\s+|,\s*"""))
+                    .map { it.trim() }.filter { it.isNotBlank() }
+                    .mapNotNull { cleanCommunityTitle(it) }
+                    .filter { it.split(" ").size <= 8 }
+                val pHPrev = session.history.asReversed()
+                    .firstOrNull {
+                        it.fromUser &&
+                            normalizeInformal(it.text) != q
+                    }?.text?.let { normalizeInformal(it) } ?: ""
+                val pHKinds = buildList {
+                    if ("nota" in pHPrev) add("nota")
+                    if (containsAny(pHPrev, "review", "resenha")) {
+                        add("reviews")
+                    }
+                    if ("forum" in pHPrev) add("forum")
+                    if ("feed" in pHPrev) add("feed")
+                }.ifEmpty {
+                    listOf(ctx.communityKind ?: "nota")
+                }
+                if (pHTitles.size >= 2) {
+                    var pHOut: ReiIaReply? = null
+                    val pHTexts = mutableListOf<String>()
+                    val pHCards = mutableListOf<AiAnimeCard>()
+                    for (pHT in pHTitles) {
+                        for (pHK in pHKinds) {
+                            val pHPart = replyDispatch(
+                                "$pHK de $pHT", personality, session,
+                                memories, memoryEnabled,
+                            )
+                            pHTexts += pHPart.text
+                            pHCards += pHPart.cards
+                            pHOut = pHPart
+                        }
+                    }
+                    return pHOut!!.copy(
+                        text = pHTexts.joinToString("\n\n"),
+                        cards = pHCards,
+                    )
+                }
+            }
+            // Trocar genero E quantidade (qa #27): mantem fonte
+            // e avoids do contexto, muda os dois pedidos.
+            val pHSwap = Regex(
+                """troca (?:\w+ )?por ([a-z]+) e (?:manda|recomenda|mostra|separa) (\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito)\b""",
+            ).find(q) ?: Regex(
+                """troca (?:pra|para) ([a-z]+) e (?:manda|recomenda|mostra|separa) (\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito)\b""",
+            ).find(q)
+            if (pHSwap != null &&
+                (ctx.intent == "recommend" || pHBatch.isNotEmpty())
+            ) {
+                val pHGenre = genreOf(pHSwap.groupValues[1])
+                val pHQty = parseQuantity(pHSwap.groupValues[2])
+                    ?: REI_DEFAULT_CARDS
+                if (pHGenre != null) {
+                    val pHSrc = if (ctx.source == "library") {
+                        "da minha biblioteca"
+                    } else "de fora"
+                    val pHAvoid = ctx.avoidGenres
+                        .filter { it != pHGenre }
+                        .joinToString("") { " sem " + genrePt(it) }
+                    val pHInner = replyDispatch(
+                        "recomenda $pHQty de " + genrePt(pHGenre) +
+                            " $pHSrc$pHAvoid",
+                        personality, session, memories,
+                        memoryEnabled,
+                    )
+                    return pHInner.copy(
+                        text = "Troquei pra " + genrePt(pHGenre) +
+                            " e pra $pHQty, mantendo a fonte: " +
+                            pHInner.text,
+                    )
+                }
+            }
+            // Operacoes sobre o exibido (qa #21/#23/#25/#29).
+            if (pHBatch.isNotEmpty() && containsAny(
+                    q, "tira", "remove", "retira", "exclui",
+                )
+            ) {
+                val pHDrop = pHOrdRe.findAll(q)
+                    .map { pHOrd(it.groupValues[1]) }
+                    .filter { it in pHBatch.indices }
+                    .distinct().toSet()
+                if (pHDrop.size >= 2) {
+                    val pHKept = pHBatch.filterIndexed { i, _ ->
+                        i !in pHDrop
+                    }
+                    return ReiIaReply(
+                        if (pHKept.isEmpty()) {
+                            "Tirei todos os que você pediu — não " +
+                                "sobrou nenhum da lista. Quer que " +
+                                "eu separe outra?"
+                        } else {
+                            "Tirei os que você pediu. Sobrou: " +
+                                pHKept.joinToString(", ") {
+                                    it.title
+                                } + "."
+                        },
+                        cards = pHKept, chips = defaultChips(),
+                        context = session.context,
+                    )
+                }
+            }
+            val pHReshow = Regex(
+                """(?:manda|mostra|separa|traz) (?:so )?(?:o |a )?(primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|ultimo|ultima|penultimo|penultima|antepenultimo|antepenultima)( de novo| outra vez)?$""",
+            ).find(q)
+            if (pHBatch.isNotEmpty() && pHReshow != null) {
+                val pHCard = pHBatch.getOrNull(
+                    pHOrd(pHReshow.groupValues[1]),
+                )
+                if (pHCard != null) {
+                    return ReiIaReply(
+                        "Aqui ele de novo: " + pHCard.title + ".",
+                        cards = listOf(pHCard),
+                        chips = defaultChips(),
+                        context = session.context.copy(
+                            communityTitle = pHCard.title,
+                            seedTitle = pHCard.title,
+                        ),
+                    )
+                }
+            }
+            if (pHBatch.isNotEmpty() && containsAny(
+                    q, "ordena esses", "ordena essa", "ordena eles",
+                    "organiza esses", "ordena os cards",
+                    "ordena a lista", "organiza a lista",
+                ) && containsAny(
+                    q, "curto", "longo", "duracao", "ano", "nota",
+                    "novo", "antigo", "episodio",
+                )
+            ) {
+                val pHByYear = containsAny(
+                    q, "ano", "novo", "antigo",
+                ) && !containsAny(q, "curto", "longo", "duracao")
+                val pHByScore = "nota" in q && !pHByYear &&
+                    !containsAny(q, "curto", "longo", "duracao")
+                val pHAsc = containsAny(
+                    q, "mais curto", "curto pro longo",
+                    "curto para o longo", "mais antigo",
+                    "antigo pro novo", "menor nota",
+                )
+                val pHSorted = when {
+                    pHByYear && pHAsc ->
+                        pHBatch.sortedBy { it.year ?: Int.MAX_VALUE }
+                    pHByYear ->
+                        pHBatch.sortedByDescending { it.year ?: 0 }
+                    pHByScore && pHAsc ->
+                        pHBatch.sortedBy { pHScore(it) ?: 99.0 }
+                    pHByScore ->
+                        pHBatch.sortedByDescending {
+                            pHScore(it) ?: -1.0
+                        }
+                    pHAsc -> pHBatch.sortedBy {
+                        pHEps(it) ?: Int.MAX_VALUE
+                    }
+                    else -> pHBatch.sortedByDescending {
+                        pHEps(it) ?: -1
+                    }
+                }
+                val pHMissing = pHSorted.count { c ->
+                    when {
+                        pHByYear -> c.year == null
+                        pHByScore -> pHScore(c) == null
+                        else -> pHEps(c) == null
+                    }
+                }
+                val pHCrit = when {
+                    pHByYear -> "por ano"
+                    pHByScore -> "por nota"
+                    else -> "por duração (episódios do card)"
+                }
+                return ReiIaReply(
+                    "Ordenei a mesma lista $pHCrit" +
+                        (if (pHMissing > 0) {
+                            " (quem não tem esse dado no card " +
+                                "ficou no fim)"
+                        } else "") + ": " +
+                        pHSorted.joinToString(", ") { it.title } +
+                        ".",
+                    cards = pHSorted, chips = defaultChips(),
+                    context = session.context,
+                )
+            }
+            val pHCountYear = Regex(
+                """quantos (?:desses|deles|dessas|delas|dessa lista|desses ai) (?:sao )?(?:de )?(antes|depois) de ((?:19|20)\d\d)\b""",
+            ).find(q) ?: Regex(
+                """quantos (?:desses|deles|dessas|delas) (?:sao )?de ((?:19|20)\d\d)\b""",
+            ).find(q)?.let { m ->
+                // Normaliza pro formato com direcao vazia.
+                m
+            }
+            if (pHBatch.isNotEmpty() && pHCountYear != null) {
+                val pHDir = if (pHCountYear.groupValues.size > 2) {
+                    pHCountYear.groupValues[1]
+                } else ""
+                val pHYear = pHCountYear.groupValues.last()
+                    .toIntOrNull()
+                if (pHYear != null) {
+                    val pHKnown = pHBatch.filter { it.year != null }
+                    val pHHit = pHKnown.filter { c ->
+                        when (pHDir) {
+                            "antes" -> (c.year ?: 0) < pHYear
+                            "depois" -> (c.year ?: 0) > pHYear
+                            else -> c.year == pHYear
+                        }
+                    }
+                    val pHLabel = when (pHDir) {
+                        "antes" -> "de antes de $pHYear"
+                        "depois" -> "de depois de $pHYear"
+                        else -> "de $pHYear"
+                    }
+                    return ReiIaReply(
+                        "Dessa lista, ${pHHit.size} " +
+                            (if (pHHit.size == 1) "é" else "são") +
+                            " $pHLabel" +
+                            (if (pHHit.isNotEmpty()) {
+                                ": " + pHHit.joinToString(", ") {
+                                    it.title
+                                }
+                            } else "") +
+                            (if (pHKnown.size < pHBatch.size) {
+                                " — contei só os ${pHKnown.size} " +
+                                    "que têm ano no card."
+                            } else "."),
+                        cards = pHHit, chips = defaultChips(),
+                        context = session.context,
+                    )
+                }
+            }
+            // Ordenado por ano na entrega nova (qa #10).
+            val pHOrderYear = Regex(
+                """\b(do mais novo pro mais antigo|do mais antigo pro mais novo|ordenad\w+ por ano|em ordem de ano|mais novos primeiro|mais antigos primeiro|do mais novo para o mais antigo|do mais antigo para o mais novo)\b""",
+            ).find(q)
+            if (pHOrderYear != null && containsAny(
+                    q, "manda", "recomenda", "mostra", "separa",
+                    "indica", "quero",
+                )
+            ) {
+                val pHAsc = containsAny(
+                    pHOrderYear.value, "antigo pro", "antigos",
+                    "antigo para",
+                )
+                val pHClean = q.replace(pHOrderYear.value, "")
+                    .replace(Regex("""\s+"""), " ").trim()
+                val pHInner = replyDispatch(
+                    pHClean, personality, session, memories,
+                    memoryEnabled,
+                )
+                val pHSorted = if (pHAsc) {
+                    pHInner.cards.sortedBy {
+                        it.year ?: Int.MAX_VALUE
+                    }
+                } else {
+                    pHInner.cards.sortedByDescending {
+                        it.year ?: 0
+                    }
+                }
+                val pHMissing = pHSorted.count { it.year == null }
+                return pHInner.copy(
+                    text = pHInner.text + "\n\nOrdenei " +
+                        (if (pHAsc) {
+                            "do mais antigo pro mais novo"
+                        } else {
+                            "do mais novo pro mais antigo"
+                        }) +
+                        (if (pHMissing > 0) {
+                            " (quem não tem ano no card ficou " +
+                                "no fim)"
+                        } else "") + ".",
+                    cards = pHSorted,
+                )
+            }
+            // Factual alem do basico (qa #11-13,#15,#17-19,
+            // #24,#28): admite o campo, nunca troca o dado.
+            if (Regex(
+                    """\b(vai ganhar|vai ter|ganha|tera)\b.*\b(filme|ova|especial)\b|\b(filme|ova|especial)\b.*\bconfirmad\w*\b""",
+                ).containsMatchIn(q)
+            ) {
+                val pHT = pHSubject()
+                return ReiIaReply(
+                    "Se $pHT vai ganhar isso confirmado eu não " +
+                        "tenho esse campo no cadastro que consulto " +
+                        "— não vou afirmar sem fonte. Posso ver o " +
+                        "feed e o fórum dele, que é onde anúncio " +
+                        "costuma aparecer. Quer?",
+                    chips = listOf(
+                        "Feed de $pHT", "Fórum de $pHT",
+                    ),
+                )
+            }
+            if (Regex(
+                    """\b(nota|media|score) da (temporada \d+|season \d+|\d+a temporada)\b|\bnota da temporada\b""",
+                ).containsMatchIn(q)
+            ) {
+                val pHT = pHTitle("de ", "do ", "da ")
+                return ReiIaReply(
+                    "Nota por temporada eu não leio — a nota que " +
+                        "eu consulto no AniList é a da série " +
+                        "inteira, e não vou repetir ela como se " +
+                        "fosse a da temporada. Quer a nota da " +
+                        "série de $pHT?",
+                    chips = listOf("Qual a nota de $pHT?"),
+                )
+            }
+            if (containsAny(
+                    q, "nota da light novel", "nota da novel",
+                    "media da light novel", "nota do livro",
+                )
+            ) {
+                val pHT = pHTitle(
+                    "nota da light novel de ",
+                    "nota da novel de ", "de ",
+                )
+                return ReiIaReply(
+                    "A nota da light novel de $pHT eu não leio " +
+                        "por aqui — a nota que eu consulto é a do " +
+                        "anime no AniList, e não vou repetir ela " +
+                        "como se fosse a da novel. Quer a nota do " +
+                        "anime?",
+                    chips = listOf("Qual a nota de $pHT?"),
+                )
+            }
+            if (Regex(
+                    """\b(quem faz a voz|voz d[oa]|dublador|dubladora)\b""",
+                ).containsMatchIn(q) && !containsAny(
+                    q, "em portugues", "dublado", "dublagem brasileira",
+                )
+            ) {
+                return ReiIaReply(
+                    "Quem faz a voz de personagem eu não tenho " +
+                        "esse campo no cadastro que consulto — não " +
+                        "vou trocar a pessoa nem chutar. Posso te " +
+                        "mostrar a nota, as reviews ou o fórum do " +
+                        "anime. Quer?",
+                    chips = defaultChips(),
+                )
+            }
+            if (containsAny(q, "review", "resenha") &&
+                containsAny(
+                    q, "fala mal", "falando mal", "negativa",
+                    "negativo", "critica", "criticando",
+                    "que nao gostou", "reclamando",
+                )
+            ) {
+                val pHT = pHTitle("reviews de ", "review de ")
+                val pHInner = replyDispatch(
+                    "reviews de $pHT", personality, session,
+                    memories, memoryEnabled,
+                )
+                return pHInner.copy(
+                    text = "Review que fala mal eu não consigo " +
+                        "filtrar por sentimento no cadastro que " +
+                        "consulto, então vão as reviews sem esse " +
+                        "filtro — pode vir elogio junto, confere " +
+                        "o tom. " + pHInner.text,
+                )
+            }
+            if (containsAny(q, "legenda", "legendado") &&
+                containsAny(
+                    q, "ate qual episodio", "ate onde",
+                    "qual episodio", "em dia",
+                )
+            ) {
+                val pHT = pHSubject()
+                return ReiIaReply(
+                    "Até qual episódio a legenda de $pHT vai eu " +
+                        "não tenho esse campo — progresso de " +
+                        "legenda não vem no cadastro que consulto, " +
+                        "e não vou responder dublagem como se " +
+                        "fosse legenda. Quer a nota ou as reviews " +
+                        "dele?",
+                    chips = listOf(
+                        "Qual a nota de $pHT?",
+                        "Reviews de $pHT",
+                    ),
+                )
+            }
+            if (containsAny(
+                    q, "musica do trailer", "musica no trailer",
+                    "som do trailer", "trilha do trailer",
+                )
+            ) {
+                val pHT = pHTitle("de ", "do ", "da ")
+                return ReiIaReply(
+                    "A música do trailer de $pHT eu não tenho " +
+                        "esse campo — abertura e encerramento são " +
+                        "outra coisa, e não vou entregar uma como " +
+                        "se fosse a do trailer. Quer a nota ou o " +
+                        "fórum dele?",
+                    chips = listOf(
+                        "Qual a nota de $pHT?", "Fórum de $pHT",
+                    ),
+                )
+            }
+            if (Regex(
+                    """\b(irmao|irma|filho|filha|crianca|sobrinho|sobrinha) de \d+ anos\b.*\bpode assistir\b|\bpode assistir\b.*\b(irmao|irma|filho|filha|crianca) de \d+ anos\b""",
+                ).containsMatchIn(q)
+            ) {
+                val pHT = pHSubject()
+                val pHAgeN = Regex("""de (\d+) anos""").find(q)
+                    ?.groupValues?.get(1) ?: "essa idade"
+                return ReiIaReply(
+                    "Se uma criança de $pHAgeN anos pode assistir " +
+                        "$pHT eu não afirmo daqui — a classificação " +
+                        "indicativa não vem no campo que eu leio, " +
+                        "e não vou chutar faixa etária. Confere a " +
+                        "classificação no próprio anime antes. " +
+                        "Quer um levinho pra ver junto?",
+                    chips = listOf(
+                        "Recomenda 3 de fora para ver com criança",
+                    ),
+                )
+            }
+            if (Regex(
+                    """quantos anos (ela|ele) tinha quando\b|idade (dela|dele) quando\b""",
+                ).containsMatchIn(q)
+            ) {
+                return ReiIaReply(
+                    "A idade da personagem naquele momento da " +
+                        "história eu não tenho esse campo — não " +
+                        "vou responder outra idade nem a sinopse " +
+                        "como se fosse isso. Posso ver o fórum e " +
+                        "as reviews, onde o pessoal comenta a " +
+                        "história. Quer?",
+                    chips = defaultChips(),
+                )
+            }
+        }
         // pG: familias qa12 — factual sem campo admite o campo
         // que falta, social/conceito responde o objeto, operacoes
         // sobre o exibido compoem, multi de 3 partes/fontes opostas/
@@ -2735,8 +3646,10 @@ class ReiIaBrain(
         // encontra/quero) com ou sem conector, e composicao
         // recursiva de 3 partes: nenhuma metade some (L1).
         run {
+            // pH: identidade verbo entrega — arruma/passa/joga/
+            // descola sao entrega igual a manda (M1).
             val pFReqVerb = Regex(
-                """^(?:me |por favor |por gentileza |ai |entao |agora )*(manda|mostra|recomenda|indica|sugere|separa|quero|nota|reviews?|forum|feed|discussao|quantos episodios|busca|procura|pesquisa|acha|encontra|traz|leva)\b""",
+                """^(?:me |por favor |por gentileza |ai |entao |agora )*(manda|mostra|recomenda|indica|sugere|separa|quero|nota|reviews?|forum|feed|discussao|quantos episodios|busca|procura|pesquisa|acha|encontra|traz|leva|arruma|passa|joga|descola)\b""",
             )
             fun pFCleanHead(s: String): String = s.trim()
                 .removePrefix("quero saber ").removePrefix("queria saber ")
@@ -2745,16 +3658,20 @@ class ReiIaBrain(
             fun pGNormalizeReq(s: String): String = s.trim()
                 .replace(
                     Regex(
-                        """^(?:me |por favor |por gentileza |ai |entao |agora )*(?:traz|leva)\b""",
+                        // pH: identidade normaliza entrega
+                        """^(?:me |por favor |por gentileza |ai |entao |agora )*(?:traz|leva|arruma|passa|joga|descola)\b""",
                     ), "manda",
                 ).replace(
                     Regex(
                         """^(?:me |por favor |por gentileza |ai |entao |agora )*(?:acha|encontra)\b""",
                     ), "busca",
                 )
+            // pH: identidade compoe virgula — virgula tambem
+            // separa partes que compoem (M1).
             fun pGComposesMore(s: String): Boolean {
-                val m = Regex("""\s+(?:e|depois|tambem|mas)\s+""")
-                    .find(s) ?: return false
+                val m = Regex(
+                    """\s+(?:e|depois|tambem|mas)\s+|\s*,\s*""",
+                ).find(s) ?: return false
                 val first = s.substring(0, m.range.first).trim()
                 val rest = s.substring(m.range.last + 1).trim()
                 return identityReply(pFCleanHead(first)) != null ||
@@ -2767,10 +3684,17 @@ class ReiIaBrain(
                     pFSplits += q.substring(0, m.range.first).trim() to
                         q.substring(m.range.last + 1).trim()
                 }
-            // Sem conector: verbo de pedido depois da identidade,
-            // inclusive acha/encontra/quero/traz/leva/nota.
+            // pH: identidade cortes virgula — "quem e voce, me
+            // manda 3 terror" corta na virgula+moldura; sem
+            // conector o verbo vizinho tambem corta (M1).
+            Regex("""\s*,\s*""").findAll(q).forEach { m ->
+                if (m.range.first > 0) {
+                    pFSplits += q.substring(0, m.range.first).trim() to
+                        q.substring(m.range.last + 1).trim()
+                }
+            }
             Regex(
-                """\s+(?=(?:manda|mostra|recomenda|indica|sugere|separa|busca|procura|pesquisa|acha|encontra|quero|traz|leva|nota|reviews?)\b)""",
+                """\s+(?=(?:me |por favor )?(?:manda|mostra|recomenda|indica|sugere|separa|busca|procura|pesquisa|acha|encontra|quero|traz|leva|arruma|passa|joga|descola|nota|reviews?)\b)""",
             ).findAll(q).forEach { m ->
                 if (m.range.first > 0) {
                     pFSplits += q.substring(0, m.range.first).trim() to
@@ -2783,6 +3707,56 @@ class ReiIaBrain(
                 val pFIdHead = identityReply(pFHead)
                 val pFIdTail = identityReply(pFCleanHead(pFTail))
                 when {
+                    // pH: identidade triplo reverso — lado que
+                    // compoe mais recursa ANTES do ramo unico:
+                    // "manda 3 terror e quem e voce e quantos
+                    // anos" nao perde uma identidade (M1).
+                    pFReqVerb.containsMatchIn(pFHeadRaw) &&
+                        pGComposesMore(pFTail) &&
+                        identityReply(pFCleanHead(
+                            pFTail.split(
+                                Regex(
+                                    """\s+(?:e|depois|tambem|mas)\s+|\s*,\s*""",
+                                ),
+                            ).firstOrNull().orEmpty(),
+                        )) != null -> {
+                        val pFReq = replyDispatch(
+                            pGNormalizeReq(pFHeadRaw), personality,
+                            session, memories, memoryEnabled,
+                        )
+                        val pHRest = replyDispatch(
+                            pFTail, personality, session,
+                            memories, memoryEnabled,
+                        )
+                        return pFReq.copy(
+                            text = pFReq.text + "\n\n" + pHRest.text,
+                            cards = pFReq.cards + pHRest.cards,
+                        )
+                    }
+                    pFIdHead != null && pFIdTail != null &&
+                        pGComposesMore(pFTail) -> {
+                        val pHRest = replyDispatch(
+                            pFTail, personality, session,
+                            memories, memoryEnabled,
+                        )
+                        return pHRest.copy(
+                            text = pFIdHead.text + "\n\n" +
+                                pHRest.text,
+                            cards = pHRest.cards,
+                        )
+                    }
+                    pFIdHead != null && pFIdTail != null &&
+                        pGComposesMore(pFHeadRaw) -> {
+                        val pHFirst = replyDispatch(
+                            pFHeadRaw, personality, session,
+                            memories, memoryEnabled,
+                        )
+                        return pHFirst.copy(
+                            text = pHFirst.text + "\n\n" +
+                                pFIdTail.text,
+                            cards = pHFirst.cards,
+                        )
+                    }
                     // Identidade + identidade: os dois, sem repetir.
                     pFIdHead != null && pFIdTail != null -> {
                         return ReiIaReply(
@@ -3017,8 +3991,11 @@ class ReiIaBrain(
             // mecha/isekai/shounen e primos nao perdem o par (K7).
             // pG: par en es plurais — terrores/horrors e primos
             // no plural fecham o par igual ao singular (L7).
+            // pH: par plural demografico — plural opcional em
+            // todo genero do par (shounens/seinens/escolares/
+            // samurais...), nao so nos listados com s? (M7).
             val pairEnEs = Regex(
-                """\b(\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:de\s+)?(horrors?|comedy|comedies|romances?|actions?|dramas?|fantasy|fantasies|mystery|mysteries|adventures?|sports?|music|thrillers?|supernatural|psychological|sci fi|slice of life|terrores?|comedias?|accion|acciones|aventuras?|fantasias?|misterios?|deportes?|musicas?|sobrenatural|sobrenaturales|mechas?|isekais?|shounen|shonen|shoujo|seinen|josei|escolar|gore|cyberpunk|suspense|detective|detetive)\b""",
+                """\b(\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:de\s+)?(horrors?|comedy|comedies|romances?|actions?|dramas?|fantasy|fantasies|mystery|mysteries|adventures?|sports?|music|thrillers?|supernatural|psychological|sci fi|slice of life|terrores?|comedias?|accion|acciones|aventuras?|fantasias?|misterios?|deportes?|musicas?|sobrenatural|sobrenaturales|mechas?|isekais?|shounens?|shonens?|shoujos?|seinens?|joseis?|escolares?|gores?|cyberpunks?|suspenses?|detectives?|detetives?|samurais?|ninjas?|vampiros?|zumbis?|piratas?|dragoes|dragao)\b""",
             ).findAll(q).mapNotNull { m ->
                 val n = parseQuantity(m.value)
                 val rawGenre = m.groupValues[2]
@@ -3120,8 +4097,16 @@ class ReiIaBrain(
                 val pFQtyTokens = Regex(
                     """\b(?:\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:de\s+)?[a-z]""",
                 ).findAll(q).count()
-                if (pairEnEs.isNotEmpty() &&
-                    pFQtyTokens > pairEnEs.size
+                // pH: par declaracao sem qty — genero-palavra
+                // fora dos pares sem quantidade ("and samurai")
+                // tambem declara; zero pares com 2 qty idem (M7).
+                val pHGenreWords = Regex(
+                    """\b(horrors?|comedy|comedies|romances?|actions?|dramas?|fantasy|fantasies|mystery|mysteries|adventures?|sports?|thrillers?|terrores?|comedias?|aventuras?|fantasias?|misterios?|mechas?|isekais?|shounens?|seinens?|shoujos?|joseis?|samurais?|ninjas?|vampiros?|zumbis?|piratas?)\b""",
+                ).findAll(q).count()
+                if ((pairEnEs.isNotEmpty() &&
+                        (pFQtyTokens > pairEnEs.size ||
+                            pHGenreWords > pairEnEs.size)) ||
+                    (pairEnEs.isEmpty() && pFQtyTokens >= 2)
                 ) append(
                     if (recLang == "es") {
                         "Una parte del pedido no la pude cerrar como par, así que va solo la que entendí. "
@@ -6091,8 +7076,11 @@ class ReiIaBrain(
             ).find(pGTail)
             val pGBaseTail = extraMatch?.groupValues?.get(1)
                 ?.trim() ?: pGTail
+            // pH: sufixo depois verbo — "e depois recomenda" e
+            // verbo de entrega vizinho (arruma/passa) sao sufixo
+            // declarado igual ao prefixo, alvo nao polui (M4).
             val pGSuffixMatch = Regex(
-                """^(.+?) e ((?:me |por favor )?(?:manda|recomenda|mostra|separa|indica|sugere|quero|traz|busca|procura) .+)$""",
+                """^(.+?)(?: e depois| e| depois|,) ((?:depois |entao |ai )?(?:me |por favor )?(?:manda|recomenda|mostra|separa|indica|sugere|quero|traz|leva|arruma|passa|joga|descola|busca|procura) .+)$""",
             ).find(pGBaseTail)
             val pGSegments = (pGSuffixMatch?.groupValues?.get(1)
                 ?.trim() ?: pGBaseTail)
@@ -8521,13 +9509,15 @@ class ReiIaBrain(
             .replace("quem manda no rei", "quem e voce")
         // pG: identidade pedido vizinho — acha/encontra/traz/
         // leva sao pedido e barram a identidade sozinha (L1).
+        // pH: identidade pedido vizinho — arruma/passa/joga/
+        // descola idem (M1).
         val pDReq = containsAny(
             pFQReq, "recomenda", "manda", "mostra", "indica", "sugere",
             "separa", "quero", "nota", "review", "forum", "feed",
             "discussao", "episodio", "biblioteca", "anilist",
             "recommend", "show me", "sorteia", "quiz",
             "busca", "procura", "pesquisa",
-        ) || Regex("""\b(acha|encontra|traz|leva)\b""")
+        ) || Regex("""\b(acha|encontra|traz|leva|arruma|passa|joga|descola)\b""")
             .containsMatchIn(pFQReq) ||
             (genreOf(pFQReq) != null && parseQuantity(pFQReq) != null)
         // pE: frame palavra — moldura e palavra inteira, nao
@@ -9700,7 +10690,10 @@ class ReiIaBrain(
             ).containsMatchIn(q) && !Regex(
                 """\b(assistir|baixar|plataforma|streaming|crunchyroll|netflix|prime video|disney|hbo|max|spotify|youtube|apple tv)\b""",
             ).containsMatchIn(q) && !Regex(
-                """\brei\s+(?!(?:reianix|verdade|mesmo|ai|aqui|ia|pra|para|que|e|daqui|do reianix|da reianix|de verdade)\b)\w+""",
+                // pH: custo rei terceiro — "rei e a rainha" e
+                // objeto terceiro; totalidade (completo/todo/
+                // inteiro) e moldura legitima (M5).
+                """\brei\s+(?:e\s+(?!(?:pra|para|mesmo|ai|aqui|o reianix|a ia)\b)\w+|(?!(?:reianix|verdade|mesmo|ai|aqui|ia|pra|para|que|daqui|do reianix|da reianix|de verdade|completo|completa|todo|toda|inteiro|inteira)\b)\w+)""",
             ).containsMatchIn(q)
         ) {
             return ReiIaReply(
@@ -11823,9 +12816,12 @@ class ReiIaBrain(
                     "dispensa", "dispensar", "nada", "no", "sin",
                     "not", "without",
                 )
+                // pH: negacao clausula inteira — sem teto de 4
+                // palavras: reforco natural ("de jeito nenhum
+                // receber", "me trazer qualquer coisa") nega
+                // igual; guarda de genero no meio fica (M2).
                 words.indices.any { i ->
                     words[i] in negWords &&
-                        words.size - i <= 4 &&
                         words.drop(i + 1).none { w ->
                             w in genreAliases ||
                                 w.startsWith("finalizad") ||
@@ -11904,9 +12900,13 @@ class ReiIaBrain(
             "travei no meio", "travado no meio", "fiquei no meio",
             "no meio de varios", "no meio de varias",
         ) || Regex(
-            """\b(parei|abandonei|larguei|deixei|to|estou|tou|parado|parada|encalhei|encalhou|travei|travado|travada|fiquei)\b.{0,16}\b(meio|metade)\b""",
+            // pH: started abandonei objeto — estado por padrao
+            // (encalhado/preso/parado no meio) e "abandonei" so
+            // com objeto de consumo de verdade, nunca artigo
+            // solto ("abandonei a ideia/o curso" nao liga) (M3).
+            """\b(parei|abandonei|larguei|deixei|to|estou|tou|parad[oa]|encalhei|encalhou|encalhad[oa]|pres[oa]|travei|travad[oa]|fiquei)\b.{0,16}\b(meio|metade)\b""",
         ).containsMatchIn(q) || Regex(
-            """\babandonei (?:o|a|esse|essa|ele|ela|de ver|de assistir)\b""",
+            """\babandonei (?:esse anime|essa serie|o anime|a serie|esse|essa|de ver|de assistir|no meio|pela metade)\b""",
         ).containsMatchIn(q)
         if (pGCompletedOnly) {
             unfinishedOnly = true
@@ -11972,6 +12972,33 @@ class ReiIaBrain(
             }?.let {
                 labels += "com protagonista ${it.groupValues[1]}"
             }
+        // pH: labels protagonista oracao — "protagonista que e
+        // um robo", "protagonistas que sao dragoes" e "sem
+        // protagonista crianca" declaram o recorte (qa #1/#5/#9).
+        Regex(
+            """\bprotagonistas? que (?:e|sao|eh) (?:um |uma |uns |umas )?([a-z]+)\b""",
+        ).find(q)?.groupValues?.get(1)
+            ?.takeIf { it !in setOf("de", "fora", "biblioteca") }
+            ?.let { labels += "com protagonista $it" }
+        Regex(
+            """\bsem protagonistas? ([a-z]+)\b""",
+        ).find(q)?.groupValues?.get(1)
+            ?.takeIf {
+                it !in setOf("de", "que", "do", "da", "e", "com")
+            }?.let { labels += "sem protagonista $it" }
+        Regex(
+            """\bepisodios? de (?:no maximo|ate|maximo de) (\d+) minutos\b|\bcada episodio (?:de )?(?:no maximo |ate )?(\d+) minutos\b""",
+        ).find(q)?.let { m ->
+            val mins = m.groupValues[1].ifBlank {
+                m.groupValues[2]
+            }
+            labels += "com episodios de no maximo $mins minutos"
+        }
+        if (containsAny(
+                q, "fundo do mar", "embaixo da agua",
+                "debaixo da agua", "no oceano", "submarino",
+            )
+        ) labels += "que se passam no fundo do mar"
         Regex(
             """\b(?:do estudio|da produtora|estudio) ([a-z]+(?: [a-z]+)?)\b""",
         ).find(q)?.groupValues?.get(1)?.trim()
@@ -12098,8 +13125,10 @@ class ReiIaBrain(
             ?.removeSuffix(" de fora")?.trim()
             ?.takeIf { it.length >= 3 }
             ?.let { labels += "ambientados em $it" }
+        // pH: labels cenario longo — cenario com conector
+        // ("fundo do mar") nao corta no meio (qa #2).
         Regex(
-            """\bse passa\w* (?:no|na|em|num|numa) ([a-z]+(?: [a-z]+)?)\b""",
+            """\bse passa\w* (?:no|na|em|num|numa) ([a-z]+(?: (?:do|da|de|dos|das) [a-z]+| [a-z]+)?)\b""",
         ).find(q)?.groupValues?.get(1)?.trim()
             ?.removeSuffix(" de fora")?.trim()
             ?.takeIf { it.length >= 3 }
@@ -12900,8 +13929,10 @@ class ReiIaBrain(
             // na falta/faltando + fonte), nao lista de frases:
             // "se faltarem", "na falta", "se nao completar"
             // tambem sao reserva (L7).
+            // pH: reserva conseguir — se/caso + verbo de falha
+            // qualquer (conseguir/consiga) + fonte (M7).
             val reserveAt = Regex(
-                """\b(?:(?:se|caso) (?:nao )?(?:tiver|tenha|achar|ache|encontrar|encontre|der|completar|complete|fechar|feche|sobrar|sobre|faltar|falte|faltarem|precisar|precise)|na falta|faltando|senao (?:pode ser|completa|vai|de fora|do anilist|da biblioteca)|completa (?:com|de fora|da biblioteca|do anilist))\b""",
+                """\b(?:(?:se|caso) (?:nao )?(?:tiver|tenha|achar|ache|encontrar|encontre|der|completar|complete|fechar|feche|sobrar|sobre|faltar|falte|faltarem|precisar|precise|conseguir|consiga|consegue|alcancar|atingir)|na falta|faltando|senao (?:pode ser|completa|vai|de fora|do anilist|da biblioteca)|completa (?:com|de fora|da biblioteca|do anilist))\b""",
             ).find(q)?.range?.first
             val mainSource = sourceOf(
                 if (reserveAt != null) q.substring(0, reserveAt) else q,
@@ -13044,8 +14075,9 @@ class ReiIaBrain(
             // pF: reserva marker vizinho
             // pG: reserva marker padrao — mesmo padrao do
             // reserveAt nos dois lugares (L7/L8).
+            // pH: reserva marker conseguir — mesmo padrao.
             val reserveMarker = Regex(
-                """\b(?:(?:se|caso) (?:nao )?(?:tiver|tenha|achar|ache|encontrar|encontre|der|completar|complete|fechar|feche|sobrar|sobre|faltar|falte|faltarem|precisar|precise)|na falta|faltando|senao (?:pode ser|completa|vai|de fora|do anilist|da biblioteca)|completa (?:com|de fora|da biblioteca|do anilist)|if there is none|if missing|if not enough|si no hay|si faltan)\b""",
+                """\b(?:(?:se|caso) (?:nao )?(?:tiver|tenha|achar|ache|encontrar|encontre|der|completar|complete|fechar|feche|sobrar|sobre|faltar|falte|faltarem|precisar|precise|conseguir|consiga|consegue|alcancar|atingir)|na falta|faltando|senao (?:pode ser|completa|vai|de fora|do anilist|da biblioteca)|completa (?:com|de fora|da biblioteca|do anilist)|if there is none|if missing|if not enough|si no hay|si faltan)\b""",
             ).find(q)
             val qMain = reserveMarker?.let { q.substring(0, it.range.first) } ?: q
             val reserveSource = reserveMarker?.let {
@@ -16655,6 +17687,18 @@ class ReiIaBrain(
             "music", "sobrenatural", "sobrenaturais", "supernatural",
             "ficcao", "psicologico", "psicologicos", "psychological",
         )
+        // pH: avoid nao sejam — "que nao sejam comedia nem
+        // drama" evita os dois da lista (qa #45).
+        val naoSejam = Regex(
+            """\bnao (?:sejam?|venham?|tenham?)\s+(.+)$""",
+        ).find(q)?.groupValues?.get(1)?.let { tail ->
+            genreAliases.entries.filter { (key, _) ->
+                Regex(
+                    """^(?:[a-z]+ (?:nem|e|ou) )*$""" +
+                        Regex.escape(key) + """\b""",
+                ).containsMatchIn(tail.trim())
+            }.map { it.value }.toSet()
+        }.orEmpty()
         return genreAliases.entries
             .filter { (key, value) ->
                 negated(key) &&
@@ -16662,7 +17706,7 @@ class ReiIaBrain(
                         pValue == value && pKey != key
                     })
             }
-            .map { it.value }.toSet()
+            .map { it.value }.toSet() + naoSejam
     }
 
     private fun avoidedGenre(q: String): String? = avoidedGenres(q).firstOrNull()
@@ -16698,8 +17742,10 @@ class ReiIaBrain(
                 // favorito" e invertido "meu favorito e romance"
                 // cortam o segmento igual; genero amado nao vira
                 // evitado (L6).
+                // pH: memoria genero favorito — "meu genero
+                // favorito" corta igual a forma colada (M6).
                 val segEnd = Regex(
-                    """\b(gosto|adoro|amo|prefiro|curto|odeio|detesto|mas|porem)\b|\bso que\b| [a-z]+ (eu )?(amo|adoro|gosto|prefiro|curto)\b| [a-z]+ e (?:o |a )?(meu|minha) (favorito|favorita|preferido|preferida)\b| (meu|minha) (favorito|favorita|preferido|preferida) e [a-z]+\b""",
+                    """\b(gosto|adoro|amo|prefiro|curto|odeio|detesto|mas|porem)\b|\bso que\b| [a-z]+ (eu )?(amo|adoro|gosto|prefiro|curto)\b| [a-z]+ e (?:o |a )?(meu|minha) (?:genero )?(favorito|favorita|preferido|preferida)\b| (meu|minha) (?:genero )?(favorito|favorita|preferido|preferida) e [a-z]+\b""",
                 ).find(rest)?.range?.first ?: rest.length
                 val segment = rest.substring(0, segEnd)
                 out += genreAliases.entries.filter { (k, _) ->
@@ -16716,11 +17762,12 @@ class ReiIaBrain(
         val inverted = memories.asReversed()
             .firstNotNullOfOrNull { fact ->
                 val f = normalizeInformal(fact)
+                // pH: favorito genero elege — idem na eleicao.
                 Regex(
-                    """\b(?:meu|minha) (?:favorito|favorita|preferido|preferida) e (.+)$""",
+                    """\b(?:meu|minha) (?:genero )?(?:favorito|favorita|preferido|preferida) e (.+)$""",
                 ).find(f)?.groupValues?.get(1)?.let { genreOf(it) }
                     ?: Regex(
-                        """\b([a-z]+) e (?:o |a )?(?:meu|minha) (?:favorito|favorita|preferido|preferida)\b""",
+                        """\b([a-z]+) e (?:o |a )?(?:meu|minha) (?:genero )?(?:favorito|favorita|preferido|preferida)\b""",
                     ).find(f)?.groupValues?.get(1)
                         ?.let { genreOf(it) }
             }
