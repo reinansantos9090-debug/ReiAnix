@@ -935,6 +935,14 @@ object ReiIaFuzzy {
         "cadeira", "madeira", "primeira", "segunda", "terceira", "notavel",
         "amarela", "amarelo", "misterioso", "misteriosa", "novamente",
         "demais", "danada", "danado", "contudo",
+        // R16: negador nunca fatia ("jamais" ->
+        // "ja mais" apagava a negacao do filme).
+        "jamais",
+        // R16: verbo de pedido nunca fatia
+        // ("separa" -> "se para" apagava o
+        // verbo e o gate de filme).
+        "separa", "separe", "separar",
+        "separando", "separem",
     )
 
     private val GLUED_PIECES = setOf(

@@ -2824,9 +2824,20 @@ class ReiIaBrain(
                         """($ordAlt)\s+nao\s+""" +
                         """(?:o\s+|a\s+)?($ordAlt)\b""",
                 ).find(q)
+                // R17: correcao positiva so com
+                // verbo positivo: "nao guarda o
+                // terceiro nao o primeiro" e
+                // eliptico do negado (cai abaixo),
+                // nunca guarda o terceiro.
                 if (positivoCorrecao != null &&
                     positivoCorrecao.groupValues[2] !=
-                    positivoCorrecao.groupValues[3]
+                    positivoCorrecao.groupValues[3] &&
+                    verbosPedido.none { v ->
+                        v.range.first ==
+                            positivoCorrecao
+                                .range.first &&
+                            verboNegado(v)
+                    }
                 ) {
                     val idx = ordIdx(
                         positivoCorrecao.groupValues[2],
