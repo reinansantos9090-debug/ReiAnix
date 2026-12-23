@@ -24759,7 +24759,6 @@ class ReiIaBrain(
                 """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|curtiu|curtiram|recomenda|recomendam|recomendou|recomendaram|gostou|gostaram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham)\b""",
         ).containsMatchIn(q) || containsAny(
             q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios", "comentario",
-                    "do", "da", "de", "no", "na",
             "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
             "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
             "reclamando de que", "falou do final",
@@ -25349,6 +25348,7 @@ class ReiIaBrain(
                     "forum", "geral", "gerais",
                     "anilist", "comunidade",
                     "comentarios", "comentario",
+                    "do", "da", "de", "no", "na",
                 )
             } == true
         ) null else explicitTitleRaw
