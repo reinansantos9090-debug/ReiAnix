@@ -137,8 +137,8 @@ class ReiIntentClassifierTest {
 
     @Test
     fun `orcamento de tamanho leve`() {
-        // Embutido continua leve (fonte); o corpus de ~5,6 MB vive
-        // no asset clf-corpus.txt (~1,2 MB gzip no APK) e só entra
+        // Embutido continua leve (fonte); o corpus de ~20 MB vive
+        // no asset clf-corpus.txt (~3,97 MB deflate no APK) e só entra
         // via init(context), que o teste JVM não chama — aqui o
         // modelo ativo é o embutido.
         assertTrue(

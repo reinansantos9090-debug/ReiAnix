@@ -12,11 +12,13 @@ import kotlin.math.ln
  * Dois modelos, mesma matemática:
  * - Embutido: exemplos abaixo (774 frases), treinado preguiçoso na
  *   primeira classificação. É o modelo de partida e o de reserva.
- * - Corpus: asset `reiia/clf-corpus.txt` (~5,6 MB crus, ~1,2 MB
- *   gzip no APK; 86.927 frases em seções com peso: treino-clf-a..j
- *   peso 1.0 + corpus combinatório peso 0.1), somado ao embutido
- *   com peso 5.0. [init] treina em background (87 mil docs levam
- *   segundos) e só troca o modelo ativo quando o treino termina;
+ * - Corpus: asset `reiia/clf-corpus.txt` (20.049.997 bytes crus,
+ *   ~3,97 MB deflate no APK; 256.225 frases em seções com peso:
+ *   treino-clf-a..j peso 1.0 + corpus combinatório peso 0.1 +
+ *   treino [T] Ram peso 1.0 + expansão 20 MB peso 0.05), somado
+ *   ao embutido com peso 5.0. [init] treina em background fora da
+ *   main thread (256 mil docs levam dezenas de segundos; até lá
+ *   vale o embutido) e só troca o modelo ativo quando termina;
  *   até lá, e se o asset falhar, vale o embutido. Pesos medidos em
  *   medicao-clf-5mb.md (peso fracionário exige df/contagens/prior
  *   escalados pelo peso do doc — ver [trainWeighted]).
@@ -1017,7 +1019,7 @@ object ReiIntentClassifier {
     /**
      * Dispara o treino do corpus em background, uma vez só, sem
      * travar a UI: [classify] segue no modelo embutido até o
-     * treino de ~87 mil docs terminar e trocar o modelo ativo.
+     * treino de ~256 mil docs terminar e trocar o modelo ativo.
      * Falha (asset ausente/corrompido) degrada pro embutido e
      * libera uma nova tentativa na próxima chamada. Chamar onde
      * o Brain/Knowledge é criado.
@@ -1045,14 +1047,19 @@ object ReiIntentClassifier {
                 }
             }.getOrDefault(false)
             if (!ok) initStarted.set(false)
-        }, "rei-clf-corpus").apply { isDaemon = true }.start()
+        }, "rei-clf-corpus").apply {
+            isDaemon = true
+            // Treino longo fora da main: prioridade abaixo da UI
+            // pra não competir com a tela no Galaxy A15.
+            priority = Thread.NORM_PRIORITY - 2
+        }.start()
     }
 
     /**
      * Treina embutido (peso [EMBEDDED_WEIGHT]) + corpus parseado
      * de [linesProvider] e, se veio doc válido do asset, troca o
      * modelo ativo. O provider é consumido duas vezes (df, depois
-     * contagens) pra não segurar 87 mil docs na memória.
+     * contagens) pra não segurar 256 mil docs na memória.
      * Devolve false sem trocar nada se o asset não trouxe doc.
      */
     internal fun loadCorpus(
@@ -1187,7 +1194,7 @@ object ReiIntentClassifier {
      * vezes; peso 0.1 = corpus sintético contando um décimo).
      * Duas passadas sobre [docsProvider] — df/idf, depois
      * contagens — sem materializar os docs: com o corpus são
-     * ~87 mil frases e segurar todas as features na RAM é o
+     * ~256 mil frases e segurar todas as features na RAM é o
      * custo que não vale pagar num Galaxy A15.
      */
     internal fun trainWeighted(
@@ -1209,7 +1216,7 @@ object ReiIntentClassifier {
         val vocab = df.size
         // Chave canônica por feature: as tabelas por intenção
         // reusam a mesma String do idf em vez de uma cópia por
-        // intenção (vocab ~55 mil com o corpus, RAM do A15).
+        // intenção (vocab ~107 mil com o corpus, RAM do A15).
         val canonical = HashMap<String, String>(vocab * 2)
         for (key in idf.keys) canonical[key] = key
         val counts = ReiIntent.entries.associateWith {
@@ -1334,8 +1341,72 @@ object ReiIntentClassifier {
 
     /** Normalização leve: caixa, acento, pontuação, alongamento
      * ("muitooo" -> "muito", "kkkk" fica) e gíria fechada. Correção
-     * de typo de intenção continua sendo do ReiIaFuzzy/Brain. */
+     * de typo de intenção continua sendo do ReiIaFuzzy/Brain.
+     * Caminho rápido manual (sem Normalizer/regex) equivalente ao
+     * lento em todo o corpus de 256 mil frases — o treino em
+     * background normaliza cada doc duas vezes e o Normalizer era
+     * o custo dominante. Caractere fora do Latin-1 (ex.: título
+     * japonês) cai no caminho lento original. */
     private fun normalize(raw: String): List<String> {
+        if (raw.any { it.code > 255 }) return normalizeSlow(raw)
+        val sb = StringBuilder(raw.length)
+        for (ch0 in raw) {
+            val ch = ch0.lowercaseChar()
+            sb.append(
+                when {
+                    ch in 'a'..'z' || ch in '0'..'9' -> ch
+                    ch in 'à'..'å' -> 'a'
+                    ch == 'ç' -> 'c'
+                    ch in 'è'..'ë' -> 'e'
+                    ch in 'ì'..'ï' -> 'i'
+                    ch == 'ñ' -> 'n'
+                    ch in 'ò'..'ö' -> 'o'
+                    ch in 'ù'..'ü' -> 'u'
+                    ch == 'ý' || ch == 'ÿ' -> 'y'
+                    else -> ' '
+                },
+            )
+        }
+        val tokens = ArrayList<String>()
+        for (token in sb.toString().split(" ")) {
+            if (token.isBlank()) continue
+            val collapsed = collapseRuns(token)
+            val expanded = SLANG[collapsed] ?: collapsed
+            tokens += expanded.split(" ")
+        }
+        return tokens
+    }
+
+    /** Alongamento: corrida de 3+ iguais vira 1 ("muitooo" ->
+     * "muito"), exceto k, que vira "kkk" (risada continua sinal). */
+    private fun collapseRuns(token: String): String {
+        var hasRun = false
+        var run = 1
+        for (i in 1 until token.length) {
+            run = if (token[i] == token[i - 1]) run + 1 else 1
+            if (run >= 3) {
+                hasRun = true
+                break
+            }
+        }
+        if (!hasRun) return token
+        val sb = StringBuilder(token.length)
+        var i = 0
+        while (i < token.length) {
+            var j = i
+            while (j < token.length && token[j] == token[i]) j++
+            val n = j - i
+            when {
+                n >= 3 && token[i] == 'k' -> sb.append("kkk")
+                n >= 3 -> sb.append(token[i])
+                else -> repeat(n) { sb.append(token[i]) }
+            }
+            i = j
+        }
+        return sb.toString()
+    }
+
+    private fun normalizeSlow(raw: String): List<String> {
         val lowered = Normalizer.normalize(
             raw.lowercase(), Normalizer.Form.NFD,
         ).replace(DIACRITICS, "")
