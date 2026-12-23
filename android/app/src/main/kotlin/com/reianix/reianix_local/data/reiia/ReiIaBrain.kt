@@ -2771,6 +2771,18 @@ class ReiIaBrain(
                 """remover|remove)\b.*?\b(?:e|eh) """ +
                 """(?:o|a) ($ordAlt)\b""",
         ).find(q)
+        // Clivada invertida: "o que guarda
+        // nao e o segundo e o terceiro"
+        // herda o verbo e executa o positivo.
+        val clivadaInvertida = Regex(
+            """\b(?:o que|qual) (?:eu )?(guardar|""" +
+                """guarda|tirar|tira|completar|""" +
+                """completa|separar|separa|""" +
+                """deixar|deixa|remover|remove) """ +
+                """nao (?:e|eh) (?:o|a) """ +
+                """($ordAlt)\b.*?\b(?:e|eh) """ +
+                """(?:o|a) ($ordAlt)\b""",
+        ).find(q)
         val clivadaSemVerbo = if (clivada == null) {
             Regex(
                 """\bnao (?:e|eh) (?:o|a) """ +
@@ -2795,6 +2807,23 @@ class ReiIaBrain(
         val ordinalEliptico: Pair<String, Int>? =
             run {
                 if (batch.size < 2) {
+                    return@run null
+                }
+                if (clivadaInvertida != null) {
+                    val idx = ordIdx(
+                        clivadaInvertida
+                            .groupValues[3],
+                        batch.size,
+                    )
+                    if (idx != null &&
+                        !trailingNaoApos(
+                            clivadaInvertida
+                                .range.last + 1,
+                        )
+                    ) {
+                        return@run clivadaInvertida
+                            .groupValues[1] to idx
+                    }
                     return@run null
                 }
                 if (clivada != null) {
