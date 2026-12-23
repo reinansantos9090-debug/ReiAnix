@@ -35266,7 +35266,7 @@ class ReiIaBrain(
                 """\b(indica|manda|recomenda|sugere|separa)\b""",
             ).containsMatchIn(q) &&
             !Regex(
-                """\b(nao|nunca|jamais|nem)\s+(?:\w+\s+)?(indica|manda|recomenda|sugere|separa)\b|\bde (jeito|forma|maneira) (nenhum|nenhuma|alguma)\b.*\b(indica|manda|recomenda)\b""",
+                """\b(nao|nunca|jamais|nem)\s+(?:(?:quero|quer|pode|precisa|vai|me|pra|para|de|jeito|nenhum|nenhuma|mesmo)\s+)*(indica|manda|recomenda|sugere|separa)\b|\bde (jeito|forma|maneira) (nenhum|nenhuma|alguma)\b.*\b(indica|manda|recomenda)\b""",
             ).containsMatchIn(q) &&
             containsAny(q, "algo", "um anime", "um ai", "alguma coisa")
         ) {
