@@ -29521,7 +29521,7 @@ class ReiIaBrain(
             else -> "Eu sou o Rei, mascote e assistente virtual do ReiAnix"
         }
         val primeira = abertura +
-            (if (criador) ", criado pela equipe do Reinan" else "") + "."
+            (if (criador || ia || nyx) ", criado pela equipe do Reinan" else "") + "."
         val segunda = if (cap) {
             "Eu leio sua biblioteca local, acesso o AniList pra recomendar e " +
                 "vejo nota, reviews, fórum e feed da comunidade — me fala um " +
