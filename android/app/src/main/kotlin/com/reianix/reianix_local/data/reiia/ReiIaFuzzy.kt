@@ -854,7 +854,11 @@ object ReiIaFuzzy {
         // Palavra colada conhecida: "dragonball" também tenta separado.
         GLUED_TITLES[normalized.replace(" ", "")]?.let { out.add(it) }
         // Palavra colada genérica também tenta separada na busca.
-        out.add(splitGluedWords(normalized))
+        // pAS: split so entra se separou — incondicional ele
+        // punha o termo cru (berus) antes do corrigido
+        // (beerus) e quebrava a escada fiel->largo.
+        val pASSplit = splitGluedWords(normalized)
+        if (pASSplit != normalized) out.add(pASSplit)
         // p05: colado fora da lista fixa tambem tenta separado primeiro.
         unglueIntentPhrase(normalized)?.let { out.add(it) }
         out.add(corrected)

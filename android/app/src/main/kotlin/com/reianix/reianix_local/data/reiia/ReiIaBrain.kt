@@ -115,6 +115,7 @@ class ReiIaBrain(
                 "brain crash " +
                     e.javaClass.simpleName + ": " +
                     (e.message ?: ""),
+                e, // pAS: stack no log, nao so classe/msg
             )
             pAECrashReply(rawQuestion, session)
         } catch (e: StackOverflowError) {
@@ -192,6 +193,7 @@ class ReiIaBrain(
             "parte $label crash " +
                 e.javaClass.simpleName + ": " +
                 (e.message ?: ""),
+            e, // pAS: stack da parte no log
         )
         pAPParteCrashes++
         if (pAPParteCrashes >= 2) throw e
@@ -25361,8 +25363,25 @@ class ReiIaBrain(
             // liga substantivo de consumo; pelado/artigo
             // segue por padrao com nao-consumo expandido;
             // encostei e verbo vizinho de abandono (Q3/qa12).
-            """(?<!nao )(?<!nunca )(?<!nem (?:[a-z]+ ){0,9})(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:ele|ela|esse|essa|desse|dessa|dele|dela|de ver|de assistir)\b|(?<!nao )(?<!nunca )(?<!nem (?:[a-z]+ ){0,9})(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:(?:de|do|da|dos|das) )?(?:meu|minha|seu|sua|nosso|nossa) (?:anime|animes|episodio|temporada|filme|serie|desenho|lista|biblioteca)\b|(?<!nao )(?<!nunca )(?<!nem (?:[a-z]+ ){0,9})(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:o|a|um|uma) (?:anime|animes|episodio|temporada|filme|serie|desenho|lista|biblioteca)\b|(?<!nao )(?<!nunca )(?<!nem (?:[a-z]+ ){0,9})(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:de )?(?!(?:o|a|um|uma|ideia|curso|escola|faculdade|trabalho|aula|emprego|projeto|plano|carro|onibus|academia|dieta|viagem|corrida|treino|jogo|namorada|namorado|cachorro|gato|casa|mae|pai|irmao|irma|filho|filha|amigo|amiga|celular|computador|dinheiro|roupa|comida|bicicleta|violao|guitarra|moto|skate|bola|livro|chave|carteira|mochila|tenis|relogio|oculos|guarda|chuva|vez|agora|hoje|ontem|amanha|depois|pra|para|tudo|nada|isso|meu|minha|seu|sua|nosso|nossa|o|a|um|uma|de|do|da|no|na|pela|pelo|em|com|sem|por)\b)[a-z]+(?: [a-z]+)?\b|(?<!nao )(?<!nunca )(?<!nem (?:[a-z]+ ){0,9})\b(?:abandonei|larguei|desisti|parei|encostei) (?:no|na) (?:episodio|temporada) \d+\b""",
-        ).containsMatchIn(q) ||
+            """(?<!nao )(?<!nunca )(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:ele|ela|esse|essa|desse|dessa|dele|dela|de ver|de assistir)\b|(?<!nao )(?<!nunca )(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:(?:de|do|da|dos|das) )?(?:meu|minha|seu|sua|nosso|nossa) (?:anime|animes|episodio|temporada|filme|serie|desenho|lista|biblioteca)\b|(?<!nao )(?<!nunca )(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:o|a|um|uma) (?:anime|animes|episodio|temporada|filme|serie|desenho|lista|biblioteca)\b|(?<!nao )(?<!nunca )(?<!jamais )\b(?:abandonei|larguei|desisti|deixei|encostei) (?:de )?(?!(?:o|a|um|uma|ideia|curso|escola|faculdade|trabalho|aula|emprego|projeto|plano|carro|onibus|academia|dieta|viagem|corrida|treino|jogo|namorada|namorado|cachorro|gato|casa|mae|pai|irmao|irma|filho|filha|amigo|amiga|celular|computador|dinheiro|roupa|comida|bicicleta|violao|guitarra|moto|skate|bola|livro|chave|carteira|mochila|tenis|relogio|oculos|guarda|chuva|vez|agora|hoje|ontem|amanha|depois|pra|para|tudo|nada|isso|meu|minha|seu|sua|nosso|nossa|o|a|um|uma|de|do|da|no|na|pela|pelo|em|com|sem|por)\b)[a-z]+(?: [a-z]+)?\b|(?<!nao )(?<!nunca )\b(?:abandonei|larguei|desisti|parei|encostei) (?:no|na) (?:episodio|temporada) \d+\b""",
+        ).findAll(q).any { pASMatch ->
+            // pAS: abandono nem guarda — lookbehind
+            // variavel (?<!nem ...) era invalido no
+            // Regex Java/Android e crashava toda
+            // recomendacao (Travei no harness real);
+            // nem a ate 9 palavras antes do verbo
+            // continua nao ligando, agora em codigo.
+            val pASBefore = q.substring(
+                0, pASMatch.range.first,
+            ).trim().split(" ")
+                .filter { it.isNotBlank() }
+            val pASNem = pASBefore.lastIndexOf("nem")
+            pASNem < 0 ||
+                pASBefore.size - pASNem > 10 ||
+                pASBefore.drop(pASNem + 1).any {
+                    !it.all { c -> c in 'a'..'z' }
+                }
+        } ||
             // pP: abandono artigo titulo liga — larguei o
             // naruto/abandonei a frieren ligam startedOnly
             // igual ao pelado; artigo+coisa comum nao (T1).

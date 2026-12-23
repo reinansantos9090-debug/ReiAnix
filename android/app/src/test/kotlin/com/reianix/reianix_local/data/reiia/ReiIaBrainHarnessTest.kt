@@ -10,6 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * pAO harness JVM executavel (ordem agente Rei 0, 2026-12-23):
@@ -40,11 +41,11 @@ class ReiIaBrainHarnessTest {
         // colisao distinct configuraveis.
         var shortLocal = false
         var local = (1..12).map {
-            AiAnimeCard(it.toLong(), "Anime Local $it", 2020,
+            AiAnimeCard(it.toLong(), "Obra Local $it", 2020,
                 listOf("Romance"), "8.$it")
         }
         var ani = (1..12).map { // pAQ: fake ani var
-            AiAnimeCard(0, "Anime AniList $it", 2021,
+            AiAnimeCard(0, "Obra Externa $it", 2021,
                 listOf("Romance"), "8.$it", aniListId = 100 + it)
         }
         fun cardAni(title: String) =
@@ -187,9 +188,33 @@ class ReiIaBrainHarnessTest {
     private fun ask(
         gw: FakeGateway, q: String,
         session: ReiIaSession = ReiIaSession(),
-    ): ReiIaReply = runBlocking {
-        brain(gw).reply(q, ReiIaPersonality.AMIGAVEL,
-            session, emptyList(), true)
+    ): ReiIaReply {
+        // pAS: diagnostico — log da borda (tag ReiIa) nao
+        // aparecia no CI; ShadowLog + streak + calls
+        // imprimem a excecao capturada de cada turno.
+        val logsAntes = ShadowLog
+            .getLogsForTag("ReiIa").orEmpty().size
+        val r = runBlocking {
+            brain(gw).reply(q, ReiIaPersonality.AMIGAVEL,
+                session, emptyList(), true)
+        }
+        val logs = ShadowLog.getLogsForTag("ReiIa")
+            .orEmpty().drop(logsAntes)
+        if (logs.isNotEmpty() ||
+            r.text.startsWith("Travei")
+        ) {
+            println("HARNESS DIAG q=[$q] -> " +
+                "[${r.text.take(120)}] streak=" +
+                "${r.context?.fallbackStreak} " +
+                "pendente=${r.context?.pendingRequest} " +
+                "calls=${gw.calls}")
+            logs.forEach {
+                println("HARNESS LOG ReiIa " +
+                    "${it.type} ${it.msg} " +
+                    "throwable=${it.throwable}")
+            }
+        }
+        return r
     }
 
     private fun loteSession(
@@ -224,7 +249,9 @@ class ReiIaBrainHarnessTest {
 
     private fun assertSemTravei(q: String, r: ReiIaReply) {
         assertTrue("texto vazio: $q", r.text.isNotBlank())
-        assertFalse("Travei: $q -> ${r.text}",
+        assertFalse("Travei: $q -> ${r.text} " +
+            "streak=${r.context?.fallbackStreak} " +
+            "pendente=${r.context?.pendingRequest}",
             r.text.startsWith("Travei"))
         assertTrue("cards>${'$'}REI_MAX_CARDS: $q",
             r.cards.size <= REI_MAX_CARDS)
@@ -309,8 +336,8 @@ class ReiIaBrainHarnessTest {
         assertEquals("nota calls ${gw.calls}", 1, notas.size)
         assertEquals("reviews calls ${gw.calls}",
             1, reviews.size)
-        assertEquals("nota:anime local 2", notas.single()) // pAQ: titulo normalizado
-        assertEquals("reviews:anime local 2", reviews.single())
+        assertEquals("nota:obra local 2", notas.single()) // pAQ: titulo normalizado
+        assertEquals("reviews:obra local 2", reviews.single())
         assertFalse(gw.calls.any {
             it.contains("segundo da lista") ||
             it.contains("segunda temporada") })
@@ -341,7 +368,7 @@ class ReiIaBrainHarnessTest {
             genre = "Romance", fallbackStreak = 2,
             pendingRequest =
                 "recomenda 4 da biblioteca e 4 do anilist",
-            communityTitle = "Anime Local 2",
+            communityTitle = "Obra Local 2",
             communityAniListId = 555)
         val state = ReiIaState(
             messages = listOf(
@@ -362,7 +389,7 @@ class ReiIaBrainHarnessTest {
         assertEquals(ctx.pendingRequest,
             loaded.context.pendingRequest)
         assertEquals(2, loaded.context.fallbackStreak)
-        assertEquals("Anime Local 2",
+        assertEquals("Obra Local 2",
             loaded.context.communityTitle)
         // Lote reaberto resolve o ordinal no card certo.
         val gw2 = FakeGateway()
@@ -371,7 +398,7 @@ class ReiIaBrainHarnessTest {
                 history = loaded.messages))
         assertSemTravei("ordinal pos-reabrir", r)
         assertTrue("calls ${gw2.calls}",
-            gw2.calls.contains("nota:anime local 2"))
+            gw2.calls.contains("nota:obra local 2"))
         println("HARNESS fechar-reabrir PASS")
     }
 
@@ -495,12 +522,12 @@ class ReiIaBrainHarnessTest {
         val (_, s2) = turn(gw,
             "reviews do terceiro", session)
         session = s2
-        assertEquals(listOf("reviews:anime local 3"),
+        assertEquals(listOf("reviews:obra local 3"),
             gw.calls.filter {
                 it.startsWith("reviews:") })
         gw.calls.clear()
         turn(gw, "nota do segundo", session)
-        assertEquals(listOf("nota:anime local 2"),
+        assertEquals(listOf("nota:obra local 2"),
             gw.calls.filter { it.startsWith("nota:") })
         println("HARNESS ordinal-sem-da-lista PASS")
     }
@@ -583,7 +610,7 @@ class ReiIaBrainHarnessTest {
             pendingRequest =
                 "recomenda 4 da biblioteca e 4 do anilist",
             focusAnimeId = 2,
-            focusTitle = "Anime Local 2",
+            focusTitle = "Obra Local 2",
             pendingCandidates = gw.local.take(2))
         val state = ReiIaState(
             messages = listOf(
@@ -601,7 +628,7 @@ class ReiIaBrainHarnessTest {
             ReiIaStore(context).load() }
         assertEquals(ctx.pendingRequest,
             loaded.context.pendingRequest)
-        assertEquals("Anime Local 2",
+        assertEquals("Obra Local 2",
             loaded.context.focusTitle)
         assertEquals(2L, loaded.context.focusAnimeId)
         assertEquals(gw.local.take(2).map { it.title },

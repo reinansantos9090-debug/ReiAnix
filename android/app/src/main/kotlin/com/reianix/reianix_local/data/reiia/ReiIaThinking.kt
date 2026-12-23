@@ -95,6 +95,10 @@ object ReiIaThinking {
     private fun answeredFirst(textNorm: String): Boolean =
         listOf(
             "consigo sim", "tem sim", "posso sim", "da sim", "precisa sim",
+            // pAS: copy capacidade ja respondeu (biblioteca/
+            // AniList/nota) — convite no fim nao e ask-back
+            // generico nem merece rethink que troca a resposta.
+            "eu acho anime pra voce",
             "nao consigo", "isso eu nao faco", "to bem", "estou bem",
         ).any { textNorm.startsWith(it) }
 
@@ -127,6 +131,9 @@ object ReiIaThinking {
         // Sinal estrutural: pendingSlot armado = perguntando de volta.
         if (reply.context?.pendingSlot != null) return ReiReplyKind.ASKS_BACK
         if (strongUncertain.any { it in text }) return ReiReplyKind.ASKS_BACK
+        // pAS: ja respondeu direto e so convidou no fim:
+        // DIRECT, sem segunda passada (capacidade).
+        if (answeredFirst(text)) return ReiReplyKind.DIRECT
         val asksQuestion = reply.text.trimEnd().endsWith("?")
         if (reply.cards.isEmpty() && askBackPhrases.any { it in text } &&
             (asksQuestion || "me fala" in text)
@@ -164,7 +171,10 @@ object ReiIaThinking {
             isSimpleConversation(question) -> 700L
             kind == ReiReplyKind.ASKS_BACK && answeredFirst(normalize(reply.text)) ->
                 2_400L
-            kind == ReiReplyKind.ASKS_BACK -> 4_500L
+            // pAS: piso ask-back — 4500 com jitter +-12%
+            // maximo 5040, nunca os 5200 do pensar longo;
+            // 6000 garante >=5280 e o teto corta em 6600.
+            kind == ReiReplyKind.ASKS_BACK -> 6_000L
             kind == ReiReplyKind.UNCERTAIN -> 3_500L
             // Resolveu na segunda passada: pensar visivelmente mais longo
             // que uma busca comum, sem punir quem já esperou a rede.
