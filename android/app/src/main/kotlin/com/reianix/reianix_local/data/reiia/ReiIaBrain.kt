@@ -883,6 +883,31 @@ class ReiIaBrain(
                     ) return true
                 }
             }
+            if (seg.zipWithNext().any {
+                    it.first == "que" &&
+                        it.second == "tal"
+                }
+            ) return true
+            // R15 advogado A1/A2: clausula
+            // anterior completa abre fronteira
+            // mesmo terminando em e/ou, com
+            // "que" relativo ou alvo infinitivo
+            // positivo ("nao guarda o segundo
+            // e guarda o primeiro", "nao quero
+            // esse pode indicar outro").
+            fun ehVerboGovernante(t: String) =
+                t in auxiliarClausula ||
+                    t in formasPedido ||
+                    Regex("(ei|ou|amos|aram)$")
+                        .containsMatchIn(t)
+            val clausulaCompleta =
+                seg.indices.any { i ->
+                    ehVerboGovernante(seg[i]) &&
+                        seg.drop(i + 1).any {
+                            ehConteudoClausula(it)
+                        }
+                }
+            if (clausulaCompleta) return true
             if ("que" in seg) return false
             if (seg.lastOrNull() in setOf(
                     "que", "de", "pra", "para",
@@ -901,25 +926,14 @@ class ReiIaBrain(
             // por nada guarda") NAO e fronteira
             // — palavra solta fora de lista
             // nunca quebra o governo do nao.
-            val toks = seg.drop(1)
-            fun ehVerboGovernante(t: String) =
-                t in auxiliarClausula ||
-                    t in formasPedido ||
-                    Regex("(ei|ou|amos|aram)$")
-                        .containsMatchIn(t)
-            return toks.indices.any { i ->
-                ehVerboGovernante(toks[i]) &&
-                    toks.drop(i + 1).any {
-                        ehConteudoClausula(it)
-                    }
-            }
+            return clausulaCompleta
         }
         fun verboNegado(m: MatchResult): Boolean {
             val alvoIdx = indiceToken(m.range.first)
             val alvoInfinitivo = Regex(
                 """(ar|er|ir|ando|endo|indo)$""",
             ).containsMatchIn(m.value)
-            return Regex("""\b(nao|nunca|nem)\b""")
+            return Regex("""\b(nao|nunca|nem|jamais)\b""")
                 .findAll(
                     q.substring(0, m.range.first),
                 ).any { neg ->
@@ -1068,11 +1082,11 @@ class ReiIaBrain(
         fun objetoElipticoPositivo(
             padraoObjeto: String,
         ): Boolean = Regex(
-            """\bso\s+(?:dos|das|os|as)\s+""" +
+            """\b(?:so\s+)?(?:dos|das|os|as)\s+""" +
                 """(?:$padraoObjeto)\b""",
         ).findAll(q).any { m ->
             val neg = Regex(
-                """\b(nao|nunca|nem)\b""",
+                """\b(nao|nunca|nem|jamais)\b""",
             ).findAll(
                 q.substring(0, m.range.first),
             ).lastOrNull()
@@ -1148,7 +1162,7 @@ class ReiIaBrain(
         fun humorNegadoEm(m: MatchResult): Boolean {
             val alvoIdx = indiceToken(m.range.first)
             val governado = Regex(
-                """\b(nao|nunca|nem)\b""",
+                """\b(nao|nunca|nem|jamais)\b""",
             ).findAll(
                 q.substring(0, m.range.first),
             ).any { neg ->
