@@ -1135,17 +1135,28 @@ class AiLibraryGateway(
     ): List<AiCommunityReview> = reviews.mapIndexed { index, review ->
         if (index >= 8) review else {
             val target = if (language == "en") "en" else "pt-BR"
+            // pAW: compara com a ENTRADA truncada (180), nao com o
+            // resumo inteiro (220): eco em ingles do MT passava como
+            // "traduzido" so pela diferenca de tamanho. Saida so
+            // vale limpa, diferente da entrada e no idioma pedido.
+            val input = review.summary.take(180)
             val translated = runCatching {
                 deps.aniListIntegrationService.translateCommunityText(
-                    review.summary.take(180), target,
+                    input, target,
                 )
-            }.getOrNull()?.takeIf { it.isNotBlank() && it != review.summary }
+            }.getOrNull()
+                ?.let { cleanCommunityText(it, 220) }
+                ?.takeIf {
+                    it.isNotBlank() &&
+                        it != cleanCommunityText(input, 220) &&
+                        communityTextInLanguage(it, language)
+                }
             if (translated == null) {
                 // Sem MT: se o original já está no idioma do usuário, não
                 // rotula como estrangeiro; se está no outro, flag false.
                 review.copy(translated = communityTextInLanguage(review.summary, language))
             } else {
-                review.copy(summary = cleanCommunityText(translated, 220), translated = true)
+                review.copy(summary = translated, translated = true)
             }
         }
     }
@@ -1196,9 +1207,11 @@ class AiLibraryGateway(
             val out = normalizeEpisodeThreadTitle(cleanCommunityText(translated, max), language)
             // MT que devolve mistura ("Why episódio 11 broke me") é
             // descartado: original rotulado é mais honesto que mistura.
-            if (episodeTitleFullyInLanguage(out, language) ||
-                communityTextInLanguage(out, language)
-            ) {
+            // pAW: so a heuristica de frase aceita saida do MT;
+            // episodeTitleFullyInLanguage passa por ausencia de
+            // palavra forte e aceitava mistura ("man a musica
+            // final hits different") sem rotulo.
+            if (communityTextInLanguage(out, language)) {
                 return out to true
             }
         }
@@ -1273,6 +1286,40 @@ class AiLibraryGateway(
             "scene", "moment", "literally", "actually", "just", "very",
             "much", "more", "most", "ever", "insane", "wow", "omg", "me",
             "my",
+            // pAW: vocabulario real de comentario — print
+            // "man the ending song..." / "it's the awkward
+            // smile..." vazava sem rotulo porque song/
+            // smile/awkward/contracoes nao contavam.
+            "man", "song", "smile", "awkward", "cute",
+            "funny", "sad", "happy", "cry", "crying",
+            "tears", "voice", "music", "opening",
+            "animation", "story", "plot",
+            "last", "first", "new", "look", "looks",
+            "feel", "feels", "felt", "think", "thought",
+            "know", "see", "seen", "watch", "watched",
+            "watching", "episodes", "boy", "guy", "guys",
+            "people", "everyone", "someone", "something",
+            "anything", "nothing", "everything", "always",
+            "still", "already", "even", "also", "too",
+            "many", "better", "enjoy", "enjoyed", "hope",
+            "wish", "wait", "waiting", "next", "week",
+            "today", "now", "then", "here", "there",
+            "these", "those", "while", "because", "but",
+            "and", "of", "to", "in", "on", "for", "be",
+            "been", "has", "have", "had", "do", "does",
+            "did", "can", "could", "will", "would",
+            "should", "he", "she", "we", "they", "his",
+            "her", "our", "their", "him", "them", "am",
+            "an", "at", "by", "from", "if", "or", "all",
+            "any", "some", "one", "two", "other", "into",
+            "over", "under", "again", "once", "only",
+            "own", "same", "than", "its", "dont", "cant",
+            "wont", "im", "ive", "thats", "whats", "lets",
+            "didnt", "doesnt", "isnt", "wasnt", "couldnt",
+            "wouldnt", "shouldnt", "havent", "hasnt",
+            "aint", "gonna", "wanna", "gotta", "kinda",
+            "yeah", "yep", "nah", "bro", "dude", "lol",
+            "lmao", "wtf", "imo", "tbh", "ngl",
         )
         val ptWords = setOf(
             "episodio", "discussao", "melhor", "garota", "que", "como",
@@ -1300,7 +1347,7 @@ class AiLibraryGateway(
                 tok.firstOrNull()?.isUpperCase() == true ||
                     tok.none { it.isLetter() }
             }
-            return toks.size < 2 || allProper
+            return toks.size < 2 || (allProper && toks.size <= 3)
         }
         if (enHits == ptHits) return false
         return if (language == "en") enHits > ptHits else ptHits > enHits
@@ -1575,9 +1622,39 @@ class AiLibraryGateway(
             .replace(Regex("~!.*?!~", RegexOption.DOT_MATCHES_ALL), " ")
             .replace(Regex("~!.*", RegexOption.DOT_MATCHES_ALL), " ")
             .replace(Regex("\\|\\|.*?\\|\\|", RegexOption.DOT_MATCHES_ALL), " ")
+            // pAW: markup AniList — img320(url)/img800(url)/
+            // youtube/webm nunca vazam crus no resumo;
+            // URL solta e imgXXX pelado idem.
+            .replace(
+                Regex(
+                    """\b(?:img|youtube|webm|video)\d*\s*\([^)]*\)""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                " ",
+            )
+            // pAW: imagem markdown e markup truncado sem ")"
+            // (cortado pelo take do cliente) tambem nao vazam;
+            // antes do img pelado, senao sobra a URL orfa.
+            .replace(Regex("""!\[[^]]*]\([^)]*\)"""), " ")
+            .replace(
+                Regex(
+                    """\b(?:img\d*|youtube|webm|video)\s*\([^)]*$""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                " ",
+            )
+            .replace(Regex("""\bimg\d+\b""", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<[^>]+>"), " ")
             .replace(Regex("\\[(.*?)]\\([^)]*\\)"), "$1")
             .replace(Regex("https?://\\S+"), " ")
+            // Entidades HTML e markdown de bloco
+            // (quote/titulo/lista/center/riscado).
+            .replace("&quot;", "\"").replace("&#39;", "'")
+            .replace("&apos;", "'").replace("&lt;", "<")
+            .replace("&gt;", ">").replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace(Regex("""(?m)^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+"""), " ")
+            .replace("~~~", " ").replace("~~", "")
             .replace("**", "").replace("__", "").replace("`", "")
             .replace(Regex("\\s+"), " ")
             .trim()
@@ -1672,15 +1749,11 @@ class AiLibraryGateway(
 
     /** Sinopse curta e limpa: sem HTML/markdown, sem inventar tradução. */
     private fun cleanSynopsis(raw: String?): String? {
-        val text = raw.orEmpty()
-            .replace(Regex("<[^>]+>"), " ")
-            .replace(Regex("\\[(.*?)\\]\\([^)]*\\)"), "$1")
-            .replace(Regex("~!.*?!~", RegexOption.DOT_MATCHES_ALL), " ")
-            .replace("**", "").replace("__", "")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        // pAW: mesma limpeza da comunidade (markup
+        // AniList/HTML/entidades), teto da sinopse.
+        val text = cleanCommunityText(raw.orEmpty(), 240)
         if (text.length < 20) return null
-        return if (text.length <= 240) text else text.take(237).trimEnd() + "…"
+        return text
     }
 
     private fun aniListErrorMessage(error: AniListError, language: String = "pt"): String {

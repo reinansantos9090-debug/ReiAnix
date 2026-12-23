@@ -37,6 +37,29 @@ class ReiIaBrainHarnessTest {
         val calls = mutableListOf<String>()
         var failAni = false
         var throwNota = false
+        // pAW: pausa AniList por kind (familia slot).
+        var pauseNota = false
+        var pauseReviews = false
+        // QA-AF: pausa contavel por kind, texto real.
+        val pauseCommunity = mutableMapOf<String, Int>()
+        fun pausar(kind: String, vezes: Int = 1) {
+            pauseCommunity[kind] =
+                (pauseCommunity[kind] ?: 0) + vezes
+        }
+        fun pausaSe(kind: String): Boolean {
+            val n = pauseCommunity[kind] ?: 0
+            if (n <= 0) return false
+            pauseCommunity[kind] = n - 1
+            calls += "pausa:$kind"
+            return true
+        }
+        val pausaTexto = "O AniList pediu uma pausa " +
+            "de uns 30s. Espera um pouquinho e pede " +
+            "de novo."
+        // pAW: comentario cru do print (ingles +
+        // markup, flag translated errada).
+        var commentText = "comentario harness"
+        var commentTranslated = true
         // pAQ: fake pools — metade curta e
         // colisao distinct configuraveis.
         var shortLocal = false
@@ -141,27 +164,27 @@ class ReiIaBrainHarnessTest {
         title: String,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityStats> = run { calls += "nota:$title"; if (throwNota) throw IllegalStateException("harness nota"); AiResult.Ok(stats(title)) }
+    ): AiResult<AiCommunityStats> = run { calls += "nota:$title"; if (throwNota) throw IllegalStateException("harness nota"); if (pauseNota || pausaSe("nota")) AiResult.Failure(pausaTexto) else AiResult.Ok(stats(title)) }
 
     override suspend fun comunidadeReviews(
         title: String,
         limit: Int,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityReviews> = run { calls += "reviews:$title"; AiResult.Ok(AiCommunityReviews(cardAni(title), listOf(review()))) }
+    ): AiResult<AiCommunityReviews> = run { calls += "reviews:$title"; if (pauseReviews || pausaSe("reviews")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityReviews(cardAni(title), listOf(review()))) }
 
     override suspend fun comunidadeForum(
         title: String,
         episode: Int?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, "Topico harness", 3, "harness", true)))) }
+    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; if (pausaSe("forum")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, "Topico harness", 3, "harness", true)))) }
 
     override suspend fun comunidadeFeed(
         title: String?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, "atividade", true)))) }
+    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, "atividade", true)))) }
 
     override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> = run { calls += "forumGeral"; AiResult.Ok(listOf(AiCommunityThread(1, "Topico harness", 3, "harness", true))) }
 
@@ -171,12 +194,12 @@ class ReiIaBrainHarnessTest {
         knownId: Int?,
         language: String,
         topicIndex: Int,
-    ): AiResult<AiCommunityComments> = run { calls += "comentarios:$title"; AiResult.Ok(AiCommunityComments(cardAni(title), "Topico harness", listOf(AiCommunityComment("comentario harness", "harness", true)))) }
+    ): AiResult<AiCommunityComments> = run { calls += "comentarios:$title"; if (pausaSe("comentarios")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityComments(cardAni(title), "Topico harness", listOf(AiCommunityComment(commentText, "harness", commentTranslated)))) }
 
     override suspend fun comunidadeComentariosGeral(
         language: String,
         topicIndex: Int,
-    ): AiResult<AiCommunityComments> = run { calls += "comentariosGeral"; AiResult.Ok(AiCommunityComments(cardAni("Geral"), "Topico harness", listOf(AiCommunityComment("comentario harness", "harness", true)))) }
+    ): AiResult<AiCommunityComments> = run { calls += "comentariosGeral"; AiResult.Ok(AiCommunityComments(cardAni("Geral"), "Topico harness", listOf(AiCommunityComment(commentText, "harness", commentTranslated)))) }
 
     override suspend fun generoFavoritoLocal(): String? = run { calls += "generoFavorito"; "Romance" }
 
@@ -254,6 +277,51 @@ class ReiIaBrainHarnessTest {
                 cards = gw.local.take(8)),
         ),
     )
+
+    // QA-AF helpers (adaptados ao contrato pAW:
+    // pendencia expandida em pendingSlotRequest,
+    // pendingRequest = resto misto).
+    private fun loteRamparts(
+        gw: FakeGateway,
+    ): ReiIaSession {
+        gw.local = listOf(
+            AiAnimeCard(1, "Obra Local 1", 2020,
+                listOf("Romance"), "8.1"),
+            AiAnimeCard(2, "The Ramparts of Ice", 2021,
+                listOf("Romance"), "8.2"),
+            AiAnimeCard(3, "Obra Local 3", 2020,
+                listOf("Romance"), "8.3"),
+            AiAnimeCard(4, "Obra Local 4", 2020,
+                listOf("Romance"), "8.4"),
+        )
+        return ReiIaSession(history = listOf(
+            ReiIaMessage("u1", true,
+                "recomenda 4 da biblioteca"),
+            ReiIaMessage("r1", false, "Separei estes:",
+                cards = gw.local),
+        ))
+    }
+
+    private fun assertSemGenerico(r: ReiIaReply) {
+        for (g in listOf("não entendi", "nao entendi",
+            "posso ajudar", "como posso ajudar",
+            "me conta um pouco mais", "nesta fase")) {
+            assertFalse("generico [$g]: ${r.text}",
+                r.text.contains(g, true))
+        }
+    }
+
+    private fun assertNuncaBuscouFrase(gw: FakeGateway) {
+        assertFalse("buscou frase: ${gw.calls}",
+            gw.calls.any {
+                it.contains("tenta de novo") ||
+                    it == "nota:sim" ||
+                    it == "reviews:sim" ||
+                    it.contains("buscarAniList:sim") ||
+                    it.contains("segundo da lista") ||
+                    it.contains("segunda temporada")
+            })
+    }
 
     // pAQ: capacidade invariante — copy do
     // pAP nao tem "consigo": invariante e
@@ -681,6 +749,737 @@ class ReiIaBrainHarnessTest {
             listOf("nota:${rMais.cards[1].title.lowercase()}"),
             gw2.calls.filter { it.startsWith("nota:") })
         println("HARNESS fechar-reabrir-resto-foco PASS")
+    }
+
+    // pAW: familia ordinal sem lista — slot +
+    // template, titulo executa nota+reviews da
+    // temporada, resto misto coexiste, pausa
+    // parcial/total so repete a metade falha,
+    // sim compativel, roundtrip Store do slot.
+    @Test
+    fun `ordinal sem lista arma slot e titulo executa inteiro`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "o segundo da lista, qual a nota dele e as " +
+                "reviews da segunda temporada?",
+            session); session = s1
+        assertEquals("communityTitle",
+            r1.context?.pendingSlot)
+        val template = r1.context?.pendingSlotRequest
+            .orEmpty()
+        assertTrue("template $template",
+            template.contains("__titulo__") &&
+                template.contains("nota") &&
+                template.contains("reviews") &&
+                template.contains("segunda temporada"))
+        gw.calls.clear()
+        val (r2, _) = turn(gw, "naruto", session)
+        assertTrue("calls ${gw.calls}",
+            gw.calls.contains("nota:naruto") &&
+                gw.calls.contains("reviews:naruto"))
+        assertFalse("titulo nao vira geral ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("buscarAniList:naruto") ||
+                    it.startsWith("buscar:naruto")
+            })
+        assertEquals(null,
+            r2.context?.pendingSlotRequest)
+        println("HARNESS ordinal-sem-lista-slot PASS")
+    }
+
+    @Test
+    fun `slot coexiste resto misto e mais traz resto`() {
+        val gw = FakeGateway()
+        val resto =
+            "recomenda 4 da biblioteca e 4 do anilist"
+        var session = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "recommend",
+                pendingRequest = resto,
+            ),
+        )
+        val (r1, s1) = turn(gw,
+            "nota e reviews do segundo da lista",
+            session); session = s1
+        assertEquals("resto intacto ao armar slot",
+            resto, r1.context?.pendingRequest)
+        assertTrue("template ${r1.context}",
+            r1.context?.pendingSlotRequest
+                ?.contains("__titulo__") == true)
+        gw.calls.clear()
+        val (r2, s2) = turn(gw, "naruto", session)
+        session = s2
+        assertTrue("calls ${gw.calls}",
+            gw.calls.contains("nota:naruto") &&
+                gw.calls.contains("reviews:naruto"))
+        assertEquals("resto intacto apos titulo",
+            resto, r2.context?.pendingRequest)
+        gw.calls.clear()
+        val (r3, _) = turn(gw, "mais", session)
+        assertTrue("mais fontes ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarLocal") } &&
+                gw.calls.any {
+                    it.startsWith("recomendarAniList") })
+        assertEquals(4, r3.cards.count { it.animeId > 0 })
+        assertEquals(4,
+            r3.cards.count { it.aniListId != null })
+        println("HARNESS slot-resto-coexiste PASS")
+    }
+
+    @Test
+    fun `pausa parcial retry so metade falha`() {
+        val gw = FakeGateway().apply {
+            pauseReviews = true }
+        var session = loteSession(gw,
+            ReiConversationContext(
+                intent = "recommend",
+                pendingRequest =
+                    "recomenda 4 da biblioteca e 4 do anilist",
+            ))
+        val (r1, s1) = turn(gw,
+            "o segundo da lista, qual a nota dele e as " +
+                "reviews da segunda temporada?",
+            session); session = s1
+        assertTrue("nota entregue ${gw.calls}",
+            gw.calls.contains("nota:obra local 2"))
+        val pend = r1.context?.pendingSlotRequest
+            .orEmpty()
+        assertTrue("pendente so reviews: $pend",
+            pend.contains("reviews") &&
+                pend.contains("segunda temporada") &&
+                !pend.contains("nota"))
+        assertEquals("resto intacto na pausa",
+            "recomenda 4 da biblioteca e 4 do anilist",
+            r1.context?.pendingRequest)
+        gw.pauseReviews = false
+        gw.calls.clear()
+        val (r2, _) = turn(gw, "tenta de novo", session)
+        assertEquals("retry so reviews ${gw.calls}",
+            listOf("reviews:obra local 2"),
+            gw.calls.filter {
+                it.startsWith("reviews:") ||
+                    it.startsWith("nota:")
+            })
+        assertEquals(null,
+            r2.context?.pendingSlotRequest)
+        assertEquals("resto vivo apos retry",
+            "recomenda 4 da biblioteca e 4 do anilist",
+            r2.context?.pendingRequest)
+        println("HARNESS pausa-parcial-retry PASS")
+    }
+
+    @Test
+    fun `pausa total slot sim executa expandido`() {
+        val gw = FakeGateway().apply {
+            pauseNota = true; pauseReviews = true }
+        var session = ReiIaSession()
+        val (_, s1) = turn(gw,
+            "nota e reviews do segundo da lista",
+            session); session = s1
+        val (rSim, sSim) = turn(gw, "sim", session)
+        session = sSim
+        assertTrue("sim re-pergunta nome: ${rSim.text}",
+            rSim.text.contains("nome", true))
+        assertTrue("slot vivo apos sim",
+            rSim.context?.pendingSlotRequest
+                ?.contains("__titulo__") == true)
+        val (r2, s2) = turn(gw, "naruto", session)
+        session = s2
+        val pend = r2.context?.pendingSlotRequest
+            .orEmpty()
+        assertTrue("expandido pendente: $pend",
+            pend.contains("nota") &&
+                pend.contains("reviews") &&
+                pend.contains("naruto") &&
+                !pend.contains("__titulo__"))
+        assertFalse("pendente nao e titulo pelado",
+            r2.context?.pendingRequest == "naruto")
+        gw.pauseNota = false; gw.pauseReviews = false
+        gw.calls.clear()
+        val (r3, _) = turn(gw, "sim", session)
+        assertTrue("sim executa expandido ${gw.calls}",
+            gw.calls.contains("nota:naruto") &&
+                gw.calls.contains("reviews:naruto"))
+        assertEquals(null,
+            r3.context?.pendingSlotRequest)
+        println("HARNESS pausa-total-sim PASS")
+    }
+
+    @Test
+    fun `fechar reabrir slot template e resto`() {
+        val context = RuntimeEnvironment.getApplication()
+        val ctx = ReiConversationContext(
+            intent = "community", source = "anilist",
+            pendingSlot = "communityTitle",
+            pendingSlotRequest =
+                "qual a nota de __titulo__ e as " +
+                    "reviews da segunda temporada " +
+                    "de __titulo__",
+            pendingRequest =
+                "recomenda 4 da biblioteca e 4 do anilist")
+        val state = ReiIaState(
+            messages = listOf(
+                ReiIaMessage("u1", true,
+                    "nota e reviews do segundo da lista"),
+                ReiIaMessage("r1", false,
+                    "Me fala o nome dele.")),
+            context = ctx)
+        runBlocking {
+            ReiIaStore(context).clearAll()
+            ReiIaStore(context).save(state)
+        }
+        val loaded = runBlocking {
+            ReiIaStore(context).load() }
+        assertEquals("communityTitle",
+            loaded.context.pendingSlot)
+        assertEquals(ctx.pendingSlotRequest,
+            loaded.context.pendingSlotRequest)
+        assertEquals(ctx.pendingRequest,
+            loaded.context.pendingRequest)
+        val gw = FakeGateway()
+        val (r, _) = turn(gw, "naruto",
+            ReiIaSession(context = loaded.context,
+                history = loaded.messages))
+        assertTrue("calls ${gw.calls}",
+            gw.calls.contains("nota:naruto") &&
+                gw.calls.contains("reviews:naruto"))
+        assertEquals(ctx.pendingRequest,
+            r.context?.pendingRequest)
+        println("HARNESS fechar-reabrir-slot PASS")
+    }
+
+    @Test
+    fun `resumo topico ingles rotulado sem markup`() {
+        val gw = FakeGateway().apply {
+            commentText = "man the ending song is so " +
+                "good img320(https://example.com/a.png) " +
+                "it's the awkward smile for me " +
+                "![capa](https://example.com/b.png) " +
+                "img800(https://example.com/c.png"
+            commentTranslated = true
+        }
+        val session = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "community",
+                source = "anilist",
+                communityKind = "forum",
+                communityTitle = "Naruto",
+                language = "pt",
+            ),
+            history = listOf(
+                ReiIaMessage("u1", true,
+                    "topicos do forum de naruto"),
+                ReiIaMessage("r1", false,
+                    "Topicos do forum de Naruto:")),
+        )
+        val r = ask(gw, "resume esse topico", session)
+        assertSemTravei("resume topico", r)
+        assertFalse("markup vazou: ${r.text}",
+            r.text.contains("img320") ||
+                r.text.contains("img800") ||
+                r.text.contains("example.com"))
+        assertTrue("ingles rotulado: ${r.text}",
+            r.text.contains("(em inglês)"))
+        assertTrue("aviso cabecalho: ${r.text}",
+            r.text.contains("Não consegui traduzir"))
+        assertFalse("md/truncado vazou: ${r.text}",
+            r.text.contains("![") ||
+                r.text.contains("img800"))
+        println("HARNESS resumo-topico-idioma PASS")
+    }
+
+    // QA-AF A: cadeia print 10:41. Adaptacao pAW:
+    // pendencia = expandido em pendingSlotRequest
+    // (nota+reviews+temporada+titulo), nao o pedido
+    // cru em pendingRequest (slot do resto misto).
+    @Test
+    fun `A print 1041 pausa retry sim`() {
+        val gw = FakeGateway()
+        var session = loteRamparts(gw)
+        gw.pausar("nota")
+        val (r1, s1) = turn(gw,
+            "o segundo da lista, qual a nota dele " +
+                "e as reviews da segunda temporada?",
+            session); session = s1
+        assertSemGenerico(r1)
+        assertTrue("pausa: ${r1.text}",
+            r1.text.contains("pediu uma pausa"))
+        assertTrue("manda repetir: ${r1.text}",
+            r1.text.contains("tenta de novo", true))
+        assertEquals(
+            listOf("nota:the ramparts of ice"),
+            gw.calls.filter { it.startsWith("nota:") })
+        assertTrue("reviews nao chamou na pausa",
+            gw.calls.none {
+                it.startsWith("reviews:") })
+        val pend = r1.context?.pendingSlotRequest
+            .orEmpty()
+        assertTrue("expandido pendente: $pend",
+            pend.contains("nota") &&
+                pend.contains("reviews") &&
+                pend.contains("segunda temporada") &&
+                pend.contains("the ramparts of ice"))
+        assertTrue("chip retry: ${r1.chips}",
+            r1.chips.contains("Tenta de novo"))
+        assertNuncaBuscouFrase(gw)
+        gw.calls.clear()
+        val (r2, s2) = turn(gw, "tenta de novo",
+            session); session = s2
+        assertSemGenerico(r2)
+        assertEquals(
+            listOf("nota:the ramparts of ice"),
+            gw.calls.filter { it.startsWith("nota:") })
+        assertEquals(
+            listOf("reviews:the ramparts of ice"),
+            gw.calls.filter {
+                it.startsWith("reviews:") })
+        assertTrue("declara temporada: ${r2.text}",
+            r2.text.contains("temporada", true))
+        assertEquals(null,
+            r2.context?.pendingSlotRequest)
+        assertNuncaBuscouFrase(gw)
+        gw.calls.clear()
+        val (r3, _) = turn(gw, "sim", session)
+        assertSemGenerico(r3)
+        assertTrue("sim nao reexecuta: ${gw.calls}",
+            gw.calls.none {
+                it.startsWith("nota:") ||
+                    it.startsWith("reviews:") ||
+                    it.startsWith("buscarAniList:")
+            })
+        assertTrue("sim nomeia assunto: ${r3.text}",
+            r3.text.contains("Ramparts", true))
+        assertEquals(null,
+            r3.context?.pendingSlotRequest)
+        println("HARNESS A-print-1041 PASS")
+    }
+
+    @Test
+    fun `B sim cinco contextos`() {
+        run { // B1 sim pos-pausa executa retry
+            val gw = FakeGateway()
+            var session = loteRamparts(gw)
+            gw.pausar("nota")
+            val (_, s1) = turn(gw,
+                "nota e reviews do segundo da lista",
+                session); session = s1
+            gw.calls.clear()
+            val (r, _) = turn(gw, "sim", session)
+            assertSemGenerico(r)
+            assertEquals(
+                listOf("nota:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertEquals(null,
+                r.context?.pendingSlotRequest)
+            assertNuncaBuscouFrase(gw)
+        }
+        run { // B2 sim executa so a oferta
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityTitle = "Frieren",
+                    communityKind = "nota"),
+                history = listOf(
+                    ReiIaMessage("u1", true,
+                        "qual a nota de frieren"),
+                    ReiIaMessage("r1", false,
+                        "Frieren está com nota alta " +
+                            "no AniList. Quer que eu " +
+                            "veja as reviews dele?"),
+                ))
+            val (r, _) = turn(gw, "sim", session)
+            assertSemGenerico(r)
+            assertTrue("reviews frieren: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("reviews:") &&
+                        it.contains("frieren", true)
+                })
+            assertTrue("sem nota: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") })
+            assertNuncaBuscouFrase(gw)
+        }
+        run { // B3 sim salva memoria
+            val gw = FakeGateway()
+            val session = ReiIaSession(history = listOf(
+                ReiIaMessage("u1", true,
+                    "lembra que eu gosto de romance"),
+                ReiIaMessage("r1", false,
+                    "Posso guardar isso na minha " +
+                        "memória neste aparelho: " +
+                        "“gosto de romance”. " +
+                        "Confirma?",
+                    memoryProposal = "gosto de romance"),
+            ))
+            val (r, _) = turn(gw, "sim", session)
+            assertSemGenerico(r)
+            assertEquals("gosto de romance",
+                r.memorySave)
+            assertTrue("sem comunidade: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") ||
+                        it.startsWith("reviews:") ||
+                        it.startsWith("buscarAniList:")
+                })
+        }
+        run { // B4 sim do nada: ack curto, zero calls
+            val gw = FakeGateway()
+            val (r, _) = turn(gw, "sim", ReiIaSession())
+            assertSemGenerico(r)
+            assertTrue("zero calls: ${gw.calls}",
+                gw.calls.isEmpty())
+            assertTrue("ack curto: ${r.text}",
+                r.text.length <= 160)
+            assertEquals(null,
+                r.context?.pendingSlotRequest)
+        }
+        run { // B5 sim pos-sucesso nao repete
+            val gw = FakeGateway()
+            var session = ReiIaSession()
+            val (_, s1) = turn(gw,
+                "nota e reviews de frieren", session)
+            session = s1
+            gw.calls.clear()
+            val (r, _) = turn(gw, "sim", session)
+            assertSemGenerico(r)
+            assertTrue("nao repete: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") ||
+                        it.startsWith("reviews:") })
+            assertEquals(null,
+                r.context?.pendingSlotRequest)
+            assertNuncaBuscouFrase(gw)
+        }
+        println("HARNESS B-sim-5-contextos PASS")
+    }
+
+    @Test
+    fun `C retry pausa parcial e dupla`() {
+        // C1 adaptado: pausa parcial retry SO da
+        // metade falha (regra do coordenador; QA
+        // pedia inteiro — nao repetir entregue).
+        run {
+            val gw = FakeGateway()
+            var session = loteRamparts(gw)
+            gw.pausar("reviews")
+            val (r1, s1) = turn(gw,
+                "nota e reviews do segundo da lista",
+                session); session = s1
+            assertTrue("nota entregue: ${r1.text}",
+                r1.text.contains("nota", true))
+            assertTrue("pausa: ${r1.text}",
+                r1.text.contains("pediu uma pausa"))
+            val pend = r1.context?.pendingSlotRequest
+                .orEmpty()
+            assertTrue("so reviews pendente: $pend",
+                pend.contains("reviews") &&
+                    !pend.contains("nota"))
+            gw.calls.clear()
+            val (r2, _) = turn(gw, "tenta de novo",
+                session)
+            assertSemGenerico(r2)
+            assertTrue("retry sem nota: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertEquals(null,
+                r2.context?.pendingSlotRequest)
+            assertNuncaBuscouFrase(gw)
+        }
+        run { // C2 pausa dupla
+            val gw = FakeGateway()
+            var session = loteRamparts(gw)
+            gw.pausar("nota", 2)
+            val (r1, s1) = turn(gw,
+                "nota e reviews do segundo da lista",
+                session); session = s1
+            val pend1 = r1.context?.pendingSlotRequest
+            assertTrue("expandido: $pend1",
+                pend1?.contains("nota") == true &&
+                    pend1.contains("reviews"))
+            val (r2, s2) = turn(gw, "tenta de novo",
+                session); session = s2
+            assertSemGenerico(r2)
+            assertTrue("pausa de novo: ${r2.text}",
+                r2.text.contains("pediu uma pausa"))
+            assertEquals("pendencia nao vira retry",
+                pend1, r2.context?.pendingSlotRequest)
+            assertTrue("chip vivo: ${r2.chips}",
+                r2.chips.contains("Tenta de novo"))
+            gw.calls.clear()
+            val (r3, _) = turn(gw, "de novo", session)
+            assertSemGenerico(r3)
+            assertEquals(
+                listOf("nota:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertEquals(null,
+                r3.context?.pendingSlotRequest)
+            assertNuncaBuscouFrase(gw)
+        }
+        run { // C3 escada nota->reviews (so falha)
+            val gw = FakeGateway()
+            var session = loteRamparts(gw)
+            gw.pausar("nota"); gw.pausar("reviews")
+            val (_, s1) = turn(gw,
+                "nota e reviews do segundo da lista",
+                session); session = s1
+            val (r2, s2) = turn(gw, "tenta de novo",
+                session); session = s2
+            assertTrue("segunda pausa: ${r2.text}",
+                r2.text.contains("pediu uma pausa"))
+            val pend = r2.context?.pendingSlotRequest
+                .orEmpty()
+            assertTrue("so reviews: $pend",
+                pend.contains("reviews") &&
+                    !pend.contains("nota"))
+            gw.calls.clear()
+            val (r3, _) = turn(gw, "tenta ai", session)
+            assertSemGenerico(r3)
+            assertTrue("sem repetir nota: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertEquals(null,
+                r3.context?.pendingSlotRequest)
+            assertNuncaBuscouFrase(gw)
+        }
+        println("HARNESS C-retry-parcial-dupla PASS")
+    }
+
+    @Test
+    fun `D ordinal sem lista rival fora lote temporada`() {
+        run { // D1 sem lista nao inventa
+            val gw = FakeGateway()
+            val (r, _) = turn(gw,
+                "qual a nota do segundo da lista",
+                ReiIaSession())
+            assertSemGenerico(r)
+            assertTrue("zero busca: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") ||
+                        it.startsWith("reviews:") ||
+                        it.startsWith("buscarAniList:") ||
+                        it.startsWith("buscar:") })
+            assertTrue("nomeia problema: ${r.text}",
+                r.text.contains("lista", true))
+            assertNuncaBuscouFrase(gw)
+        }
+        run { // D2 ordinal vence foco rival
+            val gw = FakeGateway()
+            val base = loteRamparts(gw)
+            val session = base.copy(
+                focusAnimeId = 4,
+                focusTitle = "Obra Local 4",
+                context = base.context.copy(
+                    focusAnimeId = 4,
+                    focusTitle = "Obra Local 4",
+                    communityTitle = "Obra Local 4",
+                    communityKind = "nota"))
+            val (r, _) = turn(gw,
+                "nota do segundo da lista", session)
+            assertSemGenerico(r)
+            assertEquals(
+                listOf("nota:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("nota:") })
+            assertNuncaBuscouFrase(gw)
+        }
+        run { // D3 fora do lote declara tamanho
+            val gw = FakeGateway()
+            val (r, _) = turn(gw,
+                "qual a nota do quinto da lista",
+                loteRamparts(gw))
+            assertSemGenerico(r)
+            assertTrue("zero nota: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") })
+            assertTrue("declara tamanho: ${r.text}",
+                r.text.contains("4"))
+            assertNuncaBuscouFrase(gw)
+        }
+        // D4 temporada fora do titulo chamado
+        for (q in listOf(
+            "nota e reviews da 2ª temporada de " +
+                "The Ramparts of Ice",
+            "the ramparts of ice season 2 nota e reviews",
+            "nota e reviews de the ramparts of ice s2",
+        )) {
+            val gw = FakeGateway()
+            val (r, _) = turn(gw, q, ReiIaSession())
+            assertSemGenerico(r)
+            assertEquals("$q calls=${gw.calls}",
+                listOf("nota:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("nota:") })
+            assertEquals("$q calls=${gw.calls}",
+                listOf("reviews:the ramparts of ice"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertTrue("$q temporada: ${r.text}",
+                r.text.contains("temporada", true) ||
+                    r.text.contains("season", true))
+            assertNuncaBuscouFrase(gw)
+        }
+        println("HARNESS D-ordinal-temporada PASS")
+    }
+
+    @Test
+    fun `E pausa nao mata resto misto 4 mais 4`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "recomenda 8 da biblioteca e 8 do anilist",
+            session); session = s1
+        assertEquals(8, r1.cards.size)
+        val resto = r1.context?.pendingRequest
+        assertTrue("resto armado: $resto",
+            resto?.contains("4") == true)
+        gw.pausar("nota")
+        val alvo = r1.cards[1].title.lowercase()
+        val (r2, s2) = turn(gw,
+            "nota e reviews do segundo da lista",
+            session); session = s2
+        assertTrue("pausa: ${r2.text}",
+            r2.text.contains("pediu uma pausa"))
+        assertEquals(listOf("nota:$alvo"),
+            gw.calls.filter { it.startsWith("nota:") })
+        assertEquals("resto vivo na pausa",
+            resto, r2.context?.pendingRequest)
+        gw.calls.clear()
+        val (r3, s3) = turn(gw, "tenta de novo",
+            session); session = s3
+        assertSemGenerico(r3)
+        assertEquals(listOf("nota:$alvo"),
+            gw.calls.filter { it.startsWith("nota:") })
+        assertEquals(listOf("reviews:$alvo"),
+            gw.calls.filter {
+                it.startsWith("reviews:") })
+        assertEquals("resto sobrevive pausa+retry",
+            resto, r3.context?.pendingRequest)
+        val (r4, s4) = turn(gw, "sim", session)
+        session = s4
+        assertEquals("sim nao mata resto",
+            resto, r4.context?.pendingRequest)
+        gw.calls.clear()
+        val (r5, _) = turn(gw, "mais", session)
+        assertSemGenerico(r5)
+        assertEquals(4,
+            r5.cards.count { it.animeId > 0 })
+        assertEquals(4,
+            r5.cards.count { it.aniListId != null })
+        assertTrue("mais sem repetir",
+            r5.cards.none { c ->
+                r1.cards.any { it.title == c.title } })
+        assertNuncaBuscouFrase(gw)
+        println("HARNESS E-resto-4-4-pausa PASS")
+    }
+
+    @Test
+    fun `F fechar reabrir entre pausa e retry`() {
+        val app = RuntimeEnvironment.getApplication()
+        run { // F1 pausa -> reabre -> retry
+            val gw = FakeGateway()
+            var session = loteRamparts(gw)
+            gw.pausar("nota")
+            val (r1, s1) = turn(gw,
+                "o segundo da lista, qual a nota " +
+                    "dele e as reviews da segunda " +
+                    "temporada?",
+                session); session = s1
+            val pend = r1.context?.pendingSlotRequest
+            assertTrue("expandido: $pend",
+                pend?.contains("the ramparts") == true)
+            runBlocking {
+                ReiIaStore(app).clearAll()
+                ReiIaStore(app).save(ReiIaState(
+                    messages = session.history,
+                    context = session.context))
+            }
+            val loaded = runBlocking {
+                ReiIaStore(app).load() }
+            assertEquals("pendencia sobrevive fechar",
+                pend, loaded.context.pendingSlotRequest)
+            assertEquals(
+                session.history.last().cards
+                    .map { it.title },
+                loaded.messages.last().cards
+                    .map { it.title })
+            val gw2 = FakeGateway()
+            val (r2, _) = turn(gw2, "tenta de novo",
+                ReiIaSession(
+                    context = loaded.context,
+                    focusAnimeId =
+                        loaded.context.focusAnimeId,
+                    focusTitle =
+                        loaded.context.focusTitle,
+                    pendingCandidates =
+                        loaded.context.pendingCandidates,
+                    history = loaded.messages))
+            assertSemGenerico(r2)
+            assertEquals(
+                listOf("nota:the ramparts of ice"),
+                gw2.calls.filter {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:the ramparts of ice"),
+                gw2.calls.filter {
+                    it.startsWith("reviews:") })
+            assertEquals(null,
+                r2.context?.pendingSlotRequest)
+            assertNuncaBuscouFrase(gw2)
+        }
+        run { // F2 pausa reviews -> reabre -> sim
+            // (adaptado: so a metade falha executa)
+            val gw = FakeGateway()
+            var session = loteRamparts(gw)
+            gw.pausar("reviews")
+            val (_, s1) = turn(gw,
+                "nota e reviews do segundo da lista",
+                session); session = s1
+            runBlocking {
+                ReiIaStore(app).clearAll()
+                ReiIaStore(app).save(ReiIaState(
+                    messages = session.history,
+                    context = session.context))
+            }
+            val loaded = runBlocking {
+                ReiIaStore(app).load() }
+            val gw2 = FakeGateway()
+            val (r, _) = turn(gw2, "sim", ReiIaSession(
+                context = loaded.context,
+                history = loaded.messages))
+            assertSemGenerico(r)
+            assertTrue("sem repetir nota: ${gw2.calls}",
+                gw2.calls.none {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:the ramparts of ice"),
+                gw2.calls.filter {
+                    it.startsWith("reviews:") })
+            assertEquals(null,
+                r.context?.pendingSlotRequest)
+            assertNuncaBuscouFrase(gw2)
+        }
+        println("HARNESS F-fechar-reabrir-pausa PASS")
     }
 
     @Test

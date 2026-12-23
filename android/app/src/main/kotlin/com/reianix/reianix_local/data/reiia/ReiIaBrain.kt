@@ -70,6 +70,15 @@ class ReiIaBrain(
         val pAJQ = normalizeInformal(rawQuestion)
         val entrySession =
             if (session.context.pendingRequest != null &&
+                // pAW: entrada com slot — titulo que
+                // preenche o slot (ou interrupcao
+                // ordinal que arma o slot) nunca
+                // limpa o resto misto na entrada;
+                // troca de assunto de verdade limpa
+                // no applyPendingRequest.
+                session.context.pendingSlot == null &&
+                session.context.pendingSlotRequest == null &&
+                !pAWInterrupcaoOrdinal(pAJQ) &&
                 retryRemainder(pAJQ) == null &&
                 !isIntermediateTurn(rawQuestion, session) &&
                 // pAK: pendencia substring — palavra
@@ -249,6 +258,66 @@ class ReiIaBrain(
             ),
         )
     }
+
+    // pAW: clausula canonica kind — fonte unica do
+    // pedido executavel (titulo real ou placeholder
+    // __titulo__ do template): expandir o template
+    // reentra no mesmo dispatch multi-kind, com
+    // kinds e temporada intactos.
+    private fun pAWClause(
+        kind: String,
+        title: String,
+        seasonWord: String? = null,
+        seasonNum: String? = null,
+    ): String {
+        // pAW: temporada carrega em TODOS os kinds, nao so
+        // reviews (treino A2: nota/forum da S2 vinham da S1).
+        val season = when {
+            seasonWord != null -> "da $seasonWord temporada "
+            !seasonNum.isNullOrBlank() ->
+                "da temporada $seasonNum "
+            else -> ""
+        }
+        return when (kind) {
+            "nota" -> "qual a nota ${season}de $title"
+            "forum" -> "forum ${season}de $title"
+            "feed" -> "feed ${season}de $title"
+            "sinopse" -> "sinopse ${season}de $title"
+            else -> "reviews ${season}de $title"
+        }
+    }
+
+    private fun pAWJoinClauses(
+        clauses: List<String>,
+    ): String? = clauses.distinct()
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" e ")
+
+    // pAW: interrupcao ordinal — kind de comunidade
+    // ancorado em ordinal/lista/pronome e interrupcao
+    // do resto misto mesmo sem lote vivo (arma slot);
+    // pedido substantivo novo com titulo explicito
+    // nao casa e segue trocando de assunto.
+    private fun pAWInterrupcaoOrdinal(q: String): Boolean =
+        containsAny(
+            q, "nota", "review", "resenha", "forum",
+            "feed", "sinopse", "score", "media",
+            "avaliacao", "critica", "curtida",
+        ) && (containsAny(
+            q, "da lista", "dessa lista", "desta lista",
+            "na lista", "dele", "dela",
+        ) || Regex(
+            """\b(primeir[oa]|segund[oa]|terceir[oa]|""" +
+                """quart[oa]|quint[oa]|sext[oa]|ultim[oa]|""" +
+                """penultim[oa])\b""",
+        ).containsMatchIn(q))
+
+    // pAW: resto misto preservavel — so o resto de
+    // recomendacao sobrevive a interrupcao/slot;
+    // pendencia velha de outro assunto nao ressuscita.
+    private fun pAWResto(session: ReiIaSession): String? =
+        session.context.pendingRequest
+            ?.takeIf { pAQRestoPendente(it) }
 
     // pAIfix: direto print 05:53 — correcao +
     // capacidade sem internet responde direto
@@ -453,47 +522,96 @@ class ReiIaBrain(
         // identico nao executa duas vezes
         // (titulo literal duplicado do print).
         val pANSeenSeg = mutableSetOf<String>()
-        val parts = mutableListOf<ReiIaReply>()
-        val falhas = mutableListOf<String>()
+        // pAW: entradas precomputadas — cada kind vira
+        // clausula canonica antes de executar: sem
+        // titulo, clausula-template com __titulo__
+        // (slot armado, pedido inteiro guardado);
+        // com titulo, clausula expandida. Pausa/falha
+        // guarda SO a clausula que faltou, metade
+        // entregue nunca repete no "tenta de novo".
+        data class pAWEntry(
+            val kind: String,
+            val title: String?,
+            val clause: String,
+        )
+        val entries = mutableListOf<pAWEntry>()
         for ((kind, seg) in kinds) {
             val title = titleFor(seg, inherit)
-            if (title.isNullOrBlank()) {
-                // pAP: copy falhas — kind so, sem
-                // parenteses duplicado (Copy 4).
-                falhas += when (kind) {
-                    "nota" -> "a nota"
-                    "forum" -> "o fórum"
-                    "feed" -> "o feed"
-                    "sinopse" -> "a sinopse"
-                    else -> "as reviews"
-                }
-                continue
-            }
-            inherit = title
+            if (!title.isNullOrBlank()) inherit = title
             if (!pANSeenSeg.add(kind + "|" + seg)) {
                 continue
             }
-            val titleNorm = normalizeInformal(title)
             val seasonWord = Regex(
                 """\b(primeira|segunda|terceira|""" +
                     """quarta|quinta|sexta|setima|""" +
                     """oitava|nona|decima) temporada\b""",
             ).find(seg)?.groupValues?.get(1)
-            // pAK: clausula forum/feed igual nota.
-            val clause = when {
-                kind == "nota" ->
-                    "qual a nota de $titleNorm"
-                kind == "forum" ->
-                    "forum de $titleNorm"
-                kind == "feed" ->
-                    "feed de $titleNorm"
-                kind == "sinopse" ->
-                    "sinopse de $titleNorm"
-                seasonWord != null ->
-                    "reviews da $seasonWord " +
-                        "temporada de $titleNorm"
-                else -> "reviews de $titleNorm"
+            val seasonNum = Regex(
+                """\btemporada (\d+)\b|\b(\d+)a temporada\b|\bseason (\d+)\b|\bs(\d+)\b""",
+            ).find(seg)?.let {
+                it.groupValues.drop(1)
+                    .firstOrNull { g -> g.isNotBlank() }
+            } ?: Regex(
+                """\bseason (\d+)\b|\bs(\d+)\b""",
+            ).find(q)?.let {
+                it.groupValues.drop(1)
+                    .firstOrNull { g -> g.isNotBlank() }
             }
+            // pAW D4: s2/season 2 sai do titulo
+            // chamado (temporada vai na clausula).
+            val titleLimpo = title?.replace(
+                Regex(
+                    """\s+(s\d+|season \d+|\d+(st|nd|rd|th) season)$""",
+                    RegexOption.IGNORE_CASE,
+                ), "",
+            )?.trim()
+            entries += pAWEntry(
+                kind, titleLimpo,
+                pAWClause(
+                    kind,
+                    titleLimpo?.let {
+                        normalizeInformal(it)
+                    } ?: "__titulo__",
+                    seasonWord, seasonNum,
+                ),
+            )
+        }
+        val parts = mutableListOf<ReiIaReply>()
+        var delivered = 0
+        val falhas = mutableListOf<String>()
+        val pendingClauses = mutableListOf<String>()
+        var paused = false
+        for (entry in entries) {
+            val kind = entry.kind
+            val title = entry.title
+            // pAP: copy falhas — kind so sem titulo,
+            // kind + titulo quando o alvo era conhecido.
+            fun falhaLabel(): String = when {
+                kind == "nota" && title.isNullOrBlank() ->
+                    "a nota"
+                kind == "nota" -> "a nota de $title"
+                kind == "forum" && title.isNullOrBlank() ->
+                    "o fórum"
+                kind == "forum" -> "o fórum de $title"
+                kind == "feed" && title.isNullOrBlank() ->
+                    "o feed"
+                kind == "feed" -> "o feed de $title"
+                kind == "sinopse" &&
+                    title.isNullOrBlank() -> "a sinopse"
+                kind == "sinopse" ->
+                    "a sinopse de $title"
+                title.isNullOrBlank() -> "as reviews"
+                else -> "as reviews de $title"
+            }
+            if (paused || title.isNullOrBlank()) {
+                // Pausa: kinds seguintes nao executam
+                // no cooldown, entram na pendencia.
+                // Sem titulo: template aguarda o nome.
+                pendingClauses += entry.clause
+                falhas += falhaLabel()
+                continue
+            }
+            val titleNorm = normalizeInformal(title)
             val part = try {
                 // pAM: sinopse kind — sinopse do
                 // titulo resolvido pela biblioteca
@@ -515,7 +633,7 @@ class ReiIaBrain(
                             }
                         else -> null
                     }
-                } else communityReply(clause, session)
+                } else communityReply(entry.clause, session)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -538,44 +656,132 @@ class ReiIaBrain(
                 )
                 throw e
             }
-            if (part != null) parts += part
-            else falhas += when (kind) {
-                "nota" -> "a nota de $title"
-                "forum" -> "o fórum de $title"
-                "feed" -> "o feed de $title"
-                "sinopse" -> "a sinopse de $title"
-                else -> "as reviews de $title"
+            when {
+                part == null -> {
+                    pendingClauses += entry.clause
+                    falhas += falhaLabel()
+                }
+                asksRetry(
+                    part.text, part.cards.isNotEmpty(),
+                ) -> {
+                    // pAW: pausa nao e entrega — texto
+                    // da pausa mostra, clausula fica
+                    // pendente pro retry so dela.
+                    parts += part
+                    pendingClauses += entry.clause
+                    falhas += falhaLabel()
+                    if ("pausa" in
+                        normalizeInformal(part.text)
+                    ) paused = true
+                }
+                else -> {
+                    parts += part
+                    delivered++
+                }
             }
         }
-        if (parts.isEmpty()) {
-            return ReiIaReply(
-                // pAP: copy sem titulo (Copy 4).
-                "Não sei de qual anime você " +
-                    "falou. Me fala o nome ou o " +
-                    "número dele na lista que eu " +
-                    "vejo " +
-                    falhas.joinToString(" e ") +
-                    " direto, sem chutar outro.",
-                chips = defaultChips(),
-                context = session.context.copy(
-                    pendingRequest = null,
-                ),
-            )
+        val pendingJoined = pAWJoinClauses(pendingClauses)
+        val needsTitle =
+            pendingJoined?.contains("__titulo__") == true
+        val resto = pAWResto(session)
+        if (delivered == 0 && parts.isEmpty()) {
+            return if (needsTitle) {
+                ReiIaReply(
+                    // pAP: copy sem titulo (Copy 4).
+                    // pAW: slot armado com template —
+                    // nome seguinte executa o pedido
+                    // inteiro, nao vira geral.
+                    // pAW D3: ordinal fora do lote
+                    // declara o tamanho real, nunca
+                    // detalha o ultimo disfarcado.
+                    (if (cards.size >= 2 &&
+                        pAEOrdinalIndex(
+                            q, cards.size,
+                        ) == null &&
+                        Regex(
+                            "\\b(primeir[oa]|segund[oa]|" +
+                                "terceir[oa]|quart[oa]|" +
+                                "quint[oa]|sext[oa]|" +
+                                "setim[oa]|oitav[oa])\\b",
+                        ).containsMatchIn(q)
+                    ) {
+                        "Sua lista tem ${cards.size} " +
+                            "animes, então esse número " +
+                            "não existe nela. "
+                    } else "") +
+                        "Não sei de qual anime você " +
+                        "falou. Me fala o nome ou o " +
+                        "número dele na lista que eu " +
+                        "vejo " +
+                        falhas.distinct()
+                            .joinToString(" e ") +
+                        " direto, sem chutar outro.",
+                    chips = defaultChips(),
+                    context = session.context.copy(
+                        intent = "community",
+                        source = "anilist",
+                        pendingSlot = "communityTitle",
+                        pendingSlotRequest = pendingJoined,
+                        pendingRequest = resto,
+                    ),
+                )
+            } else {
+                ReiIaReply(
+                    "Não consegui fechar " +
+                        falhas.distinct()
+                            .joinToString(" e ") +
+                        " agora. Fala “tenta de novo” " +
+                        "que eu tento só essa parte, " +
+                        "sem repetir o resto.",
+                    chips = (listOf("Tenta de novo") +
+                        defaultChips()).distinct()
+                        .take(6),
+                    context = session.context.copy(
+                        intent = "community",
+                        source = "anilist",
+                        pendingSlot = null,
+                        pendingSlotRequest = pendingJoined,
+                        pendingRequest = resto,
+                    ),
+                )
+            }
         }
         val last = parts.last()
         return last.copy(
             text = parts.joinToString("\n\n") {
                 it.text
-            } + if (falhas.isEmpty()) "" else
-                // pAP: copy parcial (Copy 4).
-                "\n\n" +
-                    falhas.joinToString(" e ")
-                        .replaceFirstChar {
-                            it.uppercase()
-                        } +
-                    " eu não fechei agora. Me " +
-                    "pede essa parte de novo que " +
-                    "eu tento outra vez.",
+            } + when {
+                falhas.isEmpty() -> ""
+                needsTitle ->
+                    // pAW: parcial sem titulo — parte
+                    // entregue fica, template aguarda
+                    // o nome so da parte que faltou.
+                    "\n\n" +
+                        falhas.distinct()
+                            .joinToString(" e ")
+                            .replaceFirstChar {
+                                it.uppercase()
+                            } +
+                        " eu não fechei porque não " +
+                        "sei de qual anime você " +
+                        "falou. Me fala o nome dele " +
+                        "que eu vejo essa parte " +
+                        "direto, sem chutar outro."
+                delivered > 0 ->
+                    // pAP: copy parcial (Copy 4).
+                    // pAW: retry so da metade falha.
+                    "\n\n" +
+                        falhas.distinct()
+                            .joinToString(" e ")
+                            .replaceFirstChar {
+                                it.uppercase()
+                            } +
+                        " eu não fechei agora. Fala " +
+                        "“tenta de novo” que eu tento " +
+                        "só essa parte, sem repetir " +
+                        "o que já veio."
+                else -> ""
+            },
             cards = parts.flatMap { it.cards }
                 .distinctBy {
                     // pAQ: distinct fonte — id local
@@ -590,7 +796,13 @@ class ReiIaBrain(
                         AiLibraryGateway.normalize(it.title)
                 },
             context = (last.context ?: session.context)
-                .copy(pendingRequest = null),
+                .copy(
+                    pendingRequest = resto,
+                    pendingSlot = if (needsTitle) {
+                        "communityTitle"
+                    } else null,
+                    pendingSlotRequest = pendingJoined,
+                ),
         )
     }
 
@@ -1454,19 +1666,10 @@ class ReiIaBrain(
             else -> session.focusTitle
                 ?: session.context.communityTitle
         }
-        if (title.isNullOrBlank()) {
-            return ReiIaReply(
-                "Qual anime da lista você quer? Me " +
-                    "fala o nome ou o número dele que " +
-                    "eu vejo a nota e as reviews da " +
-                    "temporada direto.",
-                chips = defaultChips(),
-                context = session.context.copy(
-                    pendingRequest = null,
-                ),
-            )
-        }
-        val titleNorm = normalizeInformal(title)
+        // pAW: gemeo fallback mesma familia —
+        // clausulas canonicas antes de executar:
+        // sem titulo arma slot+template, pausa/
+        // falha guarda so a metade que faltou.
         val seasonWord = Regex(
             """\b(primeira|segunda|terceira|quarta|""" +
                 """quinta|sexta|setima|oitava|nona|""" +
@@ -1477,102 +1680,140 @@ class ReiIaBrain(
         ).find(q)?.let {
             it.groupValues[1].ifBlank { it.groupValues[2] }
         }
-        val reviewsClause = when {
-            seasonWord != null ->
-                "reviews da $seasonWord temporada de $titleNorm"
-            !seasonNum.isNullOrBlank() ->
-                "reviews da temporada $seasonNum de $titleNorm"
-            else -> "reviews de $titleNorm"
-        }
-        val parts = mutableListOf<ReiIaReply>()
-        val falhas = mutableListOf<String>()
-        if (querNota) {
-            val part = try {
-                communityReply(
-                    "qual a nota de $titleNorm", session,
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                // pAP: fallback kind log — excecao
-                // comum loga igual SOE (juiz).
-                Log.e(
-                    "ReiIa",
-                    "fallback kind crash " +
-                        e.javaClass.simpleName +
-                        ": " + (e.message ?: ""),
-                )
-                null
-            } catch (e: StackOverflowError) {
-                // pAP: fallback kind soe relanca
-                // pra borda (B5).
-                Log.e(
-                    "ReiIa",
-                    "fallback kind crash " +
-                        "StackOverflowError: " +
-                        (e.message ?: ""),
-                )
-                throw e
-            }
-            if (part != null) parts += part
-            else falhas += "a nota"
-        }
-        if (querReviews) {
-            val part = try {
-                communityReply(reviewsClause, session)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                // pAP: fallback kind log — excecao
-                // comum loga igual SOE (juiz).
-                Log.e(
-                    "ReiIa",
-                    "fallback kind crash " +
-                        e.javaClass.simpleName +
-                        ": " + (e.message ?: ""),
-                )
-                null
-            } catch (e: StackOverflowError) {
-                // pAP: fallback kind soe relanca
-                // pra borda (B5).
-                Log.e(
-                    "ReiIa",
-                    "fallback kind crash " +
-                        "StackOverflowError: " +
-                        (e.message ?: ""),
-                )
-                throw e
-            }
-            if (part != null) parts += part
-            else falhas += "as reviews"
-        }
-        if (parts.isEmpty()) {
+        val titleOrPlaceholder =
+            title?.let { normalizeInformal(it) }
+                ?: "__titulo__"
+        val clauses = mutableListOf<Pair<String, String>>()
+        if (querNota) clauses +=
+            "a nota" to pAWClause("nota", titleOrPlaceholder)
+        if (querReviews) clauses +=
+            "as reviews" to pAWClause(
+                "reviews", titleOrPlaceholder,
+                seasonWord, seasonNum,
+            )
+        val resto = pAWResto(session)
+        if (title.isNullOrBlank()) {
             return ReiIaReply(
-                "Não consegui fechar " +
-                    falhas.joinToString(" e ") +
-                    " de $title agora — me pede de " +
-                    "novo daqui a pouco que eu tento " +
-                    "só essa parte, sem travar o resto.",
+                "Qual anime da lista você quer? Me " +
+                    "fala o nome ou o número dele que " +
+                    "eu vejo " +
+                    clauses.joinToString(" e ") {
+                        it.first
+                    } +
+                    if (seasonWord != null ||
+                        !seasonNum.isNullOrBlank()
+                    ) " da temporada direto."
+                    else " direto.",
                 chips = defaultChips(),
                 context = session.context.copy(
-                    pendingRequest = null,
+                    intent = "community",
+                    source = "anilist",
+                    pendingSlot = "communityTitle",
+                    pendingSlotRequest =
+                        pAWJoinClauses(
+                            clauses.map { it.second },
+                        ),
+                    pendingRequest = resto,
+                ),
+            )
+        }
+        val parts = mutableListOf<ReiIaReply>()
+        var delivered = 0
+        val falhas = mutableListOf<String>()
+        val pendingClauses = mutableListOf<String>()
+        var paused = false
+        for ((label, clause) in clauses) {
+            if (paused) {
+                pendingClauses += clause
+                falhas += label
+                continue
+            }
+            val part = try {
+                communityReply(clause, session)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                // pAP: fallback kind log — excecao
+                // comum loga igual SOE (juiz).
+                Log.e(
+                    "ReiIa",
+                    "fallback kind crash " +
+                        e.javaClass.simpleName +
+                        ": " + (e.message ?: ""),
+                )
+                null
+            } catch (e: StackOverflowError) {
+                // pAP: fallback kind soe relanca
+                // pra borda (B5).
+                Log.e(
+                    "ReiIa",
+                    "fallback kind crash " +
+                        "StackOverflowError: " +
+                        (e.message ?: ""),
+                )
+                throw e
+            }
+            when {
+                part == null -> {
+                    pendingClauses += clause
+                    falhas += label
+                }
+                asksRetry(
+                    part.text, part.cards.isNotEmpty(),
+                ) -> {
+                    parts += part
+                    pendingClauses += clause
+                    falhas += label
+                    if ("pausa" in
+                        normalizeInformal(part.text)
+                    ) paused = true
+                }
+                else -> {
+                    parts += part
+                    delivered++
+                }
+            }
+        }
+        val pendingJoined = pAWJoinClauses(pendingClauses)
+        if (delivered == 0 && parts.isEmpty()) {
+            return ReiIaReply(
+                "Não consegui fechar " +
+                    falhas.distinct()
+                        .joinToString(" e ") +
+                    " de $title agora. Fala “tenta " +
+                    "de novo” que eu tento só essa " +
+                    "parte, sem travar o resto.",
+                chips = (listOf("Tenta de novo") +
+                    defaultChips()).distinct().take(6),
+                context = session.context.copy(
+                    intent = "community",
+                    source = "anilist",
+                    pendingSlot = null,
+                    pendingSlotRequest = pendingJoined,
+                    pendingRequest = resto,
                 ),
             )
         }
         val last = parts.last()
         return last.copy(
             text = parts.joinToString("\n\n") { it.text } +
-                if (falhas.isEmpty()) "" else
-                    // pAP: copy parcial fallback
-                    // (Copy 4, mesma familia).
-                    "\n\n" +
-                        falhas.joinToString(" e ")
-                            .replaceFirstChar {
-                                it.uppercase()
-                            } +
-                        " eu não fechei agora. Me " +
-                        "pede essa parte de novo " +
-                        "que eu tento outra vez.",
+                when {
+                    falhas.isEmpty() -> ""
+                    delivered > 0 ->
+                        // pAP: copy parcial fallback
+                        // (Copy 4, mesma familia).
+                        "\n\n" +
+                            falhas.distinct()
+                                .joinToString(" e ")
+                                .replaceFirstChar {
+                                    it.uppercase()
+                                } +
+                            " eu não fechei agora. " +
+                            "Fala “tenta de novo” que " +
+                            "eu tento só essa parte, " +
+                            "sem repetir o que já veio."
+                    else -> ""
+                },
             cards = parts.flatMap { it.cards }
                 .distinctBy {
                     // pAQ: distinct fonte — id local
@@ -1587,7 +1828,11 @@ class ReiIaBrain(
                         AiLibraryGateway.normalize(it.title)
                 },
             context = (last.context ?: session.context)
-                .copy(pendingRequest = null),
+                .copy(
+                    pendingRequest = resto,
+                    pendingSlot = null,
+                    pendingSlotRequest = pendingJoined,
+                ),
         )
     }
 
@@ -14266,6 +14511,32 @@ class ReiIaBrain(
         // offline e ordinal nota/reviews temporada
         // nao entram nas partes que travavam nem
         // reexecutam pendencia do crash anterior.
+        // pAW: slot template cedo — nome que preenche
+        // o slot expande e executa o pedido inteiro
+        // antes de qualquer familia sequestrar o
+        // titulo como geral; pedido explicito novo,
+        // retry, sim e social retornam null aqui e
+        // seguem o dispatch normal sem perder o slot.
+        if (ctx.pendingSlotRequest
+                ?.contains("__titulo__") == true
+        ) {
+            pendingSlotReply(
+                q, personality, session, memories,
+                memoryEnabled,
+            )?.let { return it }
+        }
+        // pAW: retry com pedido expandido pendente
+        // nao pode ser sequestrado pelas Partes
+        // ("tenta de novo so a nota" virava reviews).
+        if (ctx.pendingSlotRequest != null &&
+            "__titulo__" !in ctx.pendingSlotRequest &&
+            retryRemainder(q) != null
+        ) {
+            retryReply(
+                q, personality, session, memories,
+                memoryEnabled,
+            )?.let { return it }
+        }
         // pAJ: direct chamada com contexto inteiro.
         pAIfixDirectReply(
             q, session, personality, memories,
@@ -15345,43 +15616,224 @@ class ReiIaBrain(
     ): ReiIaReply {
         val raw = rawQuestion.trim()
         if (raw.isBlank() || ReiIaStore.looksSensitive(raw)) {
-            return if (session.context.pendingRequest == null) result
+            return if (session.context.pendingRequest == null &&
+                session.context.pendingSlotRequest == null
+            ) result
             else result.copy(
                 context = (result.context ?: session.context)
-                    .copy(pendingRequest = null),
+                    .copy(
+                        pendingRequest = null,
+                        pendingSlotRequest = null,
+                    ),
             )
         }
-        val isRetry = retryRemainder(normalizeInformal(raw)) != null
+        val q = normalizeInformal(raw)
+        val isRetry = retryRemainder(q) != null
+        // pAW: estado slot/resto — template aguardando
+        // nome, expandido aguardando retry e resto
+        // misto sao pendencias distintas que coexistem
+        // em campos separados; nenhuma sobrescreve a
+        // outra aqui.
+        val sessionSlotReq =
+            session.context.pendingSlotRequest
+        val resultSlotReq =
+            result.context?.pendingSlotRequest
+        val resto = pAWResto(session)
+        val template = sessionSlotReq
+            ?.takeIf { "__titulo__" in it }
+        val slotExpanded = sessionSlotReq
+            ?.takeUnless { "__titulo__" in it }
+        // Turno que nao troca de assunto nem preenche
+        // slot: meta/social/mais/sim/retry preservam
+        // template e resto intactos.
+        val preservaSlot = isIntermediateTurn(raw, session) ||
+            isRetry || q in setOf(
+                "mais", "outros", "outras", "continua",
+                "mais um", "mais uma", "sim", "pode",
+                "manda", "quero", "isso", "pode mandar",
+                "manda ai", "quero sim", "nao",
+            )
+        // Nome curto sem pedido explicito = preencheu
+        // o slot; pausa grava o pedido EXPANDIDO,
+        // nunca o titulo pelado.
+        val slotFill = template != null && !preservaSlot &&
+            q.split(" ").filter { it.isNotBlank() }
+                .size <= 12 &&
+            !containsAny(
+                q, "recomenda", "reviews", "forum",
+                "feed", "qual a nota", "temporada",
+                "quantos", "como ", "o que voce",
+                "consegue", "da biblioteca", "de fora",
+                "sinopse",
+            ) && !Regex(
+                """^(mais|continua|sim|nao|quero|manda)\b""",
+            ).containsMatchIn(q) &&
+            !(genreOf(q) != null &&
+                q.split(" ").filter { it.isNotBlank() }
+                    .size <= 3)
+        val expandedFill = if (slotFill) {
+            template?.replace(
+                "__titulo__",
+                normalizeInformal(
+                    ReiIaFuzzy.correctKnownTitle(
+                        q.removePrefix("agora ")
+                            .removePrefix("o anime ")
+                            .removePrefix("anime ")
+                            .removeSuffix(" no anilist")
+                            .trim(),
+                    ).corrected,
+                ),
+            )
+        } else null
+        // Template velho propagado sem uso: troca de
+        // assunto substantiva mata o slot; turno que
+        // preserva ou preenche mantem o resultado.
+        fun limpaTemplateVelho(
+            r: ReiIaReply,
+        ): ReiIaReply {
+            val ctx = r.context ?: return r
+            if (sessionSlotReq == null ||
+                ctx.pendingSlotRequest != sessionSlotReq ||
+                preservaSlot || slotFill
+            ) return r
+            return r.copy(
+                context = ctx.copy(
+                    pendingSlotRequest = null,
+                    pendingSlot = if (
+                        ctx.pendingSlot ==
+                        session.context.pendingSlot
+                    ) null else ctx.pendingSlot,
+                ),
+            )
+        }
         return when {
             asksRetry(result.text, result.cards.isNotEmpty()) -> {
-                // Retry que falhou de novo: a pendência continua sendo o
-                // pedido original, nunca a frase "tenta de novo".
-                val pending = if (isRetry) {
-                    result.context?.pendingRequest
-                        ?.takeUnless { retryRemainder(normalizeInformal(it)) != null }
-                        ?: session.context.pendingRequest
-                        ?: historyPendingRequest(session)
-                        ?: syntheticRequest(session.context)
-                // pAQ: retry preserva resto — parte
-                // que falhou na interrupcao ordinal
-                // nao sobrescreve o resto misto.
-                } else if (pAQRestoPendente(
-                        session.context.pendingRequest,
-                    ) && isIntermediateTurn(raw, session)
-                ) session.context.pendingRequest
-                else raw.takeUnless {
-                    // pAJ: applyPending executavel —
-                    // correcao/meta/capacidade nao
-                    // viram pendencia aqui tambem.
-                    Regex("""(?i)^(lembra|guarda|anota) que\b""").containsMatchIn(it) ||
-                        pAJExecutablePending(it) == null
+                when {
+                    // pAW: resultado ja gravou a parte
+                    // que faltou (parcial/pausa): ela e
+                    // a pendencia do retry, resto fica
+                    // intacto no seu campo.
+                    resultSlotReq != null &&
+                        resultSlotReq != sessionSlotReq ->
+                        result.copy(
+                            context = (result.context
+                                ?: session.context).copy(
+                                pendingRequest = resto,
+                                pendingSlotRequest =
+                                    resultSlotReq.take(1000),
+                                pendingSlot = if (
+                                    "__titulo__" in
+                                    resultSlotReq
+                                ) "communityTitle"
+                                else null,
+                            ),
+                            chips = if (
+                                "__titulo__" in resultSlotReq
+                            ) result.chips else
+                                (listOf("Tenta de novo") +
+                                    result.chips)
+                                    .distinct().take(6),
+                        )
+                    // pAW: pausa apos preencher slot —
+                    // pendencia e o pedido expandido
+                    // inteiro, resto preservado.
+                    expandedFill != null ->
+                        result.copy(
+                            context = (result.context
+                                ?: session.context).copy(
+                                pendingRequest = resto,
+                                pendingSlotRequest =
+                                    expandedFill.take(1000),
+                                pendingSlot = null,
+                            ),
+                            chips = (listOf("Tenta de novo") +
+                                result.chips)
+                                .distinct().take(6),
+                        )
+                    // pAW: retry do expandido falhou de
+                    // novo — expandido continua a
+                    // pendencia (ou a versao trocada
+                    // que o dispatch gravou), resto
+                    // nunca e sobrescrito.
+                    slotExpanded != null && isRetry ->
+                        result.copy(
+                            context = (result.context
+                                ?: session.context).copy(
+                                pendingRequest = resto,
+                                pendingSlotRequest = (
+                                    result.context
+                                        ?.pendingRequest
+                                        ?.takeUnless {
+                                            retryRemainder(
+                                                normalizeInformal(
+                                                    it,
+                                                ),
+                                            ) != null ||
+                                                it == resto
+                                        } ?: slotExpanded
+                                    ).take(1000),
+                                pendingSlot = null,
+                            ),
+                            chips = (listOf("Tenta de novo") +
+                                result.chips)
+                                .distinct().take(6),
+                        )
+                    else -> {
+                        // Retry que falhou de novo: a
+                        // pendencia continua sendo o
+                        // pedido original, nunca a
+                        // frase "tenta de novo".
+                        val pending = if (isRetry) {
+                            result.context?.pendingRequest
+                                ?.takeUnless {
+                                    retryRemainder(
+                                        normalizeInformal(it),
+                                    ) != null
+                                }
+                                ?: session.context
+                                    .pendingRequest
+                                ?: historyPendingRequest(
+                                    session,
+                                )
+                                ?: syntheticRequest(
+                                    session.context,
+                                )
+                        // pAQ/pAW: interrupcao ordinal
+                        // (com ou sem lote) nao
+                        // sobrescreve o resto misto.
+                        } else if (resto != null &&
+                            (isIntermediateTurn(
+                                raw, session,
+                            ) || pAWInterrupcaoOrdinal(q))
+                        ) resto
+                        else raw.takeUnless {
+                            // pAJ: applyPending
+                            // executavel — correcao/
+                            // meta/capacidade nao viram
+                            // pendencia aqui tambem.
+                            Regex(
+                                """(?i)^(lembra|guarda|anota) que\b""",
+                            ).containsMatchIn(it) ||
+                                pAJExecutablePending(it) ==
+                                null
+                        }
+                        limpaTemplateVelho(
+                            result.copy(
+                                context = (result.context
+                                    ?: session.context)
+                                    .copy(
+                                        pendingRequest =
+                                            pending
+                                                ?.take(1000),
+                                    ),
+                                chips = (listOf(
+                                    "Tenta de novo",
+                                ) + result.chips)
+                                    .distinct().take(6),
+                            ),
+                        )
+                    }
                 }
-                result.copy(
-                    context = (result.context ?: session.context)
-                        .copy(pendingRequest = pending?.take(1000)),
-                    chips = (listOf("Tenta de novo") + result.chips)
-                        .distinct().take(6),
-                )
             }
             // Retry cumprido limpa mesmo se a resposta veio sem
             // contexto (biblioteca): senão a tela preserva a pendência.
@@ -15397,10 +15849,28 @@ class ReiIaBrain(
                     )
                 result.copy(
                     context = (result.context ?: session.context).copy(
-                        pendingRequest = if (fellBack) {
-                            session.context.pendingRequest
-                                ?: historyPendingRequest(session)
-                        } else null,
+                        // pAW: retry do expandido cumprido
+                        // limpa so ele; resto segue vivo
+                        // pro "mais".
+                        pendingRequest = when {
+                            slotExpanded != null &&
+                                !fellBack -> resto
+                            fellBack ->
+                                session.context
+                                    .pendingRequest
+                                    ?: historyPendingRequest(
+                                        session,
+                                    )
+                            else -> null
+                        },
+                        pendingSlotRequest = when {
+                            resultSlotReq != null &&
+                                resultSlotReq !=
+                                sessionSlotReq ->
+                                resultSlotReq
+                            fellBack -> sessionSlotReq
+                            else -> null
+                        },
                     ),
                 )
             }
@@ -15410,33 +15880,36 @@ class ReiIaBrain(
             // cadeia; so troca de assunto sem
             // pendente novo mata a pendencia.
             result.context?.pendingRequest != null ->
-                result
-            // pAQ: interrupcao preserva resto —
-            // nota/reviews de ordinal do lote e
-            // meta com vocativo devolvem o resto
-            // misto intacto; "mais" depois traz
-            // biblioteca+AniList, nunca fonte
-            // unica trocada em silencio (Bug1).
-            session.context.pendingRequest != null &&
-                pAQRestoPendente(
-                    session.context.pendingRequest,
-                ) && isIntermediateTurn(raw, session) ->
-                result.copy(
-                    context = (result.context
-                        ?: session.context).copy(
-                        pendingRequest = session
-                            .context.pendingRequest,
+                limpaTemplateVelho(result)
+            // pAQ/pAW: interrupcao preserva resto —
+            // nota/reviews de ordinal (lote ou sem
+            // lista, armando slot) e meta devolvem o
+            // resto misto intacto; "mais" depois traz
+            // biblioteca+AniList (Bug1).
+            resto != null &&
+                (isIntermediateTurn(raw, session) ||
+                    pAWInterrupcaoOrdinal(q)) ->
+                limpaTemplateVelho(
+                    result.copy(
+                        context = (result.context
+                            ?: session.context).copy(
+                            pendingRequest = resto,
+                        ),
                     ),
                 )
             // Troca de assunto substantiva mata a pendência; turno
             // intermediário social/meta/estado ("beleza", "já salvou?")
             // não mata — o usuário ainda pode falar "tenta de novo".
             session.context.pendingRequest != null &&
-                !isIntermediateTurn(raw, session) -> result.copy(
-                context = (result.context ?: session.context)
-                    .copy(pendingRequest = null),
-            )
-            else -> result
+                !isIntermediateTurn(raw, session) ->
+                limpaTemplateVelho(
+                    result.copy(
+                        context = (result.context
+                            ?: session.context)
+                            .copy(pendingRequest = null),
+                    ),
+                )
+            else -> limpaTemplateVelho(result)
         }
     }
 
@@ -15677,11 +16150,66 @@ class ReiIaBrain(
         val ctx = session.context
         // "repete" sozinho sem pendência é meta (repetir o que ele
         // disse): deixa o despachante de memória responder.
-        val pending = ctx.pendingRequest ?: historyPendingRequest(session)
+        // pAW: retry prefere expandido — pausa do
+        // pedido do slot e a falha mais recente;
+        // resto misto continua pro "mais", template
+        // aguardando nome nao e executavel aqui.
+        val slotExpanded = ctx.pendingSlotRequest
+            ?.takeUnless { "__titulo__" in it }
+        val pending = slotExpanded
+            ?: ctx.pendingRequest
+            ?: historyPendingRequest(session)
         if (remainder.isBlank() && pending == null &&
             q.split(" ").filter { it.isNotBlank() }.firstOrNull() in
             setOf("repete", "repetir", "fala", "diz")
         ) return null
+        // pAW: retry com template — aguardando nome
+        // nao e "nenhum pedido pendente": puro
+        // re-pergunta o nome mantendo slot/template/
+        // resto; com titulo no resto, expande ele.
+        val slotTemplate = ctx.pendingSlotRequest
+            ?.takeIf { "__titulo__" in it }
+        if (slotTemplate != null && slotExpanded == null) {
+            if (remainder.isBlank()) {
+                return ReiIaReply(
+                    "Eu tento sim — só me fala o nome " +
+                        "do anime que eu vejo o pedido " +
+                        "inteiro direto, sem chutar outro.",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+            if (remainder.split(" ").size <= 6 &&
+                genreOf(remainder) == null &&
+                sourceOf(remainder) == null &&
+                parseQuantity(remainder) == null &&
+                !containsAny(
+                    remainder, "nota", "reviews",
+                    "forum", "feed", "sem", "com",
+                    "recomenda", "biblioteca", "anilist",
+                )
+            ) {
+                val titleSwap = remainder
+                    .removePrefix("de ")
+                    .removePrefix("do ")
+                    .removePrefix("da ").trim()
+                return reply(
+                    slotTemplate.replace(
+                        "__titulo__", titleSwap,
+                    ),
+                    personality,
+                    session.copy(
+                        context = ctx.copy(
+                            pendingRequest =
+                                pAWResto(session),
+                            pendingSlot = "communityTitle",
+                            pendingSlotRequest = null,
+                        ),
+                    ),
+                    memories, memoryEnabled,
+                )
+            }
+        }
         // p15: repete os mesmos (D11) — re-mostra o lote anterior de
         // verdade (cards/texto da última leva), sem pesquisar a frase
         // como título e sem girar pra lote novo. Contexto preservado:
@@ -15756,7 +16284,23 @@ class ReiIaBrain(
                 context = ctx.copy(pendingRequest = null),
             )
         }
-        val cleared = session.copy(context = ctx.copy(pendingRequest = null))
+        // pAW: cleared do expandido — resto fica na
+        // sessao interna (pendingSlot marcador impede
+        // reply() de limpar), template/expandido sai
+        // pra nao propagar velho no sucesso.
+        val cleared = if (slotExpanded != null) {
+            session.copy(
+                context = ctx.copy(
+                    pendingRequest = pAWResto(session),
+                    pendingSlot = "communityTitle",
+                    pendingSlotRequest = null,
+                ),
+            )
+        } else {
+            session.copy(
+                context = ctx.copy(pendingRequest = null),
+            )
+        }
         // pA: retry troca titulo — "tenta de novo de one piece" (ou
         // titulo solto) com pendencia troca SO o titulo e mantem o
         // kind (nota/reviews/forum/feed/episodio/parecidos) (D7).
@@ -15785,6 +16329,13 @@ class ReiIaBrain(
                 }
             val kindBase = basePending?.let { normalizeInformal(it) }
             if (basePending != null && kindBase != null && !swapTitle.isNullOrBlank() &&
+                // pAW: "so a nota"/"sem spoiler" e
+                // modificador, nunca titulo trocado.
+                !Regex(
+                    "^(so|apenas|somente|sem|com|em)\\b|" +
+                        "^(a|o) (nota|reviews?|forum|" +
+                        "feed|sinopse)$",
+                ).containsMatchIn(remainder) &&
                 swapTitle.split(" ").size <= 6 &&
                 sourceOf(remainder) == null && genreOf(swapTitle) == null &&
                 containsAny(kindBase, "nota", "reviews", "review", "forum", "feed", "discussao", "parecido com")
@@ -15795,6 +16346,39 @@ class ReiIaBrain(
                     if ("em portugues" in kindBase) append(" em portugues")
                 }
                 val swapped = when {
+                    // pAW: troca titulo multi-kind —
+                    // substitui o titulo em TODAS as
+                    // clausulas do expandido, kinds e
+                    // temporada intactos, nunca reduz
+                    // a um kind so.
+                    slotExpanded != null &&
+                        basePending == slotExpanded -> {
+                        val oldTitle = basePending
+                            .substringBefore(
+                                " e qual a nota de ",
+                            )
+                            .substringBefore(" e reviews")
+                            .substringBefore(" e forum de ")
+                            .substringBefore(" e feed de ")
+                            .substringBefore(
+                                " e sinopse de ",
+                            )
+                            .substringAfterLast(" de ")
+                            .trim()
+                        if (oldTitle.isNotBlank() &&
+                            oldTitle != swapTitle
+                        ) {
+                            basePending.replace(
+                                Regex(
+                                    """\b""" +
+                                        Regex.escape(
+                                            oldTitle,
+                                        ) + """\b""",
+                                ),
+                                swapTitle,
+                            )
+                        } else basePending
+                    }
                     "parecido com" in kindBase -> "recomenda parecido com $swapTitle"
                     epSwap != null && "discussao" in kindBase ->
                         "discussao do episodio $epSwap de $swapTitle"
@@ -15865,6 +16449,41 @@ class ReiIaBrain(
                 )
             }
             val base = pending ?: syntheticRequest(ctx)
+            // pAW treino F7: "so a nota" sobre base
+            // multi-kind SUBSTITUI (filtra clausulas),
+            // nao funde executando tudo de novo.
+            // "so" e filler do retryRemainder: resto
+            // chega "a nota" — kind pelado tambem e
+            // recorte, nunca titulo trocado.
+            val onlyKind = Regex(
+                "^(?:(?:so|apenas|somente) )?(?:a |o )?" +
+                    "(nota|reviews?|forum|feed|sinopse)$",
+            ).find(remStripped)?.groupValues?.get(1)
+            if (onlyKind != null && base != null) {
+                val clauses = base.split(
+                    Regex(
+                        " e (?=qual a nota |reviews |" +
+                            "forum |feed |sinopse )",
+                    ),
+                )
+                val kept = clauses.filter {
+                    when (onlyKind) {
+                        "nota" -> it.startsWith("qual a nota")
+                        "review", "reviews" ->
+                            it.startsWith("reviews")
+                        else -> it.startsWith(onlyKind)
+                    }
+                }
+                if (kept.isNotEmpty() &&
+                    kept.size < clauses.size
+                ) {
+                    return reply(
+                        kept.joinToString(" e "),
+                        personality, cleared,
+                        memories, memoryEnabled,
+                    )
+                }
+            }
             return if (isModifier && base != null) {
                 reply("$base $remainder", personality, cleared, memories, memoryEnabled)
             } else {
@@ -16334,6 +16953,139 @@ class ReiIaBrain(
     /** Rótulo do original que vazou sem tradução, no idioma do usuário. */
     private fun communityUntranslatedLabel(en: Boolean): String =
         if (en) " (in Portuguese)" else " (em inglês)"
+
+    // pAW: defesa exibicao comentarios — markup
+    // AniList (img320/img800/HTML) nunca sai cru e
+    // ingles em pergunta pt ganha rotulo mesmo se a
+    // flag translated vier errada/cacheada; idem
+    // portugues em pergunta en. Traducao de verdade
+    // (texto no idioma) nao ganha rotulo.
+    private fun pAWCleanMarkup(text: String): String =
+        text.replace(
+            Regex(
+                """\b(?:img|youtube|webm|video)\d*\s*\([^)]*\)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            " ",
+        ).replace(
+            Regex("""!\[[^]]*]\([^)]*\)"""), " ",
+        ).replace(
+            Regex(
+                """\b(?:img\d*|youtube|webm|video)\s*\([^)]*$""",
+                RegexOption.IGNORE_CASE,
+            ),
+            " ",
+        ).replace(
+            Regex("""\bimg\d+\b""", RegexOption.IGNORE_CASE),
+            " ",
+        ).replace(Regex("<[^>]+>"), " ")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
+    // pAW: aviso de idioma ANTES da primeira citacao
+    // (reviews ja tinham; comentarios so rotulo por
+    // item). Usa necessidade real de rotulo, incluindo
+    // flag errada detectada pela heuristica.
+    private fun pAWLangNote(
+        comments: List<Pair<String, Boolean>>,
+        en: Boolean,
+    ): String = if (
+        comments.any {
+            pAWCommentLabel(it.first, it.second, en)
+                .isNotEmpty()
+        }
+    ) {
+        if (en) {
+            "I could not translate some comments, so " +
+                "they are shown in the original " +
+                "Portuguese, marked one by one. "
+        } else {
+            "Não consegui traduzir alguns comentários, " +
+                "então eles vão no original em inglês, " +
+                "marcados um a um. "
+        }
+    } else ""
+
+    private fun pAWCommentLabel(
+        text: String,
+        translated: Boolean,
+        en: Boolean,
+    ): String {
+        if (!translated) {
+            return communityUntranslatedLabel(en)
+        }
+        val toks = normalizeInformal(text)
+            .split(" ").filter { it.isNotBlank() }
+        val enHits = toks.count {
+            it in setOf(
+                "the", "ending", "song", "smile",
+                "awkward", "man", "its", "dont",
+                "cant", "episode", "discussion",
+                "this", "that", "with", "without",
+                "really", "about", "after", "before",
+                "when", "where", "who", "what", "why",
+                "how", "you", "your", "not", "never",
+                "thanks", "please", "season", "love",
+                "loved", "hate", "great", "good",
+                "bad", "best", "worst", "beautiful",
+                "perfect", "finally", "literally",
+                "actually", "just", "very", "much",
+                "more", "most", "ever", "wow", "omg",
+                "lol", "yeah", "gonna", "wanna",
+                "character", "characters", "scene",
+                "moment", "story", "opening", "music",
+                "voice", "cute", "funny", "sad",
+                "happy", "cry", "crying", "look",
+                "looks", "feel", "feels", "think",
+                "know", "watch", "watched", "people",
+                "everyone", "something", "always",
+                "still", "already", "even", "also",
+                "because", "but", "and", "of", "to",
+                "in", "on", "for", "is", "are", "was",
+                "were", "has", "have", "had", "does",
+                "did", "can", "could", "will", "would",
+                "should", "he", "she", "we", "they",
+                "his", "her", "our", "their", "them",
+                "from", "into", "over", "again",
+                "only", "same", "than", "next", "now",
+                "then", "here", "there", "these",
+                "those", "while", "bro", "dude",
+                "guys", "peak", "cinema", "masterpiece",
+            )
+        }
+        val ptHits = toks.count {
+            it in setOf(
+                "que", "como", "porque", "isso", "esse",
+                "essa", "com", "sem", "muito", "bom",
+                "ruim", "pior", "melhor", "temporada",
+                "episodio", "discussao", "topico",
+                "alguem", "sobre", "depois", "antes",
+                "quando", "onde", "quem", "esta",
+                "estao", "voce", "nao", "nunca",
+                "obrigado", "gostei", "lindo",
+                "perfeito", "finalmente", "demais",
+                "obra", "historia", "personagem",
+                "cena", "momento", "foi", "era", "sao",
+                "tem", "tinha", "achei", "acho", "pra",
+                "para", "por", "uma", "dos", "das",
+                "nas", "nos", "pelo", "pela", "ja",
+                "mais", "menos", "bem", "mal", "amei",
+                "odeio", "musica", "abertura", "final",
+                "sorriso", "cena", "chorei", "engracado",
+            )
+        }
+        return when {
+            !en && enHits >= 2 && enHits > ptHits ->
+                communityUntranslatedLabel(false)
+            en && ptHits >= 2 && ptHits > enHits ->
+                communityUntranslatedLabel(true)
+            else -> ""
+        }
+    }
 
     /**
      * Mensagem Empty/Failure do gateway no idioma do usuário: as
@@ -19581,14 +20333,12 @@ class ReiIaBrain(
                 ReiIaReply(
                     when {
                         all.isEmpty() && enEmpty ->
-                            "I found the topic \u201c${result.value.threadTitle}\u201d" +
-                                (if (result.value.threadTranslated) ""
-                                else communityUntranslatedLabel(true)) +
+                            "I found the topic \u201c${pAWCleanMarkup(result.value.threadTitle)}\u201d" +
+                                pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, true) +
                                 ", but it has no comments for me to read yet."
                         all.isEmpty() ->
-                            "Achei o tópico “${result.value.threadTitle}”" +
-                                (if (result.value.threadTranslated) ""
-                                else communityUntranslatedLabel(false)) +
+                            "Achei o tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
+                                pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
                                 ", mas ele ainda não tem comentários pra eu ler."
                         enEmpty -> "Those were the comments I found in that topic."
                         else -> "Esses eram os comentários que eu achei nesse tópico."
@@ -19618,27 +20368,25 @@ class ReiIaBrain(
                                 "pra não te dar spoiler. Fala “pode com spoiler” que eu mostro."
                         }
                     } else if (en) {
-                        capNote + sentiment +
-                            "In the AniList forum topic \"${result.value.threadTitle}\"" +
-                            (if (result.value.threadTranslated) ""
-                            else communityUntranslatedLabel(true)) +
+                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, true) +
+                            "In the AniList forum topic \"${pAWCleanMarkup(result.value.threadTitle)}\"" +
+                            pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, true) +
                             " (may contain spoilers" +
                             (if (episode != null) " for episode $episode" else "") + "):" +
                             "\n" + batch.joinToString("\n") { comment ->
-                                "• \"${comment.comment}\"" +
-                                    (if (comment.translated) "" else communityUntranslatedLabel(true)) +
+                                "• \"${pAWCleanMarkup(comment.comment)}\"" +
+                                    pAWCommentLabel(comment.comment, comment.translated, true) +
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     } else {
-                        capNote + sentiment + "No tópico “${result.value.threadTitle}”" +
-                            (if (result.value.threadTranslated) ""
-                            else communityUntranslatedLabel(false)) +
+                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + "No tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
+                            pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
                             " do fórum do AniList" +
                             " (pode ter spoiler" +
                             (if (episode != null) " do episódio $episode" else "") + "):" +
                             "\n" + batch.joinToString("\n") { comment ->
-                                "• “${comment.comment}”" +
-                                    (if (comment.translated) "" else communityUntranslatedLabel(false)) +
+                                "• “${pAWCleanMarkup(comment.comment)}”" +
+                                    pAWCommentLabel(comment.comment, comment.translated, false) +
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     },
@@ -19797,25 +20545,23 @@ class ReiIaBrain(
                             "movimentado do fórum do AniList, mas escondi o título e os " +
                             "comentários pra não te dar spoiler. Fala “pode com spoiler” que eu mostro."
                     en ->
-                        capNote + sentiment + "In the busiest AniList forum topic, " +
-                            "\"${result.value.threadTitle}\"" +
-                            (if (result.value.threadTranslated) ""
-                            else communityUntranslatedLabel(true)) +
+                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, true) + "In the busiest AniList forum topic, " +
+                            "\"${pAWCleanMarkup(result.value.threadTitle)}\"" +
+                            pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, true) +
                             " (may contain spoilers):\n" +
                             batch.joinToString("\n") { comment ->
-                                "• \"${comment.comment}\"" +
-                                    (if (comment.translated) "" else communityUntranslatedLabel(true)) +
+                                "• \"${pAWCleanMarkup(comment.comment)}\"" +
+                                    pAWCommentLabel(comment.comment, comment.translated, true) +
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     else ->
-                        capNote + sentiment + "No tópico mais movimentado do fórum do AniList, " +
-                            "“${result.value.threadTitle}”" +
-                            (if (result.value.threadTranslated) ""
-                            else communityUntranslatedLabel(false)) +
+                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + "No tópico mais movimentado do fórum do AniList, " +
+                            "“${pAWCleanMarkup(result.value.threadTitle)}”" +
+                            pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
                             " (pode ter spoiler):\n" +
                             batch.joinToString("\n") { comment ->
-                                "• “${comment.comment}”" +
-                                    (if (comment.translated) "" else communityUntranslatedLabel(false)) +
+                                "• “${pAWCleanMarkup(comment.comment)}”" +
+                                    pAWCommentLabel(comment.comment, comment.translated, false) +
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                 },
@@ -24534,6 +25280,150 @@ class ReiIaBrain(
         val shortAffirm = q in setOf("sim", "pode", "manda", "quero", "isso", "pode mandar", "manda ai", "quero sim")
         val mandaQty = Regex("""^manda( os| as)? (\d+|um|uma|dois|tres|quatro|cinco|seis|sete|oito)( mesmo)?( entao)?$""").matches(q) ||
             Regex("""^manda (\d+) mesmo entao$""").matches(q)
+        // pAW: sim executor compativel — "sim" so
+        // executa o que a ultima pergunta ofereceu:
+        // expandido em pausa executa ele, template
+        // aguardando nome re-pergunta o nome, oferta
+        // nota/reviews/forum executa os kinds
+        // oferecidos (ou arma template sem foco).
+        // Nunca recomendacao generica por cima de
+        // pergunta de comunidade/slot.
+        if (shortAffirm) {
+            val lastNorm = normalizeInformal(
+                session.history.lastOrNull { !it.fromUser }
+                    ?.text.orEmpty(),
+            )
+            val slotReq = ctx.pendingSlotRequest
+            val slotExpandedSim = slotReq
+                ?.takeUnless { "__titulo__" in it }
+            if (slotExpandedSim != null &&
+                (asksRetry(lastNorm) || containsAny(
+                    lastNorm, "quer", "nota", "reviews",
+                    "forum", "pausa", "tenta de novo",
+                ))
+            ) {
+                return reply(
+                    slotExpandedSim, personality,
+                    session.copy(
+                        context = ctx.copy(
+                            pendingRequest =
+                                pAWResto(session),
+                            pendingSlot = "communityTitle",
+                            pendingSlotRequest = null,
+                        ),
+                    ),
+                    memories, memoryEnabled,
+                )
+            }
+            if (slotReq?.contains("__titulo__") == true) {
+                return ReiIaReply(
+                    "Sim! Só me fala o nome do anime " +
+                        "que eu vejo o pedido inteiro " +
+                        "direto, sem chutar outro.",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+            val ofertaComunidade = containsAny(
+                lastNorm, "quer a nota", "quer as reviews",
+                "quer o forum", "quer que eu veja a nota",
+                "quer que eu veja as reviews",
+                "quer que eu abra", "nota, as reviews",
+                "reviews ou o forum", "me fala o nome",
+                "de qual anime", "tenta de novo",
+                "pediu uma pausa",
+            ) && !containsAny(
+                lastNorm, "recomendacao", "separar",
+                "separo", "parecidos",
+            )
+            if (ofertaComunidade) {
+                // pAW B2: kinds so do trecho da oferta
+                // ("nota alta... quer as reviews?" so
+                // oferece reviews, nao nota de novo).
+                val ofertaTrecho = lastNorm
+                    .substringAfterLast("quer")
+                val kindsOferecidos = mutableListOf<String>()
+                if ("nota" in ofertaTrecho) {
+                    kindsOferecidos += "nota"
+                }
+                if ("review" in ofertaTrecho) {
+                    kindsOferecidos += "reviews"
+                }
+                if ("forum" in ofertaTrecho) {
+                    kindsOferecidos += "forum"
+                }
+                if (kindsOferecidos.isEmpty()) {
+                    kindsOferecidos += listOf(
+                        "nota", "reviews", "forum",
+                    )
+                }
+                val focus = ctx.communityTitle
+                    ?: session.focusTitle
+                if (!focus.isNullOrBlank()) {
+                    return reply(
+                        pAWJoinClauses(
+                            kindsOferecidos.map { kind ->
+                                pAWClause(
+                                    kind,
+                                    normalizeInformal(focus),
+                                )
+                            },
+                        ) ?: "qual a nota de " +
+                            normalizeInformal(focus),
+                        personality,
+                        session.copy(
+                            context = ctx.copy(
+                                pendingRequest =
+                                    pAWResto(session),
+                                pendingSlot =
+                                    "communityTitle",
+                                pendingSlotRequest = null,
+                            ),
+                        ),
+                        memories, memoryEnabled,
+                    )
+                }
+                return ReiIaReply(
+                    "Sim! Me fala o nome do anime que " +
+                        "eu vejo direto, sem chutar outro.",
+                    chips = defaultChips(),
+                    context = ctx.copy(
+                        intent = "community",
+                        source = "anilist",
+                        pendingSlot = "communityTitle",
+                        pendingSlotRequest = pAWJoinClauses(
+                            kindsOferecidos.map { kind ->
+                                pAWClause(kind, "__titulo__")
+                            },
+                        ),
+                        pendingRequest = pAWResto(session),
+                    ),
+                )
+            }
+        }
+        // pAW A/B4/B5: sim sem oferta/pendencia e
+        // ack curto nomeando o assunto em foco,
+        // zero chamada, contexto/resto intactos —
+        // nunca o generico "nao fechei ainda".
+        if (q in setOf("sim", "quero sim", "isso") &&
+            ctx.intent != "recommend" &&
+            ctx.intent != "limit"
+        ) {
+            val assunto = ctx.communityTitle
+                ?: session.focusTitle
+            return ReiIaReply(
+                if (!assunto.isNullOrBlank()) {
+                    "Beleza! De $assunto eu já te " +
+                        "mostrei o que você pediu. " +
+                        "Quer outra coisa dele?"
+                } else {
+                    "Beleza, Rei! Me fala o que você " +
+                        "quer ver que eu já separo."
+                },
+                chips = defaultChips(),
+                context = ctx,
+            )
+        }
         if ((shortAffirm || mandaQty) && ctx.intent == "limit") {
             // pendingQuantity >= 1000 é tópico empacotado (D7), nunca
             // quantidade de cards.
@@ -28342,6 +29232,14 @@ class ReiIaBrain(
         // Conversa social nunca vira título, mesmo com slot armado.
         if (socialReply(q, session) != null) return null
         val slot = ctx.pendingSlot ?: inferred ?: return null
+        // pAW: retry nunca e titulo do slot; pedido
+        // expandido aguardando retry tambem nao e
+        // slot de nome (sim/tenta de novo executam
+        // ele nos seus ramos, sem sequestro aqui).
+        if (retryRemainder(q) != null) return null
+        if (ctx.pendingSlotRequest != null &&
+            "__titulo__" !in ctx.pendingSlotRequest
+        ) return null
         // Ack/meta curta não preenche slot nem apaga a pendência: o
         // contexto nulo da resposta seguinte preserva o slot (D2).
         if (Regex(
@@ -28453,7 +29351,33 @@ class ReiIaBrain(
                         .removeSuffix(" no anilist").trim(),
                 ).corrected
                 if (title.length < 2) null
-                else if (slot == "communityTitle" || ctx.intent == "community") {
+                else if (ctx.pendingSlotRequest
+                        ?.contains("__titulo__") == true
+                ) {
+                    // pAW: expande template e executa o
+                    // pedido inteiro (kinds+temporada),
+                    // nunca so o titulo geral. Sessao
+                    // interna mantem pendingSlot como
+                    // marcador pra reply() nao limpar o
+                    // resto misto; template sai da
+                    // sessao pra nao propagar velho.
+                    val expanded = ctx.pendingSlotRequest
+                        .replace(
+                            "__titulo__",
+                            normalizeInformal(title),
+                        )
+                    reply(
+                        expanded, personality,
+                        session.copy(
+                            context = ctx.copy(
+                                pendingSlot =
+                                    "communityTitle",
+                                pendingSlotRequest = null,
+                            ),
+                        ),
+                        memories, memoryEnabled,
+                    )
+                } else if (slot == "communityTitle" || ctx.intent == "community") {
                     slotCommunityReply(q, title, session)
                 } else bareTitleReply(title, session)
             }

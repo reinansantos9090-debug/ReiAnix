@@ -57,6 +57,15 @@ data class ReiConversationContext(
      * pesquisar a frase "tenta de novo" como título (print 2026-12-22
      * 15:38). Limpo ao executar com sucesso ou trocar de assunto. */
     val pendingRequest: String? = null,
+    /** pAW: pedido do slot em campo separado — template
+     * canonico com placeholder __titulo__ aguardando o
+     * nome (pendingSlot=communityTitle) ou pedido ja
+     * expandido que falhou por pausa aguardando "tenta
+     * de novo". Separado de pendingRequest porque o
+     * resto misto 4+4 pode coexistir: "mais" traz o
+     * resto, "tenta de novo" reexecuta este pedido,
+     * nenhum sobrescreve o outro. */
+    val pendingSlotRequest: String? = null,
     /** Idioma do usuário na conversa ("pt"/"en") para a comunidade. */
     val language: String? = null,
     /** pAQ: foco persistido contexto —

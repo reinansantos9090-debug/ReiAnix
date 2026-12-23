@@ -108,6 +108,13 @@ object ReiIaThinking {
         // Slot de episódio com título resolvido é esclarecimento real:
         // rethink trocaria "qual episódio?" por fórum geral sem episódio.
         if (reply.context?.pendingSlot == "episode") return ReiReplyKind.CLARIFY_REAL
+        // pAW: slot com template — pergunta de nome com o
+        // pedido inteiro guardado (__titulo__) e
+        // esclarecimento real: rethink nao troca por
+        // titulo do contexto/historico nem apaga o slot.
+        if (reply.context?.pendingSlotRequest
+                ?.contains("__titulo__") == true
+        ) return ReiReplyKind.CLARIFY_REAL
         if (isSimpleConversation(question)) return ReiReplyKind.DIRECT
 
         val text = normalize(reply.text)

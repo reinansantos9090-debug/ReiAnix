@@ -278,6 +278,11 @@ class ReiIaStore(context: Context) {
         .put("lastAttemptedTitle", c.lastAttemptedTitle?.take(80) ?: "")
         .put("fallbackStreak", c.fallbackStreak.coerceIn(0, 9))
         .put("pendingRequest", c.pendingRequest?.take(1000) ?: "")
+        // pAW: store slot request — template/
+        // expandido sobrevive fechar/reabrir
+        // junto do pendingSlot e do resto.
+        .put("pendingSlotRequest",
+            c.pendingSlotRequest?.take(1000) ?: "")
         .put("excludeShownNext", c.excludeShownNext)
         .put("language", c.language ?: "")
         // pAQ: store foco — foco/candidatos
@@ -317,6 +322,10 @@ class ReiIaStore(context: Context) {
             fallbackStreak = json.optInt("fallbackStreak", 0).coerceIn(0, 9),
             pendingRequest = json.optString("pendingRequest").take(1000)
                 .ifBlank { null }?.takeUnless { looksSensitive(it) },
+            pendingSlotRequest =
+                json.optString("pendingSlotRequest").take(1000)
+                    .ifBlank { null }
+                    ?.takeUnless { looksSensitive(it) },
             excludeShownNext = json.optBoolean("excludeShownNext"),
             language = json.optString("language").takeIf { it in setOf("pt", "en") },
             // pAQ: parse foco — reabrir restaura
