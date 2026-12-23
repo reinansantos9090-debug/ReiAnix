@@ -6657,7 +6657,7 @@ class ReiIaBrain(
                     // pAP: copy offline local
                     // (Copy 5).
                     "Consigo sim! Respondo e " +
-                        recomendo da sua biblioteca local " +
+                        "recomendo da sua biblioteca local " +
                         "mesmo sem internet — só " +
                         "buscar no AniList precisa " +
                         "de conexão."
