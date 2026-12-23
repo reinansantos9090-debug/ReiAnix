@@ -199,7 +199,7 @@ class AiLibraryGateway(
     suspend fun recomendar(
         seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
         excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
-        avoidGenres: Set<String> = emptySet(), extraGenre: String? = null,
+        avoidGenres: Set<String> = emptySet(), extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
         // R3-A: restrições combinadas filtradas de verdade (ano/nota/
         // duração numérica/formato); bemAvaliado ordena por nota.
         bemAvaliado: Boolean = false,
@@ -225,7 +225,9 @@ class AiLibraryGateway(
                 .mapNotNull { rec -> anime(rec.animeId)?.let { rec to it } }
                 .filter { (_, rec) ->
                     (genre.isNullOrBlank() || rec.genresJson?.contains(genre, ignoreCase = true) == true) &&
-                        (extraGenre.isNullOrBlank() || rec.genresJson?.contains(extraGenre, ignoreCase = true) == true) &&
+                        // pAI: gw local todos — extra
+                        // + extraGenres filtram juntos.
+                        (listOfNotNull(extraGenre) + extraGenres).all { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } &&
                         avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } &&
                         // p13: semente respeita restricoes (ano/nota sem
                         // dado nao passa: nao da pra afirmar que cumpre).
@@ -289,7 +291,8 @@ class AiLibraryGateway(
             maxEpisodes != null || movieOnly || noMovies ||
             finishedOnly || releasingOnly || unfinishedOnly ||
             startedOnly || shortOnly || longOnly ||
-            !extraGenre.isNullOrBlank() || avoidGenres.isNotEmpty()
+            !extraGenre.isNullOrBlank() || extraGenres.isNotEmpty() ||
+            avoidGenres.isNotEmpty() // pAI: hasFilters local extras
         val page = when (val r = deps.libraryQueryService.searchAnime(
             "", genreKey = genre?.takeIf { it.isNotBlank() },
             limit = if (hasFilters) 200 else 60,
@@ -302,7 +305,8 @@ class AiLibraryGateway(
             else -> return@guard AiResult.Failure(UNAVAILABLE)
         }
         var records = page.mapNotNull { anime(it) }.filter { it.id !in excludeLocalIds }
-            .filter { rec -> extraGenre.isNullOrBlank() || rec.genresJson?.contains(extraGenre, ignoreCase = true) == true }
+            // pAI: gw records todos — idem semente.
+            .filter { rec -> (listOfNotNull(extraGenre) + extraGenres).all { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } }
             .filter { rec -> avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } }
             // p13: ano/nota locais filtrados (sem dado nao passa).
             // p17: local maxScore filtro — teto da faixa de nota.
@@ -457,7 +461,7 @@ class AiLibraryGateway(
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
         scoreSort: Boolean = false,
-        extraGenre: String? = null,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
         // R3-A: ano/nota/duração/formato filtrados no resultado.
         // p17: discover maxScore — teto da faixa entra na chave.
         yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
@@ -469,7 +473,7 @@ class AiLibraryGateway(
         releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
         startedOnly: Boolean = false, // pC: gw startedOnly
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
-        "discover:$genre:$extraGenre:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
+        "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":score=$scoreSort:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
             "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly", // pD: cache unfinished pE: cache started
@@ -481,7 +485,8 @@ class AiLibraryGateway(
             // pA: gw repassa discover
             // pE: repassa started discover (juiz J3).
             noMovies, finishedOnly, releasingOnly, unfinishedOnly,
-            startedOnly,
+            startedOnly, extraGenres = extraGenres,
+            // pAI: gw repassa extras discover.
         )
     }
 
@@ -495,7 +500,7 @@ class AiLibraryGateway(
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
         scoreSort: Boolean = false,
-        extraGenre: String? = null,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
         yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
         maxScore: Int? = null,
         minEpisodes: Int? = null, maxEpisodes: Int? = null,
@@ -514,7 +519,8 @@ class AiLibraryGateway(
             maxEpisodes != null || movieOnly || noMovies || unfinishedOnly ||
             finishedOnly || releasingOnly || startedOnly ||
             shortOnly || longOnly || !extraGenre.isNullOrBlank() ||
-            avoidGenres.isNotEmpty()
+            extraGenres.isNotEmpty() || avoidGenres.isNotEmpty()
+            // pAI: hasFilters discover extras
         val sort = when {
             // "Bem avaliados"/nota mínima ordena por nota, não popularidade.
             scoreSort || minScore != null -> AniListDiscoverSort.SCORE_DESC
@@ -581,7 +587,7 @@ class AiLibraryGateway(
                                 (eps == null || eps !in lo..hi)
                             ) continue
                         }
-                        if (!extraGenre.isNullOrBlank() && extraGenre !in anime.genres) continue
+                        if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                         if (anime.genres.any { it in avoidGenres }) continue
                         if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                         fresh += aniListCard(anime)
@@ -614,7 +620,7 @@ class AiLibraryGateway(
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
         genre: String? = null,
-        extraGenre: String? = null,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
         // p17: parecidos maxScore — teto da faixa entra na chave.
         yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
         maxScore: Int? = null,
@@ -625,7 +631,7 @@ class AiLibraryGateway(
         releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
         startedOnly: Boolean = false, // pC: gw startedOnly
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
-        "similar:$seedAniListId:$genre:$extraGenre:$shortOnly:$longOnly:$limit:" +
+        "similar:$seedAniListId:$genre:$extraGenre:${extraGenres.sorted()}:$shortOnly:$longOnly:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":y=$yearFrom-$yearTo:s=$minScore-$maxScore:e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly", // pD: cache unfinished similar pE: cache started similar
     ) {
@@ -636,7 +642,8 @@ class AiLibraryGateway(
             // pA: gw repassa parecidos
             // pE: repassa started parecidos (juiz J3).
             noMovies, finishedOnly, releasingOnly, unfinishedOnly,
-            startedOnly,
+            startedOnly, extraGenres = extraGenres,
+            // pAI: gw repassa extras parecidos.
         )
     }
 
@@ -648,7 +655,7 @@ class AiLibraryGateway(
         longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(),
         genre: String? = null,
-        extraGenre: String? = null,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
         yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
         maxScore: Int? = null,
         minEpisodes: Int? = null, maxEpisodes: Int? = null,
@@ -696,7 +703,7 @@ class AiLibraryGateway(
                         ) continue
                     }
                     if (!genre.isNullOrBlank() && genre !in anime.genres) continue
-                    if (!extraGenre.isNullOrBlank() && extraGenre !in anime.genres) continue
+                    if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                     if (anime.genres.any { it in avoidGenres }) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                     fresh += aniListCard(anime)
