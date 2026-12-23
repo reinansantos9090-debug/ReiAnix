@@ -29513,7 +29513,7 @@ class ReiIaBrain(
         )
         val facetas = listOf(cap, nome, quem, criador, ia, nyx)
             .count { it }
-        if (facetas < 2) return null
+        if (facetas < 2 && !ia && !nyx) return null
         val abertura = when {
             nyx -> "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix"
             ia -> "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix"
