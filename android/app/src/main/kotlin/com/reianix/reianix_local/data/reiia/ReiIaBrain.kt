@@ -11496,6 +11496,10 @@ class ReiIaBrain(
                 "biblioteca", "anilist",
                 "nao to triste", "nao estou triste",
                 "nao tou triste",
+                // B1 R24: meio negado espelha o positivo
+                // (com meio) + negacao posposta.
+                "nao to meio triste", "nao estou meio triste",
+                "nao tou meio triste", "meio triste nao",
             ) && genreOf(q) == null && parseQuantity(q) == null
         ) {
             return ReiIaReply(
@@ -36298,7 +36302,12 @@ class ReiIaBrain(
         val mq = listOf(
             "nao to entediado", "nao estou entediado", "nao to entediada",
             "nao estou entediada", "nao quero chorar", "nao quero rir",
-            "nao to triste", "nao estou triste", "nao to ansioso",
+            "nao to triste", "nao estou triste", "nao tou triste",
+            // B1 R24: meio negado espelha o positivo
+            // (com meio) + negacao posposta.
+            "nao to meio triste", "nao estou meio triste",
+            "nao tou meio triste", "meio triste nao",
+            "nao to ansioso",
             "nao estou ansioso", "sem tedio",
             // R18 caso 10: pra baixo negado nao acolhe.
             "nao to meio pra baixo", "nao estou meio pra baixo",

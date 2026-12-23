@@ -4967,6 +4967,8 @@ class ReiIaBrainHarnessTest {
             "oi rei tô meio pra baixo hj",
             "oi rei, tô meio triste hoje",
             "oi rei, tô triste hoje",
+            "estou meio triste hoje",
+            "tou meio triste hoje",
         )) {
             val gw = FakeGateway()
             val r = ask(gw, frase)
@@ -4976,6 +4978,30 @@ class ReiIaBrainHarnessTest {
                     r.text.contains("Poxa, entendi", true) &&
                     r.text.contains("conversar", true) &&
                     r.text.contains("algo leve", true) &&
+                    gw.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        // B1 R24: tristeza negada com "meio" (e
+        // posposta) nao acolhe: sem Poxa, sem chips
+        // da escolha, sem card nem recomendacao.
+        for (frase in listOf(
+            "não tô meio triste hoje",
+            "não estou meio triste hoje",
+            "não tou meio triste hoje",
+            "tô meio triste não",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("triste meio negado $frase " +
+                "${r.text} ${r.cards} ${r.chips} " +
+                "${gw.calls}",
+                r.cards.isEmpty() &&
+                    !r.text.contains("Poxa, entendi", true) &&
+                    r.chips.none {
+                        it == "Só conversa comigo" ||
+                            it == "Separa algo leve pra mim"
+                    } &&
                     gw.calls.none {
                         it.startsWith("recomendar")
                     })
