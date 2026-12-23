@@ -29087,6 +29087,7 @@ class ReiIaBrain(
                     "e roda Atualizar biblioteca; se ainda não " +
                     "aparecer, me fala o nome do arquivo que eu te " +
                     "ajudo a conferir o padrão.",
+                sourceLabel = "Da ajuda do ReiAnix",
                 chips = listOf(
                     "Como adiciono meus animes?",
                     "Não encontro um anime",
@@ -35258,6 +35259,30 @@ class ReiIaBrain(
         // admitir, tenta a frase como título plausível e busca de verdade.
         // Só sem nenhuma pista admite — curto, específico, com pendência
         // gravada e nunca repetindo a mesma resposta.
+        // R22: pedido livre positivo ("nao dormi indica algo")
+        // executa recomendacao livre; negacao so bloqueia se
+        // governa o verbo de pedido.
+        if (Regex(
+                """\b(indica|manda|recomenda|sugere|separa)\b""",
+            ).containsMatchIn(q) &&
+            !Regex(
+                """\b(nao|nunca|jamais|nem)\s+(?:\w+\s+)?(indica|manda|recomenda|sugere|separa)\b|\bde (jeito|forma|maneira) (nenhum|nenhuma|alguma)\b.*\b(indica|manda|recomenda)\b""",
+            ).containsMatchIn(q) &&
+            containsAny(q, "algo", "um anime", "um ai", "alguma coisa")
+        ) {
+            return synthesizeRecommend(
+                personality, session, memories, memoryEnabled,
+                quantity = parseQuantity(q)
+                    ?: session.context.preferredQuantity
+                    ?: REI_DEFAULT_CARDS,
+                genre = genreOf(q),
+                source = sourceOf(q) ?: session.context.source,
+                seedTitle = null,
+                shortOnly = session.context.shortOnly,
+                longOnly = session.context.longOnly,
+                trending = false, excludeShown = true,
+            )
+        }
         val plausible = ReiIaFuzzy.bareTitleTerm(q)
         if (plausible != null) {
             return bareTitleReply(plausible, session)

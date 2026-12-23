@@ -116,6 +116,11 @@ object ReiIaThinking {
                 ?.contains("__titulo__") == true
         ) return ReiReplyKind.CLARIFY_REAL
         if (isSimpleConversation(question)) return ReiReplyKind.DIRECT
+        // R22: ajuda do app ja respondeu; pedir o nome do
+        // arquivo no fim nao e ask-back generico nem busca.
+        if (reply.sourceLabel?.contains("ajuda") == true) {
+            return ReiReplyKind.DIRECT
+        }
 
         val text = normalize(reply.text)
         // Falha de rede/pausa do AniList: não tentar de novo na hora
