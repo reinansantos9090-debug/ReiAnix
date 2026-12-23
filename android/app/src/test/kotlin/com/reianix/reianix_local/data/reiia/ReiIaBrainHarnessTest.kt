@@ -4413,6 +4413,48 @@ class ReiIaBrainHarnessTest {
         println("HARNESS R14 PASS")
     }
 
+    // R15: agente Rei rodada14 — intensifi-
+    // cador + verbo finito negava errado
+    // (guardava). Clausula de verdade.
+    @Test
+    fun `R15 intensificador nao quebra negacao`() {
+        val gw = FakeGateway(); var s =
+            ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "3 de drama de fora", s); s = s1
+        assertFora(r1, 3, "R15 lote")
+        gw.calls.clear()
+        for (frase in listOf(
+            "não de forma alguma guarda o segundo",
+            "não em hipótese alguma guarda o segundo",
+            "não por nada guarda o segundo",
+            "não de jeito nenhum guarda o segundo",
+        )) {
+            val (rG, _) = turn(gw, frase, s)
+            assertTrue("intensificador ack " +
+                "$frase ${rG.text} " +
+                "${rG.cards} ${gw.calls}",
+                rG.cards.isEmpty() &&
+                    gw.calls.isEmpty())
+        }
+        // controle: virgula libera o positivo
+        val (rP, _) = turn(gw,
+            "não de forma alguma guarda o " +
+                "primeiro, guarda o segundo", s)
+        assertTrue("intensificador pos virgula " +
+            "${rP.text} ${rP.cards}",
+            rP.cards.map { it.title } ==
+                listOf(r1.cards[1].title))
+        // clausula completa sem virgula libera
+        val (rC, _) = turn(gw,
+            "não gostei desse guarda o segundo", s)
+        assertTrue("clausula completa " +
+            "${rC.text} ${rC.cards}",
+            rC.cards.map { it.title } ==
+                listOf(r1.cards[1].title))
+        println("HARNESS R15 PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
