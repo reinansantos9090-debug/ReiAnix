@@ -706,6 +706,12 @@ class ReiIaBrain(
             pAJQ, rawQuestion, sessionPilha,
             personality, memories, memoryEnabled,
         )?.let { return it }
+        // R25 contexto/abstencao: referencia sem
+        // ancora (ordinal/sim/mais/vale-a-pena
+        // orfaos) pergunta curto em vez de chutar
+        // do contexto velho ou do classificador.
+        pR25AbstencaoReply(pAJQ, sessionPilha)
+            ?.let { return it }
         val entrySession =
             if (sessionPilha.context.pendingRequest != null &&
                 // pAW: entrada com slot — titulo que
@@ -824,6 +830,133 @@ class ReiIaBrain(
         } else pAYResult
     }
 
+
+    // R25 contexto/abstencao (juiz: 28 casos;
+    // Ram216 contexto fraco, abstencao chutava
+    // confiante): frase eliptica SO intercepta
+    // sem ancora nenhuma — sem oferta/slot/
+    // pendencia, sem lote/pilha, sem foco/titulo
+    // de comunidade. Com ancora, null e o fluxo
+    // atual decide (ordinal+nota ja arma slot,
+    // sim com oferta consome, mais com resto
+    // continua, titulo novo nem casa nos
+    // padroes ancorados). Pergunta curta em
+    // pt-BR, zero busca, zero card: abster-se
+    // e perguntar, nunca inventar o referente.
+    private fun pR25AbstencaoReply(
+        q: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val ctx = session.context
+        if (ctx.pendingOffer != null ||
+            ctx.pendingSlot != null ||
+            ctx.pendingSlotRequest != null ||
+            ctx.pendingRequest != null ||
+            ctx.suspendedRequest != null ||
+            ctx.pendingListChoice != null
+        ) return null
+        val temLote = ctx.listStack != null ||
+            session.history.any { it.cards.size >= 2 }
+        val temFoco = session.focusTitle != null ||
+            ctx.focusTitle != null ||
+            ctx.communityTitle != null ||
+            ctx.seedTitle != null
+        val propostaMemoria = session.history
+            .lastOrNull { !it.fromUser }
+            ?.memoryProposal != null
+        fun pergunta(texto: String) = ReiIaReply(
+            texto,
+            chips = defaultChips(),
+            context = ctx.copy(
+                pendingOffer = null,
+                pendingOfferQty = null,
+                fallbackStreak = 0,
+            ),
+        )
+        // Ordinal nu sem lista ("e o segundo?",
+        // "quero o terceiro"): ordinal+nota/review
+        // ja tem slot proprio, nao sequestra.
+        val ordinalNu = Regex(
+            "^(e )?(quero |me fala do |fala do |" +
+                "mostra o |manda o )?(o |a )?" +
+                "(primeir[oa]|segund[oa]|terceir[oa]|" +
+                "quart[oa]|quint[oa]|sext[oa]|" +
+                "setim[oa]|oitav[oa]|ultim[oa])" +
+                "( ai| desse| dessa| dele| dela)?$",
+        ).matches(q)
+        if (ordinalNu && !temLote) {
+            return pergunta(
+                "Esse aí de qual lista? Ainda não " +
+                    "separei nenhuma aqui — me fala " +
+                    "um gênero ou um anime que eu " +
+                    "monto e você escolhe pelo número.",
+            )
+        }
+        // Sim orfao: afirmativo puro sem oferta,
+        // slot nem proposta de memoria aberta.
+        // bora/vai/manda ficam fora (comando/
+        // social tem dono proprio).
+        val simPuro = Regex(
+            "^(sim|aham|uhum|pode ser|claro|" +
+                "claro que sim|isso ai|isso mesmo)" +
+                "( sim| ai| pow| po| cara| rei)*$",
+        ).matches(q)
+        if (simPuro && !propostaMemoria) {
+            return pergunta(
+                "Sim pra quê? Não deixei nenhuma " +
+                    "pergunta aberta aqui — me fala " +
+                    "o que você quer que eu faça.",
+            )
+        }
+        // Mais sem resto: mais puro sem resto
+        // misto, pares, lote nem intencao viva
+        // nao vira recomendacao generica chutada.
+        val maisPuro = Regex(
+            "^(voltando |agora |entao )?(me )?" +
+                "(manda |mostra |joga |solta |" +
+                "lanca |bota |passa |separa |" +
+                "quero )?(mais|outros|outras)" +
+                pBDVocativo + "$",
+        ).matches(q)
+        if (maisPuro && !temLote &&
+            ctx.lastPairs == null &&
+            ctx.intent != "recommend" &&
+            ctx.intent != "community" &&
+            ctx.genre == null && !temFoco
+        ) {
+            return pergunta(
+                "Mais do quê? Ainda não separei " +
+                    "nada aqui — me fala um gênero " +
+                    "que eu monto a primeira lista.",
+            )
+        }
+        // Referencia ambigua sem alvo ("vale a
+        // pena ou passo, e tem quantos ep",
+        // "e esse ai, vale a pena", "o que vc
+        // acha dele"): pergunta o nome curto em
+        // vez de veredito/factual do foco velho.
+        // Titulo nomeado nao casa (ancorado).
+        val ambigua = Regex(
+            "^((e )?(esse ai|esse|essa|isso|ele|ela)" +
+                "[, ]+)?(vale a pena|vale meu tempo|" +
+                "presta|e bom|e boa)( ou (passo|" +
+                "pulo|deixo|nao))?" +
+                "(,? e (tem quantos ep(isodios)?|" +
+                "quantos episodios tem))?$",
+        ).matches(q) || Regex(
+            "^(e )?(o que|oq) (voce|vc) acha " +
+                "(dele|dela|desse|dessa|disso|disso ai)$",
+        ).matches(q)
+        if (ambigua && !temFoco && !temLote &&
+            genreOf(q) == null
+        ) {
+            return pergunta(
+                "De qual anime? Me fala o nome " +
+                    "que eu te digo direto.",
+            )
+        }
+        return null
+    }
 
     // pAY: pilha de listas rotuladas (T6/A12) — cada
     // leva com 2+ cards entra com rotulo genero/fonte
@@ -7435,11 +7568,24 @@ class ReiIaBrain(
                             q, "de novo", "outra vez",
                             "tenta de novo",
                         )
+                    // R25: ancora real pro "mais" do
+                    // classificador — genero/semente
+                    // velhos sozinhos nao autorizam
+                    // lote novo (abstencao: sem
+                    // resto/lote/comunidade viva, a
+                    // regra pergunta em vez de chutar).
+                    val ancoraMais =
+                        ctx.pendingRequest != null ||
+                            ctx.lastPairs != null ||
+                            ctx.listStack != null ||
+                            session.history.any {
+                                it.cards.size >= 2
+                            } ||
+                            (ctx.communityKind != null &&
+                                ctx.communityTitle != null)
                     if (marcaMais && !achata &&
                         qTokenList.size <= 6 &&
-                        (ctx.genre != null ||
-                            ctx.communityKind != null ||
-                            ctx.seedTitle != null)
+                        ancoraMais
                     ) "mais" else null
                 }
                 else -> null

@@ -6213,4 +6213,106 @@ class ReiIaBrainHarnessTest {
             junto.text.contains("Rei", true))
         println("HARNESS identidade-capacidade PASS")
     }
+
+    @Test
+    fun `R25 abstencao orfaos e titulo novo vence`() {
+        // Orfaos em sessao nova: pergunta curta.
+        for ((q, trecho) in listOf(
+            "e o segundo?" to "de qual lista",
+            "quero o terceiro" to "de qual lista",
+            "sim" to "Sim pra quê",
+            "pode ser" to "Sim pra quê",
+            "mais" to "Mais do quê",
+            "manda mais ai mano" to "Mais do quê",
+            "vale a pena ou passo, e tem quantos ep" to
+                "De qual anime",
+            "e esse ai, vale a pena?" to "De qual anime",
+            "o que vc acha dele?" to "De qual anime",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, q)
+            assertSemGenerico(r)
+            assertTrue("orfa [$q]: ${r.text}",
+                r.text.contains(trecho, true))
+            assertTrue("orfa sem card [$q]", r.cards.isEmpty())
+            assertTrue("orfa zero busca [$q]: ${gw.calls}",
+                gw.calls.isEmpty())
+        }
+        // Controle: ordinal COM lote nao abstem.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw, "e o segundo?", loteRamparts(gw))
+            assertFalse("lote abstem: ${r.text}",
+                r.text.contains("de qual lista", true))
+        }
+        // Controle: sim COM oferta consome ela.
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend",
+                    source = "anilist", genre = "Romance",
+                    lastQuantity = 5,
+                    pendingOffer = "complete",
+                    pendingOfferQty = 3,
+                    shownAniListIds = (101..105).toList(),
+                ),
+                history = listOf(
+                    ReiIaMessage("r1", false,
+                        "Separei 5. Quer que eu complete?",
+                        cards = gw.ani.take(5)),
+                ),
+            )
+            val r = ask(gw, "sim", session)
+            assertEquals("sim oferta ${r.text}", 3, r.cards.size)
+        }
+        // Controle: mais COM intencao/lote continua.
+        run {
+            val gw = FakeGateway()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance de fora",
+                ReiIaSession())
+            assertEquals(3, r1.cards.size)
+            val (r2, _) = turn(gw, "mais", s1)
+            assertTrue("mais com resto ${r2.text}",
+                r2.cards.isNotEmpty() &&
+                    !r2.text.contains("Mais do quê"))
+        }
+        // Controle: ambigua COM foco nao abstem.
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                focusTitle = "Frieren",
+                context = ReiConversationContext(
+                    focusTitle = "Frieren",
+                    communityTitle = "Frieren",
+                ),
+            )
+            val r = ask(gw, "vale a pena ou passo", session)
+            assertFalse("foco abstem: ${r.text}",
+                r.text.contains("De qual anime", true))
+        }
+        // Titulo novo vence foco/contexto velho.
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                focusTitle = "Obra Local 4",
+                context = ReiConversationContext(
+                    intent = "community",
+                    focusTitle = "Obra Local 4",
+                    communityTitle = "Obra Local 4",
+                    communityKind = "nota",
+                ),
+            )
+            val r = ask(gw, "qual a nota de frieren", session)
+            assertSemGenerico(r)
+            assertTrue("titulo novo ${gw.calls}",
+                gw.calls.contains("nota:frieren"))
+            assertFalse("foco velho vazou ${gw.calls}",
+                gw.calls.any {
+                    it.contains("obra local 4", true)
+                })
+        }
+        println("HARNESS R25-abstencao PASS")
+    }
 }
