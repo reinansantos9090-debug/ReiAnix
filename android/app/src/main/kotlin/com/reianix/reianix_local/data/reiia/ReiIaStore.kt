@@ -283,6 +283,14 @@ class ReiIaStore(context: Context) {
         // junto do pendingSlot e do resto.
         .put("pendingSlotRequest",
             c.pendingSlotRequest?.take(1000) ?: "")
+        // pAX: store oferta/suspensa/pares — sim
+        // tipado, desvio e "mais" de pares
+        // sobrevivem fechar/reabrir.
+        .put("pendingOffer", c.pendingOffer?.take(80) ?: "")
+        .put("pendingOfferQty", c.pendingOfferQty ?: 0)
+        .put("suspendedRequest",
+            c.suspendedRequest?.take(1000) ?: "")
+        .put("lastPairs", c.lastPairs?.take(300) ?: "")
         .put("excludeShownNext", c.excludeShownNext)
         .put("language", c.language ?: "")
         // pAQ: store foco — foco/candidatos
@@ -326,6 +334,19 @@ class ReiIaStore(context: Context) {
                 json.optString("pendingSlotRequest").take(1000)
                     .ifBlank { null }
                     ?.takeUnless { looksSensitive(it) },
+            pendingOffer = json.optString("pendingOffer")
+                .take(80).ifBlank { null }?.takeIf {
+                    it == "complete" || it == "retry" ||
+                        it.startsWith("community:")
+                },
+            pendingOfferQty = qty("pendingOfferQty"),
+            suspendedRequest =
+                json.optString("suspendedRequest").take(1000)
+                    .ifBlank { null }
+                    ?.takeUnless { looksSensitive(it) },
+            lastPairs = json.optString("lastPairs").take(300)
+                .ifBlank { null }
+                ?.takeUnless { looksSensitive(it) },
             excludeShownNext = json.optBoolean("excludeShownNext"),
             language = json.optString("language").takeIf { it in setOf("pt", "en") },
             // pAQ: parse foco — reabrir restaura

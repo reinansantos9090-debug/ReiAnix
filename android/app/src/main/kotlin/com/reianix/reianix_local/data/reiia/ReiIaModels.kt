@@ -66,6 +66,23 @@ data class ReiConversationContext(
      * resto, "tenta de novo" reexecuta este pedido,
      * nenhum sobrescreve o outro. */
     val pendingSlotRequest: String? = null,
+    /** pAX: oferta tipada — o que o "sim"/"nao"
+     * seguinte consome, sem inferir do texto:
+     * "complete" (pendingOfferQty = restante),
+     * "community:nota,reviews" (kinds oferecidos
+     * do foco), "retry" (parte que falhou). */
+    val pendingOffer: String? = null,
+    val pendingOfferQty: Int? = null,
+    /** pAX: pendencia suspensa — desvio de assunto
+     * nao apaga o pedido que falhou/aguardava nome;
+     * "tenta de novo"/"voltando" retoma ele, so
+     * cancelamento explicito apaga. */
+    val suspendedRequest: String? = null,
+    /** pAX: pares da ultima recomendacao em pedido
+     * canonico ("recomenda 3 de romance de fora e
+     * 3 de acao de fora"): "mais"/"sim" repete a
+     * estrutura inteira, nao 1 genero + soma. */
+    val lastPairs: String? = null,
     /** Idioma do usuário na conversa ("pt"/"en") para a comunidade. */
     val language: String? = null,
     /** pAQ: foco persistido contexto —

@@ -1482,6 +1482,340 @@ class ReiIaBrainHarnessTest {
         println("HARNESS F-fechar-reabrir-pausa PASS")
     }
 
+
+    // pAX rodada 2 (treino 1044): slot composto +
+    // temporadas kind, retry resto, suspensa em
+    // desvio, oferta tipada, sourceOf, pares, copy.
+    @Test
+    fun `G slot composto nota reviews temporadas`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "me fala a nota, as reviews e quantas " +
+                "temporadas tem", session)
+        session = s1
+        val template = r1.context?.pendingSlotRequest
+        assertTrue("template 3 kinds: $template",
+            template?.contains("__titulo__") == true &&
+                template.contains("nota") &&
+                template.contains("reviews") &&
+                template.contains("quantas temporadas"))
+        val (r2, _) = turn(gw, "jujutsu kaisen", session)
+        assertSemGenerico(r2)
+        assertEquals(listOf("nota:jujutsu kaisen"),
+            gw.calls.filter { it.startsWith("nota:") })
+        assertEquals(listOf("reviews:jujutsu kaisen"),
+            gw.calls.filter { it.startsWith("reviews:") })
+        assertTrue("temporadas factual: ${gw.calls}",
+            gw.calls.contains(
+                "buscarAniList:jujutsu kaisen"))
+        assertNuncaBuscouFrase(gw)
+        println("HARNESS G-slot-composto PASS")
+    }
+
+    @Test
+    fun `H composto titulo qty interna temporada dedup`() {
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "me fala a nota, 2 reviews e 3 topicos " +
+                    "da segunda temporada de " +
+                    "jujutsu kaisen")
+            assertSemTravei("composto", r)
+            assertEquals(listOf("nota:jujutsu kaisen"),
+                gw.calls.filter {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:jujutsu kaisen"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertEquals(listOf("forum:jujutsu kaisen"),
+                gw.calls.filter {
+                    it.startsWith("forum:") })
+        }
+        run { // nota+score nao executa nota 2x
+            val gw = FakeGateway()
+            ask(gw, "nota e score de frieren")
+            assertEquals(1, gw.calls.count {
+                it.startsWith("nota:") })
+        }
+        println("HARNESS H-composto-qty PASS")
+    }
+
+    @Test
+    fun `I retry resto ai dnv pow sim so a nota`() {
+        for (retry in listOf(
+            "tenta ai de novo", "dnv",
+            "tenta outra vez pow", "sim tenta de novo",
+        )) {
+            val gw = FakeGateway()
+            gw.pausar("reviews")
+            val (_, s1) = turn(gw,
+                "nota e reviews de frieren",
+                ReiIaSession())
+            gw.calls.clear()
+            val (r, _) = turn(gw, retry, s1)
+            assertSemGenerico(r)
+            assertEquals("retry [$retry]: ${gw.calls}",
+                listOf("reviews:frieren"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertTrue("sem titulo comando: ${gw.calls}",
+                gw.calls.none {
+                    it.contains(":novo") ||
+                        it.contains(":pow") ||
+                        it.contains(":dnv")
+                })
+        }
+        run { // so a nota filtra, nao funde
+            val gw = FakeGateway()
+            gw.pausar("nota")
+            val (_, s1) = turn(gw,
+                "nota e reviews de frieren",
+                ReiIaSession())
+            gw.calls.clear()
+            turn(gw, "tenta de novo mas so a nota", s1)
+            assertEquals(listOf("nota:frieren"),
+                gw.calls.filter {
+                    it.startsWith("nota:") })
+            assertTrue("sem reviews: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("reviews:") })
+        }
+        println("HARNESS I-retry-resto PASS")
+    }
+
+    @Test
+    fun `J pendencia suspensa desvio e interjeicao`() {
+        run { // desvio substantivo suspende
+            val gw = FakeGateway()
+            gw.pausar("reviews")
+            var session = ReiIaSession()
+            val (_, s1) = turn(gw,
+                "nota e reviews de frieren", session)
+            session = s1
+            val (r2, s2) = turn(gw,
+                "recomenda 2 de comedia de fora", session)
+            session = s2
+            assertTrue("suspensa: ${r2.context}",
+                r2.context?.suspendedRequest
+                    ?.contains("reviews") == true)
+            gw.calls.clear()
+            val (r3, _) = turn(gw, "tenta de novo",
+                session)
+            assertSemGenerico(r3)
+            assertEquals(listOf("reviews:frieren"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+        }
+        run { // mds nao mata a pendencia
+            val gw = FakeGateway()
+            gw.pausar("reviews")
+            var session = ReiIaSession()
+            val (_, s1) = turn(gw,
+                "nota e reviews de frieren", session)
+            session = s1
+            val (_, s2) = turn(gw, "mds", session)
+            session = s2
+            gw.calls.clear()
+            turn(gw, "tenta de novo", session)
+            assertEquals(listOf("reviews:frieren"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+        }
+        run { // volta trocando titulo, kinds inteiros
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    suspendedRequest =
+                        "qual a nota de frieren e " +
+                            "reviews de frieren e " +
+                            "quantas temporadas tem frieren",
+                ),
+            )
+            val (r, _) = turn(gw,
+                "agora tenta de novo aquele de " +
+                    "jujutsu kaisen", session)
+            assertSemGenerico(r)
+            assertEquals(listOf("nota:jujutsu kaisen"),
+                gw.calls.filter {
+                    it.startsWith("nota:") })
+            assertEquals(
+                listOf("reviews:jujutsu kaisen"),
+                gw.calls.filter {
+                    it.startsWith("reviews:") })
+            assertTrue("sem frieren: ${gw.calls}",
+                gw.calls.none { it.contains("frieren") })
+        }
+        println("HARNESS J-suspensa PASS")
+    }
+
+    @Test
+    fun `K sim oferta tipada restante e recusa`() {
+        for (affirm in listOf("sim", "bora", "pode sim")) {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend",
+                    source = "anilist", genre = "Romance",
+                    lastQuantity = 5,
+                    pendingOffer = "complete",
+                    pendingOfferQty = 3,
+                    shownAniListIds =
+                        (101..105).toList(),
+                ),
+                history = listOf(
+                    ReiIaMessage("r1", false,
+                        "Separei 5. Quer que eu complete?",
+                        cards = gw.ani.take(5)),
+                ),
+            )
+            val (r, _) = turn(gw, affirm, session)
+            assertEquals("restante [$affirm]",
+                3, r.cards.size)
+            assertTrue("qty 3: ${gw.calls}",
+                gw.calls.contains("recomendarAniList:3"))
+            assertEquals(null, r.context?.pendingOffer)
+        }
+        run { // oferta gerada pelo resto misto + sim
+            val gw = FakeGateway()
+            var session = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 8 da biblioteca e 8 do anilist",
+                session)
+            session = s1
+            assertEquals("complete",
+                r1.context?.pendingOffer)
+            assertEquals(8, r1.context?.pendingOfferQty)
+            val (r2, _) = turn(gw, "sim", session)
+            assertEquals(8, r2.cards.size)
+            val titles = (r1.cards + r2.cards)
+                .map { it.title }
+            assertEquals("sem repetir: $titles",
+                titles.size, titles.distinct().size)
+        }
+        run { // nem encerra so a oferta, foco fica
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityTitle = "frieren",
+                    pendingOffer = "community:reviews",
+                ),
+            )
+            val (r, _) = turn(gw, "nem", session)
+            assertTrue("ancorado: ${r.text}",
+                r.text.contains("frieren", true))
+            assertTrue("sem reviews: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("reviews:") })
+            assertEquals(null, r.context?.pendingOffer)
+            assertEquals("frieren",
+                r.context?.communityTitle)
+        }
+        println("HARNESS K-oferta PASS")
+    }
+
+    @Test
+    fun `L sourceOf negacao conteudo nao inverte`() {
+        run {
+            val gw = FakeGateway()
+            ask(gw, "recomenda 3 de romance de fora " +
+                "da biblioteca, nada que eu ja assisti")
+            assertTrue("fora: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendarAniList") })
+            assertTrue("sem local: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("recomendarLocal") })
+        }
+        run {
+            val gw = FakeGateway()
+            ask(gw, "recomenda 3 de romance, " +
+                "que eu nao tenha")
+            assertTrue("fora: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendarAniList") })
+            assertTrue("sem local: ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("recomendarLocal") })
+        }
+        run { // biblioteca + nada assisti = biblioteca
+            val gw = FakeGateway()
+            ask(gw, "recomenda 3 de romance da " +
+                "biblioteca, nada que eu ja assisti")
+            assertTrue("local: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendarLocal") })
+        }
+        println("HARNESS L-sourceOf PASS")
+    }
+
+    @Test
+    fun `M mais apos pares repete estrutura`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "recomenda 3 de romance de fora e " +
+                "3 de acao de fora", session)
+        session = s1
+        assertEquals(6, r1.cards.size)
+        assertTrue("pares: ${r1.context?.lastPairs}",
+            r1.context?.lastPairs?.contains("romance")
+                == true &&
+                r1.context?.lastPairs?.contains("acao")
+                == true)
+        gw.calls.clear()
+        val (r2, _) = turn(gw, "mais", session)
+        assertEquals(6, r2.cards.size)
+        assertEquals("2 metades: ${gw.calls}", 2,
+            gw.calls.count {
+                it == "recomendarAniList:3" })
+        val titles = (r1.cards + r2.cards)
+            .map { it.title }
+        assertEquals("sem repetir: $titles",
+            titles.size, titles.distinct().size)
+        println("HARNESS M-pares PASS")
+    }
+
+    @Test
+    fun `N copy curta e store oferta suspensa pares`() {
+        val gw = FakeGateway()
+        val r = ask(gw, "quem e voce")
+        assertSemTravei("quem e voce", r)
+        assertTrue("identidade curta: ${r.text}",
+            r.text.length <= 80 &&
+                r.text.contains("Rei"))
+        assertFalse("sem menu: ${r.text}",
+            r.text.contains("assistente aqui"))
+        val app = RuntimeEnvironment.getApplication()
+        val ctx = ReiConversationContext(
+            intent = "recommend",
+            pendingOffer = "complete",
+            pendingOfferQty = 3,
+            suspendedRequest = "reviews de frieren",
+            lastPairs =
+                "recomenda 3 de romance de fora e " +
+                    "3 de acao de fora",
+        )
+        runBlocking {
+            ReiIaStore(app).clearAll()
+            ReiIaStore(app).save(ReiIaState(
+                messages = emptyList(), context = ctx))
+        }
+        val loaded = runBlocking {
+            ReiIaStore(app).load() }
+        assertEquals("complete",
+            loaded.context.pendingOffer)
+        assertEquals(3, loaded.context.pendingOfferQty)
+        assertEquals("reviews de frieren",
+            loaded.context.suspendedRequest)
+        assertEquals(ctx.lastPairs,
+            loaded.context.lastPairs)
+        println("HARNESS N-copy-store PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
