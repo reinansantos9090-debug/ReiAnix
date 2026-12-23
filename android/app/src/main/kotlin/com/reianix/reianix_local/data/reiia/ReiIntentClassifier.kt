@@ -1,16 +1,25 @@
 package com.reianix.reianix_local.data.reiia
 
+import android.content.Context
 import java.text.Normalizer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.exp
 import kotlin.math.ln
 
 /**
  * Classificador de intenção leve do Rei (2026-12-23, equipe fixa):
- * Naive Bayes multinomial em Kotlin puro, sem dependência nova,
- * treinado na primeira chamada a partir dos exemplos embutidos
- * abaixo (670 frases pt-BR informais, ~42 KB de fonte; vocabulário
- * unigrama+bigrama ~2,5 mil features). Bem abaixo do teto de 1-5 MB
- * somado ao cérebro: nenhum modelo binário, nenhum download.
+ * Naive Bayes multinomial em Kotlin puro, sem dependência nova.
+ * Dois modelos, mesma matemática:
+ * - Embutido: exemplos abaixo (774 frases), treinado preguiçoso na
+ *   primeira classificação. É o modelo de partida e o de reserva.
+ * - Corpus: asset `reiia/clf-corpus.txt` (~5,6 MB crus, ~1,2 MB
+ *   gzip no APK; 86.927 frases em seções com peso: treino-clf-a..j
+ *   peso 1.0 + corpus combinatório peso 0.1), somado ao embutido
+ *   com peso 5.0. [init] treina em background (87 mil docs levam
+ *   segundos) e só troca o modelo ativo quando o treino termina;
+ *   até lá, e se o asset falhar, vale o embutido. Pesos medidos em
+ *   medicao-clf-5mb.md (peso fracionário exige df/contagens/prior
+ *   escalados pelo peso do doc — ver [trainWeighted]).
  *
  * Contrato de segurança (sinal AUXILIAR, nunca substitui regra):
  * - Quem decide continua sendo o [ReiIaBrain] e suas regras. Este
@@ -945,7 +954,7 @@ object ReiIntentClassifier {
         "cel" to "celular",
     )
 
-    private class Model(
+    internal class Model(
         val idf: Map<String, Double>,
         /** log P(feature|intenção) pré-computado por intenção. */
         val logProb: Map<ReiIntent, Map<String, Double>>,
@@ -955,23 +964,173 @@ object ReiIntentClassifier {
         val exampleCount: Int,
     )
 
-    // Treino preguiçoso e sincronizado: primeira classificação paga
-    // ~670 frases curtas (milissegundos); depois é só tabela.
-    private val model: Model by lazy { train() }
+    /** Asset do corpus de treino (seções `# peso=<double>`). */
+    const val CORPUS_ASSET = "reiia/clf-corpus.txt"
 
-    /** Nº de exemplos embutidos (teste de tamanho/orçamento). */
-    val exampleCount: Int get() = model.exampleCount
+    /** Peso dos exemplos embutidos quando o corpus entra: o
+     * embutido é curado à mão, o corpus é sintético em volume. */
+    internal const val EMBEDDED_WEIGHT = 5.0
 
-    /** Nº de features unigrama+bigrama conhecidas. */
-    val vocabularySize: Int get() = model.idf.size
+    private val WEIGHT_HEADER =
+        Regex("""#\s*peso=([0-9]+(?:\.[0-9]+)?)""")
+    private val INTENT_BY_ID =
+        ReiIntent.entries.associateBy { it.id }
+
+    /** Doc de treino com peso (1.0 = doc comum; 0.1 = corpus). */
+    internal data class WeightedExample(
+        val intent: ReiIntent,
+        val text: String,
+        val weight: Double,
+    )
+
+    // Modelo embutido: treino preguiçoso e sincronizado, primeira
+    // classificação paga 774 frases curtas (milissegundos).
+    private val embeddedModel: Model by lazy {
+        trainWeighted { embeddedDocs(1.0) }
+    }
+
+    // Modelo com corpus, quando o treino em background termina.
+    // @Volatile: a troca é uma escrita só, classify nunca vê meio
+    // modelo; até a troca (ou se ela nunca vier) vale o embutido.
+    @Volatile
+    private var corpusModel: Model? = null
+
+    private val initStarted = AtomicBoolean(false)
+
+    private fun currentModel(): Model = corpusModel ?: embeddedModel
+
+    /** Corpus já treinado e ativo? (diagnóstico/teste) */
+    val corpusLoaded: Boolean get() = corpusModel != null
+
+    /** Nº de exemplos do modelo ativo (embutido ou com corpus). */
+    val exampleCount: Int get() = currentModel().exampleCount
+
+    /** Nº de exemplos embutidos no código (orçamento de fonte). */
+    val embeddedExampleCount: Int
+        get() = EXAMPLES.values.sumOf { it.size } +
+            BATTERY_EXAMPLES.values.sumOf { it.size } +
+            RODADA24_EXAMPLES.values.sumOf { it.size }
+
+    /** Nº de features unigrama+bigrama do modelo ativo. */
+    val vocabularySize: Int get() = currentModel().idf.size
+
+    /**
+     * Dispara o treino do corpus em background, uma vez só, sem
+     * travar a UI: [classify] segue no modelo embutido até o
+     * treino de ~87 mil docs terminar e trocar o modelo ativo.
+     * Falha (asset ausente/corrompido) degrada pro embutido e
+     * libera uma nova tentativa na próxima chamada. Chamar onde
+     * o Brain/Knowledge é criado.
+     */
+    fun init(context: Context) {
+        if (corpusModel != null ||
+            !initStarted.compareAndSet(false, true)
+        ) {
+            return
+        }
+        val appContext = context.applicationContext
+        Thread({
+            val ok = runCatching {
+                loadCorpus {
+                    sequence {
+                        val reader = appContext.assets
+                            .open(CORPUS_ASSET)
+                            .bufferedReader(Charsets.UTF_8)
+                        try {
+                            yieldAll(reader.lineSequence())
+                        } finally {
+                            reader.close()
+                        }
+                    }
+                }
+            }.getOrDefault(false)
+            if (!ok) initStarted.set(false)
+        }, "rei-clf-corpus").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Treina embutido (peso [EMBEDDED_WEIGHT]) + corpus parseado
+     * de [linesProvider] e, se veio doc válido do asset, troca o
+     * modelo ativo. O provider é consumido duas vezes (df, depois
+     * contagens) pra não segurar 87 mil docs na memória.
+     * Devolve false sem trocar nada se o asset não trouxe doc.
+     */
+    internal fun loadCorpus(
+        linesProvider: () -> Sequence<String>,
+    ): Boolean {
+        val trained = trainWeighted {
+            embeddedDocs(EMBEDDED_WEIGHT) +
+                parseCorpus(linesProvider())
+        }
+        if (trained.exampleCount <= embeddedExampleCount) {
+            return false
+        }
+        corpusModel = trained
+        return true
+    }
+
+    /** Volta pro modelo embutido (isolamento de teste JVM). */
+    internal fun resetForTest() {
+        corpusModel = null
+        initStarted.set(false)
+    }
+
+    /**
+     * Parse do asset: seção `# peso=<double>` vale pras linhas
+     * seguintes `intencao|frase` (frase pode conter `|`). Linha
+     * vazia, comentário, intenção desconhecida ou frase vazia são
+     * puladas — asset torto degrada, nunca derruba o Rei. Sem
+     * cabeçalho antes, peso 1.0.
+     */
+    internal fun parseCorpus(
+        lines: Sequence<String>,
+    ): Sequence<WeightedExample> = sequence {
+        var weight = 1.0
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (line.startsWith("#")) {
+                WEIGHT_HEADER.matchEntire(line)
+                    ?.groupValues?.get(1)?.toDoubleOrNull()
+                    ?.takeIf { it > 0.0 && it.isFinite() }
+                    ?.let { weight = it }
+                continue
+            }
+            val sep = line.indexOf('|')
+            if (sep <= 0) continue
+            val intent = INTENT_BY_ID[
+                line.substring(0, sep).trim()
+            ] ?: continue
+            val text = line.substring(sep + 1).trim()
+            if (text.isEmpty()) continue
+            yield(WeightedExample(intent, text, weight))
+        }
+    }
+
+    private fun embeddedDocs(
+        weight: Double,
+    ): Sequence<WeightedExample> =
+        (EXAMPLES.entries + BATTERY_EXAMPLES.entries +
+            RODADA24_EXAMPLES.entries).asSequence()
+            .flatMap { (intent, examples) ->
+                examples.asSequence().map {
+                    WeightedExample(intent, it, weight)
+                }
+            }
 
     /**
      * Classifica [raw] (cru ou já normalizado pelo Brain — a
      * normalização daqui é leve e idempotente sobre texto normalizado).
      * Nunca lança: entrada vazia/desconhecida vira OUTRO conf. 0.0.
      */
-    fun classify(raw: String): ReiIntentResult {
-        val m = model
+    fun classify(raw: String): ReiIntentResult =
+        classifyWith(currentModel(), raw)
+
+    /** [classify] contra um modelo dado (teste de peso). */
+    internal fun classifyWith(
+        m: Model,
+        raw: String,
+    ): ReiIntentResult {
         val tokens = normalize(raw)
         val counts = HashMap<String, Int>()
         for (f in features(tokens)) {
@@ -1022,40 +1181,60 @@ object ReiIntentClassifier {
     fun classifyOrNull(raw: String): ReiIntent? =
         classify(raw).takeIf { it.isConfident }?.intent
 
-    private fun train(): Model {
-        val docs = (EXAMPLES.entries +
-            BATTERY_EXAMPLES.entries +
-            RODADA24_EXAMPLES.entries).flatMap {
-            (intent, examples) ->
-            examples.map {
-                intent to features(normalize(it))
+    /**
+     * Treino ponderado exato: df, n, contagens e prior escalados
+     * pelo peso de cada doc (peso inteiro k == repetir o doc k
+     * vezes; peso 0.1 = corpus sintético contando um décimo).
+     * Duas passadas sobre [docsProvider] — df/idf, depois
+     * contagens — sem materializar os docs: com o corpus são
+     * ~87 mil frases e segurar todas as features na RAM é o
+     * custo que não vale pagar num Galaxy A15.
+     */
+    internal fun trainWeighted(
+        docsProvider: () -> Sequence<WeightedExample>,
+    ): Model {
+        var nWeighted = 0.0
+        var docCount = 0
+        val df = HashMap<String, Double>()
+        for (doc in docsProvider()) {
+            nWeighted += doc.weight
+            docCount++
+            for (f in features(normalize(doc.text)).toSet()) {
+                df[f] = (df[f] ?: 0.0) + doc.weight
             }
         }
-        val n = docs.size
-        val df = HashMap<String, Int>()
-        for ((_, fs) in docs) {
-            for (f in fs.toSet()) df[f] = (df[f] ?: 0) + 1
-        }
         val idf = df.mapValues { (_, d) ->
-            ln((1.0 + n) / (1.0 + d)) + 1.0
+            ln((1.0 + nWeighted) / (1.0 + d)) + 1.0
         }
         val vocab = df.size
+        // Chave canônica por feature: as tabelas por intenção
+        // reusam a mesma String do idf em vez de uma cópia por
+        // intenção (vocab ~55 mil com o corpus, RAM do A15).
+        val canonical = HashMap<String, String>(vocab * 2)
+        for (key in idf.keys) canonical[key] = key
         val counts = ReiIntent.entries.associateWith {
             HashMap<String, Double>()
         }
         val totals = ReiIntent.entries.associateWith { 0.0 }
             .toMutableMap()
-        val docCounts = ReiIntent.entries.associateWith { 0 }
+        val docCounts = ReiIntent.entries.associateWith { 0.0 }
             .toMutableMap()
-        for ((intent, fs) in docs) {
-            docCounts[intent] = docCounts.getValue(intent) + 1
+        for (doc in docsProvider()) {
+            docCounts[doc.intent] =
+                docCounts.getValue(doc.intent) + doc.weight
             val perFeature = HashMap<String, Int>()
-            for (f in fs) perFeature[f] = (perFeature[f] ?: 0) + 1
-            val classCounts = counts.getValue(intent)
+            for (f in features(normalize(doc.text))) {
+                perFeature[f] = (perFeature[f] ?: 0) + 1
+            }
+            val classCounts = counts.getValue(doc.intent)
             for ((f, c) in perFeature) {
-                val w = (1.0 + ln(c.toDouble())) * idf.getValue(f)
-                classCounts[f] = (classCounts[f] ?: 0.0) + w
-                totals[intent] = totals.getValue(intent) + w
+                val w = doc.weight *
+                    (1.0 + ln(c.toDouble())) * idf.getValue(f)
+                val key = canonical.getValue(f)
+                classCounts[key] =
+                    (classCounts[key] ?: 0.0) + w
+                totals[doc.intent] =
+                    totals.getValue(doc.intent) + w
             }
         }
         val logProb = ReiIntent.entries.associateWith { intent ->
@@ -1068,9 +1247,11 @@ object ReiIntentClassifier {
             ln(ALPHA / (totals.getValue(intent) + ALPHA * vocab))
         }
         val logPrior = ReiIntent.entries.associateWith { intent ->
-            ln(docCounts.getValue(intent).toDouble() / n)
+            ln(docCounts.getValue(intent) / nWeighted)
         }
-        return Model(idf, logProb, defaultLogProb, logPrior, n)
+        return Model(
+            idf, logProb, defaultLogProb, logPrior, docCount,
+        )
     }
 
     private fun features(tokens: List<String>): List<String> {

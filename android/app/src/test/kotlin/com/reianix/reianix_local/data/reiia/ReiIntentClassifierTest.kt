@@ -137,16 +137,159 @@ class ReiIntentClassifierTest {
 
     @Test
     fun `orcamento de tamanho leve`() {
-        // Teto combinado: 1-5 MB somado ao cérebro. O modelo são só
-        // os exemplos embutidos + tabelas derivadas em memória.
+        // Embutido continua leve (fonte); o corpus de ~5,6 MB vive
+        // no asset clf-corpus.txt (~1,2 MB gzip no APK) e só entra
+        // via init(context), que o teste JVM não chama — aqui o
+        // modelo ativo é o embutido.
         assertTrue(
-            "exemplos=${ReiIntentClassifier.exampleCount}",
-            ReiIntentClassifier.exampleCount in 400..900,
+            "embutidos=${ReiIntentClassifier.embeddedExampleCount}",
+            ReiIntentClassifier.embeddedExampleCount in 400..900,
         )
-        assertTrue(
-            "vocab=${ReiIntentClassifier.vocabularySize}",
-            ReiIntentClassifier.vocabularySize in 1_000..6_000,
+        if (!ReiIntentClassifier.corpusLoaded) {
+            assertEquals(
+                ReiIntentClassifier.embeddedExampleCount,
+                ReiIntentClassifier.exampleCount,
+            )
+            assertTrue(
+                "vocab=${ReiIntentClassifier.vocabularySize}",
+                ReiIntentClassifier.vocabularySize in 1_000..6_000,
+            )
+        }
+    }
+
+    @Test
+    fun `parse do corpus respeita peso por secao e pula lixo`() {
+        val docs = ReiIntentClassifier.parseCorpus(
+            sequenceOf(
+                "# rei-clf-corpus v1",
+                "",
+                "recomendacao|sem cabecalho peso um",
+                "# peso=1.0",
+                "social|oi rei",
+                "# peso=0.1",
+                "factual|quantos episodios tem | serio",
+                "# peso=abc",
+                "opiniao|vale a pena",
+                "# peso=0",
+                "memoria|lembra do meu gosto",
+                "intencao_que_nao_existe|lixo",
+                "sem separador nenhum",
+                "social|",
+                "|frase sem intencao",
+            ),
+        ).toList()
+        assertEquals(5, docs.size)
+        assertEquals(
+            listOf(1.0, 1.0, 0.1, 0.1, 0.1),
+            docs.map { it.weight },
         )
+        assertEquals(ReiIntent.FACTUAL, docs[2].intent)
+        // `|` dentro da frase fica na frase.
+        assertEquals(
+            "quantos episodios tem | serio", docs[2].text,
+        )
+    }
+
+    @Test
+    fun `peso inteiro equivale a repetir o doc`() {
+        // Matemática do treino ponderado (medicao-clf-5mb.md):
+        // peso k == doc repetido k vezes, df/n/prior inclusive.
+        val base = listOf(
+            ReiIntentClassifier.WeightedExample(
+                ReiIntent.RECOMENDACAO,
+                "me recomenda um romance", 1.0,
+            ),
+            ReiIntentClassifier.WeightedExample(
+                ReiIntent.SOCIAL, "oi rei tudo bem", 1.0,
+            ),
+            ReiIntentClassifier.WeightedExample(
+                ReiIntent.FACTUAL,
+                "quantos episodios tem esse anime", 1.0,
+            ),
+        )
+        val ponderado = ReiIntentClassifier.trainWeighted {
+            base.map { it.copy(weight = 5.0) }.asSequence()
+        }
+        val repetido = ReiIntentClassifier.trainWeighted {
+            (base + base + base + base + base).asSequence()
+        }
+        for (q in listOf(
+            "recomenda romance ai",
+            "oi tudo bem",
+            "quantos episodios",
+        )) {
+            val a = ReiIntentClassifier.classifyWith(ponderado, q)
+            val b = ReiIntentClassifier.classifyWith(repetido, q)
+            assertEquals(q, a.intent, b.intent)
+            assertEquals(q, a.confidence, b.confidence, 1e-9)
+            for (intent in ReiIntent.entries) {
+                assertEquals(
+                    "$q $intent",
+                    a.scores.getValue(intent),
+                    b.scores.getValue(intent),
+                    1e-9,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `peso fracionario amortece o corpus sintetico`() {
+        // Mesmo doc, peso 0.1 x peso 10: quem pesa mais puxa a
+        // classificação da frase disputada.
+        fun modelo(pesoSocial: Double) =
+            ReiIntentClassifier.trainWeighted {
+                sequenceOf(
+                    ReiIntentClassifier.WeightedExample(
+                        ReiIntent.SOCIAL,
+                        "banana azul voadora", pesoSocial,
+                    ),
+                    ReiIntentClassifier.WeightedExample(
+                        ReiIntent.OUTRO,
+                        "banana azul voadora", 1.0,
+                    ),
+                )
+            }
+        val leve = ReiIntentClassifier.classifyWith(
+            modelo(0.1), "banana azul voadora",
+        )
+        val pesado = ReiIntentClassifier.classifyWith(
+            modelo(10.0), "banana azul voadora",
+        )
+        assertEquals(ReiIntent.OUTRO, leve.intent)
+        assertEquals(ReiIntent.SOCIAL, pesado.intent)
+    }
+
+    @Test
+    fun `loadCorpus vazio degrada pro embutido e valido troca`() {
+        ReiIntentClassifier.resetForTest()
+        try {
+            val antes = ReiIntentClassifier.exampleCount
+            assertFalse(
+                ReiIntentClassifier.loadCorpus {
+                    sequenceOf("# so comentario", "lixo")
+                },
+            )
+            assertFalse(ReiIntentClassifier.corpusLoaded)
+            assertEquals(antes, ReiIntentClassifier.exampleCount)
+
+            assertTrue(
+                ReiIntentClassifier.loadCorpus {
+                    sequenceOf(
+                        "# peso=0.1",
+                        "social|zumbido quantico roxo",
+                    )
+                },
+            )
+            assertTrue(ReiIntentClassifier.corpusLoaded)
+            assertEquals(
+                ReiIntentClassifier.embeddedExampleCount + 1,
+                ReiIntentClassifier.exampleCount,
+            )
+        } finally {
+            ReiIntentClassifier.resetForTest()
+        }
+        assertFalse(ReiIntentClassifier.corpusLoaded)
     }
 
     // pBB juiz6: bateria seletiva held-out (frases que NAO

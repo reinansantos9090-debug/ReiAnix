@@ -105,6 +105,7 @@ import com.reianix.reianix_local.data.reiia.AiAnimeCard
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
+import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiIaMessage
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiConversationContext
@@ -227,6 +228,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
 
     val store = remember(context) { ReiIaStore(context) }
     val brain = remember(context, viewModel) {
+        // Corpus do classificador treina em background; até ficar
+        // pronto (ou se falhar) o Rei usa o modelo embutido.
+        ReiIntentClassifier.init(context.applicationContext)
         val deps = ReiAnixAppDependencies.from(context)
         ReiIaBrain(
             AiLibraryGateway(
