@@ -3894,6 +3894,226 @@ class ReiIaBrainHarnessTest {
         println("HARNESS R11 PASS")
     }
 
+    // R12 (rodada12): juiz11 bloqueantes 1-2 —
+    // negacao de clausula em parafrase (quero/
+    // guarda/tira/completa/fala, estado humor
+    // negado longe do indica), positivo depois
+    // executando, titulo numerico novo (86) e
+    // R6 B04 (dos 2 novos = subconjunto lote).
+    // Assert de cards/chamadas, nao so texto.
+    @Test
+    fun `R12 juiz11 negacao parafrase e 86`() {
+        run { // filme: quero negado nao separa
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "não quero filme pra família")
+            assertTrue("filme negado sem card " +
+                "${r.text} ${r.cards}",
+                r.cards.isEmpty())
+            assertFalse("filme negado sem busca " +
+                "${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendar")
+                })
+            assertTrue("filme negado ack ${r.text}",
+                r.text.contains("não separo", true))
+            val gw2 = FakeGateway()
+            val r2 = ask(gw2,
+                "não quero que separa filme " +
+                    "pra família")
+            assertTrue("filme subordinado sem " +
+                "card ${r2.text} ${r2.cards}",
+                r2.cards.isEmpty() &&
+                    gw2.calls.none {
+                        it.startsWith("recomendar")
+                    })
+            // positivo depois pede filme com mae:
+            // executa o positivo, nao o negado.
+            val gw3 = FakeGateway()
+            val r3 = ask(gw3,
+                "não quero filme pra família, " +
+                    "quero um filme pra ver " +
+                    "com minha mãe")
+            assertTrue("filme positivo mae " +
+                "${r3.text} ${r3.cards}",
+                r3.cards.isNotEmpty() &&
+                    r3.text.contains("mãe", true) &&
+                    !r3.text.contains(
+                        "com a família", true))
+        }
+        run { // humor: estado negado nao acolhe
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "não estou triste hoje, " +
+                    "indica algo")
+            assertFalse("humor negado sem pesa " +
+                "${r.text}",
+                r.text.contains(
+                    "dia assim pesa", true) ||
+                    r.text.contains(
+                        "levinho", true))
+            val gw2 = FakeGateway()
+            val r2 = ask(gw2,
+                "não tô nada triste hoje, " +
+                    "indica algo")
+            assertFalse("humor negado2 sem pesa " +
+                "${r2.text}",
+                r2.text.contains(
+                    "dia assim pesa", true))
+        }
+        run { // guarda/tira/completa/fala negados
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "3 de drama de fora", s); s = s1
+            assertFora(r1, 3, "R12 lote")
+            gw.calls.clear()
+            val (rG, sG) = turn(gw,
+                "não quero que guarda o segundo",
+                s); s = sG
+            assertTrue("guarda negado ack " +
+                "${rG.text} ${rG.cards} ${gw.calls}",
+                rG.cards.isEmpty() &&
+                    rG.text.contains(
+                        "não guardo", true) &&
+                    gw.calls.isEmpty())
+            val (rG2, sG2) = turn(gw,
+                "não quero que você guarde " +
+                    "o segundo", s); s = sG2
+            assertTrue("guarde negado ack " +
+                "${rG2.text} ${rG2.cards}",
+                rG2.cards.isEmpty() &&
+                    rG2.text.contains(
+                        "não guardo", true))
+            val (rT, sT) = turn(gw,
+                "não quero que tira o segundo",
+                s); s = sT
+            assertTrue("tira negado ack " +
+                "${rT.text} ${rT.cards} ${gw.calls}",
+                rT.cards.isEmpty() &&
+                    rT.text.contains(
+                        "não tiro", true) &&
+                    gw.calls.isEmpty())
+            val (rF, sF) = turn(gw,
+                "não me fala só dos novos", s)
+            s = sF
+            assertTrue("fala novos negado ack " +
+                "${rF.text} ${rF.cards}",
+                rF.cards.isEmpty() &&
+                    rF.text.contains(
+                        "não falo", true))
+            // positivo depois executa o positivo
+            val (rP, _) = turn(gw,
+                "não guarda o primeiro, " +
+                    "guarda o segundo", s)
+            assertTrue("guarda positivo segundo " +
+                "${rP.text} ${rP.cards}",
+                rP.cards.map { it.title } ==
+                    listOf(r1.cards[1].title))
+            val gw2 = FakeGateway(); var s2 =
+                ReiIaSession()
+            val (r21, s21) = turn(gw2,
+                "3 de comédia de fora", s2)
+            s2 = s21
+            val (rP2, _) = turn(gw2,
+                "não tira o primeiro, " +
+                    "tira o segundo", s2)
+            assertTrue("tira positivo segundo " +
+                "${rP2.text} ${rP2.cards}",
+                rP2.cards.size == 2 &&
+                    rP2.cards.none {
+                        it.title ==
+                            r21.cards[1].title
+                    } && rP2.cards.any {
+                        it.title ==
+                            r21.cards[0].title
+                    })
+        }
+        run { // completa negado e positivo depois
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "3 de ação de fora", s); s = s1
+            val meio = r1.cards[1].title
+            val (_, s2) = turn(gw,
+                "o do meio eu já vi, tira ele",
+                s); s = s2
+            gw.calls.clear()
+            val (rC, sC) = turn(gw,
+                "não completa pra voltar a ser 3",
+                s); s = sC
+            assertTrue("completa negado ack " +
+                "${rC.text} ${rC.cards} ${gw.calls}",
+                rC.cards.isEmpty() &&
+                    rC.text.contains(
+                        "não completo", true) &&
+                    gw.calls.isEmpty())
+            val (rP, _) = turn(gw,
+                "não completa pra ser 4, " +
+                    "completa pra voltar a ser 3",
+                s)
+            assertTrue("completa positivo 3 " +
+                "${rP.text} ${rP.cards}",
+                rP.cards.size == 3 &&
+                    rP.cards.none {
+                        it.title == meio
+                    })
+        }
+        run { // R6 B04: dos 2 novos = ultimos 2
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "quero 2 de mistério de fora", s)
+            s = s1
+            val (r2, s2) = turn(gw, "melhor 4", s)
+            s = s2
+            val novos = r2.cards.map { it.title }
+                .filter { t ->
+                    r1.cards.none { it.title == t }
+                }
+            val (r3, _) = turn(gw,
+                "me fala só dos 2 novos", s)
+            assertTrue("B04 dos 2 novos " +
+                "${r3.text} ${r3.cards} novos=$novos",
+                r3.cards.size == 2 &&
+                    novos.isNotEmpty() &&
+                    novos.all { t ->
+                        r3.cards.any {
+                            it.title == t
+                        }
+                    })
+        }
+        run { // 86 titulo novo nao sequestra velho
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (_, s1) = turn(gw,
+                "nota de Vinland Saga", s); s = s1
+            gw.calls.clear()
+            val (r2, _) = turn(gw, "86 já saiu?", s)
+            assertFalse("86 sem nota do velho " +
+                "${gw.calls} ${r2.text}",
+                gw.calls.any {
+                    it.startsWith("nota:") &&
+                        it.contains("Vinland", true)
+                } || r2.text.contains(
+                    "Vinland", true))
+            val gw2 = FakeGateway(); var sB =
+                ReiIaSession()
+            val (_, sB1) = turn(gw2,
+                "nota de Vinland Saga", sB)
+            sB = sB1
+            gw2.calls.clear()
+            turn(gw2, "já saiu?", sB)
+            assertTrue("ja saiu sem titulo segue " +
+                "contexto ${gw2.calls}",
+                gw2.calls.any {
+                    it.startsWith("nota:") &&
+                        it.contains("Vinland", true)
+                })
+        }
+        println("HARNESS R12 PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
