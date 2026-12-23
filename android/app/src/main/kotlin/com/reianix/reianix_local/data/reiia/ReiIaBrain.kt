@@ -19669,6 +19669,12 @@ class ReiIaBrain(
         }
         // So portugues: factual em ingles inteiro
         // canoniza pra pt CEDO, antes das Partes/
+        // (episodes/episodios: o fuzzy de intencao
+        // reescrevia "episodes" pra "episodios" e o
+        // canone so-ingles nunca casava — a frase
+        // caia em busca de titulo "Esse eu conheco"
+        // sem entregar o fato; aceita as duas
+        // formas, mista tambem e borda pt.)
         // titulo solto sequestrarem o residuo —
         // "how many episodes does frieren have"
         // virava busca do titulo quebrado
@@ -19678,21 +19684,21 @@ class ReiIaBrain(
         // com "and" segue o caminho de partes.
         val enFactualCanon = listOf(
             Regex(
-                """^how many episodes does (.+?) have""" +
+                """^how many (?:episodes|episodios|episode|episodio) does (.+?) have""" +
                     """(?: in total| total| altogether)?""" +
                     """(?: please)?$""",
             ) to "quantos episodios tem ",
             Regex(
-                """^how many episodes (?:has (.+?)(?: got)?""" +
+                """^how many (?:episodes|episodios|episode|episodio) (?:has (.+?)(?: got)?""" +
                     """|are there in (.+)|in (.+))""" +
                     """(?: in total| total)?(?: please)?$""",
             ) to "quantos episodios tem ",
             Regex(
-                """^how many seasons does (.+?) have""" +
+                """^how many (?:seasons|temporadas|season|temporada) does (.+?) have""" +
                     """(?: in total| total)?(?: please)?$""",
             ) to "quantas temporadas tem ",
             Regex(
-                """^how many seasons (?:has (.+?)(?: got)?""" +
+                """^how many (?:seasons|temporadas|season|temporada) (?:has (.+?)(?: got)?""" +
                     """|are there in (.+)|in (.+))""" +
                     """(?: in total| total)?(?: please)?$""",
             ) to "quantas temporadas tem ",
@@ -29708,7 +29714,8 @@ class ReiIaBrain(
                     "quem criou", "estudio", "de que ano", "ja acabou",
                     "ja terminou", "quando lancou",
                     // pD: multi factual en.
-                    "how many episodes", "how many seasons", "who made",
+                    "how many episodes", "how many episodios",
+                    "how many seasons", "who made",
                     "who created", "what year",
                 ) -> "factual"
                 containsAny(
@@ -37356,13 +37363,13 @@ class ReiIaBrain(
         // pD: en factual — episodes/seasons/who made/what year em
         // ingles executam e respondem em pt (so portugues).
         val enFactual = when {
-            Regex("""\bhow many episodes does (.+?) have\b""").find(q) != null ->
+            Regex("""\bhow many (?:episodes|episodios|episode|episodio) does (.+?) have\b""").find(q) != null ->
                 "quantos episodios tem " + Regex(
-                    """\bhow many episodes does (.+?) have\b""",
+                    """\bhow many (?:episodes|episodios|episode|episodio) does (.+?) have\b""",
                 ).find(q)!!.groupValues[1]
-            Regex("""\bhow many seasons does (.+?) have\b""").find(q) != null ->
+            Regex("""\bhow many (?:seasons|temporadas|season|temporada) does (.+?) have\b""").find(q) != null ->
                 "quantas temporadas tem " + Regex(
-                    """\bhow many seasons does (.+?) have\b""",
+                    """\bhow many (?:seasons|temporadas|season|temporada) does (.+?) have\b""",
                 ).find(q)!!.groupValues[1]
             Regex("""\bwho (?:made|created) (.+)$""").find(q) != null ->
                 "quem fez " + Regex("""\bwho (?:made|created) (.+)$""")

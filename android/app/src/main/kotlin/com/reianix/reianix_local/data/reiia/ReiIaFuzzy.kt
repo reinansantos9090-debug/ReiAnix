@@ -227,6 +227,12 @@ object ReiIaFuzzy {
         "pesado", "pesada", "triste", "leve", "agitado",
         "agitada", "calmo", "calma", "chato", "chata",
         "curtinho", "curtinha",
+        // So portugues (borda en): palavra inglesa
+        // exata nao e typo de pt — "episodes" virava
+        // "episodios" e quebrava o canone factual en
+        // ("how many episodes does frieren have"
+        // caia em busca de titulo sem o fato).
+        "episode", "episodes", "season", "seasons",
     )
 
     // ------------------------------------------------------------------
