@@ -3214,8 +3214,10 @@ class ReiIaBrainHarnessTest {
             assertSemGenerico(r6)
             assertTrue("terror novo, nao chip: " +
                 "${r6.text} ${r6.cards}",
-                r6.cards.size != 1 ||
-                    r6.cards.single().title != alvoFora)
+                r6.cards.size == 3 &&
+                    r6.cards.none {
+                        it.title == alvoFora
+                    })
         }
         run { // A: uns N = N, numero manda
             val gw = FakeGateway()
@@ -3330,6 +3332,212 @@ class ReiIaBrainHarnessTest {
                 r2.cards.none { it.title == rejeitado })
         }
         println("HARNESS R9 PASS")
+    }
+
+    // R10 (rodada10): juiz9 bloqueantes 1-3 +
+    // familias CI c6cf507 (A opiniao, B temporada,
+    // C romano, D idioma, E breve, R8 retry,
+    // R9 compara pt) em variantes held-out.
+    @Test
+    fun `R10 juiz9 guardas e familias CI`() {
+        run { // juiz9-1: negacao nao executa contrario
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "3 de drama de fora", s)
+            s = s1; assertFora(r1, 3, "R10 neg lote")
+            val (r2, s2) = turn(gw, "não manda outro não", s)
+            s = s2
+            assertSemGenerico(r2)
+            assertTrue("neg outro sem cards ${r2.cards} ${r2.text}",
+                r2.cards.isEmpty())
+            val (r3, _) = turn(gw, "não troca só ele", s)
+            assertSemGenerico(r3)
+            assertTrue("neg troca sem cards ${r3.cards} ${r3.text}",
+                r3.cards.isEmpty())
+        }
+        run { // juiz9-1: outro episodio nao vira recomendacao
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "3 de drama de fora", s)
+            s = s1
+            val (r2, _) = turn(gw,
+                "manda outro episódio de frieren", s)
+            assertSemGenerico(r2)
+            assertFalse("outro ep nao separa ${r2.text}",
+                r2.text.contains("Separei outro", true))
+            assertTrue("outro ep frieren ${r2.text} ${gw.calls}",
+                r2.text.contains("frieren", true) ||
+                    gw.calls.any {
+                        it.contains("frieren", true)
+                    })
+        }
+        run { // juiz9-1: compara titulos nao usa lote velho
+            val gw = FakeGateway()
+            gw.ani = listOf(
+                AiAnimeCard(0, "Obra Externa 1", 2021,
+                    listOf("Action"), "8.1",
+                    detail = "12 episódios",
+                    aniListId = 101),
+                AiAnimeCard(0, "Obra Externa 2", 2021,
+                    listOf("Action"), "8.2",
+                    detail = "24 episódios",
+                    aniListId = 102),
+            ) + gw.ani.drop(2)
+            var s = ReiIaSession()
+            val (_, s1) = turn(gw, "2 de ação de fora", s)
+            s = s1
+            val (r2, _) = turn(gw,
+                "qual é mais curto, frieren ou naruto?", s)
+            assertSemGenerico(r2)
+            assertFalse("compara titulos sem lote ${r2.text}",
+                r2.text.contains(
+                    "mais curto é Obra Externa", true))
+            assertTrue("compara titulos nomeia ${r2.text}",
+                r2.text.contains("frieren", true) ||
+                    r2.text.contains("naruto", true))
+            // ancora de lote continua comparando
+            val (r3, _) = turn(gw,
+                "qual dos dois é mais longo?", s)
+            assertTrue("compara longo lote ${r3.text}",
+                r3.text.contains("24") &&
+                    r3.text.contains(
+                        "Obra Externa 2", true))
+        }
+        run { // juiz9-2: outro troca fonte nos dois sentidos
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "3 de drama de fora", s)
+            s = s1
+            val (r2, _) = turn(gw,
+                "manda outro de terror da biblioteca", s)
+            assertTrue("outro biblioteca ${r2.cards} ${r2.text}",
+                r2.cards.isNotEmpty() &&
+                    r2.cards.all { it.aniListId == null })
+            val gw2 = FakeGateway(); var sB = ReiIaSession()
+            val (_, sB1) = turn(gw2,
+                "3 de drama da biblioteca", sB); sB = sB1
+            val (rB, _) = turn(gw2, "manda outro de fora", sB)
+            assertTrue("outro fora ${rB.cards} ${rB.text}",
+                rB.cards.isNotEmpty() &&
+                    rB.cards.all { it.aniListId != null })
+        }
+        run { // juiz9-2/3: troca fonte explicita e sem alvo
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "3 de drama de fora", s)
+            s = s1
+            val (rSem, _) = turn(gw,
+                "troca só ele por outro", s)
+            assertTrue("troca sem alvo pergunta ${rSem.text}",
+                rSem.text.contains("Qual", true) &&
+                    rSem.text.contains(
+                        r1.cards[0].title, true) &&
+                    rSem.cards.isEmpty())
+            val (_, s2) = turn(gw,
+                "o último é muito triste?", s); s = s2
+            val (r3, _) = turn(gw,
+                "troca só ele por um de terror " +
+                    "da biblioteca", s)
+            assertTrue("troca mantem 1 e 2 ${r3.cards}",
+                r3.cards.any {
+                    it.title == r1.cards[0].title
+                } && r3.cards.any {
+                    it.title == r1.cards[1].title
+                })
+            assertTrue("troca substituto local ${r3.cards}",
+                r3.cards.any { it.aniListId == null })
+        }
+        run { // juiz9 C02: ordem invertida e foco sem de
+            val gw = FakeGateway().apply {
+                reviewsExtra = listOf(
+                    AiCommunityReview(
+                        "Review boa harness elogia", 95,
+                        "a", true),
+                    AiCommunityReview(
+                        "Review ruim harness critica", 25,
+                        "b", true),
+                    AiCommunityReview(
+                        "Review media harness", 60,
+                        "c", true),
+                )
+            }
+            val r = ask(gw, "review ruim e boa de frieren")
+            assertTrue("par invertido ${r.text}",
+                r.text.contains("boa harness", true) &&
+                    r.text.contains("ruim harness", true))
+            assertFalse("par invertido sem media ${r.text}",
+                r.text.contains("media harness", true))
+            var s = ReiIaSession()
+            val (_, s1) = turn(gw, "nota de frieren", s)
+            s = s1
+            val (r2, _) = turn(gw,
+                "me mostra 1 review boa e 1 review ruim",
+                s)
+            assertTrue("par foco ${r2.text}",
+                r2.text.contains("boa harness", true) &&
+                    r2.text.contains("ruim harness", true))
+        }
+        run { // A held-out: opiniao titulo nomeado
+            val gw = FakeGateway()
+            val r = ask(gw, "você indica frieren?")
+            assertSemGenerico(r)
+            assertContem("R10 opiniao", r, "recomendo",
+                "sim", "vale")
+            assertTrue("opiniao sem lista ${r.cards}",
+                r.cards.size <= 1)
+        }
+        run { // B held-out: temporada solta outra
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "nota de frieren", s)
+            s = s1; gw.calls.clear()
+            val (_, s2) = turn(gw,
+                "e a terceira temporada?", s); s = s2
+            assertTrue("temporada solta ${gw.calls}",
+                gw.calls.any {
+                    it.contains("frieren", true) &&
+                        it.contains("3")
+                })
+        }
+        run { // C held-out: romano II vira 2
+            val gw = FakeGateway()
+            val r = ask(gw, "nota de Mob Psycho II")
+            assertSemGenerico(r)
+            assertTrue("romano ii ${gw.calls}",
+                gw.calls.any {
+                    it.contains("mob psycho", true) &&
+                        it.contains("2")
+                })
+        }
+        run { // D held-out: idioma nao sequestra conta de
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "me conta de frieren respondendo " +
+                    "em português")
+            assertSemGenerico(r)
+            assertTrue("idioma frieren ${r.text} ${gw.calls}",
+                r.text.contains("frieren", true) ||
+                    gw.calls.any {
+                        it.contains("frieren", true)
+                    })
+        }
+        run { // E held-out: breve sim ou nao outro titulo
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "sim ou não, sem explicar: " +
+                    "frieren é bom?")
+            assertTrue("breve frieren [${r.text}]",
+                r.text.trim() in setOf(
+                    "Sim.", "Não.", "Sim", "Não"))
+        }
+        run { // R8 held-out: retry reviews re-executa
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "reviews de frieren", s)
+            s = s1; gw.calls.clear()
+            val (r2, _) = turn(gw, "tenta de novo ai", s)
+            assertSemGenerico(r2)
+            assertTrue("retry reviews ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("reviews:") &&
+                        it.contains("frieren", true)
+                })
+        }
+        println("HARNESS R10 PASS")
     }
 
     @Test

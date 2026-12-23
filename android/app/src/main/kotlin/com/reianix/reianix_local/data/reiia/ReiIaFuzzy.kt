@@ -220,6 +220,13 @@ object ReiIaFuzzy {
         "quantos", "quantas", "tem", "tenho", "fala", "falar", "diz",
         "gostei", "gosto", "bom", "boa", "muito", "pouco", "casa",
         "tempo", "dia", "noite", "manha", "tarde", "coisa", "coisas",
+        // R10: atributo do lote e palavra exata do usuario —
+        // "mais curto" nao vira verbo de escrita "curte"
+        // (compara pt sequestrado pelo fuzzy, R9-D).
+        "curto", "curta", "curtos", "curtas", "longo", "longa",
+        "pesado", "pesada", "triste", "leve", "agitado",
+        "agitada", "calmo", "calma", "chato", "chata",
+        "curtinho", "curtinha",
     )
 
     // ------------------------------------------------------------------
