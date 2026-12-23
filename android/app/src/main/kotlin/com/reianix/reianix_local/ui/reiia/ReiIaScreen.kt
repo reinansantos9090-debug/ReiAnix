@@ -485,50 +485,28 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         streak++
                     } else break
                 }
-                val executavel = !Regex(
-                    "nao+ era isso|era isso nao|" +
-                        "perguntei se|responde direto|" +
-                        "nao respondeu|tenta de novo|" +
-                        "sem enrolar",
-                ).containsMatchIn(
-                    question.lowercase(),
-                )
+                // pAK: screen executavel fonte
+                // unica normalizada (acento ok).
+                val executavel =
+                    ReiIaBrain.pAKExecutablePending(
+                        question,
+                    )
                 session = session.copy(
                     context = session.context.copy(
                         pendingRequest = if (
                             streak == 0 && executavel
                         ) question else null,
-                        fallbackStreak =
-                            (streak + 1).coerceAtMost(9),
+                        fallbackStreak = streak + 1,
                     ),
                 )
                 val failed = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
-                    text = when {
-                        streak >= 2 ->
-                            "Travei outra vez nessa " +
-                                "parte — parei de " +
-                                "tentar o mesmo caminho " +
-                                "pra não ficar " +
-                                "repetindo. Me fala só " +
-                                "um pedaço por vez que " +
-                                "eu respondo direto."
-                        streak == 1 ->
-                            "Travei de novo nessa — " +
-                                "não vou repetir o " +
-                                "mesmo pedido do mesmo " +
-                                "jeito. Me fala só a " +
-                                "parte que você quer " +
-                                "agora que eu respondo " +
-                                "direto daí."
-                        else ->
-                            "Travei tentando responder " +
-                                "isso agora — não vou " +
-                                "fingir que deu certo. " +
-                                "Fala \u201ctenta de novo\u201d " +
-                                "que eu tento outra vez."
-                    },
+                    // pAK: screen streak fonte
+                    // unica sem teto, igual Brain.
+                    text = ReiIaBrain.pAKCrashText(
+                        streak,
+                    ),
                 )
                 persist(
                     withUser.copy(
@@ -554,50 +532,28 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         streak++
                     } else break
                 }
-                val executavel = !Regex(
-                    "nao+ era isso|era isso nao|" +
-                        "perguntei se|responde direto|" +
-                        "nao respondeu|tenta de novo|" +
-                        "sem enrolar",
-                ).containsMatchIn(
-                    question.lowercase(),
-                )
+                // pAK: screen executavel fonte
+                // unica normalizada (acento ok).
+                val executavel =
+                    ReiIaBrain.pAKExecutablePending(
+                        question,
+                    )
                 session = session.copy(
                     context = session.context.copy(
                         pendingRequest = if (
                             streak == 0 && executavel
                         ) question else null,
-                        fallbackStreak =
-                            (streak + 1).coerceAtMost(9),
+                        fallbackStreak = streak + 1,
                     ),
                 )
                 val failed = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
-                    text = when {
-                        streak >= 2 ->
-                            "Travei outra vez nessa " +
-                                "parte — parei de " +
-                                "tentar o mesmo caminho " +
-                                "pra não ficar " +
-                                "repetindo. Me fala só " +
-                                "um pedaço por vez que " +
-                                "eu respondo direto."
-                        streak == 1 ->
-                            "Travei de novo nessa — " +
-                                "não vou repetir o " +
-                                "mesmo pedido do mesmo " +
-                                "jeito. Me fala só a " +
-                                "parte que você quer " +
-                                "agora que eu respondo " +
-                                "direto daí."
-                        else ->
-                            "Travei tentando responder " +
-                                "isso agora — não vou " +
-                                "fingir que deu certo. " +
-                                "Fala \u201ctenta de novo\u201d " +
-                                "que eu tento outra vez."
-                    },
+                    // pAK: screen streak fonte
+                    // unica sem teto, igual Brain.
+                    text = ReiIaBrain.pAKCrashText(
+                        streak,
+                    ),
                 )
                 persist(
                     withUser.copy(
