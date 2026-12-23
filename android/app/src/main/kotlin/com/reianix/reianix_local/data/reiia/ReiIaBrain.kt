@@ -29527,7 +29527,7 @@ class ReiIaBrain(
                 "vejo nota, reviews, fórum e feed da comunidade — me fala um " +
                 "gênero que eu já começo."
         } else {
-            "Tenho orgulho de morar aqui com seus animes — bora achar um bom pra hoje?"
+            "Tenho orgulho daqui: leio sua biblioteca local e acesso o AniList — bora achar um bom pra hoje?"
         }
         return ReiIaReply(
             primeira + " " + segunda,
