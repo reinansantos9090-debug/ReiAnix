@@ -8614,11 +8614,10 @@ class ReiIaBrain(
             ) {
                 val pGSeqTitle = pGTitle("de ", "do ", "da ")
                 return ReiIaReply(
-                    "Continuação confirmada de $pGSeqTitle eu não " +
-                        "consigo confirmar por aqui — o cadastro que " +
-                        "eu leio não me dá esse campo de anúncio, e " +
-                        "não vou chutar sim ou não. Quer que eu veja " +
-                        "o status e o feed dele no AniList?",
+                    "Continuação de $pGSeqTitle eu não tenho " +
+                        "confirmada por aqui, e não vou chutar. " +
+                        "Quer que eu veja o status e o feed dele " +
+                        "no AniList?",
                     chips = listOf(
                         "Qual a nota de $pGSeqTitle?",
                         "O que o feed tá falando de $pGSeqTitle?",
@@ -19564,6 +19563,49 @@ class ReiIaBrain(
         contextStateReply(q, session, memories, memoryEnabled)?.let { return it }
         // Correção de palavra: "foi no lugar de remover é recomendar" —
         // reinterpreta a pergunta anterior trocando a palavra e responde ELA.
+        // R18: correcao de genero estrita ("nao era X, era Y" /
+        // "troca X por Y") reconhece leve e entrega Y, nunca o
+        // inverso. So quando a troca de palavra nao tem base no
+        // historico (ela preserva o pedido inteiro); aqui vale
+        // qty/fonte do contexto e X vira avoid.
+        if (wordSwapCorrection(q, session) == null) {
+            val genAlt = genreAliases.keys
+                .sortedByDescending { it.length }
+                .joinToString("|") { Regex.escape(it) }
+            val corr = Regex(
+                """^(?:nao (?:era|e|foi)|em vez de) (?:de )?($genAlt) (?:era|e|foi) (?:de )?($genAlt)(?: mesmo| ai| por favor)?$""" +
+                """|^troca (?:de )?($genAlt) por (?:de )?($genAlt)(?: mesmo| ai| por favor)?$"""
+            ).find(q)
+            if (corr != null) {
+                val wrongG = genreAliases[corr.groupValues[1]
+                    .ifBlank { corr.groupValues[3] }]
+                val rightG = genreAliases[corr.groupValues[2]
+                    .ifBlank { corr.groupValues[4] }]
+                if (wrongG != null && rightG != null &&
+                    wrongG != rightG
+                ) {
+                    val innerCorr = synthesizeRecommend(
+                        personality, session, memories,
+                        memoryEnabled,
+                        quantity = ctx.lastQuantity
+                            ?: REI_DEFAULT_CARDS,
+                        genre = rightG,
+                        source = ctx.source,
+                        seedTitle = null,
+                        shortOnly = ctx.shortOnly,
+                        longOnly = ctx.longOnly,
+                        trending = false,
+                        excludeShown = true,
+                        avoidGenre = wrongG,
+                    )
+                    return innerCorr.copy(
+                        text = "Verdade, " +
+                            genrePt(rightG) + " então. " +
+                            innerCorr.text,
+                    )
+                }
+            }
+        }
         wordSwapCorrection(q, session)?.let { corrected ->
             val inner = reply(corrected, personality, session, memories, memoryEnabled)
             return if (inner.text.startsWith("Ah,")) inner
@@ -19821,10 +19863,14 @@ class ReiIaBrain(
                         "agora, sem esperar. Meu assunto aqui é anime, sua " +
                         "biblioteca e o AniList."
                 } else {
-                    "“${rawQuestion.trim().take(80)}” eu não respondo por " +
-                        "aqui — meu assunto é anime, sua biblioteca e o " +
-                        "AniList."
+                    "Isso eu não respondo por aqui — meu assunto é " +
+                        "anime, sua biblioteca e o AniList. Quer que " +
+                        "eu separe um curtinho pra você enquanto isso?"
                 },
+                chips = listOf(
+                    "Me recomenda um curtinho",
+                    "Manda 2 de comédia de fora",
+                ),
             )
         }
         val bareIsContinuation =
@@ -36103,6 +36149,32 @@ class ReiIaBrain(
             "nao quero dormir", "sem dormir", "nao quero relaxar",
             "nao quero deitar",
         ).fold(q) { acc, negated -> acc.replace(negated, " ") }
+        // R18: tristeza sem pedido nenhum acolhe e oferece
+        // escolha (conversar x algo leve), sem empurrar card.
+        // Com pedido ("indica algo") segue o fluxo com card.
+        if (containsAny(
+                mq, "estou triste", "tou triste", "to triste",
+                "meio triste", "deprimido", "na bad", "depre",
+                "estou mal", "to mal", "dia ruim",
+                "estou para baixo", "para baixo", "pra baixo",
+                "meio mal", "to meio mal", "estou meio mal",
+            ) && !containsAny(
+                q, "manda", "mostra", "separa", "recomenda",
+                "indica", "sugere", "quero", "assistir",
+                "ver um", "ver algo", "algo leve", "curtinho",
+                "de fora", "biblioteca", "anilist",
+            ) && genreOf(q) == null &&
+            parseQuantity(q) == null
+        ) {
+            return ReiIaReply(
+                "Poxa, entendi. Quer só conversar um pouco ou " +
+                    "prefere que eu separe algo leve pra você?",
+                chips = listOf(
+                    "Só conversa comigo",
+                    "Separa algo leve pra mim",
+                ),
+            )
+        }
         // Desejo específico manda no clima: "entediado e quero chorar" é
         // chorar, não ação (teste Reinan 2026-12-22 16:27).
         // Desejo explícito vence estado: "entediado mas nao quero acao,

@@ -4929,6 +4929,70 @@ class ReiIaBrainHarnessTest {
     }
 
     @Test
+    fun `R18 correcao genero triste escolha fronteira`() {
+        // Correcao de genero entrega o genero certo, com
+        // reconhecimento leve, nunca o inverso.
+        run {
+            val gw = FakeGateway()
+            val (_, s1) = turn(gw,
+                "manda 2 de romance de fora",
+                ReiIaSession())
+            gw.calls.clear()
+            val (r, _) = turn(gw,
+                "não era terror, era aventura", s1)
+            assertTrue("correcao aventura ${r.text} " +
+                "${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    r.text.contains("aventura", true) &&
+                    gw.calls.contains(
+                        "generoAni:Adventure"))
+        }
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw, "troca drama por mistério")
+            assertTrue("troca misterio ${r.text} " +
+                "${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    gw.calls.any {
+                        it == "generoAni:Mystery" ||
+                            it == "generoLocal:Mystery"
+                    })
+        }
+        // Tristeza sem pedido: acolhe e oferece escolha,
+        // sem empurrar card nem chamar recomendacao.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw, "oi rei, tô meio pra baixo hj")
+            assertTrue("triste escolha ${r.text} " +
+                "${r.cards} ${gw.calls}",
+                r.cards.isEmpty() &&
+                    r.text.contains("conversar", true) &&
+                    gw.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        // Fronteira fora do dominio vira convite concreto.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "me ensina a fazer um bolo de chocolate")
+            assertTrue("fronteira convite ${r.text}",
+                r.cards.isEmpty() &&
+                    r.text.contains("separe", true))
+        }
+        // Continuacao sem data: curta, sem explicar sistema.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "quando sai a próxima temporada de frieren")
+            assertTrue("continuacao curta ${r.text}",
+                !r.text.contains("cadastro", true) &&
+                    r.text.contains("AniList", true))
+        }
+        println("HARNESS R18 PASS")
+    }
+
+    @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
         // dele (sem acento/colado). Placar impresso no CI.
