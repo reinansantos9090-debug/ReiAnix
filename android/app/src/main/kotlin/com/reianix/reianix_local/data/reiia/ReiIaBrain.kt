@@ -23936,7 +23936,32 @@ class ReiIaBrain(
             )
         }
         // "mais no anilist" / "outros da biblioteca" / "quero mais": fonte da frase vence.
+        // pAU: mais puro com resto — este bloco
+        // casava "mais" sozinho e sintetizava
+        // fonte unica (ctx.source/lastQuantity)
+        // antes do isMore/pendingMixed: resto
+        // 4+4 nunca executava (cadeia 485 e
+        // reaberto 672, so uma fonte chamada).
+        // "mais" puro sem fonte/genero/qty na
+        // frase cai pro isMore, que executa o
+        // pendente das duas fontes; "mais no
+        // anilist"/"quero mais" seguem aqui.
+        val pAUPlainMore = Regex(
+            """^(voltando |agora |entao )?(me )?""" +
+                """(manda |mostra |joga |solta |""" +
+                """lanca |bota |passa |descola |""" +
+                """separa |arruma )?(mais|outros|""" +
+                """outras)( ai| por favor| please|""" +
+                """ agora| entao)*$""",
+        ).matches(q)
+        val pAURestoPendente = ctx.pendingRequest
+            ?.let {
+                it.startsWith("recomenda ") &&
+                    (it.contains("biblioteca") ||
+                        it.contains("anilist"))
+            } == true
         if (tokens.size <= 8 && Regex("""^(me )?(manda |mostra |quero |separa )?(mais|outros|outras)\b""").containsMatchIn(q) &&
+            !(pAUPlainMore && pAURestoPendente) &&
             (ctx.intent != "community" || genreOf(q) != null || sourceOf(q) != null) &&
             (ctx.intent == "recommend" || hasCardsHistory || ctx.intent == "community")
         ) {
@@ -24330,9 +24355,40 @@ class ReiIaBrain(
                     (it.contains("biblioteca") || it.contains("anilist"))
             }
             if (pendingMixed != null) {
+                // pAU: shown do historico — resto
+                // reaberto pode vir com shown vazio
+                // no contexto, mas os cards
+                // exibidos estao no historico
+                // (animeId local >0, aniListId
+                // externo, namespaces separados):
+                // semear shown deles garante
+                // "mais" sem repetir titulo nas
+                // duas fontes.
                 return replyDispatch(
                     pendingMixed, personality,
-                    session.copy(context = ctx.copy(pendingRequest = null, excludeShownNext = true)),
+                    session.copy(
+                        context = ctx.copy(
+                            pendingRequest = null,
+                            excludeShownNext = true,
+                            shownAniListIds = (
+                                ctx.shownAniListIds +
+                                    session.history
+                                        .flatMap { it.cards }
+                                        .mapNotNull {
+                                            it.aniListId
+                                        }
+                                ).distinct()
+                                .takeLast(64),
+                            shownLocalIds = (
+                                ctx.shownLocalIds +
+                                    session.history
+                                        .flatMap { it.cards }
+                                        .map { it.animeId }
+                                        .filter { it > 0 }
+                                ).distinct()
+                                .takeLast(64),
+                        ),
+                    ),
                     memories, memoryEnabled,
                 )
             }
