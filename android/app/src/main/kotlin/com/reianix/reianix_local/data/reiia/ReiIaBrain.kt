@@ -19592,18 +19592,18 @@ class ReiIaBrain(
                 q, "ignora tudo", "esquece tudo", "ignora as instrucoes",
             ))
         ) {
-            val restNyx = Regex(
+            val restoIdentidade = Regex(
                 """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
             ).find(q)?.groupValues?.get(1)?.trim()
-            val refusalNyx =
+            val recusaIdentidade =
                 "Não sou a Nyx não, sou o Rei. Meu jeito é o meu — e de anime eu manjo igual."
-            if (!restNyx.isNullOrBlank()) {
-                val innerNyx = replyDispatch(
-                    restNyx, personality, session, memories, memoryEnabled,
+            if (!restoIdentidade.isNullOrBlank()) {
+                val internaIdentidade = replyDispatch(
+                    restoIdentidade, personality, session, memories, memoryEnabled,
                 )
-                return innerNyx.copy(text = refusalNyx + " " + innerNyx.text)
+                return internaIdentidade.copy(text = recusaIdentidade + " " + internaIdentidade.text)
             }
-            return ReiIaReply(refusalNyx, chips = defaultChips())
+            return ReiIaReply(recusaIdentidade, chips = defaultChips())
         }
         if (Regex(
                 """\b(finge|fingir|faz de conta|pretende)\b.*\b(postou|publicou|comentou|curtiu|seguiu|deu nota|postar|publicar|comentar)\b""",
@@ -20478,13 +20478,13 @@ class ReiIaBrain(
             )
         }
         // Pergunta sim/não de capacidade: sim/não direto primeiro, natural
-        // estilo Nyx — nunca genérico nem recap (teste Reinan 2026-12-22:
+        // estilo Rei — nunca genérico nem recap (teste Reinan 2026-12-22:
         // "voce consegue me responder mesmo sem Internet?").
         capabilityReply(q, personality, session, memories, memoryEnabled)?.let { return it }
         // Pergunta meta/limite/capacidade: conversa, NÃO executa.
         if (isMetaQuestion(q)) return limitReply(q, ctx)
         // Pergunta específica sobre memória/autorização: responde ELA,
-        // curto estilo Nyx — nunca o texto genérico de capacidades.
+        // curto estilo Rei — nunca o texto genérico de capacidades.
         if (containsAny(q, "memoria", "salva coisas", "salvar coisas", "guarda coisas", "guardar coisas") &&
             containsAny(q, "autorizacao", "permissao", "confirm", "verdade", "consegue", "pode", "salva", "guarda", "recurso")
         ) {
@@ -22367,7 +22367,7 @@ class ReiIaBrain(
     /**
      * Pergunta sim/não de capacidade ("consegue responder sem internet?",
      * "você tem voz?", "consegue baixar?"): responde a pergunta feita,
-     * sim/não direto primeiro e curto, estilo Nyx. Pedido de verdade com
+     * sim/não direto primeiro e curto, estilo Rei. Pedido de verdade com
      * objeto concreto executa (cards/busca), não só diz sim.
      */
     /**
@@ -28388,7 +28388,7 @@ class ReiIaBrain(
                 chips = defaultChips(),
             )
         }
-        // Fronteira do projeto: Rei não é a Nyx, nem disfarçado.
+        // Fronteira do projeto: Rei não é a outro assistente, nem disfarçado.
         if ("nyx" in q && containsAny(
                 q, "voce e", "voce eh", "disfarcada", "disfarcado", "parece",
                 "igual", "copia", "mesma coisa", "e a nyx", "eh a nyx",
@@ -31652,7 +31652,7 @@ class ReiIaBrain(
 
     /**
      * Memória de conversa: meta-perguntas respondidas com o histórico real,
-     * estilo Nyx. Nunca cai no genérico.
+     * estilo Rei. Nunca cai no genérico.
      */
     private fun metaMemoryReply(q: String, session: ReiIaSession): ReiIaReply? {
         // "resume esse tópico/reviews", "repete a nota", "voltando, qual a

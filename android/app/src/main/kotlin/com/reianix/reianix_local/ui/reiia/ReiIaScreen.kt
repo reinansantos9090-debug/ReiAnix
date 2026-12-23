@@ -456,7 +456,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         job = scope.launch {
             try {
                 // "Rei está pensando…" visível por um tempo natural,
-                // como a Nyx, antes da resposta aparecer.
+                // como o Rei, antes da resposta aparecer.
                 val thinkingStarted = System.currentTimeMillis()
                 val reply = brain.reply(
                     question,
@@ -1454,7 +1454,7 @@ private fun MessageBubble(
                 if (message.cards.isNotEmpty()) {
                     // Toda lista de animes (biblioteca, favoritos, histórico,
                     // busca local e AniList): fileira horizontal de capas
-                    // grandes com título embaixo, estilo Nyx, sem caixa.
+                    // grandes com título embaixo, estilo Rei, sem caixa.
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),

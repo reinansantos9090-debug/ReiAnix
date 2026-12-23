@@ -10,7 +10,7 @@ data class KnowledgeEntry(
     val steps: List<String>, val facts: List<String>, val limitations: List<String>,
 ) {
     /**
-     * Curto estilo Nyx: caminho em poucas frases, sem limitações não
+     * Curto estilo Rei: caminho em poucas frases, sem limitações não
      * pedidas. pB: renderCurto fato certo — entrada so-de-fatos
      * devolve o fato que casa os termos da pergunta (tirar/apagar/
      * biblioteca), nao cegamente o primeiro.

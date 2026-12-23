@@ -252,4 +252,306 @@ class ReiIntentClassifierTest {
             intentOf("muitooo obrigado rei"),
         )
     }
+
+    // R17: bateria held-out do gerente
+    // (123 frases exatas, NAO sao treino;
+    // erro inspira padrao geral, nunca
+    // decorar). Placar minimo trava
+    // regressao: argmax, precisao seletiva
+    // e memoria (pior familia: 2/15).
+    // Nota AniList segue COMUNIDADE no
+    // roteamento do Rei, mesmo rotulada
+    // factual na bateria: placar, nao
+    // assert frase a frase.
+    @Test
+    fun `bateria gerente held-out placar`() {
+        val casos = listOf(
+            "to sem ideia do q assistir hj" to
+                ReiIntent.RECOMENDACAO,
+            "manda um anime curtinho pra maratonar no fds" to
+                ReiIntent.RECOMENDACAO,
+            "qro algo na vibe de dungeon meshi, mas menos conhecido" to
+                ReiIntent.RECOMENDACAO,
+            "tem algum shounen q n seja só porrada sem parar?" to
+                ReiIntent.RECOMENDACAO,
+            "me indica um filme pra ver com minha irmã, sem ser pesado" to
+                ReiIntent.RECOMENDACAO,
+            "qual vc escolheria pra quem curtiu frieren?" to
+                ReiIntent.RECOMENDACAO,
+            "o pessoal costuma gostar desse final?" to
+                ReiIntent.COMUNIDADE,
+            "a galera fala bem desse anime ou é só hype?" to
+                ReiIntent.COMUNIDADE,
+            "tem gente comentando esse ep em algum lugar?" to
+                ReiIntent.COMUNIDADE,
+            "esse é daqueles q divide a comunidade no meio?" to
+                ReiIntent.COMUNIDADE,
+            "o fandom desse aí é tranquilo ou é treta pura?" to
+                ReiIntent.COMUNIDADE,
+            "o q andam falando do lançamento dessa temporada?" to
+                ReiIntent.COMUNIDADE,
+            "e o outro q vc falou antes?" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "continua da parte q vc tava explicando" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "esse segundo aí tem quantas temporadas?" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "e ele aparece de novo depois?" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "fala mais desse q vc acabou de citar" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "pera, volta naquilo do protagonista" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "vc consegue lembrar do q a gente conversou?" to
+                ReiIntent.CAPACIDADE,
+            "tu sabe pesquisar anime pelo nome?" to
+                ReiIntent.CAPACIDADE,
+            "dá pra vc comparar dois animes pra mim?" to
+                ReiIntent.CAPACIDADE,
+            "vc entende se eu escrever tudo errado assim?" to
+                ReiIntent.CAPACIDADE,
+            "consegue me explicar sem dar spoiler?" to
+                ReiIntent.CAPACIDADE,
+            "vc só fala de anime ou manja de mangá tbm?" to
+                ReiIntent.CAPACIDADE,
+            "quantos eps tem a segunda temporada disso?" to
+                ReiIntent.FACTUAL,
+            "esse anime saiu em q ano msm?" to
+                ReiIntent.FACTUAL,
+            "quem dubla o protagonista na versão japonesa?" to
+                ReiIntent.FACTUAL,
+            "o mangá já acabou ou ainda tá saindo?" to
+                ReiIntent.FACTUAL,
+            "qual estudio fez essa adaptação?" to
+                ReiIntent.FACTUAL,
+            "a nota dele no anilist ta quanto hj?" to
+                ReiIntent.FACTUAL,
+            "sinceramente, vc acha esse final bom?" to
+                ReiIntent.OPINIAO,
+            "esse anime é tudo isso q falam ou é exagero?" to
+                ReiIntent.OPINIAO,
+            "na sua opinião, o vilão convence?" to
+                ReiIntent.OPINIAO,
+            "vc prefere a primeira ou a segunda temporada?" to
+                ReiIntent.OPINIAO,
+            "acha q o ritmo fica arrastado no meio?" to
+                ReiIntent.OPINIAO,
+            "esse personagem é bem escrito ou só é bonitão?" to
+                ReiIntent.OPINIAO,
+            "oi rei, sumiu pq kkk" to
+                ReiIntent.SOCIAL,
+            "boa noite, dormiu bem?" to
+                ReiIntent.SOCIAL,
+            "vlw pela ajuda de ontem" to
+                ReiIntent.SOCIAL,
+            "to entediado hj, conversa cmg um pouco" to
+                ReiIntent.SOCIAL,
+            "vc é gente boa, sabia?" to
+                ReiIntent.SOCIAL,
+            "fala tu, qual foi a boa de hj?" to
+                ReiIntent.SOCIAL,
+            "onde q eu vejo os animes q salvei?" to
+                ReiIntent.AJUDA_APP,
+            "como faço pra trocar a legenda aqui no app?" to
+                ReiIntent.AJUDA_APP,
+            "n to achando o historico, fica onde?" to
+                ReiIntent.AJUDA_APP,
+            "tem como deixar a tela só com os q n terminei?" to
+                ReiIntent.AJUDA_APP,
+            "pra q serve esse botão do lado da capa?" to
+                ReiIntent.AJUDA_APP,
+            "como eu tiro um anime da minha lista?" to
+                ReiIntent.AJUDA_APP,
+            "lembra qual foi o ultimo anime q eu terminei?" to
+                ReiIntent.MEMORIA,
+            "vc sabe q eu n curto terror, né?" to
+                ReiIntent.MEMORIA,
+            "qual genero eu mais assisto aqui?" to
+                ReiIntent.MEMORIA,
+            "eu já vi esse ou to confundindo?" to
+                ReiIntent.MEMORIA,
+            "guarda aí q prefiro anime dublado" to
+                ReiIntent.MEMORIA,
+            "o q eu tava assistindo antes desse?" to
+                ReiIntent.MEMORIA,
+            "vai chover amanhã aqui na minha cidade?" to
+                ReiIntent.OUTRO,
+            "resolve essa conta pra mim: 37 x 48" to
+                ReiIntent.OUTRO,
+            "baixa esse episódio agora pra mim" to
+                ReiIntent.OUTRO,
+            "apaga esse arquivo do meu celular" to
+                ReiIntent.OUTRO,
+            "me ajuda a escrever um currículo" to
+                ReiIntent.OUTRO,
+            "qual o placar do jogo de hj?" to
+                ReiIntent.OUTRO,
+            "me fala um anime de romance" to
+                ReiIntent.RECOMENDACAO,
+            "me fala um anime de terror" to
+                ReiIntent.RECOMENDACAO,
+            "me fala um anime de esporte" to
+                ReiIntent.RECOMENDACAO,
+            "romance é um gênero bom pra começar?" to
+                ReiIntent.OPINIAO,
+            "terror é um gênero bom pra começar?" to
+                ReiIntent.OPINIAO,
+            "esporte é um gênero bom pra começar?" to
+                ReiIntent.OPINIAO,
+            "quantos episódios tem esse romance?" to
+                ReiIntent.FACTUAL,
+            "quantos episódios tem esse terror?" to
+                ReiIntent.FACTUAL,
+            "quantos episódios tem esse anime de esporte?" to
+                ReiIntent.FACTUAL,
+            "quero um romance pra chorar um pouquinho" to
+                ReiIntent.RECOMENDACAO,
+            "esse romance tem quantos episódios?" to
+                ReiIntent.FACTUAL,
+            "vc acha esse romance bem escrito?" to
+                ReiIntent.OPINIAO,
+            "o pessoal gostou do final desse romance?" to
+                ReiIntent.COMUNIDADE,
+            "lembra se eu já assisti algum romance esse mês?" to
+                ReiIntent.MEMORIA,
+            "onde ficam os romances que salvei no app?" to
+                ReiIntent.AJUDA_APP,
+            "me indica algo parecido com Frieren" to
+                ReiIntent.RECOMENDACAO,
+            "Frieren tem quantos episódios?" to
+                ReiIntent.FACTUAL,
+            "vc acha Frieren lento demais?" to
+                ReiIntent.OPINIAO,
+            "a comunidade recebeu bem Frieren?" to
+                ReiIntent.COMUNIDADE,
+            "eu já terminei Frieren?" to
+                ReiIntent.MEMORIA,
+            "e aquela personagem que vc citou de Frieren?" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "qual anime de ação vc recomenda?" to
+                ReiIntent.RECOMENDACAO,
+            "qual anime de ação tem a maior nota?" to
+                ReiIntent.FACTUAL,
+            "qual anime de ação vc acha melhor?" to
+                ReiIntent.OPINIAO,
+            "qual anime de ação a galera mais comenta?" to
+                ReiIntent.COMUNIDADE,
+            "qual anime de ação eu vi por último?" to
+                ReiIntent.MEMORIA,
+            "não quero romance dessa vez, manda outra coisa" to
+                ReiIntent.RECOMENDACAO,
+            "sem ação dessa vez, quero algo mais calmo" to
+                ReiIntent.RECOMENDACAO,
+            "me indica um terror, mas nada de gore pesado" to
+                ReiIntent.RECOMENDACAO,
+            "não precisa ser famoso, pode ser bem escondido" to
+                ReiIntent.RECOMENDACAO,
+            "não me recomenda nada agora, só me diz quantos eps tem" to
+                ReiIntent.FACTUAL,
+            "não quero sua opinião, só a nota dele" to
+                ReiIntent.FACTUAL,
+            "não é esse q vc falou, é o outro" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "não lembro se já vi esse, vc sabe?" to
+                ReiIntent.MEMORIA,
+            "não quero saber da comunidade, quero saber o q vc acha" to
+                ReiIntent.OPINIAO,
+            "sem spoiler, só me fala se vale a pena" to
+                ReiIntent.OPINIAO,
+            "não to achando onde muda a legenda" to
+                ReiIntent.AJUDA_APP,
+            "não conversa comigo agora não, só me ajuda no app" to
+                ReiIntent.AJUDA_APP,
+            "me indica um de ação da minha biblioteca" to
+                ReiIntent.RECOMENDACAO,
+            "me indica um de ação de fora da biblioteca" to
+                ReiIntent.RECOMENDACAO,
+            "procura no anilist um romance q eu ainda n tenho" to
+                ReiIntent.RECOMENDACAO,
+            "dos q eu já tenho aqui, qual vc recomenda hj?" to
+                ReiIntent.RECOMENDACAO,
+            "o q eu tenho salvo de terror na biblioteca?" to
+                ReiIntent.MEMORIA,
+            "esse anime tá na minha biblioteca?" to
+                ReiIntent.MEMORIA,
+            "qual a nota dele no anilist?" to
+                ReiIntent.FACTUAL,
+            "esse aí existe no anilist ou é só arquivo meu?" to
+                ReiIntent.FACTUAL,
+            "compara a nota do anilist com o q a galera daqui acha" to
+                ReiIntent.COMUNIDADE,
+            "da minha biblioteca, qual eu comecei e n terminei?" to
+                ReiIntent.MEMORIA,
+            "recommend me something cozy pra hj a noite" to
+                ReiIntent.RECOMENDACAO,
+            "esse anime is actually good ou é só hype?" to
+                ReiIntent.OPINIAO,
+            "how many episodes tem isso aqui?" to
+                ReiIntent.FACTUAL,
+            "what do people think desse final?" to
+                ReiIntent.COMUNIDADE,
+            "where do i change a legenda nesse app?" to
+                ReiIntent.AJUDA_APP,
+            "do you remember o q eu assisti ontem?" to
+                ReiIntent.MEMORIA,
+            "bro, esse ep foi insano dms" to
+                ReiIntent.SOCIAL,
+            "sei lá man, escolhe um pra mim aí" to
+                ReiIntent.RECOMENDACAO,
+            "n tankei esse final n kkkk, vc tankou?" to
+                ReiIntent.OPINIAO,
+            "tmj rei, depois a gente fala" to
+                ReiIntent.SOCIAL,
+            "qro um anime d luta bom d vdd" to
+                ReiIntent.RECOMENDACAO,
+            "esse ai tm qnts temp?" to
+                ReiIntent.FACTUAL,
+            "vc lembra c eu ja vi esse?" to
+                ReiIntent.MEMORIA,
+            "ond fica meus salvo no app?" to
+                ReiIntent.AJUDA_APP,
+            "a galera curtiu ou odiou esse final?" to
+                ReiIntent.COMUNIDADE,
+        )
+        var argmax = 0
+        var confOk = 0
+        var confTotal = 0
+        var memoriaOk = 0
+        var memoriaTotal = 0
+        for ((q, esperada) in casos) {
+            val r =
+                ReiIntentClassifier.classify(q)
+            if (r.intent == esperada) argmax++
+            if (r.isConfident) {
+                confTotal++
+                if (r.intent == esperada) {
+                    confOk++
+                }
+            }
+            if (esperada ==
+                ReiIntent.MEMORIA
+            ) {
+                memoriaTotal++
+                if (r.intent == esperada) {
+                    memoriaOk++
+                }
+            }
+        }
+        println(
+            "GERENTE argmax=$argmax/" +
+                "${casos.size} seletiva=" +
+                "$confOk/$confTotal " +
+                "memoria=$memoriaOk/" +
+                "$memoriaTotal",
+        )
+        assertTrue("argmax=$argmax",
+            argmax >= 100)
+        assertTrue("seletiva=$confOk/" +
+            "$confTotal",
+            confTotal > 0 &&
+                confOk * 100 >= confTotal * 88)
+        assertTrue("memoria=$memoriaOk/" +
+            "$memoriaTotal",
+            memoriaOk >= 12)
+    }
 }
