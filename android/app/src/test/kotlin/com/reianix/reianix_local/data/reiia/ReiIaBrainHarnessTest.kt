@@ -37,6 +37,11 @@ class ReiIaBrainHarnessTest {
         val calls = mutableListOf<String>()
         var failAni = false
         var throwNota = false
+        // R11: nota configuravel + falha de
+        // gateway pra opiniao sem veredito
+        // inventado (juiz10-3).
+        var notaScore: Int? = 87
+        var failNota = false
         // pAW: pausa AniList por kind (familia slot).
         var pauseNota = false
         var pauseReviews = false
@@ -89,7 +94,7 @@ class ReiIaBrainHarnessTest {
         // R6: reviews variadas (boa/ruim) quando o caso pede.
         var reviewsExtra: List<AiCommunityReview>? = null
         fun stats(title: String) = AiCommunityStats(
-            cardAni(title), 87, 85, 1234, 56,
+            cardAni(title), notaScore, 85, 1234, 56,
             mapOf(90 to 10), mapOf("COMPLETED" to 10),
             listOf(review()))
 
@@ -120,7 +125,7 @@ class ReiIaBrainHarnessTest {
         noMovies: Boolean, finishedOnly: Boolean,
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarLocal:$limit"; val pool = if (shortLocal) local.take(2) else local; AiResult.Ok(pool.filter { it.animeId !in excludeLocalIds }.take(limit)) } // pAQ: fake metade curta
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarLocal:$limit"; calls += "generoLocal:$genre"; val pool = if (shortLocal) local.take(2) else local; AiResult.Ok(pool.filter { it.animeId !in excludeLocalIds }.take(limit)) } // pAQ: fake metade curta
 
     override suspend fun colecionador(): AiResult<AiCollector> = run { calls += "colecionador"; AiResult.Ok(AiCollector(5, 100, 200, 3, 10, listOf("Proxima"), 20, 2)) }
 
@@ -151,7 +156,7 @@ class ReiIaBrainHarnessTest {
         noMovies: Boolean, finishedOnly: Boolean,
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -177,7 +182,7 @@ class ReiIaBrainHarnessTest {
         title: String,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityStats> = run { calls += "nota:$title"; if (throwNota) throw IllegalStateException("harness nota"); if (pauseNota || pausaSe("nota")) AiResult.Failure(pausaTexto) else AiResult.Ok(stats(title)) }
+    ): AiResult<AiCommunityStats> = run { calls += "nota:$title"; if (throwNota) throw IllegalStateException("harness nota"); if (failNota) AiResult.Failure("harness nota fora") else if (pauseNota || pausaSe("nota")) AiResult.Failure(pausaTexto) else AiResult.Ok(stats(title)) }
 
     override suspend fun comunidadeReviews(
         title: String,
@@ -3538,6 +3543,355 @@ class ReiIaBrainHarnessTest {
                 })
         }
         println("HARNESS R10 PASS")
+    }
+
+    // R11 (rodada11): juiz10 bloqueantes 1-3 +
+    // nao-bloqueantes + bateria held-out em
+    // variantes (parafrase, nao decorar frase).
+    @Test
+    fun `R11 juiz10 guardas romano fonte opiniao`() {
+        run { // juiz10-1: vi verbo intacto, VI titulo vira 6
+            val gw = FakeGateway()
+            val r = ask(gw, "eu já vi frieren ontem")
+            assertSemGenerico(r)
+            assertFalse("vi nao vira 6: ${r.text} ${gw.calls}",
+                gw.calls.any { it.contains("6 frieren") } ||
+                    r.text.contains("6 frieren"))
+            val gw2 = FakeGateway()
+            ask(gw2, "nota de Mob Psycho VI")
+            assertTrue("romano VI titulo ${gw2.calls}",
+                gw2.calls.any {
+                    it.contains("mob psycho", true) &&
+                        it.contains("6")
+                })
+            val gw3 = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw3, "3 de drama de fora", s)
+            s = s1
+            val (r3, _) = turn(gw3, "eu vi esse já", s)
+            assertSemGenerico(r3)
+            assertFalse("vi esse sem busca 6 ${gw3.calls}",
+                gw3.calls.any { it.contains(":6") })
+        }
+        run { // juiz10-2: novos pedido novo nao nomeia lote
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "3 de drama de fora", s)
+            s = s1
+            val (r2, _) = turn(gw,
+                "manda uns novos de terror", s)
+            assertSemGenerico(r2)
+            assertFalse("novos nao e lote velho ${r2.text}",
+                r2.text.contains("Os novos são"))
+            assertTrue("novos terror pedido ${gw.calls}",
+                gw.calls.any { it == "generoAni:Horror" } ||
+                    gw.calls.any {
+                        it == "generoLocal:Horror"
+                    })
+            val (r3, _) = turn(gw,
+                "me fala só dos novos", s)
+            assertTrue("novos ancorado nomeia ${r3.text}",
+                r3.text.contains(r1.cards[0].title))
+        }
+        run { // juiz10-2: titulo novo nao sequestra ja saiu/temporada
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw,
+                "nota de Vinland Saga", s); s = s1
+            gw.calls.clear()
+            val (r2, _) = turn(gw, "frieren já saiu?", s)
+            assertSemGenerico(r2)
+            assertFalse("ja saiu outro titulo ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("nota:") &&
+                        it.contains("Vinland", true)
+                })
+            val (r3, _) = turn(gw,
+                "qual temporada é melhor, " +
+                    "frieren ou naruto?", s)
+            assertFalse("temporada titulos sem velho ${r3.text}",
+                r3.text.contains("Vinland", true) &&
+                    r3.text.contains("gostou mais"))
+        }
+        run { // juiz10-2/3: filme negacao, fonte e mae
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "indica um filme da biblioteca " +
+                    "pra ver com minha mãe")
+            assertTrue("filme biblioteca ${r.cards} ${r.text}",
+                r.cards.isNotEmpty() &&
+                    r.cards.all { it.aniListId == null })
+            assertTrue("filme mae nomeada ${r.text}",
+                r.text.contains("mãe", true))
+            assertFalse("filme sem pai fixo ${r.text}",
+                r.text.contains("seu pai", true))
+            val gw2 = FakeGateway()
+            val r2 = ask(gw2,
+                "não indica filme pra família")
+            assertFalse("filme negado nao separa ${r2.text}",
+                r2.text.contains("separei este", true))
+        }
+        run { // juiz10-2/3: humor explicito e negado
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "tô triste, indica algo de terror " +
+                    "da biblioteca")
+            assertTrue("humor terror local ${r.cards} ${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    r.cards.all { it.aniListId == null } &&
+                    gw.calls.any {
+                        it == "generoLocal:Horror"
+                    })
+            val gw2 = FakeGateway()
+            val r2 = ask(gw2,
+                "não tô triste, indica algo")
+            assertFalse("humor negado sem acolhimento ${r2.text}",
+                r2.text.contains("dia assim pesa", true))
+        }
+        run { // juiz10-3: deixa amanha explicito vence
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "deixa um anime de terror da " +
+                    "biblioteca pra amanhã")
+            assertTrue("deixa terror local ${r.cards} ${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    r.cards.all { it.aniListId == null } &&
+                    gw.calls.any {
+                        it == "generoLocal:Horror"
+                    })
+        }
+        run { // juiz10-3: opiniao nota baixa/falha/alta
+            val gwBaixa = FakeGateway().apply {
+                notaScore = 52
+            }
+            val rBaixa = ask(gwBaixa,
+                "você recomenda frieren?")
+            assertFalse("opiniao baixa sem sim ${rBaixa.text}",
+                rBaixa.text.contains(
+                    "Recomendo sim", true))
+            assertTrue("opiniao baixa declara ${rBaixa.text}",
+                rBaixa.text.contains(
+                    "Não recomendo", true))
+            val gwFalha = FakeGateway().apply {
+                failNota = true
+            }
+            val rFalha = ask(gwFalha,
+                "você indica naruto?")
+            assertFalse("opiniao falha sem sim ${rFalha.text}",
+                rFalha.text.contains(
+                    "Recomendo sim", true))
+            val gwAlta = FakeGateway()
+            val rAlta = ask(gwAlta,
+                "presta esse frieren ou é perda " +
+                    "de tempo?")
+            assertTrue("opiniao alta recomenda ${rAlta.text}",
+                rAlta.text.contains(
+                    "Recomendo sim", true) &&
+                    rAlta.text.contains("7,5"))
+        }
+        run { // juiz10 nao-bloq: ack positivo, D01 titulo, troca genero
+            val gw = FakeGateway()
+            gw.ani = listOf(
+                AiAnimeCard(0, "Obra Externa 1", 2021,
+                    listOf("Action"), "8.1",
+                    detail = "12 episódios",
+                    aniListId = 101),
+                AiAnimeCard(0, "Obra Externa 2", 2021,
+                    listOf("Action"), "8.2",
+                    detail = "24 episódios",
+                    aniListId = 102),
+                AiAnimeCard(0, "Obra Externa 3", 2021,
+                    listOf("Action"), "8.3",
+                    detail = "13 episódios",
+                    aniListId = 103),
+            ) + gw.ani.drop(3)
+            var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "3 de ação de fora", s)
+            s = s1
+            val (rD, _) = turn(gw,
+                "qual é mais curto frieren", s)
+            assertFalse("D01 titulo unico sem lote ${rD.text}",
+                rD.text.contains(
+                    "mais curto é Obra Externa", true))
+            gw.calls.clear()
+            val (r2, _) = turn(gw,
+                "não troca só ele, troca o primeiro " +
+                    "por um de terror da biblioteca", s)
+            assertTrue("ack positivo troca ${r2.text} ${r2.cards}",
+                r2.text.contains("Troquei", true) &&
+                    r2.cards.any {
+                        it.title == r1.cards[1].title
+                    })
+            assertTrue("troca genero terror ${gw.calls}",
+                gw.calls.any {
+                    it == "generoLocal:Horror"
+                })
+        }
+        run { // juiz10 nao-bloq: qty vazio/parcial, lista anterior
+            val gw = FakeGateway()
+            gw.local = gw.local.take(3)
+            val sessao = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend",
+                    source = "library",
+                    genre = "Romance",
+                ),
+                history = listOf(
+                    ReiIaMessage("u1", true,
+                        "3 da biblioteca"),
+                    ReiIaMessage("r1", false,
+                        "Separei:", cards = gw.local),
+                ),
+            )
+            val r = ask(gw, "melhor 5", sessao)
+            assertTrue("qty vazio declarado ${r.text}",
+                r.text.contains("Não achei", true) &&
+                    r.cards.size == 3)
+            val gw2 = FakeGateway()
+            gw2.local = gw2.local.take(4)
+            val sessao2 = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend",
+                    source = "library",
+                    genre = "Romance",
+                    listStack = "romance|1|101|" +
+                        "Obra Local 1\nromance|2|" +
+                        "102|Obra Local 2",
+                ),
+                history = listOf(
+                    ReiIaMessage("u1", true,
+                        "3 da biblioteca"),
+                    ReiIaMessage("r1", false,
+                        "Separei:",
+                        cards = gw2.local.take(3)),
+                ),
+            )
+            val r2 = ask(gw2, "melhor 6", sessao2)
+            assertTrue("qty parcial declarado ${r2.text}",
+                r2.text.contains("Faltou", true))
+            val r3 = ask(gw2,
+                "volta pra lista anterior", sessao2)
+            assertTrue("lista anterior pilha1 ${r3.text}",
+                r3.text.contains("só tem essa", true))
+        }
+        run { // bateria: par ruim/boa ordem, retry outra vez/nota
+            val gw = FakeGateway().apply {
+                reviewsExtra = listOf(
+                    AiCommunityReview(
+                        "Review boa harness elogia",
+                        95, "a", true),
+                    AiCommunityReview(
+                        "Review ruim harness critica",
+                        25, "b", true),
+                    AiCommunityReview(
+                        "Review media harness",
+                        60, "c", true),
+                )
+            }
+            val r = ask(gw,
+                "me traz 1 review ruim e 1 boa " +
+                    "de frieren, nessa ordem")
+            assertTrue("par ordem ruim antes ${r.text}",
+                r.text.indexOf("ruim harness", 0, true) in
+                    0 until r.text.indexOf(
+                        "boa harness", 0, true))
+            var s = ReiIaSession()
+            val (_, s1) = turn(gw,
+                "reviews de frieren", s); s = s1
+            gw.calls.clear()
+            val (_, s2) = turn(gw, "tenta outra vez", s)
+            s = s2
+            assertTrue("retry outra vez ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("reviews:") &&
+                        it.contains("frieren", true)
+                })
+            gw.calls.clear()
+            val (_, _) = turn(gw,
+                "vai de novo, mas é a nota mesmo", s)
+            assertTrue("retry kind nota ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("nota:") &&
+                        it.contains("frieren", true)
+                })
+        }
+        run { // bateria: tira do meio, completa, guarda/recall
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "3 de ficção de fora", s); s = s1
+            assertFora(r1, 3, "R11 ficcao")
+            val meio = r1.cards[1].title
+            val (r2, s2) = turn(gw,
+                "o do meio eu já vi, tira ele", s)
+            s = s2
+            assertTrue("tira meio ${r2.text} ${r2.cards}",
+                r2.cards.size == 2 &&
+                    r2.cards.none { it.title == meio })
+            val (r3, _) = turn(gw,
+                "e completa pra voltar a ser 3", s)
+            assertTrue("completa 3 ${r3.text} ${r3.cards}",
+                r3.cards.size == 3 &&
+                    r3.cards.none { it.title == meio })
+            val gw2 = FakeGateway(); var sB = ReiIaSession()
+            val (rB1, sB1) = turn(gw2,
+                "3 de comédia de fora", sB); sB = sB1
+            val guardado = rB1.cards[1].title
+            val (_, sB2) = turn(gw2,
+                "guarda o segundo pra depois", sB)
+            sB = sB2
+            val (_, sB3) = turn(gw2,
+                "agora manda 2 de ação de fora", sB)
+            sB = sB3
+            val (rB4, _) = turn(gw2,
+                "qual era o que eu mandei guardar?",
+                sB)
+            assertTrue("recall guardado ${rB4.text}",
+                rB4.text.contains(guardado, true) &&
+                    rB4.text.contains(
+                        "não salvei", true))
+        }
+        run { // bateria: troca sem lote, fewer, robo gigante fora
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "nota de frieren", s)
+            s = s1
+            val (r2, _) = turn(gw,
+                "troca só ele por outro", s)
+            assertTrue("troca sem lote pergunta ${r2.text}",
+                r2.text.contains("Qual", true) &&
+                    r2.cards.isEmpty())
+            val gw2 = FakeGateway()
+            gw2.ani = listOf(
+                AiAnimeCard(0, "Obra Externa 1", 2021,
+                    listOf("Action"), "8.1",
+                    detail = "12 episódios",
+                    aniListId = 101),
+                AiAnimeCard(0, "Obra Externa 2", 2021,
+                    listOf("Action"), "8.2",
+                    detail = "24 episódios",
+                    aniListId = 102),
+                AiAnimeCard(0, "Obra Externa 3", 2021,
+                    listOf("Action"), "8.3",
+                    detail = "13 episódios",
+                    aniListId = 103),
+            ) + gw2.ani.drop(3)
+            var s2 = ReiIaSession()
+            val (_, s21) = turn(gw2,
+                "3 de aventura de fora", s2); s2 = s21
+            val (rF, _) = turn(gw2,
+                "answer in english: which one " +
+                    "has fewer episodes?", s2)
+            assertTrue("fewer episodes ${rF.text}",
+                rF.text.contains("shorter", true) &&
+                    rF.text.contains("12"))
+            val gw3 = FakeGateway()
+            val rM = ask(gw3,
+                "tô querendo ver um treco de robô " +
+                    "gigante, uns 3 que eu ainda " +
+                    "não tenho aí")
+            assertFora(rM, 3, "R11 mecha fora")
+            assertTrue("mecha genero ${gw3.calls}",
+                gw3.calls.any {
+                    it == "generoAni:Sci-Fi"
+                })
+        }
+        println("HARNESS R11 PASS")
     }
 
     @Test
