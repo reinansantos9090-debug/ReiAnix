@@ -17016,6 +17016,41 @@ class ReiIaBrain(
                 }
             if (interruptedRecommend != null) return null
         }
+        // pAV: mais puro com resto — apos
+        // nota/reviews/capacidade o contexto
+        // segue intent=community (capacidade
+        // preserva o contexto inteiro) e este
+        // ramo casava o "mais" final como
+        // mais reviews do titulo em foco,
+        // antes da continuacao: resto misto
+        // preservado nas interrupcoes nunca
+        // executava (cadeia linha 524, fonte
+        // unica). "mais" puro sem objeto de
+        // comunidade, com resto pendente
+        // executavel, volta pra continuacao
+        // (pendingMixed das duas fontes);
+        // "mais reviews"/sem resto, nada muda.
+        val pAVRestoPendente = ctx.pendingRequest
+            ?.let {
+                it.startsWith("recomenda ") &&
+                    (it.contains("biblioteca") ||
+                        it.contains("anilist"))
+            } == true
+        if (pAVRestoPendente &&
+            Regex(
+                """^(voltando |agora |entao )?(me )?""" +
+                    """(manda |mostra |joga |solta |""" +
+                    """lanca |bota |passa |descola |""" +
+                    """separa |arruma )?(mais|outros|""" +
+                    """outras)( ai| por favor| please|""" +
+                    """ agora| entao)*$""",
+            ).matches(q) &&
+            !containsAny(
+                q, "review", "forum", "nota", "feed",
+                "topico", "discussao", "atividade",
+                "comentario", "episodio",
+            )
+        ) return null
         // Escrita na comunidade: nunca executa, nunca finge. Sujeito importa:
         // "posso comentar?" é ele; "comenta lá pra mim" sou eu.
         // Proibicao de escrever ("nao posta nada, so mostra as reviews") e
