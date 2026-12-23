@@ -4256,6 +4256,163 @@ class ReiIaBrainHarnessTest {
         println("HARNESS R13 PASS")
     }
 
+    // R14 (rodada14): juiz13 bloqueante 1 —
+    // negacao de clausula sem whitelist de
+    // auxiliares (deve/va/saber de), infini-
+    // tivos dos verbos-gatilho (indicar/
+    // mandar/recomendar filme), humor por
+    // clausula (passei/senti) e objeto
+    // positivo eliptico (so dos velhos).
+    // Assert de cards/chamadas, nao so texto.
+    @Test
+    fun `R14 juiz13 clausula sem whitelist`() {
+        run { // guarda: auxiliar fora da lista
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "3 de drama de fora", s); s = s1
+            assertFora(r1, 3, "R14 lote")
+            gw.calls.clear()
+            for (frase in listOf(
+                "não deve guardar o segundo",
+                "não quero que você vá " +
+                    "guardar o segundo",
+                "não quero saber de " +
+                    "guardar o segundo",
+            )) {
+                val (rG, _) = turn(gw, frase, s)
+                assertTrue("guarda clausula ack " +
+                    "$frase ${rG.text} " +
+                    "${rG.cards} ${gw.calls}",
+                    rG.cards.isEmpty() &&
+                        rG.text.contains(
+                            "não guardo", true) &&
+                        gw.calls.isEmpty())
+            }
+            // positivo depois executa o positivo
+            val (rP, _) = turn(gw,
+                "não deve guardar o primeiro, " +
+                    "guarda o segundo", s)
+            assertTrue("guarda positivo segundo " +
+                "${rP.text} ${rP.cards}",
+                rP.cards.map { it.title } ==
+                    listOf(r1.cards[1].title))
+            // virgula fecha a clausula negada
+            val (rV, _) = turn(gw,
+                "não gostei desse, " +
+                    "guarda o segundo", s)
+            assertTrue("guarda pos virgula " +
+                "${rV.text} ${rV.cards}",
+                rV.cards.map { it.title } ==
+                    listOf(r1.cards[1].title))
+        }
+        run { // filme: infinitivo negado nao entrega
+            for (frase in listOf(
+                "não precisa indicar filme " +
+                    "pra família",
+                "não precisa mandar filme " +
+                    "pra família",
+                "não precisa recomendar " +
+                    "filme pra família",
+            )) {
+                val gw = FakeGateway()
+                val r = ask(gw, frase)
+                assertTrue("filme infinitivo ack " +
+                    "$frase ${r.text} " +
+                    "${r.cards} ${gw.calls}",
+                    r.cards.isEmpty() &&
+                        r.text.contains(
+                            "não separo", true) &&
+                        gw.calls.none {
+                            it.startsWith(
+                                "recomendar")
+                        })
+            }
+            // eliptico positivo com mae executa
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "não quero nenhum filme, " +
+                    "quero um com minha mãe")
+            assertTrue("filme eliptico mae " +
+                "${r.text} ${r.cards}",
+                r.cards.isNotEmpty() &&
+                    r.text.contains("mãe", true))
+        }
+        run { // humor: passei/senti negam igual
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "não passei um dia ruim, " +
+                    "indica algo")
+            assertTrue("passei dia ruim indica " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    gw.calls.any {
+                        it.startsWith("recomendar")
+                    } && !r.text.contains(
+                        "dia assim pesa", true) &&
+                    !r.text.contains(
+                        "levinho", true))
+            val gw2 = FakeGateway()
+            val r2 = ask(gw2,
+                "não senti tédio, indica algo")
+            assertTrue("senti tedio indica " +
+                "${r2.text} ${r2.cards} " +
+                "${gw2.calls}",
+                r2.cards.isNotEmpty() &&
+                    gw2.calls.any {
+                        it.startsWith("recomendar")
+                    } && !r2.text.contains(
+                        "dia assim pesa", true) &&
+                    !r2.text.contains(
+                        "levinho", true))
+        }
+        run { // velhos eliptico executa o positivo
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "quero 2 de mistério de fora", s)
+            s = s1
+            val (r2, s2) = turn(gw, "melhor 4", s)
+            s = s2
+            val velhos = r1.cards.map { it.title }
+            val novos = r2.cards.map { it.title }
+                .filter { it !in velhos }
+            assertTrue("R14 setup novos $novos",
+                novos.isNotEmpty())
+            gw.calls.clear()
+            val (rV, _) = turn(gw,
+                "não fala só dos novos, " +
+                    "só dos velhos", s)
+            assertTrue("velhos eliptico " +
+                "${rV.text} ${rV.cards} " +
+                "${gw.calls}",
+                rV.cards.map { it.title } ==
+                    velhos &&
+                    novos.none {
+                        rV.text.contains(it, true)
+                    } && gw.calls.isEmpty())
+            // frase longa com positivo explicito
+            val (rL, _) = turn(gw,
+                "por favor não fala só dos " +
+                    "novos aí, fala dos velhos", s)
+            assertTrue("velhos frase longa " +
+                "${rL.text} ${rL.cards}",
+                rL.cards.map { it.title } ==
+                    velhos)
+            // novos eliptico inverso nao vira ack
+            val (rN, _) = turn(gw,
+                "não fala só dos velhos, " +
+                    "só dos novos", s)
+            assertTrue("novos eliptico " +
+                "${rN.text} ${rN.cards}",
+                rN.cards.map { it.title } ==
+                    r2.cards.map { it.title } &&
+                    !rN.text.contains(
+                        "não falo", true))
+        }
+        println("HARNESS R14 PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
