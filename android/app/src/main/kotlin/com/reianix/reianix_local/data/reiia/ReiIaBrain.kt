@@ -27324,6 +27324,33 @@ class ReiIaBrain(
             val known = ctx.communityTitle ?: session.focusTitle
                 ?: session.history.lastOrNull { it.cards.isNotEmpty() }
                     ?.cards?.firstOrNull()?.title
+            // Print 2026-12-23 16:43: titulo NOVO na
+            // mesma frase vence o contexto e pedido
+            // multi nao e sequestrado pelo pronome —
+            // "death note presta? e quantos episodios
+            // ele tem e quem fez?" com contexto
+            // Gorilla respondia so Gorilla 12 eps.
+            // Com titulo novo nomeado ou outra parte
+            // (opiniao/autor/nota), devolve pro
+            // multi/factual resolver as partes todas;
+            // pronome sozinho segue no contexto.
+            val residualTitulo = extractTitleResidual(q)
+            val tituloNovo = residualTitulo != null &&
+                normalizeInformal(residualTitulo) !=
+                normalizeInformal(known ?: "") &&
+                (ReiIaFuzzy.hasTitleVocab(residualTitulo) ||
+                    containsAny(
+                        q, "presta", "vale a pena",
+                        "e bom",
+                    ))
+            val outraParte = containsAny(
+                q, "presta", "vale a pena", "e bom",
+                "nota", "review", "reviews", "forum",
+                "feed", "recomenda",
+            ) || (detail.second.startsWith(
+                    "quantos episodios") &&
+                containsAny(q, "quem fez", "quem criou"))
+            if (tituloNovo || outraParte) return null
             if (known != null) {
                 return replyDispatch(
                     detail.second + known, personality, session,

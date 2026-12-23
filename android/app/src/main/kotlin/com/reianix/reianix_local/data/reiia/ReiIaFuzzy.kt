@@ -383,6 +383,26 @@ object ReiIaFuzzy {
         "animes", "pra", "para", "dele", "dela", "desse", "dessa", "ai", "la",
     )
 
+    /** Pares de titulo conhecido: typo que fecha
+     * um deles e titulo, nao intencao (print
+     * 2026-12-23: "death notta presta" e Death
+     * Note, nao "death nota"; ja "frieren notta"
+     * nao fecha par nenhum e segue nota). */
+    private val KNOWN_TITLE_PHRASES = setOf(
+        "death note", "dragon ball", "one piece",
+        "jujutsu kaisen", "demon slayer",
+        "attack on titan", "my hero academia",
+        "spy x family", "chainsaw man",
+        "black clover", "solo leveling",
+        "hunter x hunter", "sword art online",
+        "fullmetal alchemist", "vinland saga",
+        "fairy tail", "cowboy bebop",
+        "steins gate", "code geass",
+        "sailor moon", "slam dunk",
+        "mob psycho", "violet evergarden",
+        "naruto shippuden", "one punch man",
+    )
+
     /**
      * Reescreve SÓ os tokens de intenção com typo, na frase já normalizada
      * (minúsculas, sem acento — saída de `normalizeInformal`). O resto da
@@ -420,6 +440,39 @@ object ReiIaFuzzy {
             if (contextual != null) {
                 changed = true
                 return@mapIndexed contextual
+            }
+            // Titulo novo com typo vence a intencao:
+            // token anterior + este corrigido fecham
+            // titulo conhecido ("death notta" ->
+            // "death note"), entao corrige pro titulo
+            // e nunca vira "nota" que apaga o titulo
+            // e deixa o contexto sequestrar a frase.
+            val prevToken = tokens.getOrNull(index - 1)
+            val prev2Token = tokens.getOrNull(index - 2)
+            if (prevToken != null && prev2Token != null) {
+                val triple = correctKnownTitle(
+                    "$prev2Token $prevToken $token",
+                    floor = 0.55,
+                ).corrected
+                if (triple in KNOWN_TITLE_PHRASES &&
+                    triple != "$prev2Token $prevToken $token"
+                ) {
+                    changed = true
+                    return@mapIndexed triple
+                        .substringAfterLast(" ")
+                }
+            }
+            if (prevToken != null) {
+                val pair = correctKnownTitle(
+                    "$prevToken $token", floor = 0.55,
+                ).corrected
+                if (pair in KNOWN_TITLE_PHRASES &&
+                    pair != "$prevToken $token"
+                ) {
+                    changed = true
+                    return@mapIndexed pair
+                        .substringAfterLast(" ")
+                }
             }
             val match = matchIntentToken(token) ?: return@mapIndexed token
             changed = true

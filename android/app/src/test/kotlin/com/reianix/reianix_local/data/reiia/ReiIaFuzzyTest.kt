@@ -46,6 +46,23 @@ class ReiIaFuzzyTest {
             "o que falam no forum de one piece",
             ReiIaFuzzy.correctIntentTokens("o que falam no forun de one piece").corrected,
         )
+        // Print 2026-12-23: titulo novo com typo
+        // ("death notta presta") e titulo, nao
+        // intencao nota; sem par conhecido, o typo
+        // invertido segue nota ("frieren notta").
+        assertEquals(
+            "death note presta e quantos episodios " +
+                "ele tem e quem fez",
+            ReiIaFuzzy.correctIntentTokens(
+                "death notta presta e quantos " +
+                    "episodios ele tem e quem fez",
+            ).corrected,
+        )
+        assertEquals(
+            "frieren nota",
+            ReiIaFuzzy.correctIntentTokens(
+                "frieren notta").corrected,
+        )
     }
 
     @Test

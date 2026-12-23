@@ -86,8 +86,17 @@ class ReiIaBrainHarnessTest {
             AiAnimeCard(0, "Obra Externa $it", 2021,
                 listOf("Romance"), "8.$it", aniListId = 100 + it)
         }
+        // Print 2026-12-23 16:43: cards factuais
+        // configuraveis (episodios/estudio vem do
+        // gateway, nunca inventados no cerebro).
+        var factualCards: List<AiAnimeCard> = emptyList()
+        fun factualCard(title: String) =
+            factualCards.firstOrNull {
+                it.title.equals(title, true)
+            }
         fun cardAni(title: String) =
-            AiAnimeCard(0, title, aniListId = 555)
+            factualCard(title)
+                ?: AiAnimeCard(0, title, aniListId = 555)
         fun review() = AiCommunityReview(
             reviewSummary, 90, "harness",
             reviewTranslated)
@@ -133,7 +142,7 @@ class ReiIaBrainHarnessTest {
         term: String,
         limit: Int,
         language: String,
-    ): AiResult<List<AiAnimeCard>> = run { calls += "buscarAniList:$term"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { it.title.contains(term, true) }.ifEmpty { listOf(AiAnimeCard(0, term, aniListId = 999)) }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "buscarAniList:$term"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(factualCards.filter { it.title.equals(term, true) }.ifEmpty { ani.filter { it.title.contains(term, true) } }.ifEmpty { listOf(AiAnimeCard(0, term, aniListId = 999)) }.take(limit)) }
 
     override suspend fun recomendarAniList(
         genre: String?,
@@ -5257,5 +5266,164 @@ class ReiIaBrainHarnessTest {
                 r.text.contains("Here are"))
         }
         println("HARNESS pBD-mais-sim-please PASS")
+    }
+
+    // Print Reinan 2026-12-23 16:43: contexto
+    // Gorilla, titulo NOVO com typo + 3 pedidos
+    // (opiniao + episodios + quem fez) respondia
+    // Gorilla 12 eps. Titulo novo vence contexto;
+    // as 3 partes vem do gateway, sem inventar.
+    @Test
+    fun `titulo novo typo vence contexto multi opiniao episodios autor`() {
+        fun gwComCards() = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "Death Note", 2006,
+                    listOf("Psychological"), "8.5",
+                    detail = "37 episódios",
+                    aniListId = 1535,
+                    statusLabel = "FINISHED",
+                    studio = "Madhouse",
+                ),
+                AiAnimeCard(
+                    0, "Gorilla", 2025,
+                    listOf("Comedy"), "7.0",
+                    detail = "12 episódios",
+                    aniListId = 777,
+                    statusLabel = "FINISHED",
+                    studio = "Estudio Gorilla",
+                ),
+                AiAnimeCard(
+                    0, "One Piece", 1999,
+                    listOf("Action"), "8.7",
+                    detail = "1100 episódios",
+                    aniListId = 21,
+                    statusLabel = "RELEASING",
+                    studio = "Toei Animation",
+                ),
+            )
+        }
+        fun sessaoGorilla() = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "community",
+                communityKind = "geral",
+                communityTitle = "Gorilla",
+                focusTitle = "Gorilla",
+            ),
+            focusTitle = "Gorilla",
+            history = listOf(
+                ReiIaMessage(
+                    "r-gorilla", false,
+                    "Gorilla tem 12 episódios.",
+                    cards = listOf(
+                        AiAnimeCard(
+                            0, "Gorilla", 2025,
+                            detail = "12 episódios",
+                            aniListId = 777,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        // Frase EXATA do print + variantes do
+        // mesmo mecanismo (sem typo, vale a pena/
+        // quem criou, outro titulo com typo).
+        val casos = listOf(
+            Triple(
+                "death notta presta? e quantos " +
+                    "episodios ele tem e quem fez?",
+                "Death Note", "37 episódios",
+            ),
+            Triple(
+                "death note presta? e quantos " +
+                    "episodios ele tem e quem fez?",
+                "Death Note", "37 episódios",
+            ),
+            Triple(
+                "death notta vale a pena? e quantos " +
+                    "episodios tem e quem criou?",
+                "Death Note", "37 episódios",
+            ),
+            Triple(
+                "one peice presta? e quantos " +
+                    "episodios ele tem e quem fez?",
+                "One Piece", "1100 episódios",
+            ),
+        )
+        for ((q, titulo, eps) in casos) {
+            val gw = gwComCards()
+            val r = ask(gw, q, sessaoGorilla())
+            assertSemTravei(q, r)
+            assertTrue(
+                "opiniao [$q] ${r.text} ${gw.calls}",
+                r.text.contains(titulo, true) &&
+                    (r.text.contains("vale sim", true) ||
+                        r.text.contains("mediano", true) ||
+                        r.text.contains(
+                            "não empolgaria", true)),
+            )
+            assertTrue(
+                "episodios [$q] ${r.text} ${gw.calls}",
+                r.text.contains(eps, true),
+            )
+            val estudio = if (titulo == "Death Note") {
+                "Madhouse"
+            } else {
+                "Toei Animation"
+            }
+            assertTrue(
+                "autor/estudio [$q] ${r.text} ${gw.calls}",
+                r.text.contains(estudio, true),
+            )
+            assertFalse(
+                "contexto vazou [$q] ${r.text} ${gw.calls}",
+                r.text.contains("Gorilla", true) ||
+                    r.text.contains("12 episódios", true) ||
+                    gw.calls.any {
+                        it.contains("gorilla", true)
+                    },
+            )
+            assertTrue(
+                "gateway titulo [$q] ${gw.calls}",
+                gw.calls.any {
+                    it.equals(
+                        "nota:$titulo", true) ||
+                        it.equals(
+                            "buscarAniList:$titulo",
+                            true)
+                },
+            )
+        }
+        run { // controle: pronome SEM titulo novo
+            // continua no contexto Gorilla.
+            val gw = gwComCards()
+            val r = ask(
+                gw, "e quantos episodios ele tem?",
+                sessaoGorilla(),
+            )
+            assertSemTravei("pronome contexto", r)
+            assertTrue(
+                "pronome contexto ${r.text} ${gw.calls}",
+                r.text.contains("Gorilla", true) &&
+                    r.text.contains(
+                        "12 episódios", true),
+            )
+        }
+        run { // controle: notta de intencao segue
+            // nota, nao vira titulo.
+            val gw = gwComCards()
+            val r = ask(
+                gw, "qual a notta de death note",
+                sessaoGorilla(),
+            )
+            assertSemTravei("notta intencao", r)
+            assertTrue(
+                "notta intencao ${r.text} ${gw.calls}",
+                gw.calls.any {
+                    it.equals("nota:death note", true)
+                } && !r.text.contains("Gorilla", true),
+            )
+        }
+        println("HARNESS titulo-novo-typo-contexto PASS")
     }
 }
