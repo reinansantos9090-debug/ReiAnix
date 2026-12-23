@@ -1870,7 +1870,8 @@ class ReiIaBrainHarnessTest {
         val r = ask(gw, "quem e voce")
         assertSemTravei("quem e voce", r)
         assertTrue("identidade curta: ${r.text}",
-            r.text.length <= 80 &&
+            r.text.length <= 240 &&
+                r.text.contains("mascote") &&
                 r.text.contains("Rei"))
         assertFalse("sem menu: ${r.text}",
             r.text.contains("assistente aqui"))

@@ -911,7 +911,7 @@ class ReiIaBrain(
                 )
             } == true
         if (simPuro && !propostaMemoria &&
-            !ofertaNoHistorico
+            !ofertaNoHistorico && !temFoco && !temLote
         ) {
             return pergunta(
                 "Sim pra quê? Não deixei nenhuma " +
@@ -20365,6 +20365,7 @@ class ReiIaBrain(
                 memoryEnabled,
             )?.let { return it }
         }
+        identidadeCapacidadeReply(q)?.let { return it }
         // pAJ: direct chamada com contexto inteiro.
         pAIfixDirectReply(
             q, session, personality, memories,
