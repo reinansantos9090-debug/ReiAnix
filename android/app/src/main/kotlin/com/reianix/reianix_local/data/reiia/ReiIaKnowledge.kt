@@ -9,12 +9,38 @@ data class KnowledgeEntry(
     val id: String, val title: String, val aliases: List<String>,
     val steps: List<String>, val facts: List<String>, val limitations: List<String>,
 ) {
-    /** Curto estilo Nyx: caminho em poucas frases, sem limitações não pedidas. */
-    fun renderCurto(): String = buildString {
+    /**
+     * Curto estilo Nyx: caminho em poucas frases, sem limitações não
+     * pedidas. pB: renderCurto fato certo — entrada so-de-fatos
+     * devolve o fato que casa os termos da pergunta (tirar/apagar/
+     * biblioteca), nao cegamente o primeiro.
+     */
+    fun renderCurto(question: String = ""): String = buildString {
+        val qTokens = AiLibraryGateway.normalize(question)
+            .split(" ").filter { it.length >= 4 }
+        fun factScore(fact: String): Int {
+            val fTokens = AiLibraryGateway.normalize(fact)
+                .split(" ").filter { it.isNotBlank() }
+            return qTokens.count { qt ->
+                fTokens.any { ft ->
+                    ft == qt || ft.commonPrefixWith(qt).length >= 3
+                }
+            }
+        }
+        val bestFact = facts.maxByOrNull { factScore(it) }
+        val bestScore = bestFact?.let { factScore(it) } ?: 0
         if (steps.isNotEmpty()) {
             append(steps.joinToString(" → ")).append(".")
-        } else if (facts.isNotEmpty()) {
-            append(facts.first())
+            if (bestFact != null && bestScore >= 3 &&
+                qTokens.any {
+                    it.startsWith("tir") || it.startsWith("apag") ||
+                        it.startsWith("remov") || it.startsWith("exclu")
+                }
+            ) {
+                append(" ").append(bestFact)
+            }
+        } else if (bestFact != null) {
+            append(bestFact)
         }
     }.trim()
 

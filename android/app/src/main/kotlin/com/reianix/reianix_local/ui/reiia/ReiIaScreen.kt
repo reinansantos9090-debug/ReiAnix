@@ -442,8 +442,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                                 withUser.memories - reply.memoryForget
                             else -> withUser.memories
                         },
+                        // pA: screen proposta unica — proposta nova
+                        // invalida as anteriores e resolver limpa TODAS
+                        // (antiga empilhada nunca ressuscita, D11).
                         messages = (withUser.messages.map {
-                            if (resolvedFact != null && it.memoryProposal == resolvedFact)
+                            if (resolvedFact != null || reply.memoryProposal != null)
                                 it.copy(memoryProposal = null) else it
                         } + assistantMessage)
                             .takeLast(ReiIaStore.MAX_MESSAGES),
@@ -692,8 +695,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                             base.copy(
                                 memories = (base.memories + fact).distinct()
                                     .takeLast(ReiIaStore.MAX_MEMORIES),
+                                // pA: screen guardar todas
                                 messages = (base.messages.map {
-                                    if (it.id == message.id) it.copy(memoryProposal = null) else it
+                                    it.copy(memoryProposal = null)
                                 } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
                             ),
                         )
@@ -708,8 +712,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         )
                         persist(
                             base.copy(
+                                // pA: screen recusar todas
                                 messages = (base.messages.map {
-                                    if (it.id == message.id) it.copy(memoryProposal = null) else it
+                                    it.copy(memoryProposal = null)
                                 } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
                             ),
                         )
