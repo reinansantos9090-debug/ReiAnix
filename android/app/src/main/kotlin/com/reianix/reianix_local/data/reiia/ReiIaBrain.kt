@@ -24875,11 +24875,11 @@ class ReiIaBrain(
         val negReview = negKind("review", "reviews", "resenha", "resenhas") ||
             Regex("""\bno reviews?\b""").containsMatchIn(q)
         val negForum = negKind("forum", "discussao", "discussoes", "topico", "topicos") ||
-            Regex("""\b(no|not the) (forum|discussions?|threads?)\b""").containsMatchIn(q)
+            Regex("""\bnot the (forum|discussions?|threads?)\b""").containsMatchIn(q)
         val negNota = negKind("nota", "avaliacao", "score") ||
             Regex("""\bno (score|rating)\b""").containsMatchIn(q)
         val negFeed = negKind("feed", "atividades") ||
-            Regex("""\bno feed\b""").containsMatchIn(q)
+            Regex("""\bnot the feed\b""").containsMatchIn(q)
         var kind = when {
             // p15: episodio ordinal dele (D10) — "o segundo episodio
             // dele" é a discussão do ep. 2 do anime em foco, sem exigir
