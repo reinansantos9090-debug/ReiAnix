@@ -865,6 +865,72 @@ object ReiIntentClassifier {
         ),
     )
 
+    /** Rodada24: consulta pessoal (memoria) x fato da obra,
+     * exemplos novos, sem frase de bateria held-out. */
+    private val RODADA24_EXAMPLES:
+        Map<ReiIntent, List<String>> = mapOf(
+        ReiIntent.RECOMENDACAO to listOf(
+            "separa um suspense curto pro meu domingo",
+            "quero uma comedia romantica fora do radar",
+            "sugere um filme de aventura pra familia toda",
+            "me arruma algo na linha de pirata espacial",
+            "quero um drama adulto sem enrolacao",
+            "manda dois titulos de esporte escolar",
+        ),
+        ReiIntent.COMUNIDADE to listOf(
+            "o forum anda agitado com esse episodio",
+            "a recepcao do publico foi fria ou calorosa",
+            "quantas avaliacoes esse titulo juntou no site",
+            "a nota media dos fas subiu esse mes",
+            "tem discussao ativa sobre esse vilao",
+            "o pessoal do servidor vive citando essa cena",
+        ),
+        ReiIntent.FACTUAL to listOf(
+            "quantos volumes esse manga alcancou ate hoje",
+            "quem compoe a trilha sonora desse filme",
+            "a obra original e romance ou quadrinhos",
+            "quantos minutos dura o episodio especial",
+            "qual produtora bancou essa temporada nova",
+            "quantas paginas tem o primeiro volume",
+            "essa serie adapta qual arco da obra",
+            "tem cena escondida depois dos creditos",
+        ),
+        ReiIntent.OPINIAO to listOf(
+            "tu curtiu o desfecho ou achou corrido demais",
+            "esse roteiro te convence de verdade",
+            "qual temporada tu defende ate o fim",
+            "o protagonista carrega a serie nas costas",
+            "vale maratonar no feriado ou melhor passar",
+            "essa animacao envelheceu mal na tua visao",
+        ),
+        ReiIntent.MEMORIA to listOf(
+            "eu ja fechei esse titulo ou ainda falta",
+            "quantos titulos eu ja fechei na colecao",
+            "meu progresso nesse titulo parou onde",
+            "eu li ate qual capitulo desse manga",
+            "tenho esse titulo guardado na colecao",
+            "qual titulo eu abandonei no meio do caminho",
+            "o que ficou pendente na minha colecao",
+            "meu gosto pende pra qual genero",
+            "eu costumo largar serie muito longa",
+            "quantos filmes eu marquei como vistos",
+            "esse titulo ja passou pela minha colecao",
+            "qual genero eu vivo procurando aqui",
+            "eu ja favoritei algum titulo de esporte",
+            "sera que eu cheguei a comecar esse",
+            "o ultimo titulo que eu fechei foi qual",
+            "quantos capitulos faltam pra eu fechar esse manga",
+            "eu parei em qual episodio dessa serie",
+            "minha colecao tem quantos titulos de terror",
+            "o que eu assisti no mes passado",
+            "eu ja vi a temporada anterior dessa serie",
+            "meu historico ta cheio de que genero",
+            "qual titulo eu salvei por ultimo",
+            "eu prefiro legenda ou dublagem mesmo",
+            "do que eu mais fujo quando escolho anime",
+        ),
+    )
+
     private val SLANG = mapOf(
         "vc" to "voce", "vcs" to "voces", "pra" to "para",
         "pro" to "para", "ta" to "esta", "to" to "estou",
@@ -958,7 +1024,8 @@ object ReiIntentClassifier {
 
     private fun train(): Model {
         val docs = (EXAMPLES.entries +
-            BATTERY_EXAMPLES.entries).flatMap {
+            BATTERY_EXAMPLES.entries +
+            RODADA24_EXAMPLES.entries).flatMap {
             (intent, examples) ->
             examples.map {
                 intent to features(normalize(it))
@@ -1013,8 +1080,76 @@ object ReiIntentClassifier {
         for (i in 0 until tokens.size - 1) {
             out += tokens[i] + " " + tokens[i + 1]
         }
+        // Rodada24: forma, nao tema (peso x2). "quantos eu ja
+        // vi" (memoria) x "quantos episodios tem" (factual)
+        // compartilham o esqueleto; o marcador pessoal como
+        // unidade e o que separa.
+        val shapes = shapeFeatures(tokens)
+        out += shapes
+        out += shapes
         return out
     }
+
+    private fun shapeFeatures(tokens: List<String>): List<String> {
+        val s = tokens.toSet()
+        val out = ArrayList<String>()
+        val pessoal = s.any { it in PESSOAL }
+        if (pessoal && s.any { it in HISTORICO }) {
+            out += "__pessoal_historico__"
+        }
+        if ("ja" in s && s.any { it in CONSUMO }) {
+            out += "__ja_consumi__"
+        }
+        if (s.any { it in POSSESSIVO } &&
+            s.any { it in COLECAO }
+        ) {
+            out += "__minha_colecao__"
+        }
+        if (s.any { it in COMUNIDADE_MARCA }) {
+            out += "__marca_comunidade__"
+        }
+        if (!pessoal && s.any { it in OBRA }) {
+            out += "__fato_da_obra__"
+        }
+        if (("voce" in s && "acha" in s) || "opiniao" in s ||
+            ("vale" in s && "pena" in s)
+        ) {
+            out += "__marca_opiniao__"
+        }
+        return out
+    }
+
+    private val PESSOAL = setOf(
+        "eu", "meu", "minha", "meus", "minhas", "comigo",
+    )
+    private val HISTORICO = setOf(
+        "vi", "assisti", "assistindo", "terminei", "terminado",
+        "comecei", "favoritei", "favoritos", "salvei", "salvo",
+        "salvos", "parei", "historico", "biblioteca", "colecao",
+        "lista", "progresso", "abandonei", "gosto", "curto",
+        "odeio", "prefiro", "visto", "li",
+    )
+    private val CONSUMO = setOf(
+        "vi", "assisti", "terminei", "comecei", "favoritei",
+        "fechei", "li",
+    )
+    private val POSSESSIVO = setOf(
+        "minha", "meu", "meus", "minhas",
+    )
+    private val COLECAO = setOf(
+        "biblioteca", "lista", "favoritos", "salvos",
+        "historico", "colecao",
+    )
+    private val COMUNIDADE_MARCA = setOf(
+        "galera", "comunidade", "pessoal", "fandom", "forum",
+        "publico", "fas", "avaliacoes", "reviews", "discussao",
+        "comentarios", "povo",
+    )
+    private val OBRA = setOf(
+        "episodios", "temporadas", "capitulos", "volumes",
+        "autor", "estudio", "sinopse", "ano", "estreou",
+        "lancou", "dublagem", "abertura",
+    )
 
     /** Normalização leve: caixa, acento, pontuação, alongamento
      * ("muitooo" -> "muito", "kkkk" fica) e gíria fechada. Correção
