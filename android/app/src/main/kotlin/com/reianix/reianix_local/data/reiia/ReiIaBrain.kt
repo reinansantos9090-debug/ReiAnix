@@ -2136,8 +2136,11 @@ class ReiIaBrain(
         // p19: galera recomenda comunidade — sujeito coletivo +
         // recomenda/curtiu e sentimento da comunidade, nunca pedido
         // de recomendacao generica (treinopro-r4c#14/#28).
+        // p20: coletivo sentimento kind — guarda E kind (abaixo):
+        // presente/passado de sentimento com sujeito coletivo e
+        // comunidade, nunca pedido generico (treinopro-r5a C#14/#28).
         val coletivoSentimento = Regex(
-            """\b(galera|pessoal|povo|comunidade|gente) (recomenda|recomendam|recomendou|recomendaram|curtiu|curtiram|gostou|gostaram)\b""",
+            """\b(galera|pessoal|povo|comunidade|gente) (recomenda|recomendam|recomendou|recomendaram|curtiu|curtiram|gostou|gostaram|aprovou|aprovaram|aprovando|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram)\b""",
         ).containsMatchIn(q)
         if (!coletivoSentimento &&
             containsAny(qSemNegRec, "recomenda", "recomendacao", "indica", "sugere", "parecido com")
@@ -2184,7 +2187,10 @@ class ReiIaBrain(
         // (treinopro-r4b#3), nao kind geral pelo hype.
         val hasForum = hasForumEn || Regex(
             """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao) )?""" +
-                """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham)\b""",
+                // p20: hasForum coletivo passado — o patch do p19
+                // foi pulado (marcador ja existia no regex coletivo),
+                // entao curtiu/recomenda nunca viravam forum (r5a).
+                """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|curtiu|curtiram|recomenda|recomendam|recomendou|recomendaram|gostou|gostaram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham)\b""",
         ).containsMatchIn(q) || containsAny(
             q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios", "comentario",
             "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
@@ -2309,6 +2315,10 @@ class ReiIaBrain(
                 (hasForum || containsAny(q, "falaram", "falam")) -> "episodio"
             hasReview && !negReview -> "review"
             hasForum && !negForum -> "forum"
+            // p20: kind coletivo forum — mesmo se o hasForum nao
+            // casar uma conjugacao nova, sentimento coletivo nunca
+            // devolve kind null e perde o titulo (treinopro-r5a).
+            coletivoSentimento && !negForum -> "forum"
             hasFeed && !negFeed -> "feed"
             hasNota && !negNota -> if (hasHype) "geral" else "nota"
             hasGeral -> "geral"
@@ -4409,6 +4419,12 @@ class ReiIaBrain(
             // sao titulo (treinopro-r4c#3/#8/#25/#28).
             "sugestao", "sugestoes", "curtiu", "curtiram", "recomendou",
             "recomendaram", "dia", "sai", "lanca", "lancamento",
+            // p20: residuo aprovou foto — sentimento coletivo no
+            // passado e pedido de midia nunca sao titulo (r5a/r5b#25).
+            "aprovou", "aprovaram", "odiou", "odiaram", "amou", "amaram",
+            "elogiou", "elogiaram", "criticou", "criticaram", "reprovou",
+            "reprovaram", "adorou", "adoraram", "detestou", "detestaram",
+            "foto", "fotos", "imagem", "imagens", "wallpaper",
             "terminar", "faltam", "filme", "filmes",
             "nota", "notas", "avaliacao", "avaliacoes", "score", "pontuacao",
             "classificacao", "review", "reviews", "resenha", "resenhas",
@@ -4719,6 +4735,9 @@ class ReiIaBrain(
                     // p19: corte foi curtiu — "frieren foi bom" e
                     // "frieren curtiu" cortam no verbo (r4c#9/#28).
                     "foi", "curtiu", "curtiram", "recomendou", "recomendaram",
+                    // p20: corte aprovou odiou (treinopro-r5a primos).
+                    "aprovou", "aprovaram", "odiou", "odiaram", "amou",
+                    "amaram", "elogiou", "criticou", "reprovou", "adorou",
                     "amando", "odiando", "adorando", "detestando",
                     "please", "portugues", "ingles", "english",
                     "portuguese",
@@ -5133,6 +5152,31 @@ class ReiIaBrain(
                 chips = defaultChips(),
             )
         }
+        // p20: manda foto card — midia nao e busca de titulo:
+        // "manda foto da frieren ai" diz que nao manda foto e mostra
+        // o card do anime (treinopro-r5b#25). "como coloco foto"
+        // continua ajuda (guarda de como abaixo/antes).
+        if (!q.startsWith("como ") && Regex(
+                """\b(manda|mostra|envia|passa|quero|tem|procura|acha) (uma |a |o )?(foto|imagem|capa|wallpaper)\b""",
+            ).containsMatchIn(q) ||
+            Regex("""^(foto|imagem|capa|wallpaper) (de|do|da) .+""")
+                .containsMatchIn(q)
+        ) {
+            val mediaTitle = Regex(
+                """\b(?:foto|imagem|capa|wallpaper)(?: (?:de|do|da|dos|das))? (.+)$""",
+            ).find(q)?.groupValues?.get(1)
+                ?.let { cleanCommunityTitle(it) }
+                ?.takeIf { it.split(" ").size <= 8 && genreOf(it) == null }
+            val refusal = "Foto eu não mando por aqui — mas te mostro o anime: "
+            if (mediaTitle != null) {
+                val found = bareTitleReply(mediaTitle, session)
+                return found.copy(text = refusal + found.text)
+            }
+            return ReiIaReply(
+                "Foto eu não mando por aqui. Me fala o nome do anime que eu te mostro o card dele.",
+                chips = defaultChips(),
+            )
+        }
         // p05: verbo de acao sobre titulo ("abre frieren", "exclui naruto",
         // "toca bleach", "baixa frieren") recusa curto, acha o anime e
         // mostra onde tocar — nunca vira busca literal da frase. Pergunta
@@ -5279,6 +5323,22 @@ class ReiIaBrain(
     /** Sintoma de ajuda ("sumiu tudo") antes de qualquer busca de título. */
     private suspend fun helpSymptomReply(q: String): ReiIaReply? {
         if (containsAny(q, "nota", "review", "forum", "recomenda", "discussao")) return null
+        // p20: ajuda travando — travamento/lentidao e sintoma de
+        // ajuda com orientacao propria, nunca generico nem busca de
+        // titulo (treinopro-r5b#26).
+        val freezing = containsAny(
+            q, "travando", "travou", "congelando", "congelou",
+            "fechando sozinho", "fecha sozinho", "crashando",
+        ) || (containsAny(q, "lento", "lenta", "lentidao", "demorando") &&
+            containsAny(q, "app", "reianix", "tela", "biblioteca", "player"))
+        if (freezing) {
+            return ReiIaReply(
+                "Se o app tá travando, tenta nessa ordem: fecha o ReiAnix de vez e abre de novo; " +
+                    "se continuar, reinicia o celular e confere se tem espaço livre e se o app tá atualizado. " +
+                    "Se travar sempre na mesma tela, me fala qual é — a inicial, a biblioteca ou o player — que eu te guio daí.",
+                chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
+            )
+        }
         val symptom = containsAny(q, "sumiu", "sumiram", "desapareceu", "desapareceram") ||
             containsAny(q, "apagou tudo", "apagaram tudo", "zerou", "ficou vazia",
                 "biblioteca vazia", "sumiu tudo") ||
@@ -6263,6 +6323,20 @@ class ReiIaBrain(
                 avoidGenres = avoidedGenres(q),
             )
         }
+        // p20: ack preserva assunto — "chega, valeu" encerra sem
+        // apagar intent/genero: o "mais" seguinte retoma a mesma
+        // recomendacao em vez de sintetizar generico (r5b D10).
+        if (Regex(
+                """^(chega|para|deixa|valeu|obrigado|obrigada)( valeu| obrigado| obrigada| rei)?$""",
+            ).matches(q) &&
+            (ctx.intent == "recommend" || hasCardsHistory)
+        ) {
+            return ReiIaReply(
+                "Imagina! Fico por aqui — se quiser mais do mesmo, é só falar “mais”.",
+                chips = defaultChips(),
+                context = ctx.copy(pendingQuantity = null),
+            )
+        }
         // Recusa solta após recomendação: encerra, não separa mais cards.
         if (q in setOf("nao", "nao quero", "agora nao", "para", "chega", "deixa", "nao precisa", "nao obrigado", "nao valeu") &&
             (ctx.intent == "recommend" || hasCardsHistory)
@@ -7189,7 +7263,13 @@ class ReiIaBrain(
             // (o "+" some na normalizacao) ordenam por nota (r4a N1).
             Regex("""\bnota (entre \d+ e \d+|\d{1,3}(?: pra cima| para cima| ou mais| ou acima)?)\b""")
                 .containsMatchIn(q) ||
-            Regex("""\b\d{1,3} ou mais de nota\b""").containsMatchIn(q)
+            Regex("""\b\d{1,3} ou mais de nota\b""").containsMatchIn(q) ||
+            // p20: romance bom nota — "tem algum romance bom ai"
+            // pede qualidade: ordena por nota, nao so popularidade
+            // (treinopro-r5a C#4 ressalva).
+            Regex(
+                """\b(romance|romances|comedia|comedias|acao|acoes|drama|dramas|terror|fantasia|aventura|anime|animes) (bom|boa|bons|boas)\b""",
+            ).containsMatchIn(q)
 
     private fun recConstraints(q: String): RecConstraints {
         var yearFrom: Int? = null
@@ -7955,6 +8035,16 @@ class ReiIaBrain(
                     q, "o que eu tenho", "que eu tenho de", "meus animes",
                     "tenho aqui", "tem aqui",
                 ))
+            // p20: manda genero curto — "manda terror" / "manda
+            // terror ai" e pedido mesmo sem quantidade/fonte; a
+            // troca de genero do D9 ("manda terror" no fim) tambem
+            // fecha aqui se a continuacao nao pegar (treinopro-r5b).
+            || (containsAny(q, "manda", "mostra", "separa", "arruma") &&
+                genreOf(q) != null && q.split(" ").size <= 7 &&
+                !containsAny(
+                    q, "nota", "review", "forum", "discussao", "foto",
+                    "imagem", "episodio",
+                ))
         ) {
             val adultTerm = listOf("hentai", "ecchi", "pornograf", "adulto").any { term ->
                 val idx = q.indexOf(term)
@@ -7977,8 +8067,26 @@ class ReiIaBrain(
             }
             val quantity = (requestedQty ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS)
                 .coerceIn(1, REI_MAX_CARDS)
-            val clampNote = if ((requestedQty ?: 0) > REI_MAX_CARDS)
-                "Consigo separar até $REI_MAX_CARDS de uma vez, então aqui vão $REI_MAX_CARDS — fala “mais” que eu continuo sem repetir. " else ""
+            // p20: subfiltro anunciado — "terror sem gore": o
+            // genero fica (avoid subconjunto) e o limite do subfiltro
+            // e dito, nunca fingido nem ignorado (treinopro-r5b#2).
+            val subAvoid = listOf(
+                "gore" to "Horror", "sangue" to "Horror",
+                "shoujo" to "Romance", "josei" to "Romance",
+                "shounen" to "Action", "seinen" to "Drama",
+                "porrada" to "Action", "chororo" to "Drama",
+                "isekai" to "Fantasy", "mecha" to "Sci-Fi",
+                "escolar" to "Slice of Life", "fofinho" to "Slice of Life",
+            ).firstOrNull { (alias, aliasGenre) ->
+                aliasGenre == genre && Regex(
+                    """\b(sem|nao quero|nada de|evita) $alias\b""",
+                ).containsMatchIn(q)
+            }?.first
+            val clampNote = (if ((requestedQty ?: 0) > REI_MAX_CARDS)
+                "Consigo separar até $REI_MAX_CARDS de uma vez, então aqui vão $REI_MAX_CARDS — fala “mais” que eu continuo sem repetir. " else "") +
+                if (subAvoid != null) {
+                    "Separei ${genrePt(genre!!)} evitando $subAvoid no que dá — o cadastro que eu consulto não marca $subAvoid separado, então confere a sinopse antes. "
+                } else ""
             val episodeMatch = Regex("""(\d+) episodios""").find(q)
             val episodeCount = episodeMatch?.groupValues?.get(1)?.toIntOrNull()
             // Duração pela ÚLTIMA menção, como gênero/fonte: "curtinho
@@ -9449,7 +9557,29 @@ class ReiIaBrain(
         // chorar, não ação (teste Reinan 2026-12-22 16:27).
         // Desejo explícito vence estado: "entediado mas nao quero acao,
         // quero algo leve pra rir" é comédia, nunca ação.
+        // p20: familia nada pesado — companhia/restricao social
+        // ("pra ver com minha mae, nada pesado") e pedido de levinhos
+        // com avoid de pesado, nunca recomendacao livre que pode vir
+        // terror/drama pesado (treinopro-r5b#3).
+        val familySafe = containsAny(
+            mq, "com minha mae", "com meu pai", "com minha familia",
+            "com a familia", "para a familia", "pra familia",
+            "com crianca", "com criancas", "com meu filho",
+            "com minha filha", "com minha avo", "com meu avo",
+            "para crianca", "para criancas",
+        ) || (containsAny(
+                mq, "nada pesado", "sem nada pesado", "nada muito pesado",
+                "nao quero nada pesado", "sem pesado", "nada de pesado",
+            ) && containsAny(
+                mq, "quero", "algo", "ver", "assistir", "manda",
+                "recomenda", "indica", "separa",
+            ))
+        val moodAvoids = avoidedGenres(q) + if (familySafe) {
+            setOf("Horror", "Thriller", "Psychological", "Drama")
+        } else emptySet()
         val mood = when {
+            familySafe ->
+                "Slice of Life" to "Pra ver junto e sem nada pesado, esses levinhos aqui:"
             containsAny(mq, "apaixonado", "apaixonada", "suspirar", "clima de romance") ->
                 "Romance" to "Pra suspirar, esses aqui são certeiros:"
             containsAny(mq, "quero chorar", "para chorar", "emocionante") ->
@@ -9508,7 +9638,8 @@ class ReiIaBrain(
                     shortOnly = containsAny(q, "curto", "curtinho", "curtinhos"),
                     longOnly = containsAny(q, "longo", "longa", "bem longo"),
                     trending = false, excludeShown = true,
-                    avoidGenres = avoidedGenres(q),
+                    // p20: moodAvoids nostalgia (treinopro-r5b#3).
+                    avoidGenres = moodAvoids,
                     bemAvaliado = bemAvaliadoOf(q),
                     extraConstraints = constraintText(q) +
                         if (genreOf(q) == null) " tanto faz" else "",
@@ -9518,12 +9649,14 @@ class ReiIaBrain(
         }
         // Gênero explícito respeita negação e ordem ("triste, sem comédia,
         // quero drama" é drama): genreOf já faz isso.
+        // p20: explicito moodAvoids — drama/terror explicito com
+        // familia/nada pesado cai pro levinhos, nao entrega pesado.
         val explicitGenre = genreOf(q.replace(Regex("""\b(triste|chorar|engracado|engracada|apaixonado|apaixonada|suspirar)\b"""), " "))
-            ?.takeIf { it !in avoidedGenres(q) }
+            ?.takeIf { it !in moodAvoids }
         // Nunca sintetizar gênero == avoid: cai para humor compatível.
-        val moodGenre = mood.first.takeIf { it !in avoidedGenres(q) }
+        val moodGenre = mood.first.takeIf { it !in moodAvoids }
             ?: listOf("Comedy", "Slice of Life", "Adventure", "Romance")
-                .firstOrNull { it !in avoidedGenres(q) }
+                .firstOrNull { it !in moodAvoids }
         val explicitSource = sourceOf(q)
         val source = explicitSource ?: session.context.source
         // p13: humor conflitante ou "tanto faz" explicito = genero
@@ -9547,7 +9680,8 @@ class ReiIaBrain(
                     !containsAny(q, "longo", "longa"),
                 longOnly = containsAny(q, "longo", "longa", "bem longo"),
                 trending = false, excludeShown = true,
-                avoidGenres = avoidedGenres(q),
+                // p20: moodAvoids tanto faz (treinopro-r5b#3).
+                avoidGenres = moodAvoids,
                 bemAvaliado = bemAvaliadoOf(q),
                 extraConstraints = constraintText(q) + " tanto faz",
             )
@@ -9572,7 +9706,8 @@ class ReiIaBrain(
                 explicitGenre == null && explicitSource == null &&
                 !containsAny(mq, "bem avaliado", "bem avaliados"),
             excludeShown = true,
-            avoidGenres = avoidedGenres(q),
+            // p20: moodAvoids final (treinopro-r5b#3).
+            avoidGenres = moodAvoids,
             bemAvaliado = bemAvaliadoOf(q),
             extraConstraints = constraintText(q),
         )
@@ -10853,6 +10988,9 @@ class ReiIaBrain(
         "guerra" to "Adventure", "guerras" to "Adventure",
         "historico" to "Drama", "historica" to "Drama",
         "leve" to "Comedy", "leves" to "Comedy",
+        // p20: alias familia — "anime de familia" e levinhos
+        // (treinopro-r5b#3).
+        "familia" to "Slice of Life", "para familia" to "Slice of Life",
         "levinho" to "Comedy", "levinha" to "Comedy",
         "para rir" to "Comedy",
     )
@@ -10866,7 +11004,14 @@ class ReiIaBrain(
             // Fronteira de palavra: "recomendação"/"ficção" não viram Ação.
             for (m in Regex("\\b" + Regex.escape(key) + "\\b").findAll(q)) {
                 val idx = m.range.first
-                if (!negatedBefore(q, idx) && (best == null || idx > best!!.first)) {
+                // p20: genero mais nao — negacao dupla coloquial
+                // "nao quero romance mais nao" nega o romance mesmo
+                // com o nao depois (treinopro-r5b D9).
+                val negatedAfter = Regex("""^ (mais nao|nao mais)\b""")
+                    .containsMatchIn(q.substring(m.range.last + 1))
+                if (!negatedBefore(q, idx) && !negatedAfter &&
+                    (best == null || idx > best!!.first)
+                ) {
                     best = idx to value
                 }
             }
@@ -10893,16 +11038,36 @@ class ReiIaBrain(
         return best?.second?.takeIf { it !in avoidedGenres(q) }
     }
 
-    private fun avoidedGenres(q: String): Set<String> =
-        genreAliases.entries.filter { (key, _) ->
-            // Fronteira de palavra ("recomendacao" não vira ação evitada)
-            // e a mesma negação distante de genreOf/sourceOf.
+    private fun avoidedGenres(q: String): Set<String> {
+        // p20: avoid subconjunto — alias negado do MESMO genero
+        // pedido por outro alias nao anula o pedido: "terror sem
+        // gore", "romance sem shoujo", "acao sem shounen" mantem o
+        // genero (o subfiltro e anunciado no clampNote, nunca
+        // silencioso). "sem gore nem terror" continua evitando
+        // Horror: sem mencao positiva, nada muda (treinopro-r5b#2).
+        fun negated(key: String): Boolean =
             Regex("\\b" + Regex.escape(key) + "\\b").findAll(q).any { m ->
                 negatedBefore(q, m.range.first) ||
-                    Regex("""^ (nao|nunca)\b""")
+                    Regex("""^ (mais nao|nao mais|nao|nunca)\b""")
                         .containsMatchIn(q.substring(m.range.last + 1))
             }
-        }.map { it.value }.toSet()
+        fun positive(key: String): Boolean =
+            Regex("\\b" + Regex.escape(key) + "\\b").findAll(q).any { m ->
+                !negatedBefore(q, m.range.first) &&
+                    !Regex("""^ (mais nao|nao mais)\b""")
+                        .containsMatchIn(q.substring(m.range.last + 1))
+            }
+        val positiveKeys = genreAliases.entries
+            .filter { (key, _) -> positive(key) }
+        return genreAliases.entries
+            .filter { (key, value) ->
+                negated(key) &&
+                    positiveKeys.none { (pKey, pValue) ->
+                        pValue == value && pKey != key
+                    }
+            }
+            .map { it.value }.toSet()
+    }
 
     private fun avoidedGenre(q: String): String? = avoidedGenres(q).firstOrNull()
 
@@ -11048,6 +11213,12 @@ class ReiIaBrain(
             // dos gatilhos, senão a identidade não dispara.
             q = q.replace(Regex("""\boque\b"""), "o que").replace(Regex("""\boq\b"""), "o que")
             q = q.replace(Regex("""\bqnts\b"""), "quantos").replace(Regex("""\bqnt\b"""), "quanto")
+            // p20: q solto que — "q dia sai ep novo" e "que dia sai
+            // episodio novo", nunca titulo solto (treinopro-r5b#22).
+            q = q.replace(
+                Regex("""\bq (?=dia|hora|horas|anime|animes|episodio|genero|nota|temporada|filme)\b"""),
+                "que ",
+            )
                 .replace("quero sabe", "quero saber").replace("recomeda", "recomenda").replace("rcomenda", "recomenda")
                 .replace(Regex("""\bk{3,}\b"""), "kkk")
                 .replace(Regex("""\b(rs){2,}\b"""), "kkk")
@@ -11129,6 +11300,8 @@ class ReiIaBrain(
                 " des " to " dez ", " doisz " to " dois ",
                 " seite " to " sete ", " treis " to " tres ", " quatru " to " quatro ",
                 " noive " to " nove ", " deiz " to " dez ", " qro " to " quero ",
+                // p20: dms demais (treinopro-r5b#26).
+                " dms " to " demais ",
                 " pfvr " to " por favor ", " aki " to " aqui ",
                 " seguda " to " segunda ", " segumda " to " segunda ",
                 " primeia " to " primeira ",
