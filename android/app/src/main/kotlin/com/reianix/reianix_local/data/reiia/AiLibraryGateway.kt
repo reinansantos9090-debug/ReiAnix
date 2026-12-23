@@ -256,10 +256,17 @@ class AiLibraryGateway(
                         count in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE) &&
                         (!longOnly || count >= 24) &&
                         (!shortOnly || count in 1..14) &&
-                        (!unfinishedOnly || count == 0 || watched < count) &&
-                        // pC: gw seed iniciado — parei no meio e
-                        // comecado e nao terminado, nao nao-comecado.
-                        (!startedOnly || watched in 1 until count)
+                        // pG: gw ja terminei semente — unfinished+
+                        // started juntos = progresso completo
+                        // (watched>=count), nao iniciado (qa #3).
+                        (if (unfinishedOnly && startedOnly) {
+                            count > 0 && watched >= count
+                        } else {
+                            (!unfinishedOnly || count == 0 ||
+                                watched < count) &&
+                                (!startedOnly ||
+                                    watched in 1 until count)
+                        })
                 }.map { it.first to it.second }
             }
             if (bemAvaliado || minScore != null) {
@@ -325,8 +332,16 @@ class AiLibraryGateway(
                     it.second in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE) &&
                     (!longOnly || it.second >= 24) &&
                     (!shortOnly || it.second in 1..14) &&
-                    (!unfinishedOnly || it.second == 0 || it.third < it.second) &&
-                    (!startedOnly || it.third in 1 until it.second) // pC: gw local iniciado
+                    // pG: gw ja terminei local — idem semente:
+                    // unfinished+started = ja terminou (qa #3).
+                    (if (unfinishedOnly && startedOnly) {
+                        it.second > 0 && it.third >= it.second
+                    } else {
+                        (!unfinishedOnly || it.second == 0 ||
+                            it.third < it.second) &&
+                            (!startedOnly ||
+                                it.third in 1 until it.second)
+                    })
             }.map { it.first to it.second }.let { filtered ->
                 if (bemAvaliado || minScore != null) {
                     filtered.sortedByDescending { it.first.score ?: 0 }
@@ -543,8 +558,17 @@ class AiLibraryGateway(
                         // pA: gw discover filtro — sem filme/status de
                         // verdade; duracao intersecta curto/longo+faixa.
                         if (noMovies && anime.format == "MOVIE") continue
-                        if (finishedOnly && anime.status?.uppercase() != "FINISHED") continue
-                        if (releasingOnly && anime.status?.uppercase() != "RELEASING") continue
+                        // pG: gw dupla negacao discover — finished+
+                        // releasing juntos excluem os dois status;
+                        // so nao-lancado/cancelado/pausado passa (L2).
+                        if (finishedOnly && releasingOnly) {
+                            if (anime.status?.uppercase() in
+                                setOf("FINISHED", "RELEASING")
+                            ) continue
+                        } else {
+                            if (finishedOnly && anime.status?.uppercase() != "FINISHED") continue
+                            if (releasingOnly && anime.status?.uppercase() != "RELEASING") continue
+                        }
                         if (yearFrom != null && (anime.seasonYear ?: 0) < yearFrom) continue
                         if (yearTo != null && (anime.seasonYear ?: Int.MAX_VALUE) > yearTo) continue
                         if (minScore != null && (anime.averageScore ?: 0) < minScore) continue
@@ -648,8 +672,17 @@ class AiLibraryGateway(
                     if (movieOnly && anime.format != "MOVIE") continue
                     // pA: gw parecidos filtro — idem discover.
                     if (noMovies && anime.format == "MOVIE") continue
-                    if (finishedOnly && anime.status?.uppercase() != "FINISHED") continue
-                    if (releasingOnly && anime.status?.uppercase() != "RELEASING") continue
+                    // pG: gw dupla negacao parecidos — idem
+                    // discover: exclui finalizado E em
+                    // lancamento de verdade (L2).
+                    if (finishedOnly && releasingOnly) {
+                        if (anime.status?.uppercase() in
+                            setOf("FINISHED", "RELEASING")
+                        ) continue
+                    } else {
+                        if (finishedOnly && anime.status?.uppercase() != "FINISHED") continue
+                        if (releasingOnly && anime.status?.uppercase() != "RELEASING") continue
+                    }
                     if (yearFrom != null && (anime.seasonYear ?: 0) < yearFrom) continue
                     if (yearTo != null && (anime.seasonYear ?: Int.MAX_VALUE) > yearTo) continue
                     if (minScore != null && (anime.averageScore ?: 0) < minScore) continue
