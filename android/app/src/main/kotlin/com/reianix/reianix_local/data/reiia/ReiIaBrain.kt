@@ -315,19 +315,213 @@ class ReiIaBrain(
     // do resto misto mesmo sem lote vivo (arma slot);
     // pedido substantivo novo com titulo explicito
     // nao casa e segue trocando de assunto.
-    private fun pAWInterrupcaoOrdinal(q: String): Boolean =
-        containsAny(
-            q, "nota", "review", "resenha", "forum",
-            "feed", "sinopse", "score", "media",
-            "avaliacao", "critica", "curtida",
-        ) && (containsAny(
+    // pAX B4: ordinal de episodio/temporada nao ancora
+    // ("reviews do primeiro episodio de Frieren" e
+    // pedido novo com titulo, resto nao vira imortal)
+    // e titulo explicito extraido mata a interrupcao.
+    private fun pAWInterrupcaoOrdinal(q: String): Boolean {
+        if (!containsAny(
+                q, "nota", "review", "resenha", "forum",
+                "feed", "sinopse", "score", "media",
+                "avaliacao", "critica", "curtida",
+            )
+        ) return false
+        val ancoraLista = containsAny(
             q, "da lista", "dessa lista", "desta lista",
             "na lista", "dele", "dela",
-        ) || Regex(
+        )
+        val ordinal = Regex(
             """\b(primeir[oa]|segund[oa]|terceir[oa]|""" +
                 """quart[oa]|quint[oa]|sext[oa]|ultim[oa]|""" +
                 """penultim[oa])\b""",
-        ).containsMatchIn(q))
+        ).containsMatchIn(q)
+        if (!ancoraLista && !ordinal) return false
+        if (!ancoraLista && Regex(
+                """\b(primeir[oa]|segund[oa]|terceir[oa]|""" +
+                    """quart[oa]|quint[oa]|sext[oa]|ultim[oa])""" +
+                    """ (episodio|temporada)\b""",
+            ).containsMatchIn(q)
+        ) return false
+        val stop = setOf(
+            "o", "a", "de", "do", "da", "dos", "das",
+            "um", "uma", "lista", "card", "cards",
+            "dele", "dela", "desse", "dessa", "esse",
+            "essa", "ele", "ela", "temporada",
+            "episodio", "primeiro", "primeira",
+            "segundo", "segunda", "terceiro",
+            "terceira", "quarto", "quarta", "quinto",
+            "quinta", "sexto", "sexta", "ultimo",
+            "ultima", "penultimo", "penultima",
+            "setima", "oitava", "nona", "decima",
+            "nota", "notas", "review", "reviews",
+            "resenha", "resenhas", "forum", "feed",
+            "sinopse", "score", "media", "avaliacao",
+            "critica", "criticas", "curtida",
+            "curtidas", "qual", "quais", "e", "as",
+            "os", "que", "me", "fala", "anilist",
+            "comunidade",
+        )
+        val explicit = extractCommunityTitle(q, "nota")
+            ?.let { normalizeInformal(it) }
+            ?.split(" ")?.filter {
+                it.isNotBlank() && it !in stop &&
+                    !it.all { ch -> ch.isDigit() }
+            }
+        return explicit.isNullOrEmpty()
+    }
+
+    // pAX B3: frase ordinal pura ("o segundo da
+    // lista", "terceiro da lista") nunca e titulo
+    // literal do slot: resolve pelo lote ou
+    // re-pergunta, template intacto.
+    private fun pAXOrdinalPhrase(q: String): Boolean =
+        Regex(
+            """^(o |a )?(primeir[oa]|segund[oa]|""" +
+                """terceir[oa]|quart[oa]|quint[oa]|""" +
+                """sext[oa]|ultim[oa]|penultim[oa])""" +
+                """( da lista| dessa lista| desta lista|""" +
+                """ na lista)?$""",
+        ).matches(q)
+
+    // pAX B3: sufixo de temporada do preenchimento
+    // ("frieren segunda temporada", "frieren s2",
+    // "frieren temporada 2") sai do titulo e vira
+    // frase de temporada da clausula expandida.
+    private fun pAXSlotSeason(
+        q: String,
+    ): Pair<String, String?> {
+        val word = Regex(
+            """\s+(primeira|segunda|terceira|quarta|""" +
+                """quinta|sexta|setima|oitava|nona|""" +
+                """decima) temporada$""",
+        ).find(q)
+        if (word != null) {
+            return q.removeSuffix(word.value).trim() to
+                "da ${word.groupValues[1]} temporada"
+        }
+        val num = Regex(
+            """\s+(?:temporada (\d+)|season (\d+)|""" +
+                """s(\d+)|(\d+)a temporada)$""",
+        ).find(q)
+        if (num != null) {
+            val n = num.groupValues.drop(1)
+                .firstOrNull { it.isNotBlank() }
+            return q.removeSuffix(num.value).trim() to
+                n?.let { "da temporada $it" }
+        }
+        return q to null
+    }
+
+    // pAX B3: fonte unica do preenchimento de slot —
+    // pendingSlotReply e slotFill do
+    // applyPendingRequest usam ESTE predicado
+    // (ordinal/genero/pedido novo nunca viram titulo
+    // no expandedFill). Devolve o titulo limpo
+    // (sem sufixo de temporada) ou null.
+    private fun pAXSlotTitle(q: String): String? {
+        val (base, _) = pAXSlotSeason(q)
+        val tokens = base.split(" ")
+            .filter { it.isNotBlank() }
+        if (tokens.isEmpty() || tokens.size > 12) {
+            return null
+        }
+        if (pAXOrdinalPhrase(base)) return null
+        if (base in setOf(
+                "nao sei", "sei la", "qualquer um",
+                "qualquer", "esse ai", "esse", "essa",
+                "ele", "ela", "nenhum", "nenhuma",
+                "depois", "agora nao", "esquece",
+                "beleza", "ok", "aham", "entendi",
+                "show", "perfeito", "boa", "ta bom",
+                "certo", "combinado", "mais", "outro",
+                "outra", "outros", "outras", "continua",
+                "dele", "dela", "desse", "dessa",
+                "oi", "ola", "e ai",
+            )
+        ) return null
+        if (containsAny(
+                base, "recomenda", "reviews", "forum",
+                "feed", "qual a nota", "temporada",
+                "quantos", "como ", "o que voce",
+                "consegue", "da biblioteca", "de fora",
+                "sinopse", "tanto faz", "surpreende",
+                "surpreenda", "me fala um anime",
+                "tipo ", "estilo de", "que nem",
+                "parecido com", "sem internet",
+                "o que eu estava", "meus favoritos",
+                "conquista", "guarda que", "lembra que",
+                "anota que", "obrigado", "valeu",
+                "tchau", "ate mais", "que horas",
+                "ja salvou", "o que voce lembra",
+                "o que eu perguntei", "ja acabou",
+                "quem fez", "quantos episodios",
+            )
+        ) return null
+        if (Regex(
+                """^(mais|continua|e dele|e dela|""" +
+                    """e desse|e dessa|sim|nao|quero|""" +
+                    """manda|meu nome)\b""",
+            ).containsMatchIn(base) || Regex(
+                """^(e a nota|e as|e o|quantas|""" +
+                    """quantos|quem|qual|onde|como|""" +
+                    """por que|o que)\b""",
+            ).containsMatchIn(base)
+        ) return null
+        // Frase de genero ("um romance de escola bem
+        // fofo") e pedido de genero, nao titulo.
+        if (genreOf(base) != null &&
+            (tokens.size <= 3 || tokens.size <= 6 &&
+                containsAny(
+                    base, "um ", "uma ", " de ",
+                    "bem ", "muito ", "fofo", "escola",
+                    "curtinho", "curtinha",
+                ))
+        ) return null
+        val cleaned = base.removePrefix("agora ")
+            .removePrefix("troca para o ")
+            .removePrefix("troca para a ")
+            .removePrefix("troca para ")
+            .removePrefix("muda para ")
+            .removePrefix("volta para ")
+            .removePrefix("o anime ")
+            .removePrefix("anime ")
+            .removeSuffix(" no anilist").trim()
+        return cleaned.takeIf { it.length >= 2 }
+    }
+
+    // pAX B3: expande o template com o titulo do
+    // preenchimento; temporada do sufixo entra nas
+    // clausulas se o template ainda nao tem uma.
+    private fun pAXExpandTemplateTitle(
+        template: String,
+        title: String,
+        seasonPhrase: String?,
+    ): String {
+        val comTemporada = if (seasonPhrase != null &&
+            "temporada" !in template
+        ) {
+            template.replace(
+                " de __titulo__",
+                " $seasonPhrase de __titulo__",
+            )
+        } else template
+        return comTemporada.replace(
+            "__titulo__", normalizeInformal(title),
+        )
+    }
+
+    private fun pAXExpandTemplate(
+        template: String,
+        q: String,
+    ): String? {
+        val title = pAXSlotTitle(q) ?: return null
+        val (_, seasonPhrase) = pAXSlotSeason(q)
+        val corrected = ReiIaFuzzy
+            .correctKnownTitle(title).corrected
+        return pAXExpandTemplateTitle(
+            template, corrected, seasonPhrase,
+        )
+    }
 
     // pAW: resto misto preservavel — so o resto de
     // recomendacao sobrevive a interrupcao/slot;
@@ -1788,16 +1982,23 @@ class ReiIaBrain(
                 """decima) temporada\b""",
         ).find(q)?.groupValues?.get(1)
         val seasonNum = Regex(
-            """\btemporada (\d+)\b|\b(\d+)a temporada\b""",
+            """\btemporada (\d+)\b|\b(\d+)a temporada\b|""" +
+                """\bseason (\d+)\b|\bs(\d+)\b""",
         ).find(q)?.let {
-            it.groupValues[1].ifBlank { it.groupValues[2] }
+            it.groupValues.drop(1)
+                .firstOrNull { g -> g.isNotBlank() }
         }
         val titleOrPlaceholder =
             title?.let { normalizeInformal(it) }
                 ?: "__titulo__"
         val clauses = mutableListOf<Pair<String, String>>()
+        // pAX B5: nota do fallback carrega a mesma
+        // temporada das reviews (nunca S1 + S2).
         if (querNota) clauses +=
-            "a nota" to pAWClause("nota", titleOrPlaceholder)
+            "a nota" to pAWClause(
+                "nota", titleOrPlaceholder,
+                seasonWord, seasonNum,
+            )
         if (querReviews) clauses +=
             "as reviews" to pAWClause(
                 "reviews", titleOrPlaceholder,
@@ -15780,34 +15981,17 @@ class ReiIaBrain(
         // Nome curto sem pedido explicito = preencheu
         // o slot; pausa grava o pedido EXPANDIDO,
         // nunca o titulo pelado.
+        // pAX B3: mesmo predicado do pendingSlotReply
+        // (pAXSlotTitle) — ordinal/genero nao viram
+        // titulo no expandedFill, e "frieren segunda
+        // temporada" preenche com temporada na
+        // clausula em vez de matar o template.
+        val slotOrdinal = template != null &&
+            pAXOrdinalPhrase(q)
         val slotFill = template != null && !preservaSlot &&
-            q.split(" ").filter { it.isNotBlank() }
-                .size <= 12 &&
-            !containsAny(
-                q, "recomenda", "reviews", "forum",
-                "feed", "qual a nota", "temporada",
-                "quantos", "como ", "o que voce",
-                "consegue", "da biblioteca", "de fora",
-                "sinopse",
-            ) && !Regex(
-                """^(mais|continua|sim|nao|quero|manda)\b""",
-            ).containsMatchIn(q) &&
-            !(genreOf(q) != null &&
-                q.split(" ").filter { it.isNotBlank() }
-                    .size <= 3)
+            pAXSlotTitle(q) != null
         val expandedFill = if (slotFill) {
-            template?.replace(
-                "__titulo__",
-                normalizeInformal(
-                    ReiIaFuzzy.correctKnownTitle(
-                        q.removePrefix("agora ")
-                            .removePrefix("o anime ")
-                            .removePrefix("anime ")
-                            .removeSuffix(" no anilist")
-                            .trim(),
-                    ).corrected,
-                ),
-            )
+            template?.let { pAXExpandTemplate(it, q) }
         } else null
         // Template velho propagado sem uso: troca de
         // assunto substantiva mata o slot; turno que
@@ -15818,10 +16002,20 @@ class ReiIaBrain(
             val ctx = r.context ?: return r
             if (sessionSlotReq == null ||
                 ctx.pendingSlotRequest != sessionSlotReq ||
-                preservaSlot || slotFill
+                preservaSlot || slotFill || slotOrdinal
             ) return r
             return r.copy(
                 context = ctx.copy(
+                    // pAX B4: troca substantiva que mata
+                    // o template mata tambem o resto
+                    // misto velho (mais/retry/interrupcao
+                    // ordinal sao preservaSlot/ancora e
+                    // nao chegam aqui como troca).
+                    pendingRequest = if (
+                        resto != null &&
+                        ctx.pendingRequest == resto &&
+                        !pAWInterrupcaoOrdinal(q)
+                    ) null else ctx.pendingRequest,
                     pendingSlotRequest = null,
                     pendingSlot = if (
                         ctx.pendingSlot ==
@@ -16394,6 +16588,9 @@ class ReiIaBrain(
             "forum", "feed", "sinopse", "score",
             "media", "avaliacao",
         )) return false
+        // pAX B4: ordinal de episodio/temporada com
+        // titulo explicito nao e interrupcao do lote.
+        if (!pAWInterrupcaoOrdinal(q)) return false
         val lote = session.history.asReversed()
             .firstOrNull { it.cards.size >= 2 }
             ?.cards.orEmpty()
@@ -20201,13 +20398,22 @@ class ReiIaBrain(
                             },
                         )
                     } else {
+                        // pAX B1: resumo da nota limpo e
+                        // rotulo pela necessidade real
+                        // (flag errada/cache nao vaza
+                        // ingles/img320 como portugues).
+                        val topOk = top.translated &&
+                            pAWCommentLabel(
+                                top.summary, top.translated,
+                                en,
+                            ).isEmpty()
                         append(
                             if (en) {
                                 "\nIn the top review" +
                                     (top.userName?.let { ", by $it" } ?: "") +
                                     (top.score?.let { " (score ${communityScore(it, true)})" } ?: "") +
-                                    ": \u201c${top.summary}\u201d" +
-                                    (if (top.translated) {
+                                    ": \u201c${pAWCleanMarkup(top.summary)}\u201d" +
+                                    (if (topOk) {
                                         " (in English; may contain spoilers)."
                                     } else {
                                         " (in Portuguese, as written on AniList; may contain spoilers)."
@@ -20216,8 +20422,8 @@ class ReiIaBrain(
                                 "\nNa review mais votada" +
                                     (top.userName?.let { ", do $it" } ?: "") +
                                     (top.score?.let { " (nota ${communityScore(it)})" } ?: "") +
-                                    ": “${top.summary}”" +
-                                    (if (top.translated) {
+                                    ": “${pAWCleanMarkup(top.summary)}”" +
+                                    (if (topOk) {
                                         " (em português; pode ter spoiler)."
                                     } else {
                                         " (em inglês, como está no AniList; pode ter spoiler)."
@@ -20482,15 +20688,26 @@ class ReiIaBrain(
                     )
                 } else {
                     val en = ctx.language == "en"
-                    val allTranslated = batch.all { it.translated }
+                    // pAX B1: cabecalho pela necessidade
+                    // real de rotulo, nao pela flag
+                    // (lote todo translated=true errado
+                    // nao vira "resumos em portugues").
+                    val precisaRotulo = batch.map {
+                        pAWCommentLabel(
+                            it.summary, it.translated, en,
+                        ).isNotEmpty()
+                    }
                     val langNote = when {
-                        en && allTranslated -> "in English"
-                        en && batch.any { it.translated } ->
-                            "part in English, part in Portuguese (marked on each one)"
-                        en -> "as written on AniList, in Portuguese"
-                        allTranslated -> "resumos em português"
-                        batch.any { it.translated } -> "parte em português, parte em inglês (marcado em cada um)"
-                        else -> "resumos como estão no AniList, em inglês"
+                        precisaRotulo.none { it } && en ->
+                            "in English"
+                        precisaRotulo.none { it } ->
+                            "resumos em português"
+                        precisaRotulo.all { it } && en ->
+                            "as written on AniList, in Portuguese"
+                        precisaRotulo.all { it } ->
+                            "resumos como estão no AniList, em inglês"
+                        en -> "part in English, part in Portuguese (marked on each one)"
+                        else -> "parte em português, parte em inglês (marcado em cada um)"
                     }
                     val seasonNote = when {
                         temporadaPedida && en ->
@@ -20530,20 +20747,25 @@ class ReiIaBrain(
                             }
                         } else {
                             capNote + intro + "\n" + batch.joinToString("\n") { review ->
-                                "• “${review.summary}”" +
+                                // pAX B1: resumo limpo +
+                                // rotulo real por item,
+                                // mesmo com flag errada.
+                                val rotulo = pAWCommentLabel(
+                                    review.summary,
+                                    review.translated, en,
+                                )
+                                "• “${pAWCleanMarkup(review.summary)}”" +
                                     (review.userName?.let { " — $it" } ?: "") +
                                     (review.score?.let {
                                         if (en) ", score ${communityScore(it, true)}"
                                         else ", nota ${communityScore(it)}"
                                     } ?: "") +
-                                    if (batch.any { it.translated } && batch.any { !it.translated }) {
-                                        when {
-                                            review.translated && en -> " (in English)"
-                                            review.translated -> " (em português)"
-                                            en -> " (in Portuguese)"
-                                            else -> " (em inglês)"
-                                        }
-                                    } else ""
+                                    rotulo.ifEmpty {
+                                        if (precisaRotulo.any { it }) {
+                                            if (en) " (in English)"
+                                            else " (em português)"
+                                        } else ""
+                                    }
                             }
                         },
                         sourceLabel = communitySourceLabel(ctx.language == "en"),
@@ -20648,17 +20870,21 @@ class ReiIaBrain(
                             "I found no episode $episode discussion about $name among the " +
                                 "AniList forum topics. Its most recent ones are:\n" +
                                 all.take(3).joinToString("\n") { thread ->
-                                    "• ${thread.title}" +
-                                        if (thread.translated) ""
-                                        else communityUntranslatedLabel(true)
+                                    "• ${pAWCleanMarkup(thread.title)}" +
+                                        pAWCommentLabel(
+                                            thread.title,
+                                            thread.translated, true,
+                                        )
                                 }
                         else ->
                             "Não achei discussão do episódio $episode de $name entre os tópicos do " +
                                 "fórum do AniList. Os mais recentes dele são:\n" +
                                 all.take(3).joinToString("\n") { thread ->
-                                    "• ${thread.title}" +
-                                        if (thread.translated) ""
-                                        else communityUntranslatedLabel(false)
+                                    "• ${pAWCleanMarkup(thread.title)}" +
+                                        pAWCommentLabel(
+                                            thread.title,
+                                            thread.translated, false,
+                                        )
                                 }
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
@@ -20721,8 +20947,13 @@ class ReiIaBrain(
                                         "Fala “pode com spoiler” que eu mostro."
                                 }
                             } else capNote + intro + "\n" + batch.joinToString("\n") { thread ->
-                                "• ${thread.title}" +
-                                    (if (thread.translated) "" else communityUntranslatedLabel(en)) +
+                                // pAX B1: titulo limpo +
+                                // rotulo real (flag errada).
+                                "• ${pAWCleanMarkup(thread.title)}" +
+                                    pAWCommentLabel(
+                                        thread.title,
+                                        thread.translated, en,
+                                    ) +
                                     (thread.replyCount?.let {
                                         " — $it " + if (en) {
                                             if (it == 1) "reply" else "replies"
@@ -21057,8 +21288,11 @@ class ReiIaBrain(
                     en ->
                         capNote + criterioNote + "The busiest AniList forum topics are:\n" +
                             batch.joinToString("\n") { thread ->
-                                "• ${thread.title}" +
-                                    (if (thread.translated) "" else communityUntranslatedLabel(true)) +
+                                "• ${pAWCleanMarkup(thread.title)}" +
+                                    pAWCommentLabel(
+                                        thread.title,
+                                        thread.translated, true,
+                                    ) +
                                     (thread.replyCount?.let {
                                         " — $it ${if (it == 1) "reply" else "replies"}"
                                     } ?: "")
@@ -21066,8 +21300,11 @@ class ReiIaBrain(
                     else ->
                         capNote + criterioNote + "Os tópicos mais movimentados do fórum do AniList são:\n" +
                             batch.joinToString("\n") { thread ->
-                                "• ${thread.title}" +
-                                    (if (thread.translated) "" else communityUntranslatedLabel(false)) +
+                                "• ${pAWCleanMarkup(thread.title)}" +
+                                    pAWCommentLabel(
+                                        thread.title,
+                                        thread.translated, false,
+                                    ) +
                                     (thread.replyCount?.let {
                                         " — $it ${if (it == 1) "resposta" else "respostas"}"
                                     } ?: "")
@@ -21203,10 +21440,18 @@ class ReiIaBrain(
                     "${activity.userName} posted in the feed (text hidden to avoid spoilers)"
                 semSpoiler ->
                     "${activity.userName} postou no feed (texto oculto pra não dar spoiler)"
-                en -> "${activity.userName} posted: \u201c${activity.text}\u201d" +
-                    (if (activity.textTranslated) "" else communityUntranslatedLabel(true))
-                else -> "${activity.userName} postou: “${activity.text}”" +
-                    (if (activity.textTranslated) "" else communityUntranslatedLabel(false))
+                // pAX B1: texto do feed limpo +
+                // rotulo real (flag errada).
+                en -> "${activity.userName} posted: \u201c${pAWCleanMarkup(activity.text)}\u201d" +
+                    pAWCommentLabel(
+                        activity.text,
+                        activity.textTranslated, true,
+                    )
+                else -> "${activity.userName} postou: “${pAWCleanMarkup(activity.text)}”" +
+                    pAWCommentLabel(
+                        activity.text,
+                        activity.textTranslated, false,
+                    )
             }
         }
         val status = activity.status.orEmpty().lowercase()
@@ -21234,10 +21479,16 @@ class ReiIaBrain(
             activity.text.isNullOrBlank() -> ""
             semSpoiler && en -> " (text hidden to avoid spoilers)"
             semSpoiler -> " (texto oculto pra não dar spoiler)"
-            en -> ": \u201c${activity.text}\u201d" +
-                if (activity.textTranslated) "" else communityUntranslatedLabel(true)
-            else -> ": “${activity.text}”" +
-                if (activity.textTranslated) "" else communityUntranslatedLabel(false)
+            en -> ": \u201c${pAWCleanMarkup(activity.text.orEmpty())}\u201d" +
+                pAWCommentLabel(
+                    activity.text.orEmpty(),
+                    activity.textTranslated, true,
+                )
+            else -> ": “${pAWCleanMarkup(activity.text.orEmpty())}”" +
+                pAWCommentLabel(
+                    activity.text.orEmpty(),
+                    activity.textTranslated, false,
+                )
         }
         return "${activity.userName} $action$media$progress$texto"
     }
@@ -25926,10 +26177,15 @@ class ReiIaBrain(
             val slotReq = ctx.pendingSlotRequest
             val slotExpandedSim = slotReq
                 ?.takeUnless { "__titulo__" in it }
+            // pAX B2: sim so executa (a) expandido
+            // em pausa, (b) pendingRequest real pelo
+            // caminho do retry, (c) oferta explicita
+            // com "quer" e kinds no trecho. Nunca
+            // inventa kinds de mencao/pausa/nome.
             if (slotExpandedSim != null &&
                 (asksRetry(lastNorm) || containsAny(
-                    lastNorm, "quer", "nota", "reviews",
-                    "forum", "pausa", "tenta de novo",
+                    lastNorm, "quer", "pausa",
+                    "tenta de novo",
                 ))
             ) {
                 return reply(
@@ -25954,25 +26210,63 @@ class ReiIaBrain(
                     context = ctx,
                 )
             }
-            val ofertaComunidade = containsAny(
-                lastNorm, "quer a nota", "quer as reviews",
-                "quer o forum", "quer que eu veja a nota",
-                "quer que eu veja as reviews",
-                "quer que eu abra", "nota, as reviews",
-                "reviews ou o forum", "me fala o nome",
-                "de qual anime", "tenta de novo",
-                "pediu uma pausa",
-            ) && !containsAny(
-                lastNorm, "recomendacao", "separar",
-                "separo", "parecidos",
-            )
-            if (ofertaComunidade) {
-                // pAW B2: kinds so do trecho da oferta
-                // ("nota alta... quer as reviews?" so
-                // oferece reviews, nao nota de novo).
-                val ofertaTrecho = lastNorm
-                    .substringAfterLast("quer")
-                val kindsOferecidos = mutableListOf<String>()
+            // (b) pausa de kind unico: pendencia real
+            // em pendingRequest (nao e resto misto)
+            // reexecuta igual "tenta de novo", so ela.
+            val pendSim = ctx.pendingRequest
+                ?.takeUnless { pAQRestoPendente(it) }
+            if (pendSim != null &&
+                (asksRetry(lastNorm) || containsAny(
+                    lastNorm, "pausa", "tenta de novo",
+                    "pede de novo",
+                ))
+            ) {
+                val retrySim = retryReply(
+                    "tenta de novo", personality,
+                    session, memories, memoryEnabled,
+                )
+                if (retrySim != null) {
+                    // Sucesso consome a pendencia (o
+                    // "sim" externo nao e isRetry no
+                    // applyPendingRequest); pausa nova
+                    // mantem ela pro proximo retry.
+                    return retrySim.copy(
+                        context = (retrySim.context
+                            ?: ctx).copy(
+                            pendingRequest = if (
+                                asksRetry(
+                                    retrySim.text,
+                                    retrySim.cards
+                                        .isNotEmpty(),
+                                )
+                            ) pendSim
+                            else pAWResto(session),
+                        ),
+                    )
+                }
+                return ReiIaReply(
+                    "Beleza! Me fala o pedido de novo " +
+                        "que eu tento direto.",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+            // (c) oferta explicita: exige "quer" e
+            // kinds DENTRO do trecho da oferta;
+            // kinds vazios caem no ack, sem default.
+            val ofertaTrecho = Regex("""\bquer\b""")
+                .findAll(lastNorm).lastOrNull()
+                ?.let {
+                    lastNorm.substring(it.range.last + 1)
+                } ?: ""
+            val kindsOferecidos = mutableListOf<String>()
+            if (ofertaTrecho.isNotEmpty() &&
+                !containsAny(
+                    lastNorm, "recomendacao", "separar",
+                    "separo", "parecidos", "complete",
+                    "completo",
+                )
+            ) {
                 if ("nota" in ofertaTrecho) {
                     kindsOferecidos += "nota"
                 }
@@ -25982,11 +26276,17 @@ class ReiIaBrain(
                 if ("forum" in ofertaTrecho) {
                     kindsOferecidos += "forum"
                 }
-                if (kindsOferecidos.isEmpty()) {
-                    kindsOferecidos += listOf(
-                        "nota", "reviews", "forum",
-                    )
+                if ("feed" in ofertaTrecho) {
+                    kindsOferecidos += "feed"
                 }
+                if ("sinopse" in ofertaTrecho) {
+                    kindsOferecidos += "sinopse"
+                }
+                if ("temporadas" in ofertaTrecho) {
+                    kindsOferecidos += "temporadas"
+                }
+            }
+            if (kindsOferecidos.isNotEmpty()) {
                 val focus = ctx.communityTitle
                     ?: session.focusTitle
                 if (!focus.isNullOrBlank()) {
@@ -26043,9 +26343,8 @@ class ReiIaBrain(
                 ?: session.focusTitle
             return ReiIaReply(
                 if (!assunto.isNullOrBlank()) {
-                    "Beleza! De $assunto eu já te " +
-                        "mostrei o que você pediu. " +
-                        "Quer outra coisa dele?"
+                    "Beleza! De $assunto, quer " +
+                        "outra coisa dele?"
                 } else {
                     "Beleza, Rei! Me fala o que você " +
                         "quer ver que eu já separo."
@@ -29903,6 +30202,63 @@ class ReiIaBrain(
         ) return null
         val tokens = q.split(" ").filter { it.isNotBlank() }
         if (tokens.isEmpty() || tokens.size > 12) return null
+        // pAX B3: ordinal puro ("o segundo da lista",
+        // "terceiro da lista") resolve pelo lote ou
+        // re-pergunta — nunca expande titulo literal
+        // nem mata o template.
+        if (pAXOrdinalPhrase(q) && slot in setOf(
+                "communityTitle", "title", "titleOrGenre",
+            )
+        ) {
+            val lote = session.history.asReversed()
+                .firstOrNull { it.cards.size >= 2 }
+                ?.cards.orEmpty()
+            val idx = if (lote.isNotEmpty()) {
+                pAEOrdinalIndex(q, lote.size)
+            } else null
+            val cardTitle = idx?.let {
+                lote.getOrNull(it)?.title
+            }
+            if (cardTitle.isNullOrBlank()) {
+                return ReiIaReply(
+                    "Qual deles? Me fala o nome do " +
+                        "anime que eu vejo direto, sem " +
+                        "chutar outro da lista.",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+            val template = ctx.pendingSlotRequest
+                ?.takeIf { "__titulo__" in it }
+            return if (template != null) {
+                reply(
+                    pAXExpandTemplateTitle(
+                        template, cardTitle, null,
+                    ),
+                    personality,
+                    session.copy(
+                        context = ctx.copy(
+                            pendingSlot = "communityTitle",
+                            pendingSlotRequest = null,
+                        ),
+                    ),
+                    memories, memoryEnabled,
+                )
+            } else if (slot == "communityTitle" ||
+                ctx.intent == "community"
+            ) {
+                slotCommunityReply(q, cardTitle, session)
+            } else bareTitleReply(cardTitle, session)
+        }
+        // pAX B3: template armado so preenche com o
+        // predicado unico (pAXSlotTitle); resto segue
+        // dispatch normal sem virar titulo literal.
+        if (ctx.pendingSlotRequest
+                ?.contains("__titulo__") == true &&
+            slot in setOf(
+                "communityTitle", "title", "titleOrGenre",
+            ) && pAXSlotTitle(q) == null
+        ) return null
         // Pedido explícito novo manda; slot não sequestra.
         if (containsAny(
                 q, "recomenda", "tanto faz", "surpreende", "surpreenda",
@@ -29917,7 +30273,12 @@ class ReiIaBrain(
                 // Pergunta nova nunca vira título do slot.
                 || Regex("^(e a nota|e as|e o|quantas|quantos|quem|qual|onde|como|por que|o que)\\b")
                     .containsMatchIn(q)
-                || containsAny(q, "temporada", "ja acabou", "quem fez", "quantos episodios")
+                // pAX B3: "frieren segunda temporada"
+                // preenche (sufixo); temporada fora do
+                // sufixo continua pedido novo.
+                || ("temporada" in q &&
+                    pAXSlotTitle(q) == null)
+                || containsAny(q, "ja acabou", "quem fez", "quantos episodios")
                 || (genreOf(q) != null && tokens.size <= 3 && slot == "communityTitle")
                 || q in setOf(
                 "mais", "outro", "outra", "outros", "outras", "continua",
@@ -29996,11 +30357,17 @@ class ReiIaBrain(
                 }
             }
             else -> { // communityTitle / title
+                // pAX B3: titulo limpo do predicado
+                // unico (sufixo de temporada fora).
                 val title = ReiIaFuzzy.correctKnownTitle(
-                    q.removePrefix("agora ").removePrefix("troca para o ")
-                        .removePrefix("troca para a ").removePrefix("troca para ")
-                        .removePrefix("muda para ").removePrefix("volta para ")
-                        .removePrefix("o anime ").removePrefix("anime ")
+                    pAXSlotTitle(q) ?: q.removePrefix("agora ")
+                        .removePrefix("troca para o ")
+                        .removePrefix("troca para a ")
+                        .removePrefix("troca para ")
+                        .removePrefix("muda para ")
+                        .removePrefix("volta para ")
+                        .removePrefix("o anime ")
+                        .removePrefix("anime ")
                         .removeSuffix(" no anilist").trim(),
                 ).corrected
                 if (title.length < 2) null
@@ -30014,11 +30381,12 @@ class ReiIaBrain(
                     // marcador pra reply() nao limpar o
                     // resto misto; template sai da
                     // sessao pra nao propagar velho.
-                    val expanded = ctx.pendingSlotRequest
-                        .replace(
-                            "__titulo__",
-                            normalizeInformal(title),
-                        )
+                    val expanded = pAXExpandTemplate(
+                        ctx.pendingSlotRequest, q,
+                    ) ?: ctx.pendingSlotRequest.replace(
+                        "__titulo__",
+                        normalizeInformal(title),
+                    )
                     reply(
                         expanded, personality,
                         session.copy(

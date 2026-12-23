@@ -60,6 +60,14 @@ class ReiIaBrainHarnessTest {
         // markup, flag translated errada).
         var commentText = "comentario harness"
         var commentTranslated = true
+        // pAX B1: resumo/topico/feed crus com flag
+        // translated errada (cache do print).
+        var reviewSummary = "Review boa do harness"
+        var reviewTranslated = true
+        var threadTitle = "Topico harness"
+        var threadTranslated = true
+        var activityText = "atividade"
+        var activityTranslated = true
         // pAQ: fake pools — metade curta e
         // colisao distinct configuraveis.
         var shortLocal = false
@@ -74,7 +82,8 @@ class ReiIaBrainHarnessTest {
         fun cardAni(title: String) =
             AiAnimeCard(0, title, aniListId = 555)
         fun review() = AiCommunityReview(
-            "Review boa do harness", 90, "harness", true)
+            reviewSummary, 90, "harness",
+            reviewTranslated)
         fun stats(title: String) = AiCommunityStats(
             cardAni(title), 87, 85, 1234, 56,
             mapOf(90 to 10), mapOf("COMPLETED" to 10),
@@ -178,15 +187,15 @@ class ReiIaBrainHarnessTest {
         episode: Int?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; if (pausaSe("forum")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, "Topico harness", 3, "harness", true)))) }
+    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; if (pausaSe("forum")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated)))) }
 
     override suspend fun comunidadeFeed(
         title: String?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, "atividade", true)))) }
+    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, activityText, activityTranslated)))) }
 
-    override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> = run { calls += "forumGeral"; AiResult.Ok(listOf(AiCommunityThread(1, "Topico harness", 3, "harness", true))) }
+    override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> = run { calls += "forumGeral"; AiResult.Ok(listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated))) }
 
     override suspend fun comunidadeComentarios(
         title: String,
@@ -1814,6 +1823,272 @@ class ReiIaBrainHarnessTest {
         assertEquals(ctx.lastPairs,
             loaded.context.lastPairs)
         println("HARNESS N-copy-store PASS")
+    }
+
+    // pAX rodada 3: bloqueantes B1-B5 do juiz
+    // (juiz-rodada1-1044) com casos executaveis.
+    @Test
+    fun `O juiz B1 a B5 resumo sim slot resto temporada`() {
+        // B1 reviews: ingles + img320, flag errada.
+        run {
+            val gw = FakeGateway().apply {
+                reviewSummary = "man the ending song " +
+                    "img320(https://example.com/a.png) " +
+                    "hits different"
+                reviewTranslated = true
+            }
+            val r = ask(gw, "reviews de frieren")
+            assertSemTravei("B1 reviews", r)
+            assertFalse("markup vazou: ${r.text}",
+                r.text.contains("img320") ||
+                    r.text.contains("example.com"))
+            assertTrue("rotulo ingles: ${r.text}",
+                r.text.contains("(em inglês)"))
+            assertFalse("cabecalho honesto: ${r.text}",
+                r.text.contains("resumos em português"))
+        }
+        // B1 forum + feed: mesmo vazamento.
+        run {
+            val gw = FakeGateway().apply {
+                threadTitle = "the ending song " +
+                    "discussion " +
+                    "img800(https://example.com/b.png) " +
+                    "is great"
+                threadTranslated = true
+                activityText = "man the ending song " +
+                    "img320(https://example.com/c.png) " +
+                    "hits different"
+                activityTranslated = true
+            }
+            val rf = ask(gw, "forum de frieren")
+            assertSemTravei("B1 forum", rf)
+            assertFalse("markup forum: ${rf.text}",
+                rf.text.contains("img800") ||
+                    rf.text.contains("example.com"))
+            assertTrue("rotulo forum: ${rf.text}",
+                rf.text.contains("(em inglês)"))
+            val rd = ask(gw, "feed de frieren")
+            assertSemTravei("B1 feed", rd)
+            assertFalse("markup feed: ${rd.text}",
+                rd.text.contains("img320") ||
+                    rd.text.contains("example.com"))
+            assertTrue("rotulo feed: ${rd.text}",
+                rd.text.contains("(em inglês)"))
+        }
+        // B2 pausa kind unico: sim reexecuta so ela.
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityTitle = "Frieren",
+                    communityKind = "nota",
+                    pendingRequest =
+                        "qual a nota de frieren"),
+                history = listOf(
+                    ReiIaMessage("u1", true,
+                        "qual a nota de frieren"),
+                    ReiIaMessage("r1", false,
+                        "O AniList pediu uma pausa " +
+                            "de uns 30s. Espera um " +
+                            "pouquinho e pede de novo."),
+                ))
+            val (r, _) = turn(gw, "sim", session)
+            assertSemGenerico(r)
+            assertTrue("nota frieren: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("nota:") &&
+                        it.contains("frieren", true)
+                })
+            assertTrue("sem kinds inventados: " +
+                "${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("reviews:") ||
+                        it.startsWith("forum:")
+                })
+            assertEquals(null,
+                r.context?.pendingRequest)
+            assertNuncaBuscouFrase(gw)
+        }
+        // B2 sem oferta explicita: sim nao inventa.
+        for (ultima in listOf(
+            "Me fala o nome do anime que eu vejo a " +
+                "nota, as reviews e o forum dele.",
+            "Quer outra coisa dele?",
+        )) {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityTitle = "Frieren",
+                    communityKind = "nota"),
+                history = listOf(
+                    ReiIaMessage("u1", true,
+                        "qual a nota de frieren"),
+                    ReiIaMessage("r1", false, ultima),
+                ))
+            val (r, _) = turn(gw, "sim", session)
+            assertSemGenerico(r)
+            assertTrue("zero kinds [$ultima]: " +
+                "${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("nota:") ||
+                        it.startsWith("reviews:") ||
+                        it.startsWith("forum:")
+                })
+            assertEquals(null,
+                r.context?.pendingSlotRequest)
+        }
+        // B3 ordinal da lista preenche o template.
+        run {
+            val gw = FakeGateway()
+            val base = loteRamparts(gw)
+            val session = base.copy(
+                context = ReiConversationContext(
+                    intent = "community",
+                    pendingSlot = "communityTitle",
+                    pendingSlotRequest =
+                        "qual a nota de __titulo__ e " +
+                            "reviews de __titulo__"),
+                history = base.history + listOf(
+                    ReiIaMessage("u2", true,
+                        "nota e reviews do segundo"),
+                    ReiIaMessage("r2", false,
+                        "Qual anime da lista você " +
+                            "quer? Me fala o nome."),
+                ))
+            val (r, _) = turn(gw,
+                "o segundo da lista", session)
+            assertSemGenerico(r)
+            assertTrue("nota ramparts: ${gw.calls}",
+                gw.calls.any {
+                    it == "nota:the ramparts of ice"
+                })
+            assertTrue("reviews ramparts: ${gw.calls}",
+                gw.calls.any {
+                    it == "reviews:the ramparts of ice"
+                })
+            assertNuncaBuscouFrase(gw)
+        }
+        // B3 ordinal sem lote re-pergunta, template
+        // intacto, zero chamada.
+        run {
+            val gw = FakeGateway()
+            val template = "qual a nota de " +
+                "__titulo__ e reviews de __titulo__"
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    pendingSlot = "communityTitle",
+                    pendingSlotRequest = template),
+                history = listOf(
+                    ReiIaMessage("r1", false,
+                        "Qual anime da lista você " +
+                            "quer? Me fala o nome."),
+                ))
+            val (r, _) = turn(gw,
+                "terceiro da lista", session)
+            assertTrue("re-pergunta: ${r.text}",
+                r.text.contains("Qual deles"))
+            assertEquals(template,
+                r.context?.pendingSlotRequest)
+            assertTrue("zero calls: ${gw.calls}",
+                gw.calls.isEmpty())
+        }
+        // B3 titulo + temporada preenche o template
+        // com a temporada nas clausulas.
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    pendingSlot = "communityTitle",
+                    pendingSlotRequest =
+                        "qual a nota de __titulo__ e " +
+                            "reviews de __titulo__"),
+                history = listOf(
+                    ReiIaMessage("r1", false,
+                        "Qual anime da lista você " +
+                            "quer? Me fala o nome."),
+                ))
+            val (r, _) = turn(gw,
+                "frieren segunda temporada", session)
+            assertSemGenerico(r)
+            assertTrue("nota frieren: ${gw.calls}",
+                gw.calls.any { it == "nota:frieren" })
+            assertTrue("reviews frieren: ${gw.calls}",
+                gw.calls.any {
+                    it == "reviews:frieren"
+                })
+            assertTrue("temporada na clausula: " +
+                "${r.text}",
+                r.text.contains("temporada pedida") ||
+                    r.text.contains(
+                        "temporada que você pediu"))
+            assertNuncaBuscouFrase(gw)
+        }
+        // B4 resto misto nao e imortal: pedido novo
+        // com titulo explicito troca de assunto.
+        run {
+            val gw = FakeGateway()
+            val resto = "recomenda 4 da biblioteca " +
+                "e 4 do anilist"
+            val session = loteSession(gw,
+                ReiConversationContext(
+                    pendingRequest = resto))
+            val (r, _) = turn(gw,
+                "reviews do primeiro episódio " +
+                    "de frieren", session)
+            assertSemGenerico(r)
+            assertFalse("resto imortal: ${r.context}",
+                r.context?.pendingRequest == resto)
+        }
+        // B4 template + resto: troca substantiva
+        // mata os dois (template suspenso, resto fora).
+        run {
+            val gw = FakeGateway()
+            val resto = "recomenda 4 da biblioteca " +
+                "e 4 do anilist"
+            val session = loteSession(gw,
+                ReiConversationContext(
+                    intent = "community",
+                    pendingSlot = "communityTitle",
+                    pendingSlotRequest =
+                        "qual a nota de __titulo__ e " +
+                            "reviews de __titulo__",
+                    pendingRequest = resto))
+            val (r, _) = turn(gw,
+                "reviews do primeiro episódio " +
+                    "de frieren", session)
+            assertSemGenerico(r)
+            assertFalse("resto imortal: ${r.context}",
+                r.context?.pendingRequest == resto)
+            assertEquals(null,
+                r.context?.pendingSlotRequest)
+        }
+        // B5 temporada nao vaza pro outro titulo e
+        // nota carrega a temporada dela.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "nota de frieren s2 e reviews " +
+                    "de naruto")
+            assertSemTravei("B5 vazamento", r)
+            assertTrue("nota frieren: ${gw.calls}",
+                gw.calls.any { it == "nota:frieren" })
+            assertTrue("reviews naruto: ${gw.calls}",
+                gw.calls.any {
+                    it == "reviews:naruto"
+                })
+            assertTrue("nota com temporada: ${r.text}",
+                r.text.contains(
+                    "temporada que você pediu"))
+            assertFalse("reviews sem temporada " +
+                "herdada: ${r.text}",
+                r.text.contains(
+                    "reviews do AniList são da entrada"))
+        }
+        println("HARNESS O-juiz-B1-B5 PASS")
     }
 
     @Test
