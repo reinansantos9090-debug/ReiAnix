@@ -62,7 +62,7 @@ class ReiIaBrainHarnessTest {
 
     override suspend fun buscar(term: String, limit: Int): AiResult<List<AiAnimeCard>> = run { calls += "buscar:$term"; AiResult.Ok(local.filter { it.title.contains(term, true) }.ifEmpty { local }.take(limit)) }
 
-    override suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails> = run { calls += "detalhes:$animeId"; val c = local.firstOrNull { it.animeId == animeId } ?: local.first(); AiResult.Ok(AiDetails(card = c, synopsis = "Sinopse harness", statusLabel = null, personalRating = "8.7", available = 12, watched = 3, remaining = 9, nextLabel = "T1 E4", missingNumbers = emptyList(), seasons = listOf(1))) // pAQ: AiDetails assinatura real (card/synopsis/statusLabel/personalRating/available/watched/remaining/nextLabel/missingNumbers/seasons) }
+    override suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails> = run { calls += "detalhes:$animeId"; val c = local.firstOrNull { it.animeId == animeId } ?: local.first(); AiResult.Ok(AiDetails(card = c, synopsis = "Sinopse harness", statusLabel = null, personalRating = "8.7", available = 12, watched = 3, remaining = 9, nextLabel = "T1 E4", missingNumbers = emptyList(), seasons = listOf(1))) } // pAR: fecha o run de detalhesEProgresso; antes a chave caia no comentario pAQ e os overrides seguintes viravam locais
 
     override suspend fun favoritosEColecoes(limit: Int): AiResult<AiFavorites> = run { calls += "favoritos"; AiResult.Ok(AiFavorites(local.take(limit), listOf("Harness" to 3))) }
 
