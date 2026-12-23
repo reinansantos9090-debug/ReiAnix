@@ -890,8 +890,29 @@ class ReiIaBrain(
                 )
             ) return false
             if (alvoInfinitivo) return false
-            return seg.drop(1)
-                .any { ehConteudoClausula(it) }
+            // R15 agenteRei14: fronteira sem
+            // virgula so com clausula anterior
+            // COMPLETA (verbo governante +
+            // objeto depois dele): "nao quero
+            // filme manda acao", "nao passei
+            // um dia ruim indica". Intensifi-
+            // cador adverbial sem verbo ("nao
+            // de forma alguma guarda", "nao
+            // por nada guarda") NAO e fronteira
+            // — palavra solta fora de lista
+            // nunca quebra o governo do nao.
+            val toks = seg.drop(1)
+            fun ehVerboGovernante(t: String) =
+                t in auxiliarClausula ||
+                    t in formasPedido ||
+                    Regex("(ei|ou|amos|aram)$")
+                        .containsMatchIn(t)
+            return toks.indices.any { i ->
+                ehVerboGovernante(toks[i]) &&
+                    toks.drop(i + 1).any {
+                        ehConteudoClausula(it)
+                    }
+            }
         }
         fun verboNegado(m: MatchResult): Boolean {
             val alvoIdx = indiceToken(m.range.first)
