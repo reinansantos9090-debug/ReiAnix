@@ -8,8 +8,8 @@ import kotlin.math.ln
  * Classificador de intenção leve do Rei (2026-12-23, equipe fixa):
  * Naive Bayes multinomial em Kotlin puro, sem dependência nova,
  * treinado na primeira chamada a partir dos exemplos embutidos
- * abaixo (516 frases pt-BR informais, ~35 KB de fonte; vocabulário
- * unigrama+bigrama ~2 mil features). Bem abaixo do teto de 1-5 MB
+ * abaixo (670 frases pt-BR informais, ~42 KB de fonte; vocabulário
+ * unigrama+bigrama ~2,5 mil features). Bem abaixo do teto de 1-5 MB
  * somado ao cérebro: nenhum modelo binário, nenhum download.
  *
  * Contrato de segurança (sinal AUXILIAR, nunca substitui regra):
@@ -612,6 +612,189 @@ object ReiIntentClassifier {
         ),
     )
 
+
+    /** pBA rodada7: expansao das baterias
+     * treino-*.md/treino50-*.md (154 frases,
+     * titulos trocados por "esse anime" pra
+     * nao decorar titulo; held-out da rodada3
+     * ficou fora do treino e subiu de 52 pra
+     * 62/69 no espelho de calibracao). */
+    private val BATTERY_EXAMPLES:
+        Map<ReiIntent, List<String>> = mapOf(
+        ReiIntent.RECOMENDACAO to listOf(
+            "me da 3 de ficcao de fora",
+            "quero 8 comedias que eu nao tenho",
+            "uns 5 de fantasia do anilist ai",
+            "agora portugues 1 drama de fora",
+            "indica 1 filme pra ver com meu pai",
+            "me indica 1 anime de romance de fora",
+            "me indica um anime curto pra maratonar hj",
+            "me mostra 4 romances da biblioteca",
+            "me mostra seis da minha biblioteca pra escolher",
+            "me recomenda 2 parecidos de fora",
+            "na minha biblioteca tem algum de terror bom",
+            "passa 4 de aventura de fora",
+            "quero 2 de misterio de fora",
+            "quero de fora da biblioteca nao os meus",
+            "recomenda 3 romances de fora da minha biblioteca",
+            "ta serio agora 2 de misterio de fora",
+            "top 7 de ficcao cientifica fora da biblioteca",
+            "uns 5 de esporte de fora ai pfv",
+            "vc recomenda esse anime fala ai sem enrolar",
+            "2 da biblioteca de drama",
+            "2 de acao de fora",
+            "3 de acao e 2 de comedia de fora",
+            "3 de comedia de fora",
+            "3 de drama de fora",
+            "3 de fantasia de fora",
+            "3 de romance e 3 de acao de fora",
+            "3 de terror de fora",
+            "5 de acao do anilist",
+            "8 de fantasia de fora",
+            "busca no anilist nao na biblioteca 3 de esporte",
+            "so um o melhor de romance fora da biblioteca",
+            "to meio pra baixo hoje indica algo que anime",
+            "tres de acao do anilist",
+            "2 de romance e 3 de acao tudo de fora",
+            "3 romances de fora",
+            "4 comedias de fora",
+            "5 comedias de fora",
+            "5 romances de fora",
+            "da pra assistir offline",
+            "dame 3 de aventura",
+            "entao prova o que eu tenho de acao na biblioteca",
+            "me indika 3 de comedia romntica q eu n tenho",
+        ),
+        ReiIntent.COMUNIDADE to listOf(
+            "cual es la nota de esse anime",
+            "da pra pesquisar review de anime contigo",
+            "nem nota nem forum so reviews feed",
+            "nota score e rating de esse anime",
+            "qual a nota do esse anime 2",
+            "qual nota de esse anime mesmo esqueci",
+            "tenta de novo mas so a nota",
+            "voltando e o forum de esse anime",
+            "como vejo a nota da comunidade",
+            "discussao do episodio vinte e tres",
+            "e nao precisa reviews so nota e temporadas",
+            "em portugues agora e a nota",
+            "feed geral topicos movimentados sem reviews",
+            "nao posta nada so ler reviews",
+            "nota e reviews de esse anime",
+            "o povo gostou mais de qual",
+            "o que falam de esse anime no forum",
+            "qual a nota de esse anime no anilist",
+            "qual dos dois tem nota maior",
+            "so a nota de esse anime mais nada",
+            "spy x familly s2 nota rapidin",
+            "tu le o forum do anilist",
+            "vai tenta de novo mas so a nota",
+            "apos falar de um anime e a nota dele",
+            "da pra vc ver minha nota de um anime",
+            "esse anime nota reviews forum",
+            "forum de esse anime s2",
+            "me resume as reviews de esse anime sem ingles",
+            "nota de esse anime s3",
+            "nota de kaguya sama love is war ultra romantic",
+            "nota de one punch man",
+            "o terceiro tem quantas temporadas e qual a nota",
+            "qual a nota e as reviews de esse anime",
+            "reviews de esse anime arco do distrito do entretenimento",
+            "reviews de esse anime s2",
+            "discussao do episodio sete",
+            "e a nota de esse anime final season part 3",
+            "esse anime nota e o que falam no forum dele",
+            "me fala a nota as reviews e quantas temporadas tem",
+            "me fala nota reviews",
+            "me fala nota reviews e quantas temporadas tem esse anime",
+            "nota da 2 temporada reviews da 1 de esse anime",
+        ),
+        ReiIntent.CONTEXTO_CONTINUACAO to listOf(
+            "agora tenta de novo aquele de jujutsu",
+            "apos erro de busca tenta de novo",
+            "apos cards o segundo parece bom",
+            "mais 3 parecidos com ele sem repetir nenhum",
+            "nao era isso eu falei fora da biblioteca",
+            "nao era o segundo nao era o quarto",
+            "o segundo da lista de terror",
+            "o terceiro tem titulo em portugues",
+            "volta pro portugues e me da mais 2",
+            "compara ele com o primeiro",
+            "eu falei fora da biblioteca",
+            "mais mas de comedia agora",
+            "muda pra fora da biblioteca",
+            "o ultimo e muito triste",
+            "tenta de novo ai rei",
+            "volta pra lista o terceiro",
+            "o primeiro de todos",
+            "tenta ai de novo",
+            "adorei o segundo",
+            "tentar de novo",
+            "vai de novo",
+            "de novo",
+            "mais 2",
+            "mais 3",
+            "mais 8",
+            "mais dois",
+            "o primeiro",
+            "o segundo",
+            "recomenda 4 de fora nada de romance e depois mais 4 sem repetir",
+        ),
+        ReiIntent.CAPACIDADE to listOf(
+            "consegue me indicar uns 3 de romance",
+            "voce consegue favoritar esse anime pra mim",
+            "consegue abrir o ep pra mim",
+            "tu sabe procurar anime fora da minha biblioteca",
+            "vc consegue me recomendar anime",
+            "voce consegue me mostrar o episodio 3 de esse anime agora",
+            "sem wi fi voce ainda consegue ver a nota de esse anime",
+        ),
+        ReiIntent.FACTUAL to listOf(
+            "tu sabe quantos animes eu tenho salvo",
+            "e quantas temporadas tem esse anime",
+            "esse anime tem quantos episodios mesmo",
+            "esse anime tem quantas temporadas",
+            "queria so quantas temporadas tem",
+            "a 2 temporada de esse anime ja acabou de lancar",
+        ),
+        ReiIntent.OPINIAO to listOf(
+            "bleach presta ou e so nostalgia minha",
+            "anime de romance e bom msm",
+            "na sua opiniao romance ou acao escolhe um",
+            "o q vc acha de isekai",
+            "qual o melhor anime de todos",
+            "sim ou nao sem explicar steins gate e bom",
+            "o segndo ai presta",
+        ),
+        ReiIntent.SOCIAL to listOf(
+            "vc tem namorada kkk",
+            "boa noite rei",
+            "fala ai rei",
+            "kkkkk boa rei",
+            "to triste hj",
+            "chega valeu",
+            "valeu fui",
+            "kkkkk",
+            "obrigado",
+            "tchau",
+        ),
+        ReiIntent.AJUDA_APP to listOf(
+            "o app ta travando faz oq",
+            "onde vejo os animes q favoritei",
+            "como adiciono anime na biblioteca",
+            "como apago nossa conversa",
+            "onde fica meu historico",
+        ),
+        ReiIntent.MEMORIA to listOf(
+            "esquece que eu gosto de terror nunca guardado",
+            "lembra que meu nome e rei",
+            "vc lembra do que eu te falei antes",
+            "vc guarda oq eu falo",
+            "nao guarda",
+            "sim guarda",
+        ),
+    )
+
     private val SLANG = mapOf(
         "vc" to "voce", "vcs" to "voces", "pra" to "para",
         "pro" to "para", "ta" to "esta", "to" to "estou",
@@ -637,7 +820,7 @@ object ReiIntentClassifier {
     )
 
     // Treino preguiçoso e sincronizado: primeira classificação paga
-    // ~516 frases curtas (milissegundos); depois é só tabela.
+    // ~670 frases curtas (milissegundos); depois é só tabela.
     private val model: Model by lazy { train() }
 
     /** Nº de exemplos embutidos (teste de tamanho/orçamento). */
@@ -698,8 +881,12 @@ object ReiIntentClassifier {
         classify(raw).takeIf { it.isConfident }?.intent
 
     private fun train(): Model {
-        val docs = EXAMPLES.flatMap { (intent, examples) ->
-            examples.map { intent to features(normalize(it)) }
+        val docs = (EXAMPLES.entries +
+            BATTERY_EXAMPLES.entries).flatMap {
+            (intent, examples) ->
+            examples.map {
+                intent to features(normalize(it))
+            }
         }
         val n = docs.size
         val df = HashMap<String, Int>()
@@ -759,10 +946,10 @@ object ReiIntentClassifier {
     private fun normalize(raw: String): List<String> {
         val lowered = Normalizer.normalize(
             raw.lowercase(), Normalizer.Form.NFD,
-        ).replace(Regex("\p{Mn}+"), "")
+        ).replace(Regex("\\p{Mn}+"), "")
         val cleaned = lowered
             .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("""(.){2,}""")) { match ->
+            .replace(Regex("""(.)\1{2,}""")) { match ->
                 if (match.groupValues[1] == "k") "kkk"
                 else match.groupValues[1]
             }

@@ -87,6 +87,10 @@ data class ReiConversationContext(
      * itens com rotulo/id/titulo) — ordinal de lista
      * antiga resolve nela apos desvio (T6/A12). */
     val listStack: String? = null,
+    /** pBA juiz5': re-pergunta de lista ambigua
+     * aguardando chip ("romance|1" = rotulo|ordinal):
+     * "a antiga"/"a mais recente" resolve nela. */
+    val pendingListChoice: String? = null,
     /** Idioma do usuário na conversa ("pt"/"en") para a comunidade. */
     val language: String? = null,
     /** pAQ: foco persistido contexto —

@@ -68,6 +68,8 @@ class ReiIaBrainHarnessTest {
         var threadTranslated = true
         var activityText = "atividade"
         var activityTranslated = true
+        // pBA juiz4': topico sem comentarios.
+        var commentsEmpty = false
         // pAQ: fake pools — metade curta e
         // colisao distinct configuraveis.
         var shortLocal = false
@@ -205,12 +207,12 @@ class ReiIaBrainHarnessTest {
         knownId: Int?,
         language: String,
         topicIndex: Int,
-    ): AiResult<AiCommunityComments> = run { calls += "comentarios:$title"; if (pausaSe("comentarios")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityComments(cardAni(title), "Topico harness", listOf(AiCommunityComment(commentText, "harness", commentTranslated)))) }
+    ): AiResult<AiCommunityComments> = run {             calls += "comentarios:$title"; if (pausaSe("comentarios")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityComments(cardAni(title), threadTitle, if (commentsEmpty) emptyList() else listOf(AiCommunityComment(commentText, "harness", commentTranslated)), threadTranslated)) }
 
     override suspend fun comunidadeComentariosGeral(
         language: String,
         topicIndex: Int,
-    ): AiResult<AiCommunityComments> = run { calls += "comentariosGeral"; AiResult.Ok(AiCommunityComments(cardAni("Geral"), "Topico harness", listOf(AiCommunityComment(commentText, "harness", commentTranslated)))) }
+    ): AiResult<AiCommunityComments> = run { calls += "comentariosGeral"; AiResult.Ok(AiCommunityComments(cardAni("Geral"), threadTitle, if (commentsEmpty) emptyList() else listOf(AiCommunityComment(commentText, "harness", commentTranslated)), threadTranslated)) }
 
     override suspend fun generoFavoritoLocal(): String? = run { calls += "generoFavorito"; "Romance" }
 
@@ -2878,6 +2880,192 @@ class ReiIaBrainHarnessTest {
                     r2.text.contains("pronto, favoritado", true))
         }
         println("HARNESS R6-E PASS")
+    }
+
+    // pBA teste Q (juiz rodada5 4'/5'): held-outs
+    // sem-ingles (lote vazio + parafrase) e pilha
+    // (drama no meio, chip, qualificador no fim,
+    // fonte alinhada no mais, oferta velha morta).
+    @Test
+    fun `Q juiz5 sem ingles lote vazio e pilha posicao`() {
+        run { // 4' comentarios vazios titulo cru
+            val gw = FakeGateway().apply {
+                threadTitle =
+                    "the ending song discussion thread"
+                threadTranslated = false
+                commentsEmpty = true
+            }
+            val r = ask(gw,
+                "comentários de frieren sem inglês")
+            assertSemGenerico(r)
+            assertFalse("titulo cru vazio: ${r.text}",
+                r.text.contains("ending song", true))
+            assertTrue("declara: ${r.text}",
+                r.text.contains("não colei cru", true) ||
+                    r.text.contains("sem inglês", true))
+        }
+        run { // 4' parafrases de negacao
+            for (frase in listOf(
+                "nada em inglês",
+                "não quero inglês",
+                "inglês não",
+                "sem nada em inglês",
+            )) {
+                val gw = FakeGateway().apply {
+                    reviewSummary =
+                        "the ending song hits different"
+                    reviewTranslated = false
+                }
+                val r = ask(gw,
+                    "me resume as reviews de frieren, " +
+                        frase)
+                assertSemGenerico(r)
+                assertFalse("$frase vazou: ${r.text}",
+                    r.text.contains("ending song", true))
+            }
+        }
+        run { // 4' nota/feed/comentarios sem ingles
+            val gw = FakeGateway().apply {
+                reviewSummary =
+                    "the ending song hits different"
+                reviewTranslated = false
+                activityText =
+                    "the ending song hits different"
+                activityTranslated = false
+                commentText =
+                    "the ending song hits different"
+                commentTranslated = false
+                threadTitle =
+                    "the ending song discussion"
+                threadTranslated = false
+            }
+            for (q in listOf(
+                "qual a nota de frieren sem inglês",
+                "feed de frieren sem inglês",
+                "comentários de frieren sem inglês",
+            )) {
+                val r = ask(gw, q)
+                assertSemGenerico(r)
+                assertFalse("$q vazou: ${r.text}",
+                    r.text.contains("ending song", true))
+            }
+        }
+        run { // 4' afirmativo in english segue en
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "what is the score of frieren " +
+                    "in english?")
+            assertSemGenerico(r)
+            assertContem("Q en", r, "score", "★")
+            assertFalse("Q en nao declara sem-ingles",
+                r.text.contains("não colei cru", true))
+        }
+        run { // 5' drama no meio: antiga = de fora
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance da biblioteca",
+                s); s = s1
+            val (r2, s2) = turn(gw,
+                "recomenda 3 de romance de fora",
+                s); s = s2
+            val alvoFora = r2.cards[1].title
+            val (r3, s3) = turn(gw,
+                "recomenda 3 de drama de fora", s); s = s3
+            assertTrue("drama no meio", r3.cards.isNotEmpty())
+            val (r4, _) = turn(gw,
+                "o segundo da lista antiga de romance",
+                s)
+            assertSemGenerico(r4)
+            assertEquals("antiga antes da atual: " +
+                "${r4.text}", alvoFora,
+                r4.cards.single().title)
+            assertTrue("fonte fora alinhada",
+                r4.context?.source == "anilist")
+        }
+        run { // 5' ambiguo -> chip A antiga resolve
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance da biblioteca",
+                s); s = s1
+            val alvoBib = r1.cards[1].title
+            val (r2, s2) = turn(gw,
+                "recomenda 3 de romance de fora",
+                s); s = s2
+            val alvoFora = r2.cards[1].title
+            val (r3, s3) = turn(gw,
+                "o segundo da lista de romance", s)
+            s = s3
+            assertTrue("re-pergunta chips: ${r3.text}",
+                r3.chips.contains("A antiga") &&
+                    r3.chips.contains("A mais recente"))
+            assertTrue("pendente guardado",
+                r3.context?.pendingListChoice ==
+                    "romance|1")
+            val (r4, _) = turn(gw, "A antiga", s)
+            assertSemGenerico(r4)
+            assertEquals("chip antiga: ${r4.text}",
+                alvoBib, r4.cards.single().title)
+            assertTrue("fonte biblioteca alinhada",
+                r4.context?.source == "library")
+            // Qualificador no fim resolve direto.
+            val (r5, _) = turn(gw,
+                "o segundo da lista de romance antiga",
+                s)
+            assertEquals("qualificador fim: ${r5.text}",
+                alvoBib, r5.cards.single().title)
+            // Chip recente na mesma pendencia.
+            val (r6, _) = turn(gw, "A mais recente", s)
+            assertEquals("chip recente: ${r6.text}",
+                alvoFora, r6.cards.single().title)
+        }
+        run { // 5' mais apos antiga da biblioteca
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance da biblioteca",
+                s); s = s1
+            val titulosBib = r1.cards.map { it.title }
+            val (r2, s2) = turn(gw,
+                "recomenda 3 de comedia de fora",
+                s); s = s2
+            val (r3, s3) = turn(gw,
+                "o segundo da lista antiga de romance",
+                s); s = s3
+            assertEquals("antiga bib", titulosBib[1],
+                r3.cards.single().title)
+            gw.calls.clear()
+            val (r4, _) = turn(gw, "mais", s)
+            assertSemGenerico(r4)
+            assertTrue("mais da biblioteca: " +
+                "${r4.cards} calls=${gw.calls}",
+                r4.cards.isNotEmpty() &&
+                    r4.cards.all { it.aniListId == null })
+            assertTrue("mais sem repetir antiga",
+                r4.cards.none { it.title in titulosBib })
+        }
+        run { // 5' oferta velha morre no desvio
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance da biblioteca",
+                s); s = s1
+            val (r2, s2) = turn(gw,
+                "recomenda 3 de comedia de fora",
+                s); s = s2
+            s = s.copy(context = s.context.copy(
+                pendingOffer = "complete",
+                pendingOfferQty = 2,
+            ))
+            val (r3, s3) = turn(gw,
+                "o segundo da lista antiga de romance",
+                s); s = s3
+            assertTrue("oferta expirada no desvio",
+                r3.context?.pendingOffer == null)
+            val (r4, _) = turn(gw, "sim", s)
+            assertSemGenerico(r4)
+            assertFalse("sim nao executa oferta velha: " +
+                "${r4.text} ${r4.cards}",
+                r4.cards.any { it.aniListId != null })
+        }
+        println("HARNESS Q-rodada7 PASS")
     }
 
     @Test

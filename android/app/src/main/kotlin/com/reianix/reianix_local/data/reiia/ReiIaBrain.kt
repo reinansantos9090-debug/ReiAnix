@@ -68,7 +68,11 @@ class ReiIaBrain(
         memoryEnabled: Boolean,
     ): ReiIaReply {
         val detectado = Regex(
-            "\\b(sem ingles|nada de ingles|sem palavra gringa|sem palavra em ingles|sem nenhuma palavra em ingles|nenhuma palavra em ingles|traduzindo tudo|tudo traduzido|tudo em portugues|so em portugues|responde sem ingles)\\b",
+            // pBA juiz4': parafrase comum da
+            // negacao (nada em ingles / nao quero
+            // ingles / ingles nao); afirmativo
+            // "em ingles" nao casa.
+            "\\b(sem ingles|nada de ingles|nada em ingles|sem nada em ingles|sem nada de ingles|nao quero ingles|nao quero em ingles|nao quero nada em ingles|nao quero nada de ingles|ingles nao|nao manda ingles|nao mande ingles|sem texto em ingles|sem palavra gringa|sem palavra em ingles|sem nenhuma palavra em ingles|nenhuma palavra em ingles|traduzindo tudo|tudo traduzido|tudo em portugues|so em portugues|responde sem ingles)\\b",
         ).containsMatchIn(normalizeInformal(rawQuestion))
         if (pAYDepth == 0) pAYSemIngles = detectado
         else pAYSemIngles = pAYSemIngles || detectado
@@ -156,19 +160,33 @@ class ReiIaBrain(
         // parte contam por frase (B5).
         pAPParteCrashes = 0
         val pAJQ = normalizeInformal(rawQuestion)
+        // pBA juiz5': chip de lista ambigua expira
+        // no desvio (assunto novo nao deixa "a
+        // antiga" velha resolver depois).
+        val sessionPilha =
+            if (session.context.pendingListChoice !=
+                null && !Regex(
+                    "\\b(antiga|anterior|recente|" +
+                        "lista)\\b",
+                ).containsMatchIn(pAJQ)
+            ) session.copy(
+                context = session.context.copy(
+                    pendingListChoice = null,
+                ),
+            ) else session
         // pAY: pilha de listas — ordinal nomeado pela
         // lista antiga resolve nela, nao na ultima leva.
-        pAYPilhaReply(pAJQ, session)?.let { return it }
+        pAYPilhaReply(pAJQ, sessionPilha)?.let { return it }
         val entrySession =
-            if (session.context.pendingRequest != null &&
+            if (sessionPilha.context.pendingRequest != null &&
                 // pAW: entrada com slot — titulo que
                 // preenche o slot (ou interrupcao
                 // ordinal que arma o slot) nunca
                 // limpa o resto misto na entrada;
                 // troca de assunto de verdade limpa
                 // no applyPendingRequest.
-                session.context.pendingSlot == null &&
-                session.context.pendingSlotRequest == null &&
+                sessionPilha.context.pendingSlot == null &&
+                sessionPilha.context.pendingSlotRequest == null &&
                 !pAWInterrupcaoOrdinal(pAJQ) &&
                 retryRemainder(pAJQ) == null &&
                 !isIntermediateTurn(rawQuestion, session) &&
@@ -192,8 +210,8 @@ class ReiIaBrain(
                         "segu(?:e|indo|ir)|" +
                         "retom(?:a|ar|ando|e))\\b",
                 ).containsMatchIn(pAJQ)
-            ) session.copy(
-                context = session.context.copy(
+            ) sessionPilha.copy(
+                context = sessionPilha.context.copy(
                     // pAX: desvio suspende — pedido que
                     // falhou nao morre no assunto novo;
                     // "tenta de novo" depois retoma ele.
@@ -203,12 +221,12 @@ class ReiIaBrain(
                     // suspender so pedido que
                     // falhou/template.
                     suspendedRequest =
-                        session.context.pendingRequest
+                        sessionPilha.context.pendingRequest
                             ?.takeUnless {
                                 pAQRestoPendente(it)
                             },
                 ),
-            ) else session
+            ) else sessionPilha
         val result = try {
             withContext(Dispatchers.Default) {
                 replyInner(
@@ -299,6 +317,15 @@ class ReiIaBrain(
             ?: if (ctx.source == "library") {
                 "biblioteca"
             } else "fora"
+        // pBA juiz5': fonte gravada na pilha (5o
+        // campo) — voltar pra lista antiga de
+        // romance da biblioteca alinha source e
+        // "mais" continua da biblioteca.
+        val fonte = ctx.source
+            ?: session.context.source
+            ?: if (rotulo == "biblioteca") {
+                "library"
+            } else "anilist"
         val itens = result.cards.take(REI_MAX_CARDS)
             .joinToString("\n") { c ->
                 listOf(
@@ -306,6 +333,7 @@ class ReiIaBrain(
                     (c.aniListId ?: 0).toString(),
                     c.title.replace("|", " ")
                         .replace("\n", " ").take(80),
+                    fonte,
                 ).joinToString("|")
             }
         // Contexto novo da metade nao apaga a pilha
@@ -344,22 +372,62 @@ class ReiIaBrain(
             "setimo" to 6, "setima" to 6,
             "oitavo" to 7, "oitava" to 7,
         )
+        fun itensDe(lista: String) = lista.split("\n")
+            .mapNotNull { linha ->
+                val partes = linha.split("|")
+                if (partes.size < 4) null else partes
+            }
+        fun rotuloDe(lista: String) =
+            itensDe(lista).firstOrNull()?.firstOrNull()
+        val rotuloPedido = Regex(
+            "lista (?:antiga |anterior |outra )?" +
+                "(?:de|do|da) ([a-z]+)",
+        ).find(q)?.groupValues?.get(1)
+        // pBA juiz5': chip da re-pergunta ambigua
+        // resolve ("a antiga"/"a mais recente")
+        // com ordinal+rotulo guardados.
+        val pendente = session.context.pendingListChoice
+        if (pendente != null && rotuloPedido == null) {
+            val querAntiga = Regex(
+                "\\b(antiga|anterior)\\b",
+            ).containsMatchIn(q)
+            val querRecente = Regex(
+                "\\b(recente|nova|atual|ultima)\\b",
+            ).containsMatchIn(q)
+            if (querAntiga || querRecente) {
+                val partes = pendente.split("|")
+                val rotulo = partes.firstOrNull()
+                val ordIdx = partes.getOrNull(1)
+                    ?.toIntOrNull() ?: 0
+                val comRotulo = pilha.filter {
+                    rotuloDe(it) == rotulo
+                }
+                val alvo = if (querAntiga) {
+                    comRotulo.lastOrNull()
+                } else comRotulo.firstOrNull()
+                if (alvo != null) {
+                    return pAYPilhaResolve(
+                        alvo, ordIdx, session,
+                    )
+                }
+            }
+        }
         val ord = ordinais.entries.firstOrNull {
             Regex("\\b${it.key}\\b").containsMatchIn(q)
         } ?: return null
         // So intercepta ordinal ancorado numa lista
         // nomeada/antiga; ordinal solto segue o fluxo
         // normal (ultima leva/slot), sem sequestro.
-        val rotuloPedido = Regex(
-            "lista (?:antiga |anterior |outra )?" +
-                "(?:de|do|da) ([a-z]+)",
-        ).find(q)?.groupValues?.get(1)
+        // pBA juiz5': qualificador no fim tambem
+        // ("segundo da lista de romance antiga").
         val voltaAntiga = containsAny(
             q, "volta pra minha lista",
             "volta para minha lista", "volta pra lista",
             "na lista antiga", "da lista antiga",
             "lista anterior", "da outra lista",
-        )
+        ) || (rotuloPedido != null && Regex(
+            "\\b(antiga|anterior)\\b",
+        ).containsMatchIn(q))
         if (rotuloPedido == null && !voltaAntiga) return null
         if (containsAny(
                 q, "nota", "review", "forum", "feed",
@@ -367,20 +435,13 @@ class ReiIaBrain(
             ) || session.context.pendingSlot != null ||
             session.context.pendingSlotRequest != null
         ) return null
-        fun itensDe(lista: String) = lista.split("\n")
-            .mapNotNull { linha ->
-                val p = linha.split("|")
-                if (p.size < 4) null else p
-            }
-        // pAZ juiz5: antiga+rotulo resolve na
-        // lista daquele rotulo ANTES da atual;
-        // rotulo ambiguo sem qualificador
-        // declara/re-pergunta, nao escolhe calado.
+        // pAZ juiz5: rotulo ambiguo sem
+        // qualificador declara/re-pergunta, nao
+        // escolhe calado. pBA: guarda a escolha.
         val comRotulo = if (rotuloPedido == null) {
             emptyList()
         } else pilha.filter {
-            itensDe(it).firstOrNull()?.firstOrNull() ==
-                rotuloPedido
+            rotuloDe(it) == rotuloPedido
         }
         if (rotuloPedido != null && !voltaAntiga &&
             comRotulo.size >= 2
@@ -396,13 +457,22 @@ class ReiIaBrain(
                 context = session.context.copy(
                     pendingOffer = null,
                     pendingOfferQty = null,
+                    pendingRequest = null,
+                    pendingListChoice =
+                        "$rotuloPedido|${ord.value}",
                 ),
             )
         }
         val alvo = when {
+            // pBA juiz5': antiga+rotulo = primeira
+            // daquele rotulo ANTES da lista atual
+            // da pilha (posicao), nao drop(1) do
+            // subconjunto — drama no meio nao
+            // pula a de fora.
             rotuloPedido != null && voltaAntiga ->
-                comRotulo.drop(1).firstOrNull()
-                    ?: comRotulo.lastOrNull()
+                pilha.drop(1).firstOrNull {
+                    rotuloDe(it) == rotuloPedido
+                } ?: comRotulo.singleOrNull()
             rotuloPedido != null ->
                 comRotulo.firstOrNull()
             pilha.size >= 2 -> pilha[1]
@@ -412,26 +482,65 @@ class ReiIaBrain(
                 "guardada aqui. Me pede ela de novo " +
                 "que eu monto na hora.",
             chips = defaultChips(),
-            context = session.context,
+            context = session.context.copy(
+                pendingListChoice = null,
+            ),
         )
-        val itens = itensDe(alvo)
-        val item = itens.getOrNull(ord.value)
+        return pAYPilhaResolve(alvo, ord.value, session)
+    }
+
+    // pBA juiz5': resolve ordinal numa lista da
+    // pilha alinhando genero E fonte gravada —
+    // "mais"/"sim" seguintes continuam dela,
+    // oferta/resto velhos expiram no desvio.
+    private fun pAYPilhaResolve(
+        alvo: String,
+        ordIdx: Int,
+        session: ReiIaSession,
+    ): ReiIaReply {
+        val itens = alvo.split("\n").mapNotNull { linha ->
+            val partes = linha.split("|")
+            if (partes.size < 4) null else partes
+        }
+        val ordNome = listOf(
+            "primeiro", "segundo", "terceiro",
+            "quarto", "quinto", "sexto", "setimo",
+            "oitavo",
+        ).getOrElse(ordIdx) { "item" }
+        val item = itens.getOrNull(ordIdx)
             ?: return ReiIaReply(
                 "Naquela lista eu só separei " +
                     "${itens.size} opções, então não " +
                     "tem esse aí. Quer que eu traga " +
                     "mais dela?",
                 chips = defaultChips(),
-                context = session.context,
+                context = session.context.copy(
+                    pendingListChoice = null,
+                ),
             )
         val card = AiAnimeCard(
             item[1].toLongOrNull() ?: 0, item[3],
             aniListId = item[2].toIntOrNull()
                 ?.takeIf { it > 0 },
         )
+        val fonte = item.getOrNull(4)
+            ?.takeIf { it == "library" || it == "anilist" }
+            ?: when (item[0]) {
+                "biblioteca" -> "library"
+                "fora" -> "anilist"
+                else -> session.context.source
+            }
+        val fonteTexto = when {
+            item[0] == "biblioteca" ||
+                item[0] == "fora" -> ""
+            fonte == "library" -> " (da biblioteca)"
+            fonte == "anilist" -> " (de fora)"
+            else -> ""
+        }
         return ReiIaReply(
-            "O ${ord.key} da lista de ${item[0]} é " +
-                "${item[3]}. Tá aqui o card dele.",
+            "O $ordNome da lista de ${item[0]}" +
+                "$fonteTexto é ${item[3]}. " +
+                "Tá aqui o card dele.",
             cards = listOf(card),
             chips = defaultChips(),
             focusAnimeId = card.animeId.takeIf { it > 0 },
@@ -440,12 +549,11 @@ class ReiIaBrain(
                 focusTitle = item[3],
                 focusAnimeId = card.animeId
                     .takeIf { it > 0 },
-                // pAZ juiz5: desvio pela pilha
-                // expira oferta velha e alinha
-                // assunto ao alvo (mais/sim nao
-                // executam o assunto anterior).
                 pendingOffer = null,
                 pendingOfferQty = null,
+                pendingRequest = null,
+                pendingListChoice = null,
+                lastPairs = null,
                 intent = "recommend",
                 genre = when (item[0]) {
                     "romance" -> "Romance"
@@ -461,11 +569,16 @@ class ReiIaBrain(
                     "suspense" -> "Thriller"
                     else -> session.context.genre
                 },
-                source = if (item[0] == "biblioteca") {
-                    "library"
-                } else if (item[0] == "fora") {
-                    "anilist"
-                } else session.context.source,
+                source = fonte,
+                shownLocalIds = itens.mapNotNull {
+                    it[1].toLongOrNull()
+                        ?.takeIf { id -> id > 0 }
+                },
+                shownAniListIds = itens.mapNotNull {
+                    it[2].toIntOrNull()
+                        ?.takeIf { id -> id > 0 }
+                },
+                excludeShownNext = true,
             ),
         )
     }
@@ -21842,10 +21955,25 @@ class ReiIaBrain(
                                 "pra te mostrar sem inglês — " +
                                 "os que vieram estão só em " +
                                 "inglês, e não vou colar cru."
-                        all.isEmpty() ->
+                                                // pBA juiz4': lote vazio tambem
+                        // filtra o titulo (sem-ingles
+                        // nao cita titulo cru).
+                        all.isEmpty() -> if (
+                            pAYMantemSemIngles(
+                                result.value.threadTitle,
+                                result.value.threadTranslated,
+                            )
+                        ) {
                             "Achei o tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
                                 pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
                                 ", mas ele ainda não tem comentários pra eu ler."
+                        } else {
+                            "Achei um tópico do fórum " +
+                                "(título só em inglês, " +
+                                "não colei cru), mas ele " +
+                                "ainda não tem " +
+                                "comentários pra eu ler."
+                        }
                         enEmpty -> "Those were the comments I found in that topic."
                         else -> "Esses eram os comentários que eu achei nesse tópico."
                     },
@@ -22074,6 +22202,26 @@ class ReiIaBrain(
             val sentiment = communitySentiment(batch, en)
             ReiIaReply(
                 when {
+                    // pBA juiz4': geral vazio sem-
+                    // ingles nao cita titulo cru.
+                    batch.isEmpty() &&
+                        result.value.comments.isEmpty() &&
+                        pAYSemIngles && !en ->
+                        if (pAYMantemSemIngles(
+                                result.value.threadTitle,
+                                result.value.threadTranslated,
+                            )
+                        ) {
+                            "Achei o tópico “${pAWCleanMarkup(result.value.threadTitle)}”, " +
+                                "mas ele ainda não tem " +
+                                "comentários pra eu ler."
+                        } else {
+                            "Achei um tópico do fórum " +
+                                "(título só em inglês, " +
+                                "não colei cru), mas ele " +
+                                "ainda não tem " +
+                                "comentários pra eu ler."
+                        }
                     batch.isEmpty() && pAYSemIngles && !en ->
                         "Não achei comentário traduzido pra " +
                             "te mostrar sem inglês — os que " +
