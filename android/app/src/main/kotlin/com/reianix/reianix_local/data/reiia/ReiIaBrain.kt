@@ -173,7 +173,7 @@ class ReiIaBrain(
         // p05: fora do mapa nao vira busca de residuo nem recomendacao pelo
         // genero citado de passagem ("meu bolo de romance deu errado",
         // "qual a capital da franca", "me conta uma piada").
-        val qTokens = q.split(" ").filter { it.isNotBlank() }
+        val qTokenList = q.split(" ").filter { it.isNotBlank() }
         val requestVerb = containsAny(
             q, "quero", "manda", "recomenda", "indica", "sugere", "procura",
             "assistir", "afim", "querendo",
@@ -181,7 +181,7 @@ class ReiIaBrain(
         val foraDoMapa = containsAny(
             q, "capital", "quem inventou", "quantos habitantes", "presidente",
             "piada", "bolo", "receita", "moeda de", "maior pais",
-        ) || (genreOf(q) != null && qTokens.size > 5 && !requestVerb)
+        ) || (genreOf(q) != null && qTokenList.size > 5 && !requestVerb)
         // 1. Título plausível na própria frase, em qualquer posição
         //    ("The Seven Knights… como as discussões na comunidade?").
         if (!foraDoMapa) {
@@ -7014,7 +7014,7 @@ class ReiIaBrain(
                                         (if (shortOnly) ", mas com histórias bem mais curtas para você maratonar sem medo!"
                                         else ", pelo AniList:"),
                                     sourceLabel = "Segundo o AniList",
-                                    originLabel = communityOriginLabel(ctx.language == "en"),
+                                    originLabel = communityOriginLabel(session.context.language == "en"),
                                     cards = similar.value,
                                     chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
                                     clearFocus = true,
@@ -7064,7 +7064,7 @@ class ReiIaBrain(
                         else -> "Achei esses bem avaliados no AniList, fora da sua biblioteca:"
                     },
                     sourceLabel = "Segundo o AniList",
-                    originLabel = communityOriginLabel(ctx.language == "en"),
+                    originLabel = communityOriginLabel(session.context.language == "en"),
                     cards = result.value,
                     chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
                     clearFocus = true,
@@ -7074,7 +7074,7 @@ class ReiIaBrain(
                 is AiResult.Empty -> ReiIaReply(
                     result.message,
                     sourceLabel = "Segundo o AniList",
-                    originLabel = communityOriginLabel(ctx.language == "en"),
+                    originLabel = communityOriginLabel(session.context.language == "en"),
                     chips = listOf("Recomenda um anime da minha biblioteca", "O que está em alta no AniList?"),
                     clearFocus = true,
                     context = recContext(emptyList(), "anilist", effectiveSeedTitle)
@@ -7503,7 +7503,7 @@ class ReiIaBrain(
                         "forum", "episodio", "review", "comentarios", "feed",
                     )
                 if (sameTitle && repeatedAsk) {
-                    val en = ctx.language == "en"
+                    val en = session.context.language == "en"
                     val text = when {
                         en -> "That is the same $ctxTitle we were just looking at. " +
                             "Want a specific episode discussion, the reviews, or more topics?"
@@ -7521,8 +7521,8 @@ class ReiIaBrain(
                     }
                     return ReiIaReply(
                         text,
-                        sourceLabel = communitySourceLabel(ctx.language == "en"),
-                        originLabel = communityOriginLabel(ctx.language == "en"),
+                        sourceLabel = communitySourceLabel(session.context.language == "en"),
+                        originLabel = communityOriginLabel(session.context.language == "en"),
                         chips = when {
                             en -> listOf("More topics", "What about the reviews?")
                             ctx.communityKind == "review" ->
@@ -7627,7 +7627,7 @@ class ReiIaBrain(
                             "Quer a nota, as reviews ou o fórum dele?"
                         else note,
                         sourceLabel = "Segundo o AniList",
-                        originLabel = communityOriginLabel(ctx.language == "en"),
+                        originLabel = communityOriginLabel(session.context.language == "en"),
                         cards = found.value,
                         chips = listOf("Qual a nota dele?", "E as reviews?", "E no fórum?"),
                         clearFocus = true,
@@ -8261,7 +8261,7 @@ class ReiIaBrain(
                             "Na sua biblioteca não achei; no AniList os mais parecidos são estes:"
                         else "Na sua biblioteca não achei, mas no AniList tem estes:",
                         sourceLabel = "Segundo o AniList",
-                        originLabel = communityOriginLabel(ctx.language == "en"),
+                        originLabel = communityOriginLabel(session.context.language == "en"),
                         cards = ani.value,
                         chips = listOf("Qual a nota dele?", "E as reviews?"),
                         pendingCandidates = if (aniBest.second < 0.60) ani.value else emptyList(),
@@ -8417,7 +8417,7 @@ class ReiIaBrain(
                         "Não achei exatamente “$clean”; os mais parecidos no AniList são estes. " +
                             "Me confirma qual é que eu respondo o detalhe dele.",
                         sourceLabel = "Segundo o AniList",
-                        originLabel = communityOriginLabel(ctx.language == "en"),
+                        originLabel = communityOriginLabel(session.context.language == "en"),
                         cards = found.value,
                         chips = listOf("Recomenda um anime no AniList"),
                         pendingCandidates = found.value,
@@ -8516,7 +8516,7 @@ class ReiIaBrain(
                         else "Achei ${card.title} no AniList, mas o status dele não veio no cadastro, " +
                             "então não vou chutar se acabou.",
                         sourceLabel = "Segundo o AniList",
-                        originLabel = communityOriginLabel(ctx.language == "en"),
+                        originLabel = communityOriginLabel(session.context.language == "en"),
                         cards = listOf(card),
                         chips = listOf("Qual a nota dele?", "E as reviews?"),
                         context = ctx.copy(
@@ -8538,7 +8538,7 @@ class ReiIaBrain(
                                 "não veio no cadastro dele, então não vou chutar."
                         },
                         sourceLabel = "Segundo o AniList",
-                        originLabel = communityOriginLabel(ctx.language == "en"),
+                        originLabel = communityOriginLabel(session.context.language == "en"),
                         cards = listOf(card),
                         chips = listOf("Qual a nota dele?", "E as reviews?"),
                         context = ctx.copy(
@@ -8698,16 +8698,17 @@ class ReiIaBrain(
         title: String,
         notInLibraryPrefix: Boolean = false,
         limit: Int = 4,
+        baseContext: ReiConversationContext? = null,
     ): ReiIaReply = when (val result = gateway.buscarAniList(title, limit)) {
         is AiResult.Ok -> ReiIaReply(
             if (notInLibraryPrefix) "Não achei na sua biblioteca, mas no AniList achei estes:"
             else "No AniList eu achei estes:",
             sourceLabel = "Segundo o AniList",
-            originLabel = communityOriginLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(baseContext?.language == "en"),
             cards = result.value,
             chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
             clearFocus = true,
-            context = ReiConversationContext(
+            context = (baseContext ?: ReiConversationContext()).copy(
                 intent = "recommend", source = "anilist",
                 lastQuantity = result.value.size.coerceIn(1, REI_MAX_CARDS),
                 shownAniListIds = result.value.mapNotNull { it.aniListId },
@@ -8718,7 +8719,7 @@ class ReiIaBrain(
                 result.message +
                 " Se o arquivo estiver numa pasta autorizada, confere em Ajustes → Pastas e roda Atualizar biblioteca.",
             sourceLabel = "Segundo o AniList",
-            originLabel = communityOriginLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(baseContext?.language == "en"),
             chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
         )
         is AiResult.Failure -> ReiIaReply(
