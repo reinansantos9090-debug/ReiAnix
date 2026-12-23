@@ -19667,6 +19667,63 @@ class ReiIaBrain(
         if (ReiIaStore.looksSensitive(rawQuestion)) {
             return replyInternal(rawQuestion, personality, session, memories, memoryEnabled, q)
         }
+        // So portugues: factual em ingles inteiro
+        // canoniza pra pt CEDO, antes das Partes/
+        // titulo solto sequestrarem o residuo —
+        // "how many episodes does frieren have"
+        // virava busca do titulo quebrado
+        // "frieren have" ("Esse eu conheco") em
+        // vez de entregar os episodios em pt.
+        // So a frase inteira (ancorada); multi
+        // com "and" segue o caminho de partes.
+        val enFactualCanon = listOf(
+            Regex(
+                """^how many episodes does (.+?) have""" +
+                    """(?: in total| total| altogether)?""" +
+                    """(?: please)?$""",
+            ) to "quantos episodios tem ",
+            Regex(
+                """^how many episodes (?:has (.+?)(?: got)?""" +
+                    """|are there in (.+)|in (.+))""" +
+                    """(?: in total| total)?(?: please)?$""",
+            ) to "quantos episodios tem ",
+            Regex(
+                """^how many seasons does (.+?) have""" +
+                    """(?: in total| total)?(?: please)?$""",
+            ) to "quantas temporadas tem ",
+            Regex(
+                """^how many seasons (?:has (.+?)(?: got)?""" +
+                    """|are there in (.+)|in (.+))""" +
+                    """(?: in total| total)?(?: please)?$""",
+            ) to "quantas temporadas tem ",
+            Regex(
+                """^who (?:made|created) (.+?)(?: please)?$""",
+            ) to "quem fez ",
+            Regex(
+                """^what year (?:did|was) (.+?)""" +
+                    """(?: come out| released)?(?: please)?$""",
+            ) to "de que ano e ",
+        ).firstNotNullOfOrNull { (padrao, prefixo) ->
+            val titulo = padrao.find(q)?.groupValues
+                ?.drop(1)?.firstOrNull { it.isNotBlank() }
+                ?.trim()
+            if (!titulo.isNullOrBlank() &&
+                titulo.split(" ").size <= 8 &&
+                titulo !in setOf(
+                    "it", "that", "this", "he", "she", "you",
+                ) &&
+                !containsAny(titulo, " have ", " has ")
+            ) prefixo + titulo else null
+        }
+        if (enFactualCanon != null) {
+            return replyDispatch(
+                enFactualCanon, personality,
+                session.copy(
+                    context = ctx.copy(language = "pt"),
+                ),
+                memories, memoryEnabled,
+            )
+        }
         // Reclamacao "voce nao entendeu minha
         // mensagem?": reconhece curto (Foi mal) e
         // RECUPERA a pergunta original do historico,
@@ -27135,6 +27192,10 @@ class ReiIaBrain(
             "comments", "topics", "activities", "activity", "hype",
             "episode", "episodes", "season", "seasons", "think", "thinks",
             "saying", "going", "worth", "watching", "pessoas",
+            // Auxiliar en nunca e titulo no residuo:
+            // "how many episodes does frieren have"
+            // -> frieren, nunca "frieren have".
+            "have", "has", "had",
             // p12: onde-assistir-legal e meio nao sao titulo ("onde
             // assisto frieren legalmente" -> frieren; "qual a nota do
             // manga de one piece" -> one piece, pro chip do anime).
