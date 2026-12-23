@@ -41,12 +41,23 @@ data class AiCollector(
 
 /** Comunidade AniList (somente leitura): o que o Rei resume no chat. */
 data class AiCommunityReview(val summary: String, val score: Int?, val userName: String?, val translated: Boolean = false)
-data class AiCommunityThread(val id: Int?, val title: String, val replyCount: Int?, val userName: String?)
-data class AiCommunityComment(val comment: String, val userName: String?)
-data class AiCommunityComments(val card: AiAnimeCard, val threadTitle: String, val comments: List<AiCommunityComment>)
+// translated = texto já no idioma do usuário (molde local, tradução ou
+// original já nesse idioma). false = original vazou e o cérebro rotula
+// "(em inglês)"/"(in Portuguese)" — nunca misturar sem marca.
+data class AiCommunityThread(
+    val id: Int?, val title: String, val replyCount: Int?, val userName: String?,
+    val translated: Boolean = false,
+)
+data class AiCommunityComment(
+    val comment: String, val userName: String?, val translated: Boolean = false,
+)
+data class AiCommunityComments(
+    val card: AiAnimeCard, val threadTitle: String, val comments: List<AiCommunityComment>,
+    val threadTranslated: Boolean = false,
+)
 data class AiCommunityActivity(
     val userName: String, val status: String?, val progress: String?,
-    val mediaTitle: String?, val text: String?,
+    val mediaTitle: String?, val text: String?, val textTranslated: Boolean = true,
 )
 data class AiCommunityStats(
     val card: AiAnimeCard, val averageScore: Int?, val meanScore: Int?,
@@ -453,12 +464,15 @@ class AiLibraryGateway(
         knownId: Int? = null,
         language: String = "pt",
     ): AiResult<AiCommunityStats> {
-        val card = when (val found = resolveAniListCard(title, knownId)) {
+        val card = when (val found = resolveAniListCard(title, knownId, language)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
         }
-        val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
+        val id = card.aniListId ?: return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
         return cachedAniList("community-stats:$id:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityStats(id)) {
@@ -486,12 +500,15 @@ class AiLibraryGateway(
         knownId: Int? = null,
         language: String = "pt",
     ): AiResult<AiCommunityReviews> {
-        val card = when (val found = resolveAniListCard(title, knownId)) {
+        val card = when (val found = resolveAniListCard(title, knownId, language)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
         }
-        val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
+        val id = card.aniListId ?: return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
         val full = cachedAniList("community-reviews:$id:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityReviews(id, 8)) {
@@ -517,12 +534,24 @@ class AiLibraryGateway(
         knownId: Int? = null,
         language: String = "pt",
     ): AiResult<AiCommunityThreads> {
-        val card = when (val found = resolveAniListCard(title, knownId)) {
+        if (episode != null && episode !in 1..5000) return AiResult.Empty(
+            if (language == "en") {
+                "Episode $episode does not work for me: episode numbers start at 1. " +
+                    "Tell me a valid episode number and I will look for its discussion."
+            } else {
+                "Episódio $episode não dá: número de episódio começa no 1. " +
+                    "Me fala um número válido que eu procuro a discussão dele."
+            },
+        )
+        val card = when (val found = resolveAniListCard(title, knownId, language)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
         }
-        val id = card.aniListId ?: return AiResult.Empty("Não achei “$title” no AniList.")
+        val id = card.aniListId ?: return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
         return cachedAniList("community-threads:$id:${episode ?: 0}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreads(id, episode, 15)) {
@@ -530,11 +559,14 @@ class AiLibraryGateway(
                         AiCommunityThreads(
                             card,
                             r.value.map {
+                                val (threadTitle, threadTranslated) =
+                                    translateCommunityTitleFlagged(it.title, language)
                                 AiCommunityThread(
                                     id = it.id,
-                                    title = translateCommunityTitle(it.title, language),
+                                    title = threadTitle,
                                     replyCount = it.replyCount,
                                     userName = it.userName,
+                                    translated = threadTranslated,
                                 )
                             },
                         ),
@@ -548,27 +580,34 @@ class AiLibraryGateway(
     suspend fun comunidadeFeed(
         title: String?,
         knownId: Int? = null,
+        language: String = "pt",
     ): AiResult<AiCommunityFeed> {
-        val card = if (title.isNullOrBlank()) null else when (val found = resolveAniListCard(title, knownId)) {
+        val card = if (title.isNullOrBlank()) null else when (val found = resolveAniListCard(title, knownId, language)) {
             is AiResult.Ok -> found.value
             is AiResult.Empty -> return found
             is AiResult.Failure -> return found
         }
         val id = card?.aniListId
-        if (title != null && id == null) return AiResult.Empty("Não achei “$title” no AniList.")
-        return cachedAniList("community-feed:${id ?: 0}") {
+        if (title != null && id == null) return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
+        return cachedAniList("community-feed:${id ?: 0}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityActivities(id, 8)) {
                     is AniListResult.Success -> AiResult.Ok(
                         AiCommunityFeed(
                             card,
                             r.value.map {
+                                val translatedText = it.text?.takeIf { t -> t.isNotBlank() }
+                                    ?.let { text -> translateCommunityTitleFlagged(text, language, 160) }
                                 AiCommunityActivity(
                                     userName = it.userName,
                                     status = it.status,
                                     progress = it.progress,
                                     mediaTitle = it.mediaTitle,
-                                    text = it.text?.let { text -> cleanCommunityText(text, 160) },
+                                    text = translatedText?.first,
+                                    textTranslated = translatedText?.second ?: true,
                                 )
                             },
                         ),
@@ -586,11 +625,14 @@ class AiLibraryGateway(
                 when (val r = deps.aniListIntegrationService.communityForumGeneral(8)) {
                     is AniListResult.Success -> AiResult.Ok(
                         r.value.map {
+                            val (threadTitle, threadTranslated) =
+                                translateCommunityTitleFlagged(it.title, language)
                             AiCommunityThread(
                                 id = it.id,
-                                title = translateCommunityTitle(it.title, language),
+                                title = threadTitle,
                                 replyCount = it.replyCount,
                                 userName = it.userName,
+                                translated = threadTranslated,
                             )
                         },
                     )
@@ -606,24 +648,42 @@ class AiLibraryGateway(
         knownId: Int? = null,
         language: String = "pt",
     ): AiResult<AiCommunityComments> {
+        if (episode != null && episode !in 1..5000) return AiResult.Empty(
+            if (language == "en") {
+                "Episode $episode does not work for me: episode numbers start at 1. " +
+                    "Tell me a valid episode number and I will look for its discussion."
+            } else {
+                "Episódio $episode não dá: número de episódio começa no 1. " +
+                    "Me fala um número válido que eu procuro a discussão dele."
+            },
+        )
         val threads = when (val r = comunidadeForum(title, episode, knownId, language)) {
             is AiResult.Ok -> r.value
             is AiResult.Empty -> return r
             is AiResult.Failure -> return r
         }
         val pool = if (episode == null) threads.threads else threads.threads.filter { thread ->
-            Regex("""\b(episode|ep|episodio) $episode\b""")
-                .containsMatchIn(normalize(thread.title))
+            communityThreadMatchesEpisode(thread.title, episode)
         }
         if (episode != null && pool.isEmpty()) {
             return AiResult.Empty(
-                "Não achei discussão do episódio $episode de ${threads.card.title} " +
-                    "no fórum do AniList, então não vou te mostrar comentário de outro tópico.",
+                if (language == "en") {
+                    "I could not find an episode $episode discussion about " +
+                        "${threads.card.title} in the AniList forum, so I will not " +
+                        "show you comments from another topic."
+                } else {
+                    "Não achei discussão do episódio $episode de ${threads.card.title} " +
+                        "no fórum do AniList, então não vou te mostrar comentário de outro tópico."
+                },
             )
         }
         val thread = pool.firstOrNull { it.id != null }
             ?: return AiResult.Empty(
-                "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora.",
+                if (language == "en") {
+                    "I found topics about ${threads.card.title}, but with no comments to read right now."
+                } else {
+                    "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora."
+                },
             )
         return cachedAniList("community-comments:${thread.id}:$language") {
             guard {
@@ -632,10 +692,14 @@ class AiLibraryGateway(
                         AiCommunityComments(
                             card = threads.card,
                             threadTitle = thread.title,
+                            threadTranslated = thread.translated,
                             comments = r.value.map {
+                                val (commentText, commentTranslated) =
+                                    translateCommunityTitleFlagged(it.comment, language, 220)
                                 AiCommunityComment(
-                                    comment = translateCommunityTitle(it.comment, language, 220),
+                                    comment = commentText,
                                     userName = it.userName,
+                                    translated = commentTranslated,
                                 )
                             },
                         ),
@@ -662,24 +726,138 @@ class AiLibraryGateway(
                     review.summary.take(180), target,
                 )
             }.getOrNull()?.takeIf { it.isNotBlank() && it != review.summary }
-            if (translated == null) review
-            else review.copy(summary = cleanCommunityText(translated, 220), translated = true)
+            if (translated == null) {
+                // Sem MT: se o original já está no idioma do usuário, não
+                // rotula como estrangeiro; se está no outro, flag false.
+                review.copy(translated = communityTextInLanguage(review.summary, language))
+            } else {
+                review.copy(summary = cleanCommunityText(translated, 220), translated = true)
+            }
         }
     }
 
-    /** Título de tópico/comentário no idioma do usuário; falha = original. */
+    /**
+     * Título de tópico/comentário no idioma do usuário. A tradução
+     * automática falha às vezes e devolvia o original, misturando
+     * inglês e português na mesma lista ("Episode 11 Discussion" ao
+     * lado de "Discussão do episódio 8"). Por isso o padrão de
+     * discussão de episódio é normalizado de forma determinística
+     * ANTES e DEPOIS da tradução: o nome do anime fica intacto, só o
+     * molde do título muda de idioma.
+     */
     private suspend fun translateCommunityTitle(
         raw: String,
         language: String,
         max: Int = 140,
-    ): String {
+    ): String = translateCommunityTitleFlagged(raw, language, max).first
+
+    /**
+     * Igual, mas devolve se o texto final está no idioma do usuário.
+     * Molde local e tradução bem-sucedida = true; original que vazou =
+     * heurística de idioma (ambíguo/curto sem marca = true, pra não
+     * rotular nome próprio como estrangeiro).
+     */
+    private suspend fun translateCommunityTitleFlagged(
+        raw: String,
+        language: String,
+        max: Int = 140,
+    ): Pair<String, Boolean> {
         val clean = cleanCommunityText(raw, max)
-        if (clean.isBlank()) return clean
+        if (clean.isBlank()) return clean to true
+        val normalized = normalizeEpisodeThreadTitle(clean, language)
+        // Molde de episódio já resolvido: não queima cota traduzindo
+        // o nome do anime (que pode sair traduzido errado).
+        if (normalized != clean) return normalized to true
         val target = if (language == "en") "en" else "pt-BR"
         val translated = runCatching {
             deps.aniListIntegrationService.translateCommunityText(clean, target)
         }.getOrNull()?.takeIf { it.isNotBlank() && it != clean }
-        return translated?.let { cleanCommunityText(it, max) } ?: clean
+        if (translated != null) {
+            return normalizeEpisodeThreadTitle(cleanCommunityText(translated, max), language) to true
+        }
+        return clean to communityTextInLanguage(clean, language)
+    }
+
+    /** Heurística leve pt/en p/ flag: só marca estrangeiro com evidência. */
+    private fun communityTextInLanguage(text: String, language: String): Boolean {
+        val toks = normalize(text).split(" ").filter { it.isNotBlank() }
+        if (toks.isEmpty()) return true
+        val enWords = setOf(
+            "the", "episode", "discussion", "best", "girl", "ending", "what",
+            "why", "how", "this", "that", "with", "without", "thread",
+            "thoughts", "anyone", "else", "really", "about", "after",
+            "before", "when", "where", "who", "is", "are", "was", "were",
+            "you", "your", "not", "never", "thanks", "please", "season",
+            "chapter", "love", "hate", "great", "worst", "good", "bad",
+        )
+        val ptWords = setOf(
+            "episodio", "discussao", "melhor", "garota", "que", "como",
+            "porque", "isso", "esse", "essa", "com", "sem", "topico",
+            "resenha", "amei", "odeio", "muito", "bom", "ruim", "pior",
+            "temporada", "capitulo", "alguem", "sobre", "depois", "antes",
+            "quando", "onde", "quem", "esta", "estao", "voce", "nao",
+            "nunca", "obrigado", "gostei", "lindo", "perfeito", "finalmente",
+        )
+        var enHits = toks.count { it in enWords }
+        var ptHits = toks.count { it in ptWords }
+        if (text.any { it in "çãõáéíóúâêôà" }) ptHits += 2
+        if (text.any { it in "ÇÃÕÁÉÍÓÚÂÊÔÀ" }) ptHits += 2
+        return if (language == "en") enHits >= ptHits else ptHits >= enHits
+    }
+
+    /** Tópico casa o episódio: dígito, "#11" ou número por extenso pt/en. */
+    private fun communityThreadMatchesEpisode(title: String, episode: Int): Boolean {
+        if (Regex("""#\s*$episode\b""").containsMatchIn(title)) return true
+        val t = normalize(title)
+        if (Regex("""\b(episode|ep|episodio) $episode\b""").containsMatchIn(t)) return true
+        val words = mapOf(
+            1 to listOf("um", "one", "primeiro", "first"),
+            2 to listOf("dois", "two", "segundo", "second"),
+            3 to listOf("tres", "three", "terceiro", "third"),
+            4 to listOf("quatro", "four", "quarto", "fourth"),
+            5 to listOf("cinco", "five", "quinto", "fifth"),
+            6 to listOf("seis", "six", "sexto", "sixth"),
+            7 to listOf("sete", "seven", "setimo", "seventh"),
+            8 to listOf("oito", "eight", "oitavo", "eighth"),
+            9 to listOf("nove", "nine", "nono", "ninth"),
+            10 to listOf("dez", "ten", "decimo", "tenth"),
+            11 to listOf("onze", "eleven", "decimo primeiro", "eleventh"),
+            12 to listOf("doze", "twelve", "decimo segundo", "twelfth"),
+            13 to listOf("treze", "thirteen"),
+            14 to listOf("quatorze", "fourteen"),
+            15 to listOf("quinze", "fifteen"),
+            16 to listOf("dezesseis", "sixteen"),
+            17 to listOf("dezessete", "seventeen"),
+            18 to listOf("dezoito", "eighteen"),
+            19 to listOf("dezenove", "nineteen"),
+            20 to listOf("vinte", "twenty", "vigesimo", "twentieth"),
+        )
+        return words[episode]?.any { w ->
+            Regex("""\b(episode|ep|episodio) $w\b""").containsMatchIn(t)
+        } == true
+    }
+
+    /** Molde "[Spoilers] Anime - Episode 11 Discussion" <-> pt. */
+    internal fun normalizeEpisodeThreadTitle(title: String, language: String): String {
+        var out = title
+        if (language == "en") {
+            out = Regex("(?i)discuss[aã]o do epis[oó]dio\\s*(\\d+)")
+                .replace(out) { "Episode ${it.groupValues[1]} Discussion" }
+            out = Regex("(?i)epis[oó]dio\\s*(\\d+)\\s*-?\\s*discuss[aã]o")
+                .replace(out) { "Episode ${it.groupValues[1]} Discussion" }
+            return out
+        }
+        out = Regex("(?i)episode\\s*(\\d+)\\s*-?\\s*discussion")
+            .replace(out) { "Discussão do episódio ${it.groupValues[1]}" }
+        out = Regex("(?i)discussion\\s*(?:of|for)?\\s*episode\\s*(\\d+)")
+            .replace(out) { "Discussão do episódio ${it.groupValues[1]}" }
+        out = Regex("(?i)\\bepisode\\s*(\\d+)\\b")
+            .replace(out) { "episódio ${it.groupValues[1]}" }
+        out = Regex("(?i)\\bdiscussion\\b").replace(out, "discussão")
+        out = Regex("(?i)\\bspoilers?\\b").replace(out) {
+            if (it.value.first().isUpperCase()) "Spoiler" else "spoiler"
+        }
+        return out
     }
 
 
@@ -691,18 +869,28 @@ class AiLibraryGateway(
             is AiResult.Failure -> return r
         }
         val thread = threads.firstOrNull { it.id != null }
-            ?: return AiResult.Empty("Não achei tópico movimentado no fórum do AniList agora.")
+            ?: return AiResult.Empty(
+                if (language == "en") "I found no busy topic in the AniList forum right now."
+                else "Não achei tópico movimentado no fórum do AniList agora.",
+            )
         return cachedAniList("community-comments:${thread.id}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
                     is AniListResult.Success -> AiResult.Ok(
                         AiCommunityComments(
-                            card = AiAnimeCard(animeId = 0, title = "Fórum do AniList"),
+                            card = AiAnimeCard(
+                                animeId = 0,
+                                title = if (language == "en") "AniList forum" else "Fórum do AniList",
+                            ),
                             threadTitle = thread.title,
+                            threadTranslated = thread.translated,
                             comments = r.value.map {
+                                val (commentText, commentTranslated) =
+                                    translateCommunityTitleFlagged(it.comment, language, 220)
                                 AiCommunityComment(
-                                    comment = translateCommunityTitle(it.comment, language, 220),
+                                    comment = commentText,
                                     userName = it.userName,
+                                    translated = commentTranslated,
                                 )
                             },
                         ),
@@ -716,6 +904,7 @@ class AiLibraryGateway(
     private suspend fun resolveAniListCard(
         title: String,
         knownId: Int? = null,
+        language: String = "pt",
     ): AiResult<AiAnimeCard> =
         // Id guardado no contexto da conversa manda: continuação nunca
         // re-resolve por título nem cai em outro anime.
@@ -734,8 +923,13 @@ class AiLibraryGateway(
                 )
                 if (best == null || best.second < 0.50) {
                     AiResult.Empty(
-                        "Procurei “$title” no AniList e só achei nomes bem " +
-                            "diferentes, então não vou afirmar nada de outro anime.",
+                        if (language == "en") {
+                            "I searched AniList for “$title” and only found very " +
+                                "different names, so I will not claim anything about another anime."
+                        } else {
+                            "Procurei “$title” no AniList e só achei nomes bem " +
+                                "diferentes, então não vou afirmar nada de outro anime."
+                        },
                     )
                 } else {
                     AiResult.Ok(found.value[best.first])
@@ -835,19 +1029,38 @@ class AiLibraryGateway(
         return if (text.length <= 240) text else text.take(237).trimEnd() + "…"
     }
 
-    private fun aniListErrorMessage(error: AniListError): String = when (error) {
-        is AniListError.Network ->
-            "Não consegui consultar o AniList agora — parece que você está sem internet. " +
-                "Não vou inventar resultado; tenta de novo quando a conexão voltar."
-        is AniListError.RateLimited ->
-            "O AniList pediu uma pausa" +
-                (error.retryAfterSeconds?.let { " de uns ${it}s" } ?: "") +
-                ". Espera um pouquinho e pede de novo."
-        is AniListError.InvalidRequest ->
-            "O AniList está desativado nos Ajustes do ReiAnix (Metadados e Capas → Usar AniList), " +
-                "então não consigo pesquisar no AniList agora."
-        else ->
-            "O AniList não respondeu direito agora. Não vou inventar resultado; tenta de novo daqui a pouco."
+    private fun aniListErrorMessage(error: AniListError, language: String = "pt"): String {
+        val en = language == "en"
+        return when (error) {
+            is AniListError.Network -> if (en) {
+                "I could not check AniList right now — it looks like you are offline. " +
+                    "I will not make up a result; try again when your connection is back."
+            } else {
+                "Não consegui consultar o AniList agora — parece que você está sem internet. " +
+                    "Não vou inventar resultado; tenta de novo quando a conexão voltar."
+            }
+            is AniListError.RateLimited -> if (en) {
+                "AniList asked for a short break" +
+                    (error.retryAfterSeconds?.let { " of about ${it}s" } ?: "") +
+                    ". Wait a little and ask me again."
+            } else {
+                "O AniList pediu uma pausa" +
+                    (error.retryAfterSeconds?.let { " de uns ${it}s" } ?: "") +
+                    ". Espera um pouquinho e pede de novo."
+            }
+            is AniListError.InvalidRequest -> if (en) {
+                "AniList is turned off in ReiAnix settings (Metadata and Covers → Use AniList), " +
+                    "so I cannot search AniList right now."
+            } else {
+                "O AniList está desativado nos Ajustes do ReiAnix (Metadados e Capas → Usar AniList), " +
+                    "então não consigo pesquisar no AniList agora."
+            }
+            else -> if (en) {
+                "AniList did not answer properly right now. I will not make up a result; try again in a little while."
+            } else {
+                "O AniList não respondeu direito agora. Não vou inventar resultado; tenta de novo daqui a pouco."
+            }
+        }
     }
 
     suspend fun existe(animeId: Long): Boolean = anime(animeId) != null

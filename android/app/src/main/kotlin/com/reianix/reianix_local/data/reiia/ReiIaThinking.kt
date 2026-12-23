@@ -63,13 +63,22 @@ object ReiIaThinking {
             "obrigada", "valeu", "tchau", "ate mais", "sim", "nao", "beleza",
             "blz", "ok", "ta bom", "entendi", "kkk",
         )
-        return simple.any { q == it || q.startsWith("$it ") } &&
+        val pedido = listOf(
+            "nota", "review", "forum", "discussao", "discussoes", "feed",
+            "recomenda", "episodio", "sinopse", "quantos", "quantas",
+            "favorito", "biblioteca", "anilist", "manda", "mostra",
+            "procura", "busca", "qual", "onde parei", "comunidade",
+        ).any { it in q }
+        return !pedido && simple.any { q == it || q.startsWith("$it ") } &&
             q.split(" ").size <= 5
     }
 
     private val strongUncertain = listOf(
         "nao fechei", "nao entendi", "nao quero te responder qualquer coisa",
-        "nao vou chutar", "nao consegui fechar",
+        "nao vou chutar", "nao consegui fechar", "entendi errado",
+        "me manda de novo", "viajei nessa", "nenhum pedido pendente",
+        "procure um anime ou veja sua biblioteca", "nao peguei direito",
+        "ainda nao fechei",
     )
 
     private val askBackPhrases = listOf(
@@ -77,7 +86,8 @@ object ReiIaThinking {
         "me fala do seu jeito", "me fala um genero", "de qual anime",
         "qual deles", "qual genero", "o que voce procura", "mais do que",
         "quantos voce quer", "qual episodio", "me conta o que voce procura",
-        "qual anime voce quer", "me fala os dois",
+        "qual anime voce quer", "me fala os dois", "me fala um genero ou nome",
+        "me fala do seu jeito", "me manda so ele", "o que voce quer assistir",
     )
 
     /** Resposta que já respondeu (sim/não direto) e só então convida ou
@@ -91,6 +101,9 @@ object ReiIaThinking {
     fun classify(question: String, reply: ReiIaReply): ReiReplyKind {
         // Ambiguidade real com opções concretas: perguntar é o certo.
         if (reply.pendingCandidates.isNotEmpty()) return ReiReplyKind.CLARIFY_REAL
+        // Slot de episódio com título resolvido é esclarecimento real:
+        // rethink trocaria "qual episódio?" por fórum geral sem episódio.
+        if (reply.context?.pendingSlot == "episode") return ReiReplyKind.CLARIFY_REAL
         if (isSimpleConversation(question)) return ReiReplyKind.DIRECT
 
         val text = normalize(reply.text)
@@ -106,8 +119,12 @@ object ReiIaThinking {
         ) {
             return ReiReplyKind.SEARCHED
         }
-        // Sinal estrutural primeiro: pendingSlot armado = ele está
-        // perguntando de volta, qualquer que seja a frase.
+        // Cards concretos na tela vencem frase incerta colada: trocar
+        // busca boa por outra estratégia só piora.
+        if (reply.cards.isNotEmpty() && "nao achei" !in text) {
+            return ReiReplyKind.SEARCHED
+        }
+        // Sinal estrutural: pendingSlot armado = perguntando de volta.
         if (reply.context?.pendingSlot != null) return ReiReplyKind.ASKS_BACK
         if (strongUncertain.any { it in text }) return ReiReplyKind.ASKS_BACK
         val asksQuestion = reply.text.trimEnd().endsWith("?")
@@ -121,7 +138,9 @@ object ReiIaThinking {
         val searched = reply.cards.isNotEmpty() ||
             reply.sourceLabel?.contains("AniList") == true ||
             reply.sourceLabel?.contains("biblioteca") == true
-        if ("nao achei" in text && !searched) return ReiReplyKind.UNCERTAIN
+        // SourceLabel sozinho não prova que o título certo foi conferido:
+        // "não achei" sem cards merece outra estratégia (contexto/fuzzy).
+        if ("nao achei" in text && reply.cards.isEmpty()) return ReiReplyKind.UNCERTAIN
         if (searched) return ReiReplyKind.SEARCHED
         return ReiReplyKind.DIRECT
     }
@@ -140,14 +159,16 @@ object ReiIaThinking {
     fun floorMs(question: String, reply: ReiIaReply, kind: ReiReplyKind): Long {
         val words = normalize(question).split(" ").count { it.isNotBlank() }
         val base = when {
+            isSimpleConversation(question) &&
+                kind in setOf(ReiReplyKind.ASKS_BACK, ReiReplyKind.UNCERTAIN) -> 1_800L
             isSimpleConversation(question) -> 700L
             kind == ReiReplyKind.ASKS_BACK && answeredFirst(normalize(reply.text)) ->
                 2_400L
-            kind == ReiReplyKind.ASKS_BACK -> 6_000L
-            kind == ReiReplyKind.UNCERTAIN -> 4_500L
+            kind == ReiReplyKind.ASKS_BACK -> 4_500L
+            kind == ReiReplyKind.UNCERTAIN -> 3_500L
             // Resolveu na segunda passada: pensar visivelmente mais longo
             // que uma busca comum, sem punir quem já esperou a rede.
-            reply.rethought -> 3_500L
+            reply.rethought -> 2_800L
             kind == ReiReplyKind.CLARIFY_REAL -> 1_800L
             kind == ReiReplyKind.SEARCHED -> 2_200L
             words > 12 || question.length > 60 -> 1_800L

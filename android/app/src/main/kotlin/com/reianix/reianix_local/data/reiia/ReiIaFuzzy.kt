@@ -264,6 +264,11 @@ object ReiIaFuzzy {
         Keyword("separa", 1), Keyword("romances", 1),
         Keyword("fantasia", 1), Keyword("terror", 1), Keyword("aventura", 1),
         Keyword("misterio", 1), Keyword("suspense", 1), Keyword("drama", 0),
+        // p05: fronteira de escrita tolera typo como o resto do cerebro
+        // (teto 1, lista fechada; "comenta" exato continua na blocklist).
+        Keyword("posta", 1), Keyword("postar", 1), Keyword("comenta", 1),
+        Keyword("publica", 1), Keyword("publicar", 1), Keyword("curte", 1),
+        Keyword("gratis", 1),
     )
 
     /** Typos conhecidos que os portões numéricos não pegam (transposição curta etc.). */
@@ -275,6 +280,11 @@ object ReiIaFuzzy {
         "feedi" to "feed", "sinopce" to "sinopse",
         "indique" to "indica", "sugira" to "sugere", "busque" to "busca",
         "riviu" to "review", "revius" to "reviews",
+        // p05 adversarial: kind curto e verbo de escrita com letra a mais
+        // nao furam a fronteira ("feedz de frieren", "postta uma reviu").
+        "feedz" to "feed", "feeds" to "feed", "postta" to "posta",
+        "comentta" to "comenta", "publicca" to "publica",
+        "curtti" to "curte", "gratiz" to "gratis", "gratuito" to "gratis",
     )
 
     /** Truncamentos legítimos que a regra genérica segura não pega. */
@@ -504,6 +514,76 @@ object ReiIaFuzzy {
     )
 
     /**
+     * p05: alias de título-frase contido na frase, por fronteira de token
+     * ("quero comer seu pancreas nota" -> i want to eat your pancreas;
+     * "shingeki no kyojin nota" -> attack on titan). Só alias que TRANSFORMA
+     * (canônico != chave): "dragon ball super nota" não é truncado pelo
+     * alias identidade "dragon ball". Maior alias vence.
+     */
+    fun aliasInPhrase(q: String): String? {
+        val padded = " $q "
+        return TITLE_ALIASES.entries
+            .filter { it.key.contains(" ") && it.key != it.value }
+            .sortedByDescending { it.key.length }
+            .firstOrNull { " ${it.key} " in padded }?.value
+    }
+
+    /** Dicionário do segmentador de colados: título + intenção + função. */
+    private val GLUE_WORDS = TITLE_VOCAB + INTENT_FORMS + setOf(
+        "qual", "quais", "a", "o", "as", "os", "um", "uma", "de", "do", "da",
+        "dos", "das", "em", "no", "na", "nos", "nas", "para", "me", "quero",
+        "queria", "tem", "manga", "mangas", "anime", "animes", "capitulo",
+        "capitulos", "presta", "bom", "boa", "vale", "pena", "assistir",
+        "ver", "galera", "pessoal", "povo", "falando", "comentando", "top",
+        "flop", "brabo", "on", "of", "the", "my", "art", "x", "legalmente",
+        "onde", "assisto", "leio", "ler", "gratis", "link",
+    )
+
+    /**
+     * p05: palavra colada fora da lista fixa, por programação dinâmica com
+     * cobertura TOTAL do token ("sololeveling" -> solo leveling,
+     * "qualanotadefrieren" -> qual a nota de frieren,
+     * "reviewsdefrieren" -> reviews de frieren, "frierennota" ->
+     * frieren nota). Só aceita se há palavra de intenção/função na
+     * decomposição ou se ela é 100% vocabulário de título; token já
+     * conhecido (vocabulário/alias/colado fixo/intenção) fica intacto.
+     */
+    fun unglueIntentPhrase(q: String): String? {
+        val token = q.trim()
+        if (" " in token || token.length < 7 || token in TITLE_VOCAB ||
+            token in TITLE_ALIASES || token in GLUED_TITLES ||
+            token in INTENT_FORMS || token in NOT_BARE_TITLE
+        ) return null
+        val best = arrayOfNulls<List<String>>(token.length + 1)
+        best[0] = emptyList()
+        for (i in 0 until token.length) {
+            val cur = best[i] ?: continue
+            for (j in i + 1..token.length) {
+                val part = token.substring(i, j)
+                if (part !in GLUE_WORDS) continue
+                if (part.length == 1 && part !in setOf("a", "e", "o", "x")) continue
+                val cand = cur + part
+                val old = best[j]
+                if (old == null || cand.size < old.size ||
+                    (cand.size == old.size &&
+                        cand.minOf { it.length } > old.minOf { it.length })
+                ) best[j] = cand
+            }
+        }
+        val parts = best[token.length] ?: return null
+        if (parts.size !in 2..6) return null
+        val hasIntent = parts.any {
+            it in INTENT_FORMS ||
+                it in setOf("qual", "quais", "quero", "manga", "anime", "presta", "top", "flop")
+        }
+        val allTitle = parts.all {
+            it in TITLE_VOCAB || it in setOf("on", "x", "of", "the", "my", "art", "a", "e", "o")
+        }
+        if (!hasIntent && !allTitle) return null
+        return parts.joinToString(" ")
+    }
+
+    /**
      * Corrige um TERMO DE TÍTULO já extraído (ou título solto) token a
      * token contra o vocabulário. Diferente da intenção, aqui a primeira
      * letra PODE estar errada ("pragon" -> "dragon", distância 1,
@@ -519,8 +599,27 @@ object ReiIaFuzzy {
         TITLE_ALIASES[normalized]?.let { alias ->
             return Correction(title, alias, alias != normalized, 0.97)
         }
-        val tokens = normalized.split(" ").filter { it.isNotEmpty() }
+        var tokens = normalized.split(" ").filter { it.isNotEmpty() }
+        // p05: token de meio na borda nao entra no score ("berserk manga",
+        // "manga berserk", "frieren anime" buscam o anime).
+        if (tokens.size > 1 && tokens.first() in setOf("manga", "mangas")) {
+            tokens = tokens.drop(1)
+        }
+        if (tokens.size > 1 && tokens.last() in setOf("manga", "mangas", "anime")) {
+            tokens = tokens.dropLast(1)
+        }
         if (tokens.isEmpty()) return Correction(title, title, false, 1.0)
+        // p05: titulo colado de um token so ("sololeveling") segmenta se a
+        // decomposicao for 100% vocabulário de título.
+        if (tokens.size == 1) {
+            unglueIntentPhrase(tokens[0])?.let { seg ->
+                if (seg.split(" ").all {
+                        it in TITLE_VOCAB ||
+                            it in setOf("on", "x", "of", "the", "my", "art")
+                    }
+                ) return Correction(title, seg, true, 0.90)
+            }
+        }
         var changed = false
         var minConfidence = 1.0
         val out = tokens.map { token ->
@@ -611,6 +710,15 @@ object ReiIaFuzzy {
         "nenhuma", "quarto", "quarta", "quinto", "quinta", "sexto",
         "sexta", "setimo", "setima", "oitavo", "oitava", "ultimo",
         "ultima", "spoiler", "spoilers", "novidade", "externo",
+        // p05 adversarial: meio, acao sobre titulo, opiniao em giria,
+        // kind com typo e conversa fora do mapa nunca viram titulo solto.
+        "manga", "mangas", "capitulo", "capitulos", "top", "flop", "brabo",
+        "braba", "abre", "abrir", "exclui", "excluir", "apaga", "apagar",
+        "remove", "remover", "toca", "tocar", "reproduz", "reproduzir",
+        "marca", "marcar", "baixa", "baixar", "feedz", "feeds", "piada",
+        "piadas", "canta", "cantar", "desenha", "desenhar", "legalmente",
+        "gratiz", "arruma", "arrumar", "drive", "mega", "telegram",
+        "leio", "ler", "postta", "comentta", "publicca",
     )
 
     /**
@@ -628,6 +736,16 @@ object ReiIaFuzzy {
             tokens = tokens.drop(1)
         }
         if (tokens.firstOrNull() == "anime") tokens = tokens.drop(1)
+        // p05: "berserk manga" / "manga berserk" / "frieren anime" sao
+        // titulo solto do anime (o cerebro nomeia o meio na resposta);
+        // "recomenda um manga de romance" nao, porque o meio nao esta na
+        // borda e "recomenda" continua bloqueando abaixo.
+        if (tokens.size > 1 && tokens.first() in setOf("manga", "mangas")) {
+            tokens = tokens.drop(1)
+        }
+        if (tokens.size > 1 && tokens.last() in setOf("manga", "mangas", "anime")) {
+            tokens = tokens.dropLast(1)
+        }
         // Título só número ("86") é título solto.
         if (tokens.size == 1 && tokens[0].all { it.isDigit() } &&
             tokens[0].length in 2..4
@@ -679,6 +797,12 @@ object ReiIaFuzzy {
             tokens = tokens.drop(1)
         }
         if (tokens.firstOrNull() == "anime") tokens = tokens.drop(1)
+        if (tokens.size > 1 && tokens.first() in setOf("manga", "mangas")) {
+            tokens = tokens.drop(1)
+        }
+        if (tokens.size > 1 && tokens.last() in setOf("manga", "mangas", "anime")) {
+            tokens = tokens.dropLast(1)
+        }
         if (tokens.isEmpty()) return null
         return correctKnownTitle(tokens.joinToString(" ")).corrected
     }
@@ -706,6 +830,10 @@ object ReiIaFuzzy {
         val out = LinkedHashSet<String>()
         // Palavra colada conhecida: "dragonball" também tenta separado.
         GLUED_TITLES[normalized.replace(" ", "")]?.let { out.add(it) }
+        // Palavra colada genérica também tenta separada na busca.
+        out.add(splitGluedWords(normalized))
+        // p05: colado fora da lista fixa tambem tenta separado primeiro.
+        unglueIntentPhrase(normalized)?.let { out.add(it) }
         out.add(corrected)
         out.add(normalized)
         CHARACTER_FRANCHISE[corrected]?.let { out.add(it) }
@@ -727,6 +855,138 @@ object ReiIaFuzzy {
         "jujutsukaisen" to "jujutsu kaisen", "spyxfamily" to "spy x family",
         "chainsawman" to "chainsaw man", "blackclover" to "black clover",
     )
+
+    // ------------------------------------------------------------------
+    // Palavra colada genérica: "dabiblioteca", "queroum", "meindica",
+    // "qualanota", "vcconsegue", "foradabiblioteca", "reviewsdo"...
+    // Segmentação de token INTEIRO contra vocabulário fechado (intenção,
+    // função, gênero, fonte). Portões anti-sequestro de título: token
+    // 6..30 letras, fora da blocklist, cobertura total, 2..5 peças, pelo
+    // menos uma peça com >= 4 letras, no máximo 2 peças curtas (<= 2) e
+    // segmentação ótima ÚNICA — empate exato não separa. Título fora do
+    // vocabulário não fecha cobertura e fica intacto ("toradora",
+    // "evangelion", "konosuba", "mushoku", "steinsgate").
+    // ------------------------------------------------------------------
+
+    private val GLUED_EXPLICIT = mapOf(
+        "oque" to "o que", "defora" to "de fora", "tantofaz" to "tanto faz",
+        "dragonball" to "dragon ball", "deathnote" to "death note",
+        "onepiece" to "one piece", "narutoshippuden" to "naruto shippuden",
+        "attackontitan" to "attack on titan", "demonslayer" to "demon slayer",
+        "jujutsukaisen" to "jujutsu kaisen", "spyxfamily" to "spy x family",
+        "chainsawman" to "chainsaw man", "blackclover" to "black clover",
+        "sololeveling" to "solo leveling", "myheroacademia" to "my hero academia",
+        "hunterxhunter" to "hunter x hunter", "swordartonline" to "sword art online",
+        "fullmetalalchemist" to "fullmetal alchemist",
+    )
+
+    /** Palavra real que a segmentação fatiaria errado: nunca separar. */
+    private val GLUED_KEEP = setOf(
+        "parada", "paradas", "semana", "semanas", "qualquer", "porque",
+        "tambem", "depois", "sempre", "exemplo", "problema", "sistema",
+        "cinema", "novidade", "favorita", "favoritas", "querida", "queridas",
+        "cadeira", "madeira", "primeira", "segunda", "terceira", "notavel",
+        "amarela", "amarelo", "misterioso", "misteriosa", "novamente",
+        "demais", "danada", "danado", "contudo",
+    )
+
+    private val GLUED_PIECES = setOf(
+        // função / ligação (peças curtas só encostadas em peça longa)
+        "o", "a", "e", "de", "do", "da", "dos", "das", "no", "na", "nos",
+        "nas", "um", "uma", "uns", "umas", "me", "te", "se", "eu", "vc",
+        "vcs", "pq", "tbm", "hj", "agr", "dps", "msm", "blz", "pfv", "obg",
+        "kkk", "ai", "la", "ja", "so", "ne", "ta", "pra", "pro", "para",
+        "com", "sem", "por", "pelo", "pela", "que", "qual", "quais",
+        "quando", "onde", "como", "quem", "porque", "cade", "sobre",
+        "dele", "dela", "esse", "essa", "isso", "esses", "essas", "meu",
+        "minha", "meus", "minhas", "seu", "sua", "voce", "voces", "hoje",
+        "agora", "depois", "tambem", "ainda", "aqui", "muito", "pouco",
+        "mais", "outro", "outra", "outros", "outras", "qualquer",
+        // intenção / domínio
+        "quero", "queria", "querendo", "recomenda", "recomendar",
+        "recomendacao", "indica", "indicar", "sugere", "sugerir", "busca",
+        "buscar", "procura", "procurar", "pesquisa", "pesquisar", "mostra",
+        "mostrar", "manda", "fala", "conta", "consegue", "sabe", "pode", "lembra", "lembrar",
+        "memoria", "historico", "parecido", "parecida", "igual", "tipo",
+        "nota", "notas", "review", "reviews", "forum", "discussao",
+        "discussoes", "comunidade", "avaliacao", "avaliacoes", "pontuacao",
+        "biblioteca", "anilist", "fora", "dentro", "anime", "animes",
+        "episodio", "episodios", "temporada", "sinopse", "favorito",
+        "favoritos", "genero", "quanto", "quantos", "quantas", "tem",
+        "tenho", "assistir", "assistindo", "vale", "pena", "bom", "boa",
+        "melhor", "popular", "novo", "nova", "novos", "salvos", "curto",
+        "curta", "curtinho", "curtinha", "longo", "longa", "leve",
+        "tanto", "faz", "escolhe", "escolher", "decide", "surpreende",
+        // gênero / humor
+        "romance", "romances", "romantico", "romantica", "comedia",
+        "comedias", "acao", "drama", "dramas", "fantasia", "terror",
+        "aventura", "misterio", "suspense", "esporte", "musica",
+        "psicologico", "sobrenatural", "ficcao", "escolar", "shounen",
+        "shonen", "shoujo", "seinen", "isekai", "mecha", "engracado",
+        "engracada", "triste", "feliz", "cansado", "cansada", "entediado",
+        "entediada", "ansioso", "ansiosa", "chorar", "rir",
+        // negação / conversa
+        "nao", "nunca", "nem", "nenhum", "nenhuma", "nada", "sim",
+        "obrigado", "obrigada", "valeu", "beleza", "verdade", "sei",
+        "gosto", "gostei", "odeio", "detesto", "evita", "menos", "exceto",
+    )
+
+    /** Separa palavra colada de cada token da frase já normalizada. */
+    fun splitGluedWords(q: String): String {
+        if (q.isBlank()) return q
+        return q.split(" ").joinToString(" ") { token -> splitGluedToken(token) }
+    }
+
+    private fun splitGluedToken(token: String): String {
+        GLUED_EXPLICIT[token]?.let { return it }
+        if (token.length !in 6..30 || token in GLUED_PIECES ||
+            token in GLUED_KEEP || token in NEVER_REWRITE
+        ) return token
+        if (!token.all { it in 'a'..'z' }) return token
+        // DP do fim para o começo: ótimo = menos peças, depois maior soma
+        // de quadrados (prefere peça longa). Empate exato conta 2 caminhos
+        // e reprova a separação (ambíguo não mexe).
+        val n = token.length
+        val bestPieces = IntArray(n + 1) { Int.MAX_VALUE }
+        val bestScore = IntArray(n + 1) { Int.MIN_VALUE }
+        val ways = IntArray(n + 1)
+        val nextCut = IntArray(n + 1) { -1 }
+        bestPieces[n] = 0
+        bestScore[n] = 0
+        ways[n] = 1
+        for (i in n - 1 downTo 0) {
+            for (j in i + 1..min(n, i + 14)) {
+                val piece = token.substring(i, j)
+                if (piece !in GLUED_PIECES || bestPieces[j] == Int.MAX_VALUE) continue
+                val pieces = bestPieces[j] + 1
+                if (pieces > 5) continue
+                val score = bestScore[j] + piece.length * piece.length
+                when {
+                    pieces < bestPieces[i] ||
+                        (pieces == bestPieces[i] && score > bestScore[i]) -> {
+                        bestPieces[i] = pieces
+                        bestScore[i] = score
+                        ways[i] = ways[j]
+                        nextCut[i] = j
+                    }
+                    pieces == bestPieces[i] && score == bestScore[i] ->
+                        ways[i] = min(2, ways[i] + ways[j])
+                }
+            }
+        }
+        if (bestPieces[0] !in 2..5 || ways[0] != 1) return token
+        val parts = mutableListOf<String>()
+        var i = 0
+        while (i < n) {
+            val j = nextCut[i]
+            if (j <= i) return token
+            parts += token.substring(i, j)
+            i = j
+        }
+        if (parts.none { it.length >= 4 }) return token
+        if (parts.count { it.length <= 2 } > 2) return token
+        return parts.joinToString(" ")
+    }
 
     fun bestTitleMatch(term: String, titles: List<String>): Pair<Int, Double>? {
         var bestIdx = -1
