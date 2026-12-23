@@ -20601,6 +20601,26 @@ class ReiIaBrain(
                 memoryEnabled,
             )
         }
+        // B3-fix: forum/comentarios gerais pedidos
+        // de cara executam na comunidade ANTES das
+        // Partes: dentro de communityReply kind/
+        // title ja fecham (explicitGeneral, titulo
+        // nulo), mas a frase era sequestrada antes
+        // do dispatch tardio e caia no fallback
+        // generico. Rota estreita e ancorada: so o
+        // pedido geral sozinho (verbo de leitura/
+        // "o que tem" + forum geral/comentarios
+        // gerais, fonte/sem spoiler/offline/cortesia
+        // opcionais). Titulo nomeado, multi-pedido,
+        // negacao e escrita nao casam e seguem o
+        // fluxo normal.
+        val b3GeralDeCara = Regex(
+            """^(?:(?:(?:me )?(?:mostra|manda|traz|separa)|quero(?: ver)?) (?:o |os |a |as )?(?:\d+ |um |uma |dois |duas |tres |quatro |cinco |seis |sete |oito )?(?:forum geral|comentarios gerais(?: do forum)?|comentarios do forum geral)|o que (?:tem|ha|rola|ta rolando|esta rolando) (?:no|na|nos|nas) (?:forum geral|comentarios gerais(?: do forum)?|comentarios do forum geral)|forum geral|comentarios gerais(?: do forum)?|comentarios do forum geral)(?: do anilist| da comunidade| no anilist)?(?: sem spoilers?)?(?: sem internet| offline| sem conexao)?(?: por favor| ai| agora)?$""",
+        ).matches(q)
+        if (b3GeralDeCara) {
+            communityReply(q, session, quotedTitle)
+                ?.let { return it }
+        }
         // pK: chamada sft — familias do treinopro2-16-sft
         // antes de retry/correcao generica sequestrarem
         // correcao/composicao (guardas especificas por familia).
@@ -24516,11 +24536,19 @@ class ReiIaBrain(
             ),
             " ",
         )
-        val writeVerb = containsAny(
-            writeQ, "postar", "posta ", "comentar", "comenta ", "responder no forum",
-            "responde o cara", "responde ele", "responde la", "curtir", "curte ",
+        // B3-fix: infinitivo de escrita e palavra
+        // inteira — containsAny e substring e
+        // "comentarios" contem "comentar", entao
+        // ler comentarios gerais virava recusa de
+        // escrita. Idem postar/publicar/curtir em
+        // postaram/publicaram/curtiram.
+        val writeVerb = (Regex(
+            """\b(postar|comentar|publicar|curtir)\b""",
+        ).containsMatchIn(writeQ) || containsAny(
+            writeQ, "posta ", "comenta ", "responder no forum",
+            "responde o cara", "responde ele", "responde la", "curte ",
             "seguir esse", "segue esse", "seguir o usuario", "segue ele",
-            "dar nota", "da nota", "publicar", "publica ", "escreve uma review",
+            "dar nota", "da nota", "publica ", "escreve uma review",
             "marca ", "marcar como assistido", "favoritar no anilist",
             "favorita no anilist",
             // Escrita em inglês: "post a review for me", "can I comment…".
@@ -24529,7 +24557,7 @@ class ReiIaBrain(
             "write a review", "rate it", "give it a score", "follow this user",
             "follow him", "follow her", "like this post", "reply to him",
             "reply to her", "mark as watched", "add to my list",
-        ) && !containsAny(
+        )) && !containsAny(
             writeQ, "quantas pessoas", "o pessoal deu", "nota mais alta",
             "how many people", "people gave",
         )

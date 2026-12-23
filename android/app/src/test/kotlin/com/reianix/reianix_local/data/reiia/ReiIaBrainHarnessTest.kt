@@ -6120,6 +6120,37 @@ class ReiIaBrainHarnessTest {
             assertCall("comentarios gerais controle call", gw2,
                 "comentariosGeral")
         }
+        // B3-fix: variantes de cara do geral
+        // (vazio honesto + call certa), sem
+        // sequestro anterior nem recusa de
+        // escrita por substring ("comentarios"
+        // contem "comentar").
+        for ((kind, q, trecho) in listOf(
+            Triple("forumGeral", "forum geral",
+                "Não achei tópico"),
+            Triple("forumGeral",
+                "me mostra o forum geral",
+                "Não achei tópico"),
+            Triple("comentariosGeral",
+                "comentarios gerais",
+                "Não achei comentário"),
+            Triple("comentariosGeral",
+                "me mostra os comentarios do forum geral",
+                "Não achei comentário"),
+        )) {
+            val gw = FakeGateway().apply {
+                communityEmpty += kind
+            }
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertTrue("$kind de cara vazio: ${r.text}",
+                r.text.contains(trecho, true) &&
+                    r.text.contains("AniList", true) &&
+                    r.text.contains("não vou inventar", true))
+            assertTrue("$kind de cara sem cards",
+                r.cards.isEmpty())
+            assertCall("$kind de cara call", gw, kind)
+        }
         // Nota ausente (averageScore null): honesto curto,
         // fonte AniList, sem card e sem estrela inventada.
         run {
