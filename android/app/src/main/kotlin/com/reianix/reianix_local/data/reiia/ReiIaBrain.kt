@@ -25335,8 +25335,22 @@ class ReiIaBrain(
             "happening in the community", "busiest forum topics",
             "anilist forum today", "community news",
         )
-        val explicitTitle = quotedTitle?.let { cleanCommunityTitle(normalizeInformal(it), quoted = true) }
+        val explicitTitleRaw = quotedTitle?.let { cleanCommunityTitle(normalizeInformal(it), quoted = true) }
             ?: extractCommunityTitle(q, kind ?: "forum")
+        // B3: "comentarios gerais do forum" extrai
+        // "forum" como titulo — recorte geral nunca
+        // e anime; titulo so de palavras do recorte
+        // vira nulo e o geral executa.
+        val explicitTitle = if (
+            explicitGeneral &&
+            explicitTitleRaw?.split(" ")?.all {
+                it in setOf(
+                    "forum", "geral", "gerais",
+                    "anilist", "comunidade",
+                    "comentarios", "comentario",
+                )
+            } == true
+        ) null else explicitTitleRaw
         if (explicitTitle != null && !explicitGeneral) {
             // Título na frase vence a marca geral velha.
             ctx = ctx.copy(communityGeneral = false)
