@@ -1933,22 +1933,30 @@ class ReiIaBrain(
                         it.groupValues[2].toDouble() /
                         10.0
                 }
+                // Opiniao presta curta: veredito
+                // so, sem nota/review nao pedida
+                // (nota interna so decide o sim/nao).
+                val nomeOpiniao =
+                    nota.cards.firstOrNull()?.title
+                        ?: titulo
                 val veredito = when {
                     notaReal == null ->
                         "Não consigo confirmar se " +
-                            "recomendo $titulo: "
+                            "recomendo $nomeOpiniao agora."
                     notaReal >= 7.5 ->
-                        "Recomendo sim, a nota " +
-                            "é boa. "
+                        "Recomendo sim — " +
+                            "$nomeOpiniao presta."
                     notaReal >= 6.0 ->
-                        "Eu iria com calma, a " +
-                            "nota não é alta. "
+                        "Eu iria com calma — " +
+                            "$nomeOpiniao é mediano."
                     else ->
-                        "Não recomendo, a nota " +
-                            "é baixa. "
+                        "Não recomendo — " +
+                            "$nomeOpiniao não " +
+                            "empolga tanto."
                 }
                 return nota.copy(
-                    text = veredito + nota.text,
+                    text = veredito,
+                    chips = defaultChips(),
                 )
             }
         }
@@ -4420,14 +4428,39 @@ class ReiIaBrain(
                     containsAny(
                         resto, "presta", "vale",
                         "bom", "boa",
-                    ) -> "O $nomeOrd é ${card.title} " +
-                        "e presta sim pelo que " +
-                        "tenho aqui" +
-                        (card.scoreLabel?.let {
-                            ": tá com ★ $it"
-                        } ?: "") +
-                        ". Quer a nota completa ou " +
-                        "as reviews dele?"
+                    ) -> {
+                        // Opiniao presta curta, sem
+                        // nota/review nao pedida.
+                        val notaCard = card.scoreLabel
+                            ?.let {
+                                Regex(
+                                    """([0-9]+(?:[.,][0-9]+)?)""",
+                                ).find(it)
+                            }?.groupValues?.get(1)
+                            ?.replace(",", ".")
+                            ?.toDoubleOrNull()
+                        when {
+                            notaCard == null ->
+                                "O $nomeOrd é " +
+                                    "${card.title}. " +
+                                    "Se presta, não " +
+                                    "consigo confirmar " +
+                                    "só pelo card."
+                            notaCard >= 7.5 ->
+                                "O $nomeOrd é " +
+                                    "${card.title} " +
+                                    "e presta sim."
+                            notaCard >= 6.0 ->
+                                "O $nomeOrd é " +
+                                    "${card.title}, " +
+                                    "mas é mediano."
+                            else ->
+                                "O $nomeOrd é " +
+                                    "${card.title}, " +
+                                    "mas não empolga " +
+                                    "tanto."
+                        }
+                    }
                     else -> "O $nomeOrd é " +
                         "${card.title}. Esse detalhe " +
                         "eu não tenho confirmado no " +
@@ -6669,7 +6702,9 @@ class ReiIaBrain(
         // estratégias de verdade (título plausível, contexto, histórico,
         // gênero) enquanto o "Rei está pensando…" está na tela. Só se
         // nenhuma fechar é que pergunta, e aí com o pensar longo da UI.
-        val result = if (ReiIaThinking.needsRethink(rawQuestion, first) &&
+        val result = if (!reclamacaoNaoEntendeu(
+                normalizeInformal(rawQuestion),
+            ) && ReiIaThinking.needsRethink(rawQuestion, first) &&
             // pAZ juiz4: declaracao sem-ingles e
             // resposta fechada, rethink nao troca
             // por busca de titulo.
@@ -6684,6 +6719,13 @@ class ReiIaBrain(
         } else first
         val lastAssistant = session.history.lastOrNull { !it.fromUser }?.text?.trim()
         if (lastAssistant.isNullOrBlank() || result.text.trim() != lastAssistant) return result
+        // Reclamacao repetida: Foi mal + pergunta
+        // original ja e a resposta; variar colando
+        // oferta de nota/review nao pedida, nao.
+        if (reclamacaoNaoEntendeu(
+                normalizeInformal(rawQuestion),
+            )
+        ) return result
         val turn = session.history.count { !it.fromUser }
         val varied = when {
             result.cards.isNotEmpty() -> result.text.lineSequence().first() + "\n" + listOf(
@@ -19530,6 +19572,71 @@ class ReiIaBrain(
         if (ReiIaStore.looksSensitive(rawQuestion)) {
             return replyInternal(rawQuestion, personality, session, memories, memoryEnabled, q)
         }
+        // Reclamacao "voce nao entendeu minha
+        // mensagem?": reconhece curto (Foi mal) e
+        // RECUPERA a pergunta original do historico,
+        // reexecutando ela — nunca busca a bronca,
+        // nunca responde do contexto velho (Gorilla)
+        // nem cola nota/review que nao foi pedida.
+        // Cedo, antes de slot/pendencia/partes
+        // sequestrarem a frase; historico cortado
+        // antes da pergunta original pra repeticao
+        // nao virar "esse mesmo", contexto mantido
+        // (pronome da original segue resolvendo),
+        // pendencias limpas pra nao hijack.
+        if (reclamacaoNaoEntendeu(q)) {
+            val original = perguntaOriginalReclamacao(session)
+                ?: return ReiIaReply(
+                    "Foi mal. Me manda de novo do seu " +
+                        "jeito que eu respondo direto.",
+                    chips = defaultChips(),
+                    context = ctx.copy(
+                        pendingSlot = null,
+                        pendingSlotRequest = null,
+                        pendingOffer = null,
+                        pendingOfferQty = null,
+                        fallbackStreak = 0,
+                    ),
+                )
+            val sessaoOriginal = session.copy(
+                history = session.history.take(original.first),
+                context = ctx.copy(
+                    pendingSlot = null,
+                    pendingSlotRequest = null,
+                    pendingRequest = null,
+                    pendingOffer = null,
+                    pendingOfferQty = null,
+                    suspendedRequest = null,
+                    fallbackStreak = 0,
+                ),
+            )
+            val inner = reply(
+                original.second, personality,
+                sessaoOriginal, memories, memoryEnabled,
+            )
+            val pediuNotaReview = containsAny(
+                normalizeInformal(original.second),
+                "nota", "review", "resenha",
+            )
+            val chipsLimpos = if (pediuNotaReview) {
+                inner.chips
+            } else {
+                inner.chips.filterNot {
+                    containsAny(
+                        normalizeInformal(it),
+                        "nota", "review", "resenha",
+                    )
+                }.ifEmpty { defaultChips() }
+            }
+            return inner.copy(
+                text = if (inner.text.startsWith("Foi mal")) {
+                    inner.text
+                } else {
+                    "Foi mal. " + inner.text
+                },
+                chips = chipsLimpos,
+            )
+        }
         // Retry no topo: "tenta de novo" reexecuta o pedido pendente
         // ANTES de slot, título solto e comunidade — era o título solto
         // que sequestrava a frase e pesquisava "tenta de novo" no
@@ -19717,7 +19824,12 @@ class ReiIaBrain(
                     return redo.copy(text = "Foi mal! " + redo.text)
                 }
                 return ReiIaReply(
-                    "Opa, viajei nessa. Me manda de novo do seu jeito que eu respondo direto agora.",
+                    if (reclamacaoNaoEntendeu(q)) {
+                        "Foi mal. Me manda de novo do " +
+                            "seu jeito que eu respondo direto."
+                    } else {
+                        "Opa, viajei nessa. Me manda de novo do seu jeito que eu respondo direto agora."
+                    },
                     chips = defaultChips(),
                 )
             }
@@ -19733,9 +19845,14 @@ class ReiIaBrain(
                 "nao respondeu", "foi isso que perguntei", "eu fiz uma pergunta",
             ) || inner.text.startsWith("Consigo sim") || inner.text.startsWith("Não") ||
                 inner.text.startsWith("Precisa sim") || inner.text.startsWith("Tenho sim")
-            return if (directYesNo || inner.text.startsWith("Foi mal") ||
-                inner.text.startsWith("Ah, entendi")
-            ) inner else inner.copy(text = prefix + inner.text)
+            return when {
+                reclamacaoNaoEntendeu(q) &&
+                    !inner.text.startsWith("Foi mal") ->
+                    inner.copy(text = "Foi mal. " + inner.text)
+                directYesNo || inner.text.startsWith("Foi mal") ||
+                    inner.text.startsWith("Ah, entendi") -> inner
+                else -> inner.copy(text = prefix + inner.text)
+            }
         }
         // Identidade, negação social, ação fase 1, link grátis, sintoma de
         // ajuda e multi comunidade+recomendação vencem slot e título solto:
@@ -20945,6 +21062,12 @@ class ReiIaBrain(
                                 raw, session,
                             ) || pAWInterrupcaoOrdinal(q))
                         ) resto
+                        // Reclamacao: pendencia e a
+                        // pergunta original recuperada,
+                        // nunca a bronca.
+                        else if (reclamacaoNaoEntendeu(q)) {
+                            result.context?.pendingRequest
+                        }
                         else raw.takeUnless {
                             // pAJ: applyPending
                             // executavel — correcao/
@@ -22739,6 +22862,132 @@ class ReiIaBrain(
                 communityUntranslatedLabel(true)
             else -> ""
         }
+    }
+
+    // Review em ingles so resumida em pt-BR:
+    // nunca cola o resumo cru em ingles numa
+    // resposta em portugues. Resumo honesto pelo
+    // que da pra ler daqui — nota da review +
+    // temas citados (ritmo/historia/personagens/
+    // trilha...) viram frase em portugues, sem
+    // inventar detalhe que nao esta no texto.
+    private fun reviewEmIngles(
+        summary: String,
+        translated: Boolean,
+    ): Boolean {
+        if (pAWCommentLabel(summary, true, false)
+                .isNotEmpty()
+        ) return true
+        if (translated) return false
+        // Sem flag de traducao e sem marca forte
+        // de portugues, o original do AniList e
+        // ingles (curto tipo "Great!" incluso).
+        val toks = normalizeInformal(summary)
+            .split(" ").filter { it.isNotBlank() }
+        val ptHits = toks.count {
+            it in setOf(
+                "que", "como", "porque", "isso",
+                "esse", "essa", "com", "sem",
+                "muito", "bom", "ruim", "melhor",
+                "temporada", "episodio", "sobre",
+                "depois", "antes", "quando", "onde",
+                "quem", "voce", "nao", "gostei",
+                "lindo", "perfeito", "obra",
+                "historia", "personagem", "cena",
+                "foi", "achei", "acho", "pra",
+                "para", "uma", "amei", "musica",
+                "abertura", "final", "chorei",
+            )
+        }
+        return ptHits < 2
+    }
+
+    private fun resumoReviewPt(
+        summary: String,
+        score: Int?,
+    ): String {
+        val n = normalizeInformal(
+            pAWCleanMarkup(summary),
+        )
+        val temas = mutableListOf<String>()
+        fun tema(rotulo: String, vararg chaves: String) {
+            if (chaves.any { it in n } &&
+                rotulo !in temas
+            ) temas += rotulo
+        }
+        tema(
+            "a música de encerramento",
+            "ending song", "ending theme",
+        )
+        tema(
+            "a abertura", "opening song",
+            "opening theme", "opening",
+        )
+        tema(
+            "a trilha sonora", "soundtrack",
+            "music",
+        )
+        tema("o ritmo", "pacing", "rhythm")
+        tema(
+            "a história", "story", "plot",
+            "storytelling",
+        )
+        tema(
+            "os personagens", "characters",
+            "character",
+        )
+        tema(
+            "a animação", "animation", "visual",
+            "art style", "artwork",
+        )
+        tema(
+            "o lado emocionante", "emotional",
+            "cry", "crying", "tears", "sad",
+            "touching",
+        )
+        tema(
+            "o humor", "funny", "comedy",
+            "laugh", "hilarious",
+        )
+        tema(
+            "as lutas", "fight", "fights",
+            "battle", "action",
+        )
+        tema("o romance", "romance", "love story")
+        tema(
+            "o final", "ending", "finale",
+            "final episode",
+        )
+        val elogio = (score ?: 0) >= 80 ||
+            containsAny(
+                n, "masterpiece", "perfect",
+                "amazing", "great", "best",
+                "loved", "love it", "beautiful",
+                "excellent", "awesome", "peak",
+            )
+        val critica = (score != null && score < 60) ||
+            containsAny(
+                n, "boring", "worst", "terrible",
+                "awful", "disappointing",
+                "disappointed", "hate", "bad",
+                "waste of time", "overrated",
+            )
+        val veredito = when {
+            elogio && !critica -> "elogia a obra"
+            critica && !elogio -> "critica a obra"
+            score != null && score >= 60 ->
+                "acha a obra ok, sem empolgar tanto"
+            else -> "fica no meio do caminho"
+        }
+        val destaque = temas.take(2)
+        return "Resumindo em português: a review " +
+            veredito +
+            if (destaque.isEmpty()) {
+                "."
+            } else {
+                ", destacando " +
+                    destaque.joinToString(" e ") + "."
+            }
     }
 
     /**
@@ -25317,6 +25566,26 @@ class ReiIaBrain(
                                 "só em inglês, então não " +
                                 "colei cru sem tradução.",
                         )
+                    } else if (!en && reviewEmIngles(
+                            top.summary, top.translated,
+                        )
+                    ) {
+                        // Review em ingles so resumida
+                        // em pt-BR, nunca citada crua.
+                        append(
+                            "\nA review mais votada" +
+                                (top.userName?.let {
+                                    " é do $it"
+                                } ?: "") +
+                                (top.score?.let {
+                                    " (nota " +
+                                        communityScore(it) +
+                                        ")"
+                                } ?: "") + ". " +
+                                resumoReviewPt(
+                                    top.summary, top.score,
+                                ),
+                        )
                     } else {
                         // pAX B1: resumo da nota limpo e
                         // rotulo pela necessidade real
@@ -25695,7 +25964,25 @@ class ReiIaBrain(
                             it.summary, it.translated, en,
                         ).isNotEmpty()
                     }
+                    // Review em ingles so resumida
+                    // em pt-BR: cabecalho declara o
+                    // resumo, nao "como esta em ingles".
+                    val reviewsIngles = if (en) {
+                        emptyList()
+                    } else {
+                        batch.map {
+                            reviewEmIngles(
+                                it.summary, it.translated,
+                            )
+                        }
+                    }
                     val langNote = when {
+                        !en && reviewsIngles.isNotEmpty() &&
+                            reviewsIngles.all { it } ->
+                            "resumidas em português"
+                        !en && reviewsIngles.any { it } ->
+                            "parte em português, parte " +
+                                "resumida em português"
                         precisaRotulo.none { it } && en ->
                             "in English"
                         precisaRotulo.none { it } ->
@@ -25763,18 +26050,38 @@ class ReiIaBrain(
                                     review.summary,
                                     review.translated, en,
                                 )
-                                "• “${pAWCleanMarkup(review.summary)}”" +
-                                    (review.userName?.let { " — $it" } ?: "") +
-                                    (review.score?.let {
-                                        if (en) ", score ${communityScore(it, true)}"
-                                        else ", nota ${communityScore(it)}"
-                                    } ?: "") +
-                                    rotulo.ifEmpty {
-                                        if (precisaRotulo.any { it }) {
-                                            if (en) " (in English)"
-                                            else " (em português)"
-                                        } else ""
-                                    }
+                                if (!en && reviewEmIngles(
+                                        review.summary,
+                                        review.translated,
+                                    )
+                                ) {
+                                    // So resumida em pt-BR,
+                                    // nunca o ingles cru.
+                                    "• " + resumoReviewPt(
+                                        review.summary,
+                                        review.score,
+                                    ) +
+                                        (review.userName?.let {
+                                            " — $it"
+                                        } ?: "") +
+                                        (review.score?.let {
+                                            ", nota " +
+                                                communityScore(it)
+                                        } ?: "")
+                                } else {
+                                    "• “${pAWCleanMarkup(review.summary)}”" +
+                                        (review.userName?.let { " — $it" } ?: "") +
+                                        (review.score?.let {
+                                            if (en) ", score ${communityScore(it, true)}"
+                                            else ", nota ${communityScore(it)}"
+                                        } ?: "") +
+                                        rotulo.ifEmpty {
+                                            if (precisaRotulo.any { it }) {
+                                                if (en) " (in English)"
+                                                else " (em português)"
+                                            } else ""
+                                        }
+                                }
                             }
                         },
                         sourceLabel = communitySourceLabel(ctx.language == "en"),
@@ -29647,8 +29954,23 @@ class ReiIaBrain(
                 (it.aniListId?.toString() ?: it.animeId.toString()) +
                     AiLibraryGateway.normalize(it.title)
             },
-            chips = parts.lastOrNull { it.chips.isNotEmpty() }?.chips
-                ?: last.chips,
+            chips = (parts.lastOrNull {
+                it.chips.isNotEmpty()
+            }?.chips ?: last.chips).let { chipsMulti ->
+                if (containsAny(
+                        q, "nota", "review", "resenha",
+                    )
+                ) {
+                    chipsMulti
+                } else {
+                    chipsMulti.filterNot {
+                        containsAny(
+                            normalizeInformal(it),
+                            "nota", "review", "resenha",
+                        )
+                    }.ifEmpty { defaultChips() }
+                }
+            },
             context = last.context ?: evolving.context,
         )
     }
@@ -31981,6 +32303,7 @@ class ReiIaBrain(
             "consegue lembrar", "se lembra", "lembra de mim",
         ) && !containsAny(q, "lembra que", "guarda que", "anota que") &&
             !containsAny(q, "responde minha", "responde o que", "nao respondeu") &&
+            !reclamacaoNaoEntendeu(q) &&
             !("de mim" in q && "o que eu perguntei" !in q)
         if (asksRecall) {
             if (substantive == null) {
@@ -32077,11 +32400,69 @@ class ReiIaBrain(
         return null
     }
 
+    // Reclamacao de nao-entendimento, ancorada:
+    // "voce nao entendeu minha mensagem/pergunta",
+    // "nao entendeu o que eu falei", "vc nao
+    // entendeu nada" — nunca "o protagonista nao
+    // entendeu o final" (assunto, nao bronca).
+    private fun reclamacaoNaoEntendeu(q: String): Boolean =
+        Regex(
+            """^(?:rei )?(?:voce |vc |tu )?nao entendeu""" +
+                """(?: (?:minha (?:mensagem|pergunta)|""" +
+                """o que eu (?:falei|perguntei|disse|""" +
+                """quis dizer)|nada(?: do que eu """ +
+                """(?:falei|perguntei|disse))?))?""" +
+                """(?: rei| pow| cara)?$""",
+        ).matches(q) || Regex(
+            """^(?:rei )?(?:voce |vc )?entendeu nada$""",
+        ).matches(q)
+
+    // Pergunta original da reclamacao: ultima fala
+    // do usuario que nao e bronca/correcao/meta/
+    // retry, com indice no historico pra cortar
+    // a resposta errada fora do reprocesso.
+    private fun perguntaOriginalReclamacao(
+        session: ReiIaSession,
+    ): Pair<Int, String>? {
+        for (i in session.history.indices.reversed()) {
+            val msg = session.history[i]
+            if (!msg.fromUser) continue
+            val texto = msg.text.trim()
+            if (texto.isBlank() ||
+                texto.startsWith("[trecho")
+            ) continue
+            val n = normalizeInformal(texto)
+            if (n.split(" ").filter { it.isNotBlank() }
+                    .size < 2
+            ) continue
+            if (reclamacaoNaoEntendeu(n)) continue
+            if (containsAny(
+                    n, "nao respondeu",
+                    "responde minha pergunta",
+                    "responde o que", "perguntei se",
+                    "foi isso que perguntei",
+                    "eu fiz uma pergunta",
+                    "fiz uma pergunta", "nao foi isso",
+                    "entendeu errado", "nao e isso",
+                    "o que eu perguntei",
+                    "minha pergunta", "tenta de novo",
+                    "tentar de novo",
+                )
+            ) continue
+            return i to texto
+        }
+        return null
+    }
+
     private fun correctionRest(q0: String, session: ReiIaSession): String? {
         // pAIfix: correctionRest naoo — "naoo era
         // isso" (vogal repetida) e correcao igual
         // "nao era isso", nunca pedido novo.
         val q = q0.replace(Regex("""\bnao{2,}\b"""), "nao")
+        if (reclamacaoNaoEntendeu(q)) {
+            return perguntaOriginalReclamacao(session)
+                ?.let { normalizeInformal(it.second) } ?: ""
+        }
         val markers = listOf(
             "eu perguntei se", "perguntei se", "perguntei foi",
             "foi isso que perguntei", "voce nao respondeu minha pergunta",
@@ -35988,7 +36369,15 @@ class ReiIaBrain(
                 for ((pt, en) in swapsWorth) {
                     textWorth = textWorth.replace(pt, en)
                 }
-                return innerWorth.copy(text = textWorth)
+                // Opiniao curta tambem em ingles:
+                // so o veredito trocado, sem rabo
+                // em portugues nem nota/review.
+                return innerWorth.copy(
+                    text = textWorth.split(
+                        Regex("(?<=[.!?]) "),
+                    ).first().trim(),
+                    chips = defaultChips(),
+                )
             }
         }
         // Pedido de recomendação nunca é opinião sobre título: "me fala um
@@ -36090,8 +36479,24 @@ class ReiIaBrain(
                     ) {
                         val sa = ra.value.averageScore!!
                         val sb = rb.value.averageScore!!
+                        // Opiniao compara curta: nota so
+                        // sai se foi pedida ("nota maior");
+                        // "qual presta mais" e veredito so.
+                        val pediuNota = containsAny(
+                            q, "nota", "score", "rating",
+                        )
                         ReiIaReply(
                             when {
+                                !pediuNota && sa == sb ->
+                                    "Empate entre " +
+                                        "${ra.value.card.title} e " +
+                                        "${rb.value.card.title}."
+                                !pediuNota && sa > sb ->
+                                    "Eu iria de " +
+                                        "${ra.value.card.title}."
+                                !pediuNota ->
+                                    "Eu iria de " +
+                                        "${rb.value.card.title}."
                                 sa == sb -> "Empate na nota: ${ra.value.card.title} e " +
                                     "${rb.value.card.title} estão com ★ ${communityScore(sa)} no AniList."
                                 sa > sb -> "Eu iria de ${ra.value.card.title}: ★ ${communityScore(sa)} " +
@@ -36102,7 +36507,11 @@ class ReiIaBrain(
                             sourceLabel = communitySourceLabel(session.context.language == "en"),
                             originLabel = communityOriginLabel(session.context.language == "en"),
                             cards = listOf(ra.value.card, rb.value.card),
-                            chips = listOf("E as reviews?", "E no fórum?"),
+                            chips = if (pediuNota) {
+                                listOf("E as reviews?", "E no fórum?")
+                            } else {
+                                defaultChips()
+                            },
                             context = session.context.copy(
                                 intent = "community", communityKind = "nota",
                                 communityTitle = if (sa >= sb) ra.value.card.title else rb.value.card.title,
@@ -36110,9 +36519,25 @@ class ReiIaBrain(
                             ),
                         )
                     } else ReiIaReply(
-                        "Não consegui comparar a nota dos dois agora. " +
-                            "Me pede de novo que eu tento outra vez.",
-                        chips = listOf("E as reviews?", "E no fórum?"),
+                        if (containsAny(
+                                q, "nota", "score", "rating",
+                            )
+                        ) {
+                            "Não consegui comparar a nota dos dois agora. " +
+                                "Me pede de novo que eu tento outra vez."
+                        } else {
+                            "Não consegui comparar os " +
+                                "dois agora. Me pede de " +
+                                "novo que eu tento outra vez."
+                        },
+                        chips = if (containsAny(
+                                q, "nota", "score", "rating",
+                            )
+                        ) {
+                            listOf("E as reviews?", "E no fórum?")
+                        } else {
+                            defaultChips()
+                        },
                     )
                 }
             }
@@ -36286,28 +36711,53 @@ class ReiIaBrain(
         val reply = communityNotaReply("vale a pena e bom", clean, "geral", session.context)
         val score = Regex("★ ([0-9]+[.,][0-9]+)").find(reply.text)
             ?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull()
+        // Opiniao presta curta: veredito so, sem
+        // nota/review nao pedida. A nota interna
+        // decide o sim/nao, nao sai no texto; a
+        // review mais votada do kind geral tambem
+        // nao cola aqui.
+        val nomeOpiniao = reply.cards.firstOrNull()
+            ?.title ?: clean
         val verdict = when {
-            score == null -> reply.text
+            score == null ->
+                "Não consigo confirmar se " +
+                    "$nomeOpiniao presta agora."
             containsAny(q, "superestimado", "superestimada") && score >= 7.5 ->
-                "Superestimado eu não acho não. " + reply.text
+                "Superestimado eu não acho não — " +
+                    "$nomeOpiniao presta."
             containsAny(q, "superestimado", "superestimada") && score >= 6.0 ->
-                "Um pouquinho superestimado eu acho sim. " + reply.text
+                "Um pouquinho superestimado eu " +
+                    "acho sim — $nomeOpiniao é mediano."
             containsAny(q, "superestimado", "superestimada") ->
-                "Sendo sincero, acho superestimado sim. " + reply.text
+                "Sendo sincero, acho superestimado " +
+                    "sim — $nomeOpiniao não empolga tanto."
             containsAny(q, "subestimado", "subestimada") && score >= 7.5 ->
-                "Subestimado eu não acho não, ele já é bem reconhecido. " + reply.text
+                "Subestimado eu não acho não, ele " +
+                    "já é bem reconhecido — " +
+                    "$nomeOpiniao presta."
             containsAny(q, "subestimado", "subestimada") ->
-                "Subestimado eu acho sim, merecia mais atenção. " + reply.text
-            // p16: pika ou bucha pela nota — responde na giria pedida.
+                "Subestimado eu acho sim, merecia " +
+                    "mais atenção."
+            // p16: pika ou bucha — giria pedida, curto.
             containsAny(q, "pika", "bucha", "pedrada") && score >= 7.5 ->
-                "É pika sim, sem caô. " + reply.text
+                "É pika sim, sem caô — " +
+                    "$nomeOpiniao presta."
             containsAny(q, "pika", "bucha", "pedrada") && score >= 6.0 ->
-                "Nem pika nem bucha: fica no meio do caminho. " + reply.text
+                "Nem pika nem bucha: " +
+                    "$nomeOpiniao fica no meio " +
+                    "do caminho."
             containsAny(q, "pika", "bucha", "pedrada") ->
-                "Sendo sincero, tá mais pra bucha. " + reply.text
-            score >= 7.5 -> "Eu acho que vale sim. " + reply.text
-            score >= 6.0 -> "Eu acho mediano, depende do seu gosto. " + reply.text
-            else -> "Sendo sincero, eu não empolgaria tanto. " + reply.text
+                "Sendo sincero, tá mais pra bucha."
+            score >= 7.5 ->
+                "Eu acho que vale sim. " +
+                    "$nomeOpiniao presta."
+            score >= 6.0 ->
+                "Eu acho mediano, depende do seu " +
+                    "gosto. $nomeOpiniao fica no " +
+                    "meio do caminho."
+            else ->
+                "Sendo sincero, eu não empolgaria " +
+                    "tanto com $nomeOpiniao."
         }
         // pB: opiniao final entrega.
         return reply.copy(
@@ -36315,6 +36765,7 @@ class ReiIaBrain(
                 "Do final em si eu não opino pelo cadastro — meu veredito " +
                     "é da obra: " + verdict
             } else verdict,
+            chips = defaultChips(),
         )
     }
 

@@ -1911,10 +1911,16 @@ class ReiIaBrainHarnessTest {
             assertFalse("markup vazou: ${r.text}",
                 r.text.contains("img320") ||
                     r.text.contains("example.com"))
-            assertTrue("rotulo ingles: ${r.text}",
-                r.text.contains("(em inglês)"))
-            assertFalse("cabecalho honesto: ${r.text}",
-                r.text.contains("resumos em português"))
+            // Review em ingles so resumida em
+            // pt-BR: sem cru, sem rotulo de ingles.
+            assertFalse("ingles cru: ${r.text}",
+                r.text.contains("ending song", true) ||
+                    r.text.contains("(em inglês)"))
+            assertTrue("resumo pt: ${r.text}",
+                r.text.contains(
+                    "Resumindo em português", true) &&
+                    r.text.contains(
+                        "resumidas em português", true))
         }
         // B1 forum + feed: mesmo vazamento.
         run {
@@ -3713,11 +3719,14 @@ class ReiIaBrainHarnessTest {
             val rAlta = ask(gwAlta,
                 "presta esse frieren ou é perda " +
                     "de tempo?")
+            // Opiniao presta curta, sem nota/review.
             assertTrue("opiniao alta recomenda ${rAlta.text}",
                 rAlta.text.contains(
                     "Recomendo sim", true) &&
-                    rAlta.text.contains(
-                        "nota é boa", true))
+                    rAlta.text.contains("presta", true) &&
+                    !rAlta.text.contains("nota", true) &&
+                    !rAlta.text.contains("review", true) &&
+                    !rAlta.text.contains("★"))
         }
         run { // juiz10 nao-bloq: ack positivo, D01 titulo, troca genero
             val gw = FakeGateway()
@@ -5425,5 +5434,321 @@ class ReiIaBrainHarnessTest {
             )
         }
         println("HARNESS titulo-novo-typo-contexto PASS")
+    }
+
+    // Reclamacao "voce nao entendeu minha
+    // mensagem?": Foi mal curto + recupera a
+    // pergunta original (Death Note presta +
+    // episodios + autor), nunca Gorilla/nota/
+    // review nao pedida. Opiniao presta curta
+    // sem nota/review; review em ingles so
+    // resumida em pt-BR. Cadeia + variantes.
+    @Test
+    fun `reclamacao nao entendeu recupera death note`() {
+        fun gwCards() = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "Death Note", 2006,
+                    listOf("Psychological"), "8.5",
+                    detail = "37 episódios",
+                    aniListId = 1535,
+                    statusLabel = "FINISHED",
+                    studio = "Madhouse",
+                ),
+                AiAnimeCard(
+                    0, "Gorilla", 2025,
+                    listOf("Comedy"), "7.0",
+                    detail = "12 episódios",
+                    aniListId = 777,
+                    statusLabel = "FINISHED",
+                    studio = "Estudio Gorilla",
+                ),
+            )
+            reviewSummary =
+                "the pacing is amazing and the " +
+                    "story is perfect"
+            reviewTranslated = false
+        }
+        fun sessaoGorilla() = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "community",
+                communityKind = "geral",
+                communityTitle = "Gorilla",
+                focusTitle = "Gorilla",
+            ),
+            focusTitle = "Gorilla",
+            history = listOf(
+                ReiIaMessage(
+                    "r-gorilla", false,
+                    "Gorilla tem 12 episódios.",
+                    cards = listOf(
+                        AiAnimeCard(
+                            0, "Gorilla", 2025,
+                            detail = "12 episódios",
+                            aniListId = 777,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        fun assertDeathNote(
+            caso: String, r: ReiIaReply,
+            gw: FakeGateway,
+        ) {
+            assertSemTravei(caso, r)
+            assertTrue(
+                "death note [$caso] ${r.text} ${gw.calls}",
+                r.text.contains("Death Note", true) &&
+                    (r.text.contains("vale sim", true) ||
+                        r.text.contains("presta", true)) &&
+                    r.text.contains(
+                        "37 episódios", true) &&
+                    r.text.contains("Madhouse", true),
+            )
+            assertFalse(
+                "gorilla/nota/review [$caso] " +
+                    "${r.text} chips=${r.chips} ${gw.calls}",
+                r.text.contains("Gorilla", true) ||
+                    r.text.contains(
+                        "12 episódios", true) ||
+                    r.text.contains("nota", true) ||
+                    r.text.contains("review", true) ||
+                    r.text.contains("★") ||
+                    r.text.contains("pacing", true) ||
+                    r.chips.any {
+                        it.contains("nota", true) ||
+                            it.contains("review", true)
+                    } ||
+                    gw.calls.any {
+                        it.contains("gorilla", true) ||
+                            it.startsWith("reviews:")
+                    },
+            )
+        }
+        // Cadeia: original no contexto Gorilla,
+        // depois a reclamacao exata, depois de novo.
+        run {
+            val gw = gwCards()
+            var s = sessaoGorilla()
+            val original = "death note presta? e " +
+                "quantos episodios ele tem e quem fez?"
+            val (r1, s1) = turn(gw, original, s); s = s1
+            assertDeathNote("cadeia original", r1, gw)
+            gw.calls.clear()
+            val (r2, s2) = turn(
+                gw, "voce nao entendeu minha mensagem?",
+                s,
+            ); s = s2
+            assertTrue(
+                "foi mal curto ${r2.text}",
+                r2.text.startsWith("Foi mal."),
+            )
+            assertDeathNote("cadeia reclamacao", r2, gw)
+            gw.calls.clear()
+            val (r3, _) = turn(
+                gw, "vc nao entendeu o que eu falei?",
+                s,
+            )
+            assertTrue(
+                "foi mal de novo ${r3.text}",
+                r3.text.startsWith("Foi mal."),
+            )
+            assertDeathNote("cadeia reclamacao 2", r3, gw)
+        }
+        // Variantes: sessao envenenada com a
+        // resposta errada (Gorilla + nota + review
+        // em ingles) ja no historico/contexto.
+        val originais = listOf(
+            "death notta presta? e quantos " +
+                "episodios ele tem e quem fez?",
+            "death note vale a pena? e quantos " +
+                "episodios tem e quem criou?",
+            "death note presta? e quantos " +
+                "episodios ele tem e quem fez?",
+        )
+        val reclamacoes = listOf(
+            "voce nao entendeu minha mensagem?",
+            "você não entendeu minha pergunta?",
+            "nao entendeu o que eu falei",
+            "vc nao entendeu nada",
+            "rei voce nao entendeu minha mensagem",
+            "nao entendeu nada do que eu falei",
+        )
+        for ((i, reclamacao) in reclamacoes.withIndex()) {
+            val gw = gwCards()
+            val original = originais[i % originais.size]
+            val envenenada = sessaoGorilla().copy(
+                history = sessaoGorilla().history + listOf(
+                    ReiIaMessage("u-orig", true, original),
+                    ReiIaMessage(
+                        "r-errada", false,
+                        "Gorilla tem 12 episódios. " +
+                            "Nota ★ 7,0. Review: the " +
+                            "pacing is amazing " +
+                            "(em inglês).",
+                        cards = listOf(
+                            AiAnimeCard(
+                                0, "Gorilla", 2025,
+                                detail = "12 episódios",
+                                aniListId = 777,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            val r = ask(gw, reclamacao, envenenada)
+            assertTrue(
+                "foi mal [$reclamacao] ${r.text}",
+                r.text.startsWith("Foi mal."),
+            )
+            assertDeathNote(reclamacao, r, gw)
+        }
+        // Controle: assunto, nao bronca.
+        run {
+            val gw = gwCards()
+            val r = ask(
+                gw,
+                "o protagonista nao entendeu o " +
+                    "final de death note",
+                sessaoGorilla(),
+            )
+            assertSemTravei("controle assunto", r)
+            assertFalse(
+                "controle nao e reclamacao ${r.text}",
+                r.text.startsWith("Foi mal."),
+            )
+        }
+        // Sem pergunta original: Foi mal curto.
+        run {
+            val gw = gwCards()
+            val r = ask(
+                gw, "voce nao entendeu minha mensagem?",
+            )
+            assertSemTravei("sem original", r)
+            assertTrue(
+                "sem original ${r.text}",
+                r.text.startsWith("Foi mal.") &&
+                    r.text.length < 90 &&
+                    !r.text.contains("Gorilla", true),
+            )
+        }
+        // Opiniao presta curta, sem nota/review.
+        for (q in listOf(
+            "death note presta?",
+            "presta esse death note ou é perda " +
+                "de tempo?",
+            "você recomenda death note?",
+            "death note vale a pena?",
+        )) {
+            val gw = gwCards()
+            val r = ask(gw, q, sessaoGorilla())
+            assertSemTravei(q, r)
+            assertTrue(
+                "opiniao curta [$q] ${r.text}",
+                r.text.contains("Death Note", true) &&
+                    (r.text.contains("presta", true) ||
+                        r.text.contains("vale sim", true) ||
+                        r.text.contains(
+                            "recomendo sim", true)) &&
+                    r.text.length < 120 &&
+                    !r.text.contains("nota", true) &&
+                    !r.text.contains("review", true) &&
+                    !r.text.contains("★") &&
+                    !r.text.contains("Gorilla", true) &&
+                    r.chips.none {
+                        it.contains("nota", true) ||
+                            it.contains("review", true)
+                    },
+            )
+        }
+        // Review em ingles pedida: so resumida
+        // em pt-BR, nunca o texto cru.
+        run {
+            val gw = gwCards()
+            val r = ask(
+                gw, "reviews de death note",
+                sessaoGorilla(),
+            )
+            assertSemTravei("reviews ingles", r)
+            assertTrue(
+                "resumo pt ${r.text}",
+                r.text.contains(
+                    "Resumindo em português", true) &&
+                    r.text.contains("ritmo", true) &&
+                    r.text.contains("história", true),
+            )
+            assertFalse(
+                "ingles cru ${r.text}",
+                r.text.contains("pacing", true) ||
+                    r.text.contains(
+                        "story is perfect", true) ||
+                    r.text.contains("(em inglês)"),
+            )
+        }
+        run { // flag translated errada, ingles real
+            val gw = gwCards().apply {
+                reviewSummary =
+                    "man the ending song hits " +
+                        "different and the " +
+                        "characters are great"
+                reviewTranslated = true
+            }
+            val r = ask(gw, "reviews de death note")
+            assertSemTravei("reviews flag errada", r)
+            assertTrue(
+                "resumo pt flag ${r.text}",
+                r.text.contains(
+                    "Resumindo em português", true) &&
+                    r.text.contains(
+                        "encerramento", true),
+            )
+            assertFalse(
+                "ingles cru flag ${r.text}",
+                r.text.contains("ending song", true) ||
+                    r.text.contains(
+                        "characters are great", true),
+            )
+        }
+        // Nota + reviews pedidas: nota sai, a
+        // review em ingles so resumida em pt-BR.
+        run {
+            val gw = gwCards()
+            val r = ask(
+                gw, "nota e reviews de death note",
+                sessaoGorilla(),
+            )
+            assertSemTravei("nota reviews", r)
+            assertTrue(
+                "nota pedida + resumo pt ${r.text}",
+                r.text.contains("★") &&
+                    r.text.contains(
+                        "Resumindo em português", true),
+            )
+            assertFalse(
+                "ingles cru nota reviews ${r.text}",
+                r.text.contains("pacing", true) ||
+                    r.text.contains(
+                        "story is perfect", true),
+            )
+        }
+        // Comparacao presta mais: veredito curto,
+        // sem nota/review nao pedida.
+        run {
+            val gw = gwCards()
+            val r = ask(
+                gw,
+                "death note ou gorilla, qual " +
+                    "presta mais?",
+            )
+            assertSemTravei("compara presta", r)
+            assertTrue(
+                "compara curto ${r.text}",
+                r.text.length < 80 &&
+                    !r.text.contains("nota", true) &&
+                    !r.text.contains("review", true) &&
+                    !r.text.contains("★"),
+            )
+        }
+        println("HARNESS reclamacao-death-note PASS")
     }
 }
