@@ -469,18 +469,34 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 // pAE: borda crash send — falha fora do
                 // Brain tambem nao derruba o app nem
                 // trava o busy; pedido fica pendente.
+                // pAIfix: screen crash nao repete —
+                // segunda falha seguida declara, limpa
+                // a pendencia e nao repete o fallback.
+                val jaTravei = withUser.messages
+                    .asReversed()
+                    .firstOrNull { !it.fromUser }?.text
+                    ?.startsWith("Travei") == true
                 session = session.copy(
                     context = session.context.copy(
-                        pendingRequest = question,
+                        pendingRequest =
+                            if (jaTravei) null else question,
                     ),
                 )
                 val failed = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
-                    text = "Travei tentando responder " +
-                        "isso agora — não vou fingir " +
-                        "que deu certo. Fala \u201ctenta " +
-                        "de novo\u201d que eu tento outra vez.",
+                    text = if (jaTravei) {
+                        "Travei de novo nessa — não vou " +
+                            "repetir o mesmo pedido do " +
+                            "mesmo jeito. Me fala só a " +
+                            "parte que você quer agora " +
+                            "que eu respondo direto daí."
+                    } else {
+                        "Travei tentando responder " +
+                            "isso agora — não vou fingir " +
+                            "que deu certo. Fala \u201ctenta " +
+                            "de novo\u201d que eu tento outra vez."
+                    },
                 )
                 persist(
                     withUser.copy(

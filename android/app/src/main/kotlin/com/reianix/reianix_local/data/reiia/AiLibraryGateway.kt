@@ -481,11 +481,15 @@ class AiLibraryGateway(
         recomendarAniListUncached(
             genre, trending, shortOnly, excludeAniListId, limit,
             excludeAniListIds, longOnly, avoidGenres, scoreSort, extraGenre,
+            // pAIfix: extras ordem discover — extraGenres
+            // na posicao da assinatura (antes de yearFrom),
+            // nunca nomeado no fim deslocando os demais.
+            extraGenres,
             yearFrom, yearTo, minScore, maxScore, minEpisodes, maxEpisodes, movieOnly,
             // pA: gw repassa discover
             // pE: repassa started discover (juiz J3).
             noMovies, finishedOnly, releasingOnly, unfinishedOnly,
-            startedOnly, extraGenres = extraGenres,
+            startedOnly, // pAIfix: discover sem duplicado
             // pAI: gw repassa extras discover.
         )
     }
@@ -637,12 +641,13 @@ class AiLibraryGateway(
     ) {
         parecidosAniListUncached(
             seedAniListId, shortOnly, limit, excludeAniListIds, longOnly,
-            avoidGenres, genre, extraGenre, yearFrom, yearTo, minScore, maxScore,
+            avoidGenres, genre, extraGenre, extraGenres, // pAIfix: extras ordem parecidos
+            yearFrom, yearTo, minScore, maxScore,
             minEpisodes, maxEpisodes, movieOnly,
             // pA: gw repassa parecidos
             // pE: repassa started parecidos (juiz J3).
             noMovies, finishedOnly, releasingOnly, unfinishedOnly,
-            startedOnly, extraGenres = extraGenres,
+            startedOnly, // pAIfix: parecidos sem duplicado
             // pAI: gw repassa extras parecidos.
         )
     }
