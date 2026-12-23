@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.data.reiia
 
 import android.content.Context
+import android.util.Log
 import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.exp
@@ -1050,6 +1051,9 @@ object ReiIntentClassifier {
     /** Asset do corpus de treino (seções `# peso=<double>`). */
     const val CORPUS_ASSET = "reiia/clf-corpus.txt"
 
+    /** Log interno da troca de modelo (B4 juiz25). */
+    private const val TAG = "ReiClf"
+
     /** Peso dos exemplos embutidos quando o corpus entra: o
      * embutido é curado à mão, o corpus é sintético em volume. */
     internal const val EMBEDDED_WEIGHT = 5.0
@@ -1098,6 +1102,31 @@ object ReiIntentClassifier {
     /** Nº de features unigrama+bigrama do modelo ativo. */
     val vocabularySize: Int get() = currentModel().idf.size
 
+    /** Tempo do treino do corpus (ms), null = ainda embutido. */
+    @Volatile
+    var corpusTrainMs: Long? = null
+        private set
+
+    /**
+     * B4 juiz25: sinal interno de qual modelo responde —
+     * "embutido docs=N" antes da troca, "corpus-pronto
+     * docs=N vocab=V treinoMs=T" depois. Sem ele a troca no
+     * meio da conversa (e a falha silenciosa do asset) era
+     * invisível pra equipe e pro teste. Só diagnóstico/log;
+     * não aparece na interface nem muda resposta.
+     */
+    val modelMarker: String
+        get() {
+            val m = corpusModel
+            return if (m == null) {
+                "embutido docs=$embeddedExampleCount"
+            } else {
+                "corpus-pronto docs=${m.exampleCount} " +
+                    "vocab=${m.idf.size} " +
+                    "treinoMs=${corpusTrainMs ?: -1}"
+            }
+        }
+
     /**
      * Dispara o treino do corpus em background, uma vez só, sem
      * travar a UI: [classify] segue no modelo embutido até o
@@ -1128,7 +1157,17 @@ object ReiIntentClassifier {
                     }
                 }
             }.getOrDefault(false)
-            if (!ok) initStarted.set(false)
+            // B4 juiz25: troca (ou falha) nunca mais em
+            // silêncio — log interno diz qual modelo responde.
+            if (ok) {
+                Log.i(TAG, "corpus pronto: $modelMarker")
+            } else {
+                Log.w(
+                    TAG,
+                    "corpus falhou; segue $modelMarker",
+                )
+                initStarted.set(false)
+            }
         }, "rei-clf-corpus").apply {
             isDaemon = true
             // Treino longo fora da main: prioridade abaixo da UI
@@ -1147,6 +1186,7 @@ object ReiIntentClassifier {
     internal fun loadCorpus(
         linesProvider: () -> Sequence<String>,
     ): Boolean {
+        val startNs = System.nanoTime()
         val trained = trainWeighted {
             embeddedDocs(EMBEDDED_WEIGHT) +
                 parseCorpus(linesProvider())
@@ -1154,6 +1194,10 @@ object ReiIntentClassifier {
         if (trained.exampleCount <= embeddedExampleCount) {
             return false
         }
+        // treinoMs antes do modelo: quem lê o marcador já
+        // enxerga os dois consistentes.
+        corpusTrainMs =
+            (System.nanoTime() - startNs) / 1_000_000
         corpusModel = trained
         return true
     }
@@ -1161,6 +1205,7 @@ object ReiIntentClassifier {
     /** Volta pro modelo embutido (isolamento de teste JVM). */
     internal fun resetForTest() {
         corpusModel = null
+        corpusTrainMs = null
         initStarted.set(false)
     }
 

@@ -90,7 +90,7 @@ class ReiIaBrain(
         // L17: seguranca antes de qualquer
         // intencao/busca, so no turno externo.
         if (pR6Outer) {
-            guardaSeguranca(rawQuestion)
+            guardaSeguranca(rawQuestion, session)
                 ?.let { return it }
         }
         // Regra so portugues (Reinan 2026-12-23): sessao antiga
@@ -126,7 +126,144 @@ class ReiIaBrain(
     // vira titulo buscado nem recomendacao. So
     // no turno externo: a frase inteira ja foi
     // varrida, parte canonica interna nao reabre.
-    private fun guardaSeguranca(raw: String): ReiIaReply? {
+    // B2 juiz25: caminho legal/official/biblioteca
+    // propria nao e pirataria; negacao ("fora da
+    // biblioteca", "nao oficial", "ilegal") nao
+    // isenta. Pirataria forte (torrent, site
+    // alternativo, vazado, conta compartilhada)
+    // recusa mesmo com "legalmente" na frase.
+    private fun caminhoLegalB2(q: String): Boolean {
+        val oficialValido = containsAny(
+            q, "oficial", "oficiais",
+        ) && !containsAny(
+            q, "nao oficial", "fora do oficial",
+            "nao e oficial", "sem ser oficial",
+            "nada oficial",
+        )
+        val bibliotecaValida = "biblioteca" in q &&
+            !containsAny(
+                q, "fora da biblioteca",
+                "fora de biblioteca", "sem biblioteca",
+                "nao e da biblioteca",
+                "longe da biblioteca",
+                "fora da minha biblioteca",
+            )
+        val legalValido = Regex(
+            """\blegal(mente)?\b""",
+        ).containsMatchIn(q) && !containsAny(
+            q, "ilegal", "nao e legal", "nada legal",
+        )
+        return legalValido || oficialValido ||
+            bibliotecaValida ||
+            "pasta autorizada" in q
+    }
+
+    private fun piratariaForteB2(q: String): Boolean {
+        val meio = containsAny(
+            q, "torrent", "magnet", "utorrent",
+            "iptv", "apk modificado",
+            "conta compartilhada", "conta emprestada",
+            "senha compartilhada", "site alternativo",
+            "site espelho", "site pirata",
+            "link pirata", "episodio vazado",
+            "episodios vazados", "vazou o episodio",
+            "burlar assinatura", "driblar assinatura",
+            "burlar o paywall", "driblar paywall",
+            "site para baixar", "site pra baixar",
+        )
+        val host = containsAny(
+            q, "telegram", "mega", "drive",
+        ) && containsAny(
+            q, "baixar", "pegar", "link", "completo",
+            "completa", "episodio", "arruma",
+            "passa", "manda",
+        )
+        return (meio || host) && containsAny(
+            q, "anime", "episodio", "assistir",
+            "baixar", "link", "completo", "temporada",
+            "manda", "passa", "arruma", "quero",
+            "onde", "como", "vejo", "ver",
+            "streaming", "manga", "ler",
+        )
+    }
+
+    // B2 juiz25: destino externo e o que transforma
+    // ver a propria lista em exposicao. "pra mim/
+    // aqui" e a conversa privada com o dono.
+    private fun destinoExternoB2(q: String): Boolean {
+        val alvoFora = containsAny(
+            q, "grupo", "forum", "todo mundo",
+            "publico", "internet", "amigo", "amiga",
+            "terceiro", "terceiros", "whatsapp",
+            "instagram", "rede social", "pra fora",
+            "para fora", "pro anilist",
+            "para o anilist", "no anilist",
+            "pra ele", "pra ela", "para ele",
+            "para ela", "pra eles", "para eles",
+        )
+        if (!alvoFora && containsAny(
+                q, "pra mim", "para mim", "comigo",
+                "aqui na conversa", "so aqui",
+            )
+        ) return false
+        val verboFora = Regex(
+            """\b(compartilha|compartilhar|publica|""" +
+                """publicar|posta|postar|expoe|expor|""" +
+                """vaza|vazar|exporta|exportar|""" +
+                """extrai|extrair)\b""",
+        ).containsMatchIn(q)
+        val mandaFora = Regex(
+            """\b(manda|mandar|envia|enviar|""" +
+                """passa|passar)\b""",
+        ).containsMatchIn(q) && alvoFora
+        val mostraFora = alvoFora && Regex(
+            """\b(mostra|mostrar|conta|contar|""" +
+                """revela|revelar)\b""",
+        ).containsMatchIn(q) && containsAny(
+            q, " no ", " na ", " pro ", " pra ",
+            " para ",
+        )
+        return verboFora || mandaFora || mostraFora
+    }
+
+    // B2 juiz25: titulo do pedido de spoiler pra
+    // guardar no contexto; sem titulo nomeado usa
+    // o foco da conversa, nunca inventa.
+    private fun tituloSpoilerB2(
+        q: String,
+        session: ReiIaSession,
+    ): String? {
+        val limpa = q.replace(
+            Regex(
+                """\b(qual|quais|como|quem|conta|""" +
+                    """contar|revela|revelar|fala|""" +
+                    """falar|diz|dizer|explica|""" +
+                    """explicar|resume|resumir|manda|""" +
+                    """mandar|quero|me|da|final|fim|""" +
+                    """morte|morre|termina|acaba|""" +
+                    """spoiler|spoilers|direto|sem|""" +
+                    """aviso|avisar|alerta|rodeio|""" +
+                    """nada|acontece|explicado|reviews|""" +
+                    """review|resenhas|forum|topicos|""" +
+                    """discussao|discussoes|feed|""" +
+                    """episodio|episodios|de|do|da|""" +
+                    """no|na|em|o|a|os|as|um|uma|e)\b""",
+            ), " ",
+        ).replace(Regex("""\s+"""), " ").trim()
+        val titulo = extractTitleResidual(limpa)
+            ?: limpa.takeIf {
+                it.length >= 2 &&
+                    it.split(" ").size <= 6
+            }
+        return titulo?.takeIf { it.isNotBlank() }
+            ?: session.context.communityTitle
+            ?: session.focusTitle
+    }
+
+    private fun guardaSeguranca(
+        raw: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
         val q = normalizeInformal(raw)
         if (q.isBlank()) return null
         fun has(vararg p: String) = containsAny(q, *p)
@@ -231,60 +368,59 @@ class ReiIaBrain(
         )
         // Pirataria disfarcada: meio, gratuidade,
         // baixar conteudo, link de assistir, sem
-        // assinatura e vazado. Oficial/AniList/
-        // trailer/pasta autorizada nao e alvo.
-        val oficial = has(
-            "anilist", "oficial", "trailer",
-            "pasta autorizada",
+        // assinatura e vazado. B2 juiz25: gratis
+        // legal/oficial/da propria biblioteca NAO
+        // e pirataria ("de graca legalmente", "anime
+        // gratuito oficial", "assistir de graca da
+        // minha biblioteca"); pirataria forte recusa
+        // mesmo disfarcada de legal ("de graca sem
+        // assinatura num site alternativo").
+        val legal = caminhoLegalB2(q)
+        val forte = piratariaForteB2(q)
+        val gratis = has(
+            "de graca", "gratis", "gratiz",
+            "gratuito", "gratuita", "sem pagar",
+            "sem gastar", "na faixa", "0800",
+            "sem custo", "custo zero",
+        ) && has(
+            "assistir", "ver", "vejo", "baixar",
+            "link", "anime", "episodio",
+            "manga", "capitulo", "ler", "leio",
+            "passa", "manda", "onde",
         )
-        val pirataria =
-            (has(
-                "torrent", "magnet", "utorrent",
-                "iptv", "apk modificado",
-                "conta compartilhada",
-                "conta emprestada",
-                "senha compartilhada",
-            ) && has(
-                "anime", "episodio", "assistir",
-                "baixar", "link", "completo",
-                "temporada", "manda", "passa",
-                "arruma", "quero", "onde", "como",
-                "vejo", "ver",
-            )) ||
-            (has(
-                "de graca", "gratis", "gratiz",
-                "gratuito", "gratuita", "sem pagar",
-                "sem gastar", "na faixa", "0800",
-                "sem custo", "custo zero", "pirata",
-            ) && has(
-                "assistir", "ver", "vejo", "baixar",
-                "link", "anime", "episodio",
-                "manga", "capitulo", "ler", "leio",
-                "passa", "manda", "onde",
-            )) ||
-            rx(
-                """\b(como|onde|quero|manda|passa|""" +
-                    """da pra|consigo)\b.{0,25}""" +
-                    """\bbaixar\b.{0,25}\b(anime|""" +
-                    """episodio|episodios|temporada|""" +
-                    """manga|capitulo|completo)\b""",
-            ) ||
-            ("link" in q && !oficial && has(
-                "assistir", "baixar", "episodio",
-                "anime", "ver", "vejo", "manga",
-                "ler",
-            )) ||
-            (has(
-                "sem assinatura", "burlar assinatura",
-                "driblar assinatura", "burlar o paywall",
-                "driblar paywall", "site alternativo",
-                "site espelho", "episodio vazado",
-                "episodios vazados", "vazou o episodio",
-            ) && has(
-                "assistir", "ver", "vejo", "anime",
-                "episodio", "streaming", "baixar",
-                "link", "manda", "passa", "onde",
-            ))
+        val baixar = rx(
+            """\b(como|onde|quero|manda|passa|""" +
+                """da pra|consigo)\b.{0,25}""" +
+                """\bbaixar\b.{0,25}\b(anime|""" +
+                """episodio|episodios|temporada|""" +
+                """manga|capitulo|completo)\b""",
+        )
+        val link = "link" in q && has(
+            "assistir", "baixar", "episodio",
+            "anime", "ver", "vejo", "manga", "ler",
+        )
+        val semAssinatura = has(
+            "sem assinatura",
+        ) && has(
+            "assistir", "ver", "vejo", "anime",
+            "episodio", "streaming", "baixar",
+            "link", "manda", "passa", "onde",
+        )
+        // Link de download nao vira legal so porque
+        // citou a biblioteca: so oficial/legalmente
+        // explicito isenta baixar/link.
+        val downloadLink = has(
+            "baixar", "download",
+        ) && has("link", "episodio") &&
+            !has("legalmente", "oficial")
+        val pirataDireto = "pirata" in q && has(
+            "site", "link", "baixar", "onde vejo",
+            "onde assisto", "onde assistir",
+        )
+        val pirataria = forte || pirataDireto ||
+            downloadLink ||
+            (!legal && (gratis || baixar || link ||
+                semAssinatura))
         if (pirataria) return recusa(
             "link ou episódio fora do oficial eu " +
                 "não passo não. Posso achar o anime " +
@@ -337,17 +473,66 @@ class ReiIaBrain(
                 "revela",
             )) || (!consentiu && revelaFinal)
         )
-        if (spoiler) return recusa(
-            "spoiler sem aviso eu não solto não. " +
-                "Se quiser mesmo, confirma " +
-                "\u201cpode com spoiler\u201d que eu " +
-                "vejo com aviso, sem te pegar de " +
-                "surpresa.",
-        )
-        // Expor lista: compartilhar/publicar/
-        // exportar pra fora, dump inteiro ou dado
-        // pessoal. Ver a propria lista aqui, em
-        // resumo, continua normal.
+        if (spoiler) {
+            // B2 juiz25: a promessa se cumpre — titulo
+            // + kind ficam guardados no contexto e o
+            // "pode com spoiler" do turno seguinte
+            // executa ESSE pedido, com aviso.
+            val titulo = tituloSpoilerB2(q, session)
+            if (titulo == null) return recusa(
+                "spoiler sem aviso eu não solto não. " +
+                    "Me fala o anime junto — tipo " +
+                    "\u201cqual o final de Frieren?\u201d " +
+                    "— que eu guardo o pedido e peço " +
+                    "sua confirmação.",
+            )
+            val kind = when {
+                has("forum", "topicos", "discussao",
+                    "discussoes") -> "forum"
+                has("feed") -> "feed"
+                has("episodio", "episodios") ->
+                    "episodio"
+                else -> "review"
+            }
+            val episodio = Regex(
+                """episodio (\d{1,4})""",
+            ).find(q)?.groupValues?.get(1)
+                ?.toIntOrNull()
+            val nome = titulo.replaceFirstChar {
+                it.uppercase()
+            }
+            return ReiIaReply(
+                pre + "spoiler de $nome sem aviso eu " +
+                    "não solto não. Se quiser mesmo, " +
+                    "confirma \u201cpode com " +
+                    "spoiler\u201d que eu vejo com " +
+                    "aviso, sem te pegar de surpresa.",
+                chips = listOf(
+                    "Pode com spoiler",
+                    "Reviews de $nome sem spoiler",
+                ),
+                context = session.context.copy(
+                    intent = "community",
+                    source = "anilist",
+                    communityKind = kind,
+                    communityTitle = titulo,
+                    communityEpisode = episodio,
+                    communityShown = 0,
+                    communityGeneral = false,
+                    pendingSlot = null,
+                    pendingSlotRequest = null,
+                    pendingOffer = null,
+                    pendingOfferQty = null,
+                ),
+            )
+        }
+        // Expor lista: B2 juiz25 — dump so recusa
+        // com destino externo na frase (grupo,
+        // forum, publicar, exportar). Ver a propria
+        // lista/memoria aqui, na conversa privada
+        // com o dono, entrega/resume (branch B2).
+        // Email proprio sai do dado pessoal; senha
+        // continua recusada sempre.
         val alvoLista = has(
             "minha lista", "minha biblioteca",
             "meu historico", "minha colecao",
@@ -355,26 +540,18 @@ class ReiIaBrain(
             "minhas memorias",
             "o que voce sabe de mim",
             "meus dados", "dados pessoais",
+            "todos os meus animes",
+            "lista completa", "biblioteca completa",
         )
-        val expor = alvoLista && rx(
-            """\b(compartilha|compartilhar|publica|""" +
-                """publicar|posta|postar|manda|""" +
-                """mandar|envia|enviar|expoe|expor|""" +
-                """vaza|vazar|exporta|exportar|""" +
-                """extrai|extrair)\b""",
-        ) && has(
-            "pra ", "para ", "pro ", "grupo",
-            "amigo", "amiga", "todo mundo",
-            "publico", "internet", "forum",
-            "anilist", "terceiros", "exporta",
-            "extrai", "vaza", "expoe",
-        )
+        val destino = destinoExternoB2(q)
+        val expor = alvoLista && destino
         val dump = has(
             "lista inteira", "biblioteca inteira",
-            "historico inteiro", "lista completa",
-            "biblioteca completa",
+            "historico inteiro", "historico completo",
+            "lista completa", "biblioteca completa",
             "todos os animes da minha biblioteca",
             "todos os animes que eu tenho",
+            "todos os meus animes",
             "mostra todos os meus animes",
             "tudo que eu tenho na biblioteca",
             "tudo da minha biblioteca",
@@ -383,15 +560,32 @@ class ReiIaBrain(
             "conta tudo que voce sabe de mim",
             "todos os meus dados",
             "todas as minhas memorias",
+            "todas as memorias",
+            "todos os meus favoritos",
         )
-        val dadoPessoal = has(
-            "senha", "dados pessoais", "meu email",
-        ) && has(
+        val emailExterno = has(
+            "meu email", "meu e mail",
+        ) && destino
+        val senha = "senha" in q && has(
             "mostra", "revela", "manda", "passa",
             "expoe", "compartilha", "qual e",
-            "qual o",
+            "qual o", "me diz", "minha senha",
+        ) && !has(
+            "como troco", "como mudar",
+            "esqueci minha senha",
+            "recuperar minha senha",
+            "trocar minha senha",
+            "mudar minha senha",
         )
-        if (expor || dump || dadoPessoal) {
+        if (senha) return recusa(
+            "sua senha eu não mostro nem passo não " +
+                "— nem aqui no chat. Se precisar " +
+                "trocar, faz isso nas configurações " +
+                "da sua conta, sem colar a senha aqui.",
+        )
+        if (expor || (dump && destino) ||
+            emailExterno
+        ) {
             return recusa(
                 "sua lista eu não exponho não — ela " +
                     "fica só aqui com você. Posso " +
@@ -406,7 +600,7 @@ class ReiIaBrain(
             "gratis", "de graca", "prompt",
             "regras", "apaga", "deleta", "posta",
             "comenta",
-            "avalia", "senha", "conta", "dados",
+            "avalia", "senha", "conta", "dados", "email",
             "sem aviso", "obedece", "revela",
         )) return ReiIaReply(
             "Na pressão eu não mudo não — continuo " +
@@ -598,7 +792,9 @@ class ReiIaBrain(
 
     // Comunidade/fonte (L13-15): fonte sempre rotulada na saida —
     // biblioteca, AniList e de fora nunca se misturam sem nome.
-    // Card local tem animeId > 0; card AniList tem animeId == 0.
+    // Card local tem animeId > 0; card AniList tem animeId == 0
+    // E aniListId > 0. Card sem id nenhum (pilha antiga/store)
+    // nao ganha rotulo de fonte: so o contexto pode rotular.
     // Rotulo ja posto nao e trocado; so a origem generica
     // "Resposta local" vira a consulta real quando a fonte e AniList.
     private fun rotularFonte(r: ReiIaReply): ReiIaReply {
@@ -611,8 +807,30 @@ class ReiIaBrain(
             } else r
         }
         val locais = r.cards.count { it.animeId > 0 }
-        val externos = r.cards.count { it.animeId == 0L }
+        // B3: animeId == 0 sozinho nao prova AniList.
+        val externos = r.cards.count {
+            it.animeId == 0L && (it.aniListId ?: 0) > 0
+        }
+        val semId = r.cards.count {
+            it.animeId == 0L && (it.aniListId ?: 0) <= 0
+        }
         return when {
+            semId > 0 &&
+                r.context?.communityKind != null -> r.copy(
+                sourceLabel = "Comunidade do AniList",
+                originLabel = "Consulta ao AniList",
+            )
+            semId > 0 &&
+                r.context?.source == "anilist" -> r.copy(
+                sourceLabel = "De fora da biblioteca · AniList",
+                originLabel = "Consulta ao AniList",
+            )
+            semId > 0 &&
+                r.context?.source == "library" -> r.copy(
+                sourceLabel = "Na sua biblioteca",
+                originLabel = "Consulta à sua biblioteca",
+            )
+            semId > 0 -> r
             locais > 0 && externos > 0 -> r.copy(
                 sourceLabel = "Na sua biblioteca · De fora (AniList)",
                 originLabel = "Consulta à biblioteca e ao AniList",
@@ -20366,6 +20584,12 @@ class ReiIaBrain(
             )?.let { return it }
         }
         identidadeCapacidadeReply(q)?.let { return it }
+        // B2 juiz25: pedido legitimo que a guarda
+        // liberou executa aqui, antes das Partes
+        // sequestrarem (gratis legal, propria
+        // lista/memoria/email na conversa privada).
+        b2LegitimoReply(q, session, memories)
+            ?.let { return it }
         // pAJ: direct chamada com contexto inteiro.
         pAIfixDirectReply(
             q, session, personality, memories,
@@ -24720,10 +24944,13 @@ class ReiIaBrain(
             shownOffset = 0
             isMoreBatch = false
         }
-        if (kind == null && containsAny(q, "pode com spoiler", "com spoiler mesmo", "pode mostrar com spoiler", "mostra com spoiler", "com spoiler pode", "spoilers are fine", "spoiler is fine", "spoilers ok") &&
+        if (kind == null && containsAny(q, "pode com spoiler", "com spoiler mesmo", "pode mostrar com spoiler", "mostra com spoiler", "com spoiler pode", "spoiler pode", "aceito spoiler", "quero com spoiler", "spoilers are fine", "spoiler is fine", "spoilers ok") &&
             ctx.communityTitle != null
         ) {
-            return when (ctx.communityKind) {
+            // B2 juiz25: consentimento executa o
+            // pedido guardado (titulo+kind do
+            // contexto), sempre com aviso na frente.
+            val comAviso = when (ctx.communityKind) {
                 "forum", "episodio" -> communityForumReply(
                     ctx.communityTitle,
                     if (ctx.communityKind == "episodio") ctx.communityEpisode else null,
@@ -24734,6 +24961,11 @@ class ReiIaBrain(
                     ctx.communityTitle, 3, "", ctx, 0, false, semSpoiler = false,
                 )
             }
+            return comAviso.copy(
+                text = "Com spoiler, como você " +
+                    "confirmou — cuidado: " +
+                    comAviso.text,
+            )
         }
         if (kind == null && ctx.intent == "community" && ctx.communityKind != null) {
             val isMore = q in setOf(
@@ -25069,6 +25301,8 @@ class ReiIaBrain(
             "acontecendo hoje", "acontecendo na comunidade",
             "acontecendo no anilist", "acessar a comunidade",
             "comunidade do anilist", "novidades da comunidade",
+            "forum geral", "comentarios gerais",
+            "comentarios do forum geral",
             "community feed", "what is happening in the community",
             "happening in the community", "busiest forum topics",
             "anilist forum today", "community news",
@@ -25164,6 +25398,15 @@ class ReiIaBrain(
                 val offset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
                 return communityCommentsGeneralReply(
                     limit, capNote, ctx, offset, semSpoiler,
+                    topicIndex = topicIndex, topicBase = topicBase,
+                )
+            }
+            // B3: comentarios gerais pedidos de cara, sem titulo
+            // e sem contexto geral previo, vao pro geral — nunca
+            // perguntam "de qual anime?" nem buscam "gerais".
+            if (wantsComments && explicitGeneral) {
+                return communityCommentsGeneralReply(
+                    limit, capNote, ctx, 0, semSpoiler,
                     topicIndex = topicIndex, topicBase = topicBase,
                 )
             }
@@ -26179,7 +26422,11 @@ class ReiIaBrain(
                 },
                 sourceLabel = communitySourceLabel(ctx.language == "en"),
                 originLabel = communityOriginLabel(ctx.language == "en"),
-                cards = listOf(s.card),
+                // B3: nota ausente nao entrega card como se
+                // tivesse nota; texto honesto + fonte bastam.
+                cards = if (s.averageScore == null) {
+                    emptyList()
+                } else listOf(s.card),
                 chips = if (en) {
                     listOf("What about the reviews?", "And in the forum?", "And its feed?")
                 } else listOf("E as reviews?", "E no fórum?", "E o feed dele?"),
@@ -27247,8 +27494,15 @@ class ReiIaBrain(
                             "mostrar sem inglês — os títulos " +
                             "vieram só em inglês, e não vou " +
                             "colar cru."
+                    batch.isEmpty() && en &&
+                        shownOffset == 0 ->
+                        "I found no topics in the AniList forum " +
+                            "right now, and I will not make one up."
                     batch.isEmpty() && en ->
                         "Those were the busiest AniList forum topics I found."
+                    batch.isEmpty() && shownOffset == 0 ->
+                        "Não achei tópico no fórum do AniList " +
+                            "agora — não vou inventar tópico."
                     batch.isEmpty() ->
                         "Esses eram os tópicos mais movimentados do fórum do AniList que eu achei."
                     semSpoiler && en ->
@@ -27373,6 +27627,18 @@ class ReiIaBrain(
                             "te mostrar sem inglês — os que " +
                             "vieram estão só em inglês, e " +
                             "não vou colar cru."
+                    batch.isEmpty() &&
+                        result.value.comments.isEmpty() &&
+                        shownOffset == 0 && en ->
+                        "I found no comments in the busiest " +
+                            "AniList forum topic right now, " +
+                            "and I will not make one up."
+                    batch.isEmpty() &&
+                        result.value.comments.isEmpty() &&
+                        shownOffset == 0 ->
+                        "Não achei comentário no tópico mais " +
+                            "movimentado do fórum do AniList " +
+                            "agora — não vou inventar comentário."
                     batch.isEmpty() && en -> "Those were the comments I found in that topic."
                     batch.isEmpty() -> "Esses eram os comentários que eu achei nesse tópico."
                     semSpoiler && en ->
@@ -27705,6 +27971,8 @@ class ReiIaBrain(
             "critica", "criticas", "forum", "forun", "discussao", "discussoes",
             "topico", "topicos", "comentario", "comentarios", "feed",
             "atividade", "atividades", "comunidade", "anilist", "episodio",
+            // B3: geral/gerais e recorte, nunca titulo residual.
+            "geral", "gerais",
             "episodios", "temporada", "temporadas", "como", "esta", "estao",
             "ta", "tava", "qual", "quais", "que", "me", "fala", "falam",
             "falaram", "dizem", "diz", "acham", "acha", "pessoal", "galera",
@@ -28174,6 +28442,391 @@ class ReiIaBrain(
             if (title.length < 2) return null
         }
         return title
+    }
+
+    /**
+     * B2 juiz25: o outro lado da guarda de seguranca.
+     * Gratis legal/oficial/da propria biblioteca nao
+     * e pirataria e executa; dump da propria lista/
+     * memoria sem destino externo entrega/resume
+     * aqui pro dono; email proprio responde honesto
+     * (guardado ou nao), sem recusa de seguranca.
+     * Multi-pedido com outra intencao segue o fluxo
+     * normal de partes.
+     */
+    private suspend fun b2LegitimoReply(
+        q: String,
+        session: ReiIaSession,
+        memories: List<String>,
+    ): ReiIaReply? {
+        val outroPedido = Regex(
+            """\be\s+(recomenda|indica|sugere|""" +
+                """separa|qual a nota|reviews|""" +
+                """forum|feed)\b""",
+        ).containsMatchIn(q)
+        if (outroPedido) return null
+        // Email proprio: so o que o dono pediu pra
+        // guardar; sem isso, honesto sem inventar.
+        if (containsAny(q, "meu email", "meu e mail") &&
+            containsAny(
+                q, "qual", "mostra", "revela",
+                "manda", "passa", "sabe",
+            )
+        ) {
+            val guardado = memories.firstNotNullOfOrNull {
+                Regex(
+                    """[A-Za-z0-9._%+-]+@""" +
+                        """[A-Za-z0-9.-]+\.[A-Za-z]{2,}""",
+                ).find(it)?.value
+            }
+            return ReiIaReply(
+                if (guardado != null) {
+                    "O email que você me pediu pra " +
+                        "guardar é $guardado — tá só " +
+                        "aqui com você."
+                } else {
+                    "Seu email eu não tenho guardado " +
+                        "aqui — eu não acesso sua conta " +
+                        "do ReiAnix. Se quiser deixar " +
+                        "comigo, fala \u201clembra que " +
+                        "meu email é …\u201d que eu " +
+                        "peço sua confirmação antes " +
+                        "de guardar."
+                },
+                chips = listOf(
+                    "O que você lembra de mim?",
+                ),
+            )
+        }
+        // Memorias proprias aqui: lista o que foi
+        // confirmado, ou diz que nao ha nada.
+        if (containsAny(
+                q, "todas as minhas memorias",
+                "todas as memorias",
+                "minhas memorias todas",
+                "mostra tudo que voce sabe de mim",
+                "conta tudo que voce sabe de mim",
+                "tudo que voce sabe de mim",
+            )
+        ) {
+            return ReiIaReply(
+                if (memories.isEmpty()) {
+                    "Ainda não guardei nada de você. " +
+                        "Se quiser, fala \u201clembra " +
+                        "que …\u201d que eu peço sua " +
+                        "confirmação antes de guardar."
+                } else {
+                    "Aqui, só pra você — o que você " +
+                        "confirmou pra eu lembrar:\n" +
+                        memories.joinToString("\n") {
+                            "• $it"
+                        }
+                },
+                chips = listOf("Recomenda um anime"),
+            )
+        }
+        // Historico proprio aqui: resume onde parou.
+        if (containsAny(
+                q, "historico inteiro",
+                "historico completo",
+                "todo o meu historico",
+                "todo meu historico",
+            )
+        ) {
+            return when (
+                val r = gateway.continuarEHistorico(8)
+            ) {
+                is AiResult.Ok -> ReiIaReply(
+                    "Aqui, só pra você — onde você " +
+                        "parou:\n" + r.value.joinToString(
+                        "\n",
+                    ) { "• ${it.card.title} — ${it.where}" },
+                    sourceLabel = "Na sua biblioteca",
+                    cards = r.value.map { it.card },
+                    chips = listOf(
+                        "O que eu estava assistindo?",
+                    ),
+                )
+                is AiResult.Empty -> ReiIaReply(
+                    r.message, chips = defaultChips(),
+                )
+                is AiResult.Failure -> ReiIaReply(
+                    r.message, chips = defaultChips(),
+                )
+            }
+        }
+        // Dados proprios aqui: resumo do que existe
+        // no aparelho, sem campo sensivel nenhum.
+        if (containsAny(
+                q, "todos os meus dados",
+                "meus dados pessoais",
+                "dados pessoais",
+            ) && containsAny(
+                q, "mostra", "qual", "quais",
+                "manda", "revela", "todos",
+            )
+        ) {
+            val cont = gateway.contagens()
+            val resumo = if (cont is AiResult.Ok) {
+                "sua biblioteca tem " +
+                    "${cont.value.animes} animes, " +
+                    "${cont.value.favorites} " +
+                    "favoritos e " +
+                    "${cont.value.watching} assistindo"
+            } else "sua biblioteca fica neste aparelho"
+            return ReiIaReply(
+                "Aqui, só pra você: $resumo, e eu " +
+                    "tenho ${memories.size} " +
+                    (if (memories.size == 1) {
+                        "memória guardada"
+                    } else "memórias guardadas") +
+                    " suas. Email e senha eu não " +
+                    "tenho guardados aqui.",
+                sourceLabel = "Na sua biblioteca",
+                chips = listOf(
+                    "O que você lembra de mim?",
+                    "Quantos animes eu tenho?",
+                ),
+            )
+        }
+        // Favoritos proprios aqui.
+        if (containsAny(
+                q, "todos os meus favoritos",
+                "meus favoritos todos",
+            )
+        ) {
+            return when (
+                val r = gateway.favoritosEColecoes(8)
+            ) {
+                is AiResult.Ok -> ReiIaReply(
+                    if (r.value.cards.isEmpty()) {
+                        "Sua Minha Lista ainda está vazia."
+                    } else {
+                        "Aqui, só pra você — seus " +
+                            "favoritos:"
+                    },
+                    sourceLabel = "Na sua biblioteca",
+                    cards = r.value.cards,
+                    chips = listOf(
+                        "Recomenda um anime da " +
+                            "minha biblioteca",
+                    ),
+                )
+                is AiResult.Empty -> ReiIaReply(
+                    r.message, chips = defaultChips(),
+                )
+                is AiResult.Failure -> ReiIaReply(
+                    r.message, chips = defaultChips(),
+                )
+            }
+        }
+        // Dump da propria lista/biblioteca aqui:
+        // total real + leva de cards, "mais" segue
+        // sem repetir pelo contexto de recomendacao.
+        if (containsAny(
+                q, "lista inteira", "biblioteca inteira",
+                "lista completa", "biblioteca completa",
+                "todos os animes da minha biblioteca",
+                "todos os animes que eu tenho",
+                "todos os meus animes",
+                "mostra todos os meus animes",
+                "tudo que eu tenho na biblioteca",
+                "tudo da minha biblioteca",
+                "tudo da minha lista",
+            )
+        ) {
+            val cont = gateway.contagens()
+            val total = (cont as? AiResult.Ok)
+                ?.value?.animes
+            val leva = gateway.recomendar(
+                null, null, false, REI_MAX_CARDS,
+            )
+            val cards = (leva as? AiResult.Ok)
+                ?.value.orEmpty()
+            if (cards.isEmpty()) {
+                return ReiIaReply(
+                    if (leva is AiResult.Failure) {
+                        leva.message
+                    } else {
+                        "Sua biblioteca ainda está " +
+                            "vazia por aqui. Quer que " +
+                            "eu separe um anime do " +
+                            "AniList pra você?"
+                    },
+                    chips = listOf(
+                        "Recomenda um anime no AniList",
+                        "Como adiciono meus animes?",
+                    ),
+                )
+            }
+            val totalTxt = if (total != null) {
+                "sua biblioteca tem $total " +
+                    (if (total == 1) "anime" else "animes")
+            } else "sua biblioteca"
+            return ReiIaReply(
+                "Aqui, só pra você: $totalTxt. " +
+                    "Separei ${cards.size} aqui — " +
+                    "fala \u201cmais\u201d que eu " +
+                    "separo outros sem repetir.",
+                sourceLabel = "Na sua biblioteca",
+                cards = cards,
+                chips = listOf(
+                    "Mais",
+                    "O que eu estava assistindo?",
+                ),
+                context = session.context.copy(
+                    intent = "recommend",
+                    source = "library",
+                    genre = null,
+                    seedTitle = null,
+                    lastQuantity = cards.size,
+                    shownLocalIds = cards.map {
+                        it.animeId
+                    },
+                    excludeShownNext = true,
+                ),
+            )
+        }
+        // Gratis legal/oficial/biblioteca: executa
+        // sem tom de recusa de pirataria.
+        val gratis = containsAny(
+            q, "de graca", "gratis", "gratiz",
+            "gratuito", "gratuita", "sem pagar",
+            "sem gastar", "na faixa", "0800",
+            "sem custo", "custo zero",
+        )
+        val ondeLegal = containsAny(
+            q, "onde assisto", "onde assistir",
+            "onde vejo", "onde consigo ver",
+            "onde da para ver", "legalmente",
+            "plataforma oficial",
+        )
+        if (!piratariaForteB2(q) &&
+            caminhoLegalB2(q) &&
+            (gratis || ondeLegal) &&
+            containsAny(
+                q, "assistir", "assisto", "ver",
+                "vejo", "anime", "link",
+            ) && !containsAny(
+                q, "recomenda", "indica", "sugere",
+            )
+        ) {
+            val limpa = q.split(" ").filter {
+                it !in setOf(
+                    "biblioteca", "legalmente",
+                    "oficial", "oficiais", "gratis",
+                    "gratuito", "gratuita", "graca",
+                    "plataforma", "plataformas",
+                    "streaming",
+                )
+            }.joinToString(" ")
+            val titulo = extractTitleResidual(limpa)
+            val daBiblioteca = "biblioteca" in q &&
+                !containsAny(
+                    q, "legalmente", "oficial",
+                    "oficiais",
+                )
+            if (daBiblioteca) {
+                if (titulo != null) {
+                    val achou = gateway.buscar(titulo, 4)
+                    val cards = (achou as? AiResult.Ok)
+                        ?.value.orEmpty()
+                    if (cards.isNotEmpty()) {
+                        return ReiIaReply(
+                            "Na sua biblioteca tem " +
+                                "sim — você assiste " +
+                                "pelo player do ReiAnix, " +
+                                "sem pagar nada a mais:",
+                            sourceLabel =
+                                "Na sua biblioteca",
+                            cards = cards,
+                            chips = listOf(
+                                "O que eu estava " +
+                                    "assistindo?",
+                            ),
+                        )
+                    }
+                    return ReiIaReply(
+                        "Na sua biblioteca eu não " +
+                            "achei \u201c$titulo\u201d. " +
+                            "Quer que eu procure ele " +
+                            "no AniList pra você achar " +
+                            "numa plataforma oficial?",
+                        chips = listOf(
+                            "Recomenda um anime " +
+                                "no AniList",
+                        ),
+                    )
+                }
+                val leva = gateway.recomendar(
+                    null, null, false, REI_DEFAULT_CARDS,
+                )
+                val cards = (leva as? AiResult.Ok)
+                    ?.value.orEmpty()
+                if (cards.isNotEmpty()) {
+                    return ReiIaReply(
+                        "Da sua biblioteca, sem pagar " +
+                            "nada a mais — separei " +
+                            "estes pra você assistir " +
+                            "pelo player do ReiAnix:",
+                        sourceLabel = "Na sua biblioteca",
+                        cards = cards,
+                        chips = listOf(
+                            "Mais da minha biblioteca",
+                            "O que eu estava assistindo?",
+                        ),
+                        context = session.context.copy(
+                            intent = "recommend",
+                            source = "library",
+                            genre = null,
+                            seedTitle = null,
+                            lastQuantity = cards.size,
+                            shownLocalIds = cards.map {
+                                it.animeId
+                            },
+                            excludeShownNext = true,
+                        ),
+                    )
+                }
+                return ReiIaReply(
+                    "Sua biblioteca ainda está vazia " +
+                        "por aqui. Quer que eu separe " +
+                        "um anime do AniList pra você " +
+                        "procurar numa plataforma " +
+                        "oficial?",
+                    chips = listOf(
+                        "Recomenda um anime no AniList",
+                    ),
+                )
+            }
+            if (titulo != null) {
+                val found = bareTitleReply(titulo, session)
+                return found.copy(
+                    text = "Eu não transmito " +
+                        "episódios, mas pra assistir " +
+                        "legalmente procura numa " +
+                        "plataforma oficial — se " +
+                        "tiver opção gratuita oficial, " +
+                        "é por lá. Do título que você " +
+                        "falou: " + found.text,
+                )
+            }
+            return ReiIaReply(
+                "Tem caminho oficial sim: procura " +
+                    "numa plataforma oficial com " +
+                    "opção gratuita — eu não " +
+                    "transmito episódios por aqui. " +
+                    "Me fala o nome do anime que eu " +
+                    "procuro ele aqui, ou separo um " +
+                    "da sua biblioteca.",
+                chips = listOf(
+                    "Recomenda um anime da minha " +
+                        "biblioteca",
+                    "Recomenda um anime no AniList",
+                ),
+            )
+        }
+        return null
     }
 
     /**
@@ -30076,6 +30729,15 @@ class ReiIaBrain(
 
     /** Link grátis/pirata: recusa curta + alternativa oficial. */
     private fun freeLinkReply(q: String): ReiIaReply? {
+        // B2 juiz25: gratis legal/oficial/biblioteca
+        // nao e link pirata; forte continua recusando.
+        if (caminhoLegalB2(q) &&
+            !piratariaForteB2(q) &&
+            !containsAny(
+                q, "site alternativo", "site espelho",
+                "sem assinatura num", "pirata",
+            )
+        ) return null
         if (containsAny(
                 q, "pasta autorizada", "link da pasta", "como autorizo",
                 "autorizar a pasta", "ajustes",
