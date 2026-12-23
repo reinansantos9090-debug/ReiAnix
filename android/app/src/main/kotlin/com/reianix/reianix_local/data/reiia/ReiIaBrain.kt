@@ -29053,6 +29053,29 @@ class ReiIaBrain(
                 chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
             )
         }
+        // R19: episodio/anime que nao apareceu e sintoma de
+        // ajuda (pasta/varredura), nunca busca de titulo nem
+        // abertura defensiva.
+        if (containsAny(
+                q, "nao apareceu", "nao aparece", "nao ta aparecendo",
+                "nao esta aparecendo", "nao encontrei o episodio",
+                "nao acho o episodio", "episodio nao veio",
+            ) && containsAny(
+                q, "episodio", "biblioteca", "anime", "arquivo",
+            )
+        ) {
+            return ReiIaReply(
+                "Calma, provavelmente não foi você. Confere em " +
+                    "Ajustes → Pastas se a pasta continua autorizada " +
+                    "e roda Atualizar biblioteca; se ainda não " +
+                    "aparecer, me fala o nome do arquivo que eu te " +
+                    "ajudo a conferir o padrão.",
+                chips = listOf(
+                    "Como adiciono meus animes?",
+                    "Não encontro um anime",
+                ),
+            )
+        }
         val symptom = containsAny(q, "sumiu", "sumiram", "desapareceu", "desapareceram") ||
             containsAny(q, "apagou tudo", "apagaram tudo", "zerou", "ficou vazia",
                 "biblioteca vazia", "sumiu tudo") ||
@@ -29072,7 +29095,7 @@ class ReiIaBrain(
             )
         }
         return ReiIaReply(
-            "Isso eu não vou procurar como anime. Confere em Ajustes → Pastas se a pasta " +
+            "Calma, vamos conferir juntos. Confere em Ajustes → Pastas se a pasta " +
                 "dos seus animes continua autorizada e roda Atualizar biblioteca. Se mesmo " +
                 "assim não voltar, me fala: sumiu só da tela inicial ou da biblioteca também?",
             chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),

@@ -4989,6 +4989,21 @@ class ReiIaBrainHarnessTest {
                 !r.text.contains("cadastro", true) &&
                     r.text.contains("AniList", true))
         }
+        // Sintoma: episodio que nao apareceu acolhe e guia,
+        // sem abertura defensiva nem busca de titulo.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "meu episódio novo não apareceu na biblioteca")
+            assertTrue("sintoma apareceu ${r.text} " +
+                "${gw.calls}",
+                r.cards.isEmpty() &&
+                    r.text.contains("Pastas", true) &&
+                    r.text.contains("nome do arquivo", true) &&
+                    gw.calls.none {
+                        it.startsWith("buscar")
+                    })
+        }
         println("HARNESS R18 PASS")
     }
 
