@@ -295,10 +295,20 @@ class AiLibraryGateway(
     // 8) AniList: busca por nome fora da biblioteca (somente leitura).
     // Só o termo digitado sai do aparelho. Resultado já na biblioteca é
     // marcado como tal; nada é adicionado, baixado ou aberto.
-    suspend fun buscarAniList(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> =
-        cachedAniList("search:" + term.trim().lowercase() + ":" + limit) { buscarAniListUncached(term, limit) }
+    suspend fun buscarAniList(
+        term: String,
+        limit: Int = 4,
+        language: String = "pt",
+    ): AiResult<List<AiAnimeCard>> =
+        cachedAniList(
+            "search:" + term.trim().lowercase() + ":" + limit + ":" + language,
+        ) { buscarAniListUncached(term, limit, language) }
 
-    private suspend fun buscarAniListUncached(term: String, limit: Int = 4): AiResult<List<AiAnimeCard>> = guard {
+    private suspend fun buscarAniListUncached(
+        term: String,
+        limit: Int = 4,
+        language: String = "pt",
+    ): AiResult<List<AiAnimeCard>> = guard {
         val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
@@ -310,7 +320,7 @@ class AiLibraryGateway(
         for (variant in ReiIaFuzzy.searchTermVariants(clean)) {
             when (val r = deps.aniListIntegrationService.search(variant, (cap + 4).coerceAtMost(12))) {
                 is AniListResult.Success -> {
-                    val cards = r.value.map { aniListCard(it) }
+                    val cards = r.value.map { aniListCard(it, language) }
                     if (cards.isNotEmpty()) {
                         // Re-ranqueia pelo parecido com o pedido só quando há
                         // casamento confiável; romaji legítimo mantém a
@@ -647,6 +657,7 @@ class AiLibraryGateway(
         episode: Int? = null,
         knownId: Int? = null,
         language: String = "pt",
+        topicIndex: Int = 0,
     ): AiResult<AiCommunityComments> {
         if (episode != null && episode !in 1..5000) return AiResult.Empty(
             if (language == "en") {
@@ -677,12 +688,24 @@ class AiLibraryGateway(
                 },
             )
         }
-        val thread = pool.firstOrNull { it.id != null }
+        // Ordinal da leva exibida ("resume o segundo tópico") indexa o
+        // pool de verdade; fora do pool é honesto, nunca o 1º em silêncio.
+        val indexed = pool.filter { it.id != null }
+        val thread = indexed.getOrNull(topicIndex.coerceAtLeast(0))
             ?: return AiResult.Empty(
-                if (language == "en") {
-                    "I found topics about ${threads.card.title}, but with no comments to read right now."
-                } else {
-                    "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora."
+                when {
+                    indexed.isEmpty() && language == "en" ->
+                        "I found topics about ${threads.card.title}, but with no comments to read right now."
+                    indexed.isEmpty() ->
+                        "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora."
+                    language == "en" ->
+                        "I could not find that topic among the ones I listed about " +
+                            "${threads.card.title}, so I will not summarize a different one. " +
+                            "Ask me for the forum topics again and pick from the list."
+                    else ->
+                        "Não achei esse tópico entre os que eu listei de " +
+                            "${threads.card.title}, então não vou resumir outro no lugar. " +
+                            "Me pede os tópicos do fórum de novo e escolhe da lista."
                 },
             )
         return cachedAniList("community-comments:${thread.id}:$language") {
@@ -765,20 +788,84 @@ class AiLibraryGateway(
         val clean = cleanCommunityText(raw, max)
         if (clean.isBlank()) return clean to true
         val normalized = normalizeEpisodeThreadTitle(clean, language)
-        // Molde de episódio já resolvido: não queima cota traduzindo
-        // o nome do anime (que pode sair traduzido errado).
-        if (normalized != clean) return normalized to true
+        // Molde de episódio só resolve sozinho quando o título INTEIRO é
+        // o molde (nome do anime como prefixo conta): aí não queima cota
+        // traduzindo o nome, que pode sair traduzido errado. Molde
+        // parcial ("Why episode 11 broke me" -> "Why episódio 11 broke
+        // me") NÃO é tradução: segue para o MT e, sem MT, volta o
+        // original rotulado — nunca a mistura sem marca.
+        if (normalized != clean && episodeTitleFullyInLanguage(normalized, language)) {
+            return normalized to true
+        }
         val target = if (language == "en") "en" else "pt-BR"
         val translated = runCatching {
             deps.aniListIntegrationService.translateCommunityText(clean, target)
         }.getOrNull()?.takeIf { it.isNotBlank() && it != clean }
         if (translated != null) {
-            return normalizeEpisodeThreadTitle(cleanCommunityText(translated, max), language) to true
+            val out = normalizeEpisodeThreadTitle(cleanCommunityText(translated, max), language)
+            // MT que devolve mistura ("Why episódio 11 broke me") é
+            // descartado: original rotulado é mais honesto que mistura.
+            if (episodeTitleFullyInLanguage(out, language) ||
+                communityTextInLanguage(out, language)
+            ) {
+                return out to true
+            }
         }
         return clean to communityTextInLanguage(clean, language)
     }
 
-    /** Heurística leve pt/en p/ flag: só marca estrangeiro com evidência. */
+    /**
+     * O título normalizado está inteiro no idioma do usuário? Verdadeiro
+     * sem palavra estrangeira forte, ou com o molde ancorado no fim
+     * ("Frieren: Discussão do episódio 11", "The Apothecary Diaries -
+     * Discussão do episódio 11") e prefixo sem palavra de frase
+     * estrangeira ("Best girl? - ..." não passa: é frase, não nome).
+     */
+    private fun episodeTitleFullyInLanguage(normalized: String, language: String): Boolean {
+        val enStrong = setOf(
+            "episode", "discussion", "why", "what", "how", "best", "girl",
+            "ending", "broke", "me", "my", "this", "that", "is", "are",
+            "was", "were", "thoughts", "anyone", "else", "really", "about",
+            "after", "before", "when", "where", "who", "without", "with",
+            "never", "thanks", "please", "loved", "hate", "great", "worst",
+            "good", "bad", "season", "chapter", "thread", "finale", "peak",
+            "notes", "cinema",
+        )
+        val ptStrong = setOf(
+            "episodio", "discussao", "melhor", "garota", "que", "como",
+            "porque", "isso", "esse", "essa", "com", "sem", "topico",
+            "resenha", "amei", "odeio", "muito", "bom", "ruim", "pior",
+            "temporada", "capitulo", "alguem", "sobre", "depois", "antes",
+            "quando", "onde", "quem", "esta", "estao", "voce", "nao",
+            "nunca", "obrigado", "gostei", "lindo", "perfeito", "finalmente",
+            "demais", "obra",
+        )
+        val foreign = if (language == "en") ptStrong else enStrong
+        val toks = normalize(normalized).split(" ").filter { it.isNotBlank() }
+        if (toks.none { it in foreign }) return true
+        val moldeSuffix = if (language == "en") {
+            Regex("""(?i)\s*[-:|]\s*episode \d+ discussion[.!?]?$""")
+        } else {
+            Regex("""(?i)\s*[-:|]\s*discuss[aã]o do epis[oó]dio \d+[.!?]?$""")
+        }
+        val trimmed = normalized.trim()
+        if (!moldeSuffix.containsMatchIn(trimmed)) return false
+        val prefix = moldeSuffix.replace(trimmed, "")
+        // Prefixo é nome do anime: ponte de título (the/of/and) pode,
+        // palavra de frase estrangeira não.
+        val sentenceWords = foreign - setOf("cinema")
+        return normalize(prefix).split(" ").filter { it.isNotBlank() }
+            .none { it in sentenceWords }
+    }
+
+    /**
+     * Heurística leve pt/en p/ flag. Empate não é "traduzido": com
+     * evidência dos dois lados é mistura/estrangeiro (rótulo), e 0x0 com
+     * 2+ tokens minúsculos desconhecidos em pt também rotula ("Peak
+     * cinema, no notes" sem MT não vaza sem marca). Nome próprio
+     * capitalizado não é rotulado como estrangeiro, e em en o 0x0 fica
+     * sem rótulo (o AniList é majoritariamente em inglês).
+     */
     private fun communityTextInLanguage(text: String, language: String): Boolean {
         val toks = normalize(text).split(" ").filter { it.isNotBlank() }
         if (toks.isEmpty()) return true
@@ -789,6 +876,12 @@ class AiLibraryGateway(
             "before", "when", "where", "who", "is", "are", "was", "were",
             "you", "your", "not", "never", "thanks", "please", "season",
             "chapter", "love", "hate", "great", "worst", "good", "bad",
+            "loved", "loves", "peak", "notes", "broke", "finale", "amazing",
+            "beautiful", "perfect", "finally", "masterpiece", "underrated",
+            "overrated", "favorite", "favourite", "character", "characters",
+            "scene", "moment", "literally", "actually", "just", "very",
+            "much", "more", "most", "ever", "insane", "wow", "omg", "me",
+            "my",
         )
         val ptWords = setOf(
             "episodio", "discussao", "melhor", "garota", "que", "como",
@@ -797,12 +890,29 @@ class AiLibraryGateway(
             "temporada", "capitulo", "alguem", "sobre", "depois", "antes",
             "quando", "onde", "quem", "esta", "estao", "voce", "nao",
             "nunca", "obrigado", "gostei", "lindo", "perfeito", "finalmente",
+            "demais", "obra", "historia", "personagem", "personagens",
+            "cena", "momento", "literalmente", "muita", "muitas", "todos",
+            "todas", "foi", "era", "sao", "tem", "tinha", "achei", "acho",
+            "pra", "para", "por", "uma", "uns", "umas", "dos", "das", "nas",
+            "nos", "pelo", "pela", "ja", "mais", "menos", "bem", "mal",
         )
         var enHits = toks.count { it in enWords }
         var ptHits = toks.count { it in ptWords }
         if (text.any { it in "çãõáéíóúâêôà" }) ptHits += 2
         if (text.any { it in "ÇÃÕÁÉÍÓÚÂÊÔÀ" }) ptHits += 2
-        return if (language == "en") enHits >= ptHits else ptHits >= enHits
+        if (enHits == 0 && ptHits == 0) {
+            if (language == "en") return true
+            // pt: título/comentário desconhecido com 2+ palavras comuns
+            // (minúsculas) ganha rótulo; nome próprio capitalizado, não.
+            val rawToks = text.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val allProper = rawToks.all { tok ->
+                tok.firstOrNull()?.isUpperCase() == true ||
+                    tok.none { it.isLetter() }
+            }
+            return toks.size < 2 || allProper
+        }
+        if (enHits == ptHits) return false
+        return if (language == "en") enHits > ptHits else ptHits > enHits
     }
 
     /** Tópico casa o episódio: dígito, "#11" ou número por extenso pt/en. */
@@ -837,20 +947,73 @@ class AiLibraryGateway(
         } == true
     }
 
-    /** Molde "[Spoilers] Anime - Episode 11 Discussion" <-> pt. */
+    /**
+     * Molde "[Spoilers] Anime - Episode 11 Discussion" <-> pt, com o
+     * número também por extenso nos dois sentidos ("Episode Eleven
+     * Discussion" -> "Discussão do episódio 11", nunca "Episode Eleven
+     * discussão"). Só o molde muda; frase em volta continua frase e é
+     * tratada por episodeTitleFullyInLanguage/MT/rótulo.
+     */
     internal fun normalizeEpisodeThreadTitle(title: String, language: String): String {
+        val enNumWords = mapOf(
+            "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5,
+            "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
+            "eleven" to 11, "twelve" to 12, "thirteen" to 13, "fourteen" to 14,
+            "fifteen" to 15, "sixteen" to 16, "seventeen" to 17,
+            "eighteen" to 18, "nineteen" to 19, "twenty" to 20,
+            "first" to 1, "second" to 2, "third" to 3, "fourth" to 4,
+            "fifth" to 5, "sixth" to 6, "seventh" to 7, "eighth" to 8,
+            "ninth" to 9, "tenth" to 10, "eleventh" to 11, "twelfth" to 12,
+            "thirteenth" to 13, "fourteenth" to 14, "fifteenth" to 15,
+            "sixteenth" to 16, "seventeenth" to 17, "eighteenth" to 18,
+            "nineteenth" to 19, "twentieth" to 20,
+        )
+        val ptNumWords = mapOf(
+            "um" to 1, "dois" to 2, "tres" to 3, "quatro" to 4, "cinco" to 5,
+            "seis" to 6, "sete" to 7, "oito" to 8, "nove" to 9, "dez" to 10,
+            "onze" to 11, "doze" to 12, "treze" to 13, "quatorze" to 14,
+            "catorze" to 14, "quinze" to 15, "dezesseis" to 16,
+            "dezessete" to 17, "dezoito" to 18, "dezenove" to 19, "vinte" to 20,
+            "primeiro" to 1, "segundo" to 2, "terceiro" to 3, "quarto" to 4,
+            "quinto" to 5, "sexto" to 6, "setimo" to 7, "oitavo" to 8,
+            "nono" to 9, "decimo" to 10, "vigesimo" to 20,
+        )
+        fun alt(words: Map<String, Int>): String =
+            words.keys.sortedByDescending { it.length }.joinToString("|")
         var out = title
         if (language == "en") {
+            val ptAlt = alt(ptNumWords) + "|sétimo|décimo|vigésimo|três"
             out = Regex("(?i)discuss[aã]o do epis[oó]dio\\s*(\\d+)")
                 .replace(out) { "Episode ${it.groupValues[1]} Discussion" }
             out = Regex("(?i)epis[oó]dio\\s*(\\d+)\\s*-?\\s*discuss[aã]o")
                 .replace(out) { "Episode ${it.groupValues[1]} Discussion" }
+            out = Regex("(?i)discuss[aã]o do epis[oó]dio\\s+($ptAlt)\\b")
+                .replace(out) {
+                    "Episode ${ptNumWords[normalize(it.groupValues[1])]} Discussion"
+                }
+            out = Regex("(?i)epis[oó]dio\\s+($ptAlt)\\s*-?\\s*discuss[aã]o")
+                .replace(out) {
+                    "Episode ${ptNumWords[normalize(it.groupValues[1])]} Discussion"
+                }
+            out = Regex("(?i)\\bepis[oó]dio\\s+($ptAlt)\\b")
+                .replace(out) { "episode ${ptNumWords[normalize(it.groupValues[1])]}" }
             return out
         }
+        val enAlt = alt(enNumWords)
+        out = Regex("(?i)episode\\s+($enAlt)\\s*-?\\s*discussion")
+            .replace(out) {
+                "Discussão do episódio ${enNumWords[normalize(it.groupValues[1])]}"
+            }
+        out = Regex("(?i)discussion\\s*(?:of|for)?\\s*episode\\s+($enAlt)\\b")
+            .replace(out) {
+                "Discussão do episódio ${enNumWords[normalize(it.groupValues[1])]}"
+            }
         out = Regex("(?i)episode\\s*(\\d+)\\s*-?\\s*discussion")
             .replace(out) { "Discussão do episódio ${it.groupValues[1]}" }
         out = Regex("(?i)discussion\\s*(?:of|for)?\\s*episode\\s*(\\d+)")
             .replace(out) { "Discussão do episódio ${it.groupValues[1]}" }
+        out = Regex("(?i)\\bepisode\\s+($enAlt)\\b")
+            .replace(out) { "episódio ${enNumWords[normalize(it.groupValues[1])]}" }
         out = Regex("(?i)\\bepisode\\s*(\\d+)\\b")
             .replace(out) { "episódio ${it.groupValues[1]}" }
         out = Regex("(?i)\\bdiscussion\\b").replace(out, "discussão")
@@ -862,16 +1025,32 @@ class AiLibraryGateway(
 
 
     /** Comentários do tópico mais movimentado do fórum geral. */
-    suspend fun comunidadeComentariosGeral(language: String = "pt"): AiResult<AiCommunityComments> {
+    suspend fun comunidadeComentariosGeral(
+        language: String = "pt",
+        topicIndex: Int = 0,
+    ): AiResult<AiCommunityComments> {
         val threads = when (val r = comunidadeForumGeral(language)) {
             is AiResult.Ok -> r.value
             is AiResult.Empty -> return r
             is AiResult.Failure -> return r
         }
-        val thread = threads.firstOrNull { it.id != null }
+        val indexed = threads.filter { it.id != null }
+        val thread = indexed.getOrNull(topicIndex.coerceAtLeast(0))
             ?: return AiResult.Empty(
-                if (language == "en") "I found no busy topic in the AniList forum right now."
-                else "Não achei tópico movimentado no fórum do AniList agora.",
+                when {
+                    indexed.isEmpty() && language == "en" ->
+                        "I found no busy topic in the AniList forum right now."
+                    indexed.isEmpty() ->
+                        "Não achei tópico movimentado no fórum do AniList agora."
+                    language == "en" ->
+                        "I could not find that topic among the busy ones I listed, " +
+                            "so I will not summarize a different one. Ask me for " +
+                            "the busiest topics again and pick from the list."
+                    else ->
+                        "Não achei esse tópico entre os movimentados que eu listei, " +
+                            "então não vou resumir outro no lugar. Me pede os tópicos " +
+                            "mais movimentados de novo e escolhe da lista."
+                },
             )
         return cachedAniList("community-comments:${thread.id}:$language") {
             guard {
@@ -914,7 +1093,7 @@ class AiLibraryGateway(
         // Pool maior + melhor parecido com o pedido (buscarAniList já
         // re-ranqueia): nota/review/fórum nunca saem do anime errado por
         // pegar o 1º resultado cru de um termo com typo.
-        when (val found = buscarAniList(title, 4)) {
+        when (val found = buscarAniList(title, 4, language)) {
             is AiResult.Ok -> {
                 // Limiar de semelhança: comunidade nunca sai do anime
                 // errado por aceitar qualquer primeiro resultado.
@@ -985,33 +1164,64 @@ class AiLibraryGateway(
         if (best.isNullOrBlank()) AiResult.Empty("") else AiResult.Ok(best)
     }.let { (it as? AiResult.Ok)?.value }
 
-    private suspend fun aniListCard(anime: AniListAnime): AiAnimeCard {
+    private suspend fun aniListCard(
+        anime: AniListAnime,
+        language: String = "pt",
+    ): AiAnimeCard {
+        val en = language == "en"
         val inLibrary = deps.aniListIntegrationService
             .findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()
         val detail = buildString {
             val parts = listOfNotNull(
-                anime.episodes?.takeIf { it > 0 }?.let { "$it episódios" },
+                anime.episodes?.takeIf { it > 0 }?.let {
+                    if (en) "$it episodes" else "$it episódios"
+                },
                 anime.format,
-                if (inLibrary) "Já está na sua biblioteca" else "Fora da sua biblioteca",
+                when {
+                    en && inLibrary -> "Already in your library"
+                    en -> "Not in your library"
+                    inLibrary -> "Já está na sua biblioteca"
+                    else -> "Fora da sua biblioteca"
+                },
             )
             append(parts.joinToString(" · "))
             cleanSynopsis(anime.description)?.let {
-                append("\nSinopse do AniList (em inglês): ").append(it)
+                // Sinopse do AniList é em inglês: em pt ela é rotulada
+                // como tal; em en é só a sinopse, sem fingir tradução.
+                append(
+                    if (en) "\nAniList synopsis (in English): "
+                    else "\nSinopse do AniList (em inglês): ",
+                ).append(it)
             }
         }
         return AiAnimeCard(
             animeId = 0,
-            title = anime.preferredTitle.ifBlank { "Sem título no AniList" }.take(120),
+            title = anime.preferredTitle.ifBlank {
+                if (en) "No title on AniList" else "Sem título no AniList"
+            }.take(120),
             year = anime.seasonYear,
+            // Gêneros do AniList já vêm em inglês (Romance, Comedy...).
             genres = anime.genres.take(3),
             scoreLabel = anime.averageScore?.takeIf { it > 0 }?.let {
-                String.format(Locale("pt", "BR"), "★ %.1f", it / 10.0)
+                String.format(
+                    Locale(if (en) "en" else "pt", if (en) "US" else "BR"),
+                    "★ %.1f", it / 10.0,
+                )
             },
             detail = detail,
             coverUrl = anime.coverLargeUrl
                 ?.takeIf { !ReiAnixAdultArtworkPolicy.blocked(anime.genres) },
             aniListId = anime.id,
-            statusLabel = anime.status,
+            statusLabel = if (en) {
+                when (anime.status?.uppercase()) {
+                    "FINISHED" -> "Finished"
+                    "RELEASING" -> "Releasing"
+                    "NOT_YET_RELEASED" -> "Not yet released"
+                    "CANCELLED" -> "Cancelled"
+                    "HIATUS" -> "On hiatus"
+                    else -> anime.status
+                }
+            } else anime.status,
             studio = anime.studios.firstOrNull(),
         )
     }

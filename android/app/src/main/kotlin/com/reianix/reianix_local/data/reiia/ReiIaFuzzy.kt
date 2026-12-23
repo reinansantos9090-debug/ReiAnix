@@ -635,7 +635,16 @@ object ReiIaFuzzy {
                 if (abs(word.length - token.length) > maxEdits + 1) continue
                 val distance = damerauLevenshtein(token, word, maxEdits)
                 val squeezed = squeeze(token) == squeeze(word)
-                if (distance > maxEdits && !squeezed) continue
+                // p12: letra dobrada + troca ("notta" -> "note": distancia
+                // crua 2 > teto 1, mas squeeze(notta)=nota x note = 1).
+                // So o portao de distancia afrouxa; o piso de similaridade
+                // continua mandando (0,586 so passa no resgate 0,55).
+                val squeezeDistance = if (distance > maxEdits && !squeezed) {
+                    damerauLevenshtein(squeeze(token), squeeze(word), maxEdits)
+                } else distance
+                if (distance > maxEdits && !squeezed &&
+                    squeezeDistance > maxEdits
+                ) continue
                 val score = similarity(token, word)
                 if (score < floor) continue
                 if (best == null || score > best.second) {
