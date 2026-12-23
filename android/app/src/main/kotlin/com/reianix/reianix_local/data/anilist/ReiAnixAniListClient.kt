@@ -637,7 +637,7 @@ class ReiAnixAniListClient(
               Media(id: ${'$'}id, type: ANIME, isAdult: false) {
                 isAdult
                 characters(perPage: ${'$'}limit, sort: [ROLE, FAVOURITES_DESC]) {
-                  edges { role node { id name { full } image { medium } } }
+                  edges { role node { id name { full } image { large medium } } }
                 }
               }
             }
@@ -660,10 +660,16 @@ class ReiAnixAniListClient(
                         "SUPPORTING" -> "Secundário"
                         else -> "Figurante"
                     }
-                    val url = validReiAnixArtworkHttpUrl(
-                        character.optJSONObject("image")?.optString("medium")
-                    )
-                    add(ReiAnixAnimeCharacter(characterId, name, role, url))
+                    // AniList nem sempre gera a variante medium do personagem;
+                    // sem o large como reserva a foto some e fica só o nome.
+                    val image = character.optJSONObject("image")
+                    val mediumUrl = validReiAnixArtworkHttpUrl(image?.stringOrNull("medium"))
+                    val largeUrl = validReiAnixArtworkHttpUrl(image?.stringOrNull("large"))
+                    add(ReiAnixAnimeCharacter(
+                        characterId, name, role,
+                        imageUrl = mediumUrl ?: largeUrl,
+                        largeImageUrl = largeUrl?.takeIf { it != mediumUrl },
+                    ))
                 }
             }
             AniListResult.Success(result)
@@ -683,7 +689,7 @@ class ReiAnixAniListClient(
                   edges {
                     node { id image { large } }
                     voiceActorRoles(language: null) {
-                      voiceActor { id name { full } image { medium } languageV2 }
+                      voiceActor { id name { full } image { large medium } languageV2 }
                     }
                   }
                 }
@@ -709,8 +715,12 @@ class ReiAnixAniListClient(
                             val name = actor.optJSONObject("name")?.stringOrNull("full")
                                 ?.takeIf { it.isNotBlank() } ?: continue
                             val language = actor.stringOrNull("languageV2")?.trim()?.takeIf { it.isNotEmpty() }
+                            val actorImage = actor.optJSONObject("image")
+                            val actorMedium = validReiAnixArtworkHttpUrl(actorImage?.stringOrNull("medium"))
+                            val actorLarge = validReiAnixArtworkHttpUrl(actorImage?.stringOrNull("large"))
                             add(ReiAnixVoiceActor(actorId, name, language,
-                                validReiAnixArtworkHttpUrl(actor.optJSONObject("image")?.stringOrNull("medium"))))
+                                imageUrl = actorMedium ?: actorLarge,
+                                largeImageUrl = actorLarge?.takeIf { it != actorMedium }))
                         }
                     }.distinctBy { it.id }.sortedBy {
                         when (it.language?.lowercase(Locale.ROOT)) {
@@ -921,7 +931,9 @@ class ReiAnixAniListClient(
             genres = genres,
             coverLargeUrl = validReiAnixArtworkHttpUrl(cover?.stringOrNull("large").nonBlankOrNull()),
             coverExtraLargeUrl = validReiAnixArtworkHttpUrl(cover?.stringOrNull("extraLarge").nonBlankOrNull()),
-            bannerUrl = media.stringOrNull("bannerImage").nonBlankOrNull(),
+            // Mesmo critério das capas: banner cleartext/inválido não pode
+            // ocupar o lugar de uma variante utilizável nos detalhes.
+            bannerUrl = validReiAnixArtworkHttpUrl(media.stringOrNull("bannerImage").nonBlankOrNull()),
             studios = studioNames,
             repairRelations = media.objectOrNull("relations")?.arrayOrNull("edges")?.let { edges ->
                 buildList {
@@ -975,6 +987,8 @@ data class ReiAnixAnimeCharacter(
     val name: String,
     val role: String,
     val imageUrl: String?,
+    /** Variante large, tentada quando a medium falha ao carregar. */
+    val largeImageUrl: String? = null,
 )
 
 data class ReiAnixVoiceActor(
@@ -982,6 +996,8 @@ data class ReiAnixVoiceActor(
     val name: String,
     val language: String?,
     val imageUrl: String?,
+    /** Variante large, tentada quando a medium falha ao carregar. */
+    val largeImageUrl: String? = null,
 )
 
 data class ReiAnixCharacterVoiceCast(

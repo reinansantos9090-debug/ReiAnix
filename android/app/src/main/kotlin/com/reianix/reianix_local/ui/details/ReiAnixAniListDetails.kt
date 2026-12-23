@@ -128,12 +128,22 @@ private fun RemoteAniListDetailsContent(
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
     ) {
         Spacer(modifier = Modifier.height(ReiAnixTokens.Spacing.xs))
+        // A variante extraLarge nem sempre existe no CDN da AniList (o card
+        // do Rei usa a large e carrega); sem reserva, a falha dela deixava
+        // este topo preto/vazio. Cadeia: extraLarge -> large -> banner.
+        val coverCandidates = listOfNotNull(
+            anime.coverExtraLargeUrl,
+            anime.coverLargeUrl,
+            anime.bannerUrl,
+        ).distinct()
         ReiAnixPoster(
             localPath = null,
             contentDescription = stringResource(R.string.a11y_cover, anime.preferredTitle),
             modifier = Modifier.fillMaxWidth().height(300.dp),
             identity = "anilist:${anime.id}",
-            externalUrl = anime.coverExtraLargeUrl ?: anime.coverLargeUrl,
+            externalUrl = coverCandidates.getOrNull(0),
+            fallbackExternalUrl = coverCandidates.getOrNull(1),
+            secondFallbackExternalUrl = coverCandidates.getOrNull(2),
         )
         Text(
             text = anime.preferredTitle.ifBlank { "Anime AniList #${anime.id}" },

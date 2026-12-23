@@ -265,6 +265,42 @@ class ReiAnixAniListClientTest {
         assertTrue(transport.requestBody!!.getString("query").contains("isAdult: false"))
     }
 
+    @Test
+    fun characterPhotoFallsBackToLargeWhenMediumIsMissing() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Media":{"isAdult":false,"characters":{"edges":[
+              {"role":"MAIN","node":{"id":11,"name":{"full":"Hakumei"},
+                "image":{"large":"https://img.example/hakumei-large.jpg","medium":null}}},
+              {"role":"MAIN","node":{"id":12,"name":{"full":"Mikochi"},
+                "image":{"large":"https://img.example/mikochi-large.jpg",
+                         "medium":"https://img.example/mikochi-medium.jpg"}}}
+            ]}}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).getCharacters(42)
+        assertTrue(result is AniListResult.Success)
+        val characters = (result as AniListResult.Success).value
+        // Sem medium, a foto vem da large (antes ficava só o nome).
+        assertEquals("https://img.example/hakumei-large.jpg", characters[0].imageUrl)
+        assertEquals(null, characters[0].largeImageUrl)
+        // Com medium, ela é a principal e a large fica de reserva.
+        assertEquals("https://img.example/mikochi-medium.jpg", characters[1].imageUrl)
+        assertEquals("https://img.example/mikochi-large.jpg", characters[1].largeImageUrl)
+        assertTrue(transport.requestBody!!.getString("query").contains("image { large medium }"))
+    }
+
+    @Test
+    fun cleartextBannerIsDiscardedLikeCleartextCovers() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Media":{"id":42,"title":{},
+              "coverImage":{"large":"https://img.example/large.jpg"},
+              "bannerImage":"http://img.example/banner.jpg"}}}
+        """.trimIndent()))
+        val anime = (ReiAnixAniListClient(transport, 0).getAnime(42)
+            as AniListResult.Success).value!!
+        assertEquals(null, anime.bannerUrl)
+        assertEquals("https://img.example/large.jpg", anime.coverLargeUrl)
+    }
+
     private class FakeTransport(
         private val response: AniListHttpResponse,
     ) : AniListTransport {

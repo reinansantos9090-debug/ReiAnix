@@ -50,7 +50,10 @@ class ReiAnixCharacterCache(
 
     suspend fun load(anilistId: Int): AniListResult<List<ReiAnixAnimeCharacter>> {
         require(anilistId > 0)
-        peek(anilistId)?.let { return AniListResult.Success(it) }
+        // Cache sem nenhuma foto (ex.: gravado quando só a variante medium
+        // era pedida e ela não existia) não pode segurar a seção só com
+        // nomes pelo TTL inteiro: trata como incompleto e busca de novo.
+        peek(anilistId)?.takeIf(::hasAnyPhoto)?.let { return AniListResult.Success(it) }
         val cacheFile = File(folder, "$anilistId.json")
         val cached = withContext(Dispatchers.IO) {
             val storedAt = cacheFile.lastModified()
@@ -65,13 +68,14 @@ class ReiAnixCharacterCache(
                         val name = item.optString("name")
                         if (id <= 0 || name.isBlank()) continue
                         add(ReiAnixAnimeCharacter(id, name, item.optString("role"),
-                            item.optString("image").takeIf { it.startsWith("https://") }))
+                            imageUrl = item.optString("image").takeIf { it.startsWith("https://") },
+                            largeImageUrl = item.optString("imageLarge").takeIf { it.startsWith("https://") }))
                     }
                 }
                 CachedCharacters(characters, storedAt)
             }.getOrNull()
         }
-        if (cached != null) {
+        if (cached != null && hasAnyPhoto(cached.characters)) {
             memory.put(anilistId, cached)
             return AniListResult.Success(cached.characters)
         }
@@ -84,7 +88,8 @@ class ReiAnixCharacterCache(
                     val array = JSONArray()
                     response.value.forEach {
                         array.put(JSONObject().put("id", it.id).put("name", it.name)
-                            .put("role", it.role).put("image", it.imageUrl ?: ""))
+                            .put("role", it.role).put("image", it.imageUrl ?: "")
+                            .put("imageLarge", it.largeImageUrl ?: ""))
                     }
                     val temporary = File(folder, "$anilistId.tmp")
                     temporary.writeText(array.toString())
@@ -97,6 +102,9 @@ class ReiAnixCharacterCache(
         }
         return response
     }
+
+    private fun hasAnyPhoto(characters: List<ReiAnixAnimeCharacter>): Boolean =
+        characters.isEmpty() || characters.any { it.imageUrl != null || it.largeImageUrl != null }
 
     companion object { private const val CACHE_TTL_MS = 7L * 24 * 60 * 60 * 1000 }
 }
