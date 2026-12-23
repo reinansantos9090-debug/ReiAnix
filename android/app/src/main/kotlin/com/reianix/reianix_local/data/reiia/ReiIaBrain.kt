@@ -842,6 +842,43 @@ class ReiIaBrain(
                 !Regex(
                     """(ar|er|ir|ando|endo|indo)$""",
                 ).containsMatchIn(t)
+        // R16: parentetica adverbial nao e
+        // objeto nem completa clausula ("nao
+        // quero, de verdade, filme com minha
+        // mae" segue negando o filme todo).
+        val parenteticas = listOf(
+            listOf("de", "verdade", "mesmo"),
+            listOf("de", "verdade"),
+            listOf("na", "real"),
+            listOf("sinceramente"),
+            listOf("gracas", "a", "deus"),
+            listOf("pra", "falar", "a", "verdade"),
+            listOf("para", "falar", "a", "verdade"),
+            listOf("honestamente"),
+            listOf("francamente"),
+            listOf("serio"),
+        )
+        fun semParentetica(
+            toks: List<String>,
+        ): List<String> {
+            var r = toks
+            for (par in parenteticas) {
+                var i = 0
+                while (i + par.size <= r.size) {
+                    if (r.subList(i, i + par.size) ==
+                        par
+                    ) {
+                        r = r.take(i) +
+                            r.drop(i + par.size)
+                    } else i++
+                }
+            }
+            return r
+        }
+        fun ehParentetica(
+            toks: List<String>,
+        ): Boolean = toks.isNotEmpty() &&
+            semParentetica(toks).isEmpty()
         // R14 juiz13-1: escopo da negacao e a
         // clausula, nao whitelist entre o "nao"
         // e o verbo: "nao deve guardar", "nao
@@ -921,8 +958,8 @@ class ReiIaBrain(
             fun clausulaCompletaDe(
                 toksBrutos: List<String>,
             ): Boolean {
-                val toks = semIntensificador(
-                    toksBrutos,
+                val toks = semParentetica(
+                    semIntensificador(toksBrutos),
                 )
                 if (toks.isEmpty()) return false
                 if (toks.indices.any { i ->
@@ -1855,6 +1892,14 @@ class ReiIaBrain(
                             "terceiro", "ultimo",
                         ) && !it.startsWith("um ") &&
                         !it.startsWith("uma ") &&
+                        // R16: "indica filme pra ver
+                        // com meu namorado hj" e
+                        // pedido de filme, nao opiniao
+                        // sobre titulo "filme".
+                        it != "filme" &&
+                        !it.startsWith("filme ") &&
+                        it != "anime" &&
+                        !it.startsWith("anime ") &&
                         batch.none { c ->
                             normalizeInformal(c.title) ==
                                 it
@@ -2147,9 +2192,28 @@ class ReiIaBrain(
             )
             val tokensQ = Regex("""\S+""")
                 .findAll(q).toList()
-            fronteirasClausula.filter {
-                it > verbIdx
-            }.minOrNull()?.let { f ->
+            // Fronteira de parentetica nao corta
+            // a clausula negada ("nao quero, de
+            // verdade, filme com minha mae"): so
+            // corta onde clausula nova de verdade
+            // comeca.
+            val fronteirasOrd = fronteirasClausula
+                .filter { it > verbIdx }.sorted()
+            fronteirasOrd.firstOrNull { f ->
+                val prox = fronteirasOrd
+                    .firstOrNull { it > f }
+                    ?: tokensQ.size
+                val ant = fronteirasOrd
+                    .lastOrNull { it < f } ?: 0
+                !ehParentetica(
+                    tokensQ.subList(
+                        f, minOf(prox, tokensQ.size),
+                    ).map { it.value },
+                ) && !ehParentetica(
+                    tokensQ.subList(ant, f)
+                        .map { it.value },
+                )
+            }?.let { f ->
                 val charF = tokensQ.getOrNull(f)
                     ?.range?.first ?: q.length
                 val corte = charF -
@@ -2286,8 +2350,21 @@ class ReiIaBrain(
             ).find(resto) ?: return false
             // "so acao nao quero romance": nao +
             // verbo e clausula nova, nao trailing.
+            // R16: "quero acao nao romance": nao +
+            // objeto (genero/acompanhante/ordinal)
+            // nega o objeto seguinte, nao o
+            // anterior.
             val proximo = m.groupValues[1]
                 .split(" ").firstOrNull()
+            if (proximo in setOf(
+                    "romance", "romances", "comedia",
+                    "acao", "drama", "fantasia",
+                    "terror", "misterio", "esporte",
+                    "aventura", "ficcao", "suspense",
+                    "filme", "primeiro", "segundo",
+                    "terceiro", "quarto", "ultimo",
+                )
+            ) return false
             return proximo !in formasPedido
         }
         fun segmentoLivre(
@@ -2735,6 +2812,31 @@ class ReiIaBrain(
                     }
                     return@run null
                 }
+                // R16: positivo + ordinal + nao +
+                // ordinal negado executa o primeiro
+                // ("guarda o quarto nao o segundo").
+                val positivoCorrecao = Regex(
+                    """\b(guardar|guarda|guarde|""" +
+                        """tirar|tira|separar|separa|""" +
+                        """deixar|deixa|completar|""" +
+                        """completa|remover|remove)""" +
+                        """\s+(?:o\s+|a\s+)?""" +
+                        """($ordAlt)\s+nao\s+""" +
+                        """(?:o\s+|a\s+)?($ordAlt)\b""",
+                ).find(q)
+                if (positivoCorrecao != null &&
+                    positivoCorrecao.groupValues[2] !=
+                    positivoCorrecao.groupValues[3]
+                ) {
+                    val idx = ordIdx(
+                        positivoCorrecao.groupValues[2],
+                        batch.size,
+                    )
+                    if (idx != null) {
+                        return@run positivoCorrecao
+                            .groupValues[1] to idx
+                    }
+                }
                 val verboNegOrdinal = verbosPedido
                     .firstOrNull { v ->
                         v.value in setOf(
@@ -2866,10 +2968,17 @@ class ReiIaBrain(
                 """(?:tambem\s+)?nao\b""",
         ).find(q)
         val aposTrailing = guardaTrailing?.let {
-            q.substring(it.range.last + 1)
-                .split(" ").filter { t ->
-                    t.isNotBlank()
-                }.firstOrNull()
+            val toks = q.substring(
+                it.range.last + 1,
+            ).split(" ").filter { t ->
+                t.isNotBlank()
+            }
+            // "nao o segundo": artigo + ordinal
+            // e correcao, nao trailing.
+            if (toks.firstOrNull() in
+                setOf("o", "a")
+            ) toks.getOrNull(1)
+            else toks.firstOrNull()
         }
         if (guardaTrailing != null &&
             aposTrailing !in formasPedido &&
