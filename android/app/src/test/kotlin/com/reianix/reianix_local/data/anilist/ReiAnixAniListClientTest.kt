@@ -281,7 +281,7 @@ class ReiAnixAniListClientTest {
         val characters = (result as AniListResult.Success).value
         // Sem medium, a foto vem da large (antes ficava só o nome).
         assertEquals("https://img.example/hakumei-large.jpg", characters[0].imageUrl)
-        assertEquals(null, characters[0].largeImageUrl)
+        assertEquals("https://img.example/hakumei-large.jpg", characters[0].largeImageUrl)
         // Com medium, ela é a principal e a large fica de reserva.
         assertEquals("https://img.example/mikochi-medium.jpg", characters[1].imageUrl)
         assertEquals("https://img.example/mikochi-large.jpg", characters[1].largeImageUrl)
