@@ -200,6 +200,12 @@ class AiLibraryGateway(
         seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
         excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
         avoidGenres: Set<String> = emptySet(), extraGenre: String? = null,
+        // R3-A: restrições combinadas filtradas de verdade (ano/nota/
+        // duração numérica/formato); bemAvaliado ordena por nota.
+        bemAvaliado: Boolean = false,
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         if (seedAnimeId != null) {
@@ -213,17 +219,35 @@ class AiLibraryGateway(
                 .filter { (_, rec) ->
                     (genre.isNullOrBlank() || rec.genresJson?.contains(genre, ignoreCase = true) == true) &&
                         (extraGenre.isNullOrBlank() || rec.genresJson?.contains(extraGenre, ignoreCase = true) == true) &&
-                        avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true }
+                        avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } &&
+                        // p13: semente respeita restricoes (ano/nota sem
+                        // dado nao passa: nao da pra afirmar que cumpre).
+                        (yearFrom == null || (rec.year ?: 0) >= yearFrom) &&
+                        (yearTo == null || (rec.year ?: Int.MAX_VALUE) <= yearTo) &&
+                        (minScore == null || (rec.score ?: 0) >= minScore)
                 }
-            if (shortOnly || longOnly) {
+            if (shortOnly || longOnly || minEpisodes != null ||
+                maxEpisodes != null || movieOnly
+            ) {
                 pairs = pairs.map { (rec, record) ->
                     val count = when (val r = deps.libraryQueryService.episodesForAnime(record.id)) {
                         is ReiAnixLibraryQueryResult.Success -> r.value.count { it.missing != true }
                         else -> Int.MAX_VALUE
                     }
                     Triple(rec, record, count)
-                }.filter { if (longOnly) it.third >= 24 else it.third in 1..14 }
-                    .map { it.first to it.second }
+                }.filter {
+                    when {
+                        // Filme na biblioteca: episodio unico disponivel.
+                        movieOnly -> it.third == 1
+                        minEpisodes != null || maxEpisodes != null ->
+                            it.third in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE)
+                        longOnly -> it.third >= 24
+                        else -> it.third in 1..14
+                    }
+                }.map { it.first to it.second }
+            }
+            if (bemAvaliado || minScore != null) {
+                pairs = pairs.sortedByDescending { it.second.score ?: 0 }
             }
             val cards = pairs.take(cap).map { (rec, record) -> card(record, rec.reason.take(90)) }
             return@guard if (cards.isEmpty()) AiResult.Empty(
@@ -234,8 +258,12 @@ class AiLibraryGateway(
                     (if (shortOnly) " curtinhos" else if (longOnly) " longos" else "") + ".",
             ) else AiResult.Ok(cards)
         }
+        val hasFilters = yearFrom != null || yearTo != null ||
+            minScore != null || minEpisodes != null ||
+            maxEpisodes != null || movieOnly
         val page = when (val r = deps.libraryQueryService.searchAnime(
-            "", genreKey = genre?.takeIf { it.isNotBlank() }, limit = 60,
+            "", genreKey = genre?.takeIf { it.isNotBlank() },
+            limit = if (hasFilters) 200 else 60,
         )) {
             is ReiAnixLibraryQueryResult.Success -> r.value.animeIds
             is ReiAnixLibraryQueryResult.Empty -> return@guard AiResult.Empty(
@@ -247,32 +275,67 @@ class AiLibraryGateway(
         var records = page.mapNotNull { anime(it) }.filter { it.id !in excludeLocalIds }
             .filter { rec -> extraGenre.isNullOrBlank() || rec.genresJson?.contains(extraGenre, ignoreCase = true) == true }
             .filter { rec -> avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } }
-        if (shortOnly || longOnly) {
+            // p13: ano/nota locais filtrados (sem dado nao passa).
+            .filter { rec ->
+                (yearFrom == null || (rec.year ?: 0) >= yearFrom) &&
+                    (yearTo == null || (rec.year ?: Int.MAX_VALUE) <= yearTo) &&
+                    (minScore == null || (rec.score ?: 0) >= minScore)
+            }
+        if (shortOnly || longOnly || minEpisodes != null ||
+            maxEpisodes != null || movieOnly
+        ) {
             // "Curto" = poucos episódios disponíveis, dito assim — sem duração inventada.
+            // p13: duracao numerica local manda sobre curto/longo
+            // binario; bem avaliado ordena por nota dentro do filtro,
+            // nunca pelos mais longos/curtos.
             val withCount = records.map { rec ->
                 val count = when (val r = deps.libraryQueryService.episodesForAnime(rec.id)) {
                     is ReiAnixLibraryQueryResult.Success -> r.value.count { it.missing != true }
                     else -> Int.MAX_VALUE
                 }
                 rec to count
-            }.filter { if (longOnly) it.second >= 24 else it.second in 1..14 }
-                .sortedBy { if (longOnly) -it.second else it.second }
+            }.filter {
+                when {
+                    movieOnly -> it.second == 1
+                    minEpisodes != null || maxEpisodes != null ->
+                        it.second in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE)
+                    longOnly -> it.second >= 24
+                    else -> it.second in 1..14
+                }
+            }.let { filtered ->
+                if (bemAvaliado || minScore != null) {
+                    filtered.sortedByDescending { it.first.score ?: 0 }
+                } else {
+                    filtered.sortedBy { if (longOnly) -it.second else it.second }
+                }
+            }
             records = withCount.map { it.first }
             val cards = withCount.take(cap).map { (rec, count) ->
                 card(rec, "$count episódios disponíveis" + (genre?.let { " · $it" } ?: ""))
             }
-            return@guard if (cards.isEmpty()) AiResult.Empty("Não achei um curto assim na sua biblioteca.")
-            else AiResult.Ok(cards)
+            return@guard if (cards.isEmpty()) AiResult.Empty(
+                "Não achei na sua biblioteca com esses filtros de duração/ano/nota. " +
+                    "Quer que eu afrouxe algum deles?",
+            ) else AiResult.Ok(cards)
         }
         val cards = records
             .sortedWith(
-                compareByDescending<ReiAnixAnimeRecord> {
-                    if (!it.coverCache.isNullOrBlank() || it.coverUrl?.startsWith("http") == true) 1 else 0
-                }.thenByDescending { it.score ?: 0 }.thenBy { it.title.lowercase() },
+                if (bemAvaliado || minScore != null) {
+                    compareByDescending<ReiAnixAnimeRecord> { it.score ?: 0 }
+                        .thenBy { it.title.lowercase() }
+                } else {
+                    compareByDescending<ReiAnixAnimeRecord> {
+                        if (!it.coverCache.isNullOrBlank() || it.coverUrl?.startsWith("http") == true) 1 else 0
+                    }.thenByDescending { it.score ?: 0 }.thenBy { it.title.lowercase() }
+                },
             )
             .take(cap).map { card(it, genre?.let { g -> "Gênero: $g" }) }
-        if (cards.isEmpty()) AiResult.Empty("Sua biblioteca ainda está vazia para eu recomendar.")
-        else AiResult.Ok(cards)
+        if (cards.isEmpty()) AiResult.Empty(
+            if (hasFilters) {
+                "Não achei na sua biblioteca com esses filtros de ano/nota. " +
+                    "Quer que eu afrouxe algum deles?"
+            } else "Sua biblioteca ainda está vazia para eu recomendar.",
+        ) else AiResult.Ok(cards)
     }
 
     // 7) colecionador — SOMENTE sob pergunta explícita (loadJourney reconcilia
@@ -355,12 +418,21 @@ class AiLibraryGateway(
         avoidGenres: Set<String> = emptySet(),
         scoreSort: Boolean = false,
         extraGenre: String? = null,
+        // R3-A: ano/nota/duração/formato filtrados no resultado.
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$extraGenre:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
-            ":score=$scoreSort",
+            ":score=$scoreSort:y=$yearFrom-$yearTo:s=$minScore:" +
+            "e=$minEpisodes-$maxEpisodes:movie=$movieOnly",
     ) {
-        recomendarAniListUncached(genre, trending, shortOnly, excludeAniListId, limit, excludeAniListIds, longOnly, avoidGenres, scoreSort, extraGenre)
+        recomendarAniListUncached(
+            genre, trending, shortOnly, excludeAniListId, limit,
+            excludeAniListIds, longOnly, avoidGenres, scoreSort, extraGenre,
+            yearFrom, yearTo, minScore, minEpisodes, maxEpisodes, movieOnly,
+        )
     }
 
     private suspend fun recomendarAniListUncached(
@@ -374,11 +446,17 @@ class AiLibraryGateway(
         avoidGenres: Set<String> = emptySet(),
         scoreSort: Boolean = false,
         extraGenre: String? = null,
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        val hasFilters = yearFrom != null || yearTo != null ||
+            minScore != null || minEpisodes != null ||
+            maxEpisodes != null || movieOnly
         val sort = when {
-            // "Bem avaliados" ordena por nota, não por popularidade.
-            scoreSort -> AniListDiscoverSort.SCORE_DESC
+            // "Bem avaliados"/nota mínima ordena por nota, não popularidade.
+            scoreSort || minScore != null -> AniListDiscoverSort.SCORE_DESC
             trending -> AniListDiscoverSort.TRENDING_DESC
             genre.isNullOrBlank() -> AniListDiscoverSort.SCORE_DESC
             else -> AniListDiscoverSort.POPULARITY_DESC
@@ -386,14 +464,25 @@ class AiLibraryGateway(
         when (val r = deps.aniListIntegrationService.discover(
             genre = genre?.takeIf { it.isNotBlank() },
             sort = sort,
-            limit = (cap * 2 + 6 + excludeAniListIds.size + if (extraGenre.isNullOrBlank()) 0 else 24).coerceAtMost(50),
-            maxEpisodes = if (shortOnly) 14 else null,
+            limit = if (hasFilters) 50 else
+                (cap * 2 + 6 + excludeAniListIds.size + if (extraGenre.isNullOrBlank()) 0 else 24).coerceAtMost(50),
+            maxEpisodes = maxEpisodes ?: if (shortOnly) 14 else null,
         )) {
             is AniListResult.Success -> {
                 val fresh = mutableListOf<AiAnimeCard>()
                 for (anime in r.value) {
                     if (anime.id == excludeAniListId || anime.id in excludeAniListIds) continue
-                    if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
+                    // p13: filtro real AniList — ano/nota/duracao/formato
+                    // sem dado nao passa; duracao numerica manda sobre
+                    // curto/longo binario.
+                    if (movieOnly && anime.format != "MOVIE") continue
+                    if (yearFrom != null && (anime.seasonYear ?: 0) < yearFrom) continue
+                    if (yearTo != null && (anime.seasonYear ?: Int.MAX_VALUE) > yearTo) continue
+                    if (minScore != null && (anime.averageScore ?: 0) < minScore) continue
+                    if (minEpisodes != null || maxEpisodes != null) {
+                        val eps = anime.episodes ?: continue
+                        if (eps !in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE)) continue
+                    } else if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
                     if (!extraGenre.isNullOrBlank() && extraGenre !in anime.genres) continue
                     if (anime.genres.any { it in avoidGenres }) continue
                     if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
@@ -401,7 +490,13 @@ class AiLibraryGateway(
                     if (fresh.size >= cap) break
                 }
                 if (fresh.isEmpty()) AiResult.Empty(
-                    "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro.",
+                    if (hasFilters) {
+                        "O AniList respondeu, mas não achei nada com todos esses " +
+                            "filtros juntos (ano/nota/duração/formato) fora da sua " +
+                            "biblioteca. Quer que eu afrouxe algum deles?"
+                    } else {
+                        "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro."
+                    },
                 ) else AiResult.Ok(fresh)
             }
             is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
@@ -420,11 +515,19 @@ class AiLibraryGateway(
         avoidGenres: Set<String> = emptySet(),
         genre: String? = null,
         extraGenre: String? = null,
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "similar:$seedAniListId:$genre:$extraGenre:$shortOnly:$longOnly:$limit:" +
-            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(","),
+            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
+            ":y=$yearFrom-$yearTo:s=$minScore:e=$minEpisodes-$maxEpisodes:movie=$movieOnly",
     ) {
-        parecidosAniListUncached(seedAniListId, shortOnly, limit, excludeAniListIds, longOnly, avoidGenres, genre, extraGenre)
+        parecidosAniListUncached(
+            seedAniListId, shortOnly, limit, excludeAniListIds, longOnly,
+            avoidGenres, genre, extraGenre, yearFrom, yearTo, minScore,
+            minEpisodes, maxEpisodes, movieOnly,
+        )
     }
 
     private suspend fun parecidosAniListUncached(
@@ -436,6 +539,9 @@ class AiLibraryGateway(
         avoidGenres: Set<String> = emptySet(),
         genre: String? = null,
         extraGenre: String? = null,
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         when (val r = deps.aniListIntegrationService.recommended(seedAniListId, 40)) {
@@ -445,8 +551,19 @@ class AiLibraryGateway(
                 for (anime in r.value) {
                     if (anime.id == seedAniListId || anime.id in excludeAniListIds || !seen.add(anime.id)) continue
                     if (anime.format == "MUSIC" || anime.format == "SPECIAL") continue
-                    if (shortOnly && (anime.episodes == null || anime.episodes > 30)) continue
-                    if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
+                    // p13: parecidos respeitam restricoes (ano/nota/
+                    // duracao/formato), duracao numerica manda no binario.
+                    if (movieOnly && anime.format != "MOVIE") continue
+                    if (yearFrom != null && (anime.seasonYear ?: 0) < yearFrom) continue
+                    if (yearTo != null && (anime.seasonYear ?: Int.MAX_VALUE) > yearTo) continue
+                    if (minScore != null && (anime.averageScore ?: 0) < minScore) continue
+                    if (minEpisodes != null || maxEpisodes != null) {
+                        val eps = anime.episodes ?: continue
+                        if (eps !in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE)) continue
+                    } else {
+                        if (shortOnly && (anime.episodes == null || anime.episodes > 30)) continue
+                        if (longOnly && (anime.episodes == null || anime.episodes < 24)) continue
+                    }
                     if (!genre.isNullOrBlank() && genre !in anime.genres) continue
                     if (!extraGenre.isNullOrBlank() && extraGenre !in anime.genres) continue
                     if (anime.genres.any { it in avoidGenres }) continue
@@ -933,18 +1050,71 @@ class AiLibraryGateway(
             10 to listOf("dez", "ten", "decimo", "tenth"),
             11 to listOf("onze", "eleven", "decimo primeiro", "eleventh"),
             12 to listOf("doze", "twelve", "decimo segundo", "twelfth"),
-            13 to listOf("treze", "thirteen"),
-            14 to listOf("quatorze", "fourteen"),
-            15 to listOf("quinze", "fifteen"),
-            16 to listOf("dezesseis", "sixteen"),
-            17 to listOf("dezessete", "seventeen"),
-            18 to listOf("dezoito", "eighteen"),
-            19 to listOf("dezenove", "nineteen"),
+            13 to listOf("treze", "thirteen", "decimo terceiro", "thirteenth"),
+            14 to listOf("quatorze", "fourteen", "decimo quarto", "fourteenth"),
+            15 to listOf("quinze", "fifteen", "decimo quinto", "fifteenth"),
+            16 to listOf("dezesseis", "sixteen", "decimo sexto", "sixteenth"),
+            17 to listOf("dezessete", "seventeen", "decimo setimo", "seventeenth"),
+            18 to listOf("dezoito", "eighteen", "decimo oitavo", "eighteenth"),
+            19 to listOf("dezenove", "nineteen", "decimo nono", "nineteenth"),
             20 to listOf("vinte", "twenty", "vigesimo", "twentieth"),
         )
-        return words[episode]?.any { w ->
+        // p14: extenso composto topico (R3-B ressalva #18): topico
+        // intitulado "Episode Twenty Three"/"episodio vinte e tres"
+        // casa o episodio 23, nao so digito/#23.
+        val compound = mutableListOf<String>()
+        val tensPt = mapOf(
+            20 to "vinte", 30 to "trinta", 40 to "quarenta", 50 to "cinquenta",
+            60 to "sessenta", 70 to "setenta", 80 to "oitenta", 90 to "noventa",
+        )
+        val tensEn = mapOf(
+            20 to "twenty", 30 to "thirty", 40 to "forty", 50 to "fifty",
+            60 to "sixty", 70 to "seventy", 80 to "eighty", 90 to "ninety",
+        )
+        val ordTensPt = mapOf(
+            20 to "vigesimo", 30 to "trigesimo", 40 to "quadragesimo",
+            50 to "quinquagesimo", 60 to "sexagesimo", 70 to "setuagesimo",
+            80 to "octogesimo", 90 to "nonagesimo",
+        )
+        val unitPt = mapOf(
+            1 to "um", 2 to "dois", 3 to "tres", 4 to "quatro", 5 to "cinco",
+            6 to "seis", 7 to "sete", 8 to "oito", 9 to "nove",
+        )
+        val unitEn = mapOf(
+            1 to "one", 2 to "two", 3 to "three", 4 to "four", 5 to "five",
+            6 to "six", 7 to "seven", 8 to "eight", 9 to "nine",
+        )
+        val ordUnitPt = mapOf(
+            1 to "primeiro", 2 to "segundo", 3 to "terceiro", 4 to "quarto",
+            5 to "quinto", 6 to "sexto", 7 to "setimo", 8 to "oitavo",
+            9 to "nono",
+        )
+        val ordUnitEn = mapOf(
+            1 to "first", 2 to "second", 3 to "third", 4 to "fourth",
+            5 to "fifth", 6 to "sixth", 7 to "seventh", 8 to "eighth",
+            9 to "ninth",
+        )
+        if (episode in 21..99 && episode % 10 != 0) {
+            val t10 = episode / 10 * 10
+            val u = episode % 10
+            compound += "${tensPt[t10]} e ${unitPt[u]}"
+            compound += "${ordTensPt[t10]} ${ordUnitPt[u]}"
+            compound += "${tensEn[t10]} ${unitEn[u]}"
+            compound += "${tensEn[t10]} ${ordUnitEn[u]}"
+        }
+        if (episode in 101..120) {
+            val rest = episode - 100
+            val restPt = words[rest]?.firstOrNull()
+            val restEn = words[rest]?.getOrNull(1)
+            if (restPt != null) compound += "cento e $restPt"
+            if (restEn != null) {
+                compound += "one hundred $restEn"
+                compound += "hundred $restEn"
+            }
+        }
+        return (words[episode].orEmpty() + compound).any { w ->
             Regex("""\b(episode|ep|episodio) $w\b""").containsMatchIn(t)
-        } == true
+        }
     }
 
     /**

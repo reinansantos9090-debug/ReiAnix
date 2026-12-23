@@ -572,9 +572,17 @@ object ReiIaFuzzy {
         }
         val parts = best[token.length] ?: return null
         if (parts.size !in 2..6) return null
+        // p16: vale pena autoriza colado — "frierenvaleapena" segmenta
+        // frieren+vale+a+pena; vale/pena/bom/onde ja estavam no
+        // dicionario, faltava autorizar (treinopro-r3d#13).
         val hasIntent = parts.any {
             it in INTENT_FORMS ||
-                it in setOf("qual", "quais", "quero", "manga", "anime", "presta", "top", "flop")
+                it in setOf(
+                    "qual", "quais", "quero", "manga", "anime", "presta",
+                    "top", "flop", "vale", "pena", "bom", "boa", "onde",
+                    "legalmente", "gratis", "link", "assistir", "galera",
+                    "pessoal", "falando", "comentando", "brabo",
+                )
         }
         val allTitle = parts.all {
             it in TITLE_VOCAB || it in setOf("on", "x", "of", "the", "my", "art", "a", "e", "o")
