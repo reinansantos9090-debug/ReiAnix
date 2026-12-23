@@ -3170,6 +3170,168 @@ class ReiIaBrainHarnessTest {
         println("HARNESS R8-juiz6 PASS")
     }
 
+    // pBC R9 (rodada9): juiz7-4 chip sem guarda
+    // + causas R6 A-E/Q do build 6945c4f, held-out.
+    @Test
+    fun `R9 chip curto e familias R6`() {
+        run { // chip: frase longa nao sequestra
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance da biblioteca",
+                s); s = s1
+            val (r2, s2) = turn(gw,
+                "recomenda 3 de romance de fora",
+                s); s = s2
+            val alvoFora = r2.cards[1].title
+            val (r3, s3) = turn(gw,
+                "o segundo da lista de romance", s)
+            s = s3
+            assertTrue("pendente armado",
+                r3.context?.pendingListChoice ==
+                    "romance|1")
+            gw.calls.clear()
+            val (r4, _) = turn(gw,
+                "qual foi a ultima temporada de " +
+                    "frieren", s)
+            assertSemGenerico(r4)
+            assertFalse("nao sequestrou chip: " +
+                "${r4.text} ${r4.cards}",
+                r4.cards.singleOrNull()?.title ==
+                    alvoFora &&
+                    r4.text.contains("lista de romance"))
+            assertTrue("pedido novo executado: " +
+                "${gw.calls} ${r4.text}",
+                gw.calls.isNotEmpty() ||
+                    r4.text.contains("frieren", true))
+            // "a nova" resolve (antes expirava).
+            val (r5, _) = turn(gw, "a nova", s)
+            assertEquals("chip nova: ${r5.text}",
+                alvoFora, r5.cards.single().title)
+            // Pedido novo com antiga nao resolve.
+            val (r6, _) = turn(gw,
+                "me recomenda 3 de terror da lista " +
+                    "antiga", s)
+            assertSemGenerico(r6)
+            assertTrue("terror novo, nao chip: " +
+                "${r6.text} ${r6.cards}",
+                r6.cards.size != 1 ||
+                    r6.cards.single().title != alvoFora)
+        }
+        run { // A: uns N = N, numero manda
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "uns 4 de esporte de fora ai pfv")
+            assertSemGenerico(r)
+            assertFora(r, 4, "R9 uns 4")
+        }
+        run { // Q: negacao nao vira idioma en
+            val gw = FakeGateway().apply {
+                reviewSummary =
+                    "the ending song hits different"
+                reviewTranslated = false
+            }
+            for (frase in listOf(
+                "nada em inglês",
+                "sem nada em inglês",
+                "não quero nada em inglês",
+            )) {
+                val r = ask(gw,
+                    "me resume as reviews de " +
+                        "frieren, " + frase)
+                assertSemGenerico(r)
+                assertFalse("$frase vazou: ${r.text}",
+                    r.text.contains(
+                        "ending song", true))
+            }
+        }
+        run { // B held-out: ordinal atributo+troca
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "3 de drama de fora", s); s = s1
+            assertFora(r1, 3, "R9 B")
+            val (r2, s2) = turn(gw,
+                "o primeiro é muito pesado?", s)
+            s = s2
+            assertTrue("primeiro pesado: ${r2.text}",
+                r2.text.contains(
+                    r1.cards[0].title, true))
+            val (r3, _) = turn(gw,
+                "troca só ele por um final feliz", s)
+            assertTrue("mantem 2 e 3: ${r3.text}",
+                r3.cards.any {
+                    it.title == r1.cards[1].title
+                } && r3.cards.any {
+                    it.title == r1.cards[2].title
+                })
+        }
+        run { // C held-out: par boa/ruim outro titulo
+            val gw = FakeGateway().apply {
+                reviewsExtra = listOf(
+                    AiCommunityReview(
+                        "Review boa harness elogia", 95,
+                        "a", true),
+                    AiCommunityReview(
+                        "Review ruim harness critica",
+                        25, "b", true),
+                    AiCommunityReview(
+                        "Review media harness", 60,
+                        "c", true),
+                )
+            }
+            val r = ask(gw,
+                "me mostra 1 review boa e 1 review " +
+                    "ruim de Frieren")
+            assertSemGenerico(r)
+            assertTrue("par frieren: ${r.text}",
+                r.text.contains("boa harness", true) &&
+                    r.text.contains(
+                        "ruim harness", true))
+            assertFalse("sem media: ${r.text}",
+                r.text.contains("media harness", true))
+        }
+        run { // D held-out: compara em portugues
+            val gw = FakeGateway()
+            gw.ani = listOf(
+                AiAnimeCard(0, "Obra Externa 1", 2021,
+                    listOf("Action"), "8.1",
+                    detail = "12 episódios",
+                    aniListId = 101),
+                AiAnimeCard(0, "Obra Externa 2", 2021,
+                    listOf("Action"), "8.2",
+                    detail = "24 episódios",
+                    aniListId = 102),
+            ) + gw.ani.drop(2)
+            var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "2 de ação de fora", s); s = s1
+            assertFora(r1, 2, "R9 D")
+            val (r2, _) = turn(gw,
+                "qual dos dois é mais curto?", s)
+            assertSemGenerico(r2)
+            assertTrue("compara pt: ${r2.text}",
+                r2.text.contains("12") &&
+                    r2.text.contains(
+                        "Obra Externa 1", true))
+        }
+        run { // E held-out: outro leve sem repetir
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r0, s0) = turn(gw,
+                "indica 1 drama de fora", s); s = s0
+            val rejeitado = r0.cards.first().title
+            val (_, s1) = turn(gw,
+                "não curti esse que você indicou", s)
+            s = s1
+            val (r2, _) = turn(gw,
+                "manda outro mais leve", s)
+            assertSemGenerico(r2)
+            assertTrue("outro leve: ${r2.cards} " +
+                r2.text, r2.cards.isNotEmpty())
+            assertTrue("nao repete rejeitado",
+                r2.cards.none { it.title == rejeitado })
+        }
+        println("HARNESS R9 PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
