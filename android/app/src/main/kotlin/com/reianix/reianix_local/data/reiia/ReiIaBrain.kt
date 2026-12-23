@@ -51,6 +51,10 @@ class ReiIaBrain(
     // fora da Main (967 Regex nao travam a tela);
     // teto de cards unico na saida, igual Store/tela.
     private var pAEDepth = 0
+    // pAY: "sem ingles/traduzindo tudo" — resumo/topico
+    // sem traducao nao sai cru marcado; filtra e, se
+    // nao sobrar nada traduzido, diz direto (E3/C06/C09).
+    private var pAYSemIngles = false
 
     suspend fun reply(
         rawQuestion: String,
@@ -68,6 +72,12 @@ class ReiIaBrain(
         // parte contam por frase (B5).
         pAPParteCrashes = 0
         val pAJQ = normalizeInformal(rawQuestion)
+        pAYSemIngles = Regex(
+            "\\b(sem ingles|nada de ingles|sem palavra gringa|traduzindo tudo|tudo traduzido|tudo em portugues|so em portugues|responde sem ingles)\\b",
+        ).containsMatchIn(pAJQ)
+        // pAY: pilha de listas — ordinal nomeado pela
+        // lista antiga resolve nela, nao na ultima leva.
+        pAYPilhaReply(pAJQ, session)?.let { return it }
         val entrySession =
             if (session.context.pendingRequest != null &&
                 // pAW: entrada com slot — titulo que
@@ -153,27 +163,168 @@ class ReiIaBrain(
             )
             pAECrashReply(rawQuestion, session)
         }
-        return if (result.cards.size > REI_MAX_CARDS) {
-            result.copy(
+        val pAYResult = pAYEmpilhaLista(result, rawQuestion, session)
+        return if (pAYResult.cards.size > REI_MAX_CARDS) {
+            pAYResult.copy(
                 text = "Consigo separar até " +
                     "$REI_MAX_CARDS por vez no total, " +
                     "então aqui vão os $REI_MAX_CARDS " +
                     "primeiros — fala \u201cmais\u201d que eu " +
                     "continuo sem repetir.\n\n" +
-                    result.text,
-                cards = result.cards.take(REI_MAX_CARDS),
+                    pAYResult.text,
+                cards = pAYResult.cards.take(REI_MAX_CARDS),
                 // pAF: teto saida pendente — corte do
                 // teto guarda o pedido como pendente:
                 // "mais" continua sem repetir, nunca
                 // promete resto que nao existe.
-                context = (result.context
+                context = (pAYResult.context
                     ?: session.context).copy(
                     pendingRequest =
-                        result.context?.pendingRequest
+                        pAYResult.context?.pendingRequest
                             ?: rawQuestion,
                 ),
             )
-        } else result
+        } else pAYResult
+    }
+
+
+    // pAY: pilha de listas rotuladas (T6/A12) — cada
+    // leva com 2+ cards entra com rotulo genero/fonte
+    // da pergunta; ordinal nomeado ("segundo da lista
+    // de romance", "volta pra minha lista, o segundo")
+    // resolve na lista certa mesmo apos outra lista.
+    // Formato: listas \u0001, itens \n, campos |.
+    private fun pAYEmpilhaLista(
+        result: ReiIaReply,
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply {
+        val ctx = result.context ?: return result
+        if (result.cards.size < 2) return result
+        val q = normalizeInformal(rawQuestion)
+        val rotulo = listOf(
+            "romance", "comedia", "acao", "drama",
+            "fantasia", "terror", "misterio", "esporte",
+            "aventura", "ficcao", "suspense",
+        ).firstOrNull { Regex("\\b$it\\b").containsMatchIn(q) }
+            ?: ctx.genre?.lowercase()
+            ?: if (ctx.source == "library") {
+                "biblioteca"
+            } else "fora"
+        val itens = result.cards.take(REI_MAX_CARDS)
+            .joinToString("\n") { c ->
+                listOf(
+                    rotulo, c.animeId.toString(),
+                    (c.aniListId ?: 0).toString(),
+                    c.title.replace("|", " ")
+                        .replace("\n", " ").take(80),
+                ).joinToString("|")
+            }
+        // Contexto novo da metade nao apaga a pilha
+        // da sessao: une as duas, sem duplicar leva.
+        val antigas = (
+            ctx.listStack.orEmpty().split("\u0001") +
+                session.context.listStack.orEmpty()
+                    .split("\u0001")
+            ).filter { it.isNotBlank() }.distinct()
+        if (antigas.firstOrNull() == itens &&
+            ctx.listStack != null
+        ) return result
+        val pilha = (listOf(itens) +
+            antigas.filter { it != itens })
+            .take(4).joinToString("\u0001")
+        return result.copy(
+            context = ctx.copy(listStack = pilha),
+        )
+    }
+
+    private fun pAYPilhaReply(
+        q: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val pilha = session.context.listStack
+            ?.split("\u0001")?.filter { it.isNotBlank() }
+            ?: return null
+        if (pilha.isEmpty()) return null
+        val ordinais = mapOf(
+            "primeiro" to 0, "primeira" to 0,
+            "segundo" to 1, "segunda" to 1,
+            "terceiro" to 2, "terceira" to 2,
+            "quarto" to 3, "quarta" to 3,
+            "quinto" to 4, "quinta" to 4,
+            "sexto" to 5, "sexta" to 5,
+            "setimo" to 6, "setima" to 6,
+            "oitavo" to 7, "oitava" to 7,
+        )
+        val ord = ordinais.entries.firstOrNull {
+            Regex("\\b${it.key}\\b").containsMatchIn(q)
+        } ?: return null
+        // So intercepta ordinal ancorado numa lista
+        // nomeada/antiga; ordinal solto segue o fluxo
+        // normal (ultima leva/slot), sem sequestro.
+        val rotuloPedido = Regex(
+            "lista (?:de|do|da) ([a-z]+)",
+        ).find(q)?.groupValues?.get(1)
+        val voltaAntiga = containsAny(
+            q, "volta pra minha lista",
+            "volta para minha lista", "volta pra lista",
+            "na lista antiga", "da lista antiga",
+            "lista anterior", "da outra lista",
+        )
+        if (rotuloPedido == null && !voltaAntiga) return null
+        if (containsAny(
+                q, "nota", "review", "forum", "feed",
+                "temporada", "episodio",
+            ) || session.context.pendingSlot != null ||
+            session.context.pendingSlotRequest != null
+        ) return null
+        fun itensDe(lista: String) = lista.split("\n")
+            .mapNotNull { linha ->
+                val p = linha.split("|")
+                if (p.size < 4) null else p
+            }
+        val alvo = when {
+            rotuloPedido != null -> pilha.firstOrNull {
+                itensDe(it).firstOrNull()?.firstOrNull() ==
+                    rotuloPedido
+            }
+            pilha.size >= 2 -> pilha[1]
+            else -> pilha.firstOrNull()
+        } ?: return ReiIaReply(
+            "Não tenho uma lista de $rotuloPedido " +
+                "guardada aqui. Me pede ela de novo " +
+                "que eu monto na hora.",
+            chips = defaultChips(),
+            context = session.context,
+        )
+        val itens = itensDe(alvo)
+        val item = itens.getOrNull(ord.value)
+            ?: return ReiIaReply(
+                "Naquela lista eu só separei " +
+                    "${itens.size} opções, então não " +
+                    "tem esse aí. Quer que eu traga " +
+                    "mais dela?",
+                chips = defaultChips(),
+                context = session.context,
+            )
+        val card = AiAnimeCard(
+            item[1].toLongOrNull() ?: 0, item[3],
+            aniListId = item[2].toIntOrNull()
+                ?.takeIf { it > 0 },
+        )
+        return ReiIaReply(
+            "O ${ord.key} da lista de ${item[0]} é " +
+                "${item[3]}. Tá aqui o card dele.",
+            cards = listOf(card),
+            chips = defaultChips(),
+            focusAnimeId = card.animeId.takeIf { it > 0 },
+            focusTitle = item[3],
+            context = session.context.copy(
+                focusTitle = item[3],
+                focusAnimeId = card.animeId
+                    .takeIf { it > 0 },
+            ),
+        )
     }
 
     // pAJ: pendencia executavel — correcao/meta/
@@ -1635,33 +1786,61 @@ class ReiIaBrain(
         val pANMixedLibFirst = Regex(
             """\b(\d+)((?: [a-z]+)*?) """ +
                 """(?:da minha biblioteca|""" +
-                """da biblioteca|de dentro) e """ +
+                """da biblioteca|de dentro)""" +
+                """(?: de ([a-z]+))?""" +
+                """(?:,? (?:e|depois)|;) """ +
                 """(\d+)((?: [a-z]+)*?) """ +
                 """(?:do anilist|de fora|""" +
-                """do catalogo)\b""",
+                """do catalogo)""" +
+                """(?:,? (?:todos |tudo )?de ([a-z]+))?\b""",
         ).find(q)
         val pANMixedAniFirst = if (
             pANMixedLibFirst == null
         ) Regex(
             """\b(\d+)((?: [a-z]+)*?) """ +
                 """(?:do anilist|de fora|""" +
-                """do catalogo) e """ +
+                """do catalogo)""" +
+                """(?: de ([a-z]+))?""" +
+                """(?:,? (?:e|depois)|;) """ +
                 """(\d+)((?: [a-z]+)*?) """ +
                 """(?:da minha biblioteca|""" +
-                """da biblioteca|de dentro)\b""",
+                """da biblioteca|de dentro)""" +
+                """(?:,? (?:todos |tudo )?de ([a-z]+))?\b""",
         ).find(q) else null
         val pANMixed = when {
+            // pAY: misto formatos — "depois"/";" separa
+            // igual "e", genero apos a fonte e genero
+            // compartilhado no fim entram nas metades
+            // (B6/C5/H8), nunca somem calados.
             pANMixedLibFirst != null -> listOf(
                 pANMixedLibFirst.groupValues[1],
-                pANMixedLibFirst.groupValues[2],
-                pANMixedLibFirst.groupValues[3],
+                pANMixedLibFirst.groupValues[2] +
+                    pANMixedLibFirst.groupValues[3]
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " de $it" }.orEmpty() +
+                    pANMixedLibFirst.groupValues[6]
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " de $it" }.orEmpty(),
                 pANMixedLibFirst.groupValues[4],
+                pANMixedLibFirst.groupValues[5] +
+                    pANMixedLibFirst.groupValues[6]
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " de $it" }.orEmpty(),
             )
             pANMixedAniFirst != null -> listOf(
-                pANMixedAniFirst.groupValues[3],
                 pANMixedAniFirst.groupValues[4],
+                pANMixedAniFirst.groupValues[5] +
+                    pANMixedAniFirst.groupValues[6]
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " de $it" }.orEmpty(),
                 pANMixedAniFirst.groupValues[1],
-                pANMixedAniFirst.groupValues[2],
+                pANMixedAniFirst.groupValues[2] +
+                    pANMixedAniFirst.groupValues[3]
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " de $it" }.orEmpty() +
+                    pANMixedAniFirst.groupValues[6]
+                        .takeIf { it.isNotBlank() }
+                        ?.let { " de $it" }.orEmpty(),
             )
             else -> null
         }
@@ -16286,8 +16465,8 @@ class ReiIaBrain(
         }
         val texto = normalizeInformal(result.text)
         val restoN = Regex(
-            "mando os outros (\d+)|" +
-                "faltam (\d+)|completo com (?:mais )?(\d+)|" +
+            "mando os outros (\\d+)|" +
+                "faltam (\\d+)|completo com (?:mais )?(\\d+)|" +
                 "quer que eu complete",
         ).find(texto)
         val pedidoQty = parseQuantity(q)
@@ -20657,7 +20836,7 @@ class ReiIaBrain(
                 }
                 // pC: reviews singular — "qual review tem mais
                 // curtidas" entrega a primeira, nao a leva toda.
-                val batch = ordered.drop(shownOffset).take(
+                var batch = ordered.drop(shownOffset).take(
                     if (querCurtidas && containsAny(criterio, "qual", "which")) 1
                     else limit,
                 )
@@ -20692,6 +20871,17 @@ class ReiIaBrain(
                     // real de rotulo, nao pela flag
                     // (lote todo translated=true errado
                     // nao vira "resumos em portugues").
+                    // pAY: sem ingles — so resumo
+                    // traduzido sai; ingles cru some e
+                    // a ausencia e declarada no intro.
+                    batch = if (pAYSemIngles && !en) {
+                        batch.filter {
+                            pAWCommentLabel(
+                                it.summary, it.translated,
+                                false,
+                            ).isEmpty()
+                        }
+                    } else batch
                     val precisaRotulo = batch.map {
                         pAWCommentLabel(
                             it.summary, it.translated, en,
@@ -20716,7 +20906,16 @@ class ReiIaBrain(
                             "As reviews do AniList são da entrada do anime e podem não separar a temporada pedida. "
                         else -> ""
                     }
-                    val intro = criterioNote + seasonNote + when {
+                    val intro = if (batch.isEmpty() &&
+                        pAYSemIngles && !en
+                    ) {
+                        "Não achei review traduzida de " +
+                            "$name pra te mostrar sem " +
+                            "inglês — as que vieram estão " +
+                            "só em inglês no AniList, e " +
+                            "não vou colar cru. Quer a " +
+                            "nota dele em vez disso?"
+                    } else criterioNote + seasonNote + when {
                         en && isMoreBatch -> "More reviews of $name ($langNote; may contain spoilers):"
                         en -> "What people say about $name in AniList reviews ($langNote; may contain spoilers):"
                         isMoreBatch -> "Mais reviews de $name ($langNote; pode ter spoiler):"
@@ -20746,7 +20945,9 @@ class ReiIaBrain(
                                     } + ". Se quiser, fala “pode com spoiler” que eu mostro os resumos."
                             }
                         } else {
-                            capNote + intro + "\n" + batch.joinToString("\n") { review ->
+                            capNote + intro + if (batch.isEmpty()) {
+                                ""
+                            } else "\n" + batch.joinToString("\n") { review ->
                                 // pAX B1: resumo limpo +
                                 // rotulo real por item,
                                 // mesmo com flag errada.
@@ -20898,12 +21099,30 @@ class ReiIaBrain(
                 else -> {
                     val pool = if (episode != null || ultimo) episodeThreads else all
                     val batch = pool.drop(shownOffset).take(limit)
+                        .let { lote ->
+                            if (pAYSemIngles &&
+                                ctx.language != "en"
+                            ) lote.filter {
+                                pAWCommentLabel(
+                                    it.title, it.translated,
+                                    false,
+                                ).isEmpty()
+                            } else lote
+                        }
                     if (batch.isEmpty()) {
                         ReiIaReply(
-                            if (ctx.language == "en") {
-                                "Those were the most recent forum topics about $name on AniList."
-                            } else {
-                                "Esses eram os tópicos mais recentes de $name no fórum do AniList."
+                            when {
+                                pAYSemIngles &&
+                                    ctx.language != "en" ->
+                                    "Não achei tópico traduzido " +
+                                        "de $name pra te mostrar " +
+                                        "sem inglês — os títulos " +
+                                        "vieram só em inglês, e " +
+                                        "não vou colar cru."
+                                ctx.language == "en" ->
+                                    "Those were the most recent forum topics about $name on AniList."
+                                else ->
+                                    "Esses eram os tópicos mais recentes de $name no fórum do AniList."
                             },
                             sourceLabel = communitySourceLabel(ctx.language == "en"),
                             originLabel = communityOriginLabel(ctx.language == "en"),
@@ -22077,6 +22296,59 @@ class ReiIaBrain(
             title = title.split(" ").take(20).joinToString(" ")
         }
         if (genreOf(title) != null && title.split(" ").size <= 2) return null
+        if (!quoted) {
+            // pAY: alias + entrada — jjk/aot resolvem
+            // pra obra (D2/D7/E07/E09), temporada/parte
+            // colada no titulo vira entrada AniList
+            // ("2nd season"/"final season part 2"),
+            // nunca apagada em silencio nem buscada
+            // crua como "jjk 2".
+            title = title.replace(
+                Regex("\\bjjk ?(\\d)\\b"),
+            ) { m ->
+                val n = m.groupValues[1]
+                "jujutsu kaisen " + when (n) {
+                    "2" -> "2nd"; "3" -> "3rd"
+                    else -> "${n}th"
+                } + " season"
+            }.replace(
+                Regex("\\bjjk\\b"), "jujutsu kaisen",
+            ).replace(
+                Regex("\\baot\\b"), "attack on titan",
+            ).replace(
+                "shingeki no kyojin", "attack on titan",
+            )
+            val parte = Regex(
+                "\\b(?:parte|part) (\\d)\\b",
+            ).find(title)?.groupValues?.get(1)
+            val final = containsAny(
+                title, "temporada final", "final season",
+                " final ",
+            ) || title.endsWith(" final")
+            title = title.replace(
+                Regex("\\btemporada final\\b"), " ",
+            ).replace(
+                Regex("\\b(?:parte|part) \\d\\b"), " ",
+            ).replace(
+                Regex("\\s+final$"), "",
+            ).replace(Regex("\\s+"), " ").trim()
+            // Temporada por extenso colada no fim que
+            // sobrou dos strips ("frieren segunda
+            // temporada" ja saiu; "2 temporada" idem):
+            // sN ja virou "Nth season" acima.
+            if (title.isNotBlank() && parte != null &&
+                !title.contains("part $parte")
+            ) {
+                title += if (final) {
+                    " final season part $parte"
+                } else " part $parte"
+            } else if (title.isNotBlank() && final &&
+                !title.contains("final season")
+            ) {
+                title += " final season"
+            }
+            if (title.length < 2) return null
+        }
         return title
     }
 

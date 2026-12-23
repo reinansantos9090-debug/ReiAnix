@@ -291,6 +291,7 @@ class ReiIaStore(context: Context) {
         .put("suspendedRequest",
             c.suspendedRequest?.take(1000) ?: "")
         .put("lastPairs", c.lastPairs?.take(300) ?: "")
+        .put("listStack", c.listStack?.take(2000) ?: "")
         .put("excludeShownNext", c.excludeShownNext)
         .put("language", c.language ?: "")
         // pAQ: store foco — foco/candidatos
@@ -346,6 +347,9 @@ class ReiIaStore(context: Context) {
                     ?.takeUnless { looksSensitive(it) },
             lastPairs = json.optString("lastPairs").take(300)
                 .ifBlank { null }
+                ?.takeUnless { looksSensitive(it) },
+            listStack = json.optString("listStack")
+                .take(2000).ifBlank { null }
                 ?.takeUnless { looksSensitive(it) },
             excludeShownNext = json.optBoolean("excludeShownNext"),
             language = json.optString("language").takeIf { it in setOf("pt", "en") },

@@ -83,6 +83,10 @@ data class ReiConversationContext(
      * 3 de acao de fora"): "mais"/"sim" repete a
      * estrutura inteira, nao 1 genero + soma. */
     val lastPairs: String? = null,
+    /** pAY: pilha de listas rotuladas (ate 4 levas,
+     * itens com rotulo/id/titulo) — ordinal de lista
+     * antiga resolve nela apos desvio (T6/A12). */
+    val listStack: String? = null,
     /** Idioma do usuário na conversa ("pt"/"en") para a comunidade. */
     val language: String? = null,
     /** pAQ: foco persistido contexto —

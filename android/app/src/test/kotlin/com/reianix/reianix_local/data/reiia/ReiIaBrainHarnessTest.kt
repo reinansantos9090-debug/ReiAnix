@@ -2091,6 +2091,124 @@ class ReiIaBrainHarnessTest {
         println("HARNESS O-juiz-B1-B5 PASS")
     }
 
+
+    // pAY rodada 4: alias jjk/aot + entrada
+    // temporada/parte, sem ingles, misto formatos
+    // (depois/genero compartilhado), pilha de listas.
+    @Test
+    fun `P alias sem ingles misto formatos pilha`() {
+        run { // E07 alias + s2 entrada
+            val gw = FakeGateway()
+            val r = ask(gw, "jjk s2 nota e review rapidin")
+            assertSemGenerico(r)
+            assertTrue("jjk resolve: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("nota:jujutsu kaisen")
+                } && gw.calls.any {
+                    it.startsWith("reviews:jujutsu kaisen")
+                })
+            assertFalse("sem alias cru: ${gw.calls}",
+                gw.calls.any { it.contains("jjk") })
+        }
+        run { // E09 aot final parte 2 entrada
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "aot final parte 2 o povo gostou?")
+            assertSemGenerico(r)
+            assertTrue("aot entrada: ${gw.calls}",
+                gw.calls.any {
+                    it.contains(
+                        "attack on titan final season " +
+                            "part 2")
+                })
+            assertFalse("sem aot cru: ${gw.calls}",
+                gw.calls.any {
+                    it.contains(":aot") ||
+                        it.contains(" aot")
+                })
+        }
+        run { // C09/E3 sem ingles nao cola cru
+            val gw = FakeGateway().apply {
+                reviewSummary =
+                    "the ending song hits different"
+                reviewTranslated = false
+            }
+            val r = ask(gw,
+                "me resume as reviews de frieren " +
+                    "sem ingles")
+            assertSemGenerico(r)
+            assertFalse("ingles cru: ${r.text}",
+                r.text.contains("ending song", true))
+            assertTrue("declara: ${r.text}",
+                r.text.contains("sem inglês", true) ||
+                    r.text.contains("traduzida", true))
+        }
+        run { // B6 misto com depois + genero na metade
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "recomenda 2 da biblioteca de drama, " +
+                    "depois 2 de fora")
+            assertSemGenerico(r)
+            assertTrue("duas fontes: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendarLocal")
+                } && gw.calls.any {
+                    it.startsWith("recomendarAniList")
+                })
+            assertEquals("4 cards: ${r.text}",
+                4, r.cards.size)
+        }
+        run { // C5 genero compartilhado no fim
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "recomenda 2 da biblioteca e 2 de " +
+                    "fora, todos de drama")
+            assertSemGenerico(r)
+            assertTrue("duas fontes: ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendarLocal")
+                } && gw.calls.any {
+                    it.startsWith("recomendarAniList")
+                })
+            assertEquals(4, r.cards.size)
+        }
+        run { // A12/T6 pilha: lista antiga apos desvio
+            val gw = FakeGateway()
+            var session = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 de romance da biblioteca",
+                session); session = s1
+            val alvo = r1.cards[1].title
+            val (r2, s2) = turn(gw,
+                "recomenda 3 de comedia de fora",
+                session); session = s2
+            assertTrue("pilha gravada",
+                !r2.context?.listStack.isNullOrBlank())
+            val (r3, _) = turn(gw,
+                "o segundo da lista de romance",
+                session)
+            assertSemGenerico(r3)
+            assertEquals("segundo da antiga",
+                alvo, r3.cards.single().title)
+            assertTrue("nomeia: ${r3.text}",
+                r3.text.contains(alvo, true))
+            // Store roundtrip da pilha.
+            val app = RuntimeEnvironment
+                .getApplication()
+            runBlocking {
+                ReiIaStore(app).clearAll()
+                ReiIaStore(app).save(ReiIaState(
+                    messages = emptyList(),
+                    context = r2.context!!))
+            }
+            val loaded = runBlocking {
+                ReiIaStore(app).load() }
+            assertEquals(r2.context?.listStack,
+                loaded.context.listStack)
+        }
+        println("HARNESS P-rodada4 PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao
