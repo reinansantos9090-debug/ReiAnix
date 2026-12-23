@@ -87,10 +87,21 @@ class ReiIaBrain(
         if (pAYDepth == 0) pAYSemIngles = detectado
         else pAYSemIngles = pAYSemIngles || detectado
         val pR6Outer = pAYDepth == 0
+        // Regra so portugues (Reinan 2026-12-23): sessao antiga
+        // salva com language=en nao reativa ingles; pedido em
+        // ingles/japones que eu entendo responde em pt, o que
+        // nao entendo pede reformulacao em pt (nunca responde
+        // no idioma estrangeiro).
+        val sessionPt = if (pR6Outer) {
+            bordaSoPortugues(rawQuestion)?.let { return it }
+            session.copy(
+                context = session.context.copy(language = "pt"),
+            )
+        } else session
         pAYDepth++
         try {
             val pR6Result = replyTurn(
-                rawQuestion, personality, session,
+                rawQuestion, personality, sessionPt,
                 memories, memoryEnabled,
             )
             return if (pR6Outer) {
@@ -99,6 +110,108 @@ class ReiIaBrain(
         } finally {
             pAYDepth--
         }
+    }
+
+    /**
+     * Borda so-portugues: japones (kana/kanji/romaji de pedido)
+     * ou ingles sem intencao reconhecida nao vira titulo
+     * buscado nem generico — pede reformulacao em pt. Ingles
+     * com intencao conhecida (recommend/show me/score/forum/
+     * shorter/hello...) passa e a resposta sai em pt pelos
+     * caminhos normais; titulo em ingles/japones com pedido
+     * em pt ("nota de <titulo>") tambem passa.
+     */
+    private fun bordaSoPortugues(raw: String): ReiIaReply? {
+        val q = normalizeInformal(raw)
+        val pedidoPt = containsAny(
+            q, "recomenda", "mostra", "manda", "indica",
+            "separa", "qual", "quais", "quantos", "quantas",
+            "nota", "episodios", "biblioteca", "forum",
+            "reviews de", "review de", "o que", "voce",
+            "quero", "fala de", "conta", "traduz",
+            "em portugues", "sem ingles", "de fora",
+        )
+        fun reformula() = ReiIaReply(
+            "Eu respondo só em português por aqui. " +
+                "Reformula pra mim em português que eu já " +
+                "te ajudo — por exemplo: \u201crecomenda 2 " +
+                "de romance de fora\u201d.",
+            chips = defaultChips(),
+        )
+        val japones = raw.any {
+            it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF'
+        }
+        if (japones && !pedidoPt) return reformula()
+        if (!pedidoPt && containsAny(
+                q, "osusume", "oshiete", "kudasai", "misete",
+                "konnichiwa", "ohayou", "arigatou", "arigato",
+            )
+        ) {
+            return if (Regex(
+                    "^(konnichiwa|ohayou|arigatou|arigato)" +
+                        "( gozaimasu)?$",
+                ).matches(q)
+            ) {
+                ReiIaReply(
+                    "Oi! Eu respondo só em português por " +
+                        "aqui. Quer que eu separe um anime " +
+                        "pra você?",
+                    chips = defaultChips(),
+                )
+            } else reformula()
+        }
+        // Pedido explicito de ingles sem outra
+        // intencao: declara so-portugues em pt. Com
+        // intencao ("score/shorter in english") passa
+        // e o conteudo sai em pt.
+        if (!pedidoPt && containsAny(
+                q, "in english", "em ingles",
+                "speak english", "english please",
+            ) && !containsAny(
+                q, "score", "rating", "forum", "review",
+                "discussion", "episode", "shorter",
+                "longer", "fewer", "recommend",
+                "show me", "give me", "library",
+                "outside", "similar",
+            )
+        ) return reformula()
+        val toks = q.split(" ").filter { it.isNotEmpty() }
+        val enStops = setOf(
+            "the", "is", "are", "was", "were", "what",
+            "when", "where", "why", "how", "you", "your",
+            "i", "me", "my", "we", "they", "it", "this",
+            "that", "with", "for", "and", "but", "not",
+            "do", "does", "did", "can", "could", "would",
+            "should", "please", "today", "tonight",
+            "really", "very", "just", "about", "there",
+        )
+        val ptStops = setOf(
+            "que", "como", "onde", "quando", "porque",
+            "voce", "meu", "minha", "para", "pra", "com",
+            "sem", "nao", "mais", "muito", "quero", "tem",
+            "esse", "essa", "isso", "de", "da", "do", "em",
+            "por", "ja", "ai", "hoje", "agora", "obrigado",
+            "sim", "melhor", "assistir", "episodio",
+            "biblioteca", "fora", "gente", "pode", "kkk",
+        )
+        val intencaoConhecida = containsAny(
+            q, "recommend", "suggest", "show me",
+            "give me", "score", "rating", "forum",
+            "review", "discussion", "episode", "shorter",
+            "longer", "fewer", "hello", "hey", "thanks",
+            "thank you", "who are you", "your name",
+            "how are you", "try again", "account",
+            "library", "outside", "similar to",
+            "people say", "community", "more please",
+            "recomiendame", "muestrame", "quiero",
+            "gracias", "hola",
+        ) || q in setOf("hi", "more", "other", "others")
+        val enHits = toks.count { it in enStops }
+        val ptHits = toks.count { it in ptStops }
+        if (enHits >= 3 && ptHits == 0 &&
+            !intencaoConhecida && !pedidoPt
+        ) return reformula()
+        return null
     }
 
     // R6: brevidade pedida e ordem (sim ou nao sem explicar /
@@ -4205,22 +4318,9 @@ class ReiIaBrain(
                     comEps.minByOrNull { it.second }
                 }
                 if (escolhido != null && outro != null) {
-                    val en = containsAny(
-                        q, "shorter", "longer",
-                        "which", "english",
-                    )
-                    val texto = if (en) {
-                        "The " +
-                            (if (querCurto) {
-                                "shorter"
-                            } else "longer") +
-                            " one is " +
-                            "${escolhido.first.title}: " +
-                            "${escolhido.second} " +
-                            "episodes, against " +
-                            "${outro.second} episodes " +
-                            "of ${outro.first.title}."
-                    } else {
+                    // So portugues: pedido em ingles
+                    // ("which one is shorter") responde pt.
+                    val texto = run {
                         "O mais " +
                             (if (querCurto) {
                                 "curto"
@@ -7640,10 +7740,10 @@ class ReiIaBrain(
                     personality, session, memories, memoryEnabled,
                 )
                 return pHB.copy(
-                    text = "Both parts, in the order you asked. " +
-                        "The reviews come from AniList in another " +
-                        "language and I read them in Portuguese, " +
-                        "so that part is not in English:\n\n" +
+                    text = "As duas partes, na ordem que " +
+                        "você pediu. As reviews vêm do AniList " +
+                        "em outro idioma e eu leio em português " +
+                        "pra você:\n\n" +
                         pHA.text + "\n\n" + pHB.text,
                     cards = pHA.cards + pHB.cards,
                 )
@@ -10892,10 +10992,10 @@ class ReiIaBrain(
                 personality, session, memories, memoryEnabled,
             )
             return pIB.copy(
-                text = "Both parts, in the order you asked. " +
-                    "The AniList content comes in another " +
-                    "language and I read it in Portuguese, so " +
-                    "that part is not in English:\n\n" +
+                text = "As duas partes, na ordem que " +
+                    "você pediu. O conteúdo do AniList vem " +
+                    "em outro idioma e eu leio em português " +
+                    "pra você:\n\n" +
                     pIA.text + "\n\n" + pIB.text,
                 cards = pIA.cards + pIB.cards,
             )
@@ -11859,10 +11959,10 @@ class ReiIaBrain(
                 personality, session, memories, memoryEnabled,
             )
             return pJB.copy(
-                text = "Both parts, in the order you asked. " +
-                    "The AniList content comes in another " +
-                    "language and I read it in Portuguese, so " +
-                    "that part is not in English:\n\n" +
+                text = "As duas partes, na ordem que " +
+                    "você pediu. O conteúdo do AniList vem " +
+                    "em outro idioma e eu leio em português " +
+                    "pra você:\n\n" +
                     pJA.text + "\n\n" + pJB.text,
                 cards = pJA.cards + pJB.cards,
             )
@@ -11894,10 +11994,10 @@ class ReiIaBrain(
                 personality, session, memories, memoryEnabled,
             )
             return pJB.copy(
-                text = "Las dos partes, en el orden que " +
-                    "pediste. El contenido de AniList viene " +
-                    "en otro idioma y lo leo en portugués, " +
-                    "así que esa parte no va en español:\n\n" +
+                text = "As duas partes, na ordem que " +
+                    "você pediu. O conteúdo do AniList vem " +
+                    "em outro idioma e eu leio em português " +
+                    "pra você:\n\n" +
                     pJA.text + "\n\n" + pJB.text,
                 cards = pJA.cards + pJB.cards,
             )
@@ -19422,17 +19522,12 @@ class ReiIaBrain(
                         "O mais longo dos dois é ${longer.first}, com " +
                             "${longer.second} episódios — $a tem $epsA " +
                             "e $b tem $epsB."
-                    // R6: idioma do pedido manda na comparacao.
-                    containsAny(q, "which", "shorter", "longer") ->
-                        if (containsAny(q, "longer")) {
-                            "The longer one is ${longer.first}, with " +
-                                "${longer.second} episodes — $a has $epsA " +
-                                "and $b has $epsB."
-                        } else {
-                            "The shorter one is ${shorter.first}, with " +
-                                "${shorter.second} episodes — $a has $epsA " +
-                                "and $b has $epsB."
-                        }
+                    // So portugues: comparacao pedida em
+                    // ingles responde pt igual.
+                    containsAny(q, "longer", "mais longo", "mais episodios") ->
+                        "O mais longo dos dois é ${longer.first}, com " +
+                            "${longer.second} episódios — $a tem $epsA " +
+                            "e $b tem $epsB."
                     else ->
                         "O mais curto dos dois é ${shorter.first}, com " +
                             "${shorter.second} episódios — $a tem $epsA " +
@@ -20111,7 +20206,9 @@ class ReiIaBrain(
         }
         // pA: en es canonico — recomendacao en/es vira pedido
         // canonico pt (fonte/genero/avoid/qty ja parseados com os
-        // aliases en/es) e a entrega volta no idioma do usuario;
+        // aliases en/es) e a entrega volta em pt (regra so
+        // portugues 2026-12-23; recLang so marca a origem pra
+        // canonizar, nunca o idioma da resposta);
         // comunidade en/es continua no caminho proprio abaixo.
         // pD: canonico pares — en/es preserva pares, semente e a
         // declaracao sem-campo; show me/from outside tambem disparam.
@@ -20220,68 +20317,43 @@ class ReiIaBrain(
             }
             val inner = replyInternal(canonical, personality, session, memories, memoryEnabled)
             val srcLabel = if (inner.context?.source == "library") {
-                if (recLang == "es") "de tu biblioteca" else "from your library"
+                "da sua biblioteca"
             } else {
-                if (recLang == "es") "de AniList, fuera de tu biblioteca"
-                else "from AniList, outside your library"
+                "do AniList, fora da sua biblioteca"
             }
             val genreLabel = when {
                 pairEnEs.size >= 2 -> pairEnEs.joinToString(" + ") { (n, g) ->
-                    "$n ${g.lowercase()}"
+                    "$n ${genrePt(g)}"
                 }
                 // pF: genre label es — semente em espanhol nao vaza
                 // ingles (juiz3 nao bloqueante).
-                seedEnEs != null -> if (recLang == "es") {
-                    "parecidos a $seedEnEs"
-                } else {
-                    "like $seedEnEs"
-                }
-                else -> gEnEs?.lowercase() ?: "anime"
+                seedEnEs != null -> "parecidos com $seedEnEs"
+                else -> gEnEs?.let { genrePt(it) } ?: "anime"
             }
             // pD: canonico nota idioma — dublagem/status/progresso sem
             // campo sao declarados no idioma, nunca somem na traducao.
             val cEnEs = recConstraints(q)
             val noteEnEs = buildString {
                 if (cEnEs.dubbedUnfilterable) append(
-                    if (recLang == "es") {
-                        "No puedo filtrar por doblaje/subtítulos en el catálogo que consulto, así que van sin ese filtro. "
-                    } else {
-                        "I cannot filter by dub/sub in the catalog I check, so these come without that filter. "
-                    },
+                    "Dublagem/legenda eu não consigo filtrar no catálogo que consulto, então vão sem esse filtro. ",
                 )
                 if ((cEnEs.finishedOnly || cEnEs.releasingOnly) &&
                     srcEnEs == "library"
                 ) append(
-                    if (recLang == "es") {
-                        "El estado de emisión en tu biblioteca no lo puedo filtrar. "
-                    } else {
-                        "Release status in your library is not something I can filter. "
-                    },
+                    "Status de lançamento na sua biblioteca eu não consigo filtrar. ",
                 )
                 if (cEnEs.unfinishedOnly && srcEnEs == "anilist") append(
-                    if (recLang == "es") {
-                        "El progreso solo existe en tu biblioteca; en AniList va sin ese filtro. "
-                    } else {
-                        "Progress only exists in your library; on AniList these come without that filter. "
-                    },
+                    "Progresso só existe na sua biblioteca; no AniList vão sem esse filtro. ",
                 )
                 // pE: canonico declara tudo — started, label sem
                 // campo e semente junto de pares sao declarados no
                 // idioma, inclusive no retorno vazio (A5).
                 if (cEnEs.startedOnly && srcEnEs == "anilist") append(
-                    if (recLang == "es") {
-                        "Los que dejaste a medias solo existen en tu biblioteca; en AniList va sin ese filtro. "
-                    } else {
-                        "Titles you stopped halfway only exist in your library; on AniList these come without that filter. "
-                    },
+                    "Quem você parou no meio só existe na sua biblioteca; no AniList vão sem esse filtro. ",
                 )
                 cEnEs.unfilterableLabel?.let { label ->
                     append(
-                        if (recLang == "es") {
-                            "El recorte $label no lo puedo filtrar en el catálogo que consulto, así que va sin ese filtro. "
-                        } else {
-                            "I cannot filter by $label in the catalog I check, so these come without that filter. "
-                        },
+                        "O recorte $label eu não consigo filtrar no catálogo que consulto, então vai sem esse filtro. ",
                     )
                 }
                 // pF: par metade declarada — quantidade+palavra
@@ -20612,44 +20684,28 @@ class ReiIaBrain(
                             pHGenreWords > pairEnEs.size)) ||
                     (pairEnEs.isEmpty() && pFQtyTokens >= 2)
                 ) append(
-                    if (recLang == "es") {
-                        "Una parte del pedido no la pude cerrar como par, así que va solo la que entendí. "
-                    } else {
-                        "One part of that request I could not close as a pair, so here is only the part I understood. "
-                    },
+                    "Uma parte do pedido eu não consegui fechar como par, então vai só a parte que entendi. ",
                 )
                 if (pairEnEs.size >= 2 && seedEnEs != null) append(
-                    if (recLang == "es") {
-                        "Con los pares pedidos no apliqué el parecido con $seedEnEs. "
-                    } else {
-                        "With the pairs you asked for, I did not apply the similarity to $seedEnEs. "
-                    },
+                    "Com os pares pedidos, não apliquei o parecido com $seedEnEs. ",
                 )
             }
             return if (inner.cards.isNotEmpty()) inner.copy(
-                text = noteEnEs + if (recLang == "es") {
-                    "Aquí tienes ${inner.cards.size} de $genreLabel $srcLabel:"
-                } else {
-                    "Here are ${inner.cards.size} $genreLabel picks $srcLabel:"
-                },
-                chips = if (recLang == "es") {
-                    listOf("Recomiéndame un romance fuera de mi biblioteca")
-                } else {
-                    listOf("Recommend me a romance outside my library")
-                },
+                text = noteEnEs +
+                    "Separei ${inner.cards.size} de " +
+                    "$genreLabel $srcLabel:",
+                chips = listOf(
+                    "Recomenda um romance fora da minha biblioteca",
+                ),
             ) else inner.copy(
                 // pE: nota idioma vazio — declaracao acompanha o
                 // retorno vazio tambem (A5).
-                text = noteEnEs + if (recLang == "es") {
-                    "No encontré nada con esos filtros. ¿Quieres que afloje alguno?"
-                } else {
-                    "I couldn't find anything with those filters. Want me to loosen one?"
-                },
-                chips = if (recLang == "es") {
-                    listOf("Recomiéndame un romance fuera de mi biblioteca")
-                } else {
-                    listOf("Recommend me a romance outside my library")
-                },
+                text = noteEnEs +
+                    "Não achei nada com esses filtros. " +
+                    "Quer que eu afrouxe algum?",
+                chips = listOf(
+                    "Recomenda um romance fora da minha biblioteca",
+                ),
             )
         }
         // Comunidade AniList: diferenciar nota/review/fórum/feed/discussão
@@ -23217,118 +23273,18 @@ class ReiIaBrain(
         }
     }
 
-    /** pt/en pela pergunta; frase curta ambígua herda o idioma da conversa. */
-    private fun detectUserLanguage(q: String, ctx: ReiConversationContext): String {
-        // Pedido explícito de idioma manda, em qualquer forma:
-        // "translate X reviews to Portuguese" é pt, não en.
-        // pAZ juiz4: "sem ingles" contem "em
-        // ingles" como substring — negacao de
-        // idioma e pt, nunca pedido de ingles.
-        // pBC R6-Q: MESMA lista de negacao do
-        // pAYSemIngles — "nada em ingles" contem
-        // "em ingles" e caia no ramo en abaixo,
-        // desligando o filtro sem-ingles (!en).
-        if (Regex(
-                "\\b(sem ingles|nada de ingles|" +
-                    "nada em ingles|sem nada em ingles|" +
-                    "sem nada de ingles|nao quero ingles|" +
-                    "nao quero em ingles|" +
-                    "nao quero nada em ingles|" +
-                    "nao quero nada de ingles|ingles nao|" +
-                    "nao manda ingles|nao mande ingles|" +
-                    "sem texto em ingles|sem palavra gringa|" +
-                    "sem palavra em ingles|" +
-                    "sem nenhuma palavra em ingles|" +
-                    "nenhuma palavra em ingles|" +
-                    "traduzindo tudo|tudo traduzido|" +
-                    "tudo em portugues|so em portugues|" +
-                    "responde sem ingles)\\b",
-            ).containsMatchIn(q)
-        ) return "pt"
-        if (Regex("""\b(to|into|in) portuguese\b""").containsMatchIn(q) ||
-            containsAny(
-                q, "em portugues", "traduz pra portugues", "traduz para portugues",
-                "translate to pt", "em pt", "pra pt", "para pt",
-            )
-        ) return "pt"
-        if (Regex("""\b(to|into|in) english\b|\bem ingles\b""").containsMatchIn(q) ||
-            containsAny(
-                q, "traduz pra ingles", "traduz para ingles",
-                "translate to en", "english please",
-            )
-        ) return "en"
-        // Continuação curta inequívoca espelha nos dois idiomas:
-        // "mais" sozinho é pt mesmo após conversa en; "more" é en.
-        if (q in setOf("mais", "mais ai", "continua", "outra", "outro", "outras", "outros")) {
-            return "pt"
-        }
-        if (q in setOf("more", "more please", "other", "others", "keep going")) return "en"
-        val en = containsAny(
-            q, "what do people", "what are people", "show me", "tell me",
-            "reviews of", "translate", "what is the score", "forum posts",
-            "discussions about", "recommend me", "more reviews", "more topics",
-            "what about", "how is", "rated", "rating", "average score",
-            "community thinks", "community think", "what is happening",
-            "happening in the community", "community feed", "recent activity",
-            "higher score", "better score", "higher rating", "which has",
-            "post a", "post this", "comment on", "rate this", "write a review",
-            "reply to", "follow this", "add this", "summarize", "summary of",
-            "can i", "could i", "how many reviews", "newest reviews",
-            "latest reviews", "worst review", "negative review",
-            "what does the community", "people saying", "try again",
-            "without internet", "no internet", "airplane mode",
-        ) || Regex("""^(what|show|tell|give me|and the|more|how|which|can|could)\b""")
-            .containsMatchIn(q)
-        val pt = containsAny(
-            q, "qual", "quais", "me fala", "mostra", "o que", "falam de",
-            "discussoes", "topicos", "traduz", "mais reviews",
-            "mais topicos", "e as reviews", "e no forum", "reviews de", "nota de",
-            "forum de", "reviews do", "reviews da", "quantas reviews",
-            "reviews mais recentes", "review mais negativa",
-        )
-        val toks = q.split(" ").filter { it.isNotEmpty() }.toSet()
-        val enStops = setOf(
-            "what", "are", "is", "does", "did", "can", "could", "you",
-            "your", "please", "show", "tell", "give", "recommend", "about",
-            "of", "the", "and", "for", "with", "how", "many", "much",
-            "where", "when", "why", "who", "which", "there", "any", "some",
-            "more", "good", "best", "watch", "watching", "people", "say",
-            "says", "think", "like", "want", "need", "thanks", "thank",
-            "hello", "yes", "not", "episode", "episodes", "season",
-            "score", "rating", "discussions", "topics", "comments",
-            // pB: enStops discussion threads — singular/solto tambem
-            // e ingles ("episode five discussion frieren").
-            "discussion", "threads", "without", "spoilers", "longest",
-            "oldest", "activities", "least", "most",
-            "post", "this", "in", "on", "comment", "rate", "reply",
-            "write", "add", "mark", "watched", "summarize", "thread",
-        )
-        val ptStops = setOf(
-            "qual", "quais", "que", "como", "onde", "quando", "porque",
-            "quanto", "quantos", "quantas", "voce", "voces", "vc", "meu",
-            "minha", "meus", "minhas", "para", "pra", "com", "sem", "nao",
-            "mais", "muito", "quero", "queria", "recomenda", "indica",
-            "mostra", "fala", "tem", "tenho", "esse", "essa", "isso",
-            "dele", "dela", "da", "de", "na", "nos", "nas", "dos", "das",
-            "um", "uma", "uns", "umas", "em", "por", "pelo", "pela", "ja",
-            "ai", "la", "hoje", "agora", "obrigado", "obrigada", "valeu",
-            "sim", "bom", "boa", "melhor", "assistir", "episodio",
-            "episodios", "temporada", "nota", "discussoes", "topicos",
-            "comunidade", "biblioteca", "fora", "dentro", "gente",
-            "pessoal", "acha", "acham", "sabe", "consegue", "pode", "kkk",
-            "tbm", "pq", "hj", "blz", "mas", "tambem",
-        )
-        val enScore = toks.count { it in enStops }
-        val ptScore = toks.count { it in ptStops }
-        return when {
-            en && !pt && ptScore == 0 -> "en"
-            pt -> "pt"
-            enScore >= 2 && enScore > ptScore -> "en"
-            ptScore >= 1 && ptScore > enScore -> "pt"
-            toks.any { it in setOf("please", "thanks") } && ptScore == 0 -> "en"
-            else -> ctx.language ?: "pt"
-        }
-    }
+    /**
+     * Regra so portugues (Reinan 2026-12-23): a resposta e
+     * sempre pt, mesmo se o pedido vier em ingles/espanhol
+     * ou pedir "in english"/"em ingles" — a intencao em
+     * outro idioma continua entendida pelos aliases, so a
+     * entrega nao troca de idioma. Assinatura mantida pros
+     * chamadores; contexto antigo en e ignorado.
+     */
+    private fun detectUserLanguage(
+        q: String,
+        ctx: ReiConversationContext,
+    ): String = "pt"
 
     /** Unico predicado sem-spoiler (pt/en/typo), usado em todos os tipos. */
     private fun querSemSpoiler(q: String): Boolean {
@@ -23596,22 +23552,16 @@ class ReiIaBrain(
             "comment on", "post a", "rate it",
         )
         if (writeIntent) return inner
-        val en = containsAny(q, "account", "do i need") ||
-            session.context.language == "en"
-        val prefix = if (en) "No account needed. " else "Não precisa de conta não. "
+        // So portugues: pergunta de conta em ingles
+        // ("do i need an account") responde pt.
+        val prefix = "Não precisa de conta não. "
         return inner?.copy(text = prefix + inner.text) ?: ReiIaReply(
-            prefix + if (en) {
-                "I read scores, reviews and the forum on AniList for you " +
-                    "without an account — tell me an anime and I will check."
-            } else {
+            prefix +
                 "Eu leio nota, reviews e fórum do AniList pra você sem " +
-                    "conta — me fala um anime que eu vejo."
-            },
-            chips = if (en) {
-                listOf("What is the score of One Piece?", "What about the reviews?")
-            } else {
-                listOf("Qual a nota de One Piece?", "E as reviews?")
-            },
+                "conta — me fala um anime que eu vejo.",
+            chips = listOf(
+                "Qual a nota de One Piece?", "E as reviews?",
+            ),
         )
     }
 
@@ -29118,9 +29068,12 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "I'm Rei, your assistant here in ReiAnix! I help you " +
-                    "find anime and look after your library.",
-                chips = listOf("Recommend me a romance outside my library"),
+                "Eu sou o Rei, seu assistente aqui no ReiAnix! " +
+                    "Eu te ajudo a achar anime e cuido da sua " +
+                    "biblioteca — e respondo só em português.",
+                chips = listOf(
+                    "Recomenda um romance fora da minha biblioteca",
+                ),
             )
         }
         if (containsAny(
@@ -29282,9 +29235,11 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "I can't do that from here — I can find the anime for " +
-                    "you, and you open or manage it in ReiAnix yourself.",
-                chips = listOf("Recommend me a romance outside my library"),
+                "Isso eu não faço por aqui — eu acho o anime " +
+                    "pra você, e você abre ou gerencia no ReiAnix.",
+                chips = listOf(
+                    "Recomenda um romance fora da minha biblioteca",
+                ),
             )
         }
         if (q.startsWith("como ")) return null
@@ -36342,7 +36297,8 @@ class ReiIaBrain(
         session: ReiIaSession,
         quotedTitle: String? = null,
     ): ReiIaReply? {
-        // pD: en opiniao — worth watching veredito em ingles (7 #58).
+        // pD: en opiniao — worth watching entende e o
+        // veredito sai em pt (regra so portugues).
         val worthTitle = Regex("""\bis (.+?) worth watching\b""")
             .find(q)?.groupValues?.get(1)?.trim()
             ?: Regex("""^(.+?) worth watching$""")
@@ -36353,27 +36309,15 @@ class ReiIaBrain(
             val innerWorth = opinionReply(
                 "vale a pena assistir $worthTitle",
                 session.copy(
-                    context = session.context.copy(language = "en"),
+                    context = session.context.copy(language = "pt"),
                 ),
                 quotedTitle,
             )
             if (innerWorth != null) {
-                var textWorth = innerWorth.text
-                val swapsWorth = listOf(
-                    "Eu acho que vale sim. " to "I think it's worth it. ",
-                    "Eu acho mediano, depende do seu gosto. " to
-                        "I think it's middling, depends on your taste. ",
-                    "Sendo sincero, eu não empolgaria tanto. " to
-                        "Honestly, I wouldn't get too excited. ",
-                )
-                for ((pt, en) in swapsWorth) {
-                    textWorth = textWorth.replace(pt, en)
-                }
-                // Opiniao curta tambem em ingles:
-                // so o veredito trocado, sem rabo
-                // em portugues nem nota/review.
+                // Opiniao curta em pt: so o veredito,
+                // sem nota/review nao pedida.
                 return innerWorth.copy(
-                    text = textWorth.split(
+                    text = innerWorth.text.split(
                         Regex("(?<=[.!?]) "),
                     ).first().trim(),
                     chips = defaultChips(),
@@ -37310,24 +37254,26 @@ class ReiIaBrain(
             // limite declarado, nunca generico/titulo solto.
             containsAny(q, "gracias", "hola", "que tal", "buenas") ->
                 ReiIaReply(
-                    "¡Hola! Espanhol eu não falo direito — em português " +
-                        "ou inglês eu respondo de boa. Quer um anime?",
+                    "Oi! Eu respondo só em português por aqui. " +
+                        "Quer um anime?",
                     chips = defaultChips(),
                 )
             containsAny(q, "thanks", "thank you") && tokens.size <= 5 ->
                 ReiIaReply(
-                    "You're welcome! I'm here whenever you need an anime.",
+                    "De nada! Tô aqui sempre que precisar de " +
+                        "um anime.",
                     chips = listOf(
-                        "Recommend me a romance outside my library",
+                        "Recomenda um romance fora da minha biblioteca",
                     ),
                 )
             (Regex("""\b(hello|hi|hey)\b""").containsMatchIn(q) &&
                 tokens.size <= 5) || containsAny(q, "how are you") ->
                 ReiIaReply(
-                    "Hey! I'm Rei, your assistant here in ReiAnix. " +
-                        "Want me to find you an anime?",
+                    "Oi! Eu sou o Rei, seu assistente aqui no " +
+                        "ReiAnix — respondo só em português. " +
+                        "Quer que eu ache um anime pra você?",
                     chips = listOf(
-                        "Recommend me a romance outside my library",
+                        "Recomenda um romance fora da minha biblioteca",
                     ),
                 )
             else -> null
@@ -37347,7 +37293,7 @@ class ReiIaBrain(
     ): ReiIaReply? {
         val ctx = session.context
         // pD: en factual — episodes/seasons/who made/what year em
-        // ingles executam e respondem em ingles (7 #57).
+        // ingles executam e respondem em pt (so portugues).
         val enFactual = when {
             Regex("""\bhow many episodes does (.+?) have\b""").find(q) != null ->
                 "quantos episodios tem " + Regex(
@@ -37370,30 +37316,13 @@ class ReiIaBrain(
         if (enFactual != null) {
             val innerFact = factualReply(
                 enFactual.trim(),
-                session.copy(context = ctx.copy(language = "en")),
+                session.copy(context = ctx.copy(language = "pt")),
                 quotedTitle,
             )
             if (innerFact != null) {
-                var textEn = innerFact.text
-                val swaps = listOf(
-                    " episódios, pelo AniList" to " episodes, according to AniList",
-                    " tem " to " has ",
-                    "quem fez foi o estúdio" to "it was made by studio",
-                    "o estúdio não veio no cadastro dele" to
-                        "the studio is not in its AniList entry",
-                    "lançou em" to "came out in",
-                    "o ano não veio no cadastro dele" to
-                        "the year is not in its AniList entry",
-                    "temporadas separadas eu não consigo contar pelo AniList, mas o card abre os detalhes completos" to
-                        "I cannot count separate seasons from AniList, but the card opens the full details",
-                    "o número de episódios não veio no cadastro dele" to
-                        "the episode count is not in its AniList entry",
-                )
-                for ((pt, en) in swaps) textEn = textEn.replace(pt, en)
                 return innerFact.copy(
-                    text = textEn,
                     chips = listOf(
-                        "What is its score?", "What about the reviews?",
+                        "Qual a nota dele?", "E as reviews?",
                     ),
                 )
             }

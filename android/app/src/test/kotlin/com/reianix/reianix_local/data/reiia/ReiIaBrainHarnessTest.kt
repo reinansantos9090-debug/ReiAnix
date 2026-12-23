@@ -2705,7 +2705,11 @@ class ReiIaBrainHarnessTest {
             gw.calls.clear()
             val (r2, _) = turn(gw, "in english: which one is shorter?", s)
             assertSemGenerico(r2)
-            assertContem("D01 en", r2, "shorter", "episodes")
+            // So portugues: entende o ingles, responde pt.
+            assertContem("D01 pt", r2, "mais curto", "episódios")
+            assertFalse("D01 sem ingles ${r2.text}",
+                r2.text.contains("shorter", true) ||
+                    r2.text.contains("episodes", true))
             assertTrue("D01 compara os 2 ${r2.text}",
                 r2.text.contains("12") || r2.text.contains("24"))
             assertFalse("D01 sem lista nova ${gw.calls}",
@@ -2993,13 +2997,15 @@ class ReiIaBrainHarnessTest {
                     r.text.contains("ending song", true))
             }
         }
-        run { // 4' afirmativo in english segue en
+        run { // 4' afirmativo in english responde pt
             val gw = FakeGateway()
             val r = ask(gw,
                 "what is the score of frieren " +
                     "in english?")
             assertSemGenerico(r)
-            assertContem("Q en", r, "score", "★")
+            assertContem("Q pt", r, "nota", "★")
+            assertFalse("Q sem ingles ${r.text}",
+                r.text.contains("score", true))
             assertFalse("Q en nao declara sem-ingles",
                 r.text.contains("não colei cru", true))
         }
@@ -3919,9 +3925,10 @@ class ReiIaBrainHarnessTest {
             val (rF, _) = turn(gw2,
                 "answer in english: which one " +
                     "has fewer episodes?", s2)
-            assertTrue("fewer episodes ${rF.text}",
-                rF.text.contains("shorter", true) &&
-                    rF.text.contains("12"))
+            assertTrue("fewer episodes pt ${rF.text}",
+                rF.text.contains("mais curto", true) &&
+                    rF.text.contains("12") &&
+                    !rF.text.contains("shorter", true))
             val gw3 = FakeGateway()
             val rM = ask(gw3,
                 "tô querendo ver um treco de robô " +
@@ -5265,14 +5272,16 @@ class ReiIaBrainHarnessTest {
                 r2.text.contains("Here are") ||
                     r2.text.contains("outside your"))
         }
-        run { // controle: ingles de verdade segue en
+        run { // controle: ingles de verdade responde pt
             val gw = FakeGateway()
             val r = ask(gw,
                 "show me 2 romance from outside please")
-            assertSemTravei("en controle", r)
+            assertSemTravei("en controle pt", r)
             assertEquals(2, r.cards.size)
-            assertTrue("en ${r.text}",
-                r.text.contains("Here are"))
+            assertTrue("pt ${r.text}",
+                r.text.contains("Separei") &&
+                    r.text.contains("fora da sua biblioteca") &&
+                    !r.text.contains("Here are"))
         }
         println("HARNESS pBD-mais-sim-please PASS")
     }
@@ -5750,5 +5759,149 @@ class ReiIaBrainHarnessTest {
             )
         }
         println("HARNESS reclamacao-death-note PASS")
+    }
+
+    // Regra so portugues (Reinan 2026-12-23): ingles/
+    // espanhol entendido responde pt (recLang so
+    // canoniza); japones ou ingles sem intencao
+    // conhecida pede reformulacao em pt, sem buscar
+    // a frase como titulo; sessao antiga en nao
+    // reativa ingles.
+    @Test
+    fun `so portugues ingles japones borda`() {
+        fun semIngles(caso: String, r: ReiIaReply) {
+            for (trecho in listOf(
+                "Here are", "from your library",
+                "from AniList, outside", "I cannot",
+                "I couldn't", "Recommend me", "Aquí tienes",
+                "de tu biblioteca", "fuera de tu",
+                "No encontré", "Recomiéndame",
+                "I'm Rei", "You're welcome",
+                "I think it's", "episodes, according",
+            )) {
+                assertFalse("$caso vazou [$trecho]: ${r.text}",
+                    r.text.contains(trecho, true))
+                assertFalse("$caso chip vazou [$trecho]: ${r.chips}",
+                    r.chips.any { it.contains(trecho, true) })
+            }
+        }
+        run { // recLang en: entrega pt com cards
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "recommend me 2 romance outside my library")
+            assertSemTravei("rec en pt", r)
+            assertEquals(2, r.cards.size)
+            assertTrue("rec en pt ${r.text}",
+                r.text.contains("Separei 2") &&
+                    r.text.contains("fora da sua biblioteca"))
+            semIngles("rec en", r)
+        }
+        run { // recLang es: entrega pt com cards
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "recomiendame 2 romances fuera de mi biblioteca")
+            assertSemTravei("rec es pt", r)
+            assertEquals(2, r.cards.size)
+            assertTrue("rec es pt ${r.text}",
+                r.text.contains("Separei 2"))
+            semIngles("rec es", r)
+        }
+        run { // social en/es responde pt
+            val gw = FakeGateway()
+            val hello = ask(gw, "hello")
+            assertTrue("hello pt ${hello.text}",
+                hello.text.contains("só em português"))
+            semIngles("hello", hello)
+            val thanks = ask(gw, "thank you")
+            assertTrue("thanks pt ${thanks.text}",
+                thanks.text.contains("De nada"))
+            semIngles("thanks", thanks)
+            val who = ask(gw, "who are you")
+            assertTrue("who pt ${who.text}",
+                who.text.contains("Eu sou o Rei"))
+            semIngles("who", who)
+            val hola = ask(gw, "hola, que tal")
+            assertTrue("hola pt ${hola.text}",
+                hola.text.contains("só em português"))
+            semIngles("hola", hola)
+        }
+        run { // factual/opiniao en responde pt
+            val gw = FakeGateway()
+            gw.factualCards = listOf(
+                AiAnimeCard(0, "Frieren", 2023,
+                    listOf("Fantasy"), "8.9",
+                    detail = "28 episódios",
+                    aniListId = 154587),
+            )
+            val eps = ask(gw,
+                "how many episodes does frieren have")
+            assertSemTravei("eps en pt", eps)
+            assertTrue("eps pt ${eps.text}",
+                eps.text.contains("28") &&
+                    eps.text.contains("episódios", true))
+            semIngles("eps", eps)
+            val worth = ask(gw, "is frieren worth watching")
+            assertSemTravei("worth pt", worth)
+            assertContem("worth pt", worth,
+                "vale", "mediano", "empolgaria")
+            semIngles("worth", worth)
+        }
+        run { // japones pede reformulacao em pt
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "おすすめのロマンスアニメを2つ教えて")
+            assertSemTravei("japones", r)
+            assertTrue("japones reformula ${r.text}",
+                r.text.contains("só em português") &&
+                    r.text.contains("Reformula"))
+            assertTrue("japones sem cards", r.cards.isEmpty())
+            assertFalse("japones sem busca ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendar") ||
+                        it.startsWith("buscar")
+                })
+            val romaji = ask(gw,
+                "osusume no romance anime oshiete kudasai")
+            assertTrue("romaji reformula ${romaji.text}",
+                romaji.text.contains("Reformula"))
+            assertTrue("romaji sem cards",
+                romaji.cards.isEmpty())
+        }
+        run { // ingles sem intencao pede reformulacao
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "the weather is really nice today " +
+                    "and i am happy")
+            assertSemTravei("en borda", r)
+            assertTrue("en reformula ${r.text}",
+                r.text.contains("só em português") &&
+                    r.text.contains("Reformula"))
+            assertTrue("en borda sem cards",
+                r.cards.isEmpty())
+        }
+        run { // titulo japones com pedido pt nao bloqueia
+            val gw = FakeGateway()
+            val r = ask(gw, "nota de 葬送のフリーレン")
+            assertSemTravei("titulo japones pt", r)
+            assertFalse("titulo japones nao reformula ${r.text}",
+                r.text.contains("Reformula"))
+        }
+        run { // sessao antiga en nao reativa ingles
+            val gw = FakeGateway()
+            val sessaoEn = ReiIaSession(
+                context = ReiConversationContext(
+                    language = "en",
+                ),
+            )
+            val r = ask(gw,
+                "what is the score of frieren", sessaoEn)
+            assertSemTravei("sessao en pt", r)
+            assertContem("sessao en pt", r, "nota", "★")
+            assertFalse("sessao en sem score ${r.text}",
+                r.text.contains("score", true))
+            assertTrue("contexto pt ${r.context}",
+                r.context?.language == "pt")
+        }
+        println("HARNESS so-portugues PASS")
     }
 }
