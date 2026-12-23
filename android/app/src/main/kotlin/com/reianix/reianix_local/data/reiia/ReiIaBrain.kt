@@ -337,11 +337,13 @@ class ReiIaBrain(
         val pAYResult = pAYEmpilhaLista(result, rawQuestion, session)
         return if (pAYResult.cards.size > REI_MAX_CARDS) {
             pAYResult.copy(
-                text = "Consigo separar até " +
-                    "$REI_MAX_CARDS por vez no total, " +
-                    "então aqui vão os $REI_MAX_CARDS " +
-                    "primeiros — fala \u201cmais\u201d que eu " +
-                    "continuo sem repetir.\n\n" +
+                // Copy limite: so 8 por vez, entrega
+                // os 8 e oferece o resto (curto).
+                text = "Só consigo recomendar " +
+                    "$REI_MAX_CARDS por vez, então " +
+                    "aqui vão os $REI_MAX_CARDS " +
+                    "primeiros. Fala \u201cmais\u201d que " +
+                    "eu mando o resto, sem repetir.\n\n" +
                     pAYResult.text,
                 cards = pAYResult.cards.take(REI_MAX_CARDS),
                 // pAF: teto saida pendente — corte do
@@ -6332,15 +6334,15 @@ class ReiIaBrain(
                 // vai agora/falta, numeros de
                 // variavel (Copy 3).
                 pAPNotes += if (pANCapped) {
-                    "Você pediu $pANTotal e eu " +
-                        "mostro $REI_MAX_CARDS por " +
-                        "vez: aqui vão " +
+                    "Só consigo recomendar " +
+                        "$REI_MAX_CARDS por vez, " +
+                        "então aqui vão " +
                         "$pAPDeliveredLocal da sua " +
                         "biblioteca e " +
                         "$pAPDeliveredAni do " +
                         "AniList. Fala \u201cmais\u201d " +
                         "que eu mando os outros " +
-                        "$pAPRestTotal, sem repetir."
+                        "$pAPRestTotal."
                 } else {
                     "Aqui vão $pAPDeliveredLocal " +
                         "da sua biblioteca e " +
@@ -8396,11 +8398,12 @@ class ReiIaBrain(
                 return pGPartB.copy(
                     text = pGPartA.text + "\n\n" +
                         pGPartB.text + (if (pAECapped) {
-                        "\n\nConsigo separar até " +
-                            "$REI_MAX_CARDS por vez no " +
-                            "total, então aqui vão " +
-                            "${pAECards.size} — fala " +
-                            "\u201cmais\u201d que eu mando o resto."
+                        "\n\nSó consigo recomendar " +
+                            "$REI_MAX_CARDS por vez, " +
+                            "então aqui vão " +
+                            "${pAECards.size} no total. " +
+                            "Fala \u201cmais\u201d que eu " +
+                            "mando o resto."
                     } else "") + if (pAFQtyA == null ||
                         pAFQtyB == null
                     ) {
@@ -18031,7 +18034,7 @@ class ReiIaBrain(
                 // no teto declarado, sem fingir a duzia.
                 text = "Corrigido pra $qty. " +
                     (if (qty > 8) {
-                        "Meu teto é 8 por vez, então vão 8. "
+                        "Só consigo recomendar 8 por vez, então aqui vão 8. "
                     } else "") + r.text,
             )
         }
@@ -20587,7 +20590,7 @@ class ReiIaBrain(
                 }
                 ?: parsedQty
             val n = prefRaw.coerceIn(1, REI_MAX_CARDS)
-            val clampNote = if (prefRaw > REI_MAX_CARDS) " $REI_MAX_CARDS é meu limite por vez, então combinamos $REI_MAX_CARDS, tá?" else ""
+            val clampNote = if (prefRaw > REI_MAX_CARDS) " Só consigo recomendar $REI_MAX_CARDS por vez, então combinamos $REI_MAX_CARDS, tá?" else ""
             val immediateRest = listOf(" mas agora ", " agora ", " mas hoje ", " hoje ", " mas ")
                 .mapNotNull { marker ->
                     val idx = q.indexOf(marker)
@@ -30316,7 +30319,7 @@ class ReiIaBrain(
                     trending = false, excludeShown = true,
                 )
                 val capNote = if ((parseQuantity(q) ?: 0) > REI_MAX_CARDS)
-                    "Consigo sim, até $REI_MAX_CARDS por vez! " else "Consigo sim! "
+                    "Consigo sim — só consigo recomendar $REI_MAX_CARDS por vez, então aqui vão os primeiros. " else "Consigo sim! "
                 return done.copy(text = capNote + done.text)
             }
             return when {
@@ -30620,15 +30623,15 @@ class ReiIaBrain(
         }
         val text = when {
             asked != null && asked > REI_MAX_CARDS ->
-                "Até $REI_MAX_CARDS por vez$sourceText. Quer que eu separe $REI_MAX_CARDS agora? Fala o gênero que eu mando."
+                "Só consigo recomendar $REI_MAX_CARDS por vez$sourceText. Quer que eu separe $REI_MAX_CARDS agora? Fala o gênero que eu mando."
             asked != null && asked <= 0 ->
                 "Zero não dá — eu separo de 1 até $REI_MAX_CARDS por vez. Quantos vão ser?"
             asked != null && asked >= REI_MAX_CARDS ->
-                "Consigo sim, $REI_MAX_CARDS é meu máximo por vez$sourceText. De qual gênero?"
+                "Consigo sim — $REI_MAX_CARDS por vez é o que eu consigo recomendar$sourceText. De qual gênero?"
             asked != null ->
                 "Consigo sim — e mais: vou de 1 até $REI_MAX_CARDS por vez, o padrão é $REI_DEFAULT_CARDS. Quer os $asked de qual gênero?"
             else ->
-                "Até $REI_MAX_CARDS por vez$sourceText — normalmente separo $REI_DEFAULT_CARDS. Fala um gênero que eu já mando."
+                "Só consigo recomendar $REI_MAX_CARDS por vez$sourceText — normalmente separo $REI_DEFAULT_CARDS. Fala um gênero que eu já mando."
         }
         return ReiIaReply(
             text,
@@ -31938,7 +31941,7 @@ class ReiIaBrain(
             val summary = summarizeQuestion(substantive)
             val limitAnswer = when {
                 summary.startsWith("até quantos") ->
-                    " Posso recomendar até $REI_MAX_CARDS animes de uma vez só " +
+                    " Só consigo recomendar $REI_MAX_CARDS animes por vez " +
                         "(normalmente separo $REI_DEFAULT_CARDS). Fala um gênero que eu já mando."
                 "sem internet" in summary ->
                     " E a resposta é: consigo sim — respondo e recomendo da sua " +
@@ -34007,7 +34010,7 @@ class ReiIaBrain(
                 }
             }
             val clampNote = unfilterableNote + (if ((requestedQty ?: 0) > REI_MAX_CARDS)
-                "Consigo separar até $REI_MAX_CARDS de uma vez, então aqui vão $REI_MAX_CARDS — fala “mais” que eu continuo sem repetir. " else "") +
+                "Só consigo recomendar $REI_MAX_CARDS por vez, então aqui vão os $REI_MAX_CARDS primeiros. Fala “mais” que eu mando o resto, sem repetir. " else "") +
                 if (subAvoid != null) {
                     "Separei ${genrePt(genre!!)} evitando $subAvoid no que dá — o cadastro que eu consulto não marca $subAvoid separado, então confere a sinopse antes. "
                 } else ""
@@ -34609,7 +34612,7 @@ class ReiIaBrain(
                     // pD: nota pares — declaracao tambem nos pares.
                     return ReiIaReply(
                         clampNote +
-                            (if (totalAsked > REI_MAX_CARDS) "Consigo separar até $REI_MAX_CARDS de uma vez no total, então aqui vão ${multiCards.size} — fala “mais” que eu continuo. " else "") +
+                            (if (totalAsked > REI_MAX_CARDS) "Só consigo recomendar $REI_MAX_CARDS por vez, então aqui vão ${multiCards.size} no total. Fala “mais” que eu mando o resto. " else "") +
                             "Separei " + deliveredText +
                             when {
                                 mixedSources -> ":"
@@ -34928,8 +34931,8 @@ class ReiIaBrain(
                                 ?: genre,
                         ) + clampNote +
                             (if (mixedClamped) {
-                                "Consigo separar até $REI_MAX_CARDS por vez no total, " +
-                                    "então aqui vão ${localCards.size} + ${aniCards.size}. " +
+                                "Só consigo recomendar $REI_MAX_CARDS por vez, " +
+                                    "então aqui vão ${localCards.size + aniCards.size} no total. " +
                                     "Fala “mais” que eu mando o resto. "
                             } else "") +
                             // pAG: misto texto extra —

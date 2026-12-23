@@ -451,7 +451,30 @@ class ReiIaBrainHarnessTest {
                 gw.calls.any { it.startsWith("recomendarAniList") })
             assertTrue("$q resto pendente ${r.context}",
                 r.context?.pendingRequest?.contains("4") == true)
+            // Copy limite 8+8: claro que so
+            // recomenda 8 por vez, entrega 8
+            // (4+4) e oferece o resto no "mais".
+            assertTrue("$q texto limite: ${r.text}",
+                r.text.contains(
+                    "Só consigo recomendar 8 por vez") &&
+                r.text.contains("4 da sua biblioteca") &&
+                r.text.contains("4 do AniList") &&
+                r.text.contains("mais") &&
+                r.text.contains("outros 8"))
         }
+        // Pedido unico acima do teto: mesma
+        // frase, 8 entregues, resto oferecido.
+        val gw16 = FakeGateway()
+        val r16 = ask(gw16,
+            "recomenda 16 romances do anilist")
+        assertSemTravei("16 romances", r16)
+        assertEquals("16 cards ${r16.cards.size} ${r16.text}",
+            REI_MAX_CARDS, r16.cards.size)
+        assertTrue("16 texto limite: ${r16.text}",
+            r16.text.contains(
+                "Só consigo recomendar 8 por vez") &&
+            r16.text.contains("mais") &&
+            r16.text.contains("resto"))
         // Metade AniList falha: entrega a local, declara, sem Travei.
         val gw = FakeGateway().apply { failAni = true }
         val r = ask(gw,
