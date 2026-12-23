@@ -55,6 +55,16 @@ class ReiIaBrain(
     // sem traducao nao sai cru marcado; filtra e, se
     // nao sobrar nada traduzido, diz direto (E3/C06/C09).
     private var pAYSemIngles = false
+    // pBD: vocativo/cortesia no rabo do "mais"
+    // puro (pow/cara/vei/mano/thank you...) nao
+    // muda o pedido: as tres regex de mais puro
+    // (pAV/pAU/isMore) usam o MESMO sufixo, senao
+    // a giria reabre a fonte unica e perde o
+    // resto misto 4+4 (R24-2).
+    private val pBDVocativo =
+        "( ai| por favor| please| agora| entao|" +
+            " pow| po| cara| vei| mano| mermao|" +
+            " parca| rei| thank you| thanks)*"
     private var pAYDepth = 0
 
     // pAZ juiz4: sem-ingles propaga pras partes
@@ -19991,10 +20001,21 @@ class ReiIaBrain(
             containsAny(
                 q, "recommend", "suggest me", "outside my library",
                 "outside the library", "from outside", "in my library",
-                "from my library", "my way", "please",
-                "thank you",
+                "from my library",
             ) || (containsAny(q, "show me", "give me") &&
-                (genreOf(q) != null || parseQuantity(q) != null)) -> "en"
+                (genreOf(q) != null || parseQuantity(q) != null)) ||
+                // pBD: enfeite nao troca idioma —
+                // please/thank you/my way so contam
+                // sem marcador pt na frase (R24-4);
+                // "manda 3 de fora please" segue pt.
+                (containsAny(q, "please", "thank you", "my way") &&
+                    !Regex(
+                        "\\b(manda|mostra|separa|joga|solta|indica|" +
+                            "recomenda|quero|mais|fora|biblioteca|" +
+                            "obrigado|obrigada|valeu|nota|de|da|do|" +
+                            "das|dos|pra|para|com|sem|ai|pow|entao|" +
+                            "agora)\\b",
+                    ).containsMatchIn(q)) -> "en"
             else -> null
         }
         if (recLang != null &&
@@ -21045,6 +21066,40 @@ class ReiIaBrain(
     // intent. Cancelamento explicito apaga
     // pendencia/suspensa/oferta; sim/nao que
     // consumiu sem oferta nova limpa a oferta.
+    // pBD: sim/nao informal e UM conjunto so —
+    // pAXOfferReply (executa) e pAXArmaOferta
+    // (consome/apaga) liam listas divergentes:
+    // "pode ser" executava sem consumir e
+    // "sim pow"/"aham" nem executavam, deixando
+    // a oferta armada pra um sim fora de hora
+    // (R24-3). Vocativo sai, base afirmativa/
+    // negativa com cauda curta decide.
+    private fun pBDOfertaBase(q: String): String =
+        q.split(" ").filter {
+            it.isNotBlank() && it !in setOf(
+                "pow", "po", "cara", "vei", "mano",
+                "mermao", "parca", "rei",
+            )
+        }.joinToString(" ")
+
+    private fun pBDOfertaSim(q: String): Boolean =
+        Regex(
+            "^(sim|aham|uhum|pode ser|pode sim|" +
+                "quero sim|claro que sim|claro|bora|" +
+                "vai|isso|pode|quero|manda|manda ai|" +
+                "pode mandar)" +
+                "( (manda|pode|sim|ai|vai|bora|quero))*$",
+        ).matches(pBDOfertaBase(q))
+
+    private fun pBDOfertaNao(q: String): Boolean =
+        Regex(
+            "^(nao|nem|nao quero|agora nao|" +
+                "nao precisa|nao obrigado|deixa|" +
+                "deixa pra la|deixa assim|chega)" +
+                "( (nao|nem|deixa|assim|obrigado|" +
+                "valeu|pra la))*$",
+        ).matches(pBDOfertaBase(q))
+
     private fun pAXArmaOferta(
         rawQuestion: String,
         result: ReiIaReply,
@@ -21156,12 +21211,8 @@ class ReiIaBrain(
                 } else null
             }
         }
-        val consumiu = q in setOf(
-            "sim", "pode", "quero", "manda", "manda ai",
-            "pode mandar", "quero sim", "pode sim",
-            "bora", "vai", "isso", "nao", "nem",
-            "nao quero", "agora nao",
-        )
+        val consumiu = pBDOfertaSim(q) ||
+            pBDOfertaNao(q)
         return when {
             oferta != null -> result.copy(
                 context = ctx.copy(
@@ -21971,15 +22022,8 @@ class ReiIaBrain(
     ): ReiIaReply? {
         val ctx = session.context
         val offer = ctx.pendingOffer ?: return null
-        val affirm = q in setOf(
-            "sim", "pode", "quero", "manda", "manda ai",
-            "pode mandar", "quero sim", "pode sim",
-            "bora", "vai", "isso", "pode ser", "claro",
-        )
-        val refuse = q in setOf(
-            "nao", "nem", "nao quero", "agora nao",
-            "nao precisa", "deixa", "chega",
-        )
+        val affirm = pBDOfertaSim(q)
+        val refuse = pBDOfertaNao(q)
         if (!affirm && !refuse) return null
         val semOferta = session.copy(
             context = ctx.copy(
@@ -21996,9 +22040,11 @@ class ReiIaBrain(
                         !foco.isNullOrBlank() ->
                         "Beleza, não vejo isso agora. " +
                             "De $foco, quer outra coisa dele?"
+                    // pBD: sem "mais/quer" no ack —
+                    // sim orfao seguinte nao pode
+                    // ler a recusa como oferta viva.
                     offer == "complete" ->
-                        "Beleza, deixo a lista como tá. " +
-                            "Se quiser mais depois, fala “mais”."
+                        "Beleza, deixo a lista como tá."
                     else ->
                         "Beleza, não tento de novo agora. " +
                             "Se mudar de ideia, fala “tenta de novo”."
@@ -23413,14 +23459,19 @@ class ReiIaBrain(
                     (it.contains("biblioteca") ||
                         it.contains("anilist"))
             } == true
-        if (pAVRestoPendente &&
+        if ((pAVRestoPendente ||
+                // pBD: "voltando mais" apos nota
+                // retoma os pares, nao vira mais
+                // reviews do foco.
+                (ctx.lastPairs != null &&
+                    q.startsWith("voltando"))) &&
             Regex(
                 """^(voltando |agora |entao )?(me )?""" +
                     """(manda |mostra |joga |solta |""" +
                     """lanca |bota |passa |descola |""" +
-                    """separa |arruma )?(mais|outros|""" +
-                    """outras)( ai| por favor| please|""" +
-                    """ agora| entao)*$""",
+                    """separa |arruma |quero )?(mais|""" +
+                    """outros|outras)""" + pBDVocativo +
+                    """$""",
             ).matches(q) &&
             !containsAny(
                 q, "review", "forum", "nota", "feed",
@@ -30732,9 +30783,9 @@ class ReiIaBrain(
             """^(voltando |agora |entao )?(me )?""" +
                 """(manda |mostra |joga |solta |""" +
                 """lanca |bota |passa |descola |""" +
-                """separa |arruma )?(mais|outros|""" +
-                """outras)( ai| por favor| please|""" +
-                """ agora| entao)*$""",
+                """separa |arruma |quero )?(mais|""" +
+                """outros|outras)""" + pBDVocativo +
+                """$""",
         ).matches(q)
         val pAURestoPendente = ctx.pendingRequest
             ?.let {
@@ -31133,7 +31184,10 @@ class ReiIaBrain(
         // naipe" herda genero/fonte/semente igual a "mais":
         // verbo coloquial + mais/uns + mesmo naipe/pegada/estilo.
         val isMore = q in setOf("mais", "outros", "outras", "continua", "mais um", "mais uma", "outros parecidos", "mais parecidos", "mais curtinhos", "mais curtinho") ||
-            Regex("""^(voltando |agora |entao )?(me )?(manda |mostra |joga |solta |lanca |bota |passa |descola |separa |arruma )?(mais|continua|outros|outras)( \d+| um| uma| uns| umas| dois| duas| tres| quatro| cinco| seis| sete| oito)?( do mesmo naipe| da mesma pegada| do mesmo estilo| do mesmo tipo| ai| por favor| please| agora| entao)*$""").matches(q) ||
+            Regex(
+                """^(voltando |agora |entao )?(me )?(manda |mostra |joga |solta |lanca |bota |passa |descola |separa |arruma |quero )?(mais|continua|outros|outras)( \d+| um| uma| uns| umas| dois| duas| tres| quatro| cinco| seis| sete| oito)?( do mesmo naipe| da mesma pegada| do mesmo estilo| do mesmo tipo)*""" +
+                    pBDVocativo + """$""",
+            ).matches(q) ||
             Regex("""^mais (\d+|um|uma|dois|tres|quatro|cinco|seis|sete|oito)$""").matches(q) ||
             Regex("""^(me )?(joga|solta|lanca|bota|passa|descola|manda|mostra) (mais )?(uns|umas|outros|outras)( do mesmo naipe| da mesma pegada| do mesmo estilo| do mesmo tipo| ai)?$""").matches(q)
         if (isMore) {
@@ -31144,7 +31198,10 @@ class ReiIaBrain(
             val paresMais = ctx.lastPairs
                 ?.takeIf {
                     qty == null &&
-                        ctx.intent == "recommend"
+                        (ctx.intent == "recommend" ||
+                            // pBD: voltando apos nota
+                            // retoma a estrutura mista.
+                            q.startsWith("voltando"))
                 }
             if (paresMais != null &&
                 ctx.pendingRequest == null

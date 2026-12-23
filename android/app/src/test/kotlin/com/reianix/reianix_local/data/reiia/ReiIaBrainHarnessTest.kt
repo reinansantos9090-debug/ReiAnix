@@ -5057,4 +5057,156 @@ class ReiIaBrainHarnessTest {
         println("HARNESS PLACAR $pass/${corpus.size}")
         assertEquals(corpus.size, pass)
     }
+
+    // pBD R24-2/3/4: giria no rabo do mais,
+    // sim informal e please de enfeite — frases
+    // VARIADAS (mecanismo, nao held-out decorado).
+    @Test
+    fun `pBD mais giria sim informal please pt`() {
+        run { // mais com vocativo mantem 3+3 misto
+            val gw = FakeGateway()
+            var session = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 da biblioteca e 3 do anilist",
+                session); session = s1
+            assertEquals(6, r1.cards.size)
+            assertEquals(3,
+                r1.cards.count { it.animeId > 0 })
+            assertEquals(3,
+                r1.cards.count { it.aniListId != null })
+            gw.calls.clear()
+            val (r2, s2) = turn(gw, "mais ai mano",
+                session); session = s2
+            assertEquals("mais mano ${r2.text}",
+                6, r2.cards.size)
+            assertTrue("fontes ${gw.calls}",
+                gw.calls.contains("recomendarLocal:3") &&
+                    gw.calls.contains(
+                        "recomendarAniList:3"))
+            gw.calls.clear()
+            val (r3, _) = turn(gw, "joga mais vei",
+                session)
+            assertEquals(6, r3.cards.size)
+            assertTrue("fontes2 ${gw.calls}",
+                gw.calls.contains("recomendarLocal:3") &&
+                    gw.calls.contains(
+                        "recomendarAniList:3"))
+            val titles = (r1.cards + r2.cards +
+                r3.cards).map { it.title }
+            assertEquals("sem repetir $titles",
+                titles.size, titles.distinct().size)
+        }
+        run { // voltando apos nota retoma o misto
+            val gw = FakeGateway()
+            var session = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "recomenda 3 da biblioteca e 3 do anilist",
+                session); session = s1
+            assertEquals(6, r1.cards.size)
+            val (r2, s2) = turn(gw, "nota do segundo",
+                session); session = s2
+            assertTrue("nota ${gw.calls}",
+                gw.calls.any { it.startsWith("nota:") })
+            gw.calls.clear()
+            val (r3, _) = turn(gw,
+                "voltando mais ai parca", session)
+            assertEquals("voltando ${r3.text}",
+                6, r3.cards.size)
+            assertTrue("fontes ${gw.calls}",
+                gw.calls.contains("recomendarLocal:3") &&
+                    gw.calls.contains(
+                        "recomendarAniList:3"))
+            assertTrue("sem reviews ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("reviews:") })
+        }
+        // sim informal executa E consome a oferta
+        for (affirm in listOf(
+            "aham manda ai vei", "pode ser pow",
+            "uhum pode mano", "claro que sim cara",
+        )) {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend",
+                    source = "anilist", genre = "Romance",
+                    lastQuantity = 5,
+                    pendingOffer = "complete",
+                    pendingOfferQty = 3,
+                    shownAniListIds =
+                        (101..105).toList(),
+                ),
+                history = listOf(
+                    ReiIaMessage("r1", false,
+                        "Separei 5. Quer que eu complete?",
+                        cards = gw.ani.take(5)),
+                ),
+            )
+            val (r, _) = turn(gw, affirm, session)
+            assertEquals("restante [$affirm] ${r.text}",
+                3, r.cards.size)
+            assertTrue("qty3 [$affirm] ${gw.calls}",
+                gw.calls.contains("recomendarAniList:3"))
+            assertEquals("consumiu [$affirm]",
+                null, r.context?.pendingOffer)
+        }
+        run { // recusa informal mata; sim nao revive
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend",
+                    source = "anilist", genre = "Romance",
+                    lastQuantity = 5,
+                    pendingOffer = "complete",
+                    pendingOfferQty = 3,
+                    shownAniListIds =
+                        (101..105).toList(),
+                ),
+                history = listOf(
+                    ReiIaMessage("r1", false,
+                        "Separei 5. Quer que eu complete?",
+                        cards = gw.ani.take(5)),
+                ),
+            )
+            val (r1, s1) = turn(gw, "deixa assim pow",
+                session)
+            assertEquals(0, r1.cards.size)
+            assertEquals(null, r1.context?.pendingOffer)
+            gw.calls.clear()
+            val (r2, _) = turn(gw, "sim", s1)
+            assertTrue("sim orfao ${r2.text} ${gw.calls}",
+                r2.cards.isEmpty() &&
+                    gw.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        run { // please/thank you de enfeite segue pt
+            val gw = FakeGateway()
+            var session = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "separa 2 de romance de fora please",
+                session); session = s1
+            assertEquals(2, r1.cards.size)
+            assertFalse("ingles vazou ${r1.text}",
+                r1.text.contains("Here are") ||
+                    r1.text.contains("outside your"))
+            val (r2, _) = turn(gw,
+                "manda mais 2 thank you", session)
+            assertEquals("mais thank ${r2.text}",
+                2, r2.cards.size)
+            assertFalse("ingles vazou2 ${r2.text}",
+                r2.text.contains("Here are") ||
+                    r2.text.contains("outside your"))
+        }
+        run { // controle: ingles de verdade segue en
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "show me 2 romance from outside please")
+            assertSemTravei("en controle", r)
+            assertEquals(2, r.cards.size)
+            assertTrue("en ${r.text}",
+                r.text.contains("Here are"))
+        }
+        println("HARNESS pBD-mais-sim-please PASS")
+    }
 }
