@@ -4114,6 +4114,148 @@ class ReiIaBrainHarnessTest {
         println("HARNESS R12 PASS")
     }
 
+    // R13 (rodada13): juiz12 bloqueante 1 —
+    // negacao de clausula+objeto em parafrase
+    // held-out (guardar longe, novos x velhos,
+    // filme x acao, humor com artigo/comple-
+    // mento), positivo executando. Assert de
+    // cards/chamadas, nao so texto.
+    @Test
+    fun `R13 juiz12 negacao clausula objeto`() {
+        run { // guarda: negacao longe do verbo
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "3 de drama de fora", s); s = s1
+            assertFora(r1, 3, "R13 lote")
+            gw.calls.clear()
+            val (rG, _) = turn(gw,
+                "não é pra você guardar " +
+                    "o segundo", s)
+            assertTrue("guardar longe ack " +
+                "${rG.text} ${rG.cards} ${gw.calls}",
+                rG.cards.isEmpty() &&
+                    rG.text.contains(
+                        "não guardo", true) &&
+                    gw.calls.isEmpty())
+            val (rG2, _) = turn(gw,
+                "não quero de jeito nenhum " +
+                    "que guarda o segundo", s)
+            assertTrue("guarda subordinado ack " +
+                "${rG2.text} ${rG2.cards} " +
+                "${gw.calls}",
+                rG2.cards.isEmpty() &&
+                    rG2.text.contains(
+                        "não guardo", true) &&
+                    gw.calls.isEmpty())
+            // positivo antes, negado outro objeto:
+            // executa o positivo.
+            val (rP, _) = turn(gw,
+                "guarda o segundo, não guarda " +
+                    "o primeiro", s)
+            assertTrue("guarda positivo segundo " +
+                "${rP.text} ${rP.cards}",
+                rP.cards.map { it.title } ==
+                    listOf(r1.cards[1].title))
+        }
+        run { // novos negado, velhos positivo
+            val gw = FakeGateway(); var s =
+                ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "quero 2 de mistério de fora", s)
+            s = s1
+            val (r2, s2) = turn(gw, "melhor 4", s)
+            s = s2
+            val velhos = r1.cards.map { it.title }
+            val novos = r2.cards.map { it.title }
+                .filter { it !in velhos }
+            assertTrue("R13 setup novos $novos",
+                novos.isNotEmpty())
+            gw.calls.clear()
+            val (rV, _) = turn(gw,
+                "não fala só dos novos, " +
+                    "fala dos velhos", s)
+            assertTrue("velhos executa " +
+                "${rV.text} ${rV.cards} " +
+                "${gw.calls}",
+                rV.cards.map { it.title } ==
+                    velhos &&
+                    novos.none {
+                        rV.text.contains(it, true)
+                    } && gw.calls.isEmpty())
+            val (rV2, _) = turn(gw,
+                "fala dos velhos, não fala " +
+                    "dos novos", s)
+            assertTrue("velhos ordem inversa " +
+                "${rV2.text} ${rV2.cards}",
+                rV2.cards.map { it.title } ==
+                    velhos)
+        }
+        run { // filme negado longe, acao executa
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "não quero ver nenhum filme " +
+                    "com minha mãe, quero 2 " +
+                    "de ação")
+            assertTrue("acao executa " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.size == 2 &&
+                    gw.calls.any {
+                        it == "generoAni:Action"
+                    } && !r.text.contains(
+                        "com sua mãe", true))
+            val gw2 = FakeGateway()
+            val r2 = ask(gw2,
+                "não quero nenhum filme")
+            assertTrue("filme generico ack " +
+                "${r2.text} ${r2.cards} " +
+                "${gw2.calls}",
+                r2.cards.isEmpty() &&
+                    r2.text.contains(
+                        "não separo", true) &&
+                    gw2.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        run { // humor negado com artigo/complemento
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "não tive um dia ruim, " +
+                    "indica algo")
+            assertTrue("dia ruim negado indica " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    gw.calls.any {
+                        it.startsWith("recomendar")
+                    } && !r.text.contains(
+                        "dia assim pesa", true) &&
+                    !r.text.contains(
+                        "levinho", true))
+            val gw2 = FakeGateway()
+            val r2 = ask(gw2,
+                "não tô com tédio, indica algo")
+            assertTrue("tedio negado indica " +
+                "${r2.text} ${r2.cards} " +
+                "${gw2.calls}",
+                r2.cards.isNotEmpty() &&
+                    !r2.text.contains(
+                        "dia assim pesa", true) &&
+                    !r2.text.contains(
+                        "levinho", true))
+            // positivo em outra clausula acolhe.
+            val gw3 = FakeGateway()
+            val r3 = ask(gw3,
+                "não estou triste, estou pra " +
+                    "baixo, indica algo")
+            assertTrue("pra baixo positivo acolhe " +
+                "${r3.text} ${r3.cards}",
+                r3.cards.isNotEmpty() &&
+                    r3.text.contains(
+                        "dia assim pesa", true))
+        }
+        println("HARNESS R13 PASS")
+    }
+
     @Test
     fun `corpus prints placar`() {
         // Frases exatas dos prints + variante minima de digitacao

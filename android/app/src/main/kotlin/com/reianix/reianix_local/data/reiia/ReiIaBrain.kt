@@ -725,46 +725,139 @@ class ReiIaBrain(
                 """remover|remove|remova|retira|""" +
                 """excluir|exclui|exclua|completar|""" +
                 """completa|complete|falar|fala|""" +
-                """fale|deixa|deixe)\b""",
+                """fale|deixa|deixe|arruma|traz|""" +
+                """sugere)\b""",
         ).findAll(q).toList()
+        // R13 juiz12-1: escopo da negacao e a
+        // clausula governada, nao janela de
+        // tokens: entre o "nao" e o verbo so
+        // palavra-funcao (auxiliar, pronome,
+        // adverbio, subordinador) — "nao e pra
+        // voce guardar" e "nao quero de jeito
+        // nenhum que guarda" negam o verbo
+        // longe; palavra de conteudo quebra o
+        // governo ("nao gostei desse, manda
+        // outro" nao nega o manda; "nao guarda
+        // o primeiro, guarda o segundo" nao
+        // nega o segundo guarda).
         fun verboNegado(m: MatchResult): Boolean {
             val antes = q.substring(0, m.range.first)
             return Regex(
                 """\b(nao|nunca|nem)\s+""" +
-                    """(?:\w+\s+){0,2}$""",
-            ).containsMatchIn(antes) || Regex(
-                """\bnao\s+(?:quero|queria|precisa|""" +
-                    """pode)\s+que\s+""" +
-                    """(?:voce\s+|vc\s+)?$""",
+                    """(?:(?:e|eh|pra|para|voce|vc|""" +
+                    """me|te|se|ele|ela|de|em|""" +
+                    """jeito|forma|hipotese|""" +
+                    """nenhum|nenhuma|algum|""" +
+                    """alguma|mesmo|mais|que|""" +
+                    """quero|queria|querer|""" +
+                    """precisa|preciso|pode|vai|""" +
+                    """vou|vem|tem|esta|ta|fica|""" +
+                    """necessario|necessaria|ha|""" +
+                    """pensar|""" +
+                    """necessidade|""" +
+                    """deixa(?!\s+de\b)|deixe)\s+)*$""",
             ).containsMatchIn(antes)
         }
+        // R13 juiz12-1: clausula do verbo vai
+        // ate o proximo verbo de pedido ou
+        // adversativa; objeto e o conteudo dela
+        // sem palavra-funcao/generica. Positivo
+        // posterior so cancela negacao do mesmo
+        // verbo E mesmo objeto: "nao fala dos
+        // novos, fala dos velhos" nao libera os
+        // novos; "nao quero filme com mae,
+        // quero 2 de acao" nao libera o filme.
+        fun clausulaApos(m: MatchResult): String {
+            val inicio = m.range.last + 1
+            var fim = q.length
+            verbosPedido.firstOrNull {
+                it.range.first > m.range.first
+            }?.let {
+                fim = minOf(fim, it.range.first)
+            }
+            Regex("""\b(mas|porem|entretanto)\b""")
+                .find(q, inicio)?.let {
+                    fim = minOf(fim, it.range.first)
+                }
+            return q.substring(inicio, fim)
+        }
+        fun objetoDe(m: MatchResult): Set<String> =
+            clausulaApos(m).split(" ")
+                .filter { it.isNotBlank() }
+                .filterNot {
+                    it in setOf(
+                        "o", "a", "os", "as", "um",
+                        "uma", "uns", "umas", "de",
+                        "do", "da", "dos", "das",
+                        "em", "no", "na", "nos",
+                        "nas", "pra", "para", "com",
+                        "sem", "que", "voce", "vc",
+                        "me", "te", "se", "ele",
+                        "ela", "esse", "essa",
+                        "isso", "e", "eh", "ai",
+                        "so", "por", "favor",
+                        "nenhum", "nenhuma", "meu",
+                        "minha", "seu", "sua",
+                        "ver", "assistir", "anime",
+                        "animes", "algo", "coisa",
+                        "treco", "opcao", "opcoes",
+                        "ser", "voltar", "volta",
+                        "mais", "nao", "nunca", "nem",
+                        "jeito", "forma",
+                    )
+                }.toSet()
+        fun raizVerbo(v: String): String = when (v) {
+            "guarda", "guarde", "guardar" -> "guard"
+            "tira", "tire", "tirar" -> "tir"
+            "completa", "complete",
+            "completar" -> "complet"
+            "fala", "fale", "falar" -> "fal"
+            "quero", "queria" -> "quer"
+            "deixa", "deixe" -> "deix"
+            "separa", "separe", "separar" -> "separ"
+            "remove", "remova", "retira",
+            "exclui", "exclua", "remover",
+            "excluir" -> "remov"
+            else -> v
+        }
         // Negado sem positivo posterior do mesmo
-        // verbo: "nao guarda o primeiro, guarda o
-        // segundo" nao bloqueia o segundo.
+        // verbo+objeto (negacao generica sem
+        // objeto e cancelada por positivo que
+        // especifica; positivo vazio nao cancela
+        // negacao com objeto).
         fun negacaoEfetiva(
             vararg verbos: String,
         ): Boolean = verbosPedido.withIndex()
             .any { (i, m) ->
                 m.value in verbos && verboNegado(m) &&
                     verbosPedido.drop(i + 1).none {
-                        it.value == m.value &&
-                            !verboNegado(it)
+                        raizVerbo(it.value) ==
+                            raizVerbo(m.value) &&
+                            !verboNegado(it) &&
+                            (objetoDe(m).isEmpty() ||
+                                objetoDe(m).intersect(
+                                    objetoDe(it),
+                                ).isNotEmpty())
                     }
             }
-        fun positivoApos(
-            pos: Int, vararg verbos: String,
-        ): Boolean = verbosPedido.any {
-            it.range.first > pos &&
-                it.value in verbos &&
-                !verboNegado(it)
-        }
+        // Positivo de pedido de verdade (nao
+        // subordinado "que eu quero"): restart
+        // que executa e suprime o ack.
+        fun verboPositivoPedido(
+            m: MatchResult,
+        ): Boolean = !verboNegado(m) && !Regex(
+            """\bque\s+(?:eu\s+|voce\s+|vc\s+)?$""",
+        ).containsMatchIn(
+            q.substring(0, m.range.first),
+        )
         val negacaoVerboRaw =
             verbosPedido.any { verboNegado(it) }
         val positivoAposNegacao =
             verbosPedido.withIndex().any { (i, m) ->
                 verboNegado(m) &&
                     verbosPedido.drop(i + 1).any {
-                        it.value == m.value &&
+                        raizVerbo(it.value) ==
+                            raizVerbo(m.value) &&
                             !verboNegado(it)
                     }
             }
@@ -775,20 +868,40 @@ class ReiIaBrain(
         // estou triste hoje, indica algo" nao
         // acolhe triste; o indica positivo segue
         // pro dispatch generico).
-        val estadoHumorNegado = Regex(
-            """\bnao\s+(?:estou|to|sinto|ando|""" +
-                """estava|tava)\b""" +
-                """(?:\s+\w+){0,3}?\s+""" +
-                """(?:triste|pra baixo|""" +
-                """para baixo)\b""" +
-                """|\bnao\s+(?:me\s+)?sinto\b""" +
-                """(?:\s+\w+){0,3}?\s+triste\b""" +
-                """|\bnao\s+(?:e|eh|foi|era|tive|""" +
-                """tenho)\s+(?:tedio|dia ruim)\b""" +
-                """|\b(?:estou|to)\s+""" +
-                """(?:\w+\s+){0,2}?(?:triste|""" +
-                """pra baixo)\s+nao\b""",
-        ).containsMatchIn(q)
+        // R13 juiz12-1: humor negado por
+        // gatilho, com artigo/complemento entre
+        // verbo de estado e objeto ("nao tive
+        // um dia ruim", "nao to com tedio");
+        // gatilho positivo em outra clausula
+        // ("nao estou triste, estou pra baixo")
+        // continua valendo.
+        val gatilhosHumor = Regex(
+            """\b(pra baixo|para baixo|triste|""" +
+                """tedio|dia ruim)\b""",
+        ).findAll(q).toList()
+        fun humorNegadoEm(m: MatchResult): Boolean {
+            val antes = q.substring(0, m.range.first)
+            val governado = Regex(
+                """\b(nao|nunca|nem)\s+""" +
+                    """(?:(?:estou|to|ando|estava|""" +
+                    """tava|tive|tenho|foi|e|eh|""" +
+                    """era|sinto|me|com|de|um|""" +
+                    """uma|o|a|nada|muito|meio|""" +
+                    """hoje|agora|mais)\s+)*$""",
+            ).containsMatchIn(antes)
+            val depois = q.substring(
+                m.range.last + 1,
+            ).trim()
+            return governado ||
+                depois == "nao" ||
+                depois.startsWith("nao ")
+        }
+        val humorPositivo = gatilhosHumor.any {
+            !humorNegadoEm(it)
+        }
+        val estadoHumorNegado =
+            gatilhosHumor.isNotEmpty() &&
+                !humorPositivo
         val kindNovo = containsAny(
             q, "episodio", "temporada", "nota",
             "review", "forum", "feed",
@@ -1251,37 +1364,52 @@ class ReiIaBrain(
             "recomenda", "manda", "separa",
             "passa",
         )
-        val filmePositivo = verbosPedido
-            .firstOrNull { m ->
-                m.value in filmeVerbos &&
-                    !verboNegado(m) &&
-                    q.substring(m.range.first)
-                        .let { resto ->
-                            "filme" in resto &&
-                                containsAny(
-                                    resto, "meu pai",
-                                    "minha mae",
-                                    "familia",
-                                    "crianca",
-                                    "filho", "filha",
-                                )
-                        }
+        // R13 juiz12-1: filme por clausula+
+        // acompanhante — positivo executavel e
+        // o que nenhum negado posterior do
+        // mesmo acompanhante (ou generico)
+        // derruba; "nao quero ver nenhum filme
+        // com minha mae, quero 2 de acao" nao
+        // libera filme e o positivo de acao
+        // executa no resgate abaixo.
+        fun acompanhanteDe(texto: String): String? =
+            listOf(
+                "minha mae", "meu pai", "familia",
+                "crianca", "filho", "filha",
+            ).firstOrNull { it in texto }
+        val filmePositivos = verbosPedido.filter { m ->
+            m.value in filmeVerbos &&
+                verboPositivoPedido(m) &&
+                "filme" in clausulaApos(m) &&
+                acompanhanteDe(
+                    clausulaApos(m),
+                ) != null
+        }
+        val filmeNegados = verbosPedido.filter { m ->
+            m.value in filmeVerbos &&
+                verboNegado(m) &&
+                "filme" in clausulaApos(m)
+        }
+        val filmePositivo = filmePositivos
+            .lastOrNull { pos ->
+                filmeNegados.none { neg ->
+                    neg.range.first >
+                        pos.range.first &&
+                        (acompanhanteDe(
+                            clausulaApos(neg),
+                        ) == null ||
+                            acompanhanteDe(
+                                clausulaApos(neg),
+                            ) == acompanhanteDe(
+                                clausulaApos(pos),
+                            ))
+                }
             }
-        val filmeNegado =
-            negacaoEfetiva(*filmeVerbos) ||
-                (Regex(
-                    """\bnao\s+(?:\w+\s+){0,2}filme\b""",
-                ).containsMatchIn(q) &&
-                    filmePositivo == null)
-        val textoFilme = if (filmePositivo != null &&
-            verbosPedido.any { m ->
-                m.value in filmeVerbos &&
-                    verboNegado(m) &&
-                    m.range.first <
-                        filmePositivo.range.first
-            }
-        ) q.substring(filmePositivo.range.first)
-        else q
+        val filmeNegado = filmeNegados.isNotEmpty() &&
+            filmePositivo == null
+        val textoFilme = filmePositivo?.let {
+            it.value + clausulaApos(it)
+        } ?: q
         if (containsAny(textoFilme, "filme") &&
             containsAny(
                 textoFilme, "meu pai", "minha mae",
@@ -1291,8 +1419,8 @@ class ReiIaBrain(
                 textoFilme, "indica", "recomenda",
                 "manda", "separa", "quero",
                 "queria",
-            ) && (!filmeNegado ||
-                filmePositivo != null)
+            ) && (filmePositivo != null ||
+                filmeNegados.isEmpty())
         ) {
             val novo = synthesizeRecommend(
                 personality, session, memories,
@@ -1333,6 +1461,44 @@ class ReiIaBrain(
                         "então confere a idade " +
                         "indicada antes: " + novo.text,
                 )
+            }
+        }
+        // R13 juiz12-1: filme negado + positivo
+        // posterior com genero executa o
+        // positivo pela clausula dele ("quero 2
+        // de acao"), sem engolir no filme negado
+        // nem cair no dispatch com a frase toda.
+        if (filmeNegado) {
+            val positivoGenero = verbosPedido
+                .firstOrNull { m ->
+                    verboPositivoPedido(m) &&
+                        m.range.first >
+                        (filmeNegados.firstOrNull()
+                            ?.range?.first ?: -1) &&
+                        genreOf(
+                            m.value + clausulaApos(m),
+                        ) != null
+                }
+            if (positivoGenero != null) {
+                val clausula = positivoGenero.value +
+                    clausulaApos(positivoGenero)
+                val novo = synthesizeRecommend(
+                    personality, session, memories,
+                    memoryEnabled,
+                    quantity = parseQuantity(clausula)
+                        ?: 1,
+                    genre = genreOf(clausula),
+                    source = sourceOf(clausula)
+                        ?: ctx.source ?: "anilist",
+                    seedTitle = null,
+                    shortOnly = false,
+                    longOnly = false,
+                    trending = false,
+                    excludeShown = true,
+                )
+                if (novo.cards.isNotEmpty()) {
+                    return novo
+                }
             }
         }
         // R10 D05: voltar pro portugues + mais N
@@ -1429,20 +1595,51 @@ class ReiIaBrain(
         // R10 E06: humor baixo + "indica algo" e
         // pedido de verdade — entrega um leve,
         // nao so acolhe sem card.
-        if (containsAny(
-                q, "pra baixo", "para baixo", "meio triste",
-                "estou triste", "to triste",
-                "tedio", "dia ruim",
-            ) && containsAny(
-                q, "indica algo", "manda algo",
-                "separa algo", "recomenda algo",
-                "indica um", "manda um",
-            ) && !estadoHumorNegado &&
-            !negacaoEfetiva(
-                "indica", "manda", "separa",
-                "recomenda",
+        // R13 juiz12-1: vale o indica positivo
+        // da propria clausula; humor todo
+        // negado nao acolhe, mas o indica
+        // executa neutro (resgate abaixo).
+        val indicaPositivo = Regex(
+            """\b(indica|manda|separa|""" +
+                """recomenda)\s+(algo|um|uma)\b""",
+        ).findAll(q).any { m ->
+            verbosPedido.any { v ->
+                v.range.first == m.range.first &&
+                    verboPositivoPedido(v)
+            }
+        }
+        val humorGate = containsAny(
+            q, "pra baixo", "para baixo",
+            "meio triste", "estou triste",
+            "to triste", "tedio", "dia ruim",
+        ) && indicaPositivo
+        if (humorGate && estadoHumorNegado) {
+            // Genero/fonte so da clausula do
+            // indica: gatilho negado nao vira
+            // genero ("triste" negado nao e Drama).
+            val clausulaIndica = verbosPedido
+                .firstOrNull { v ->
+                    v.value in setOf(
+                        "indica", "manda", "separa",
+                        "recomenda",
+                    ) && verboPositivoPedido(v)
+                }?.let { it.value + clausulaApos(it) }
+                ?: q
+            val novo = synthesizeRecommend(
+                personality, session, memories,
+                memoryEnabled, quantity = 1,
+                genre = genreOf(clausulaIndica),
+                source = sourceOf(clausulaIndica)
+                    ?: ctx.source ?: "anilist",
+                seedTitle = null, shortOnly = false,
+                longOnly = false, trending = false,
+                excludeShown = true,
             )
-        ) {
+            if (novo.cards.isNotEmpty()) {
+                return novo
+            }
+        }
+        if (humorGate && humorPositivo) {
             val novo = synthesizeRecommend(
                 personality, session, memories,
                 memoryEnabled, quantity = 1,
@@ -1554,31 +1751,33 @@ class ReiIaBrain(
         // dispatch), ack nao engole.
         val primeiroNegado = verbosPedido
             .firstOrNull { verboNegado(it) }
-        val positivoPosterior =
-            primeiroNegado != null &&
-                positivoApos(
-                    primeiroNegado.range.first,
-                    "manda", "troca", "substitui",
-                    "indica", "recomenda", "passa",
-                    "separa", "quero", "queria",
-                    "guarda", "guarde", "guardar",
-                    "tira", "tire", "tirar",
-                    "remove", "remova", "retira",
-                    "exclui", "exclua", "completa",
-                    "complete", "completar",
-                    "fala", "fale", "deixa",
-                    "deixe",
-                )
+        // R13 juiz12-1: positivo de pedido em
+        // qualquer posicao (antes ou depois da
+        // negacao, outro objeto) executa e
+        // suprime o ack — "guarda o segundo,
+        // nao guarda o primeiro" guarda o
+        // segundo; ack so quando so ha negacao.
+        val positivoPedido = verbosPedido.any {
+            verboPositivoPedido(it)
+        }
         val ackNegacao: String? = when {
             primeiroNegado == null ||
-                positivoPosterior -> null
-            filmeNegado && containsAny(q, "filme") &&
-                containsAny(
-                    q, "meu pai", "minha mae",
-                    "familia", "crianca", "filho",
-                    "filha",
-                ) -> "Beleza, não separo filme " +
-                "pra família não — fica como tá."
+                positivoPedido -> null
+            filmeNegado &&
+                containsAny(q, "filme") ->
+                if (containsAny(
+                        q, "meu pai", "minha mae",
+                        "familia", "crianca",
+                        "filho", "filha",
+                    )
+                ) {
+                    "Beleza, não separo filme " +
+                        "pra família não — " +
+                        "fica como tá."
+                } else {
+                    "Beleza, não separo filme " +
+                        "não — fica como tá."
+                }
             containsAny(
                 q, "deixa um anime",
                 "separa um anime", "deixa um pra",
@@ -1634,6 +1833,17 @@ class ReiIaBrain(
                     "queria",
                 ) -> "Beleza, não falo dos " +
                 "novos não — fica como tá."
+            Regex(
+                """\b(?:so\s+)?(?:os|esses|essas|""" +
+                    """dos|das)\s+""" +
+                    """(?:velhos|velhas|antigos|""" +
+                    """antigas)\b""",
+            ).containsMatchIn(q) &&
+                negacaoEfetiva(
+                    "fala", "fale", "quero",
+                    "queria",
+                ) -> "Beleza, não falo dos " +
+                    "velhos não — fica como tá."
             negacaoVerbo &&
                 sourceOf(q) == null &&
                 genreOf(q) == null &&
@@ -1899,14 +2109,98 @@ class ReiIaBrain(
                 "sete" to 7, "oito" to 8,
             )[n]
         }
+        // R13 juiz12-1: novos/velhos por
+        // clausula+objeto — positivo so libera
+        // o objeto da clausula dele e depois da
+        // negacao desse objeto ("nao fala so
+        // dos novos, fala dos velhos" nomeia os
+        // velhos; "fala dos velhos, nao fala
+        // dos novos" idem).
+        fun clausulaTem(
+            m: MatchResult, padrao: String,
+        ): Boolean = Regex(padrao)
+            .containsMatchIn(clausulaApos(m))
+        val negNovosPos = verbosPedido.filter { m ->
+            verboNegado(m) && clausulaTem(
+                m, """\b(?:novos|novas)\b""",
+            )
+        }.maxOfOrNull { it.range.first } ?: -1
         val novosPositivo = verbosPedido.any { m ->
             m.value in setOf("fala", "fale") &&
-                !verboNegado(m) &&
-                Regex(
-                    """\b(?:novos|novas)\b""",
-                ).containsMatchIn(
-                    q.substring(m.range.first),
+                verboPositivoPedido(m) &&
+                m.range.first > negNovosPos &&
+                clausulaTem(
+                    m, """\b(?:novos|novas)\b""",
                 )
+        }
+        val falaVelhosPositivo =
+            verbosPedido.any { m ->
+                m.value in setOf("fala", "fale") &&
+                    verboPositivoPedido(m) &&
+                    clausulaTem(
+                        m,
+                        """\b(?:velhos|velhas|""" +
+                            """antigos|antigas)\b""",
+                    ) && verbosPedido.none { n ->
+                        verboNegado(n) &&
+                            n.range.first >
+                            m.range.first &&
+                            clausulaTem(
+                                n,
+                                """\b(?:velhos|""" +
+                                    """velhas|""" +
+                                    """antigos|""" +
+                                    """antigas)\b""",
+                            )
+                    }
+            }
+        if (falaVelhosPositivo &&
+            batch.size >= 2 &&
+            q.split(" ").size <= 10
+        ) {
+            // Velhos = lote anterior: subconjunto
+            // que ja estava antes dos novos
+            // entrarem, ou o lote anterior
+            // inteiro quando trocou de lote.
+            val lotes = session.history
+                .filter { it.cards.size > 1 }
+                .map { it.cards }
+            val anterior = lotes.dropLast(1)
+                .lastOrNull()
+            val velhos = when {
+                anterior == null -> emptyList()
+                anterior.all { a ->
+                    batch.any {
+                        it.title == a.title
+                    }
+                } && anterior.size < batch.size ->
+                    anterior
+                anterior.none { a ->
+                    batch.any {
+                        it.title == a.title
+                    }
+                } -> anterior
+                else -> anterior.filter { a ->
+                    batch.any {
+                        it.title == a.title
+                    }
+                }
+            }
+            if (velhos.isNotEmpty()) {
+                return ReiIaReply(
+                    "Os velhos são " +
+                        velhos.joinToString(" e ") {
+                            it.title
+                        } +
+                        ". Tá aqui os cards deles.",
+                    cards = velhos,
+                    chips = defaultChips(),
+                    context = ctxLimpo(
+                        velhos,
+                        velhos.firstOrNull(),
+                    ),
+                )
+            }
         }
         if (Regex(
                 """\b(?:os|esses|essas|dos|das|""" +
@@ -1918,9 +2212,7 @@ class ReiIaBrain(
             ).containsMatchIn(q) &&
             batch.size >= 2 &&
             q.split(" ").size <= 8 &&
-            (!negacaoEfetiva(
-                "fala", "fale", "quero", "queria",
-            ) || novosPositivo) &&
+            (novosPositivo || negNovosPos < 0) &&
             (qtyNovos == null ||
                 qtyNovos in 1..batch.size) &&
             genreOf(q) == null &&
@@ -2112,7 +2404,11 @@ class ReiIaBrain(
         // pergunta qual — nunca escolhe o
         // ultimo calado nem inventa lote.
         if (batch.size < 2 &&
-            !negacaoEfetiva("troca", "substitui") &&
+            verbosPedido.any {
+                it.value in setOf(
+                    "troca", "substitui",
+                ) && verboPositivoPedido(it)
+            } &&
             Regex(
                 """\b(?:troca|substitui)\s+""" +
                     """(?:so\s+)?(?:ele|ela|esse|""" +
@@ -2506,12 +2802,10 @@ class ReiIaBrain(
                 """separa|arruma)\s+""" +
                 """(?:um\s+|uma\s+)?outr[oa]\b""",
         ).findAll(q).any { m ->
-            !Regex(
-                """\b(nao|nunca|nem)\s+""" +
-                    """(?:\w+\s+){0,2}$""",
-            ).containsMatchIn(
-                q.substring(0, m.range.first),
-            )
+            verbosPedido.any { v ->
+                v.range.first == m.range.first &&
+                    verboPositivoPedido(v)
+            }
         }
         if (!loteBloqueado && (outroPositivo ||
             Regex("""^outr[oa]\s+mais\b""")
