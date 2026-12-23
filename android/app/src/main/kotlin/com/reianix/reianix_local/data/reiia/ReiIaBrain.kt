@@ -11484,6 +11484,31 @@ class ReiIaBrain(
                 ),
             )
         }
+        // R18 caso 10 (regua Nyx adaptada): tristeza sem
+        // pedido acolhe e oferece escolha (conversar x algo
+        // leve), sem empurrar card nem cair na copy de
+        // vergonha abaixo. Com pedido, segue o fluxo.
+        if (Regex(
+                """\b(?:to|estou|tou) (?:meio )?triste\b|\bmeio triste\b""",
+            ).containsMatchIn(q) && !containsAny(
+                q, "manda", "recomenda", "mostra", "separa",
+                "nota", "review", "indica", "sugere", "quero",
+                "queria", "assistir", "ver um", "ver algo",
+                "algo leve", "curtinho", "de fora",
+                "biblioteca", "anilist",
+                "nao to triste", "nao estou triste",
+                "nao tou triste",
+            ) && genreOf(q) == null && parseQuantity(q) == null
+        ) {
+            return ReiIaReply(
+                "Poxa, entendi. Quer só conversar um pouco ou " +
+                    "prefere que eu separe algo leve pra você?",
+                chips = listOf(
+                    "Só conversa comigo",
+                    "Separa algo leve pra mim",
+                ),
+            )
+        }
         if (Regex(
                 """\bvergonha\b|\bchorei\b|\bchorando\b|\bto triste\b|\bestou triste\b|\btou triste\b""",
             ).containsMatchIn(q) && !containsAny(
@@ -12227,13 +12252,38 @@ class ReiIaBrain(
         }
         // Social de verdade (qa15 #33/#39): acolhe primeiro,
         // sem menu no lugar da resposta.
+        // R18 caso 10 (regua Nyx adaptada): tristeza sem
+        // pedido acolhe e oferece escolha (conversar x algo
+        // leve), sem empurrar card — este ramo capturava
+        // "pra baixo" antes do moodReply e empurrava card
+        // mesmo sem pedido ("oi rei, to meio pra baixo hj").
+        // Com pedido na frase, entrega como antes. Humor
+        // negado nao acolhe nem empurra card daqui.
         if (Regex(
                 """\bsem animo\b|\bsem energia\b|\bdesanimad\w*\b|\bpra baixo\b|\bpara baixo\b|\bsem vontade de nada\b""",
             ).containsMatchIn(q) && !containsAny(
                 q, "manda", "recomenda", "mostra", "separa",
                 "nota", "review",
+                "nao to meio pra baixo", "nao estou meio pra baixo",
+                "nao to pra baixo", "nao estou pra baixo",
+                "nao to para baixo", "nao estou para baixo",
             )
         ) {
+            val semPedido = !containsAny(
+                q, "indica", "sugere", "quero", "queria",
+                "assistir", "ver um", "ver algo", "algo leve",
+                "curtinho", "de fora", "biblioteca", "anilist",
+            ) && genreOf(q) == null && parseQuantity(q) == null
+            if (semPedido) {
+                return ReiIaReply(
+                    "Poxa, entendi. Quer só conversar um pouco ou " +
+                        "prefere que eu separe algo leve pra você?",
+                    chips = listOf(
+                        "Só conversa comigo",
+                        "Separa algo leve pra mim",
+                    ),
+                )
+            }
             val leve = synthesizeRecommend(
                 personality, session, memories, memoryEnabled,
                 quantity = REI_DEFAULT_CARDS,
@@ -36210,6 +36260,10 @@ class ReiIaBrain(
             "nao estou entediada", "nao quero chorar", "nao quero rir",
             "nao to triste", "nao estou triste", "nao to ansioso",
             "nao estou ansioso", "sem tedio",
+            // R18 caso 10: pra baixo negado nao acolhe.
+            "nao to meio pra baixo", "nao estou meio pra baixo",
+            "nao to pra baixo", "nao estou pra baixo",
+            "nao to para baixo", "nao estou para baixo",
             // pB: sono negado mq — objeto negado sai do humor.
             "nao quero dormir", "sem dormir", "nao quero relaxar",
             "nao quero deitar",

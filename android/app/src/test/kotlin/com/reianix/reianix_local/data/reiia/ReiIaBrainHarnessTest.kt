@@ -4960,13 +4960,36 @@ class ReiIaBrainHarnessTest {
         }
         // Tristeza sem pedido: acolhe e oferece escolha,
         // sem empurrar card nem chamar recomendacao.
+        // Assert cobra a regua (caso 10), nao o
+        // comportamento antigo de empurrar card.
+        for (frase in listOf(
+            "oi rei, tô meio pra baixo hj",
+            "oi rei tô meio pra baixo hj",
+            "oi rei, tô meio triste hoje",
+            "oi rei, tô triste hoje",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("triste escolha $frase ${r.text} " +
+                "${r.cards} ${gw.calls}",
+                r.cards.isEmpty() &&
+                    r.text.contains("Poxa, entendi", true) &&
+                    r.text.contains("conversar", true) &&
+                    r.text.contains("algo leve", true) &&
+                    gw.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        // Guarda: tristeza COM pedido continua acolhendo
+        // e entregando card (regua nao barra o pedido).
         run {
             val gw = FakeGateway()
-            val r = ask(gw, "oi rei, tô meio pra baixo hj")
-            assertTrue("triste escolha ${r.text} " +
+            val r = ask(gw,
+                "oi rei, tô meio pra baixo hj, indica algo")
+            assertTrue("triste com pedido ${r.text} " +
                 "${r.cards} ${gw.calls}",
                 r.cards.isNotEmpty() &&
-                    r.text.contains("conversa", true) &&
+                    r.text.contains("Poxa, entendi", true) &&
                     gw.calls.any {
                         it.startsWith("recomendar")
                     })
