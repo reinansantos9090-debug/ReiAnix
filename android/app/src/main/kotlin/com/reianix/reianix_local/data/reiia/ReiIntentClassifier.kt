@@ -942,6 +942,87 @@ object ReiIntentClassifier {
         ),
     )
 
+    // Rodada25: capacidade forma x tema + contraste sem modal.
+    private val RODADA25_EXAMPLES:
+        Map<ReiIntent, List<String>> = mapOf(
+        ReiIntent.CAPACIDADE to listOf(
+            "voce consegue guardar meu genero favorito pra depois",
+            "vc pode lembrar que eu prefiro legenda sempre",
+            "tu sabe anotar o que eu curto assistir",
+            "da pra voce guardar minha preferencia de dublagem",
+            "tem como voce lembrar do estilo que eu mais vejo",
+            "voce e capaz de guardar o que eu te conto",
+            "voce da conta de lembrar minhas preferencias",
+            "consegue lembrar dos titulos que eu ja fechei",
+            "voce pode anotar que eu fujo de terror pesado",
+            "sera que voce consegue guardar meu gosto pra proxima conversa",
+            "voce sabe guardar informacao sobre meu gosto",
+            "da pra vc lembrar em que ponto eu parei na serie",
+            "voce consegue indicar algo no meu estilo",
+            "vc sabe sugerir titulo parecido com o que eu curto",
+            "da pra voce montar uma selecao de romance pra mim",
+            "tem como voce escolher um drama pra eu ver hoje",
+            "voce pode separar uns titulos de comedia ai",
+            "tu consegue recomendar fora da minha colecao",
+            "voce e capaz de indicar pelo meu humor do dia",
+            "consegue sugerir algo curto pra maratonar",
+            "voce consegue abrir a tela de favoritos pra mim",
+            "vc sabe baixar capitulo pra ver sem internet",
+            "da pra voce organizar os titulos por genero",
+            "tem como voce importar minha pasta de videos",
+            "voce pode apagar um titulo da colecao por mim",
+            "tu consegue marcar um episodio como visto",
+            "voce sabe mexer nas configuracoes do player",
+            "consegue trocar a legenda do episodio pra mim",
+            "pra que voce serve aqui dentro",
+            "o que voce faz nesse aplicativo",
+            "como e que voce funciona por dentro",
+            "voce entende giria e escrita errada",
+            "voce manja de manga alem de anime",
+            "voce aprende com as nossas conversas",
+            "sem wifi voce continua respondendo",
+            "que tipo de pedido voce aceita aqui",
+        ),
+        ReiIntent.MEMORIA to listOf(
+            "guarda meu genero favorito pra depois",
+            "lembra que eu prefiro legenda sempre",
+            "voce lembra do estilo que eu mais vejo",
+            "anota que eu fujo de terror pesado",
+            "voce guarda o que eu te conto",
+            "em que ponto eu parei na serie",
+            "voce sabe meu genero favorito",
+            "sabe em que ponto eu parei",
+            "voce sabe o que eu curto assistir",
+            "sabe o que eu gosto de ver",
+            "voce sabe quais generos eu prefiro",
+            "sabe meu estilo de anime",
+            "voce lembra do que eu curto",
+            "voce guarda minhas preferencias",
+            "sabe onde eu parei na serie",
+            "voce sabe meu horario de estudo",
+        ),
+        ReiIntent.RECOMENDACAO to listOf(
+            "indica algo no meu estilo ai",
+            "sugere um titulo parecido com o que eu curto",
+            "monta uma lista de romance pra mim",
+            "escolhe um drama pra eu ver hoje",
+            "separa uns titulos de comedia ai",
+            "recomenda algo fora da minha colecao",
+            "quero algo curto pra maratonar",
+            "voce indica um romance bom ai",
+        ),
+        ReiIntent.AJUDA_APP to listOf(
+            "como abro a tela de favoritos",
+            "onde baixo capitulo pra ver sem internet",
+            "como organizo os titulos por genero",
+            "como importo minha pasta de videos",
+            "como apago um titulo da colecao",
+            "onde marco um episodio como visto",
+            "como mexo nas configuracoes do player",
+            "onde troco a legenda do episodio",
+        ),
+    )
+
     private val SLANG = mapOf(
         "vc" to "voce", "vcs" to "voces", "pra" to "para",
         "pro" to "para", "ta" to "esta", "to" to "estou",
@@ -1011,7 +1092,8 @@ object ReiIntentClassifier {
     val embeddedExampleCount: Int
         get() = EXAMPLES.values.sumOf { it.size } +
             BATTERY_EXAMPLES.values.sumOf { it.size } +
-            RODADA24_EXAMPLES.values.sumOf { it.size }
+            RODADA24_EXAMPLES.values.sumOf { it.size } +
+            RODADA25_EXAMPLES.values.sumOf { it.size }
 
     /** Nº de features unigrama+bigrama do modelo ativo. */
     val vocabularySize: Int get() = currentModel().idf.size
@@ -1118,7 +1200,8 @@ object ReiIntentClassifier {
         weight: Double,
     ): Sequence<WeightedExample> =
         (EXAMPLES.entries + BATTERY_EXAMPLES.entries +
-            RODADA24_EXAMPLES.entries).asSequence()
+            RODADA24_EXAMPLES.entries +
+            RODADA25_EXAMPLES.entries).asSequence()
             .flatMap { (intent, examples) ->
                 examples.asSequence().map {
                     WeightedExample(intent, it, weight)
@@ -1281,6 +1364,43 @@ object ReiIntentClassifier {
     private fun shapeFeatures(tokens: List<String>): List<String> {
         val s = tokens.toSet()
         val out = ArrayList<String>()
+        // Rodada25: forma-capacidade modal+infinitivo manda
+        // sobre tema (suprime shapes tematicas, x4 total).
+        fun infinitivo(t: String) = t != "ser" &&
+            ((t.length >= 4 && (t.endsWith("ar") ||
+                t.endsWith("er") || t.endsWith("ir"))) ||
+                t in setOf("ler", "ver", "por", "dar", "ir"))
+        var formaCap = false
+        for (i in tokens.indices) {
+            val t = tokens[i]
+            val prox = tokens.drop(i + 1).take(3)
+            if (t in setOf("consegue", "consiga", "conseguir",
+                    "capaz") && prox.any { infinitivo(it) }
+            ) formaCap = true
+            if (t == "da" && prox.take(2) ==
+                listOf("conta", "de")
+            ) formaCap = true
+            if (t in setOf("voce", "tu") &&
+                prox.firstOrNull() in setOf("pode", "sabe") &&
+                prox.drop(1).any { infinitivo(it) }
+            ) formaCap = true
+            if (i == 0 && t in setOf("sabe", "pode") &&
+                prox.any { infinitivo(it) }
+            ) formaCap = true
+            if (t == "da" && prox.firstOrNull() == "para" &&
+                prox.any { it in setOf("voce", "tu", "te") } &&
+                prox.any { infinitivo(it) }
+            ) formaCap = true
+            if (t == "tem" && prox.firstOrNull() == "como" &&
+                prox.any { it in setOf("voce", "tu") } &&
+                prox.any { infinitivo(it) }
+            ) formaCap = true
+        }
+        if (formaCap) {
+            return listOf(
+                "__forma_capacidade__", "__forma_capacidade__",
+            )
+        }
         val pessoal = s.any { it in PESSOAL }
         if (pessoal && s.any { it in HISTORICO }) {
             out += "__pessoal_historico__"
