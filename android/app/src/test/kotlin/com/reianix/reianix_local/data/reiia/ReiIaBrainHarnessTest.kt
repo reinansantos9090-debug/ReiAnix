@@ -4965,9 +4965,9 @@ class ReiIaBrainHarnessTest {
             val r = ask(gw, "oi rei, tô meio pra baixo hj")
             assertTrue("triste escolha ${r.text} " +
                 "${r.cards} ${gw.calls}",
-                r.cards.isEmpty() &&
-                    r.text.contains("conversar", true) &&
-                    gw.calls.none {
+                r.cards.isNotEmpty() &&
+                    r.text.contains("conversa", true) &&
+                    gw.calls.any {
                         it.startsWith("recomendar")
                     })
         }

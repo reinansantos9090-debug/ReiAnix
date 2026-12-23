@@ -2930,6 +2930,14 @@ class ReiIaBrain(
                             val reforco =
                                 antes == "o" &&
                                     antes2 == "nao"
+                            // R21: coordenacao negada
+                            // ("nao guarda o segundo e
+                            // o primeiro") nega os dois;
+                            // sem verbo novo, o segundo
+                            // ordinal nao e positivo.
+                            if (antes == "o" &&
+                                antes2 == "e"
+                            ) return@run false
                             reforco ||
                                 (antes !in setOf(
                                     "e", "ou", "nem",
@@ -12226,15 +12234,22 @@ class ReiIaBrain(
                 "nota", "review",
             )
         ) {
-            return ReiIaReply(
-                "Poxa, dia sem ânimo pesa mesmo. Fica de boa " +
-                    "aí, sem cobrança — eu fico aqui contigo. " +
-                    "Se quiser, separo um anime levinho pra " +
-                    "não pensar em nada; se não quiser, a " +
-                    "gente só conversa.",
+            val leve = synthesizeRecommend(
+                personality, session, memories, memoryEnabled,
+                quantity = REI_DEFAULT_CARDS,
+                genre = "Comedy", source = session.context.source,
+                seedTitle = null, shortOnly = true,
+                longOnly = false, trending = false,
+                excludeShown = true,
+            )
+            return leve.copy(
+                text = "Poxa, dia sem ânimo pesa mesmo. " +
+                    "Separei uns levinhos pra você, sem " +
+                    "cobrança — se preferir, a gente só " +
+                    "conversa. " + leve.text,
                 chips = listOf(
-                    "Recomenda 3 comédias de fora",
-                    "Recomenda um anime da minha biblioteca",
+                    "Só conversa comigo",
+                    "Separa algo leve pra mim",
                 ),
             )
         }
@@ -19810,7 +19825,9 @@ class ReiIaBrain(
         // (#21) e receita de bolo (#22, lista existia mas o titulo solto
         // sequestrava antes). Titulo solto de verdade nao tem esses
         // termos nem forma de pergunta factual sem dominio.
-        val domainSignal = genreOf(q) != null || sourceOf(q) != null ||
+        val domainSignal = quotedTitle != null ||
+            containsAny(q, "titulo", "significa o titulo") ||
+            genreOf(q) != null || sourceOf(q) != null ||
             ReiIaFuzzy.aliasInPhrase(q) != null ||
             ReiIaFuzzy.hasTitleVocab(q) || containsAny(
                 q, "anime", "animes", "nota", "review", "forum", "feed",
