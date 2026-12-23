@@ -6214,6 +6214,110 @@ class ReiIaBrainHarnessTest {
         println("HARNESS identidade-capacidade PASS")
     }
 
+    // Orgulho (reforco Reinan 2026-12-23 18:23): Rei fala
+    // do ReiAnix como mascote/assistente virtual criado
+    // pela equipe do Reinan, com orgulho, 1a pessoa,
+    // 1-2 frases, sem inventar funcao e sem copiar a Nyx.
+    // Capacidade cita biblioteca local + acesso ao
+    // AniList/comunidade; limite vira convite.
+    @Test
+    fun `orgulho identidade capacidade comunidade biblioteca`() {
+        val identidade = listOf(
+            "quem é você?", "qual seu nome?", "se apresenta",
+        )
+        for (q in identidade) {
+            val r = ask(FakeGateway(), q)
+            assertSemTravei(q, r)
+            assertSemGenerico(r)
+            for (t in listOf(
+                "eu sou o Rei",
+                "mascote e assistente virtual do ReiAnix",
+                "criado pela equipe do Reinan",
+                "orgulho", "biblioteca local", "AniList",
+            )) assertTrue("$q falta [$t]: ${r.text}",
+                r.text.contains(t, true))
+            assertFalse("$q cuido: ${r.text}",
+                r.text.contains("cuido da biblioteca", true))
+            assertTrue("$q frases: ${r.text}",
+                r.text.count { it == '.' || it == '?' } <= 2)
+        }
+        val capacidade = listOf(
+            "o que você faz?", "oque você consegue fazer?",
+            "quais são suas capacidades?",
+        )
+        for (q in capacidade) {
+            val r = ask(FakeGateway(), q)
+            assertSemTravei(q, r)
+            assertCapacidade(r)
+            for (t in listOf(
+                "consigo sim", "orgulho", "biblioteca local",
+                "AniList", "reviews", "fórum", "feed",
+                "comunidade", "onde você parou",
+            )) assertTrue("$q falta [$t]: ${r.text}",
+                r.text.contains(t, true))
+            assertTrue("$q frases: ${r.text}",
+                r.text.count { it == '.' || it == '?' } <= 2)
+        }
+        // Multi do print: orgulho sem perder faceta.
+        val multi = ask(FakeGateway(),
+            "voce consegue fazer mesmo? quais seu nome? " +
+                "e quem te criou?")
+        assertSemTravei("multi orgulho", multi)
+        for (t in listOf(
+            "consigo sim", "orgulho", "eu sou o Rei",
+            "criado pela equipe do Reinan",
+            "biblioteca local", "AniList", "feed",
+        )) assertTrue("multi falta [$t]: ${multi.text}",
+            multi.text.contains(t, true))
+        assertTrue("multi frases: ${multi.text}",
+            multi.text.count { it == '.' || it == '?' } <= 2)
+        // Criador/Nyx/IA: identidade propria, sem medir.
+        val criador = ask(FakeGateway(), "quem te criou?")
+        assertSemTravei("criador", criador)
+        for (t in listOf(
+            "fui criado pela equipe do Reinan", "orgulho",
+            "mascote e assistente virtual do ReiAnix",
+        )) assertTrue("criador falta [$t]: ${criador.text}",
+            criador.text.contains(t, true))
+        val nyx = ask(FakeGateway(), "você é a Nyx?")
+        assertSemTravei("nyx", nyx)
+        for (t in listOf(
+            "não sou a nyx não", "eu sou o Rei",
+            "criado pela equipe do Reinan", "orgulho",
+            "biblioteca local", "comunidade do AniList",
+        )) assertTrue("nyx falta [$t]: ${nyx.text}",
+            nyx.text.contains(t, true))
+        assertFalse("nyx manjo: ${nyx.text}",
+            nyx.text.contains("manjo igual", true))
+        assertFalse("nyx myanimes: ${nyx.text}",
+            nyx.text.contains("MyAnimes", true))
+        val ia = ask(FakeGateway(), "você é uma IA?")
+        assertSemTravei("ia", ia)
+        for (t in listOf(
+            "sou uma ia sim",
+            "mascote e assistente virtual do ReiAnix",
+            "criado pela equipe do Reinan",
+        )) assertTrue("ia falta [$t]: ${ia.text}",
+            ia.text.contains(t, true))
+        // Limite offline vira convite local, sem prometer
+        // AniList sem conexao.
+        val offline = ask(FakeGateway(),
+            "você consegue responder sem internet?")
+        assertSemTravei("offline", offline)
+        for (t in listOf(
+            "consigo sim", "biblioteca local", "AniList",
+        )) assertTrue("offline falta [$t]: ${offline.text}",
+            offline.text.contains(t, true))
+        assertTrue("offline frases: ${offline.text}",
+            offline.text.count { it == '.' || it == '?' } <= 2)
+        // Controle: nome curto nao incha.
+        val soRei = ask(FakeGateway(),
+            "seu nome é Rei IA ou só Rei?")
+        assertTrue("so rei: ${soRei.text}",
+            soRei.text.contains("Só Rei mesmo", true))
+        println("HARNESS orgulho PASS")
+    }
+
     @Test
     fun `R25 abstencao orfaos e titulo novo vence`() {
         // Orfaos em sessao nova: pergunta curta.
