@@ -105,6 +105,8 @@ import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
 import com.reianix.reianix_local.data.reiia.ReiIaThinking
 import com.reianix.reianix_local.data.reiia.ReiReplyKind
+// pAE: import teto tela — REI_MAX_CARDS na tela.
+import com.reianix.reianix_local.data.reiia.REI_MAX_CARDS
 import com.reianix.reianix_local.data.reiia.ReiConversation
 import com.reianix.reianix_local.data.reiia.ReiIaState
 import com.reianix.reianix_local.data.reiia.ReiIaStore
@@ -425,7 +427,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     text = cleanText,
                     sourceLabel = reply.sourceLabel,
                     originLabel = reply.originLabel,
-                    cards = reply.cards,
+                    // pAE: teto cards tela — mesma
+                    // verdade do Brain e do Store (8).
+                    cards = reply.cards.take(REI_MAX_CARDS),
                     chips = reply.chips,
                     memoryProposal = reply.memoryProposal,
                 )
@@ -461,6 +465,45 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 )
                 persist(withUser.copy(messages = withUser.messages + interrupted))
                 throw cancelled
+            } catch (e: Exception) {
+                // pAE: borda crash send — falha fora do
+                // Brain tambem nao derruba o app nem
+                // trava o busy; pedido fica pendente.
+                session = session.copy(
+                    context = session.context.copy(
+                        pendingRequest = question,
+                    ),
+                )
+                val failed = ReiIaMessage(
+                    id = UUID.randomUUID().toString(),
+                    fromUser = false,
+                    text = "Travei tentando responder " +
+                        "isso agora — não vou fingir " +
+                        "que deu certo. Fala \u201ctenta " +
+                        "de novo\u201d que eu tento outra vez.",
+                )
+                persist(
+                    withUser.copy(
+                        messages = withUser.messages +
+                            failed,
+                        context = session.context,
+                    ),
+                )
+            } catch (e: StackOverflowError) {
+                val failed = ReiIaMessage(
+                    id = UUID.randomUUID().toString(),
+                    fromUser = false,
+                    text = "Travei tentando responder " +
+                        "isso agora — não vou fingir " +
+                        "que deu certo. Fala \u201ctenta " +
+                        "de novo\u201d que eu tento outra vez.",
+                )
+                persist(
+                    withUser.copy(
+                        messages = withUser.messages +
+                            failed,
+                    ),
+                )
             } finally {
                 busy = false
                 job = null
