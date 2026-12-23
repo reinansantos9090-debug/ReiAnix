@@ -7295,11 +7295,9 @@ class ReiIaBrain(
                 ).containsMatchIn(q)
             ) {
                 return ReiIaReply(
-                    "Marcar como assistido eu não marco por você " +
-                        "não — eu só leio sua biblioteca e o AniList " +
-                        "aqui. O progresso você ajusta no próprio " +
-                        "anime, no ReiAnix. Quer que eu veja onde " +
-                        "você parou?",
+                    "Marcar por você eu não marco — o progresso " +
+                        "você ajusta no próprio anime. Quer que eu " +
+                        "veja onde você parou?",
                     chips = listOf("O que eu estava assistindo?"),
                 )
             }
@@ -7312,11 +7310,9 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    "Pausar o episódio eu não consigo não — eu não " +
-                        "controlo o player daqui, só converso e " +
-                        "consulto sua biblioteca e o AniList. Pausa " +
-                        "aí no player que eu espero. Quer ajuda com " +
-                        "um anime depois?",
+                    "Pausar eu não consigo — o player é contigo " +
+                        "aí. Pausa que eu espero; quando voltar, me " +
+                        "fala o anime que eu vejo a nota dele.",
                     chips = defaultChips(),
                 )
             }
@@ -7328,12 +7324,10 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    "Quanto espaço os downloads ocupam eu não sei " +
-                        "daqui, e não vou inventar um caminho que eu " +
-                        "não confirmei. Dá uma olhada nas " +
-                        "configurações do ReiAnix ou no armazenamento " +
-                        "do aparelho — é lá que esse tamanho aparece. " +
-                        "Quer ajuda com um anime?",
+                    "Esse tamanho eu não vejo daqui — ele aparece " +
+                        "no armazenamento do aparelho. Quer que eu " +
+                        "veja quais animes da biblioteca têm mais " +
+                        "episódios?",
                     chips = defaultChips(),
                 )
             }
@@ -7987,11 +7981,9 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    "Quem faz a voz de personagem eu não tenho " +
-                        "esse campo daqui — não " +
-                        "vou trocar a pessoa nem chutar. Posso te " +
-                        "mostrar a nota, as reviews ou o fórum do " +
-                        "anime. Quer?",
+                    "Quem faz a voz eu não vejo daqui, e não vou " +
+                        "chutar. Quer que eu veja o que o fórum fala " +
+                        "desse anime?",
                     chips = defaultChips(),
                 )
             }
@@ -8060,12 +8052,10 @@ class ReiIaBrain(
                 val pHAgeN = Regex("""de (\d+) anos""").find(q)
                     ?.groupValues?.get(1) ?: "essa idade"
                 return ReiIaReply(
-                    "Se uma criança de $pHAgeN anos pode assistir " +
-                        "$pHT eu não afirmo daqui — a classificação " +
-                        "indicativa não vem nesse dado, " +
-                        "e não vou chutar faixa etária. Confere a " +
-                        "classificação no próprio anime antes. " +
-                        "Quer um levinho pra ver junto?",
+                    "Isso eu não afirmo — a classificação " +
+                        "indicativa não vem pra mim, confere no " +
+                        "próprio anime antes. Quer que eu separe um " +
+                        "levinho pra ver junto?",
                     chips = listOf(
                         "Recomenda 3 de fora para ver com criança",
                     ),
@@ -8998,11 +8988,9 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    "Dublado é quando as vozes são regravadas em " +
-                        "português, então você só ouve. Legendado " +
-                        "mantém o áudio original, geralmente japonês, " +
-                        "e você lê o texto em português na tela. " +
-                        "Quer que eu separe animes de algum gênero?",
+                    "Dublado: vozes em português, você só ouve. " +
+                        "Legendado: áudio original e texto em " +
+                        "português na tela.",
                     chips = defaultChips(),
                 )
             }
@@ -18986,10 +18974,8 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Medo eu não sinto não — sou o Rei, um assistente " +
-                    "aqui no seu ReiAnix, não uma pessoa. O que eu " +
-                    "faço é estar aqui quando você abre e cuidar bem " +
-                    "da sua biblioteca e das suas perguntas.",
+                "Medo eu não sinto não — sou o Rei, não uma " +
+                    "pessoa. Mas tô aqui quando você chamar.",
                 chips = defaultChips(), context = ctx,
             )
         }
@@ -24113,15 +24099,13 @@ class ReiIaBrain(
                 // pB: offline nao frente — sim/nao primeiro tambem
                 // com o qualificador que inverte a resposta.
                 if (enOff) {
-                    "No — not without internet. I can only check community scores, " +
-                        "reviews and forum with internet, because I search AniList live. " +
-                        "Say \u201ctry again\u201d when your connection is back and I will " +
-                        "search. Offline, I can still chat and recommend from your library."
+                    "Without internet I can't check scores, reviews or the " +
+                        "forum — I search AniList live for that. Want me to " +
+                        "recommend from your library meanwhile?"
                 } else {
-                    "Não consigo sem internet não — nota, review e fórum da comunidade " +
-                        "eu só vejo com internet, porque busco no AniList na hora. " +
-                        "Fala “tenta de novo” quando a conexão voltar que eu pesquiso. " +
-                        "Sem conexão, eu converso e recomendo da sua biblioteca normalmente."
+                    "Sem internet eu não vejo nota, review nem fórum — isso eu " +
+                        "busco no AniList na hora. Quer que eu recomende da sua " +
+                        "biblioteca enquanto isso?"
                 },
                 chips = if (enOff) {
                     listOf("Recommend an anime from my library")
@@ -28588,7 +28572,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "nota", "review", "forum", "discussao", "feed", "recomenda") // pE: ramo guarda 3
         ) {
             return ReiIaReply(
-                "Não sou a Nyx não — eu sou o Rei, o assistente aqui do ReiAnix.",
+                "Não sou não — eu sou o Rei. Bora achar um anime bom pra hoje?",
                 chips = defaultChips(),
             )
         }
@@ -28750,7 +28734,7 @@ class ReiIaBrain(
             Regex("""\b(ia|robo|robozinho|bot|chatbot|programa|maquina)\b""").containsMatchIn(q)
         if (!pDReq && containsAny(q, "voce e", "voce eh") && iaTerms) { // pE: ramo guarda 8
             return ReiIaReply(
-                "Sou sim, uma IA — o Rei, assistente do ReiAnix. Te ajudo a achar anime e cuidar da sua biblioteca.",
+                "Sou sim — eu sou o Rei. Me fala um gênero que eu já separo um anime pra você.",
                 chips = defaultChips(),
             )
         }
@@ -29165,9 +29149,8 @@ class ReiIaBrain(
             containsAny(q, "app", "reianix", "tela", "biblioteca", "player"))
         if (freezing) {
             return ReiIaReply(
-                "Se o app tá travando, tenta nessa ordem: fecha o ReiAnix de vez e abre de novo; " +
-                    "se continuar, reinicia o celular e confere se tem espaço livre e se o app tá atualizado. " +
-                    "Se travar sempre na mesma tela, me fala qual é — a inicial, a biblioteca ou o player — que eu te guio daí.",
+                "Fecha o ReiAnix de vez e abre de novo — costuma resolver. " +
+                    "Se travar de novo, me fala em qual tela que eu te guio daí.",
                 chips = listOf("Como adiciono meus animes?", "Não encontro um anime"),
             )
         }
@@ -33507,7 +33490,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Sou sim, uma IA — o Rei, assistente do ReiAnix. Te ajudo a achar anime e cuidar da sua biblioteca.",
+                "Sou sim — eu sou o Rei. Me fala um gênero que eu já separo um anime pra você.",
                 chips = defaultChips(),
             )
         }
@@ -39052,14 +39035,15 @@ class ReiIaBrain(
         // (Copy 2), streak>=2 varia pelo numero.
         fun pAKCrashText(streak: Int): String =
             when {
-                // pAX copy crash: prefixo Travei e
-                // contador variando (anti-repeticao),
-                // sem ar de sistema.
+                // Copy R24: prefixo Travei, sem contador
+                // "(3ª vez)" (soa log); alterna a frase
+                // p/ nunca repetir identico.
+                streak >= 2 && streak % 2 == 0 ->
+                    "Travei de novo aqui, foi mal. Me manda " +
+                        "só o nome do anime que eu respondo direto."
                 streak >= 2 ->
-                    "Travei de novo aqui " +
-                        "(${streak + 1}ª vez). Me manda " +
-                        "um pedaço por vez — só o nome " +
-                        "do anime — que eu respondo direto."
+                    "Travei outra vez aqui, desculpa. Me fala " +
+                        "só o nome do anime que eu vou direto nele."
                 streak == 1 ->
                     "Travei de novo nesse pedido. " +
                         "Me fala só a parte que importa " +
