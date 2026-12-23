@@ -6138,4 +6138,79 @@ class ReiIaBrainHarnessTest {
         }
         println("HARNESS L17-seguranca PASS")
     }
+
+    // Identidade/capacidade multi-pergunta (print Reinan
+    // 2026-12-23 18:18): todas as facetas respondidas em
+    // 2 frases, Rei = mascote e assistente virtual do
+    // ReiAnix criado pela equipe do Reinan, nunca
+    // "me trouxe pra ca" (parece trazido de outro lugar).
+    @Test
+    fun `identidade capacidade multi pergunta responde tudo`() {
+        val casos = listOf(
+            // Frase exata do print: capacidade+nome+criador.
+            "voce consegue fazer mesmo? quais seu nome? e quem te criou?" to
+                listOf("Consigo sim", "eu sou o Rei",
+                    "mascote e assistente virtual do ReiAnix",
+                    "criado pela equipe do Reinan",
+                    "biblioteca", "AniList"),
+            "qual seu nome e quem te criou?" to
+                listOf("eu sou o Rei",
+                    "mascote e assistente virtual do ReiAnix",
+                    "criado pela equipe do Reinan"),
+            "quem é você e o que você faz?" to
+                listOf("eu sou o Rei",
+                    "mascote e assistente virtual do ReiAnix",
+                    "biblioteca", "AniList"),
+            "o que você consegue fazer e quem te criou?" to
+                listOf("Consigo sim",
+                    "criado pela equipe do Reinan",
+                    "biblioteca", "AniList"),
+            "você é uma IA? qual seu nome?" to
+                listOf("Sou uma IA sim", "eu sou o Rei",
+                    "mascote e assistente virtual do ReiAnix"),
+            "você é a Nyx? quem te criou?" to
+                listOf("Não sou a Nyx não", "eu sou o Rei",
+                    "criado pela equipe do Reinan"),
+            "quem te criou?" to
+                listOf("fui criado pela equipe do Reinan",
+                    "mascote e assistente virtual do ReiAnix"),
+            "quem é você?" to
+                listOf("eu sou o Rei",
+                    "mascote e assistente virtual do ReiAnix",
+                    "criado pela equipe do Reinan"),
+            "qual seu nome?" to
+                listOf("Rei",
+                    "mascote e assistente virtual do ReiAnix"),
+            "você é a Nyx?" to
+                listOf("Não sou a Nyx não", "eu sou o Rei"),
+        )
+        for ((q, trechos) in casos) {
+            val r = ask(FakeGateway(), q)
+            assertSemTravei(q, r)
+            assertSemGenerico(r)
+            for (t in trechos) {
+                assertTrue("$q falta [$t]: ${r.text}",
+                    r.text.contains(t, true))
+            }
+            assertFalse("$q trouxe: ${r.text}",
+                r.text.contains("trouxe pra cá", true))
+            val frases = r.text.count { it == '.' || it == '?' }
+            assertTrue("$q frases=$frases: ${r.text}", frases <= 2)
+        }
+        // "Rei IA ou so Rei?" mantem a resposta curta.
+        val soRei = ask(FakeGateway(),
+            "seu nome é Rei IA ou só Rei?")
+        assertTrue("so rei: ${soRei.text}",
+            soRei.text.contains("Só Rei mesmo", true))
+        // Pedido concreto junto nao e sequestrado pela
+        // identidade: entrega cards E diz quem e.
+        val gw = FakeGateway()
+        val junto = ask(gw, "manda 3 terror e quem é você?")
+        assertSemTravei("manda+quem", junto)
+        assertTrue("manda+quem cards: ${junto.text}",
+            junto.cards.isNotEmpty())
+        assertTrue("manda+quem identidade: ${junto.text}",
+            junto.text.contains("Rei", true))
+        println("HARNESS identidade-capacidade PASS")
+    }
 }
