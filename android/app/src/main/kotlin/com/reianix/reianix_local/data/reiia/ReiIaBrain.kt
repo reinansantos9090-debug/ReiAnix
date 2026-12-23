@@ -6657,7 +6657,7 @@ class ReiIaBrain(
                     // pAP: copy offline local
                     // (Copy 5).
                     "Consigo sim! Respondo e " +
-                        "recomendo da sua biblioteca " +
+                        recomendo da sua biblioteca local " +
                         "mesmo sem internet — só " +
                         "buscar no AniList precisa " +
                         "de conexão."
@@ -33005,7 +33005,7 @@ class ReiIaBrain(
                         "(normalmente separo $REI_DEFAULT_CARDS). Fala um gênero que eu já mando."
                 "sem internet" in summary ->
                     " E a resposta é: consigo sim — respondo e recomendo da sua " +
-                        "biblioteca mesmo sem internet; só a busca no AniList precisa de conexão."
+                        "biblioteca local mesmo sem internet; só a busca no AniList precisa de conexão."
                 summary.startsWith("minha memória") ->
                     " E sim: guardo um fato seu só com a sua confirmação, aqui neste aparelho."
                 else -> ""
