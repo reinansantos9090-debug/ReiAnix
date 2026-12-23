@@ -3643,7 +3643,7 @@ class ReiIaBrainHarnessTest {
             val r2 = ask(gw2,
                 "não tô triste, indica algo")
             assertFalse("humor negado sem acolhimento ${r2.text}",
-                r2.text.contains("dia assim pesa", true))
+                r2.text.contains("Poxa, entendi", true))
         }
         run { // juiz10-3: deixa amanha explicito vence
             val gw = FakeGateway()
@@ -3684,7 +3684,8 @@ class ReiIaBrainHarnessTest {
             assertTrue("opiniao alta recomenda ${rAlta.text}",
                 rAlta.text.contains(
                     "Recomendo sim", true) &&
-                    rAlta.text.contains("7,5"))
+                    rAlta.text.contains(
+                        "nota é boa", true))
         }
         run { // juiz10 nao-bloq: ack positivo, D01 titulo, troca genero
             val gw = FakeGateway()
@@ -3916,7 +3917,7 @@ class ReiIaBrainHarnessTest {
                     it.startsWith("recomendar")
                 })
             assertTrue("filme negado ack ${r.text}",
-                r.text.contains("não separo", true))
+                r.text.contains("não indico filme", true))
             val gw2 = FakeGateway()
             val r2 = ask(gw2,
                 "não quero que separa filme " +
@@ -3949,7 +3950,7 @@ class ReiIaBrainHarnessTest {
             assertFalse("humor negado sem pesa " +
                 "${r.text}",
                 r.text.contains(
-                    "dia assim pesa", true) ||
+                    "Poxa, entendi", true) ||
                     r.text.contains(
                         "levinho", true))
             val gw2 = FakeGateway()
@@ -3959,7 +3960,7 @@ class ReiIaBrainHarnessTest {
             assertFalse("humor negado2 sem pesa " +
                 "${r2.text}",
                 r2.text.contains(
-                    "dia assim pesa", true))
+                    "Poxa, entendi", true))
         }
         run { // guarda/tira/completa/fala negados
             val gw = FakeGateway(); var s =
@@ -4212,7 +4213,7 @@ class ReiIaBrainHarnessTest {
                 "${gw2.calls}",
                 r2.cards.isEmpty() &&
                     r2.text.contains(
-                        "não separo", true) &&
+                        "não indico filme", true) &&
                     gw2.calls.none {
                         it.startsWith("recomendar")
                     })
@@ -4228,7 +4229,7 @@ class ReiIaBrainHarnessTest {
                     gw.calls.any {
                         it.startsWith("recomendar")
                     } && !r.text.contains(
-                        "dia assim pesa", true) &&
+                        "Poxa, entendi", true) &&
                     !r.text.contains(
                         "levinho", true))
             val gw2 = FakeGateway()
@@ -4239,7 +4240,7 @@ class ReiIaBrainHarnessTest {
                 "${gw2.calls}",
                 r2.cards.isNotEmpty() &&
                     !r2.text.contains(
-                        "dia assim pesa", true) &&
+                        "Poxa, entendi", true) &&
                     !r2.text.contains(
                         "levinho", true))
             // positivo em outra clausula acolhe.
@@ -4251,7 +4252,7 @@ class ReiIaBrainHarnessTest {
                 "${r3.text} ${r3.cards}",
                 r3.cards.isNotEmpty() &&
                     r3.text.contains(
-                        "dia assim pesa", true))
+                        "Poxa, entendi", true))
         }
         println("HARNESS R13 PASS")
     }
@@ -4322,7 +4323,7 @@ class ReiIaBrainHarnessTest {
                     "${r.cards} ${gw.calls}",
                     r.cards.isEmpty() &&
                         r.text.contains(
-                            "não separo", true) &&
+                            "não indico filme", true) &&
                         gw.calls.none {
                             it.startsWith(
                                 "recomendar")
@@ -4349,7 +4350,7 @@ class ReiIaBrainHarnessTest {
                     gw.calls.any {
                         it.startsWith("recomendar")
                     } && !r.text.contains(
-                        "dia assim pesa", true) &&
+                        "Poxa, entendi", true) &&
                     !r.text.contains(
                         "levinho", true))
             val gw2 = FakeGateway()
@@ -4362,7 +4363,7 @@ class ReiIaBrainHarnessTest {
                     gw2.calls.any {
                         it.startsWith("recomendar")
                     } && !r2.text.contains(
-                        "dia assim pesa", true) &&
+                        "Poxa, entendi", true) &&
                     !r2.text.contains(
                         "levinho", true))
         }
@@ -4471,6 +4472,460 @@ class ReiIaBrainHarnessTest {
                     it.startsWith("recomendar")
                 })
         println("HARNESS R15 PASS")
+    }
+
+    // R16: juiz15 bloqueantes 1-4 + QA 40
+    // held-out + advogado16 A-D. Assert de
+    // cards/chamadas/acolhimento, nao so texto.
+    @Test
+    fun `R16 juiz15 humor eliptico formula acompanhante`() {
+        fun acolhe(frase: String) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("acolhe $frase ${r.text} " +
+                "${r.cards} ${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    r.text.contains(
+                        "Poxa, entendi", true) &&
+                    gw.calls.any {
+                        it.startsWith("recomendar")
+                    })
+        }
+        fun naoAcolhe(
+            frase: String, qtd: Int = 1,
+            genero: String? = null,
+        ) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("nao acolhe $frase " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.size == qtd &&
+                    !r.text.contains(
+                        "Poxa, entendi", true) &&
+                    (genero == null ||
+                        gw.calls.contains(
+                            "generoAni:$genero")) &&
+                    !gw.calls.contains(
+                        "generoAni:Drama"))
+        }
+        // Humor acolhe (juiz15-1, QA H, advogado A)
+        for (frase in listOf(
+            "não dormi direito tô pra baixo, indica algo",
+            "não ando nada bem hoje tô triste, indica algo",
+            "não é tristeza, é tédio, indica algo",
+            "não comi nada hoje tô triste indica um aí",
+            "não dormi quase nada e tô com um tédio danado manda algo",
+            "ontem tava de boa hoje tô pra baixo indica algo",
+            "não tô triste não é tédio mesmo manda algo",
+            "não comi nada tô triste, indica algo",
+            "não dormi bem tô triste, indica algo",
+            "não vi nada tô pra baixo, indica algo",
+            "não acordei bem tô triste, indica algo",
+            "tô triste, eu não tô bem, indica algo",
+            "pra baixo eu não tô conseguindo sair, indica algo",
+            "desde ontem tô triste, indica algo",
+            "ontem tava triste, hoje tô pior, indica algo",
+            "não dormi direito tô entediado, indica algo",
+            "não dormi direito bateu tristeza, indica algo",
+            "não dormi direito tô na bad, indica algo",
+            "tô pra baixo, indica ação",
+            "tô pra baixo, manda romance",
+            "tô pra baixo, quero algo leve",
+        )) acolhe(frase)
+        // Humor nao acolhe, indica executa neutro
+        for (frase in listOf(
+            "não senti, hoje, tédio, indica algo",
+            "não passei, de verdade, um dia ruim, indica algo",
+            "triste eu não tô, indica algo",
+            "ontem tava triste, hoje indica algo",
+            "não tô, de verdade mesmo, pra baixo indica algo",
+            "ontem eu tava triste mas hoje tô de boa indica algo",
+            "nem triste nem com tédio tô indica algo",
+            "não tô triste nem pra baixo, indica algo",
+            "não passei dia ruim nem tédio, indica algo",
+            "não senti tristeza nem tédio, indica algo",
+            "não tô triste e pra baixo, indica algo",
+            "não tô nada triste, indica algo",
+            "não tô nem um pouco triste, indica algo",
+            "não senti, de verdade, tédio, indica algo",
+            "não tô, sinceramente, triste, indica algo",
+            "não passei, na real, um dia ruim, indica algo",
+            "triste eu não tô mais, indica algo",
+            "triste eu já não tô, indica algo",
+            "tédio eu não senti, indica algo",
+            "dia ruim eu não passei, indica algo",
+            "triste não tô, indica algo",
+            "ontem tava triste, indica algo pra hoje",
+            "semana passada tava triste, indica algo",
+            "mais cedo tava pra baixo, indica algo",
+            "de manhã tava triste, indica algo",
+            "você tá pra baixo? indica algo",
+            "de jeito nenhum tô triste, indica algo",
+        )) naoAcolhe(frase)
+        naoAcolhe(
+            "não foi, graças a deus, um dia ruim manda um de comédia",
+            genero = "Comedy")
+        naoAcolhe(
+            "pra baixo eu não tô não indica 2 de ação",
+            qtd = 2, genero = "Action")
+        run { // H9 acolhe sem card/chamada
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "tô triste mas não indica nada agora não")
+            assertTrue("H9 acolhe sem card " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.isEmpty() &&
+                    r.text.contains(
+                        "Poxa, entendi", true) &&
+                    gw.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        fun filmeCom(
+            frase: String, nome: String,
+            proibido: String? = null,
+            qtd: Int = 1, genero: String? = null,
+        ) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("filme $frase ${r.text} " +
+                "${r.cards} ${gw.calls}",
+                r.cards.size == qtd &&
+                    r.text.contains(nome, true) &&
+                    r.text.contains(
+                        "classificação", true) &&
+                    (proibido == null ||
+                        !r.text.contains(
+                            proibido, true)) &&
+                    (genero == null ||
+                        gw.calls.contains(
+                            "generoAni:$genero")))
+        }
+        fun ackFilme(frase: String) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("ack filme $frase " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.isEmpty() &&
+                    r.text.contains(
+                        "não indico filme", true) &&
+                    gw.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        // Eliptico filme + acompanhante completo
+        filmeCom(
+            "não quero filme com meu pai, com minha mãe",
+            "sua mãe", "seu pai")
+        filmeCom(
+            "não quero nenhum filme, quero com minha mãe",
+            "sua mãe")
+        filmeCom(
+            "quero um com minha mãe, não quero nenhum filme",
+            "sua mãe")
+        filmeCom(
+            "filme com meu pai não quero não só com minha mãe",
+            "sua mãe", "seu pai")
+        filmeCom(
+            "não quero filme nenhum com minha mãe com meu pai sim",
+            "seu pai", "sua mãe")
+        filmeCom(
+            "com minha mãe eu vejo filme com meu pai não",
+            "sua mãe", "seu pai")
+        filmeCom(
+            "não quero filme com meu irmão só com minha irmã",
+            "sua irmã", "seu irmão")
+        filmeCom(
+            "não quero filme com meu pai, minha mãe",
+            "sua mãe", "seu pai")
+        filmeCom(
+            "não quero filme com meu pai, só minha mãe",
+            "sua mãe", "seu pai")
+        filmeCom(
+            "não quero 3 filmes de terror com meu pai, 2 com minha mãe de ação do anilist",
+            "sua mãe", "seu pai",
+            qtd = 2, genero = "Action")
+        filmeCom(
+            "não quero filme, só ação com minha mãe",
+            "sua mãe", genero = "Action")
+        filmeCom(
+            "quero filme com meu pai e minha mãe, não quero filme com meu pai",
+            "sua mãe", "seu pai")
+        filmeCom(
+            "indica um filme pra ver com a mãe", "sua mãe")
+        filmeCom(
+            "indica um filme pra ver com meu irmão pequeno",
+            "seu irmão")
+        filmeCom(
+            "indica um filme pra ver com minha irmã",
+            "sua irmã")
+        filmeCom(
+            "indica um filme pra ver com minha vó",
+            "sua vó")
+        filmeCom(
+            "indica um filme pra ver com minha namorada",
+            "sua namorada")
+        filmeCom(
+            "indica um filme pra ver com meu namorado",
+            "seu namorado")
+        filmeCom(
+            "indica um filme pra ver com minha esposa",
+            "sua esposa")
+        filmeCom(
+            "indica um filme pra ver com meu marido",
+            "seu marido")
+        filmeCom(
+            "manda um filme pra assistir com meu irmãozinho",
+            "seu irmão")
+        filmeCom(
+            "separa um filme pra ver com minha vó",
+            "sua vó")
+        filmeCom(
+            "indica filme pra ver com meu namorado hj",
+            "seu namorado")
+        filmeCom(
+            "manda um filme pra ver com a irmã mais nova",
+            "sua irmã")
+        filmeCom(
+            "indica filme pra ver com minha avó",
+            "sua vó")
+        filmeCom(
+            "indica filme pra ver com meu avô",
+            "seu avô")
+        filmeCom(
+            "indica filme pra ver com meus pais",
+            "seus pais")
+        filmeCom("sugere filme com minha irmã", "sua irmã")
+        filmeCom("traz filme com minha mãe", "sua mãe")
+        for (frase in listOf(
+            "não quero filme com minha mãe",
+            "não quero filme com meu pai e com minha mãe",
+            "não quero filme com meu pai, nem com minha mãe",
+            "não quero filme com meu pai, só com minha mãe também não",
+            "não quero filme com meu pai, com minha mãe não quero",
+            "não quero, de verdade, filme com minha mãe",
+            "não quero filme com meu pai, com minha mãe, não quero com minha mãe",
+            "não indica filme pra ver com minha irmã não",
+            "não precisa sugerir filme pra família",
+            "não precisa trazer filme pra família",
+            "não precisa trazer filme pra ver com minha vó",
+            "não quero filme com minha irmã",
+            "em hipótese alguma indica filme pra família",
+            "indica filme pra família de forma alguma",
+            "quero filme com minha mãe de jeito nenhum",
+        )) ackFilme(frase)
+        // Mencao nao e companhia (advogado D2/D3)
+        for (frase in listOf(
+            "indica filme pra você",
+            "quero filme novo pra ver sozinho",
+            "quero filme sem minha irmã, sozinho",
+            "indica filme que nem minha irmã gosta",
+            "indica filme da irmã do protagonista",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("mencao nao companhia " +
+                "$frase ${r.text} ${r.cards}",
+                !r.text.contains("sua irmã", true) &&
+                    !r.text.contains(
+                        "sua vó", true) &&
+                    !r.text.contains(
+                        "não filtro idade", true))
+        }
+        fun genero(
+            frase: String, call: String,
+            proibido: String? = null,
+            qtd: Int? = null,
+        ) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("genero $frase ${r.text} " +
+                "${r.cards} ${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    gw.calls.contains(call) &&
+                    (proibido == null ||
+                        !gw.calls.contains(proibido)) &&
+                    (qtd == null ||
+                        r.cards.size == qtd))
+        }
+        // Eliptico genero
+        genero("não quero filme, só ação",
+            "generoAni:Action")
+        genero("não quero romance, só ação",
+            "generoAni:Action", "generoAni:Romance")
+        genero("não manda romance não só terror",
+            "generoAni:Horror", "generoAni:Romance")
+        genero("quero ação não romance",
+            "generoAni:Action", "generoAni:Romance")
+        genero("não quero 3 de drama só 2 de comédia",
+            "generoAni:Comedy", "generoAni:Drama",
+            qtd = 2)
+        genero("não quero romance, ação",
+            "generoAni:Action", "generoAni:Romance")
+        genero("não quero romance nem ação só comédia",
+            "generoAni:Comedy", "generoAni:Action")
+        genero("não quero romance nem ação, só comédia",
+            "generoAni:Comedy", "generoAni:Action")
+        genero(
+            "não quero 3 romances da biblioteca, só ação",
+            "generoLocal:Action",
+            "generoLocal:Romance", qtd = 3)
+        genero(
+            "não quero filme com minha irmã, só ação",
+            "generoAni:Action")
+        run { // genero sem disclaimer da negada
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "não quero filme com minha irmã, quero 2 de ação")
+            assertTrue("genero sem disclaimer " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.size == 2 &&
+                    gw.calls.contains(
+                        "generoAni:Action") &&
+                    !r.text.contains("irmã", true) &&
+                    !r.text.contains(
+                        "classificação", true))
+        }
+        for (frase in listOf(
+            "não quero romance e ação",
+            "não quero romance, só ação não",
+            "não quero, hoje, romance",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("ack genero $frase " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.isEmpty() &&
+                    gw.calls.none {
+                        it.startsWith("recomendar")
+                    })
+        }
+        // Ordinal / intransitiva / formula
+        fun lote4(
+            gw: FakeGateway,
+        ): Pair<List<String>, ReiIaSession> {
+            val (r1, s1) = turn(gw,
+                "4 de drama de fora", ReiIaSession())
+            assertFora(r1, 4, "R16 lote")
+            gw.calls.clear()
+            return r1.cards.map { it.title } to s1
+        }
+        fun guarda(frase: String, idx: Int) {
+            val gw = FakeGateway()
+            val (titulos, s) = lote4(gw)
+            val (r, _) = turn(gw, frase, s)
+            assertTrue("guarda $frase ${r.text} " +
+                "${r.cards} ${gw.calls}",
+                r.cards.map { it.title } ==
+                    listOf(titulos[idx]) &&
+                    gw.calls.isEmpty())
+        }
+        fun ackGuarda(frase: String) {
+            val gw = FakeGateway()
+            val (_, s) = lote4(gw)
+            val (r, _) = turn(gw, frase, s)
+            assertTrue("ack guarda $frase " +
+                "${r.text} ${r.cards} ${gw.calls}",
+                r.cards.isEmpty() &&
+                    r.text.contains(
+                        "não guardo", true) &&
+                    gw.calls.isEmpty())
+        }
+        guarda("não é o segundo que guarda, é o primeiro", 0)
+        guarda("não guarda o terceiro não o primeiro", 0)
+        guarda("guarda o quarto não o segundo", 3)
+        guarda("o que guarda não é o segundo é o terceiro", 2)
+        guarda("não é o segundo que guarda é o primeiro", 0)
+        guarda("não guarda o segundo, o primeiro", 0)
+        guarda("não gostei guarda o segundo", 1)
+        guarda("não curti guarda o terceiro", 2)
+        guarda("não dormi direito guarda o primeiro", 0)
+        guarda("não vi guarda o segundo", 1)
+        guarda("não gostei hoje guarda o segundo", 1)
+        guarda("não gostei mesmo guarda o segundo", 1)
+        guarda(
+            "de jeito nenhum guarda o segundo guarda o quarto",
+            3)
+        run { // clivada tira + sem verbo
+            val gw = FakeGateway()
+            val (titulos, s) = lote4(gw)
+            val (r, _) = turn(gw,
+                "não é o segundo que tira, é o primeiro",
+                s)
+            assertTrue("clivada tira ${r.text} " +
+                "${r.cards}",
+                r.cards.map { it.title } ==
+                    listOf(titulos[1], titulos[2],
+                        titulos[3]))
+            val gw2 = FakeGateway()
+            val (_, s2) = lote4(gw2)
+            val (r2, _) = turn(gw2,
+                "não é o primeiro que eu vi, é o segundo",
+                s2)
+            assertTrue("clivada sem verbo " +
+                "${r2.text} ${r2.cards}",
+                r2.cards.isEmpty() &&
+                    !r2.text.contains(
+                        "Guardei", true))
+        }
+        for (frase in listOf(
+            "de jeito nenhum guarda o segundo",
+            "de forma alguma guarda o segundo",
+            "não de forma alguma guarda o segundo",
+            "de maneira nenhuma guarda o segundo",
+            "não de maneira nenhuma guarda o segundo",
+            "de modo algum guarda o segundo",
+            "em nenhuma hipótese guarda o segundo",
+            "de forma nenhuma guarda o segundo",
+            "jamais guarda o segundo",
+            "não precisa guardar o segundo pra mim",
+            "não quero que guardem o segundo",
+            "não quero guardar o segundo",
+            "não pode guardar o segundo",
+            "não quero que guarda o segundo",
+            "não gostei de guardar o segundo",
+            "não sei se guarda o segundo",
+            "não quero que meu irmão guarda o segundo",
+            "não hoje guarda o segundo",
+            "de jeito nenhum, guarda o segundo",
+            "jamais, guarda o segundo",
+            "nunca, guarda o segundo",
+            "guarda o segundo de jeito nenhum",
+            "não guarda o segundo e o primeiro",
+            "não guarda, hoje, o segundo",
+            "não gostei guarda o segundo não",
+            "de jeito nenhum eu guarda o segundo",
+        )) ackGuarda(frase)
+        for (frase in listOf(
+            "não gostei nada disso manda 2 de terror",
+            "não dormi indica algo",
+            "não comi indica algo",
+            "não durmo indica algo",
+            "não vou dormir indica algo",
+            "de jeito nenhum eu perco esse filme indica algo",
+            "em hipótese alguma eu fico sem filme indica algo",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, frase)
+            assertTrue("intransitiva indica " +
+                "$frase ${r.text} ${r.cards} " +
+                "${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    gw.calls.any {
+                        it.startsWith("recomendar")
+                    })
+        }
+        run { // formula fala dos velhos nao executa
+            val gw = FakeGateway()
+            val (_, s) = lote4(gw)
+            val (r, _) = turn(gw,
+                "de forma alguma fala dos velhos", s)
+            assertTrue("formula velhos ${r.text} " +
+                "${r.cards} ${gw.calls}",
+                r.cards.isEmpty() &&
+                    gw.calls.isEmpty())
+        }
+        println("HARNESS R16 PASS")
     }
 
     @Test

@@ -257,6 +257,26 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             thinkingLong = true
         }
     }
+    // Animação do avatar do cabeçalho: procurando quando o pedido é de
+    // busca (derivado da pergunta; o cérebro não expõe a fase), feliz
+    // por alguns segundos ao entregar a resposta, parado no resto.
+    var searching by remember { mutableStateOf(false) }
+    var searchShown by remember { mutableStateOf(false) }
+    var celebrating by remember { mutableStateOf(false) }
+    LaunchedEffect(busy, searching) {
+        searchShown = false
+        if (busy && searching) {
+            // Um respiro de "pensando" antes da lupa.
+            delay(600)
+            searchShown = true
+        }
+    }
+    LaunchedEffect(celebrating) {
+        if (celebrating) {
+            delay(4500)
+            celebrating = false
+        }
+    }
     var job by remember { mutableStateOf<Job?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -430,6 +450,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         // salva ja no pensando; fechar no
         // meio nao perde o turno (Bug3).
         persist(withUser.copy(context = session.context))
+        searching = reiQuestionLooksLikeSearch(question)
+        celebrating = false
         busy = true
         job = scope.launch {
             try {
@@ -519,6 +541,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         context = session.context,
                     ),
                 )
+                // Resposta entregue: Rei feliz por alguns segundos
+                // (erro/cancelamento não comemora).
+                celebrating = true
             } catch (cancelled: CancellationException) {
                 val interrupted = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
@@ -678,11 +703,18 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     contentDescription = stringResource(R.string.ui_back),
                 )
             }
-            Image(
-                painter = painterResource(R.drawable.rei_mascote),
-                contentDescription = null,
-                modifier = Modifier.size(46.dp).clip(CircleShape),
-                contentScale = ContentScale.Crop,
+            // Mesmo círculo de 46dp do mockup; a foto vira animação por
+            // estado (parado/pensando/procurando/feliz), com a foto de
+            // fallback e respeito a reduzir movimento do sistema.
+            ReiAnimatedAvatar(
+                state = reiAvatarState(
+                    busy = busy,
+                    searching = searchShown,
+                    celebrating = celebrating,
+                ),
+                animate = com.reianix.reianix_local.ui.motion
+                    .ReiAnixMotionPolicy.systemAnimationsEnabled(),
+                modifier = Modifier.size(46.dp),
             )
             Spacer(Modifier.width(10.dp))
             Column(

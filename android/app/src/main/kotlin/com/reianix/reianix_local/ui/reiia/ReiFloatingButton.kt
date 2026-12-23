@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,10 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -234,15 +231,15 @@ internal fun ReiFloatingButton(
         contentAlignment = Alignment.Center,
     ) {
         // Same avatar, crop and circle as the Rei screen header/bubbles.
+        // Animated "parado" loop while waiting; photo fallback and no
+        // video at all when motion is off (reduced motion/lightweight).
         // Decorative for accessibility: the button node carries the label.
-        Image(
-            painter = painterResource(R.drawable.rei_mascote),
-            contentDescription = null,
+        ReiAnimatedAvatar(
+            state = ReiAvatarState.PARADO,
+            animate = motionEnabled,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(2.dp)
-                .clip(CircleShape),
-            contentScale = ContentScale.Crop,
+                .padding(2.dp),
         )
     }
 }
