@@ -79,13 +79,144 @@ data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommun
  * Nenhuma função de escrita é alcançável daqui; loadJourney() só é chamado
  * em colecionador(), sob pergunta explícita de conquistas/nível.
  */
+// pAO: costura minima do harness JVM (ordem agente
+// Rei 0) — Brain depende desta interface, gateway real
+// implementa, teste injeta falso deterministico sem
+// rede. Defaults moram na interface (Kotlin proibe
+// repetir default no override); comportamento intacto,
+// nenhuma intencao nova, nenhum treinamento.
+interface ReiIaGateway {
+    suspend fun contagens(): AiResult<AiCounts>
+
+    suspend fun continuarEHistorico(limit: Int = 5): AiResult<List<AiContinueItem>>
+
+    suspend fun buscar(term: String, limit: Int = 6): AiResult<List<AiAnimeCard>>
+
+    suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails>
+
+    suspend fun favoritosEColecoes(limit: Int = 8): AiResult<AiFavorites>
+
+    suspend fun recomendar(
+        seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
+        excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(), extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        // R3-A: restrições combinadas filtradas de verdade (ano/nota/
+        // duração numérica/formato); bemAvaliado ordena por nota.
+        bemAvaliado: Boolean = false,
+        // p17: gateway local maxScore — teto da faixa de nota.
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw local params — mesmo contrato do AniList; status
+        // local nao e filtrado aqui (cerebro declara), progresso sim.
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun colecionador(): AiResult<AiCollector>
+
+    suspend fun buscarAniList(
+        term: String,
+        limit: Int = 4,
+        language: String = "pt",
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun recomendarAniList(
+        genre: String?,
+        trending: Boolean = false,
+        shortOnly: Boolean = false,
+        excludeAniListId: Int? = null,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+        scoreSort: Boolean = false,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        // R3-A: ano/nota/duração/formato filtrados no resultado.
+        // p17: discover maxScore — teto da faixa entra na chave.
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw cached params
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun parecidosAniList(
+        seedAniListId: Int,
+        shortOnly: Boolean = false,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+        genre: String? = null,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        // p17: parecidos maxScore — teto da faixa entra na chave.
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw cached params
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun comunidadeNota(
+        title: String,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityStats>
+
+    suspend fun comunidadeReviews(
+        title: String,
+        limit: Int = 8,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityReviews>
+
+    suspend fun comunidadeForum(
+        title: String,
+        episode: Int? = null,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityThreads>
+
+    suspend fun comunidadeFeed(
+        title: String?,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityFeed>
+
+    suspend fun comunidadeForumGeral(language: String = "pt"): AiResult<List<AiCommunityThread>>
+
+    suspend fun comunidadeComentarios(
+        title: String,
+        episode: Int? = null,
+        knownId: Int? = null,
+        language: String = "pt",
+        topicIndex: Int = 0,
+    ): AiResult<AiCommunityComments>
+
+    suspend fun comunidadeComentariosGeral(
+        language: String = "pt",
+        topicIndex: Int = 0,
+    ): AiResult<AiCommunityComments>
+
+    suspend fun generoFavoritoLocal(): String?
+}
+
 class AiLibraryGateway(
     private val deps: ReiAnixAppDependencies,
     private val presentation: () -> ReiAnixLibraryPresentationUiState,
     private val continueWatching: () -> List<ReiAnixContinueWatchingUiModel>,
-) {
+) : ReiIaGateway {
     // 1) contagens
-    suspend fun contagens(): AiResult<AiCounts> = guard {
+    override suspend fun contagens(): AiResult<AiCounts> = guard {
         val p = presentation()
         val watching = when (val r = deps.libraryQueryService.searchAnime("", watchingOnly = true, limit = 1)) {
             is ReiAnixLibraryQueryResult.Success -> r.value.totalCount
@@ -96,7 +227,7 @@ class AiLibraryGateway(
     }
 
     // 2) continuar + histórico recente
-    suspend fun continuarEHistorico(limit: Int = 5): AiResult<List<AiContinueItem>> = guard {
+    override suspend fun continuarEHistorico(limit: Int): AiResult<List<AiContinueItem>> = guard {
         val watching = continueWatching().take(limit.coerceIn(1, 10))
         val coverUrls = watching.associate { cw ->
             cw.animeId to anime(cw.animeId)?.coverUrl?.takeIf { it.startsWith("http") }
@@ -139,7 +270,7 @@ class AiLibraryGateway(
     }
 
     // 3) buscar (busca existente + tolerância a apelido/erro sobre títulos locais)
-    suspend fun buscar(term: String, limit: Int = 6): AiResult<List<AiAnimeCard>> = guard {
+    override suspend fun buscar(term: String, limit: Int): AiResult<List<AiAnimeCard>> = guard {
         val clean = term.trim().take(140)
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz um pedaço do nome que eu procuro na sua biblioteca.")
         when (val r = deps.libraryQueryService.searchAnime(clean, limit = limit.coerceIn(1, 10))) {
@@ -153,7 +284,7 @@ class AiLibraryGateway(
     }
 
     // 4) detalhes + progresso
-    suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails> = guard {
+    override suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails> = guard {
         val anime = anime(animeId) ?: return@guard AiResult.Empty("Esse anime não está mais na sua biblioteca.")
         val episodes = when (val r = deps.libraryQueryService.episodesForAnime(animeId)) {
             is ReiAnixLibraryQueryResult.Success -> r.value.filter { it.missing != true }
@@ -183,7 +314,7 @@ class AiLibraryGateway(
     }
 
     // 5) favoritos + coleções
-    suspend fun favoritosEColecoes(limit: Int = 8): AiResult<AiFavorites> = guard {
+    override suspend fun favoritosEColecoes(limit: Int): AiResult<AiFavorites> = guard {
         val favs = when (val r = deps.personalListService.list()) {
             is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> r.value
             else -> return@guard AiResult.Failure(UNAVAILABLE)
@@ -196,23 +327,23 @@ class AiLibraryGateway(
     }
 
     // 6) recomendar (recommendLocal com semente e/ou gênero; só biblioteca)
-    suspend fun recomendar(
-        seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
-        excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
-        avoidGenres: Set<String> = emptySet(), extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+    override suspend fun recomendar(
+        seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int,
+        excludeLocalIds: Set<Long>, longOnly: Boolean,
+        avoidGenres: Set<String>, extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
         // R3-A: restrições combinadas filtradas de verdade (ano/nota/
         // duração numérica/formato); bemAvaliado ordena por nota.
-        bemAvaliado: Boolean = false,
+        bemAvaliado: Boolean,
         // p17: gateway local maxScore — teto da faixa de nota.
-        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
-        maxScore: Int? = null,
-        minEpisodes: Int? = null, maxEpisodes: Int? = null,
-        movieOnly: Boolean = false,
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?,
+        minEpisodes: Int?, maxEpisodes: Int?,
+        movieOnly: Boolean,
         // pA: gw local params — mesmo contrato do AniList; status
         // local nao e filtrado aqui (cerebro declara), progresso sim.
-        noMovies: Boolean = false, finishedOnly: Boolean = false,
-        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
-        startedOnly: Boolean = false, // pC: gw startedOnly
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean, // pC: gw startedOnly
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         if (seedAnimeId != null) {
@@ -384,7 +515,7 @@ class AiLibraryGateway(
 
     // 7) colecionador — SOMENTE sob pergunta explícita (loadJourney reconcilia
     // preferências de progressão, mesmo efeito de abrir a tela do Colecionador).
-    suspend fun colecionador(): AiResult<AiCollector> = guard {
+    override suspend fun colecionador(): AiResult<AiCollector> = guard {
         val journey = runCatching { deps.collectorJourneyService.loadJourney() }
             .getOrElse { if (it is CancellationException) throw it; return@guard AiResult.Failure(UNAVAILABLE) }
         val next = journey.achievements.filter { !it.unlocked && it.target > 0 }
@@ -402,10 +533,10 @@ class AiLibraryGateway(
     // 8) AniList: busca por nome fora da biblioteca (somente leitura).
     // Só o termo digitado sai do aparelho. Resultado já na biblioteca é
     // marcado como tal; nada é adicionado, baixado ou aberto.
-    suspend fun buscarAniList(
+    override suspend fun buscarAniList(
         term: String,
-        limit: Int = 4,
-        language: String = "pt",
+        limit: Int,
+        language: String,
     ): AiResult<List<AiAnimeCard>> =
         cachedAniList(
             "search:" + term.trim().lowercase() + ":" + limit + ":" + language,
@@ -451,27 +582,27 @@ class AiLibraryGateway(
     // 9) AniList: recomendação por gênero/popularidade (somente leitura).
     // Só o gênero sai do aparelho. Quem já está na biblioteca fica de fora
     // da recomendação (conferência local, sem enviar a biblioteca).
-    suspend fun recomendarAniList(
+    override suspend fun recomendarAniList(
         genre: String?,
-        trending: Boolean = false,
-        shortOnly: Boolean = false,
-        excludeAniListId: Int? = null,
-        limit: Int = REI_DEFAULT_CARDS,
-        excludeAniListIds: Set<Int> = emptySet(),
-        longOnly: Boolean = false,
-        avoidGenres: Set<String> = emptySet(),
-        scoreSort: Boolean = false,
-        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        trending: Boolean,
+        shortOnly: Boolean,
+        excludeAniListId: Int?,
+        limit: Int,
+        excludeAniListIds: Set<Int>,
+        longOnly: Boolean,
+        avoidGenres: Set<String>,
+        scoreSort: Boolean,
+        extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
         // R3-A: ano/nota/duração/formato filtrados no resultado.
         // p17: discover maxScore — teto da faixa entra na chave.
-        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
-        maxScore: Int? = null,
-        minEpisodes: Int? = null, maxEpisodes: Int? = null,
-        movieOnly: Boolean = false,
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?,
+        minEpisodes: Int?, maxEpisodes: Int?,
+        movieOnly: Boolean,
         // pA: gw cached params
-        noMovies: Boolean = false, finishedOnly: Boolean = false,
-        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
-        startedOnly: Boolean = false, // pC: gw startedOnly
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean, // pC: gw startedOnly
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
@@ -616,24 +747,24 @@ class AiLibraryGateway(
     // 10) AniList: parecidos com uma semente (recomendações da comunidade
     // do AniList). Exclui a própria semente e quem já está na biblioteca;
     // "curtinho" filtra por episódios conhecidos. Somente leitura.
-    suspend fun parecidosAniList(
+    override suspend fun parecidosAniList(
         seedAniListId: Int,
-        shortOnly: Boolean = false,
-        limit: Int = REI_DEFAULT_CARDS,
-        excludeAniListIds: Set<Int> = emptySet(),
-        longOnly: Boolean = false,
-        avoidGenres: Set<String> = emptySet(),
-        genre: String? = null,
-        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        shortOnly: Boolean,
+        limit: Int,
+        excludeAniListIds: Set<Int>,
+        longOnly: Boolean,
+        avoidGenres: Set<String>,
+        genre: String?,
+        extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
         // p17: parecidos maxScore — teto da faixa entra na chave.
-        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
-        maxScore: Int? = null,
-        minEpisodes: Int? = null, maxEpisodes: Int? = null,
-        movieOnly: Boolean = false,
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?,
+        minEpisodes: Int?, maxEpisodes: Int?,
+        movieOnly: Boolean,
         // pA: gw cached params
-        noMovies: Boolean = false, finishedOnly: Boolean = false,
-        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
-        startedOnly: Boolean = false, // pC: gw startedOnly
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean, // pC: gw startedOnly
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "similar:$seedAniListId:$genre:$extraGenre:${extraGenres.sorted()}:$shortOnly:$longOnly:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
@@ -729,10 +860,10 @@ class AiLibraryGateway(
     // nota/estatísticas, reviews, fórum/discussões, feed e discussão de
     // episódio. Só o título pedido e o id público saem do aparelho; nada
     // de postar, comentar ou dar nota por aqui.
-    suspend fun comunidadeNota(
+    override suspend fun comunidadeNota(
         title: String,
-        knownId: Int? = null,
-        language: String = "pt",
+        knownId: Int?,
+        language: String,
     ): AiResult<AiCommunityStats> {
         val card = when (val found = resolveAniListCard(title, knownId, language)) {
             is AiResult.Ok -> found.value
@@ -764,11 +895,11 @@ class AiLibraryGateway(
         }
     }
 
-    suspend fun comunidadeReviews(
+    override suspend fun comunidadeReviews(
         title: String,
-        limit: Int = 8,
-        knownId: Int? = null,
-        language: String = "pt",
+        limit: Int,
+        knownId: Int?,
+        language: String,
     ): AiResult<AiCommunityReviews> {
         val card = when (val found = resolveAniListCard(title, knownId, language)) {
             is AiResult.Ok -> found.value
@@ -798,11 +929,11 @@ class AiLibraryGateway(
         }
     }
 
-    suspend fun comunidadeForum(
+    override suspend fun comunidadeForum(
         title: String,
-        episode: Int? = null,
-        knownId: Int? = null,
-        language: String = "pt",
+        episode: Int?,
+        knownId: Int?,
+        language: String,
     ): AiResult<AiCommunityThreads> {
         if (episode != null && episode !in 1..5000) return AiResult.Empty(
             if (language == "en") {
@@ -847,10 +978,10 @@ class AiLibraryGateway(
         }
     }
 
-    suspend fun comunidadeFeed(
+    override suspend fun comunidadeFeed(
         title: String?,
-        knownId: Int? = null,
-        language: String = "pt",
+        knownId: Int?,
+        language: String,
     ): AiResult<AiCommunityFeed> {
         val card = if (title.isNullOrBlank()) null else when (val found = resolveAniListCard(title, knownId, language)) {
             is AiResult.Ok -> found.value
@@ -889,7 +1020,7 @@ class AiLibraryGateway(
     }
 
 
-    suspend fun comunidadeForumGeral(language: String = "pt"): AiResult<List<AiCommunityThread>> =
+    override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> =
         cachedAniList("community-forum-general:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityForumGeneral(8)) {
@@ -912,12 +1043,12 @@ class AiLibraryGateway(
         }
 
     /** Comentários do tópico mais ativo (ou do episódio pedido). */
-    suspend fun comunidadeComentarios(
+    override suspend fun comunidadeComentarios(
         title: String,
-        episode: Int? = null,
-        knownId: Int? = null,
-        language: String = "pt",
-        topicIndex: Int = 0,
+        episode: Int?,
+        knownId: Int?,
+        language: String,
+        topicIndex: Int,
     ): AiResult<AiCommunityComments> {
         if (episode != null && episode !in 1..5000) return AiResult.Empty(
             if (language == "en") {
@@ -1338,9 +1469,9 @@ class AiLibraryGateway(
 
 
     /** Comentários do tópico mais movimentado do fórum geral. */
-    suspend fun comunidadeComentariosGeral(
-        language: String = "pt",
-        topicIndex: Int = 0,
+    override suspend fun comunidadeComentariosGeral(
+        language: String,
+        topicIndex: Int,
     ): AiResult<AiCommunityComments> {
         val threads = when (val r = comunidadeForumGeral(language)) {
             is AiResult.Ok -> r.value
@@ -1457,7 +1588,7 @@ class AiLibraryGateway(
      * Gênero que mais aparece nos favoritos, calculado só neste aparelho.
      * Serve para recomendação genérica: o que sai é só o nome do gênero.
      */
-    suspend fun generoFavoritoLocal(): String? = guard {
+    override suspend fun generoFavoritoLocal(): String? = guard {
         val favs = when (val r = deps.personalListService.list()) {
             is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> r.value
             else -> return@guard AiResult.Empty("")

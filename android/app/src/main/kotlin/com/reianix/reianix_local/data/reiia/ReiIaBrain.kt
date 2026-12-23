@@ -34,7 +34,7 @@ data class ReiIaSession(
  * chips que funcionam — nunca chute. Número de biblioteca só de consulta.
  */
 class ReiIaBrain(
-    private val gateway: AiLibraryGateway,
+    private val gateway: ReiIaGateway,
     private val knowledge: ReiIaKnowledge,
 ) {
     /**
