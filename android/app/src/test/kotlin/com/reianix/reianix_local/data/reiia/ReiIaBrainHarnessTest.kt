@@ -182,6 +182,11 @@ class ReiIaBrainHarnessTest {
 
     }
 
+    // pAT: logs ReiIa do ultimo ask() p/ mensagem
+    // do assertSemTravei (stdout invisivel no CI).
+    private var ultimosLogsReiIa: List<String> =
+        emptyList()
+
     private fun brain(gw: FakeGateway) = ReiIaBrain(
         gw, ReiIaKnowledge(RuntimeEnvironment.getApplication()))
 
@@ -200,6 +205,24 @@ class ReiIaBrainHarnessTest {
         }
         val logs = ShadowLog.getLogsForTag("ReiIa")
             .orEmpty().drop(logsAntes)
+        // pAT: diagnostico na mensagem — classe+msg+
+        // topo da stack do throwable de cada log ReiIa
+        // do turno, p/ assertSemTravei revelar a causa
+        // no log do CI (println nao aparece la).
+        ultimosLogsReiIa = logs.map { item ->
+            val t = item.throwable
+            "${item.type} ${item.msg} throwable=" +
+                if (t == null) "null" else
+                    t.javaClass.name + ": " +
+                        (t.message ?: "") + " @ " +
+                        t.stackTrace.take(6)
+                            .joinToString(" <- ") { f ->
+                                f.className
+                                    .substringAfterLast('.') +
+                                    "." + f.methodName +
+                                    ":" + f.lineNumber
+                            }
+        }
         if (logs.isNotEmpty() ||
             r.text.startsWith("Travei")
         ) {
@@ -251,7 +274,9 @@ class ReiIaBrainHarnessTest {
         assertTrue("texto vazio: $q", r.text.isNotBlank())
         assertFalse("Travei: $q -> ${r.text} " +
             "streak=${r.context?.fallbackStreak} " +
-            "pendente=${r.context?.pendingRequest}",
+            "pendente=${r.context?.pendingRequest} " +
+            "logsReiIa=" + ultimosLogsReiIa
+                .joinToString(" | ").take(3000),
             r.text.startsWith("Travei"))
         assertTrue("cards>${'$'}REI_MAX_CARDS: $q",
             r.cards.size <= REI_MAX_CARDS)
