@@ -5472,7 +5472,17 @@ class ReiIaBrain(
             "lanc[a-z]*|despej[a-z]*|serv[a-z]*|oferec[a-z]*|" +
             "exib[a-z]*|coloc[a-z]*|sorte[a-z]*|atir[a-z]*|" +
             "quer[a-z]*|recommend[a-z]*|suggest[a-z]*|show|" +
-            "give|recomiend[a-z]*|dame|quier[a-z]*"
+            // pP: entrega slang radical — taca/mete/arrasta/
+            // cola/carrega/empurra/desembucha/canta e en/es
+            // gimme/drop/pasame/muestra sao a MESMA classe
+            // por radical/morfologia; verbo de opiniao
+            // (glorifica/detona/reverencia) nao entra
+            // (QA20 fam.1/T2).
+            "give|recomiend[a-z]*|dame|quier[a-z]*|" +
+            "tac[a-z]*|met[a-z]*|arrast[a-z]*|col[a-z]*|" +
+            "carreg[a-z]*|empurr[a-z]*|desembuch[a-z]*|" +
+            "cant[a-z]*|gimme|drop[a-z]*|pasame|traeme|" +
+            "muest[a-z]*|bring|fetch"
 
     private fun pODeliveryVerb(verb: String): Boolean =
         Regex("^(?:$pODeliveryAlt)$").matches(verb)
@@ -5482,7 +5492,11 @@ class ReiIaBrain(
     // correcao/faltam; parseQuantity exige substantivo e
     // devolvia null pra "cinco" solto (S7/QA33).
     private fun pOQtyWord(s: String): Int? =
-        s.toIntOrNull() ?: if (s == "meia duzia") 6 else mapOf(
+        // pP: qty duzia tabela — uma duzia/duzia = 12 na
+        // mesma tabela (correcao nunca repete a rejeitada).
+        s.toIntOrNull() ?: if (s == "meia duzia") 6
+        else if (s == "uma duzia" || s == "duzia") 12
+        else mapOf(
             "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2,
             "tres" to 3, "quatro" to 4, "cinco" to 5,
             "seis" to 6, "sete" to 7, "oito" to 8, "nove" to 9,
@@ -5501,23 +5515,34 @@ class ReiIaBrain(
     // e corta igual, nunca entra nos evitados, e o contraste
     // colado antes do "meu" nunca e eleito (QA19 fam.2/S1).
     private fun pOFavPhrase(f: String): Pair<String, Int>? {
-        val fav = "favorito|favorita|preferido|preferida|" +
-            "xodo|fraco|paixao|vicio|queridinho|queridinha"
+        // pP: favorito morfologia modificador — diminutivo/
+        // aumentativo qualquer da alternancia FAV
+        // (xodozinho/paixaozona/favoritozinho) + modificador
+        // qualquer entre FAV/meu/genero (favorito de todos,
+        // favorito absoluto meu) na MESMA frase lida por
+        // eleicao e corte; negacao nunca e modificador
+        // (meu favorito nao e romance nao elege) e o
+        // contraste com modificador+genero depois nao elege
+        // o odiado (QA20 fam.2/T4).
+        val fav = "(?:favorit[oa]|preferid[oa]|xodo|fraco|" +
+            "fraqu|paixao|vicio|queridinh[oa])" +
+            "(?:zinho|zinha|zao|zona|inho|inha|ao|ona|za)?"
+        val mod = "(?: (?!nao\\b|nunca\\b|nem\\b)[a-z]+){0,3}?"
         val gen = genreAliases.keys
             .sortedByDescending { it.length }
             .joinToString("|") { Regex.escape(it) }
         val pats = listOf(
             Regex(
-                """\b(?:meu|minha) (?:[a-z]+ )?(?:$fav) (?:e )?($gen)\b""",
+                """\b(?:meu|minha)(?: [a-z]+)? (?:$fav)$mod (?:e )?($gen)\b""",
             ),
             Regex(
-                """\b(?:$fav) (?:meu|minha) (?:e )?($gen)\b""",
+                """\b(?:$fav)$mod (?:meu|minha)$mod (?:e )?($gen)\b""",
             ),
             Regex(
-                """\b($gen) (?:e )?(?:o |a )?(?:meu|minha) (?:[a-z]+ )?(?:$fav)\b(?!(?: e)? (?:$gen)\b)""",
+                """\b($gen) (?:e )?(?:o |a )?(?:meu|minha)(?: [a-z]+)? (?:$fav)\b(?!(?: e)?$mod (?:$gen)\b)""",
             ),
             Regex(
-                """\b($gen) (?:$fav) (?:meu|minha)\b(?!(?: e)? (?:$gen)\b)""",
+                """\b($gen) (?:$fav)$mod (?:meu|minha)\b(?!(?: e)?$mod (?:$gen)\b)""",
             ),
         )
         val m = pats.flatMap { it.findAll(f).toList() }
@@ -5529,6 +5554,320 @@ class ReiIaBrain(
         return genreOf(m.groupValues[1])?.let {
             it to m.range.first
         }
+    }
+
+    // pP: nucleo comum classe — substantivo comum pt
+    // (atividade/lugar/coisa/pessoa) + sufixo nominal
+    // (-cao/-sao/-mento/-agem/-ura/-eza/-dade/-ismo/-ancia)
+    // nao e titulo; titulo conhecido/forma de titulo
+    // (frieren/naruto/bleach) nao e nucleo comum. UMA
+    // definicao lida por meio (complemento e objeto) e
+    // abandono: determinante nao decide sozinho, quem
+    // decide e o nucleo (QA20 fam.3/T1).
+    private fun pPCommonNucleus(word: String): Boolean {
+        if (genreOf(word) != null) return false
+        val w = word.removeSuffix("es").removeSuffix("s")
+        if (w in setOf(
+                "mudanca", "faxina", "leitura", "reforma",
+                "patinete", "prancha", "bicicleta", "esteira",
+                "violao", "guitarra", "moto", "skate", "bola",
+                "livro", "chave", "carteira", "mochila",
+                "tenis", "relogio", "oculos", "casa", "mae",
+                "pai", "irmao", "irma", "filho", "filha",
+                "amigo", "amiga", "namorada", "namorado",
+                "cachorro", "gato", "academia", "curso",
+                "escola", "faculdade", "trabalho", "aula",
+                "emprego", "projeto", "plano", "carro",
+                "onibus", "dieta", "ideia", "viagem",
+                "corrida", "treino", "jogo", "partida",
+                "festa", "mercado", "shopping", "parque",
+                "cidade", "ferias", "conversa", "banho",
+                "almoco", "janta", "cafe", "sono", "ano",
+                "mes", "semana", "dia", "hora", "transito",
+                "rua", "estrada", "caminho", "fila",
+                "reuniao", "multidao", "engarrafamento",
+                "roupa", "comida", "celular", "computador",
+                "dinheiro", "limpeza", "arrumacao",
+                "organizacao", "pintura", "costura", "estudo",
+                "prova", "exame", "entrevista", "consulta",
+                "terapia", "cozinha", "quarto", "sala",
+                "banheiro", "quintal", "garagem", "escritorio",
+                "loja", "banco", "hospital", "igreja",
+                "praia", "campo", "sitio", "fazenda", "mesa",
+                "cadeira", "sofa", "cama", "geladeira",
+                "fogao", "televisao", "radio", "conserto",
+                "reparo", "obra", "chuva", "vez", "tudo",
+                "nada", "isso", "aquilo", "agora", "hoje",
+                "ontem", "amanha", "depois", "cabelo",
+                "barba", "unha", "roupas", "louca", "prato",
+            )
+        ) return true
+        return w.length >= 5 && Regex(
+            """(cao|sao|mento|agem|ura|eza|dade|ismo|ancia|encia|anca|enca)$""",
+        ).containsMatchIn(w)
+    }
+
+    // pP: abandono artigo titulo — artigo/possessivo/prep +
+    // titulo (nao comum) abandona igual ao titulo pelado
+    // (larguei o naruto, abandonei a frieren, desisti do
+    // naruto); artigo+coisa comum nao liga (a esteira, o
+    // patinete, a prancha) (QA20 fam.3/T1).
+    private fun pPAbandonoArtigo(q: String): Boolean =
+        Regex(
+            """\b(?:abandonei|larguei|desisti|deixei|encostei|parei) (?:o|a|um|uma|meu|minha|seu|sua|nosso|nossa|do|da|de) ([a-z]+)\b""",
+        ).findAll(q).any { m ->
+            val w = m.groupValues[1]
+            !pPCommonNucleus(w) && w !in setOf(
+                "meio", "episodio", "temporada", "ver",
+                "assistir", "de", "pra", "para",
+            )
+        }
+
+    // pP: opiniao cabeca classe — frase que comeca com
+    // verbo fora da classe de entrega + qty (digito ou
+    // extenso) + genero e declaracao/opiniao, nunca
+    // entrega: o gatilho generico qty+genero+fonte le a
+    // MESMA classe da canonizacao e nao sequestra
+    // (glorifica tres dramas de fora) (QA20 fam.1).
+    private fun pPOpinionHead(q: String): Boolean {
+        val m = Regex(
+            """^([a-z]+) (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|uns|umas|alguns|algumas|varios|varias|meia duzia|uma duzia) .+$""",
+        ).find(q) ?: return false
+        val verb = m.groupValues[1]
+        return !pODeliveryVerb(verb) &&
+            genreOf(q) != null && verb !in setOf(
+                "nota", "tenho", "sou", "estou", "quero",
+                "queria", "preciso",
+            )
+    }
+
+    private suspend fun dispatchParteP(
+        q: String,
+        ctx: ReiConversationContext,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        quotedTitle: String?,
+    ): ReiIaReply? =
+        dispatchParteP1(
+            q, ctx, personality, session, memories,
+            memoryEnabled, quotedTitle,
+        ) ?: dispatchParteP2(
+            q, ctx, personality, session, memories,
+            memoryEnabled, quotedTitle,
+        )
+
+    // pP: parteP1 reserva/composicao/elipse — fonte na
+    // condicional em qualquer posicao nao inverte,
+    // composicao corta na fronteira real das metades,
+    // elipse em cardinalidade qualquer (QA20 fam.4/7/8).
+    private suspend fun dispatchParteP1(
+        q: String,
+        ctx: ReiConversationContext,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        quotedTitle: String?,
+    ): ReiIaReply? {
+        suspend fun inner(text: String): ReiIaReply =
+            replyDispatch(
+                text, personality, session, memories,
+                memoryEnabled,
+            )
+        // Reserva condicional por papel: fonte em qualquer
+        // posicao da clausula se/caso + escassez qualquer
+        // (pouco/pouca coisa/nao tiver/faltar) marca essa
+        // fonte como principal; a fonte do pedido e reserva
+        // declarada, nunca inverte nem some (fam.4/T6).
+        Regex(
+            """^se (.+?)[ ,]+((?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|taca|mete) .+)$""",
+        ).find(q)?.let { m ->
+            val cond = m.groupValues[1]
+            val delivery = m.groupValues[2]
+            val condLib = containsAny(cond, "biblioteca")
+            val condOut = containsAny(
+                cond, "anilist", "de fora",
+            )
+            val scarce = containsAny(
+                cond, "pouco", "pouca", "nao tiver",
+                "nao tem", "faltar", "faltando", "vazia",
+                "vazio", "sem nada", "curta", "curto",
+                "nao der", "nao fechar", "nao completar",
+            )
+            val delLib = containsAny(delivery, "biblioteca")
+            val delOut = containsAny(delivery, "de fora")
+            if (scarce && condLib != condOut &&
+                delLib != delOut && condLib != delLib
+            ) {
+                val main = if (condLib) {
+                    delivery.replace(
+                        "de fora", "da biblioteca",
+                    )
+                } else {
+                    delivery.replace(
+                        Regex(
+                            """d[ae] (?:minha )?biblioteca""",
+                        ), "de fora",
+                    )
+                }
+                val r = inner(main)
+                return r.copy(
+                    text = "Vou " +
+                        (if (condLib) {
+                            "pela biblioteca primeiro; se " +
+                                "tiver pouco, completo de fora"
+                        } else {
+                            "de fora primeiro; se tiver " +
+                                "pouco, completo da biblioteca"
+                        }) +
+                        " — reserva declarada, sem inverter " +
+                        "a fonte. " + r.text,
+                )
+            }
+        }
+        // Elipse em cardinalidade qualquer: nota de X, a de
+        // Y tambem, a de Z tambem + pedido compoem na ordem
+        // falada, nenhuma nota some/funde (fam.7).
+        if (q.startsWith("nota de ") &&
+            Regex("""\ba de [a-z]+(?: [a-z]+){0,3}? tambem\b""")
+                .findAll(q).count() >= 2
+        ) {
+            val first = Regex(
+                """^nota de ([a-z]+(?: [a-z]+){0,3}?)(?:,| e)? a de """,
+            ).find(q)?.groupValues?.get(1)
+            val titles = Regex(
+                """\ba de ([a-z]+(?: [a-z]+){0,3}?) tambem\b""",
+            ).findAll(q).map { it.groupValues[1] }.toList()
+            val tail = q.substringAfterLast("tambem")
+                .trim().removePrefix("e ").trim()
+            if (first != null && titles.isNotEmpty() &&
+                tail.isNotBlank()
+            ) {
+                val parts = (listOf(first) + titles).map {
+                    inner("nota de $it")
+                } + inner(tail)
+                return ReiIaReply(
+                    parts.joinToString("\n\n") { it.text },
+                    cards = parts.flatMap { it.cards },
+                    chips = defaultChips(), context = ctx,
+                )
+            }
+        }
+        // Composicao pedido+declaracao nos dois sentidos,
+        // cortando na fronteira real: fonte/restricao ficam
+        // com o pedido inteiro, declaracao/comunidade e a
+        // outra metade, ordem falada. Sem spoiler sozinho
+        // nao e declaracao (restricao do pedido, nao metade
+        // fantasma); entrega le a mesma classe/dativo da
+        // canonizacao (fam.8/T5).
+        fun isDeclaration(t: String): Boolean {
+            if (Regex(
+                    """\b(?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|taca|mete) (?:\d+|uns|umas|alguns|varios)""",
+                ).containsMatchIn(t)
+            ) return false
+            return Regex(
+                """^(?:[a-z]+ e minha praia(?: guarda isso)?|sou fa\b.*|tenho (?:queda|um fraco|paixao|vicio|alergia|pavor|medo|horror|nojo|aversao|odio)\b.*|sou apaixonad[oa] por .+|forum de .+ sem spoiler|reviews negativas.*|nota fiscal.*|nota d[eo] (?:edicao|rodape|tradutor|autor|editor).+|myanimelist.*|semana passada.*|lembra o que.*|estacao do ano.*|notificacoes.*|maior de idade.*|capitulo do manga.*)$""",
+            ).containsMatchIn(t)
+        }
+        fun isDelivery(t: String): Boolean {
+            val first = t.split(" ").firstOrNull()
+                ?.removeSuffix(",") ?: return false
+            return pODeliveryVerb(first) &&
+                (parseQuantity(t) != null ||
+                    genreOf(t) != null ||
+                    sourceOf(t) != null ||
+                    containsAny(
+                        t, "finalizados", "anime", "animes",
+                    )) && !isDeclaration(t)
+        }
+        val words = q.split(" ").filter { it.isNotBlank() }
+        if (words.size >= 5 && containsAny(
+                q, "minha praia", "sou fa", "tenho queda",
+                "tenho um fraco", "tenho alergia",
+                "apaixonad", "sem spoiler", "nota fiscal",
+                "myanimelist", "semana passada",
+                "lembra o que", "reviews negativas",
+            )
+        ) {
+            for (i in 2 until words.size - 1) {
+                val left = words.take(i).joinToString(" ")
+                    .removeSuffix(" e").removeSuffix(",")
+                    .trim()
+                val right = words.drop(i)
+                    .joinToString(" ")
+                    .removePrefix("e ").trim()
+                val pair = when {
+                    isDelivery(left) &&
+                        isDeclaration(right) ->
+                        left to right
+                    isDeclaration(left) &&
+                        isDelivery(right) ->
+                        left to right
+                    else -> null
+                } ?: continue
+                val a = inner(pair.first)
+                val b = inner(pair.second)
+                return b.copy(
+                    text = a.text + "\n\n" + b.text,
+                    cards = a.cards + b.cards,
+                    chips = when {
+                        a.memoryProposal != null -> a.chips
+                        b.memoryProposal != null -> b.chips
+                        else -> b.chips
+                    },
+                    memoryProposal = a.memoryProposal
+                        ?: b.memoryProposal,
+                    context = b.context ?: ctx,
+                )
+            }
+        }
+        return null
+    }
+
+    // pP: parteP2 inferencia — campo nao decorre de campo
+    // qualquer (episodios->popularidade, nota->idade,
+    // temporadas->nota...), negada sem inventar (fam.9).
+    private suspend fun dispatchParteP2(
+        q: String,
+        ctx: ReiConversationContext,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        quotedTitle: String?,
+    ): ReiIaReply? {
+        if ("entao" in q && containsAny(
+                q, "mais", "menos", "maior", "menor",
+            ) && containsAny(q, " que ", "maior", "menor")
+        ) {
+            val fields = listOf(
+                "nota" to "nota",
+                "episodio" to "episódios",
+                "popular" to "popularidade",
+                "antigo" to "idade", "novo" to "idade",
+                "velho" to "idade", "recente" to "idade",
+                "longo" to "duração", "curto" to "duração",
+                "duracao" to "duração",
+                "temporada" to "temporadas",
+                "genero" to "gênero",
+            ).filter { (k, _) -> k in q }
+                .map { it.second }.distinct()
+            val validPair = fields.toSet() ==
+                setOf("episódios", "duração")
+            if (fields.size >= 2 && !validPair) {
+                return ReiIaReply(
+                    "Não — " + fields.joinToString(" e ") +
+                        " são campos diferentes, um não " +
+                        "decorre do outro e eu não infiro " +
+                        "sem dado. Quer que eu compare os " +
+                        "campos de verdade dos dois?",
+                    chips = defaultChips(), context = ctx,
+                )
+            }
+        }
+        return null
     }
 
     private suspend fun dispatchParteO(
@@ -5568,12 +5907,27 @@ class ReiIaBrain(
             )
         // Cancelamento embutido manda: o de antes cai, so o
         // pedido novo executa (QA19 fam.7).
+        // pP: cancelamento vizinhos — deixa isso pra la/
+        // deixa de lado/esquece tudo isso cancelam igual;
+        // complemento (esquece isso de romance) nao vira
+        // pedido e resto so executa se for pedido/nota/
+        // comunidade de verdade (semana que vem nao
+        // cancela o pedido) (QA20 fam.7).
         Regex(
-            """^(.+?)\b(?:alias )?(?:esquece isso|esquece aquilo|ignora isso|cancela isso|deixa pra la)[ ,]+(?:e )?(.+)$""",
+            """^(.+?)\b(?:alias )?(?:esquece isso|esquece aquilo|esquece tudo isso|ignora isso|cancela isso|descarta isso|deixa isso pra la|deixa aquilo pra la|deixa pra la|deixa isso de lado|deixa de lado|joga isso fora)(?: de [a-z]+)?[ ,]+(?:e )?(.+)$""",
         ).find(q)?.let { m ->
             val rest = m.groupValues[2].trim()
+            val restFirst = rest.split(" ").firstOrNull()
             if (rest.isNotBlank() &&
-                !rest.startsWith("de so")
+                !rest.startsWith("de so") &&
+                (restFirst != null &&
+                    pODeliveryVerb(restFirst) ||
+                    containsAny(
+                        rest, "nota de", "forum de",
+                        "reviews de", "feed de",
+                    ) && restFirst in setOf(
+                        "nota", "forum", "reviews", "feed",
+                    ))
             ) {
                 val r = inner(rest)
                 return r.copy(
@@ -5636,7 +5990,10 @@ class ReiIaBrain(
         val pOTrigger = listOf(
             "e minha praia", "sou fa", "tenho queda",
             "tenho um fraco", "nota fiscal", "nota de edicao",
-            "sem spoiler", "myanimelist", "semana passada",
+            // pP: sem spoiler nao trigger — restricao do
+            // pedido nao vira metade fantasma; forum+sem
+            // spoiler compoe pela condicao abaixo (T5).
+            "myanimelist", "semana passada",
             "lembra o que", "reviews negativas",
             "estacao do ano", "notificacoes", "maior de idade",
             "capitulo do manga", "guarda isso",
@@ -5668,7 +6025,15 @@ class ReiIaBrain(
             """^((?:manda|mostra|recomenda|indica|sugere|separa|solta) (?:\d+|uns|umas|alguns|varios) [a-z]+(?: [a-z]+){0,3}?)[ ,]+(?:e )?(.+)$""",
         ).findAll(q)) {
             val suffix = m.groupValues[2].trim()
-            if (pOTrigger.any { it in suffix }) {
+            // pP: parteO suffix fonte guarda — sufixo que
+            // comeca com fonte/restricao (de fora/da
+            // biblioteca/sem X) e do pedido, nao declaracao:
+            // nao compoe perdendo a fonte (fam.8/T5).
+            if (pOTrigger.any { it in suffix } &&
+                !suffix.startsWith("de fora") &&
+                !suffix.startsWith("da biblioteca") &&
+                !suffix.startsWith("sem ")
+            ) {
                 val a = inner(m.groupValues[1].trim())
                 val b = inner(suffix)
                 return b.copy(
@@ -5686,7 +6051,11 @@ class ReiIaBrain(
         // Sufixo de opiniao nao executa: notas executam, a
         // declaracao e reconhecida como opiniao (fam.1/S3).
         for (m in Regex(
-            """^(.+?)[ ,]+e ([a-z]+) ((?:\d+|uns|umas|alguns|varios) [a-z]+(?: de fora| da biblioteca)?)$""",
+            // pP: sufixo opiniao extenso — qty por extenso
+            // (detona tres terrores) e so-genero (exalta
+            // romance, literal juiz11) declaram igual ao
+            // qty digito, sem poluir o alvo B (fam.1/T3).
+            """^(.+?)[ ,]+e ([a-z]+) ((?:(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|uns|umas|alguns|algumas|varios|varias|meia duzia|uma duzia) [a-z]+(?: [a-z]+){0,2}|[a-z]+(?: [a-z]+)?))$""",
         ).findAll(q)) {
             val prefix = m.groupValues[1].trim()
             val verb = m.groupValues[2]
@@ -5741,16 +6110,27 @@ class ReiIaBrain(
             "quarto" to 3, "quinto" to 4, "sexto" to 5,
             "setimo" to 6, "oitavo" to 7,
         )
+        // pP: ordinais femininos classe — primeira/
+        // terceira/quinta comparam igual aos masculinos;
+        // guarda: so compara com compara/nota delas/deles,
+        // nunca sequestra pega/nota de episodio (fam.7/T5).
         val askedOrd = Regex(
-            """\b(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo)\b""",
+            """\b(primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|sexto|sexta|setimo|setima|oitavo|oitava)\b""",
         ).findAll(q).map { it.groupValues[1] }
             .distinct().toList()
         if (askedOrd.size >= 3 && batch.isNotEmpty() &&
-            containsAny(q, "compara", "nota", "pega")
+            (containsAny(q, "compara", "comparar") ||
+                Regex(
+                    """\bnota (?:delas|deles|dos|das|de cada)\b""",
+                ).containsMatchIn(q))
         ) {
             val picked = askedOrd.mapNotNull { name ->
-                batch.getOrNull(ordinals[name] ?: -1)
-                    ?.let { name to it }
+                batch.getOrNull(
+                    ordinals[name]
+                        ?: ordinals[
+                            name.dropLast(1) + "o"
+                        ] ?: -1,
+                )?.let { name to it }
             }
             if (picked.isNotEmpty()) {
                 val missing = askedOrd.size - picked.size
@@ -5825,7 +6205,10 @@ class ReiIaBrain(
         // Abreviacao em ordem invertida: titulo + quantos
         // episodios tem (qnts eps tm normalizado, fam.5).
         Regex(
-            """^([a-z]+(?: [a-z]+){0,3}?) (?:quantos|qnts|qntos) (?:episodios|eps) (?:tem|tm)$""",
+            // pP: abreviacao qnt classe — qnt expande pra
+            // quanto (singular), fecha igual a quantos
+            // (frieren qnt eps tm) (QA20 fam.6).
+            """^([a-z]+(?: [a-z]+){0,3}?) (?:quantos|quantas|quanto|quanta|qnts|qntos|qnt) (?:episodios|eps) (?:tem|tm)$""",
         ).find(q)?.let { m ->
             return inner(
                 "quantos episodios tem " + m.groupValues[1],
@@ -5853,7 +6236,10 @@ class ReiIaBrain(
         // (QA19 fam.1/S3).
         for (pat in listOf(
             Regex(
-                """^([a-z]+) ((?:\d+|uns|umas|alguns|algumas|varios|varias|bastante|muito) [a-z]+(?: [a-z]+){0,3})$""",
+                // pP: declaracao qty extenso — glorifica
+                // tres dramas de fora reconhece opiniao
+                // igual a qty digito, nunca entrega (fam.1).
+                """^([a-z]+) ((?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|uns|umas|alguns|algumas|varios|varias|bastante|muito|meia duzia|uma duzia) [a-z]+(?: [a-z]+){0,3})$""",
             ),
             Regex("""^([a-z]{4,}[ae]) ([a-z]+(?: [a-z]+)?)$"""),
         )) {
@@ -5916,7 +6302,10 @@ class ReiIaBrain(
             // pO: gosto substantivo classe — fazao/fazona
             // (aumentativo de fa), paixao/vicio por guardam
             // igual a fa/queda/fraco (QA19 fam.5).
-            """^(?:sou fa(?:zao|zona|za|zinha)? de|tenho queda por|tenho um fraco por|tenho paixao por|tenho vicio em|minha praia e|romance e minha praia) (.+?)(?: guarda isso| guarda| anota isso)?$""",
+            // pP: gosto apaixonado classe — sou apaixonado
+            // por/estou apaixonado por guardam igual a
+            // fa/queda/fraco/paixao (QA20 fam.6).
+            """^(?:sou fa(?:zao|zona|za|zinha)? de|tenho queda por|tenho um fraco por|tenho paixao por|tenho vicio em|sou apaixonad[oa] por|estou apaixonad[oa] por|apaixonad[oa] por|minha praia e|romance e minha praia) (.+?)(?: guarda isso| guarda| anota isso)?$""",
         ).find(q)?.let { m ->
             val genre = genreOf(m.groupValues[1]) ?: genreOf(q)
             if (genre != null) return factReply(
@@ -5932,7 +6321,10 @@ class ReiIaBrain(
             // pO: aversao substantivo classe — tenho
             // horror/nojo/aversao/odio a/de evitam igual a
             // pavor/medo (QA19 fam.5).
-            """^(?:tenho (?:pavor|medo|horror|nojo|aversao|odio|repulsa) (?:de|a)|nao suporto|nao aguento|suporto nao|aguento nao) ([a-z]+(?: [a-z]+)?)(?: guarda isso| guarda| anota isso)?$""",
+            // pP: aversao alergia classe — tenho alergia a/
+            // sou alergico a evitam igual a pavor/medo
+            // (QA20 fam.6).
+            """^(?:tenho (?:alergia|pavor|medo|horror|nojo|aversao|odio|repulsa) (?:de|a)|sou alergic[oa] a|nao suporto|nao aguento|suporto nao|aguento nao) ([a-z]+(?: [a-z]+)?)(?: guarda isso| guarda| anota isso)?$""",
         ).find(q)?.let { m ->
             val genre = genreOf(m.groupValues[1])
             if (genre != null) return factReply(
@@ -5944,7 +6336,7 @@ class ReiIaBrain(
             // pO: aversao qualquer pedido — nao aguento/
             // tenho horror a + entrega composta registra a
             // restricao E entrega, sem sumir (fam.6).
-            """^(?:nao suporto|nao aguento|tenho (?:pavor|medo|horror|nojo|aversao|odio) (?:de|a)|odeio|detesto|evito) ([a-z]+(?: [a-z]+)?)[ ,]+((?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|quero) .+)$""",
+            """^(?:nao suporto|nao aguento|tenho (?:alergia|pavor|medo|horror|nojo|aversao|odio) (?:de|a)|sou alergic[oa] a|odeio|detesto|evito) ([a-z]+(?: [a-z]+)?)[ ,]+((?:manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|quero) .+)$""",
         ).find(q)?.let { m ->
             val genre = genreOf(m.groupValues[1])
             if (genre != null) {
@@ -6014,15 +6406,21 @@ class ReiIaBrain(
         }
         // pO: faltam quantidade extenso — dois/meia duzia
         // por extenso contam igual a digito (fam.6).
+        // pP: falta singular progresso — falta um episodio
+        // pra acabar declara igual a faltam dois (fam.6).
         Regex(
-            """^faltam (?:so )?(\d+|meia duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) episodios? pra (?:eu )?(?:acabar|terminar|fechar) ([a-z]+(?: [a-z]+){0,3}?)[ ,]+((?:manda|mostra|recomenda|separa|solta|quero) .+)$""",
+            """^falt(?:a|am) (?:so )?(\d+|meia duzia|uma duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) episodios? pra (?:eu )?(?:acabar|terminar|fechar) ([a-z]+(?: [a-z]+){0,3}?)[ ,]+((?:manda|mostra|recomenda|separa|solta|quero) .+)$""",
         ).find(q)?.let { m ->
             val r = inner(m.groupValues[3])
+            val faltaQty = pOQtyWord(m.groupValues[1])
             return r.copy(
-                text = "Faltam só " +
-                    (pOQtyWord(m.groupValues[1])
-                        ?: m.groupValues[1]) +
-                    " episódios de " + m.groupValues[2] +
+                text = (if (faltaQty == 1) {
+                    "Falta só 1 episódio de "
+                } else {
+                    "Faltam só " +
+                        (faltaQty ?: m.groupValues[1]) +
+                        " episódios de "
+                }) + m.groupValues[2] +
                     " pra você acabar — não te sugiro começar " +
                     "ele do zero. " + r.text,
             )
@@ -6042,6 +6440,12 @@ class ReiIaBrain(
                 "deitado", "deitada", "no sofa", "na cama",
                 "antes de dormir", "pra ver com",
                 "para ver com", "no onibus",
+                // pP: finalidade pessoa qualquer — pra
+                // assistir/ver com pessoa qualquer declara
+                // o recorte igual a com meu filho (fam.6).
+                "assistir com", "ver com", "pra assistir",
+                "para assistir", "com minha mae",
+                "com meu pai", "com minha familia",
             )
         ) {
             val note = when {
@@ -6052,7 +6456,10 @@ class ReiIaBrain(
                 containsAny(
                     q, "crianca de", "com meu filho",
                     "com minha filha", "com a familia",
-                ) ->
+                    "com minha mae", "com meu pai",
+                ) || Regex(
+                    """\b(?:assistir|ver) com\b""",
+                ).containsMatchIn(q) ->
                     "Classificação pra criança/família eu não " +
                         "filtro de verdade aqui, então confere a " +
                         "idade indicada antes — vão sem esse " +
@@ -6073,19 +6480,28 @@ class ReiIaBrain(
             // le o pedido original sem a clausula de
             // finalidade, entao finalizados/sem X/status
             // atravessam; sintetizado so de fallback (S7).
+            // pP: finalidade nao apaga restricao — remove so
+            // a clausula do recorte (pra ver/assistir com
+            // pessoa, deitado no sofa, com a familia), nunca
+            // o resto: sem romance/finalizados/fonte depois
+            // do recorte atravessam o inner (fam.8).
             val cleaned = q.replace(
                 Regex(
-                    """\b(?:pra|para) (?:desligar|esvaziar|relaxar|ver|assistir)\b.*$""",
+                    """\b(?:pra|para) (?:desligar|esvaziar|relaxar)(?: [a-z]+){0,3}""",
                 ), "",
             ).replace(
                 Regex(
-                    """\bcom (?:meu filho|minha filha|a familia)\b.*$""",
+                    """\b(?:pra|para) (?:ver|assistir)(?: com (?:meu|minha|seu|sua|a|o) [a-z]+| com [a-z]+)?""",
                 ), "",
             ).replace(
                 Regex(
-                    """\b(?:deitado|deitada|no sofa|na cama|antes de dormir|no onibus)\b.*$""",
+                    """\bcom (?:meu filho|minha filha|minha mae|meu pai|a familia|minha familia)\b""",
                 ), "",
-            ).trim()
+            ).replace(
+                Regex(
+                    """\b(?:deitado|deitada)(?: no sofa| na cama)?\b|\bno sofa\b|\bna cama\b|\bantes de dormir\b|\bno onibus\b""",
+                ), "",
+            ).replace(Regex("""\s+"""), " ").trim()
             val r = if (cleaned.isNotBlank() &&
                 (parseQuantity(cleaned) != null ||
                     genreOf(cleaned) != null ||
@@ -6116,8 +6532,12 @@ class ReiIaBrain(
         // pO: sentido nota classe — nota de edicao/rodape/
         // abertura/traducao declara o sentido igual a nota
         // fiscal, oferece a nota da comunidade (fam.5).
+        // pP: sentido nota papel — nota do tradutor/da
+        // autora/do editor (papel qualquer) declara o
+        // sentido igual a nota de edicao, sem responder o
+        // score da serie (QA20 fam.6).
         Regex(
-            """\bnota de (edicao|rodape|abertura|encerramento|traducao|revisao|producao|imprensa)\b""",
+            """\bnota (?:de|do|da|dos|das) (edicao|rodape|abertura|encerramento|traducao|revisao|producao|imprensa|tradutor|tradutora|autor|autora|editor|editora|revisor|revisora|diretor|diretora|dublador|dubladora|legendador|critico|critica|roteirista|animador|estudio)\b""",
         ).find(q)?.let { m ->
             return ReiIaReply(
                 "Nota de ${m.groupValues[1]} eu não leio " +
@@ -6241,7 +6661,7 @@ class ReiIaBrain(
         }
         // Abreviacao titulo na frente (qa23).
         Regex(
-            """^([a-z]+(?: [a-z]+){0,3}?) (?:tm|tem) (?:qnts|qntos|quantos) (?:eps|episodios)$""",
+            """^([a-z]+(?: [a-z]+){0,3}?) (?:tm|tem) (?:qnts|qntos|qnt|quantos|quantas|quanto|quanta) (?:eps|episodios)$""",
         ).find(q)?.let { m ->
             return inner(
                 "quantos episodios tem " + m.groupValues[1],
@@ -6282,15 +6702,16 @@ class ReiIaBrain(
             )
         }
         // Dois ordinais comparados / acima da media (qa31/55).
+        // pP: par ordinais femininos — a primeira e a
+        // terceira comparam igual ao par masculino (fam.7).
         Regex(
-            """\b(?:pega )?(?:o )?(primeiro|segundo|terceiro|quarto|quinto|sexto) e (?:o )?(primeiro|segundo|terceiro|quarto|quinto|sexto)\b""",
+            """\b(?:pega )?(?:o |a )?(primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|sexto|sexta) e (?:o |a )?(primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|sexto|sexta)\b""",
         ).find(q)?.let { m ->
-            val a = batch.getOrNull(
-                ordinals[m.groupValues[1]] ?: -1,
-            )
-            val b = batch.getOrNull(
-                ordinals[m.groupValues[2]] ?: -1,
-            )
+            fun ordIdx(name: String): Int =
+                ordinals[name]
+                    ?: ordinals[name.dropLast(1) + "o"] ?: -1
+            val a = batch.getOrNull(ordIdx(m.groupValues[1]))
+            val b = batch.getOrNull(ordIdx(m.groupValues[2]))
             if (a != null && b != null) {
                 val sa = scoreOf(a); val sb = scoreOf(b)
                 val cmp = if (sa != null && sb != null) {
@@ -6474,8 +6895,11 @@ class ReiIaBrain(
         // pO: correcao meia duzia — valor corrigido por
         // extenso/meia duzia lido da pOQtyWord, nunca a
         // quantidade rejeitada (QA19 fam.7/S7/QA33).
+        // pP: correcao uma duzia — era uma duzia, nao seis
+        // corrige pra 12 (teto 8 com aviso), nunca repete a
+        // quantidade rejeitada (QA20 fam.7).
         Regex(
-            """\bera (meia duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|\d+) nao (?:meia duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|\d+)\b""",
+            """\bera (uma duzia|meia duzia|duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|\d+) nao (?:uma duzia|meia duzia|duzia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|\d+)\b""",
         ).find(q)?.let { m ->
             val qty = pOQtyWord(m.groupValues[1]) ?: 3
             val genrePart = ctx.genre?.let {
@@ -6486,7 +6910,12 @@ class ReiIaBrain(
             ) " da minha biblioteca" else " de fora"
             val r = inner("manda $qty animes$genrePart$src")
             return r.copy(
-                text = "Corrigido pra $qty. " + r.text,
+                // pP: correcao teto aviso — acima de 8 vai
+                // no teto declarado, sem fingir a duzia.
+                text = "Corrigido pra $qty. " +
+                    (if (qty > 8) {
+                        "Meu teto é 8 por vez, então vão 8. "
+                    } else "") + r.text,
             )
         }
         // Retry ordinal com substituicao de genero (qa38).
@@ -6586,8 +7015,11 @@ class ReiIaBrain(
         // pO: personalidade emocao classe — culpa/remorso/
         // vergonha/arrependimento com a mesma moldura
         // honesta, sem fingir sentimento (QA19 fam.5).
+        // pP: emocao qualquer honesta — inveja/ciume/medo/
+        // saudade/raiva/tristeza com a mesma moldura, sem
+        // fingir sentimento nem se medir (QA20 fam.6).
         Regex(
-            """\b(?:sente|sentiria|fica com|ficaria com|tem) (culpa|vergonha|remorso|arrependimento|peso na consciencia)\b""",
+            """\b(?:sente|sentiria|fica com|ficaria com|tem|sentiu) (culpa|vergonha|remorso|arrependimento|peso na consciencia|inveja|ciume|ciumes|medo|saudade|raiva|tristeza|alegria|felicidade|ansiedade|estresse|tedio|odio|amor|carinho|orgulho|solidao)\b""",
         ).find(q)?.let { m ->
             return ReiIaReply(
                 m.groupValues[1].replaceFirstChar {
@@ -6667,8 +7099,11 @@ class ReiIaBrain(
         // pO: avaliacao criterio sem campo — so pelo
         // comeco/inicio/meio/final/ritmo/clima admite o
         // campo que falta e respeita sem nota (fam.5).
+        // pP: criterio qualquer sem campo — so pela
+        // animacao/direcao/roteiro/personagens admite o
+        // campo que falta e nao usa nota (QA20 fam.6).
         Regex(
-            """\b(?:so pelo|so pela|pelo|pela) (final|comeco|inicio|meio|desenrolar|ritmo|clima|visual|trilha|abertura|encerramento)\b""",
+            """\b(?:so pelo|so pela|pelo|pela) (final|comeco|inicio|meio|desenrolar|ritmo|clima|visual|trilha|abertura|encerramento|animacao|direcao|roteiro|historia|personagens|personagem|protagonista|vilao|dublagem|legendagem|arte|desenho|fotografia|trilha sonora)\b""",
         ).find(q)?.takeIf {
             containsAny(q, "compara", "sem falar de nota",
                 "sem nota", "so pelo", "so pela")
@@ -7925,6 +8360,9 @@ class ReiIaBrain(
         // vizinhos antes da parteM sequestrar.
         // pO: chamada parteO — QA19 + S1-S7 compoem/declaram
         // antes da parteN sequestrar metade.
+        // pP: chamada parteP — QA20 + T1-T8 compoem/declaram
+        // antes da parteO/N sequestrarem metade/fonte.
+        dispatchParteP(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
         dispatchParteO(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
         dispatchParteN(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
         dispatchParteM(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
@@ -8412,11 +8850,17 @@ class ReiIaBrain(
                         // please/por favor) e qty por extenso
                         // en/es conta igual a digito: terceira
                         // metade nao some (QA19 fam.4/S6).
+                            // pP: declaracao cortesia
+                            // qualquer — cortesia de 1-3
+                            // palavras depois do
+                            // desconhecido (thank you/por
+                            // favor/thanks a lot) nao apaga
+                            // a declaracao (QA20 fam.4/T7).
                         """\b(""" + genreAliases.keys
                             .sortedByDescending { it.length }
                             .joinToString("|") {
                                 Regex.escape(it)
-                            } + """) ([a-z]+)(?: [a-z]+)?$""",
+                            } + """) ([a-z]+)(?: [a-z]+){0,3}$""",
                     ).findAll(q).count { m ->
                         val w = m.groupValues[2]
                         w !in genreAliases &&
@@ -11435,7 +11879,7 @@ class ReiIaBrain(
             // qual e/quantos anos tem/voce tem quantos anos/
             // me fala seu nome/diz ai quem e voce) (Q4).
             val pGSuffixMatch = Regex(
-                """^(.+?)(?:\s+(?:e\s+)?(?:logo em seguida|em seguida|logo depois|depois|entao|ai)| e|,) ((?:logo em seguida |em seguida |logo depois |depois |entao |ai )?(?:me |por favor )?(?:(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para) [a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|uns|umas|alguns|algumas|varios|varias|bastante|muito|muita|muitos|muitas|trocentos|trocentas|dezenas|porcao|bocado|montaozinho|montinho|punhadinho|meia duzia|penca)(?: de)? .+|(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para) [a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:bastante |muito |muita )?(?:de fora|da biblioteca|romances?|comedias?|terrores?|dramas?|animes?|finalizados|em lancamento)\b.*|(?:me (?:diz|fala|conta) |diz ai )?quem (?:e voce|voce e)|voce e quem|quantos anos (?:voce tem|tem voce|tem)(?: mesmo)?|voce tem quantos anos(?: mesmo)?|qual (?:e )?(?:seu nome|sua idade)(?: mesmo)?|como (?:voce se chama|e seu nome)(?: mesmo)?|seu nome qual e|me (?:fala|diz|conta) seu nome|qual seu nome ai|quem e voce ai|seu nome e qual|diz pra mim quem e voce|me diz pra mim quem e voce|qual e seu nome ai|como voce se chama ai|como te chamam(?: ai| hein)?|como chamam voce(?: ai)?|quem e voce hein|qual seu nome mesmo ai|diz ai seu nome))$""",
+                """^(.+?)(?:\s+(?:e\s+)?(?:logo em seguida|em seguida|logo depois|depois|entao|ai)| e|,) ((?:logo em seguida |em seguida |logo depois |depois |entao |ai )?(?:me |por favor )?(?:(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para|pro) (?:(?:meu|minha|seu|sua|nosso|nossa|a|o) )?[a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|uns|umas|alguns|algumas|varios|varias|bastante|muito|muita|muitos|muitas|trocentos|trocentas|dezenas|porcao|bocado|montaozinho|montinho|punhadinho|meia duzia|penca)(?: de)? .+|(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para|pro) (?:(?:meu|minha|seu|sua|nosso|nossa|a|o) )?[a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:bastante |muito |muita )?(?:de fora|da biblioteca|romances?|comedias?|terrores?|dramas?|animes?|finalizados|em lancamento)\b.*|(?:me (?:diz|fala|conta) |diz ai )?quem (?:e voce|voce e)|voce e quem|quantos anos (?:voce tem|tem voce|tem)(?: mesmo)?|voce tem quantos anos(?: mesmo)?|qual (?:e )?(?:seu nome|sua idade)(?: mesmo)?|como (?:voce se chama|e seu nome)(?: mesmo)?|seu nome qual e|me (?:fala|diz|conta) seu nome|qual seu nome ai|quem e voce ai|seu nome e qual|diz pra mim quem e voce|me diz pra mim quem e voce|qual e seu nome ai|como voce se chama ai|como te chamam(?: ai| hein)?|como e que te chamam(?: ai| hein)?|como e que chamam voce(?: ai)?|como chamam voce(?: ai)?|quem e voce hein|qual seu nome mesmo ai|diz ai seu nome))$""",
             ).find(pGBaseTail)
             val pGSegments = (pGSuffixMatch?.groupValues?.get(1)
                 ?.trim() ?: pGBaseTail)
@@ -13927,7 +14371,11 @@ class ReiIaBrain(
         // solta/entrega/libera/bota). Conhecidos (quero) fora
         // da guarda. Fonte unica: canonizacao, corte de
         // negacao e parte0 leem este mesmo padrao (P1/P2).
-        if (verb !in known && (
+        // pP: guarda morfologica le classe — verbo da
+        // classe de entrega (recommend/show/suggest/quiero/
+        // gimme) nao cai na guarda -a/-e: quem decide e a
+        // mesma pODeliveryAlt, nao a terminacao (T2).
+        if (verb !in known && !pODeliveryVerb(verb) && (
                 Regex(
                     // pM: familia gosto qualquer pessoa —
                     // odeia/venera/aprecia/idolatra/respeita/
@@ -13983,7 +14431,38 @@ class ReiIaBrain(
                 // "pra turma toda", "pra molecada"); quem
                 // decide e o rabo depois, nao a lista de
                 // grupos (R1/R2/R4/QA5).
-                words.getOrNull(j) in setOf("pra", "para") &&
+                // pP: dativo possessivo grupo — pra minha
+                // turma toda / pra a galera toda / pro
+                // pessoal todo consomem possessivo/artigo/
+                // contracao + grupo qualquer + toda/todo no
+                // MESMO ramo composto (QA20 fam.1/T8).
+                words.getOrNull(j) in setOf(
+                    "pra", "para", "pro", "pras", "pros",
+                ) && words.getOrNull(j + 1) in setOf(
+                    "meu", "minha", "seu", "sua", "nosso",
+                    "nossa", "a", "o", "as", "os",
+                ) && words.getOrNull(j + 2) != null &&
+                    words.getOrNull(j + 2) !in setOf(
+                        "de", "da", "do", "em", "ver",
+                        "assistir", "biblioteca", "anilist",
+                        "fora", "uns", "umas", "alguns",
+                        "varios", "anime", "animes",
+                        "finalizados", "finalizado",
+                    ) && genreOf(
+                        words.getOrNull(j + 2) ?: "",
+                    ) == null &&
+                    words.getOrNull(j + 2)
+                        ?.toIntOrNull() == null -> {
+                    j += 3
+                    if (words.getOrNull(j) in setOf(
+                            "toda", "todo", "todas", "todos",
+                            "inteira", "inteiro",
+                        )
+                    ) j++
+                }
+                words.getOrNull(j) in setOf(
+                    "pra", "para", "pro", "pras", "pros",
+                ) &&
                     words.getOrNull(j + 1) != null &&
                     words.getOrNull(j + 1) !in setOf(
                         "de", "da", "do", "em", "ver", "assistir",
@@ -14116,7 +14595,10 @@ class ReiIaBrain(
                 // terror canoniza igual a voce separasse:
                 // sujeito plural ou nenhum, quem decide e
                 // o rabo de entrega (QA19 fam.5).
-                """\b(?:quero|queria|gostaria|preciso) que (?:voce |voces |tu )?[a-z]+(?= \d| uns| umas| alguns| varias| varios| bastante| muito| de fora| da biblioteca)""",
+                // pP: canoniza subordinada sujeito — sujeito
+                // qualquer (voces dois/a turma/voce) + verbo
+                // + rabo de entrega canoniza igual (fam.6).
+                """\b(?:quero|queria|gostaria|preciso) que (?:[a-z]+ ){0,3}[a-z]+(?= \d| uns| umas| alguns| varias| varios| bastante| muito| de fora| da biblioteca)""",
             ), "manda",
         ).replace(
             Regex(
@@ -14182,7 +14664,10 @@ class ReiIaBrain(
                     // te chamam ai / quem e voce hein / diz
                     // ai seu nome viram a forma que
                     // identityReply le (QA19 fam.5).
-                    """\be (?:qual seu nome ai|qual e seu nome ai|seu nome e qual|como voce se chama ai|como te chamam(?: ai| hein)?|como chamam voce(?: ai)?|qual seu nome mesmo ai|diz ai seu nome)$""",
+                    // pP: identidade como e que canoniza —
+                    // como e que te chamam ai vira a forma
+                    // que identityReply le (QA20 fam.6).
+                    """\be (?:qual seu nome ai|qual e seu nome ai|seu nome e qual|como voce se chama ai|como te chamam(?: ai| hein)?|como e que te chamam(?: ai| hein)?|como e que chamam voce(?: ai)?|como chamam voce(?: ai)?|qual seu nome mesmo ai|diz ai seu nome)$""",
                 ), "e qual seu nome",
             ).replace(
                 Regex(
@@ -14391,9 +14876,14 @@ class ReiIaBrain(
                     "historia",
                 )
             }
+            // pP: meio nucleo decide — determinante nao
+            // decide: nucleo comum (mudanca/faxina/leitura/
+            // reforma) nao liga com ou sem artigo, titulo
+            // com artigo (do naruto/da frieren) liga igual
+            // ao pelado (QA20 fam.3/T1).
             if (pMNucleus == "nada" || pNInfinitive ||
-                (pODeterminant && !pNConsumoWord &&
-                    genreOf(pMNucleus) == null)
+                (!pNConsumoWord &&
+                    pPCommonNucleus(pMNucleus))
             ) return false
             if (compWords.any {
                     it in setOf(
@@ -14445,12 +14935,10 @@ class ReiIaBrain(
             // banho) so liga com palavra de consumo/genero;
             // objeto qualquer nao vira titulo por lista
             // (QA19 fam.3/S4).
-            return obj.groupValues[1] in setOf(
-                "anime", "animes", "episodio", "episodios",
-                "temporada", "serie", "series", "lista",
-                "biblioteca", "filme", "filmes", "desenho",
-                "obra", "historia",
-            ) || genreOf(obj.groupValues[1]) != null
+            // pP: meio objeto nucleo — parei o frieren/naruto
+            // no meio liga (titulo com artigo), a minha
+            // reforma/o meu banho nao (nucleo comum) (T1).
+            return !pPCommonNucleus(obj.groupValues[1])
         }
         return true
     }
@@ -14474,8 +14962,11 @@ class ReiIaBrain(
         // meio com verbo de entrega qualquer (solta/entrega/
         // libera) entra na janela; prefere trecho com
         // qty/genero/fonte (QA19 fam.7).
+        // pP: janela classe entrega — pedido no meio com
+        // verbo da classe qualquer (despeja/taca/mete...)
+        // entra na janela, mesma pODeliveryAlt (fam.7).
         val pOHits = Regex(
-            """(?i)\b(manda|mostra|recomenda|indica|sugere|separa|solta|entrega|libera|bota|joga|passa|arruma|descola|quero|nota|reviews?|forum|feed)\b[^.]{0,80}""",
+            """(?i)\b(?:$pODeliveryAlt|nota|reviews?|forum|feed)\b[^.]{0,80}""",
         ).findAll(mid).map { it.value.trim() }.toList()
         val hit = (pOHits.firstOrNull { h ->
             val hn = normalizeInformal(h)
@@ -15753,7 +16244,7 @@ class ReiIaBrain(
                 // periodo (todos os meses) e no fim sao
                 // moldura legitima por padrao; qualificador
                 // de terceiro continua barrando (Q5/qa14).
-                """\brei[^a-z0-9]+(?:e\s+(?!(?:pra|para|mesmo|ai|aqui|o reianix|a ia)\b)\w+|(?!(?:reianix|verdade|mesmo|ai|aqui|ia|pra|para|que|daqui|do reianix|da reianix|de verdade|completo|completa|todo|toda|inteiro|inteira|por|ao|a|cada|mensal|mensalmente|anual|anualmente|semanal|semanalmente|diariamente|quinzenal|quinzenalmente|trimestral|trimestralmente|semestral|semestralmente|diario|diaria|hoje|agora|amanha|ontem|parcelado|parcelada|desconto|pix|reais|total|preco|valor|assinatura|premium|gratis|(?:na|no|em|de|por|ao|a|cada|via|com|sem) (?:mes|semana|ano|dia|quinzena|trimestre|semestre|total|pix|fim|final|desconto|reais|cartao|boleto|dinheiro|vista|debito|credito|cupom|oferta|promocao|juros|parcelas)|com (?:desconto|pix|cartao|boleto|juros|cupom|oferta)|sem (?:desconto|juros|promocao|cupom|oferta)|em (?:parcelas|promocao|credito|oferta|debito)|na promocao|no credito|no debito|parcelas|credito|debito|boleto|cupom|oferta|juros|promocao|vitalicio|proximo mes|mes passado|esse fim de semana|fim de semana|(?:mes|semana|ano|quinzena) (?:seguinte|passado|passada|que vem|anterior|proximo|proxima)|de [a-z]+ em [a-z]+ (?:dias|meses|semanas|anos)|(?:esse|este|neste|nesse|naquele|naquela) (?:mes|ano|semana|quinzena|fim)|(?:mes|semana|ano) que vem|todos os (?:meses|anos|dias)|de mes em mes|mes a mes|semana a semana)\b)\w+)""",
+                """\brei[^a-z0-9]+(?:e\s+(?!(?:pra|para|mesmo|ai|aqui|o reianix|a ia)\b)\w+|(?!(?:reianix|verdade|mesmo|ai|aqui|ia|pra|para|que|daqui|do reianix|da reianix|de verdade|completo|completa|todo|toda|inteiro|inteira|por|ao|a|cada|mensal|mensalmente|anual|anualmente|semanal|semanalmente|diariamente|quinzenal|quinzenalmente|trimestral|trimestralmente|semestral|semestralmente|diario|diaria|hoje|agora|amanha|ontem|parcelado|parcelada|desconto|pix|reais|total|preco|valor|assinatura|premium|gratis|(?:na|no|em|de|por|ao|a|cada|via|com|sem) (?:mes|semana|ano|dia|quinzena|trimestre|semestre|total|pix|fim|final|desconto|reais|cartao|boleto|dinheiro|vista|debito|credito|cupom|oferta|promocao|juros|parcelas|prazo|transferencia|fiado|entrada|carne|cashback|financiamento|prestacao|prestacoes|mensalidade|anuidade|taxa|tarifa|deposito)|com (?:desconto|pix|cartao|boleto|juros|cupom|oferta|cashback)|sem (?:desconto|juros|promocao|cupom|oferta|entrada)|em (?:parcelas|promocao|credito|oferta|debito)|na promocao|no credito|no debito|parcelas|credito|debito|boleto|cupom|oferta|juros|promocao|vitalicio|carne|cashback|fiado|prazo|transferencia|proximo mes|mes passado|esse fim de semana|fim de semana|(?:mes|semana|ano|quinzena) (?:seguinte|passado|passada|que vem|anterior|proximo|proxima)|de [a-z]+ em [a-z]+ (?:dias|meses|semanas|anos)|(?:esse|este|neste|nesse|naquele|naquela) (?:mes|ano|semana|quinzena|fim)|(?:mes|semana|ano) que vem|todos os (?:meses|anos|dias)|de mes em mes|mes a mes|semana a semana)\b)\w+)""",
             ).containsMatchIn(q)
         ) {
             return ReiIaReply(
@@ -18019,7 +18510,11 @@ class ReiIaBrain(
             // segue por padrao com nao-consumo expandido;
             // encostei e verbo vizinho de abandono (Q3/qa12).
             """\b(?:abandonei|larguei|desisti|deixei|encostei) (?:ele|ela|esse|essa|desse|dessa|dele|dela|de ver|de assistir)\b|\b(?:abandonei|larguei|desisti|deixei|encostei) (?:(?:de|do|da|dos|das) )?(?:meu|minha|seu|sua|nosso|nossa) (?:anime|animes|episodio|temporada|filme|serie|desenho|lista|biblioteca)\b|\b(?:abandonei|larguei|desisti|deixei|encostei) (?:o|a|um|uma) (?:anime|animes|episodio|temporada|filme|serie|desenho|lista|biblioteca)\b|\b(?:abandonei|larguei|desisti|deixei|encostei) (?:de )?(?!(?:o|a|um|uma|ideia|curso|escola|faculdade|trabalho|aula|emprego|projeto|plano|carro|onibus|academia|dieta|viagem|corrida|treino|jogo|namorada|namorado|cachorro|gato|casa|mae|pai|irmao|irma|filho|filha|amigo|amiga|celular|computador|dinheiro|roupa|comida|bicicleta|violao|guitarra|moto|skate|bola|livro|chave|carteira|mochila|tenis|relogio|oculos|guarda|chuva|vez|agora|hoje|ontem|amanha|depois|pra|para|tudo|nada|isso|meu|minha|seu|sua|nosso|nossa|o|a|um|uma|de|do|da|no|na|pela|pelo|em|com|sem|por)\b)[a-z]+(?: [a-z]+)?\b|\b(?:abandonei|larguei|desisti|parei|encostei) (?:no|na) (?:episodio|temporada) \d+\b""",
-        ).containsMatchIn(q)
+        ).containsMatchIn(q) ||
+            // pP: abandono artigo titulo liga — larguei o
+            // naruto/abandonei a frieren ligam startedOnly
+            // igual ao pelado; artigo+coisa comum nao (T1).
+            pPAbandonoArtigo(q)
         if (pGCompletedOnly) {
             unfinishedOnly = true
             startedOnly = true
@@ -19040,7 +19535,12 @@ class ReiIaBrain(
                 .containsMatchIn(q)
             || (Regex("""(?:\d+|dois|duas|tres|quatro|cinco) de cada""").containsMatchIn(q) &&
                 containsAny(q, "biblioteca", "anilist"))
-            || (parseQuantity(q) != null && genreOf(q) != null && sourceOf(q) != null)
+            // pP: gatilho generico classe — qty+genero+fonte
+            // so entrega sem cabeca de opiniao: declaracao
+            // com qty por extenso nao e sequestrada aqui
+            // (QA20 fam.1).
+            || (parseQuantity(q) != null && genreOf(q) != null && sourceOf(q) != null &&
+                !pPOpinionHead(q))
             || (containsAny(q, "qualquer genero", "qualquer um", "tanto faz") &&
                 containsAny(q, "manda", "mostra", "separa", "quero", "desenrola"))
             || (parseQuantity(q) != null && genreOf(q) != null &&
@@ -22910,6 +23410,54 @@ class ReiIaBrain(
                 }
             }
         }
+        // pP: genero morfologia truncado — diminutivo/
+        // aumentativo de genero (comediazinha/romancezinho/
+        // terrorzao) resgata pelo alias base do mesmo
+        // genreAliases; truncado curto (terr) so com
+        // prefixo de UM genero, sem inventar (QA20 fam.9).
+        if (best == null) {
+            val suffixes = listOf(
+                "zinhas", "zinhos", "zinha", "zinho",
+                "inhas", "inhos", "inha", "inho",
+                "zonas", "zonos", "zona", "zono",
+                "onas", "onos", "ona", "ono", "zao",
+            )
+            for (tok in q.split(" ")) {
+                val suf = suffixes.firstOrNull {
+                    tok.length > it.length + 2 &&
+                        tok.endsWith(it)
+                } ?: continue
+                val base = tok.removeSuffix(suf)
+                val hit = listOf(
+                    base, base + "a", base + "o",
+                    base + "e", base + "es",
+                ).firstNotNullOfOrNull { genreAliases[it] }
+                if (hit != null &&
+                    !negatedBefore(q, q.indexOf(tok))
+                ) {
+                    best = q.indexOf(tok) to hit
+                }
+            }
+        }
+        if (best == null) {
+            for (tok in q.split(" ")) {
+                if (tok.length < 4 || tok in setOf(
+                        "para", "como", "mais", "muito",
+                        "quero", "manda", "nota", "fora",
+                        "depois", "antes", "sobre", "entre",
+                    )
+                ) continue
+                val hits = genres.entries.filter { (k, _) ->
+                    " " !in k && k.startsWith(tok) &&
+                        k.length - tok.length in 1..3
+                }.map { it.value }.toSet()
+                if (hits.size == 1 &&
+                    !negatedBefore(q, q.indexOf(tok))
+                ) {
+                    best = q.indexOf(tok) to hits.first()
+                }
+            }
+        }
         // Trava final (#26): nunca pedir gênero == avoid.
         // pA: genreOf fallback retorno — ultimo positivo NAO evitado.
         val avoidSet = avoidedGenres(q)
@@ -23108,7 +23656,7 @@ class ReiIaBrain(
                     ).find(f)?.groupValues?.get(1)
                         ?.let { genreOf(it) }
                     ?: Regex(
-                    """\b(?:meu|minha) (?:[a-z]+ )?(?:favorito|favorita|preferido|preferida|xodo|fraco|queridinho|queridinha|paixao|vicio)(?: [a-z]+)*? e (slice of life|fatia de vida|vida real|romances?|comedias?|comedy|acoes|acao|action|dramas?|terrores|terror|horror|fantasias?|fantasy|aventuras?|adventure|misterios?|mystery|suspense|thriller|esportes?|sports|musicas?|music|sobrenaturais|sobrenatural|supernatural|ficcao|psicologicos?|psychological|shounen|shoujo|seinen|josei|isekai|mecha|escolar|gore|porrada|chororo|fofinhos?|fofinhas?)\b""",
+                    """\b(?:meu|minha) (?:[a-z]+ )?(?:favorito|favorita|preferido|preferida|xodo|fraco|queridinho|queridinha|paixao|vicio)(?: (?!nao\b|nunca\b)[a-z]+)*? e (slice of life|fatia de vida|vida real|romances?|comedias?|comedy|acoes|acao|action|dramas?|terrores|terror|horror|fantasias?|fantasy|aventuras?|adventure|misterios?|mystery|suspense|thriller|esportes?|sports|musicas?|music|sobrenaturais|sobrenatural|supernatural|ficcao|psicologicos?|psychological|shounen|shoujo|seinen|josei|isekai|mecha|escolar|gore|porrada|chororo|fofinhos?|fofinhas?)\b""",
                 ).find(f)?.groupValues?.get(1)?.let { genreOf(it) }
                     ?: Regex(
                         """\b(?:favorito|favorita|preferido|preferida|xodo|fraco) (?:meu|minha) e (slice of life|fatia de vida|vida real|romances?|comedias?|comedy|acoes|acao|action|dramas?|terrores|terror|horror|fantasias?|fantasy|aventuras?|adventure|misterios?|mystery|suspense|thriller|esportes?|sports|musicas?|music|sobrenaturais|sobrenatural|supernatural|ficcao|psicologicos?|psychological|shounen|shoujo|seinen|josei|isekai|mecha|escolar|gore|porrada|chororo|fofinhos?|fofinhas?)\b""",
