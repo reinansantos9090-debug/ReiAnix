@@ -485,6 +485,17 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         streak++
                     } else break
                 }
+                // pAN: screen fallback nunca
+                // identico — sobe ate o texto
+                // mudar, igual a borda do Brain.
+                val pANLastScreen = withUser.messages
+                    .asReversed()
+                    .firstOrNull { !it.fromUser }?.text
+                    ?.trim()
+                while (pANLastScreen != null &&
+                    ReiIaBrain.pAKCrashText(streak) ==
+                    pANLastScreen
+                ) streak++
                 // pAK: screen executavel fonte
                 // unica normalizada (acento ok).
                 val executavel =
@@ -532,6 +543,17 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         streak++
                     } else break
                 }
+                // pAN: screen fallback nunca
+                // identico — sobe ate o texto
+                // mudar, igual a borda do Brain.
+                val pANLastScreen = withUser.messages
+                    .asReversed()
+                    .firstOrNull { !it.fromUser }?.text
+                    ?.trim()
+                while (pANLastScreen != null &&
+                    ReiIaBrain.pAKCrashText(streak) ==
+                    pANLastScreen
+                ) streak++
                 // pAK: screen executavel fonte
                 // unica normalizada (acento ok).
                 val executavel =

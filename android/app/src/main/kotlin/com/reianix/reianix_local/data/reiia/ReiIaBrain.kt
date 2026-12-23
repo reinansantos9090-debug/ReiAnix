@@ -121,6 +121,19 @@ class ReiIaBrain(
                     (e.message ?: ""),
             )
             pAECrashReply(rawQuestion, session)
+        } catch (e: Throwable) {
+            // pAN: borda throwable — Error fora de
+            // Exception/StackOverflow tambem loga
+            // e vira fallback variado, nunca crash
+            // do app calado. Cancelamento ja saiu
+            // no catch de cima.
+            Log.e(
+                "ReiIa",
+                "brain crash " +
+                    e.javaClass.simpleName + ": " +
+                    (e.message ?: ""),
+            )
+            pAECrashReply(rawQuestion, session)
         }
         return if (result.cards.size > REI_MAX_CARDS) {
             result.copy(
@@ -155,6 +168,36 @@ class ReiIaBrain(
         // pAK: executavel fonte unica (companion).
         if (pAKExecutablePending(raw)) raw else null
 
+    // pAN: parte segura — excecao/StackOverflow
+    // numa parte pesada loga (tag ReiIa, sem
+    // texto do usuario) e devolve null pra
+    // proxima parte/handler responder, nunca
+    // Travei da frase inteira por uma parte.
+    private suspend fun pANParteSegura(
+        label: String,
+        block: suspend () -> ReiIaReply?,
+    ): ReiIaReply? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        Log.e(
+            "ReiIa",
+            "parte $label crash " +
+                e.javaClass.simpleName + ": " +
+                (e.message ?: ""),
+        )
+        null
+    } catch (e: StackOverflowError) {
+        Log.e(
+            "ReiIa",
+            "parte $label crash " +
+                "StackOverflowError: " +
+                (e.message ?: ""),
+        )
+        null
+    }
+
     private fun pAECrashReply(
         rawQuestion: String,
         session: ReiIaSession,
@@ -170,6 +213,16 @@ class ReiIaBrain(
             if (m.text.startsWith("Travei")) streak++
             else break
         }
+        // pAN: fallback nunca identico — se o
+        // texto calculado ja e o ultimo do Rei
+        // (historico podado/nova conversa/streak
+        // dessincronizado), sobe ate mudar.
+        val pANLast = session.history.asReversed()
+            .firstOrNull { !it.fromUser }?.text
+            ?.trim()
+        while (pANLast != null &&
+            pAKCrashText(streak) == pANLast
+        ) streak++
         // pAK: streak sem teto — sem coerce,
         // texto da fonte unica varia pela
         // contagem (3a/4a/5a nunca iguais).
@@ -340,6 +393,10 @@ class ReiIaBrain(
                     it, "temporada", "segundo",
                     "terceiro", "ultimo", "primeiro",
                     "da lista", "dele", "dela",
+                    // pAN: titulo literal — ordinal/
+                    // lista/card nunca vira titulo.
+                    "quarto", "quinto", "lista",
+                    "card", "cards",
                 ) || it in setOf(
                     "ele", "ela", "isso", "anime",
                 )
@@ -353,6 +410,10 @@ class ReiIaBrain(
             return inherit
         }
         var inherit: String? = null
+        // pAN: kinds dedup — segmento kind
+        // identico nao executa duas vezes
+        // (titulo literal duplicado do print).
+        val pANSeenSeg = mutableSetOf<String>()
         val parts = mutableListOf<ReiIaReply>()
         val falhas = mutableListOf<String>()
         for ((kind, seg) in kinds) {
@@ -369,6 +430,9 @@ class ReiIaBrain(
                 continue
             }
             inherit = title
+            if (!pANSeenSeg.add(kind + "|" + seg)) {
+                continue
+            }
             val titleNorm = normalizeInformal(title)
             val seasonWord = Regex(
                 """\b(primeira|segunda|terceira|""" +
@@ -420,6 +484,16 @@ class ReiIaBrain(
                     "direct kind crash " +
                         e.javaClass.simpleName +
                         ": " + (e.message ?: ""),
+                )
+                null
+            } catch (e: StackOverflowError) {
+                // pAN: kind soe — um kind que
+                // estoura nao derruba o outro.
+                Log.e(
+                    "ReiIa",
+                    "direct kind crash " +
+                        "StackOverflowError: " +
+                        (e.message ?: ""),
                 )
                 null
             }
@@ -475,6 +549,71 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply? {
+        // pAN: direto simples — capacidade/
+        // identidade/ajuda simples responde AQUI,
+        // antes das partes pesadas (print "oque
+        // voce consegue fazer?" virava Travei
+        // nas partes antes do handler fundo).
+        // Forma ancorada: pedido concreto ao
+        // lado nao e sequestrado; sem internet
+        // continua no direct offline abaixo.
+        val pANSimples = q.trim()
+            .removePrefix("rei ").trim()
+        val pANCap = Regex(
+            """^(?:me (?:fala|diz) )?(?:o que|que) """ +
+                """(?:voce )?(?:consegue|sabe|pode) """ +
+                """fazer(?: ai| aqui| por mim)?$|""" +
+                """^(?:voce )?consegue fazer o que$|""" +
+                """^(?:quais|qual) (?:sao )?(?:as )?""" +
+                """suas (?:funcoes|capacidades|""" +
+                """habilidades)$|^suas funcoes$|""" +
+                """^o que voce faz$|""" +
+                """^como voce pode me ajudar$|""" +
+                """^me ajuda com o que$""",
+        ).containsMatchIn(pANSimples)
+        val pANIdent = Regex(
+            """^(?:quem e voce|voce e quem|""" +
+                """qual (?:e )?seu nome|""" +
+                """como voce se chama|o que voce e|""" +
+                """se apresenta|se apresente)$""",
+        ).containsMatchIn(pANSimples)
+        val pANAjuda = Regex(
+            """^(?:ajuda|me ajuda|""" +
+                """preciso de ajuda|quero ajuda|""" +
+                """me da uma ajuda)$""",
+        ).containsMatchIn(pANSimples)
+        if (pANCap || pANIdent || pANAjuda) {
+            return ReiIaReply(
+                when {
+                    pANIdent ->
+                        "Eu sou o Rei, seu assistente " +
+                            "aqui no ReiAnix! Te ajudo " +
+                            "a achar anime, lembrar " +
+                            "onde você parou e cuidar " +
+                            "da sua biblioteca."
+                    pANAjuda ->
+                        "Claro! Me fala um gênero ou " +
+                            "um anime que eu já te " +
+                            "ajudo daí — da sua " +
+                            "biblioteca ou de fora, " +
+                            "você escolhe."
+                    else ->
+                        "Consigo te ajudar a achar " +
+                            "um anime, recomendar da " +
+                            "sua biblioteca ou do " +
+                            "AniList, ver nota, " +
+                            "reviews e fórum, e " +
+                            "lembrar onde você parou. " +
+                            "Quer que eu ache um pra " +
+                            "você?"
+                },
+                chips = defaultChips(),
+                context = session.context.copy(
+                    pendingRequest = null,
+                    fallbackStreak = 0,
+                ),
+            )
+        }
         val offlineQ = containsAny(
             q, "sem internet", "offline", "sem conexao",
             "sem wifi", "sem rede", "sem sinal",
@@ -882,6 +1021,159 @@ class ReiIaBrain(
         // pAJ: nota reviews kind — titulo
         // explicito e ordinal de CADA kind (helper
         // unico abaixo); rival nunca funde calado.
+        // pAN: misto direto — qty+fonte dos dois
+        // lados (print recomenda 8 biblioteca e
+        // 8 anilist crashava) executa isolado
+        // aqui: teto 8 total proporcional, resto
+        // pendente pro "mais", metade que falha
+        // declara e a outra entrega.
+        val pANMixedLibFirst = Regex(
+            """\b(\d+)((?: [a-z]+)*?) """ +
+                """(?:da minha biblioteca|""" +
+                """da biblioteca|de dentro) e """ +
+                """(\d+)((?: [a-z]+)*?) """ +
+                """(?:do anilist|de fora|""" +
+                """do catalogo)\b""",
+        ).find(q)
+        val pANMixedAniFirst = if (
+            pANMixedLibFirst == null
+        ) Regex(
+            """\b(\d+)((?: [a-z]+)*?) """ +
+                """(?:do anilist|de fora|""" +
+                """do catalogo) e """ +
+                """(\d+)((?: [a-z]+)*?) """ +
+                """(?:da minha biblioteca|""" +
+                """da biblioteca|de dentro)\b""",
+        ).find(q) else null
+        val pANMixed = when {
+            pANMixedLibFirst != null -> listOf(
+                pANMixedLibFirst.groupValues[1],
+                pANMixedLibFirst.groupValues[2],
+                pANMixedLibFirst.groupValues[3],
+                pANMixedLibFirst.groupValues[4],
+            )
+            pANMixedAniFirst != null -> listOf(
+                pANMixedAniFirst.groupValues[3],
+                pANMixedAniFirst.groupValues[4],
+                pANMixedAniFirst.groupValues[1],
+                pANMixedAniFirst.groupValues[2],
+            )
+            else -> null
+        }
+        if (pANMixed != null && !offlineQ &&
+            containsAny(
+                q, "recomenda", "manda", "mostra",
+                "separa", "indica", "quero", "solta",
+            ) && !containsAny(
+                q, "nota", "review", "forum", "feed",
+                "discussao",
+            )
+        ) {
+            val pANAskLocal = pANMixed[0]
+                .toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val pANAskAni = pANMixed[2]
+                .toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val pANTotal = pANAskLocal + pANAskAni
+            val pANCapped = pANTotal > REI_MAX_CARDS
+            val pANQtyLocal = if (!pANCapped) {
+                pANAskLocal
+            } else maxOf(
+                1,
+                REI_MAX_CARDS * pANAskLocal / pANTotal,
+            ).coerceAtMost(REI_MAX_CARDS - 1)
+            val pANQtyAni = if (!pANCapped) {
+                pANAskAni
+            } else REI_MAX_CARDS - pANQtyLocal
+            val pANLocalText = "recomenda " +
+                "$pANQtyLocal${pANMixed[1]} " +
+                "da minha biblioteca"
+            val pANAniText = "recomenda " +
+                "$pANQtyAni${pANMixed[3]} no anilist"
+            val pANHalfSession = session.copy(
+                context = session.context.copy(
+                    pendingRequest = null,
+                ),
+            )
+            val pANPartLocal =
+                pANParteSegura("mistoLocal") {
+                    replyDispatch(
+                        pANLocalText, personality,
+                        pANHalfSession, memories,
+                        memoryEnabled,
+                    )
+                }
+            val pANPartAni =
+                pANParteSegura("mistoAni") {
+                    replyDispatch(
+                        pANAniText, personality,
+                        pANHalfSession, memories,
+                        memoryEnabled,
+                    )
+                }
+            val pANParts = listOfNotNull(
+                pANPartLocal, pANPartAni,
+            )
+            if (pANParts.isEmpty()) {
+                return ReiIaReply(
+                    "Não fechei nenhuma das duas " +
+                        "metades agora — me pede só " +
+                        "uma fonte por vez que eu " +
+                        "separo na hora.",
+                    chips = defaultChips(),
+                    context = session.context.copy(
+                        pendingRequest = q,
+                    ),
+                )
+            }
+            val pANRestLocal = pANAskLocal -
+                (pANPartLocal?.cards?.size ?: 0)
+            val pANRestAni = pANAskAni -
+                (pANPartAni?.cards?.size ?: 0)
+            val pANPending = when {
+                pANRestLocal > 0 && pANRestAni > 0 ->
+                    "recomenda $pANRestLocal" +
+                        "${pANMixed[1]} da minha " +
+                        "biblioteca e $pANRestAni" +
+                        "${pANMixed[3]} do anilist"
+                pANRestLocal > 0 ->
+                    "recomenda $pANRestLocal" +
+                        "${pANMixed[1]} da minha " +
+                        "biblioteca"
+                pANRestAni > 0 ->
+                    "recomenda $pANRestAni" +
+                        "${pANMixed[3]} do anilist"
+                else -> q
+            }
+            val pANLastPart = pANParts.last()
+            return pANLastPart.copy(
+                text = pANParts.joinToString("\n\n") {
+                    it.text
+                } + (if (pANPartLocal == null ||
+                    pANPartAni == null
+                ) {
+                    "\n\nUma das metades eu não " +
+                        "fechei agora; fala " +
+                        "\u201cmais\u201d que eu tento o resto."
+                } else if (pANCapped) {
+                    "\n\nConsigo separar até " +
+                        "$REI_MAX_CARDS por vez no " +
+                        "total, então aqui vão os " +
+                        "primeiros — fala " +
+                        "\u201cmais\u201d que eu mando o resto."
+                } else ""),
+                cards = pANParts.flatMap { it.cards }
+                    .distinctBy {
+                        (it.aniListId?.toString()
+                            ?: it.animeId.toString()) +
+                            AiLibraryGateway
+                                .normalize(it.title)
+                    }.take(REI_MAX_CARDS),
+                context = (pANLastPart.context
+                    ?: session.context).copy(
+                    pendingRequest = pANPending,
+                ),
+            )
+        }
         pAJNotaReviews(q, session)?.let { return it }
         val querNota = containsAny(q, "nota", "score")
         val querReviews = containsAny(
@@ -945,6 +1237,16 @@ class ReiIaBrain(
                 throw cancelled
             } catch (e: Exception) {
                 null
+            } catch (e: StackOverflowError) {
+                // pAN: fallback kind soe — idem
+                // helper, metade nao derruba.
+                Log.e(
+                    "ReiIa",
+                    "fallback kind crash " +
+                        "StackOverflowError: " +
+                        (e.message ?: ""),
+                )
+                null
             }
             if (part != null) parts += part
             else falhas += "a nota"
@@ -955,6 +1257,16 @@ class ReiIaBrain(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                null
+            } catch (e: StackOverflowError) {
+                // pAN: fallback kind soe — idem
+                // helper, metade nao derruba.
+                Log.e(
+                    "ReiIa",
+                    "fallback kind crash " +
+                        "StackOverflowError: " +
+                        (e.message ?: ""),
+                )
                 null
             }
             if (part != null) parts += part
@@ -13685,13 +13997,41 @@ class ReiIaBrain(
         // antes da parteO/N sequestrarem metade/fonte.
         // pQ: chamada parteQ — QA21 + U1-U9 molduras/
         // ambiguidade antes da parteP/O/N sequestrarem.
-        dispatchParteQ(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
-        dispatchParteP(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
-        dispatchParteO(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
-        dispatchParteN(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
-        dispatchParteM(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
-        dispatchParteK1(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
-        dispatchParteK2(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("ParteQ") {
+            dispatchParteQ(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
+        pANParteSegura("ParteP") {
+            dispatchParteP(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
+        pANParteSegura("ParteO") {
+            dispatchParteO(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
+        pANParteSegura("ParteN") {
+            dispatchParteN(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
+        pANParteSegura("ParteM") {
+            dispatchParteM(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
+        pANParteSegura("ParteK1") {
+            dispatchParteK1(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
+        pANParteSegura("ParteK2") {
+            dispatchParteK2(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         retryReply(q, personality, session, memories, memoryEnabled)?.let { return it }
         // Comando curto de continuação ("popular", "curtinho", "bora")
         // age no assunto, nunca vira busca de anime com esse nome.
@@ -13795,24 +14135,60 @@ class ReiIaBrain(
             )
         }
         // pI: extracao dispatch dispatchParte1 (lista operacoes)
-        dispatchParte1(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("Parte1") {
+            dispatchParte1(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         // pJ: chamada qa15 — familias do treinopro2-15-qa
         // compoem/declaram antes das familias qa14.
-        dispatchParteJ1(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
-        dispatchParteJ2(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("ParteJ1") {
+            dispatchParteJ1(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
+        pANParteSegura("ParteJ2") {
+            dispatchParteJ2(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         // pI: chamada qa14 — familias do treinopro2-14-qa
         // compoem/declaram antes das familias qa13.
-        dispatchParte0(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("Parte0") {
+            dispatchParte0(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         // pI: extracao dispatch dispatchParte2 (pH familias qa13)
-        dispatchParte2(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("Parte2") {
+            dispatchParte2(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         // pI: extracao dispatch dispatchParte3 (pG familias qa12)
-        dispatchParte3(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("Parte3") {
+            dispatchParte3(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         // pI: extracao dispatch dispatchParte4 (pF familias qa11)
-        dispatchParte4(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("Parte4") {
+            dispatchParte4(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         // pI: extracao dispatch dispatchParte5 (pE familias 9 10)
-        dispatchParte5(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("Parte5") {
+            dispatchParte5(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         // pI: extracao dispatch dispatchParte6 (identidade compoe)
-        dispatchParte6(q, ctx, personality, session, memories, memoryEnabled, quotedTitle)?.let { return it }
+        pANParteSegura("Parte6") {
+            dispatchParte6(q, ctx, personality,
+                session, memories, memoryEnabled,
+                quotedTitle)
+        }?.let { return it }
         identityReply(q)?.let { return it }
         socialNegationReply(q)?.let { return it }
         earlyActionReply(q, session)?.let { return it }
