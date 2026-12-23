@@ -245,7 +245,7 @@ fun ReiAnixAppShell(
         ReiFloatingButtonOverlay(
             visible = reiButtonVisible,
             navBar = reiNavBar,
-            motionEnabled = !lightweightBar,
+            motionEnabled = true, // reduced-motion do sistema continua valendo dentro do overlay
             onClick = onReiFloatingButtonClick,
         )
         androidx.activity.compose.BackHandler(enabled = visible && hideBarForComparison) {

@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import androidx.annotation.RawRes
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -125,7 +126,7 @@ internal fun ReiAnimatedAvatar(
     )
     val snapshotAlpha by animateFloatAsState(
         targetValue = if (snapshotCovering) 1f else 0f,
-        animationSpec = tween(200),
+        animationSpec = if (snapshotCovering) snap() else tween(200),
         label = "rei-avatar-snapshot",
     )
 
@@ -178,6 +179,7 @@ internal fun ReiAnimatedAvatar(
             snapshot = null
         }
     }
+    LaunchedEffect(state) { if (failed) failed = false } // nova tentativa a cada troca de estado
     LaunchedEffect(state, animate, failed) {
         if (!animate || failed) return@LaunchedEffect
         if (holder.currentRes != state.rawRes && videoShown) {
@@ -213,6 +215,7 @@ internal fun ReiAnimatedAvatar(
                         holder.textureView = this
                     }
                 },
+                onRelease = { if (holder.textureView === it) holder.textureView = null },
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(videoAlpha),
