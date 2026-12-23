@@ -36559,6 +36559,20 @@ class ReiIaBrain(
                 "discussoes", "comunidade", "anilist", "biblioteca", "episodio",
             ) && !containsAny(q, "nao quero recomendacao", "sem recomendacao")
         ) return null
+        // Cortesia no rabo nao rouba continuacao acionavel:
+        // "manda mais 2 thank you" e pedido, nao agradecimento.
+        if (Regex(
+                """\b(mais|outros|outras)\s+""" +
+                    """(\d+|um|uma|uns|umas|dois|duas|""" +
+                    """tres|quatro|cinco|seis|sete|oito)\b""" +
+                    """|\b(manda|mostra|joga|solta|lanca|""" +
+                    """bota|passa|descola|separa|arruma)""" +
+                    """\s+(mais|outros|outras|continua)\b""" +
+                    """|^(mais|outros|outras|continua)""" +
+                    """( thank you| thanks| please|""" +
+                    """ por favor)*$""",
+            ).containsMatchIn(q)
+        ) return null
         val tokens = q.split(" ").filter { it.isNotBlank() }
         // p16: social longo por padrao — "como e que voce esta nesse dia
         // bonito, tudo certo por ai?" acolhe mesmo acima de 8 tokens,
