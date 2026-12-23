@@ -4452,6 +4452,24 @@ class ReiIaBrainHarnessTest {
             "${rC.text} ${rC.cards}",
             rC.cards.map { it.title } ==
                 listOf(r1.cards[1].title))
+        // coordenacao e sem virgula (advogado A1)
+        val (rE, _) = turn(gw,
+            "não guarda o segundo e " +
+                "guarda o primeiro", s)
+        assertTrue("coord e positivo " +
+            "${rE.text} ${rE.cards}",
+            rE.cards.map { it.title } ==
+                listOf(r1.cards[0].title))
+        // jamais nega (advogado A3)
+        val gwJ = FakeGateway()
+        val rJ = ask(gwJ,
+            "jamais indica filme pra família")
+        assertTrue("jamais filme " +
+            "${rJ.text} ${rJ.cards} ${gwJ.calls}",
+            rJ.cards.isEmpty() &&
+                gwJ.calls.none {
+                    it.startsWith("recomendar")
+                })
         println("HARNESS R15 PASS")
     }
 
