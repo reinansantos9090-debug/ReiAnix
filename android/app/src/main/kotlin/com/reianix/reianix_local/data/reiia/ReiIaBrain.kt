@@ -68,19 +68,76 @@ class ReiIaBrain(
         memoryEnabled: Boolean,
     ): ReiIaReply {
         val detectado = Regex(
-            "\\b(sem ingles|nada de ingles|sem palavra gringa|traduzindo tudo|tudo traduzido|tudo em portugues|so em portugues|responde sem ingles)\\b",
+            "\\b(sem ingles|nada de ingles|sem palavra gringa|sem palavra em ingles|sem nenhuma palavra em ingles|nenhuma palavra em ingles|traduzindo tudo|tudo traduzido|tudo em portugues|so em portugues|responde sem ingles)\\b",
         ).containsMatchIn(normalizeInformal(rawQuestion))
         if (pAYDepth == 0) pAYSemIngles = detectado
         else pAYSemIngles = pAYSemIngles || detectado
+        val pR6Outer = pAYDepth == 0
         pAYDepth++
         try {
-            return replyTurn(
+            val pR6Result = replyTurn(
                 rawQuestion, personality, session,
                 memories, memoryEnabled,
             )
+            return if (pR6Outer) {
+                pR6Breve(rawQuestion, pR6Result)
+            } else pR6Result
         } finally {
             pAYDepth--
         }
+    }
+
+    // R6: brevidade pedida e ordem (sim ou nao sem explicar /
+    // sem explicacao nenhuma / so a nota) — corta na borda,
+    // cards e contexto intactos, nunca inventa o veredito.
+    private fun pR6Breve(
+        raw: String, r: ReiIaReply,
+    ): ReiIaReply {
+        val q = normalizeInformal(raw)
+        val t = r.text.trim()
+        if (t.isEmpty()) return r
+        if (containsAny(q, "sim ou nao") &&
+            containsAny(
+                q, "sem explicar", "sem explicacao",
+                "so sim ou nao", "responde so",
+            )
+        ) {
+            val n = normalizeInformal(t)
+            val nao = n.startsWith("nao") ||
+                containsAny(
+                    n, "nao vale", "nao recomendo",
+                    "nao e bom", "nao presta", "fraco",
+                )
+            return r.copy(text = if (nao) "Não." else "Sim.")
+        }
+        if (containsAny(
+                q, "sem explicacao nenhuma",
+                "sem explicacao, so manda",
+                "sem explicacao so manda",
+            )
+        ) {
+            return r.copy(
+                text = t.lineSequence().first().trim(),
+            )
+        }
+        if (containsAny(q, "so a nota") &&
+            containsAny(q, "mais nada", "so isso")
+        ) {
+            val linha = t.lineSequence()
+                .firstOrNull { "★" in it }
+                ?: t.lineSequence().first()
+            return r.copy(text = linha.trim())
+        }
+        if (containsAny(q, "sem enrolar", "sem textao")) {
+            val frases = t.split(Regex("(?<=[.!?]) "))
+            if (frases.size > 2) {
+                return r.copy(
+                    text = frases.take(2)
+                        .joinToString(" ").trim(),
+                )
+            }
+        }
+        return r
     }
 
     private suspend fun replyTurn(
@@ -2674,6 +2731,51 @@ class ReiIaBrain(
         //    (frase curta ou verbo de pedido), nunca mencao de passagem.
         if (!foraDoMapa && (qTokens.size <= 5 || requestVerb)) {
             genreOf(q)?.let { attempts += "recomenda ${genrePt(it)}" }
+        }
+        // 5. Classificador de intenção (sinal auxiliar, 2026-12-23):
+        //    só entra aqui, onde as regras já responderam incerto e o
+        //    rethink já ia tentar outras estratégias. Confiança baixa
+        //    = nada muda (regras atuais). Confiante, só sugere UMA
+        //    tentativa canônica montada de peças já extraídas pelas
+        //    regras (gênero não negado via genreOf, título residual,
+        //    contexto existente) e re-despachada pelo replyDispatch
+        //    inteiro abaixo — fonte, negação e fechamento continuam
+        //    validados lá. Nunca responde direto, nunca inventa
+        //    título/gênero/fonte. As outras intenções (capacidade,
+        //    factual, opinião, social, ajuda_app, memória, outro) não
+        //    geram tentativa: quem responde por elas é a regra.
+        val clf = ReiIntentClassifier.classify(q)
+        if (clf.isConfident) {
+            val clfAttempt = when (clf.intent) {
+                ReiIntent.RECOMENDACAO ->
+                    genreOf(q)?.let {
+                        "recomenda ${genrePt(it)}$sourceMod"
+                    }
+                ReiIntent.COMUNIDADE ->
+                    if (kindWord == null) {
+                        (extractTitleResidual(q)
+                            ?: extractCommunityTitle(q, "geral"))
+                            ?.let { "discussoes de $it$mods" }
+                    } else null
+                ReiIntent.CONTEXTO_CONTINUACAO ->
+                    if (qTokenList.size <= 6 &&
+                        (ctx.genre != null ||
+                            ctx.communityKind != null ||
+                            ctx.seedTitle != null)
+                    ) "mais" else null
+                else -> null
+            }
+            if (clfAttempt != null &&
+                normalizeInformal(clfAttempt) != q
+            ) {
+                // Confiante vai primeiro: é a paráfrase que as
+                // heurísticas acima bloquearam (foraDoMapa etc.);
+                // as tentativas das regras seguem atrás, intactas.
+                val reordered = linkedSetOf(clfAttempt)
+                reordered += attempts
+                attempts.clear()
+                attempts += reordered
+            }
         }
 
         val attemptSession = session.copy(
@@ -14998,14 +15100,31 @@ class ReiIaBrain(
             q, "qual dos dois e mais curto", "dos dois e mais curto",
             "qual dos dois e mais longo", "dos dois tem menos",
             "dos dois tem mais episodios",
+            // R6: comparacao curta em ingles sobre a lista.
+            "which one is shorter", "which is shorter",
+            "which one is longer", "which is longer",
+            "which one has fewer episodes",
         )
         if ((wantsRhythm || wantsShortTime || wantsShorter) &&
             pairTitles.size == 2 && pairTitles[0] != pairTitles[1]
         ) {
             val a = pairTitles[0]
             val b = pairTitles[1]
-            val epsA = pKEpisodes(a, personality, session, memories, memoryEnabled)
-            val epsB = pKEpisodes(b, personality, session, memories, memoryEnabled)
+            // R6: episodios do card ja mostrado valem antes
+            // de re-buscar (detail real da lista).
+            fun pR6DetailEps(title: String): Int? =
+                session.history.asReversed()
+                    .flatMap { it.cards }
+                    .firstOrNull {
+                        normalizeInformal(it.title) ==
+                            normalizeInformal(title)
+                    }?.detail?.let { d ->
+                        Regex("(\\d+)\\s+(?:episodios|eps|episodes)")
+                            .find(normalizeInformal(d))
+                            ?.groupValues?.get(1)?.toIntOrNull()
+                    }
+            val epsA = pR6DetailEps(a) ?: pKEpisodes(a, personality, session, memories, memoryEnabled)
+            val epsB = pR6DetailEps(b) ?: pKEpisodes(b, personality, session, memories, memoryEnabled)
             if (epsA != null && epsB != null) {
                 val shorter = if (epsA <= epsB) a to epsA else b to epsB
                 val longer = if (epsA <= epsB) b to epsB else a to epsA
@@ -15027,6 +15146,17 @@ class ReiIaBrain(
                         "O mais longo dos dois é ${longer.first}, com " +
                             "${longer.second} episódios — $a tem $epsA " +
                             "e $b tem $epsB."
+                    // R6: idioma do pedido manda na comparacao.
+                    containsAny(q, "which", "shorter", "longer") ->
+                        if (containsAny(q, "longer")) {
+                            "The longer one is ${longer.first}, with " +
+                                "${longer.second} episodes — $a has $epsA " +
+                                "and $b has $epsB."
+                        } else {
+                            "The shorter one is ${shorter.first}, with " +
+                                "${shorter.second} episodes — $a has $epsA " +
+                                "and $b has $epsB."
+                        }
                     else ->
                         "O mais curto dos dois é ${shorter.first}, com " +
                             "${shorter.second} episódios — $a tem $epsA " +
@@ -18638,6 +18768,10 @@ class ReiIaBrain(
             "nao me spoila", "nao spoila", "sem spoilar", "nao spoilar",
             "estraga a surpresa", "nao conta o final",
             "nao me conta o final", "dont spoil", "do not spoil",
+            // R6: sem me contar/revelar o final = sem spoiler.
+            "sem me contar", "sem contar o final",
+            "sem me falar o final", "sem revelar o final",
+            "sem me revelar",
         ) || Regex(
             """\b(nao quero|nao|nunca|sem|nada de|evita|esconde|no|without|not|never)\b( [a-z]+){0,2} (spoiler|spoilers|spoiller|spoler|spolier)\b""",
         ).containsMatchIn(q) || Regex(
@@ -21035,7 +21169,25 @@ class ReiIaBrain(
                         }
                     }
                 } else all
+                // R6: 1 boa + 1 ruim e par rotulado por nota
+                // real (maior e menor), nunca duas do mesmo lado.
+                val querParBoaRuim = containsAny(
+                    criterio, "boa e", "positiva e",
+                    "good and", "positive and",
+                ) && containsAny(
+                    criterio, "ruim", "negativa", "bad",
+                    "negative",
+                )
                 val ordered = when {
+                    querParBoaRuim && filtradas.size >= 2 ->
+                        listOfNotNull(
+                            filtradas.maxByOrNull {
+                                it.score ?: Int.MIN_VALUE
+                            },
+                            filtradas.minByOrNull {
+                                it.score ?: Int.MAX_VALUE
+                            },
+                        ).distinct()
                     querNegativa -> filtradas.sortedBy { it.score ?: Int.MAX_VALUE }
                     querPositiva -> filtradas.sortedByDescending { it.score ?: Int.MIN_VALUE }
                     querLonga -> filtradas.sortedByDescending { it.summary.length }
@@ -21043,6 +21195,11 @@ class ReiIaBrain(
                     else -> filtradas
                 }
                 val criterioNote = when {
+                    // R6: par boa/ruim rotulado.
+                    querParBoaRuim && enRev ->
+                        "One good and one bad, by the real scores: "
+                    querParBoaRuim ->
+                        "Uma boa e uma ruim, pelas notas reais: "
                     // pC: reviews criterio texto.
                     querAutor && enRev ->
                         "I cannot filter reviews by the author's nationality from here, " +
@@ -21108,8 +21265,13 @@ class ReiIaBrain(
                 // pC: reviews singular — "qual review tem mais
                 // curtidas" entrega a primeira, nao a leva toda.
                 var batch = ordered.drop(shownOffset).take(
-                    if (querCurtidas && containsAny(criterio, "qual", "which")) 1
-                    else limit,
+                    when {
+                        // R6: par boa/ruim sao 2 mesmo se o
+                        // numero lido foi o "1" de cada lado.
+                        querParBoaRuim -> 2
+                        querCurtidas && containsAny(criterio, "qual", "which") -> 1
+                        else -> limit
+                    },
                 )
                 if (batch.isEmpty()) {
                     ReiIaReply(
@@ -31461,6 +31623,7 @@ class ReiIaBrain(
                     // pB: opiniao curte mais — os dois generos e a
                     // moldura curte/escolhe nao sao titulo residual.
                     "curte", "mais", "escolhe", "voce", "ou",
+                    "um", "uma", "so",
                 ) && genreOf(tok) == null
             }.orEmpty()
         if (opiniaoGenero != null && quotedTitle == null &&
@@ -31474,7 +31637,7 @@ class ReiIaBrain(
         ) {
             return ReiIaReply(
                 // pB: opiniao curte veredito.
-                if (containsAny(q, "prefere", "curte mais") && " ou " in q) {
+                if (containsAny(q, "prefere", "curte mais", "escolhe") && " ou " in q) {
                     "Entre os dois, eu iria de ${genrePt(opiniaoGenero)} hoje — " +
                         "é o clima que eu mais curto pra assistir sem pensar muito."
                 } else when (opiniaoGenero) {
@@ -33376,6 +33539,13 @@ class ReiIaBrain(
             "outside my library", "outside the library", "outside",
             "fuera de mi biblioteca", "fuera de la biblioteca", "fuera",
             "not in my library", "que no tengo", "no tengo",
+            // R6: negacao es/en da biblioteca e fora
+            // ("que no tenga en mi biblioteca").
+            "que no tenga", "no tenga en mi biblioteca",
+            "que no esten en mi biblioteca",
+            "que no esta en mi biblioteca",
+            "dont have", "do not have",
+            "not have in my library",
         )
         fun lastHit(terms: List<String>): Pair<Int, Boolean>? {
             // Coleta todas as menções: quando uma frase longa contém a
@@ -34437,7 +34607,11 @@ class ReiIaBrain(
             // pC: norm ponto virgula — ";" e separador de multi
             // pedido ("nota de frieren; manda 2 romances"), nao
             // pontuacao que some e funde as duas metades.
-            val rawArith = raw.replace(";", " e ")
+            // R6: ";" colado e pontuacao de titulo
+            // (Steins;Gate), nao separador de pedidos.
+            val rawArith = raw.replace(
+                Regex("(?<=\\w);(?=\\w)"), " ",
+            ).replace(";", " e ")
                 .replace(
                     Regex("""(\d+)\s*\^\s*(\d+)(?=\s+(?:animes?|romances?|comedias?|acoes|acao|dramas?|terror\w*|opcoes|de)\b)"""),
                     "$1 elevado $2",
@@ -34468,6 +34642,19 @@ class ReiIaBrain(
                 .replace(Regex("""\btbm\b"""), "tambem")
                 .replace(Regex("""\bpq\b"""), "porque")
                 .replace(Regex("""\bhj\b"""), "hoje")
+                // R6: informal q/n/dps/ve — "q eu n tenho"
+                // e "que eu nao tenho" (fonte fora), nunca
+                // titulo nem biblioteca.
+                .replace(Regex("\\bq eu\\b"), "que eu")
+                .replace(
+                    Regex("\\bn (tenho|tenha|quero|curto|gosto|vi|assisti|sei|posso)\\b"),
+                    "nao $1",
+                )
+                .replace(Regex("\\bdps\\b"), "depois")
+                .replace(
+                    Regex("\\bve (algo|um|uma|anime|animes)\\b"),
+                    "ver $1",
+                )
             // p20: q solto que — "q dia sai ep novo" e "que dia sai
             // episodio novo", nunca titulo solto (treinopro-r5b#22).
             q = q.replace(

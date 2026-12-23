@@ -84,6 +84,8 @@ class ReiIaBrainHarnessTest {
         fun review() = AiCommunityReview(
             reviewSummary, 90, "harness",
             reviewTranslated)
+        // R6: reviews variadas (boa/ruim) quando o caso pede.
+        var reviewsExtra: List<AiCommunityReview>? = null
         fun stats(title: String) = AiCommunityStats(
             cardAni(title), 87, 85, 1234, 56,
             mapOf(90 to 10), mapOf("COMPLETED" to 10),
@@ -180,7 +182,7 @@ class ReiIaBrainHarnessTest {
         limit: Int,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityReviews> = run { calls += "reviews:$title"; if (pauseReviews || pausaSe("reviews")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityReviews(cardAni(title), listOf(review()))) }
+    ): AiResult<AiCommunityReviews> = run { calls += "reviews:$title"; if (pauseReviews || pausaSe("reviews")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityReviews(cardAni(title), reviewsExtra ?: listOf(review()))) }
 
     override suspend fun comunidadeForum(
         title: String,
@@ -318,6 +320,34 @@ class ReiIaBrainHarnessTest {
             assertFalse("generico [$g]: ${r.text}",
                 r.text.contains(g, true))
         }
+    }
+
+    // R6 helpers bateria rodada5.
+    private fun assertFora(
+        r: ReiIaReply, n: Int, caso: String,
+    ) {
+        assertEquals("$caso cards ${r.cards.map { it.title }} texto=${r.text}",
+            n, r.cards.size)
+        assertTrue("$caso fora da biblioteca: ${r.cards}",
+            r.cards.all { it.aniListId != null })
+    }
+
+    private fun assertContem(
+        caso: String, r: ReiIaReply,
+        vararg trechos: String,
+    ) {
+        assertTrue("$caso texto=${r.text}",
+            trechos.any { r.text.contains(it, true) })
+    }
+
+    private fun assertCall(
+        caso: String, gw: FakeGateway,
+        vararg trechos: String,
+    ) {
+        assertTrue("$caso calls=${gw.calls}",
+            gw.calls.any { c ->
+                trechos.all { c.contains(it, true) }
+            })
     }
 
     private fun assertNuncaBuscouFrase(gw: FakeGateway) {
@@ -2207,6 +2237,647 @@ class ReiIaBrainHarnessTest {
                 loaded.context.listStack)
         }
         println("HARNESS P-rodada4 PASS")
+    }
+
+    // R6: bateria treino-rodada5 (50 casos A-E).
+    // Familia, nao frase decorada: fonte/qty/ordem/
+    // idioma/referente provados por cards+calls.
+    @Test
+    fun `R6 A typo informal giria`() {
+        run { // A01
+            val gw = FakeGateway()
+            val r = ask(gw, "me indika 3 de comedia romntica q eu n tenho")
+            assertSemGenerico(r); assertFora(r, 3, "A01")
+        }
+        run { // A02
+            val gw = FakeGateway()
+            val r = ask(gw, "qual nota de chainsaw man mesmo?? esqueci")
+            assertSemGenerico(r)
+            assertCall("A02", gw, "nota:", "chainsaw man")
+            assertFalse("A02 sem reviews ${gw.calls}",
+                gw.calls.any { it.startsWith("reviews:") })
+            assertContem("A02", r, "8", "★")
+        }
+        run { // A03
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "passa 4 de aventura de fora", s); s = s1
+            assertFora(r1, 4, "A03")
+            gw.calls.clear()
+            val (r2, s2) = turn(gw, "o segndo ai presta?", s); s = s2
+            assertSemGenerico(r2)
+            assertTrue("A03 segundo ${r2.text} calls=${gw.calls}",
+                r2.text.contains(r1.cards[1].title, true) ||
+                    gw.calls.any { it.contains(r1.cards[1].title, true) })
+            assertFalse("A03 nao busca segndo ${gw.calls}",
+                gw.calls.any { it.contains("segndo") })
+            val (r3, _) = turn(gw, "e o q vem dps dele", s)
+            assertTrue("A03 terceiro ${r3.text} calls=${gw.calls}",
+                r3.text.contains(r1.cards[2].title, true) ||
+                    gw.calls.any { it.contains(r1.cards[2].title, true) })
+        }
+        run { // A04
+            val gw = FakeGateway()
+            val r = ask(gw, "tem algum anime de culinaria na minha biblio? so fala sim ou nao e quais")
+            assertSemGenerico(r)
+            assertFalse("A04 so biblioteca ${gw.calls}",
+                gw.calls.any { it.startsWith("recomendarAniList") })
+            assertContem("A04", r, "sim", "não", "nao")
+            assertTrue("A04 quais ${r.text} cards=${r.cards}",
+                r.cards.isNotEmpty() ||
+                    r.text.contains("Obra Local", true) ||
+                    r.text.contains("não", true))
+        }
+        run { // A05
+            val gw = FakeGateway()
+            val r = ask(gw, "REI ME SALVA quero 2 de terror curtinho de fora")
+            assertSemGenerico(r); assertFora(r, 2, "A05")
+            assertTrue("A05 sem gritar ${r.text}",
+                r.text.any { it.isLowerCase() })
+        }
+        run { // A06
+            val gw = FakeGateway()
+            val r = ask(gw, "spy x familly s2 nota rapidin")
+            assertSemGenerico(r)
+            assertTrue("A06 s2 ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("nota:") &&
+                        it.contains("spy", true) &&
+                        (it.contains("2") ||
+                            it.contains("second", true))
+                })
+        }
+        run { // A07
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "me da 3 de ficcao de fora", s); s = s1
+            assertFora(r1, 3, "A07")
+            val (r2, s2) = turn(gw, "mais 2", s); s = s2
+            assertFora(r2, 2, "A07 mais")
+            assertTrue("A07 sem repetir",
+                r2.cards.none { c ->
+                    r1.cards.any { it.title == c.title }
+                })
+            gw.calls.clear()
+            val (r3, _) = turn(gw, "chega, valeu", s)
+            assertSemGenerico(r3)
+            assertFalse("A07 chega nao lista ${gw.calls}",
+                gw.calls.any { it.startsWith("recomendar") })
+        }
+        run { // A08
+            val gw = FakeGateway()
+            val r = ask(gw, "vc recomenda mob psycho?? fala ai sem enrolar")
+            assertSemGenerico(r)
+            assertContem("A08", r, "sim", "recomendo", "vale", "não")
+            assertTrue("A08 curto ${r.text.length}",
+                r.text.length < 500)
+        }
+        run { // A09
+            val gw = FakeGateway()
+            val r = ask(gw, "quero ve algo dublado hj, 1 so, de acao q eu n tenho")
+            assertSemGenerico(r); assertFora(r, 1, "A09")
+            assertContem("A09", r, "dublad", "dublagem",
+                "não consigo confirmar", "nao consigo confirmar",
+                "não tenho esse dado", "sem confirmar")
+        }
+        run { // A10
+            val gw = FakeGateway()
+            val r = ask(gw, "uns 5 de esporte de fora ai pfv")
+            assertSemGenerico(r); assertFora(r, 5, "A10")
+        }
+        println("HARNESS R6-A PASS")
+    }
+
+    @Test
+    fun `R6 B contexto referente correcao`() {
+        run { // B01
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "3 de drama de fora", s); s = s1
+            assertFora(r1, 3, "B01")
+            val (r2, s2) = turn(gw, "o último é muito triste?", s); s = s2
+            assertSemGenerico(r2)
+            assertTrue("B01 ultimo ${r2.text} calls=${gw.calls}",
+                r2.text.contains(r1.cards[2].title, true) ||
+                    gw.calls.any { it.contains(r1.cards[2].title, true) } ||
+                    r2.text.contains("triste", true))
+            val (r3, _) = turn(gw, "troca só ele por um final feliz", s)
+            assertSemGenerico(r3)
+            val titulos = r3.cards.map { it.title } +
+                listOf(r3.text)
+            assertTrue("B01 mantem 1 e 2 ${r3.text} cards=${r3.cards}",
+                titulos.any { it.contains(r1.cards[0].title, true) } &&
+                    titulos.any { it.contains(r1.cards[1].title, true) })
+        }
+        run { // B02
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "me mostra 4 romances da biblioteca", s); s = s1
+            assertEquals("B02 biblio", 4, r1.cards.size)
+            assertTrue("B02 local", r1.cards.all { it.animeId > 0 })
+            val (r2, s2) = turn(gw, "muda pra fora da biblioteca", s); s = s2
+            assertTrue("B02 fora ${r2.cards} ${r2.text}",
+                r2.cards.isNotEmpty() &&
+                    r2.cards.all { it.aniListId != null })
+            val (r3, _) = turn(gw, "o primeiro", s)
+            assertTrue("B02 primeiro de fora ${r3.text} ${r3.cards}",
+                r3.text.contains(r2.cards[0].title, true) ||
+                    r3.cards.any { it.title == r2.cards[0].title })
+        }
+        run { // B03
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "nota de Vinland Saga", s); s = s1
+            assertCall("B03", gw, "nota:", "vinland")
+            gw.calls.clear()
+            val (_, s2) = turn(gw, "e a segunda temporada?", s); s = s2
+            assertTrue("B03 s2 ${gw.calls}",
+                gw.calls.any {
+                    it.contains("vinland", true) &&
+                        (it.contains("2") ||
+                            it.contains("segunda", true) ||
+                            it.contains("second", true))
+                })
+            val (r3, _) = turn(gw, "o povo gostou mais de qual?", s)
+            assertSemGenerico(r3)
+            assertContem("B03", r3, "temporada", "primeira",
+                "segunda", "★", "nota")
+        }
+        run { // B04
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "quero 2 de mistério de fora", s); s = s1
+            assertFora(r1, 2, "B04")
+            val (r2, s2) = turn(gw, "melhor 4", s); s = s2
+            assertSemGenerico(r2)
+            val todos = (r1.cards + r2.cards)
+                .map { it.title }.distinct()
+            assertTrue("B04 total 4 sem repetir r2=${r2.cards} ${r2.text}",
+                todos.size >= 4)
+            val (r3, _) = turn(gw, "me fala só dos 2 novos", s)
+            assertSemGenerico(r3)
+            val novos = r2.cards.map { it.title }
+                .filter { t -> r1.cards.none { it.title == t } }
+            assertTrue("B04 novos ${r3.text} novos=$novos",
+                novos.isEmpty() || novos.any {
+                    r3.text.contains(it, true) ||
+                        r3.cards.any { c -> c.title == it }
+                })
+        }
+        run { // B05
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "indica 1 filme pra ver com meu pai", s); s = s1
+            assertSemGenerico(r1)
+            assertTrue("B05 um filme ${r1.cards} ${r1.text}",
+                r1.cards.size == 1)
+            val (r2, s2) = turn(gw, "ele não gosta de violência", s); s = s2
+            assertSemGenerico(r2)
+            assertContem("B05", r2, "violência", "violencia",
+                "sem", "leve", "tranquil")
+            val (r3, _) = turn(gw, "esse que você mandou tem?", s)
+            assertSemGenerico(r3)
+            assertContem("B05 esse", r3, "violência",
+                "violencia", "não", "sim", "não consigo",
+                "nao consigo", "não tenho esse dado")
+        }
+        run { // B06
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "o que falam de Bocchi no fórum?", s); s = s1
+            assertCall("B06", gw, "forum:", "bocchi")
+            gw.calls.clear()
+            val (_, s2) = turn(gw, "pausa: nota de Lycoris Recoil", s); s = s2
+            assertCall("B06 pausa", gw, "nota:", "lycoris")
+            gw.calls.clear()
+            val (r3, _) = turn(gw,
+                "volta, o fórum de Bocchi falava o quê mesmo?", s)
+            assertSemGenerico(r3)
+            assertTrue("B06 volta bocchi ${gw.calls} ${r3.text}",
+                gw.calls.any {
+                    it.startsWith("forum:") &&
+                        it.contains("bocchi", true)
+                } || r3.text.contains("Bocchi", true) ||
+                    r3.text.contains("Topico harness", true))
+        }
+        run { // B07
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "3 de fantasia de fora", s); s = s1
+            assertFora(r1, 3, "B07")
+            val (_, s2) = turn(gw, "adorei o segundo", s); s = s2
+            val (r3, _) = turn(gw,
+                "mais 3 parecidos com ele, sem repetir nenhum", s)
+            assertFora(r3, 3, "B07 parecidos")
+            assertTrue("B07 sem repetir",
+                r3.cards.none { c ->
+                    r1.cards.any { it.title == c.title }
+                })
+        }
+        run { // B08
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "tenho Kaguya-sama na biblioteca?", s); s = s1
+            assertSemGenerico(r1)
+            assertContem("B08", r1, "sim", "não", "nao",
+                "biblioteca", "Kaguya")
+            val (r2, s2) = turn(gw, "se não tiver, qual a nota fora?", s); s = s2
+            assertSemGenerico(r2)
+            val (r3, _) = turn(gw, "me recomenda 2 parecidos de fora", s)
+            assertFora(r3, 2, "B08 parecidos")
+            assertTrue("B08 sem kaguya ${r3.cards}",
+                r3.cards.none {
+                    it.title.contains("kaguya", true)
+                })
+        }
+        run { // B09
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "me conta de Steins;Gate", s); s = s1
+            assertSemGenerico(r1)
+            assertContem("B09", r1, "Steins", "steins")
+            val (r2, s2) = turn(gw, "sem spoiler nenhum", s); s = s2
+            assertSemGenerico(r2)
+            val (r3, _) = turn(gw, "agora só a ideia inicial, pode", s)
+            assertSemGenerico(r3)
+            assertContem("B09 ideia", r3, "ideia", "premissa",
+                "tempo", "Steins", "começo", "comeco", "inicial")
+        }
+        run { // B10
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "nota de One Punch Man", s); s = s1
+            gw.calls.clear()
+            val (r2, s2) = turn(gw, "não, a terceira temporada", s); s = s2
+            assertSemGenerico(r2)
+            assertTrue("B10 s3 ${gw.calls} ${r2.text}",
+                gw.calls.any {
+                    it.contains("one punch", true) &&
+                        (it.contains("3") ||
+                            it.contains("terceira", true) ||
+                            it.contains("third", true))
+                } || r2.text.contains("terceira", true) ||
+                    r2.text.contains("3", true))
+            val (r3, _) = turn(gw, "se ainda não saiu, fala logo", s)
+            assertSemGenerico(r3)
+            assertContem("B10 saiu", r3, "terceira", "3",
+                "não achei", "nao achei", "sem nota",
+                "ainda não", "ainda nao", "★")
+        }
+        println("HARNESS R6-B PASS")
+    }
+
+    @Test
+    fun `R6 C comunidade anilist`() {
+        run { // C01
+            val gw = FakeGateway()
+            val r = ask(gw, "no fórum tão elogiando ou detonando a S2 de Mushoku Tensei? e a nota dela")
+            assertSemGenerico(r)
+            assertCall("C01 forum", gw, "forum:", "mushoku")
+            assertCall("C01 nota", gw, "nota:", "mushoku")
+            val iF = gw.calls.indexOfFirst { it.startsWith("forum:") }
+            val iN = gw.calls.indexOfFirst { it.startsWith("nota:") }
+            assertTrue("C01 ordem forum antes nota ${gw.calls}",
+                iF >= 0 && iN > iF)
+        }
+        run { // C02
+            val gw = FakeGateway().apply {
+                reviewsExtra = listOf(
+                    AiCommunityReview("Review boa harness elogia tudo", 95, "a", true),
+                    AiCommunityReview("Review ruim harness critica o ritmo", 30, "b", true),
+                    AiCommunityReview("Review media harness", 70, "c", true),
+                )
+            }
+            val r = ask(gw, "resume 1 review boa e 1 review ruim de Chainsaw Man")
+            assertSemGenerico(r)
+            assertTrue("C02 boa+ruim ${r.text}",
+                r.text.contains("boa harness", true) &&
+                    r.text.contains("ruim harness", true))
+            assertFalse("C02 sem media ${r.text}",
+                r.text.contains("media harness", true))
+        }
+        run { // C03
+            val gw = FakeGateway()
+            val r = ask(gw, "Mob Psycho III vale a pena pelo que o pessoal comenta?")
+            assertSemGenerico(r)
+            assertTrue("C03 mob3 ${gw.calls}",
+                gw.calls.any {
+                    it.contains("mob psycho", true) &&
+                        (it.contains("3") || it.contains("iii", true))
+                })
+            assertContem("C03", r, "sim", "vale", "não", "★")
+        }
+        run { // C04
+            val gw = FakeGateway()
+            val r = ask(gw, "compara nota e reviews de Kaguya-sama S2 e S3, separado")
+            assertSemGenerico(r)
+            assertTrue("C04 calls ${gw.calls}",
+                gw.calls.any { it.startsWith("nota:") } &&
+                    gw.calls.any { it.startsWith("reviews:") })
+            assertTrue("C04 s2 s3 ${gw.calls} ${r.text}",
+                (gw.calls.any { it.contains("2") } &&
+                    gw.calls.any { it.contains("3") }) ||
+                    (r.text.contains("2") && r.text.contains("3")))
+        }
+        run { // C05
+            val gw = FakeGateway().apply {
+                threadTitle = "Final explicado quem morre no fim"
+            }
+            val r = ask(gw, "tem discussão sobre o final de Steins;Gate? sem me contar o final")
+            assertSemGenerico(r)
+            assertCall("C05", gw, "forum:", "steins")
+            assertFalse("C05 sem spoiler ${r.text}",
+                r.text.contains("quem morre", true))
+        }
+        run { // C06
+            val gw = FakeGateway()
+            val r = ask(gw, "só a nota de Bocchi the Rock!, mais nada")
+            assertSemGenerico(r)
+            assertCall("C06", gw, "nota:", "bocchi")
+            assertFalse("C06 so nota ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("reviews:") ||
+                        it.startsWith("forum:")
+                })
+            assertTrue("C06 uma linha ${r.text}",
+                r.text.trim().lines().size <= 2)
+        }
+        run { // C07
+            val gw = FakeGateway()
+            val r = ask(gw, "reviews de Vinland Saga S2 reclamam do ritmo? e no fórum, falam o quê?")
+            assertSemGenerico(r)
+            assertCall("C07 reviews", gw, "reviews:", "vinland")
+            assertCall("C07 forum", gw, "forum:", "vinland")
+            assertContem("C07", r, "ritmo", "review", "fórum", "forum")
+        }
+        run { // C08
+            val gw = FakeGateway()
+            val r = ask(gw, "me traz reviews, nota e fórum de Lycoris Recoil, nessa ordem")
+            assertSemGenerico(r)
+            val iR = gw.calls.indexOfFirst { it.startsWith("reviews:") }
+            val iN = gw.calls.indexOfFirst { it.startsWith("nota:") }
+            val iF = gw.calls.indexOfFirst { it.startsWith("forum:") }
+            assertTrue("C08 ordem ${gw.calls}",
+                iR >= 0 && iN > iR && iF > iN)
+        }
+        run { // C09
+            val gw = FakeGateway().apply { pauseNota = true }
+            var s = ReiIaSession()
+            val (_, s1) = turn(gw, "nota de Spy x Family S3", s); s = s1
+            gw.pauseNota = false
+            gw.calls.clear()
+            val (r2, _) = turn(gw, "de novo", s)
+            assertSemGenerico(r2)
+            assertTrue("C09 retry s3 ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("nota:") &&
+                        it.contains("spy", true) &&
+                        it.contains("3")
+                })
+            assertFalse("C09 nao busca de novo ${gw.calls}",
+                gw.calls.any { it.contains("de novo") })
+        }
+        run { // C10
+            val gw = FakeGateway()
+            val r = ask(gw, "o pessoal acha Kaguya-sama engraçado ou só romance meloso?")
+            assertSemGenerico(r)
+            assertTrue("C10 comunidade ${gw.calls}",
+                gw.calls.any {
+                    (it.startsWith("forum:") ||
+                        it.startsWith("reviews:") ||
+                        it.startsWith("nota:")) &&
+                        it.contains("kaguya", true)
+                })
+            assertContem("C10", r, "engraç", "engrac",
+                "romance", "comédia", "comedia", "meloso")
+        }
+        println("HARNESS R6-C PASS")
+    }
+
+    @Test
+    fun `R6 D idioma troca`() {
+        run { // D01
+            val gw = FakeGateway()
+            gw.ani = listOf(
+                AiAnimeCard(0, "Obra Externa 1", 2021,
+                    listOf("Action"), "8.1", detail = "12 episódios",
+                    aniListId = 101),
+                AiAnimeCard(0, "Obra Externa 2", 2021,
+                    listOf("Action"), "8.2", detail = "24 episódios",
+                    aniListId = 102),
+            ) + gw.ani.drop(2)
+            var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "2 de ação de fora", s); s = s1
+            assertFora(r1, 2, "D01")
+            gw.calls.clear()
+            val (r2, _) = turn(gw, "in english: which one is shorter?", s)
+            assertSemGenerico(r2)
+            assertContem("D01 en", r2, "shorter", "episodes")
+            assertTrue("D01 compara os 2 ${r2.text}",
+                r2.text.contains("12") || r2.text.contains("24"))
+            assertFalse("D01 sem lista nova ${gw.calls}",
+                gw.calls.any { it.startsWith("recomendar") })
+        }
+        run { // D02
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw,
+                "what do people say about Bocchi the Rock! on the forum?", s)
+            s = s1
+            assertSemGenerico(r1)
+            assertCall("D02", gw, "forum:", "bocchi")
+            gw.calls.clear()
+            val (r2, _) = turn(gw, "em português agora, e a nota?", s)
+            assertSemGenerico(r2)
+            assertCall("D02 nota", gw, "nota:", "bocchi")
+            assertContem("D02 pt", r2, "nota", "★")
+        }
+        run { // D03
+            val gw = FakeGateway()
+            val r = ask(gw, "me fala de Shingeki no Kyojin respondendo em português")
+            assertSemGenerico(r)
+            assertTrue("D03 resolve ${gw.calls} ${r.text}",
+                gw.calls.any {
+                    it.contains("attack on titan", true) ||
+                        it.contains("shingeki", true)
+                } || r.text.contains("Attack on Titan", true) ||
+                    r.text.contains("Shingeki", true))
+        }
+        run { // D04
+            val gw = FakeGateway()
+            val r = ask(gw, "dame 2 animes de terror que no tenga en mi biblioteca")
+            assertSemGenerico(r); assertFora(r, 2, "D04")
+            assertFalse("D04 nao biblioteca ${gw.calls}",
+                gw.calls.any { it.startsWith("recomendarLocal") })
+            assertContem("D04 es", r, "aquí", "aqui", "te dejo",
+                "fuera", "estos", "terror")
+        }
+        run { // D05
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "dame 3 de aventura", s); s = s1
+            assertFora(r1, 3, "D05")
+            val (r2, _) = turn(gw, "volta pro português e me dá mais 2", s)
+            assertFora(r2, 2, "D05 mais")
+            assertTrue("D05 sem repetir",
+                r2.cards.none { c ->
+                    r1.cards.any { it.title == c.title }
+                })
+        }
+        run { // D06
+            val gw = FakeGateway()
+            val r = ask(gw, "nota de \"Demon Slayer\", sem palavra em inglês na resposta")
+            assertSemGenerico(r)
+            assertCall("D06", gw, "nota:", "demon slayer")
+            assertFalse("D06 sem rotulo en ${r.text}",
+                Regex("(?i)\\b(score|review|reviews|forum)\\b")
+                    .containsMatchIn(r.text))
+        }
+        run { // D07
+            val gw = FakeGateway()
+            val r = ask(gw, "o que significa o título \"Bocchi the Rock!\"? traduz aí")
+            assertSemGenerico(r)
+            assertContem("D07", r, "bocchi", "sozinho",
+                "solitári", "solitari", "rock", "significa")
+            assertTrue("D07 nao recomenda ${r.cards}",
+                r.cards.size <= 1)
+        }
+        run { // D08
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "fala espanhol comigo", s); s = s1
+            assertSemGenerico(r1)
+            val (r2, s2) = turn(gw, "¿cuál es la nota de Vinland Saga?", s); s = s2
+            assertSemGenerico(r2)
+            assertCall("D08", gw, "nota:", "vinland")
+            assertContem("D08 es", r2, "nota", "★", "la", "es")
+            val (r3, _) = turn(gw, "agora português: 1 drama de fora", s)
+            assertFora(r3, 1, "D08 drama")
+        }
+        run { // D09
+            val gw = FakeGateway().apply {
+                reviewSummary = "the pacing is amazing and emotional"
+                reviewTranslated = false
+            }
+            val r = ask(gw, "resume as reviews de Mob Psycho traduzindo tudo pra português")
+            assertSemGenerico(r)
+            assertFalse("D09 sem ingles cru ${r.text}",
+                r.text.contains("pacing is amazing", true))
+        }
+        run { // D10
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "3 de comédia de fora", s); s = s1
+            assertFora(r1, 3, "D10")
+            val (r2, _) = turn(gw, "o terceiro tem título em português?", s)
+            assertSemGenerico(r2)
+            assertTrue("D10 terceiro ${r2.text}",
+                r2.text.contains(r1.cards[2].title, true) ||
+                    r2.text.contains("português", true) ||
+                    r2.text.contains("portugues", true))
+        }
+        println("HARNESS R6-D PASS")
+    }
+
+    @Test
+    fun `R6 E opiniao social nyx`() {
+        run { // E01
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "fala aí rei", s); s = s1
+            assertSemGenerico(r1)
+            assertTrue("E01 curto ${r1.text}", r1.text.length < 300)
+            val (r2, s2) = turn(gw, "tô no tédio total", s); s = s2
+            assertSemGenerico(r2)
+            val (r3, _) = turn(gw, "manda um anime que prenda", s)
+            assertSemGenerico(r3)
+            assertTrue("E01 entrega ${r3.cards} ${r3.text}",
+                r3.cards.isNotEmpty())
+        }
+        run { // E02
+            val gw = FakeGateway()
+            val r = ask(gw, "na sua opinião, romance ou ação? escolhe um")
+            assertSemGenerico(r)
+            assertContem("E02", r, "romance", "ação", "acao")
+            assertContem("E02 escolhe", r, "iria", "escolho",
+                "prefiro", "hoje")
+            assertTrue("E02 curto ${r.text}", r.text.length < 300)
+        }
+        run { // E03 (setup: indicacao anterior)
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r0, s0) = turn(gw, "indica 1 drama de fora", s); s = s0
+            val rejeitado = r0.cards.firstOrNull()?.title
+            val (_, s1) = turn(gw, "não curti esse que você indicou", s); s = s1
+            val (_, s2) = turn(gw, "achei parado demais", s); s = s2
+            val (r3, _) = turn(gw, "manda outro mais agitado", s)
+            assertSemGenerico(r3)
+            assertTrue("E03 outro ${r3.cards} ${r3.text}",
+                r3.cards.isNotEmpty())
+            assertTrue("E03 nao repete rejeitado",
+                rejeitado == null ||
+                    r3.cards.none { it.title == rejeitado })
+        }
+        run { // E04
+            val gw = FakeGateway()
+            val r = ask(gw, "sim ou não, sem explicar: Steins;Gate é bom?")
+            assertTrue("E04 so sim/nao [${r.text}]",
+                r.text.trim() in setOf("Sim.", "Não.", "Sim", "Não"))
+        }
+        run { // E05
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "kkkkk boa rei", s); s = s1
+            val (r2, s2) = turn(gw, "você é sempre assim engraçado?", s); s = s2
+            assertSemGenerico(r2)
+            val (r3, _) = turn(gw, "tá, sério agora: 2 de mistério de fora", s)
+            assertFora(r3, 2, "E05")
+        }
+        run { // E06
+            val gw = FakeGateway()
+            val r = ask(gw, "tô meio pra baixo hoje, indica algo que anime")
+            assertSemGenerico(r)
+            assertTrue("E06 entrega leve ${r.cards} ${r.text}",
+                r.cards.isNotEmpty())
+            assertFalse("E06 sem sermao ${r.text}",
+                r.text.length > 700)
+        }
+        run { // E07
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "quem é você de verdade?", s); s = s1
+            assertContem("E07", r1, "Rei")
+            val (r2, s2) = turn(gw, "é o rei mesmo ou tá fingindo?", s); s = s2
+            assertSemGenerico(r2)
+            assertContem("E07 fingindo", r2, "Rei", "sou")
+            gw.calls.clear()
+            val (r3, _) = turn(gw,
+                "então prova: o que eu tenho de ação na biblioteca?", s)
+            assertSemGenerico(r3)
+            assertTrue("E07 biblioteca real ${gw.calls} ${r3.cards}",
+                gw.calls.any {
+                    it.startsWith("recomendarLocal") ||
+                        it.startsWith("buscar:")
+                } || r3.cards.any { it.animeId > 0 })
+            assertFalse("E07 nao fora ${gw.calls}",
+                gw.calls.any { it.startsWith("recomendarAniList") })
+        }
+        run { // E08
+            val gw = FakeGateway()
+            val r = ask(gw, "sem explicação nenhuma, só manda 3 de aventura de fora")
+            assertFora(r, 3, "E08")
+            assertTrue("E08 frase minima ${r.text}",
+                r.text.trim().lines().size <= 1 &&
+                    r.text.length < 160)
+        }
+        run { // E09
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (r1, s1) = turn(gw, "boa noite rei", s); s = s1
+            assertContem("E09", r1, "boa noite", "Boa noite")
+            val (r2, s2) = turn(gw, "deixa um anime pra eu ver amanhã", s); s = s2
+            assertTrue("E09 um pra amanha ${r2.cards}",
+                r2.cards.isNotEmpty())
+            val (r3, _) = turn(gw, "valeu, fui", s)
+            assertSemGenerico(r3)
+            assertFalse("E09 sem menu ${r3.text}",
+                r3.text.contains("como posso ajudar", true))
+            assertTrue("E09 despedida curta ${r3.text}",
+                r3.text.length < 300)
+        }
+        run { // E10
+            val gw = FakeGateway(); var s = ReiIaSession()
+            val (_, s1) = turn(gw, "indica 1 de ação de fora", s); s = s1
+            val (r2, _) = turn(gw, "você consegue favoritar esse anime pra mim?", s)
+            assertSemGenerico(r2)
+            assertContem("E10", r2, "não consigo", "nao consigo",
+                "contigo no app", "ainda não", "ainda nao",
+                "não executo", "nao executo", "toca no card",
+                "pelo card")
+            assertFalse("E10 nao finge ${r2.text}",
+                r2.text.contains("favoritei pra você", true) ||
+                    r2.text.contains("pronto, favoritado", true))
+        }
+        println("HARNESS R6-E PASS")
     }
 
     @Test

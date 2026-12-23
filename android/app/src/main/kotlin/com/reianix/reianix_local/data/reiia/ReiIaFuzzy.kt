@@ -269,6 +269,19 @@ object ReiIaFuzzy {
         Keyword("posta", 1), Keyword("postar", 1), Keyword("comenta", 1),
         Keyword("publica", 1), Keyword("publicar", 1), Keyword("curte", 1),
         Keyword("gratis", 1),
+        // R6: ordinal/genero com typo (segndo/romntica) corrige
+        // igual ao resto da intencao; forma exata nunca reescreve.
+        Keyword("primeiro", 1), Keyword("primeira", 1),
+        Keyword("segundo", 1), Keyword("segunda", 1),
+        Keyword("terceiro", 1), Keyword("terceira", 1),
+        Keyword("quarto", 1), Keyword("quarta", 1),
+        Keyword("quinto", 1), Keyword("quinta", 1),
+        Keyword("sexto", 1), Keyword("sexta", 1),
+        Keyword("ultimo", 1), Keyword("ultima", 1),
+        Keyword("romantica", 1), Keyword("romantico", 1),
+        Keyword("culinaria", 1), Keyword("esporte", 1),
+        Keyword("ficcao", 1), Keyword("suspense", 1),
+        Keyword("sobrenatural", 2), Keyword("psicologico", 2),
     )
 
     /** Typos conhecidos que os portões numéricos não pegam (transposição curta etc.). */

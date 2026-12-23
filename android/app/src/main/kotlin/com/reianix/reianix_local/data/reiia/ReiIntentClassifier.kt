@@ -1,0 +1,777 @@
+package com.reianix.reianix_local.data.reiia
+
+import java.text.Normalizer
+import kotlin.math.exp
+import kotlin.math.ln
+
+/**
+ * Classificador de intenção leve do Rei (2026-12-23, equipe fixa):
+ * Naive Bayes multinomial em Kotlin puro, sem dependência nova,
+ * treinado na primeira chamada a partir dos exemplos embutidos
+ * abaixo (516 frases pt-BR informais, ~35 KB de fonte; vocabulário
+ * unigrama+bigrama ~2 mil features). Bem abaixo do teto de 1-5 MB
+ * somado ao cérebro: nenhum modelo binário, nenhum download.
+ *
+ * Contrato de segurança (sinal AUXILIAR, nunca substitui regra):
+ * - Quem decide continua sendo o [ReiIaBrain] e suas regras. Este
+ *   classificador só é consultado onde a regra já respondeu incerto
+ *   (rethink) e só sugere uma tentativa canônica re-despachada pelo
+ *   fluxo inteiro, com fonte/negação/fechamento validados lá.
+ * - Confiança baixa ([ReiIntentResult.isConfident] falso) = as regras
+ *   atuais mandam, exatamente como antes desta classe existir.
+ * - Frase sem nenhuma feature conhecida (vazia, título solto,
+ *   gibberish) devolve OUTRO com confiança 0.0 — nunca um chute.
+ * - A confiança é relativa (softmax sobre o score médio ponderado
+ *   TF-IDF), calibrada em paráfrases fora do treino: limiar
+ *   0.45/margem 0.15 acertou 59/59 seletivos no espelho de calibração.
+ *   Não é probabilidade verdadeira; é só o portão de uso.
+ *
+ * Intenções: recomendacao (pedir sugestão/lista), comunidade
+ * (nota/review/fórum/feed/discussão), contexto_continuacao (mais,
+ * continua, ordinal, tenta de novo), capacidade (você consegue/pode),
+ * factual (episódios/temporadas/autor/sinopse/contas da biblioteca),
+ * opiniao (vale a pena/é bom/qual melhor), social (oi/obrigado/
+ * conversa), ajuda_app (como usar o ReiAnix), memoria (guarda/lembra/
+ * apaga o que sabe de mim), outro (fora do domínio: receita, copa,
+ * piada, tradução...). Forma manda sobre tema: "você consegue
+ * recomendar?" é capacidade; "mais reviews" é comunidade; "meu bolo
+ * de romance" é outro.
+ */
+enum class ReiIntent(val id: String) {
+    RECOMENDACAO("recomendacao"),
+    COMUNIDADE("comunidade"),
+    CONTEXTO_CONTINUACAO("contexto_continuacao"),
+    CAPACIDADE("capacidade"),
+    FACTUAL("factual"),
+    OPINIAO("opiniao"),
+    SOCIAL("social"),
+    AJUDA_APP("ajuda_app"),
+    MEMORIA("memoria"),
+    OUTRO("outro"),
+}
+
+data class ReiIntentResult(
+    val intent: ReiIntent,
+    /** Confiança relativa 0..1 (softmax); 0.0 = nenhuma feature conhecida. */
+    val confidence: Double,
+    /** confidence menos a segunda intenção; empate não é certeza. */
+    val margin: Double,
+    /** Distribuição completa, para depuração/teste. */
+    val scores: Map<ReiIntent, Double>,
+) {
+    /** Portão de uso como sinal auxiliar; abaixo dele, regras atuais. */
+    val isConfident: Boolean
+        get() = confidence >= ReiIntentClassifier.CONFIDENCE_THRESHOLD &&
+            margin >= ReiIntentClassifier.MARGIN_THRESHOLD
+}
+
+object ReiIntentClassifier {
+    const val CONFIDENCE_THRESHOLD = 0.45
+    const val MARGIN_THRESHOLD = 0.15
+
+    private const val ALPHA = 0.1
+
+    /** Exemplos embutidos por intenção (frases já sem acento, como o
+     * Brain normaliza; [classify] também normaliza entrada crua). */
+    private val EXAMPLES: Map<ReiIntent, List<String>> = mapOf(
+        ReiIntent.RECOMENDACAO to listOf(
+            "me recomenda um anime",
+            "recomenda um romance pra mim",
+            "manda tres romances de fora",
+            "quero um anime de acao",
+            "me indica uma comedia boa",
+            "sugere algo pra assistir hoje",
+            "to afim de ver um drama",
+            "quero assistir um anime novo",
+            "me passa uma lista de terror",
+            "separa uns animes de fantasia",
+            "o que eu assisto agora",
+            "alguma sugestao de anime",
+            "recomendacoes de romance por favor",
+            "manda ai uns isekai bons",
+            "quero algo leve pra ver",
+            "me mostra animes de esporte da biblioteca",
+            "indica um filme de anime",
+            "to querendo ver algo de misterio",
+            "arruma um anime parecido com esse",
+            "quais animes voce recomenda",
+            "me da opcoes de comedia romantica",
+            "solta ai tres acoes de fora",
+            "preciso de um anime pra maratonar",
+            "quero um shounen bom pra comecar",
+            "me recomenda algo da minha biblioteca",
+            "tem algum romance bom ai",
+            "o que tem de bom pra assistir",
+            "joga ai uns animes de suspense",
+            "bota uma lista de aventura pra mim",
+            "quero ver um anime de luta",
+            "me indica algo fofinho e calminho",
+            "recomenda uns animes curtos",
+            "quero um anime que faca chorar",
+            "manda opcoes de ficcao cientifica",
+            "separa cinco comedias de fora da biblioteca",
+            "to sem ideia do que assistir",
+            "me ajuda a escolher um anime",
+            "qual anime eu vejo hoje a noite",
+            "sugestoes de anime de terror por favor",
+            "quero algo na vibe de romance escolar",
+            "me recomenda um anime tipo esse que eu vi",
+            "indica ai um drama bem triste",
+            "quero comecar um anime novo esse fim de semana",
+            "manda uns animes bem avaliados",
+            "o que voce separaria pra mim assistir",
+            "quero ver algo diferente hoje",
+            "me passa uns romances que eu nao tenho",
+            "recomenda anime de mecha",
+            "to afim de uma comedia pra rir muito",
+            "quero um anime de detetive",
+            "separa ai algo de sobrenatural",
+            "me indica um slice of life calminho",
+            "quais sao os animes em alta pra assistir",
+            "quero um anime com muita porrada",
+        ),
+        ReiIntent.COMUNIDADE to listOf(
+            "qual a nota de frieren",
+            "o que falam no forum de naruto",
+            "me mostra as reviews de one piece",
+            "como estao as discussoes de jujutsu",
+            "o que a galera achou desse anime",
+            "tem review desse anime no anilist",
+            "qual a avaliacao da comunidade",
+            "me traz os topicos do forum",
+            "o pessoal ta gostando da temporada nova",
+            "quero ver os comentarios do episodio seis",
+            "feed de atividades desse anime",
+            "o que comentaram sobre o episodio de hoje",
+            "nota do anilist desse anime",
+            "reviews em portugues desse anime",
+            "a comunidade aprovou esse anime",
+            "me mostra o que falam dele por ai",
+            "discussoes recentes sobre esse anime",
+            "quantas reviews tem esse anime",
+            "o forum ta falando o que dele",
+            "me passa as avaliacoes dos usuarios",
+            "o que o povo achou do final",
+            "tem topico sobre o episodio final",
+            "quero ler opinioes da comunidade",
+            "como ta a recepcao desse anime",
+            "me traz duas reviews sem spoiler",
+            "atividades recentes da comunidade",
+            "o que escreveram nas reviews",
+            "nota media que deram pra ele",
+            "comentarios sobre a nova temporada",
+            "me mostra discussoes do episodio um",
+            "a galera reclamou de que nesse anime",
+            "reviews boas e ruins desse anime",
+            "o que falam dele no anilist",
+            "topicos populares desse anime",
+            "me passa o feed dele",
+            "como a comunidade avaliou o episodio",
+            "quero ver a nota e as reviews",
+            "discussao sobre o manga dele",
+            "o pessoal curtiu o episodio novo",
+            "me traz comentarios recentes dele",
+            "avaliacao geral da galera",
+            "o que andam falando desse anime",
+            "reviews traduzidas dele",
+            "forum do episodio tres",
+            "me mostra tres topicos recentes",
+            "a nota dele subiu ou caiu",
+            "o que os fas estao dizendo",
+            "quero acompanhar as discussoes dele",
+            "me passa as reviews mais recentes",
+            "como ta o clima na comunidade dele",
+            "comentarios dos fas sobre ele",
+            "mais reviews dele",
+            "mais topicos dele",
+            "mais comentarios dele",
+            "mais discussoes dele",
+        ),
+        ReiIntent.CONTEXTO_CONTINUACAO to listOf(
+            "mais",
+            "manda mais",
+            "continua",
+            "segue dai",
+            "e o segundo",
+            "o segundo da lista",
+            "tenta de novo",
+            "volta pra lista anterior",
+            "mais tres",
+            "continua a lista",
+            "e depois desse",
+            "o terceiro ai",
+            "mostra o proximo",
+            "segue com os outros",
+            "volta pra minha lista",
+            "e o primeiro",
+            "quero o resto",
+            "manda os outros",
+            "continua de onde parou",
+            "e esse ai",
+            "o quarto daquela lista",
+            "mais opcoes",
+            "tenta outra vez",
+            "retoma dai",
+            "e o de romance",
+            "volta um pouco",
+            "o ultimo que voce mostrou",
+            "segue a lista de comedia",
+            "mais uns ai",
+            "e o segundo de romance",
+            "continua mostrando",
+            "proximos por favor",
+            "e dai",
+            "depois disso o que vem",
+            "mostra mais dele",
+            "o outro que voce falou",
+            "volta pra lista de acao",
+            "e o quinto",
+            "segue dai mesmo",
+            "manda o resto da lista",
+            "continua por favor",
+            "e o proximo episodio",
+            "tenta de novo ai",
+            "o segundo da lista antiga",
+            "mais desse genero",
+            "e os outros tres",
+            "retomando dai",
+            "volta pra onde a gente estava",
+            "segue com isso",
+            "o primeiro da outra lista",
+            "continua a recomendacao",
+            "manda mais uns",
+        ),
+        ReiIntent.CAPACIDADE to listOf(
+            "voce consegue recomendar anime",
+            "o que voce sabe fazer",
+            "voce pode buscar no anilist",
+            "consegue ver minha biblioteca",
+            "voce funciona sem internet",
+            "da pra voce ler reviews",
+            "voce consegue traduzir isso",
+            "o que voce consegue fazer por mim",
+            "voce pode me ajudar com o que",
+            "consegue lembrar do que eu falei",
+            "voce sabe pesquisar anime",
+            "da pra pedir recomendacao pra voce",
+            "voce consegue abrir o episodio",
+            "voce pode baixar anime pra mim",
+            "o que voce nao consegue fazer",
+            "voce entende portugues",
+            "consegue responder em ingles",
+            "voce pode ver meus favoritos",
+            "da pra voce organizar minha biblioteca",
+            "voce consegue comparar dois animes",
+            "o que mais voce faz",
+            "voce sabe contar episodios",
+            "consegue me mostrar a nota",
+            "voce pode falar comigo por voz",
+            "voce aprende comigo",
+            "da pra usar voce offline",
+            "voce consegue resumir um topico",
+            "voce pode criar uma lista",
+            "o que voce pode fazer aqui",
+            "voce sabe o que eu assisti",
+            "consegue procurar fora da biblioteca",
+            "voce pode apagar minha memoria",
+            "da pra voce favoritar um anime",
+            "voce entende quando eu escrevo errado",
+            "consegue entender giria",
+            "voce pode me avisar de episodio novo",
+            "o que voce sabe sobre anime",
+            "voce funciona no celular",
+            "consegue fazer conta",
+            "voce pode traduzir review",
+            "da pra conversar com voce",
+            "voce sabe recomendar por genero",
+            "voce consegue ver o forum",
+            "o que da pra fazer com voce",
+            "voce pode mudar sua personalidade",
+            "consegue lembrar meu nome",
+            "voce sabe mexer no aplicativo",
+            "da pra voce assistir comigo",
+            "voce pode me ensinar japones",
+            "consegue escrever uma historia",
+        ),
+        ReiIntent.FACTUAL to listOf(
+            "quantos episodios tem frieren",
+            "quantas temporadas tem naruto",
+            "quando lancou esse anime",
+            "quem e o autor desse manga",
+            "qual o estudio que fez esse anime",
+            "sinopse desse anime",
+            "do que se trata esse anime",
+            "quem dubla o protagonista",
+            "em que ano saiu one piece",
+            "qual a duracao de cada episodio",
+            "esse anime ja terminou",
+            "tem quantos capitulos o manga",
+            "quem criou dragon ball",
+            "qual o genero desse anime",
+            "quantos minutos tem o filme",
+            "quando estreia a proxima temporada",
+            "esse anime e adaptacao de que",
+            "qual a idade do personagem principal",
+            "onde se passa a historia",
+            "quantos animes eu tenho na biblioteca",
+            "o que eu estava assistindo",
+            "qual foi o ultimo episodio que eu vi",
+            "quantos favoritos eu tenho",
+            "que dia e hoje",
+            "que horas sao",
+            "quanto e dois mais dois",
+            "qual a capital do japao",
+            "quem escreveu esse livro",
+            "quantos anos tem o autor",
+            "esse anime tem continuacao",
+            "qual o nome do personagem principal",
+            "quantas temporadas faltam pra acabar",
+            "o manga ja acabou",
+            "qual a ordem pra assistir essa serie",
+            "esse filme e canonico",
+            "quantos episodios tem a segunda temporada",
+            "quando sai o episodio novo",
+            "qual a classificacao indicativa dele",
+            "quem canta a abertura",
+            "de que ano e esse anime",
+            "quantos volumes tem o manga",
+            "esse anime e dublado",
+            "tem dublagem em portugues",
+            "qual o titulo original dele",
+            "quantos animes de romance eu tenho",
+            "o que eu assisti ontem",
+            "qual meu anime mais assistido",
+            "quantos episodios eu ja vi dele",
+            "me conta a historia desse anime",
+            "resumo da sinopse dele",
+        ),
+        ReiIntent.OPINIAO to listOf(
+            "vale a pena assistir frieren",
+            "esse anime e bom",
+            "o que voce acha desse anime",
+            "voce gostou dele",
+            "qual o melhor anime de romance",
+            "esse anime presta",
+            "na sua opiniao qual e melhor",
+            "voce acha que vale meu tempo",
+            "esse final foi bom ou ruim",
+            "qual anime voce prefere",
+            "me diz se e bom mesmo",
+            "voce recomenda ou nao esse",
+            "acha que eu vou gostar",
+            "esse anime e superestimado",
+            "qual e o melhor shounen na sua opiniao",
+            "voce curtiu a temporada nova",
+            "esse anime merece a fama que tem",
+            "o que voce achou do final",
+            "vale a pena continuar assistindo",
+            "esse e melhor que o outro",
+            "na sua visao esse anime e fraco",
+            "voce acha ele chato",
+            "me fala sua opiniao dele",
+            "qual dos dois e mais legal",
+            "esse anime e tudo isso mesmo",
+            "voce acha que eu devo assistir",
+            "opiniao sincera sobre esse anime",
+            "ele e bom de verdade ou e hype",
+            "qual seu anime favorito",
+            "voce prefere romance ou comedia",
+            "acha esse personagem legal",
+            "esse anime envelheceu bem",
+            "vale a pena ver o filme dele",
+            "o que voce pensa desse anime",
+            "ele e melhor que naruto",
+            "voce acha a historia bem feita",
+            "me convence a assistir ele",
+            "esse anime e ruim mesmo",
+            "qual nota voce daria pra ele",
+            "voce acha que ele merece mais nota",
+            "opiniao sobre a nova temporada",
+            "esse protagonista e carismatico",
+            "acha o ritmo dele lento",
+            "vale a pena maratonar ele",
+            "qual o anime mais bonito que voce conhece",
+            "voce gostou do episodio de hoje",
+            "me diz o que voce achou dele",
+            "esse anime e pra mim",
+            "acha que combina com meu gosto",
+            "qual o pior anime que voce ja viu",
+        ),
+        ReiIntent.SOCIAL to listOf(
+            "oi",
+            "ola rei",
+            "tudo bem com voce",
+            "bom dia",
+            "boa noite",
+            "obrigado rei",
+            "valeu pela ajuda",
+            "tchau ate mais",
+            "como voce esta",
+            "e ai rei beleza",
+            "kkkk muito bom",
+            "voce e muito legal",
+            "adorei conversar com voce",
+            "boa tarde rei",
+            "fala ai",
+            "opa tudo certo",
+            "obrigado pela recomendacao",
+            "voce e meu amigo",
+            "que bom falar com voce",
+            "saudades de voce",
+            "como foi seu dia",
+            "estou feliz hoje",
+            "estou triste hoje",
+            "estou cansado",
+            "meu dia foi otimo",
+            "to entediado",
+            "so passei pra dar oi",
+            "voce ta bem",
+            "fala comigo rei",
+            "boa noite dorme bem",
+            "ate amanha rei",
+            "muito obrigado mesmo",
+            "valeu rei voce e demais",
+            "oi sumido",
+            "e ai como ta",
+            "tudo tranquilo por ai",
+            "que legal voce",
+            "gostei de voce",
+            "voce e engracado",
+            "kkkk voce e demais",
+            "obrigado por tudo",
+            "so queria conversar um pouco",
+            "me faz companhia",
+            "to sozinho aqui",
+            "bom dia rei como voce acordou",
+            "fala rei tudo bem",
+            "ei rei",
+            "que saudade",
+            "voltei rei",
+            "cheguei",
+            "boa noite rei ate amanha",
+        ),
+        ReiIntent.AJUDA_APP to listOf(
+            "como importo meus animes",
+            "onde fica minha biblioteca",
+            "como favoritar um anime",
+            "como baixo um episodio",
+            "o player nao abre o video",
+            "como mudo o tema do app",
+            "onde ficam as configuracoes",
+            "como adiciono uma pasta",
+            "o app nao reconheceu meu arquivo",
+            "como apago um anime da biblioteca",
+            "como marco como assistido",
+            "onde vejo meu historico",
+            "como faco backup dos meus dados",
+            "o video ta travando no app",
+            "como ativo a legenda",
+            "como mudo a velocidade do player",
+            "onde fica a lista de favoritos",
+            "como organizo minha colecao",
+            "como renomeio um anime",
+            "o app fechou sozinho",
+            "como atualizo o aplicativo",
+            "onde vejo as conquistas",
+            "como troco minha foto de perfil",
+            "como personalizo meu perfil",
+            "o download nao funciona",
+            "como limpo o cache",
+            "onde fica o historico de conversas",
+            "como apago uma conversa",
+            "como mudo a personalidade do rei",
+            "o que significa esse icone",
+            "como pesquiso um anime no app",
+            "onde encontro os episodios baixados",
+            "como continuo de onde parei",
+            "o app ta lento",
+            "como sincronizo com o anilist",
+            "onde mudo o idioma",
+            "como desativo as notificacoes",
+            "como volto pra tela inicial",
+            "o video nao tem som",
+            "como coloco em tela cheia",
+            "onde fica a lixeira",
+            "como recupero um anime apagado",
+            "como exporto minha lista",
+            "o app nao abre mais",
+            "como reinstalo sem perder dados",
+            "onde vejo o espaco ocupado",
+            "como ordeno a biblioteca por nome",
+            "como filtro por genero no app",
+            "o que faz esse botao",
+            "como uso o aplicativo",
+            "onde vejo o que ja assisti",
+            "onde fica o que eu ja assisti",
+            "onde vejo os animes assistidos",
+        ),
+        ReiIntent.MEMORIA to listOf(
+            "lembra que eu gosto de romance",
+            "guarda isso pra mim",
+            "o que voce sabe de mim",
+            "voce lembra meu nome",
+            "apaga sua memoria de mim",
+            "lembra do que eu te falei ontem",
+            "guarda que meu anime favorito e esse",
+            "nao esquece disso",
+            "o que voce guardou sobre mim",
+            "voce lembra do que eu gosto",
+            "apaga o que voce sabe de mim",
+            "lembra que eu nao gosto de terror",
+            "guarda minha preferencia",
+            "voce tem memoria",
+            "como funciona sua memoria",
+            "o que voce lembra da nossa conversa",
+            "esquece o que eu falei",
+            "lembra que eu prefiro dublado",
+            "guarda esse fato sobre mim",
+            "voce lembra quantos anos eu tenho",
+            "meu nome e reinan lembra",
+            "nao guarda isso nao",
+            "pode guardar essa informacao",
+            "o que voce anotou de mim",
+            "apaga essa lembranca",
+            "voce lembra onde eu moro",
+            "lembra que eu estudo de manha",
+            "guarda que eu odeio spoiler",
+            "sua memoria ta ativada",
+            "como apago sua memoria",
+            "voce esquece as coisas",
+            "lembra do meu gosto pra anime",
+            "guarda meu aniversario",
+            "o que voce sabe sobre meu gosto",
+            "voce lembra da ultima conversa",
+            "nao quero que voce guarde isso",
+            "pode lembrar disso pra depois",
+            "voce guardou o que eu falei",
+            "me mostra suas memorias de mim",
+            "apaga tudo que voce sabe",
+            "lembra que eu so assisto dublado",
+            "guarda que eu gosto de comedia romantica",
+            "voce lembra meu genero favorito",
+            "o que voce aprendeu sobre mim",
+            "esquece meu nome",
+            "lembra de mim",
+            "sua memoria e permanente",
+            "onde fica guardado o que voce sabe de mim",
+            "voce lembra o que eu pedi ontem",
+            "guarda isso na memoria",
+        ),
+        ReiIntent.OUTRO to listOf(
+            "qual a capital da franca",
+            "me conta uma piada",
+            "receita de bolo de chocolate",
+            "quem ganhou a copa do mundo",
+            "previsao do tempo pra amanha",
+            "quanto ta o dolar hoje",
+            "meu cachorro comeu chocolate",
+            "como se diz obrigado em japones",
+            "traduza essa frase pro ingles",
+            "quem e o presidente do brasil",
+            "quantos habitantes tem sao paulo",
+            "receita de brigadeiro",
+            "meu bolo de romance deu errado",
+            "o jogo de futebol ontem foi bom",
+            "cotacao do bitcoin",
+            "como faco um curriculo",
+            "me ajuda com a liçao de matematica",
+            "quem inventou o aviao",
+            "qual o maior pais do mundo",
+            "me escreve um poema",
+            "faz uma redacao pra mim",
+            "como consertar meu celular quebrado",
+            "meu carro nao liga",
+            "preco da gasolina",
+            "quem ganhou o jogo ontem",
+            "horoscopo de hoje",
+            "me da os numeros da loteria",
+            "como plantar tomate",
+            "meu gato ta doente",
+            "receita de pizza caseira",
+            "qual a distancia ate a lua",
+            "quem pintou a mona lisa",
+            "me conta uma historia de terror inventada",
+            "como ganhar dinheiro rapido",
+            "meu computador nao liga",
+            "qual a senha do wifi",
+            "me ajuda a estudar pra prova",
+            "quem descobriu o brasil",
+            "como fazer cafe",
+            "meu time perdeu de novo",
+            "qual o resultado da eleicao",
+            "me escreve uma carta de amor",
+            "como trocar o pneu do carro",
+            "previsao de chuva pro fim de semana",
+            "quem e o homem mais rico do mundo",
+            "me da uma dica de treino na academia",
+            "como emagrecer rapido",
+            "meu chefe ta bravo comigo",
+            "qual a melhor receita de feijoada",
+            "asdfghjkl",
+            "blablabla qualquer coisa",
+        ),
+    )
+
+    private val SLANG = mapOf(
+        "vc" to "voce", "vcs" to "voces", "pra" to "para",
+        "pro" to "para", "ta" to "esta", "to" to "estou",
+        "tou" to "estou", "pq" to "porque", "tbm" to "tambem",
+        "tb" to "tambem", "hj" to "hoje", "agr" to "agora",
+        "dps" to "depois", "mt" to "muito", "mto" to "muito",
+        "blz" to "beleza", "vlw" to "valeu", "obg" to "obrigado",
+        "pfv" to "por favor", "kd" to "cade", "q" to "que",
+        "n" to "nao", "nn" to "nao", "eh" to "e",
+        "eps" to "episodios", "ep" to "episodio",
+        "favs" to "favoritos", "fav" to "favoritos",
+        "cel" to "celular",
+    )
+
+    private class Model(
+        val idf: Map<String, Double>,
+        /** log P(feature|intenção) pré-computado por intenção. */
+        val logProb: Map<ReiIntent, Map<String, Double>>,
+        /** log P(feature ausente na intenção|intenção), suavização. */
+        val defaultLogProb: Map<ReiIntent, Double>,
+        val logPrior: Map<ReiIntent, Double>,
+        val exampleCount: Int,
+    )
+
+    // Treino preguiçoso e sincronizado: primeira classificação paga
+    // ~516 frases curtas (milissegundos); depois é só tabela.
+    private val model: Model by lazy { train() }
+
+    /** Nº de exemplos embutidos (teste de tamanho/orçamento). */
+    val exampleCount: Int get() = model.exampleCount
+
+    /** Nº de features unigrama+bigrama conhecidas. */
+    val vocabularySize: Int get() = model.idf.size
+
+    /**
+     * Classifica [raw] (cru ou já normalizado pelo Brain — a
+     * normalização daqui é leve e idempotente sobre texto normalizado).
+     * Nunca lança: entrada vazia/desconhecida vira OUTRO conf. 0.0.
+     */
+    fun classify(raw: String): ReiIntentResult {
+        val m = model
+        val tokens = normalize(raw)
+        val counts = HashMap<String, Int>()
+        for (f in features(tokens)) {
+            if (f in m.idf) counts[f] = (counts[f] ?: 0) + 1
+        }
+        if (counts.isEmpty()) {
+            return ReiIntentResult(
+                ReiIntent.OUTRO, 0.0, 0.0,
+                ReiIntent.entries.associateWith { 0.0 },
+            )
+        }
+        // Peso TF-IDF por feature: (1 + ln tf) * idf.
+        val weights = counts.mapValues { (f, n) ->
+            (1.0 + ln(n.toDouble())) * m.idf.getValue(f)
+        }
+        val weightSum = weights.values.sum()
+        // Score médio ponderado (não soma crua): sem isso o softmax
+        // satura em ~1.0 até nos erros e o limiar perde o sentido.
+        val rawScores = ReiIntent.entries.associateWith { intent ->
+            var s = 0.5 * m.logPrior.getValue(intent)
+            val lp = m.logProb.getValue(intent)
+            val fallback = m.defaultLogProb.getValue(intent)
+            for ((f, w) in weights) {
+                s += w * (lp[f] ?: fallback) / weightSum
+            }
+            s
+        }
+        val max = rawScores.values.max()
+        val exps = rawScores.mapValues { exp(it.value - max) }
+        val z = exps.values.sum()
+        val probs = exps.mapValues { it.value / z }
+        val ranked = probs.entries.sortedByDescending { it.value }
+        return ReiIntentResult(
+            intent = ranked[0].key,
+            confidence = ranked[0].value,
+            margin = ranked[0].value - ranked[1].value,
+            scores = probs,
+        )
+    }
+
+    /** Intenção só quando confiante; senão null (= regras atuais). */
+    fun classifyOrNull(raw: String): ReiIntent? =
+        classify(raw).takeIf { it.isConfident }?.intent
+
+    private fun train(): Model {
+        val docs = EXAMPLES.flatMap { (intent, examples) ->
+            examples.map { intent to features(normalize(it)) }
+        }
+        val n = docs.size
+        val df = HashMap<String, Int>()
+        for ((_, fs) in docs) {
+            for (f in fs.toSet()) df[f] = (df[f] ?: 0) + 1
+        }
+        val idf = df.mapValues { (_, d) ->
+            ln((1.0 + n) / (1.0 + d)) + 1.0
+        }
+        val vocab = df.size
+        val counts = ReiIntent.entries.associateWith {
+            HashMap<String, Double>()
+        }
+        val totals = ReiIntent.entries.associateWith { 0.0 }
+            .toMutableMap()
+        val docCounts = ReiIntent.entries.associateWith { 0 }
+            .toMutableMap()
+        for ((intent, fs) in docs) {
+            docCounts[intent] = docCounts.getValue(intent) + 1
+            val perFeature = HashMap<String, Int>()
+            for (f in fs) perFeature[f] = (perFeature[f] ?: 0) + 1
+            val classCounts = counts.getValue(intent)
+            for ((f, c) in perFeature) {
+                val w = (1.0 + ln(c.toDouble())) * idf.getValue(f)
+                classCounts[f] = (classCounts[f] ?: 0.0) + w
+                totals[intent] = totals.getValue(intent) + w
+            }
+        }
+        val logProb = ReiIntent.entries.associateWith { intent ->
+            val denom = totals.getValue(intent) + ALPHA * vocab
+            counts.getValue(intent).mapValues { (_, c) ->
+                ln((c + ALPHA) / denom)
+            }
+        }
+        val defaultLogProb = ReiIntent.entries.associateWith { intent ->
+            ln(ALPHA / (totals.getValue(intent) + ALPHA * vocab))
+        }
+        val logPrior = ReiIntent.entries.associateWith { intent ->
+            ln(docCounts.getValue(intent).toDouble() / n)
+        }
+        return Model(idf, logProb, defaultLogProb, logPrior, n)
+    }
+
+    private fun features(tokens: List<String>): List<String> {
+        if (tokens.isEmpty()) return emptyList()
+        val out = ArrayList<String>(tokens.size * 2)
+        out += tokens
+        for (i in 0 until tokens.size - 1) {
+            out += tokens[i] + " " + tokens[i + 1]
+        }
+        return out
+    }
+
+    /** Normalização leve: caixa, acento, pontuação, alongamento
+     * ("muitooo" -> "muito", "kkkk" fica) e gíria fechada. Correção
+     * de typo de intenção continua sendo do ReiIaFuzzy/Brain. */
+    private fun normalize(raw: String): List<String> {
+        val lowered = Normalizer.normalize(
+            raw.lowercase(), Normalizer.Form.NFD,
+        ).replace(Regex("\p{Mn}+"), "")
+        val cleaned = lowered
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("""(.){2,}""")) { match ->
+                if (match.groupValues[1] == "k") "kkk"
+                else match.groupValues[1]
+            }
+        val tokens = ArrayList<String>()
+        for (token in cleaned.split(" ")) {
+            if (token.isBlank()) continue
+            val expanded = SLANG[token] ?: token
+            tokens += expanded.split(" ")
+        }
+        return tokens
+    }
+}
