@@ -55,8 +55,35 @@ class ReiIaBrain(
     // sem traducao nao sai cru marcado; filtra e, se
     // nao sobrar nada traduzido, diz direto (E3/C06/C09).
     private var pAYSemIngles = false
+    private var pAYDepth = 0
 
+    // pAZ juiz4: sem-ingles propaga pras partes
+    // recursivas (clausula canonica sem a frase
+    // nao reseta o filtro); turno novo reseta.
     suspend fun reply(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply {
+        val detectado = Regex(
+            "\\b(sem ingles|nada de ingles|sem palavra gringa|traduzindo tudo|tudo traduzido|tudo em portugues|so em portugues|responde sem ingles)\\b",
+        ).containsMatchIn(normalizeInformal(rawQuestion))
+        if (pAYDepth == 0) pAYSemIngles = detectado
+        else pAYSemIngles = pAYSemIngles || detectado
+        pAYDepth++
+        try {
+            return replyTurn(
+                rawQuestion, personality, session,
+                memories, memoryEnabled,
+            )
+        } finally {
+            pAYDepth--
+        }
+    }
+
+    private suspend fun replyTurn(
         rawQuestion: String,
         personality: ReiIaPersonality,
         session: ReiIaSession,
@@ -72,9 +99,6 @@ class ReiIaBrain(
         // parte contam por frase (B5).
         pAPParteCrashes = 0
         val pAJQ = normalizeInformal(rawQuestion)
-        pAYSemIngles = Regex(
-            "\\b(sem ingles|nada de ingles|sem palavra gringa|traduzindo tudo|tudo traduzido|tudo em portugues|so em portugues|responde sem ingles)\\b",
-        ).containsMatchIn(pAJQ)
         // pAY: pilha de listas — ordinal nomeado pela
         // lista antiga resolve nela, nao na ultima leva.
         pAYPilhaReply(pAJQ, session)?.let { return it }
@@ -117,8 +141,15 @@ class ReiIaBrain(
                     // falhou nao morre no assunto novo;
                     // "tenta de novo" depois retoma ele.
                     pendingRequest = null,
+                    // pAZ juiz1: resto misto nao
+                    // suspende — desvio apaga ele;
+                    // suspender so pedido que
+                    // falhou/template.
                     suspendedRequest =
-                        session.context.pendingRequest,
+                        session.context.pendingRequest
+                            ?.takeUnless {
+                                pAQRestoPendente(it)
+                            },
                 ),
             ) else session
         val result = try {
@@ -263,7 +294,8 @@ class ReiIaBrain(
         // nomeada/antiga; ordinal solto segue o fluxo
         // normal (ultima leva/slot), sem sequestro.
         val rotuloPedido = Regex(
-            "lista (?:de|do|da) ([a-z]+)",
+            "lista (?:antiga |anterior |outra )?" +
+                "(?:de|do|da) ([a-z]+)",
         ).find(q)?.groupValues?.get(1)
         val voltaAntiga = containsAny(
             q, "volta pra minha lista",
@@ -283,11 +315,39 @@ class ReiIaBrain(
                 val p = linha.split("|")
                 if (p.size < 4) null else p
             }
+        // pAZ juiz5: antiga+rotulo resolve na
+        // lista daquele rotulo ANTES da atual;
+        // rotulo ambiguo sem qualificador
+        // declara/re-pergunta, nao escolhe calado.
+        val comRotulo = if (rotuloPedido == null) {
+            emptyList()
+        } else pilha.filter {
+            itensDe(it).firstOrNull()?.firstOrNull() ==
+                rotuloPedido
+        }
+        if (rotuloPedido != null && !voltaAntiga &&
+            comRotulo.size >= 2
+        ) {
+            return ReiIaReply(
+                "Tenho ${comRotulo.size} listas de " +
+                    "$rotuloPedido guardadas aqui — " +
+                    "você quer a mais recente ou a " +
+                    "antiga?",
+                chips = listOf(
+                    "A mais recente", "A antiga",
+                ),
+                context = session.context.copy(
+                    pendingOffer = null,
+                    pendingOfferQty = null,
+                ),
+            )
+        }
         val alvo = when {
-            rotuloPedido != null -> pilha.firstOrNull {
-                itensDe(it).firstOrNull()?.firstOrNull() ==
-                    rotuloPedido
-            }
+            rotuloPedido != null && voltaAntiga ->
+                comRotulo.drop(1).firstOrNull()
+                    ?: comRotulo.lastOrNull()
+            rotuloPedido != null ->
+                comRotulo.firstOrNull()
             pilha.size >= 2 -> pilha[1]
             else -> pilha.firstOrNull()
         } ?: return ReiIaReply(
@@ -323,6 +383,32 @@ class ReiIaBrain(
                 focusTitle = item[3],
                 focusAnimeId = card.animeId
                     .takeIf { it > 0 },
+                // pAZ juiz5: desvio pela pilha
+                // expira oferta velha e alinha
+                // assunto ao alvo (mais/sim nao
+                // executam o assunto anterior).
+                pendingOffer = null,
+                pendingOfferQty = null,
+                intent = "recommend",
+                genre = when (item[0]) {
+                    "romance" -> "Romance"
+                    "comedia" -> "Comedy"
+                    "acao" -> "Action"
+                    "drama" -> "Drama"
+                    "fantasia" -> "Fantasy"
+                    "terror" -> "Horror"
+                    "misterio" -> "Mystery"
+                    "esporte" -> "Sports"
+                    "aventura" -> "Adventure"
+                    "ficcao" -> "Sci-Fi"
+                    "suspense" -> "Thriller"
+                    else -> session.context.genre
+                },
+                source = if (item[0] == "biblioteca") {
+                    "library"
+                } else if (item[0] == "fora") {
+                    "anilist"
+                } else session.context.source,
             ),
         )
     }
@@ -431,8 +517,25 @@ class ReiIaBrain(
         // reviews (treino A2: nota/forum da S2 vinham da S1).
         val season = when {
             seasonWord != null -> "da $seasonWord temporada "
-            !seasonNum.isNullOrBlank() ->
-                "da temporada $seasonNum "
+            !seasonNum.isNullOrBlank() -> {
+                // pAZ J3: clausula canonica na forma
+                // ordinal ("da segunda temporada")
+                // executa com aviso; "da temporada
+                // 2" caia na recusa nota-por-
+                // temporada e a metade sumia.
+                val ord = mapOf(
+                    "1" to "primeira", "2" to "segunda",
+                    "3" to "terceira", "4" to "quarta",
+                    "5" to "quinta", "6" to "sexta",
+                    "7" to "setima", "8" to "oitava",
+                    "9" to "nona", "10" to "decima",
+                )[seasonNum]
+                if (ord != null) {
+                    "da $ord temporada "
+                } else {
+                    "da temporada $seasonNum "
+                }
+            }
             else -> ""
         }
         // pAX: temporadas e kind (clausula factual
@@ -521,10 +624,59 @@ class ReiIaBrain(
         return explicit.isNullOrEmpty()
     }
 
+    // pAZ O: ordinal de episodio/temporada com
+    // titulo explicito ("reviews do primeiro
+    // episodio de frieren") nao e ordinal da
+    // lista — pedido substantivo executa e mata
+    // template/resto, nao re-pergunta o nome.
+    private fun pAZOrdinalDivisaoExplicito(
+        q: String,
+    ): Boolean {
+        if (containsAny(
+                q, "da lista", "dessa lista",
+                "desta lista", "na lista", "dele",
+                "dela",
+            )
+        ) return false
+        if (!Regex(
+                """\b(primeir[oa]|segund[oa]|""" +
+                    """terceir[oa]|quart[oa]|""" +
+                    """quint[oa]|sext[oa]|ultim[oa])""" +
+                    """ (episodio|temporada)\b""",
+            ).containsMatchIn(q)
+        ) return false
+        return extractCommunityTitle(q, "nota")
+            ?.let { normalizeInformal(it) }
+            ?.split(" ")?.any {
+                it.length >= 3 && it !in setOf(
+                    "episodio", "temporada",
+                    "primeiro", "segundo",
+                )
+            } == true
+    }
+
     // pAX B3: frase ordinal pura ("o segundo da
     // lista", "terceiro da lista") nunca e titulo
     // literal do slot: resolve pelo lote ou
     // re-pergunta, template intacto.
+    // pAZ juiz3: filler final fonte unica —
+    // ordinal/slot/temporada herdam ("o segundo
+    // da lista por favor", "frieren s2 ai").
+    private fun pAXStripFiller(q: String): String {
+        var out = q.trim()
+        repeat(4) {
+            out = out.replace(
+                Regex(
+                    """\s+(por favor|porfavor|pfv|ai|""" +
+                        """mesmo|entao|pow|po|mds|viu|""" +
+                        """ta|please|rapidinho|rapidin|""" +
+                        """rapidinha)$""",
+                ), "",
+            ).trim()
+        }
+        return out
+    }
+
     private fun pAXOrdinalPhrase(q: String): Boolean =
         Regex(
             """^(o |a )?(primeir[oa]|segund[oa]|""" +
@@ -532,15 +684,16 @@ class ReiIaBrain(
                 """sext[oa]|ultim[oa]|penultim[oa])""" +
                 """( da lista| dessa lista| desta lista|""" +
                 """ na lista)?$""",
-        ).matches(q)
+        ).matches(pAXStripFiller(q))
 
     // pAX B3: sufixo de temporada do preenchimento
     // ("frieren segunda temporada", "frieren s2",
     // "frieren temporada 2") sai do titulo e vira
     // frase de temporada da clausula expandida.
     private fun pAXSlotSeason(
-        q: String,
+        qIn: String,
     ): Pair<String, String?> {
+        val q = pAXStripFiller(qIn)
         val word = Regex(
             """\s+(primeira|segunda|terceira|quarta|""" +
                 """quinta|sexta|setima|oitava|nona|""" +
@@ -570,7 +723,8 @@ class ReiIaBrain(
     // no expandedFill). Devolve o titulo limpo
     // (sem sufixo de temporada) ou null.
     private fun pAXSlotTitle(q: String): String? {
-        val (base, _) = pAXSlotSeason(q)
+        val (baseRaw, _) = pAXSlotSeason(q)
+        val base = pAXStripFiller(baseRaw)
         val tokens = base.split(" ")
             .filter { it.isNotBlank() }
         if (tokens.isEmpty() || tokens.size > 12) {
@@ -716,6 +870,7 @@ class ReiIaBrain(
         // sinopse=sinopse, pontuacao/
         // classificacao=nota; metade nunca
         // some por kind fora da lista.
+        if (pAZOrdinalDivisaoExplicito(q)) return null
         val kindMatches = Regex(
             """\b(nota|score|media|avaliacao|""" +
                 """avaliacoes|pontuacao|""" +
@@ -1331,11 +1486,11 @@ class ReiIaBrain(
             return ReiIaReply(
                 when {
                     pANIdent ->
-                        "Eu sou o Rei, seu assistente " +
-                            "aqui no ReiAnix! Te ajudo " +
-                            "a achar anime, lembrar " +
-                            "onde você parou e cuidar " +
-                            "da sua biblioteca."
+                        // pAZ N: copy curta (<=80),
+                        // sem menu/assistente aqui.
+                        "Sou o Rei, assistente do " +
+                            "ReiAnix — acho anime pra " +
+                            "você e cuido da biblioteca."
                     pANAjuda ->
                         "Claro! Me fala um gênero ou " +
                             "um anime que eu já te " +
@@ -2107,6 +2262,7 @@ class ReiIaBrain(
             )
         }
         pAJNotaReviews(q, session)?.let { return it }
+        if (pAZOrdinalDivisaoExplicito(q)) return null
         val querNota = containsAny(q, "nota", "score")
         val querReviews = containsAny(
             q, "review", "reviews", "resenha",
@@ -2347,7 +2503,16 @@ class ReiIaBrain(
         // estratégias de verdade (título plausível, contexto, histórico,
         // gênero) enquanto o "Rei está pensando…" está na tela. Só se
         // nenhuma fechar é que pergunta, e aí com o pensar longo da UI.
-        val result = if (ReiIaThinking.needsRethink(rawQuestion, first)) {
+        val result = if (ReiIaThinking.needsRethink(rawQuestion, first) &&
+            // pAZ juiz4: declaracao sem-ingles e
+            // resposta fechada, rethink nao troca
+            // por busca de titulo.
+            !(pAYSemIngles && containsAny(
+                normalizeInformal(first.text),
+                "sem ingles", "nao vou colar cru",
+                "so em ingles",
+            ))
+        ) {
             rethink(rawQuestion, personality, session, memories, memoryEnabled, first)
                 ?: first
         } else first
@@ -11200,6 +11365,15 @@ class ReiIaBrain(
                     "volume", "arco", "final", "comeco",
                     "inicio", "meio", "resto", "todo",
                     "toda", "primeiro", "ultimo",
+                    // pAZ J3: ordinal de temporada
+                    // nao e papel ("nota da segunda
+                    // temporada de X" executa).
+                    "segunda", "segundo", "terceira",
+                    "terceiro", "quarta", "quarto",
+                    "quinta", "quinto", "sexta",
+                    "sexto", "setima", "oitava",
+                    "nona", "decima", "primeira",
+                    "ultima", "penultima",
                 )
             ) {
                 val knownRole = role in setOf(
@@ -15379,7 +15553,20 @@ class ReiIaBrain(
                 (ctx.communityKind == "episodio" &&
                     Regex("""^(e )?(o |a )?(\d+|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)$""")
                         .matches(q))
-        if (bareTerm != null && !bareIsContinuation) {
+        // pAZ P: "aot final parte 2 o povo
+        // gostou" e comunidade, nao titulo solto
+        // cru — coletivo+sentimento cai na
+        // comunidade (alias resolve a entrada).
+        val coletivoBare = Regex(
+            """\b(galera|pessoal|povo|comunidade|""" +
+                """gente) (ta |esta |estao )?""" +
+                """(gostou|gostaram|gostando|fala|""" +
+                """falam|falando|acha|acham|curtiu|""" +
+                """curtiram|recomenda|recomendam)\b""",
+        ).containsMatchIn(q)
+        if (bareTerm != null && !bareIsContinuation &&
+            !coletivoBare
+        ) {
             val found = bareTitleReply(bareTerm, session)
             // p12: manga na borda nomeado ("berserk manga"): acha o anime
             // e diz que e o anime — manga nao e consultado por aqui.
@@ -16179,10 +16366,34 @@ class ReiIaBrain(
             r: ReiIaReply,
         ): ReiIaReply {
             val ctx = r.context ?: return r
+            if (preservaSlot || slotFill || slotOrdinal) {
+                return r
+            }
+            // pAZ O/juiz1: troca substantiva mata
+            // resto mesmo quando o dispatch ja
+            // limpou/trocou o template (antes o
+            // resto sobrevivia imortal aqui).
             if (sessionSlotReq == null ||
-                ctx.pendingSlotRequest != sessionSlotReq ||
-                preservaSlot || slotFill || slotOrdinal
-            ) return r
+                ctx.pendingSlotRequest != sessionSlotReq
+            ) {
+                // So com template na sessao: expansao
+                // interna do slot (sem template) e
+                // preenchimento, resto coexiste.
+                return if (sessionSlotReq != null &&
+                    resto != null &&
+                    ctx.pendingRequest == resto &&
+                    !pAWInterrupcaoOrdinal(q)
+                ) r.copy(
+                    context = ctx.copy(
+                        pendingRequest = null,
+                        suspendedRequest =
+                            ctx.suspendedRequest
+                                ?.takeUnless {
+                                    pAQRestoPendente(it)
+                                },
+                    ),
+                ) else r
+            }
             return r.copy(
                 context = ctx.copy(
                     // pAX B4: troca substantiva que mata
@@ -16419,8 +16630,14 @@ class ReiIaBrain(
                                     (result.context
                                         ?: session.context)
                                         .suspendedRequest
+                                        ?.takeUnless {
+                                            pAQRestoPendente(it)
+                                        }
                                         ?: session.context
-                                            .pendingRequest,
+                                            .pendingRequest
+                                            ?.takeUnless {
+                                                pAQRestoPendente(it)
+                                            },
                             ),
                     ),
                 )
@@ -16464,10 +16681,15 @@ class ReiIaBrain(
             )
         }
         val texto = normalizeInformal(result.text)
+        // pAZ juiz2: oferta de completar so
+        // explicita — "faltam N" factual (eps/XP)
+        // nunca arma complete.
         val restoN = Regex(
             "mando os outros (\\d+)|" +
-                "faltam (\\d+)|completo com (?:mais )?(\\d+)|" +
-                "quer que eu complete",
+                "completo com (?:mais )?(\\d+)|" +
+                "quer que eu complete|" +
+                "quer que eu mande os outros|" +
+                "completar com (?:mais )?(\\d+)",
         ).find(texto)
         val pedidoQty = parseQuantity(q)
         val oferta: Pair<String, Int?>? = when {
@@ -16487,9 +16709,15 @@ class ReiIaBrain(
                 pedidoQty != null &&
                 result.cards.isNotEmpty() &&
                 result.cards.size < pedidoQty &&
+                // pAZ juiz2: recommend-complete
+                // exige oferta de completar, nao
+                // qualquer "quer que eu".
                 containsAny(
-                    texto, "so achei", "so vieram",
-                    "nao tem resto", "quer que eu",
+                    texto, "quer que eu complete",
+                    "mando os outros",
+                    "completo com",
+                    "quer que eu traga mais",
+                    "quer que eu mande mais",
                 ) -> "complete" to
                 (pedidoQty - result.cards.size)
             asksRetry(result.text, result.cards.isNotEmpty()) &&
@@ -16497,8 +16725,12 @@ class ReiIaBrain(
                     ctx.pendingRequest != null) ->
                 "retry" to null
             else -> {
-                val trecho = texto
-                    .substringAfterLast("quer")
+                // pAZ juiz2: \bquer\b — "qualquer"
+                // nao e pergunta de oferta.
+                val trecho = Regex("""\bquer\b""")
+                    .findAll(texto).lastOrNull()
+                    ?.let { texto.substring(it.range.last + 1) }
+                    ?: ""
                 val kinds = mutableListOf<String>()
                 if (containsAny(
                         texto, "quer a nota",
@@ -17391,8 +17623,6 @@ class ReiIaBrain(
             offer == "complete" -> {
                 val resto = ctx.pendingRequest
                     ?.takeIf { pAQRestoPendente(it) }
-                    ?: ctx.suspendedRequest
-                        ?.takeIf { pAQRestoPendente(it) }
                 val pares = ctx.lastPairs
                 when {
                     resto != null -> replyDispatch(
@@ -17975,6 +18205,16 @@ class ReiIaBrain(
         }
     } else ""
 
+    // pAZ juiz4: filtro sem-ingles fonte unica —
+    // mantem so o que nao precisa de rotulo
+    // (necessidade real, flag errada inclusa).
+    private fun pAYMantemSemIngles(
+        text: String,
+        translated: Boolean,
+    ): Boolean = !pAYSemIngles ||
+        pAWCommentLabel(text, translated, false)
+            .isEmpty()
+
     private fun pAWCommentLabel(
         text: String,
         translated: Boolean,
@@ -18283,15 +18523,25 @@ class ReiIaBrain(
     private fun detectUserLanguage(q: String, ctx: ReiConversationContext): String {
         // Pedido explícito de idioma manda, em qualquer forma:
         // "translate X reviews to Portuguese" é pt, não en.
+        // pAZ juiz4: "sem ingles" contem "em
+        // ingles" como substring — negacao de
+        // idioma e pt, nunca pedido de ingles.
+        if (Regex(
+                """\b(sem ingles|nada de ingles|""" +
+                    """sem palavra gringa|so em """ +
+                    """portugues|tudo em portugues|""" +
+                    """tudo traduzido|traduzindo tudo)\b""",
+            ).containsMatchIn(q)
+        ) return "pt"
         if (Regex("""\b(to|into|in) portuguese\b""").containsMatchIn(q) ||
             containsAny(
                 q, "em portugues", "traduz pra portugues", "traduz para portugues",
                 "translate to pt", "em pt", "pra pt", "para pt",
             )
         ) return "pt"
-        if (Regex("""\b(to|into|in) english\b""").containsMatchIn(q) ||
+        if (Regex("""\b(to|into|in) english\b|\bem ingles\b""").containsMatchIn(q) ||
             containsAny(
-                q, "em ingles", "traduz pra ingles", "traduz para ingles",
+                q, "traduz pra ingles", "traduz para ingles",
                 "translate to en", "english please",
             )
         ) return "en"
@@ -20576,6 +20826,27 @@ class ReiIaBrain(
                                     " — escondi o resumo pra não te dar spoiler."
                             },
                         )
+                    } else if (!en &&
+                        !pAYMantemSemIngles(
+                            top.summary, top.translated,
+                        )
+                    ) {
+                        // pAZ juiz4: nota sem-ingles —
+                        // resumo cru fora, declarado.
+                        append(
+                            "\nA review mais votada" +
+                                (top.userName?.let {
+                                    ", do $it"
+                                } ?: "") +
+                                (top.score?.let {
+                                    " (nota " +
+                                        communityScore(it) +
+                                        ")"
+                                } ?: "") +
+                                " — o resumo dela veio " +
+                                "só em inglês, então não " +
+                                "colei cru sem tradução.",
+                        )
                     } else {
                         // pAX B1: resumo da nota limpo e
                         // rotulo pela necessidade real
@@ -21080,7 +21351,11 @@ class ReiIaBrain(
                         else ->
                             "Não achei discussão do episódio $episode de $name entre os tópicos do " +
                                 "fórum do AniList. Os mais recentes dele são:\n" +
-                                all.take(3).joinToString("\n") { thread ->
+                                all.filter {
+                                    pAYMantemSemIngles(
+                                        it.title, it.translated,
+                                    )
+                                }.take(3).joinToString("\n") { thread ->
                                     "• ${pAWCleanMarkup(thread.title)}" +
                                         pAWCommentLabel(
                                             thread.title,
@@ -21284,7 +21559,17 @@ class ReiIaBrain(
                         "Não achei atividade recente com esse status, então estas são as mais recentes. "
                     }
                 } else ""
+                // pAZ juiz4: feed sem-ingles filtra
+                // atividade com texto cru.
                 val batch = statusFiltered.ifEmpty { all }
+                    .filter { act ->
+                        ctx.language == "en" ||
+                            act.text.isNullOrBlank() ||
+                            pAYMantemSemIngles(
+                                act.text.orEmpty(),
+                                act.textTranslated,
+                            )
+                    }
                     .drop(shownOffset).take(limit)
                 val en = ctx.language == "en"
                 // pB: feed hoje intro — "de hoje" nao some: declara
@@ -21304,7 +21589,12 @@ class ReiIaBrain(
                 }
                 ReiIaReply(
                     capNote + if (batch.isEmpty()) {
-                        if (en) "Those were the most recent AniList activities."
+                        if (pAYSemIngles && !en) {
+                            "Não achei atividade traduzida " +
+                                "pra te mostrar sem inglês — " +
+                                "as que vieram estão só em " +
+                                "inglês, e não vou colar cru."
+                        } else if (en) "Those were the most recent AniList activities."
                         else "Essas eram as atividades mais recentes no AniList."
                     } else intro + "\n" + batch.joinToString("\n") { activity ->
                         "• " + communityActivityText(activity, card == null, semSpoiler, en)
@@ -21369,7 +21659,13 @@ class ReiIaBrain(
     ) {
         is AiResult.Ok -> {
             val all = result.value.comments
-            val batch = all.drop(shownOffset).take(limit)
+            // pAZ juiz4: comentarios sem-ingles.
+            val batch = all.filter {
+                ctx.language == "en" ||
+                    pAYMantemSemIngles(
+                        it.comment, it.translated,
+                    )
+            }.drop(shownOffset).take(limit)
             if (batch.isEmpty()) {
                 val enEmpty = ctx.language == "en"
                 ReiIaReply(
@@ -21378,6 +21674,12 @@ class ReiIaBrain(
                             "I found the topic \u201c${pAWCleanMarkup(result.value.threadTitle)}\u201d" +
                                 pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, true) +
                                 ", but it has no comments for me to read yet."
+                        pAYSemIngles && !enEmpty &&
+                            all.isNotEmpty() ->
+                            "Não achei comentário traduzido " +
+                                "pra te mostrar sem inglês — " +
+                                "os que vieram estão só em " +
+                                "inglês, e não vou colar cru."
                         all.isEmpty() ->
                             "Achei o tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
                                 pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
@@ -21421,8 +21723,19 @@ class ReiIaBrain(
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     } else {
-                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + "No tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
-                            pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
+                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + if (
+                            pAYMantemSemIngles(
+                                result.value.threadTitle,
+                                result.value.threadTranslated,
+                            )
+                        ) {
+                            "No tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
+                                pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false)
+                        } else {
+                            "Num tópico do fórum do AniList " +
+                                "(título só em inglês, não " +
+                                "colei cru)"
+                        } +
                             " do fórum do AniList" +
                             " (pode ter spoiler" +
                             (if (episode != null) " do episódio $episode" else "") + "):" +
@@ -21476,7 +21789,13 @@ class ReiIaBrain(
         criterio: String = "",
     ): ReiIaReply = when (val result = gateway.comunidadeForumGeral(ctx.language ?: "pt")) {
         is AiResult.Ok -> {
-            val batch = result.value.drop(shownOffset).take(limit)
+            // pAZ juiz4: forum geral sem-ingles.
+            val batch = result.value.filter {
+                ctx.language == "en" ||
+                    pAYMantemSemIngles(
+                        it.title, it.translated,
+                    )
+            }.drop(shownOffset).take(limit)
             val en = ctx.language == "en"
             // "Hoje/recente": a ordenação é por respostas de sempre;
             // declara em vez de fingir recorte do dia.
@@ -21492,6 +21811,11 @@ class ReiIaBrain(
             } else ""
             ReiIaReply(
                 when {
+                    batch.isEmpty() && pAYSemIngles && !en ->
+                        "Não achei tópico traduzido pra te " +
+                            "mostrar sem inglês — os títulos " +
+                            "vieram só em inglês, e não vou " +
+                            "colar cru."
                     batch.isEmpty() && en ->
                         "Those were the busiest AniList forum topics I found."
                     batch.isEmpty() ->
@@ -21577,11 +21901,22 @@ class ReiIaBrain(
         )
     ) {
         is AiResult.Ok -> {
-            val batch = result.value.comments.drop(shownOffset).take(limit)
+            // pAZ juiz4: comentarios geral sem-ingles.
+            val batch = result.value.comments.filter {
+                ctx.language == "en" ||
+                    pAYMantemSemIngles(
+                        it.comment, it.translated,
+                    )
+            }.drop(shownOffset).take(limit)
             val en = ctx.language == "en"
             val sentiment = communitySentiment(batch, en)
             ReiIaReply(
                 when {
+                    batch.isEmpty() && pAYSemIngles && !en ->
+                        "Não achei comentário traduzido pra " +
+                            "te mostrar sem inglês — os que " +
+                            "vieram estão só em inglês, e " +
+                            "não vou colar cru."
                     batch.isEmpty() && en -> "Those were the comments I found in that topic."
                     batch.isEmpty() -> "Esses eram os comentários que eu achei nesse tópico."
                     semSpoiler && en ->
@@ -21603,9 +21938,20 @@ class ReiIaBrain(
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     else ->
-                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + "No tópico mais movimentado do fórum do AniList, " +
-                            "“${pAWCleanMarkup(result.value.threadTitle)}”" +
-                            pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
+                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + if (
+                            pAYMantemSemIngles(
+                                result.value.threadTitle,
+                                result.value.threadTranslated,
+                            )
+                        ) {
+                            "No tópico mais movimentado do fórum do AniList, " +
+                                "“${pAWCleanMarkup(result.value.threadTitle)}”" +
+                                pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false)
+                        } else {
+                            "No tópico mais movimentado do " +
+                                "fórum do AniList (título só " +
+                                "em inglês, não colei cru)"
+                        } +
                             " (pode ter spoiler):\n" +
                             batch.joinToString("\n") { comment ->
                                 "• “${pAWCleanMarkup(comment.comment)}”" +
@@ -21972,6 +22318,10 @@ class ReiIaBrain(
             // p17: mascara responde traduz — verbo de rabo nunca e
             // titulo no residuo tambem (treinopro-r4a N8).
             "responde", "responder", "responda", "traduz", "traduza",
+            // pAZ P: pressa nao e titulo
+            // ("review rapidin" herda o titulo).
+            "rapidin", "rapidinho", "rapidinha",
+            "rapidao", "rapidim",
             "explica",
             "nono", "nona", "decimo", "decima", "ninth", "tenth",
             "vigesimo", "trigesimo", "quadragesimo", "quinquagesimo",
@@ -22329,9 +22679,10 @@ class ReiIaBrain(
                 Regex("\\btemporada final\\b"), " ",
             ).replace(
                 Regex("\\b(?:parte|part) \\d\\b"), " ",
-            ).replace(
-                Regex("\\s+final$"), "",
             ).replace(Regex("\\s+"), " ").trim()
+                // pAZ P: "final parte 2" nao vira
+                // "final final season part 2".
+                .replace(Regex("\\s+final$"), "")
             // Temporada por extenso colada no fim que
             // sobrou dos strips ("frieren segunda
             // temporada" ja saiu; "2 temporada" idem):
@@ -25854,7 +26205,12 @@ class ReiIaBrain(
                 it.startsWith("recomenda ") &&
                     (it.contains("biblioteca") ||
                         it.contains("anilist"))
-            } == true
+            } == true ||
+            // pAZ M: mais puro apos pares tambem
+            // cai pro isMore (repete 3+3), nao
+            // sintetiza 6 de um genero so.
+            (ctx.lastPairs != null &&
+                ctx.intent == "recommend")
         if (tokens.size <= 8 && Regex("""^(me )?(manda |mostra |quero |separa )?(mais|outros|outras)\b""").containsMatchIn(q) &&
             !(pAUPlainMore && pAURestoPendente) &&
             (ctx.intent != "community" || genreOf(q) != null || sourceOf(q) != null) &&
@@ -26282,8 +26638,9 @@ class ReiIaBrain(
                     memories, memoryEnabled,
                 )
             }
-            val pendingMixed = (ctx.pendingRequest
-                ?: ctx.suspendedRequest)?.takeIf {
+            // pAZ juiz1: mais generico nao
+            // retoma resto suspenso/abandonado.
+            val pendingMixed = ctx.pendingRequest?.takeIf {
                 it.startsWith("recomenda ") &&
                     (it.contains("biblioteca") || it.contains("anilist"))
             }
@@ -26639,6 +26996,32 @@ class ReiIaBrain(
         }
         if (shortAffirm && ctx.intent == "recommend") {
             val lastText = session.history.lastOrNull { !it.fromUser }?.text.orEmpty()
+            // pAZ juiz5/B2: sim sem oferta na
+            // ultima fala (ex.: desvio pela pilha)
+            // e ack, nao recomendacao inventada.
+            if (!containsAny(
+                    normalizeInformal(lastText),
+                    "quer", "mais", "separo", "separar",
+                    "recomendacao", "parecidos",
+                    "complete", "completo", "outros",
+                    "outras", "continuo", "continuar",
+                )
+            ) {
+                val assunto = ctx.communityTitle
+                    ?: session.focusTitle
+                return ReiIaReply(
+                    if (!assunto.isNullOrBlank()) {
+                        "Beleza! De $assunto, quer " +
+                            "outra coisa dele?"
+                    } else {
+                        "Beleza, Rei! Me fala o que " +
+                            "você quer ver que eu já " +
+                            "separo."
+                    },
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
             val offeredSource = when {
                 containsAny(lastText, "Quer uma recomendação do AniList", "procure parecidos no AniList") -> "anilist"
                 containsAny(lastText, "Quer uma recomendação da sua biblioteca") -> "library"
@@ -29662,7 +30045,15 @@ class ReiIaBrain(
                                     ) { (pairQty, pairGenre, pairSource) ->
                                         "$pairQty de " +
                                             (pairGenre?.let {
-                                                genrePt(it)
+                                                // pAZ M: canonico
+                                                // sem acento
+                                                // (acao, nao acao
+                                                // com til) pro
+                                                // reparse/contains.
+                                                AiLibraryGateway
+                                                    .normalize(
+                                                        genrePt(it),
+                                                    )
                                             } ?: "anime") +
                                             when (pairSource) {
                                                 "library" ->
