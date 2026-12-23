@@ -280,6 +280,11 @@ class ReiIaStore(context: Context) {
         .put("pendingRequest", c.pendingRequest?.take(1000) ?: "")
         .put("excludeShownNext", c.excludeShownNext)
         .put("language", c.language ?: "")
+        // pAQ: store foco — foco/candidatos
+        // sobrevivem fechar/reabrir (Bug3).
+        .put("focusAnimeId", c.focusAnimeId ?: 0)
+        .put("focusTitle", c.focusTitle?.take(80) ?: "")
+        .put("pendingCandidates", cardsJson(c.pendingCandidates))
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
@@ -314,7 +319,37 @@ class ReiIaStore(context: Context) {
                 .ifBlank { null }?.takeUnless { looksSensitive(it) },
             excludeShownNext = json.optBoolean("excludeShownNext"),
             language = json.optString("language").takeIf { it in setOf("pt", "en") },
+            // pAQ: parse foco — reabrir restaura
+            // alvo/candidatos (Bug3).
+            focusAnimeId = json.optLong("focusAnimeId", 0).takeIf { it > 0 },
+            focusTitle = json.optString("focusTitle").take(80).ifBlank { null },
+            pendingCandidates = parseCards(
+                json.optJSONArray("pendingCandidates"),
+            ).take(REI_MAX_CARDS),
         )
+    }
+
+    // pAQ: cardsJson — candidatos pendentes
+    // no mesmo formato dos cards da conversa.
+    private fun cardsJson(cards: List<AiAnimeCard>): JSONArray {
+        val array = JSONArray()
+        cards.take(REI_MAX_CARDS).forEach { card ->
+            array.put(
+                JSONObject()
+                    .put("animeId", card.animeId)
+                    .put("title", card.title)
+                    .put("detail", card.detail ?: "")
+                    .put("favorite", card.favorite)
+                    .put("year", card.year ?: 0)
+                    .put("genres", JSONArray(card.genres.take(6)))
+                    .put("scoreLabel", card.scoreLabel ?: "")
+                    .put("progress", card.progressFraction?.toDouble() ?: -1.0)
+                    .put("coverPath", card.coverPath ?: "")
+                    .put("aniListId", card.aniListId ?: 0)
+                    .put("coverUrl", card.coverUrl ?: ""),
+            )
+        }
+        return array
     }
 
     private fun parseCards(array: JSONArray?): List<AiAnimeCard> {

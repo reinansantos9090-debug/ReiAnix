@@ -59,6 +59,14 @@ data class ReiConversationContext(
     val pendingRequest: String? = null,
     /** Idioma do usuário na conversa ("pt"/"en") para a comunidade. */
     val language: String? = null,
+    /** pAQ: foco persistido contexto —
+     * fechar/reabrir nao perde o alvo de
+     * follow-up nem candidatos pendentes
+     * (advogado Bug3). */
+    val focusAnimeId: Long? = null,
+    val focusTitle: String? = null,
+    val pendingCandidates: List<AiAnimeCard> =
+        emptyList(),
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {

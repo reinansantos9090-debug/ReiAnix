@@ -36,11 +36,14 @@ class ReiIaBrainHarnessTest {
         val calls = mutableListOf<String>()
         var failAni = false
         var throwNota = false
-        val local = (1..12).map {
+        // pAQ: fake pools — metade curta e
+        // colisao distinct configuraveis.
+        var shortLocal = false
+        var local = (1..12).map {
             AiAnimeCard(it.toLong(), "Anime Local $it", 2020,
                 listOf("Romance"), "8.$it")
         }
-        val ani = (1..12).map {
+        var ani = (1..12).map { // pAQ: fake ani var
             AiAnimeCard(0, "Anime AniList $it", 2021,
                 listOf("Romance"), "8.$it", aniListId = 100 + it)
         }
@@ -59,7 +62,7 @@ class ReiIaBrainHarnessTest {
 
     override suspend fun buscar(term: String, limit: Int): AiResult<List<AiAnimeCard>> = run { calls += "buscar:$term"; AiResult.Ok(local.filter { it.title.contains(term, true) }.ifEmpty { local }.take(limit)) }
 
-    override suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails> = run { calls += "detalhes:$animeId"; val c = local.firstOrNull { it.animeId == animeId } ?: local.first(); AiResult.Ok(AiDetails(c, "Sinopse harness", "8.7", 12, 3, 9, "T1 E4", emptyList(), listOf(1))) }
+    override suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails> = run { calls += "detalhes:$animeId"; val c = local.firstOrNull { it.animeId == animeId } ?: local.first(); AiResult.Ok(AiDetails(card = c, synopsis = "Sinopse harness", statusLabel = null, personalRating = "8.7", available = 12, watched = 3, remaining = 9, nextLabel = "T1 E4", missingNumbers = emptyList(), seasons = listOf(1))) // pAQ: AiDetails assinatura real (card/synopsis/statusLabel/personalRating/available/watched/remaining/nextLabel/missingNumbers/seasons) }
 
     override suspend fun favoritosEColecoes(limit: Int): AiResult<AiFavorites> = run { calls += "favoritos"; AiResult.Ok(AiFavorites(local.take(limit), listOf("Harness" to 3))) }
 
@@ -80,7 +83,7 @@ class ReiIaBrainHarnessTest {
         noMovies: Boolean, finishedOnly: Boolean,
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarLocal:$limit"; AiResult.Ok(local.filter { it.animeId !in excludeLocalIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarLocal:$limit"; val pool = if (shortLocal) local.take(2) else local; AiResult.Ok(pool.filter { it.animeId !in excludeLocalIds }.take(limit)) } // pAQ: fake metade curta
 
     override suspend fun colecionador(): AiResult<AiCollector> = run { calls += "colecionador"; AiResult.Ok(AiCollector(5, 100, 200, 3, 10, listOf("Proxima"), 20, 2)) }
 
@@ -204,6 +207,21 @@ class ReiIaBrainHarnessTest {
         ),
     )
 
+    // pAQ: capacidade invariante — copy do
+    // pAP nao tem "consigo": invariante e
+    // sem Travei + cita biblioteca/AniList +
+    // saida concreta (nota/reviews/genero).
+    private fun assertCapacidade(r: ReiIaReply) {
+        assertTrue("capacidade biblioteca: ${r.text}",
+            r.text.contains("biblioteca", true))
+        assertTrue("capacidade AniList: ${r.text}",
+            r.text.contains("AniList", true))
+        assertTrue("capacidade saida: ${r.text}",
+            r.text.contains("nota", true) ||
+            r.text.contains("reviews", true) ||
+            r.text.contains("gênero", true))
+    }
+
     private fun assertSemTravei(q: String, r: ReiIaReply) {
         assertTrue("texto vazio: $q", r.text.isNotBlank())
         assertFalse("Travei: $q -> ${r.text}",
@@ -219,7 +237,7 @@ class ReiIaBrainHarnessTest {
         val q = "oque você consegue fazer?"
         val limpo = ask(FakeGateway(), q)
         assertSemTravei(q, limpo)
-        assertTrue(limpo.text.contains("consigo", true))
+        assertCapacidade(limpo)
         // Print real: conversa viva, pendencia do crash + Travei
         // no historico. Capacidade nao herda estado envenenado
         // nem vira pendencia.
@@ -230,7 +248,7 @@ class ReiIaBrainHarnessTest {
             listOf(ReiIaMessage("r0", false,
                 ReiIaBrain.pAKCrashText(0)))))
         assertSemTravei(q, sujo)
-        assertTrue(sujo.text.contains("consigo", true))
+        assertCapacidade(sujo)
         assertFalse(sujo.context?.pendingRequest == q)
         println("HARNESS oque-consegue PASS")
     }
@@ -291,8 +309,8 @@ class ReiIaBrainHarnessTest {
         assertEquals("nota calls ${gw.calls}", 1, notas.size)
         assertEquals("reviews calls ${gw.calls}",
             1, reviews.size)
-        assertEquals("nota:Anime Local 2", notas.single())
-        assertEquals("reviews:Anime Local 2", reviews.single())
+        assertEquals("nota:anime local 2", notas.single()) // pAQ: titulo normalizado
+        assertEquals("reviews:anime local 2", reviews.single())
         assertFalse(gw.calls.any {
             it.contains("segundo da lista") ||
             it.contains("segunda temporada") })
@@ -353,8 +371,264 @@ class ReiIaBrainHarnessTest {
                 history = loaded.messages))
         assertSemTravei("ordinal pos-reabrir", r)
         assertTrue("calls ${gw2.calls}",
-            gw2.calls.contains("nota:Anime Local 2"))
+            gw2.calls.contains("nota:anime local 2"))
         println("HARNESS fechar-reabrir PASS")
+    }
+
+    // pAQ: cadeia completa — sessao evolui
+    // turno a turno igual a tela (historico
+    // + contexto + foco), nunca sessao fresca
+    // por frase (advogado Bug2).
+    private fun turn(
+        gw: FakeGateway, q: String,
+        session: ReiIaSession,
+    ): Pair<ReiIaReply, ReiIaSession> {
+        val r = ask(gw, q, session)
+        assertSemTravei(q, r)
+        val focusId = if (r.clearFocus) null
+            else r.focusAnimeId ?: session.focusAnimeId
+        val focusTitle = if (r.clearFocus) null
+            else r.focusTitle ?: session.focusTitle
+        val next = ReiIaSession(
+            focusAnimeId = focusId,
+            focusTitle = focusTitle,
+            pendingCandidates = r.pendingCandidates,
+            context = (r.context ?: session.context)
+                .copy(
+                    focusAnimeId = focusId,
+                    focusTitle = focusTitle,
+                    pendingCandidates =
+                        r.pendingCandidates,
+                ),
+            history = session.history + listOf(
+                ReiIaMessage(
+                    "u${session.history.size}",
+                    true, q),
+                ReiIaMessage(
+                    "r${session.history.size}",
+                    false, r.text, cards = r.cards),
+            ),
+        )
+        return r to next
+    }
+
+    @Test
+    fun `cadeia 8 mais 8 nota reviews capacidade mais misto`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "recomenda 8 da biblioteca e 8 do anilist",
+            session); session = s1
+        assertEquals(8, r1.cards.size)
+        assertEquals(4, r1.cards.count { it.animeId > 0 })
+        assertEquals(4,
+            r1.cards.count { it.aniListId != null })
+        assertTrue("resto 4+4 ${r1.context}",
+            r1.context?.pendingRequest
+                ?.contains("4") == true)
+        gw.calls.clear()
+        val (r2, s2) = turn(gw, "mais", session)
+        session = s2
+        assertEquals(8, r2.cards.size)
+        assertTrue("mais fontes ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarLocal") } &&
+            gw.calls.any {
+                it.startsWith("recomendarAniList") })
+        assertTrue("mais sem repetir",
+            r2.cards.map { it.title }.intersect(
+                r1.cards.map { it.title }.toSet())
+                .isEmpty())
+        val resto = r2.context?.pendingRequest
+        assertTrue("resto vivo apos mais: $resto",
+            resto != null)
+        gw.calls.clear()
+        val (r3, s3) = turn(gw,
+            "qual a nota do segundo da lista", session)
+        session = s3
+        assertEquals(
+            listOf("nota:${r2.cards[1].title.lowercase()}"),
+            gw.calls.filter { it.startsWith("nota:") })
+        assertEquals("nota nao mata resto",
+            resto, r3.context?.pendingRequest)
+        gw.calls.clear()
+        val (r4, s4) = turn(gw,
+            "reviews do terceiro da lista", session)
+        session = s4
+        assertEquals(
+            listOf("reviews:${r2.cards[2].title.lowercase()}"),
+            gw.calls.filter {
+                it.startsWith("reviews:") })
+        assertEquals("reviews nao mata resto",
+            resto, r4.context?.pendingRequest)
+        val (r5, s5) = turn(gw,
+            "rei, o que voce consegue fazer?", session)
+        session = s5
+        assertCapacidade(r5)
+        assertEquals("capacidade nao mata resto",
+            resto, r5.context?.pendingRequest)
+        gw.calls.clear()
+        val (r6, _) = turn(gw, "mais", session)
+        assertTrue("mais final fontes ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarLocal") } &&
+            gw.calls.any {
+                it.startsWith("recomendarAniList") })
+        assertEquals(4, r6.cards.count { it.animeId > 0 })
+        assertEquals(4,
+            r6.cards.count { it.aniListId != null })
+        val vistos = (r1.cards + r2.cards)
+            .map { it.title }.toSet()
+        assertTrue("mais final sem repetir ${r6.cards}",
+            r6.cards.none { it.title in vistos })
+        println("HARNESS cadeia-8-8-nota-reviews-cap-mais PASS")
+    }
+
+    @Test
+    fun `ordinal sem da lista resolve lote nao anterior`() {
+        val gw = FakeGateway()
+        var session = loteSession(gw)
+        val (_, s1) = turn(gw,
+            "qual a nota do segundo da lista", session)
+        session = s1
+        gw.calls.clear()
+        val (_, s2) = turn(gw,
+            "reviews do terceiro", session)
+        session = s2
+        assertEquals(listOf("reviews:anime local 3"),
+            gw.calls.filter {
+                it.startsWith("reviews:") })
+        gw.calls.clear()
+        turn(gw, "nota do segundo", session)
+        assertEquals(listOf("nota:anime local 2"),
+            gw.calls.filter { it.startsWith("nota:") })
+        println("HARNESS ordinal-sem-da-lista PASS")
+    }
+
+    @Test
+    fun `cardcaptor nota e reviews titulo aceito`() {
+        val gw = FakeGateway()
+        val r = ask(gw,
+            "nota e reviews de cardcaptor sakura",
+            loteSession(gw))
+        assertSemTravei("cardcaptor", r)
+        assertTrue("calls ${gw.calls}",
+            gw.calls.contains(
+                "nota:cardcaptor sakura") &&
+            gw.calls.contains(
+                "reviews:cardcaptor sakura"))
+        assertFalse(gw.calls.any {
+            it == "nota:card" || it == "reviews:card" })
+        println("HARNESS cardcaptor PASS")
+    }
+
+    @Test
+    fun `metade curta declara e resto so da outra fonte`() {
+        val gw = FakeGateway().apply {
+            shortLocal = true }
+        val r = ask(gw,
+            "recomenda 8 da biblioteca e 8 do anilist")
+        assertSemTravei("metade curta", r)
+        assertEquals(2, r.cards.count { it.animeId > 0 })
+        assertEquals(4,
+            r.cards.count { it.aniListId != null })
+        assertTrue("declara curta: ${r.text}",
+            r.text.contains("só achei 2", true))
+        val pend = r.context?.pendingRequest.orEmpty()
+        assertTrue("resto so AniList: $pend",
+            pend.contains("anilist", true) &&
+            !pend.contains("biblioteca", true))
+        println("HARNESS metade-curta PASS")
+    }
+
+    @Test
+    fun `distinct colisao id local e anilist nao some card`() {
+        val gw = FakeGateway()
+        gw.local = listOf(
+            AiAnimeCard(5, "Mesmo Titulo", 2020,
+                listOf("Romance"), "8.5"),
+            AiAnimeCard(6, "Local Seis", 2020,
+                listOf("Romance"), "8.6"),
+            AiAnimeCard(7, "Local Sete", 2020,
+                listOf("Romance"), "8.7"),
+            AiAnimeCard(8, "Local Oito", 2020,
+                listOf("Romance"), "8.8"),
+        )
+        gw.ani = listOf(
+            AiAnimeCard(0, "Mesmo Titulo", 2021,
+                listOf("Romance"), "8.5", aniListId = 5),
+            AiAnimeCard(0, "Ani Seis", 2021,
+                listOf("Romance"), "8.6", aniListId = 6),
+            AiAnimeCard(0, "Ani Sete", 2021,
+                listOf("Romance"), "8.7", aniListId = 7),
+            AiAnimeCard(0, "Ani Oito", 2021,
+                listOf("Romance"), "8.8", aniListId = 8),
+        )
+        val r = ask(gw,
+            "recomenda 4 da biblioteca e 4 do anilist")
+        assertSemTravei("distinct colisao", r)
+        assertEquals("cards ${r.cards.map { it.title }}",
+            8, r.cards.size)
+        assertEquals(2,
+            r.cards.count { it.title == "Mesmo Titulo" })
+        println("HARNESS distinct-colisao PASS")
+    }
+
+    @Test
+    fun `fechar reabrir resto misto e foco vivos`() {
+        val context = RuntimeEnvironment.getApplication()
+        val gw = FakeGateway()
+        val ctx = ReiConversationContext(
+            intent = "recommend",
+            pendingRequest =
+                "recomenda 4 da biblioteca e 4 do anilist",
+            focusAnimeId = 2,
+            focusTitle = "Anime Local 2",
+            pendingCandidates = gw.local.take(2))
+        val state = ReiIaState(
+            messages = listOf(
+                ReiIaMessage("u1", true,
+                    "recomenda 8 da biblioteca e 8 do anilist"),
+                ReiIaMessage("r1", false, "Separei:",
+                    cards = gw.local.take(4) +
+                        gw.ani.take(4))),
+            context = ctx)
+        runBlocking {
+            ReiIaStore(context).clearAll()
+            ReiIaStore(context).save(state)
+        }
+        val loaded = runBlocking {
+            ReiIaStore(context).load() }
+        assertEquals(ctx.pendingRequest,
+            loaded.context.pendingRequest)
+        assertEquals("Anime Local 2",
+            loaded.context.focusTitle)
+        assertEquals(2L, loaded.context.focusAnimeId)
+        assertEquals(gw.local.take(2).map { it.title },
+            loaded.context.pendingCandidates
+                .map { it.title })
+        val gw2 = FakeGateway()
+        var session = ReiIaSession(
+            context = loaded.context,
+            focusAnimeId = loaded.context.focusAnimeId,
+            focusTitle = loaded.context.focusTitle,
+            pendingCandidates =
+                loaded.context.pendingCandidates,
+            history = loaded.messages)
+        val (rMais, sMais) = turn(gw2, "mais", session)
+        session = sMais
+        assertTrue("mais reaberto fontes ${gw2.calls}",
+            gw2.calls.any {
+                it.startsWith("recomendarLocal") } &&
+            gw2.calls.any {
+                it.startsWith("recomendarAniList") })
+        gw2.calls.clear()
+        turn(gw2, "qual a nota do segundo da lista",
+            session)
+        assertEquals(
+            listOf("nota:${rMais.cards[1].title.lowercase()}"),
+            gw2.calls.filter { it.startsWith("nota:") })
+        println("HARNESS fechar-reabrir-resto-foco PASS")
     }
 
     @Test

@@ -63,7 +63,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+// pAQ: imports flush — DisposableEffect/
+// rememberUpdatedState pro flush ao sair.
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,7 +122,12 @@ import com.reianix.reianix_local.ui.localizedGenreLabel
 import com.reianix.reianix_local.ui.theme.ReiAnixTokens
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 import kotlinx.coroutines.CancellationException
+// pAQ: imports scope — save fora da
+// composicao (flush nao morre ao sair).
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -259,10 +268,34 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
 
     // Saves em ordem garantida: clique rápido não sobrescreve fato salvo.
     var saveJob by remember { mutableStateOf<Job?>(null) }
+    // pAQ: persist flush — save em scope
+    // proprio (nao morre com a composicao)
+    // + flush ao sair da tela: fechar logo
+    // apos a resposta nao perde o turno
+    // (advogado Bug3).
+    val saveScope = remember {
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO,
+        )
+    }
+    val latestState by rememberUpdatedState(state)
     fun persist(next: ReiIaState) {
         state = next
         val prev = saveJob
-        saveJob = scope.launch { prev?.join(); store.save(next) }
+        saveJob = saveScope.launch {
+            prev?.join(); store.save(next)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val latest = latestState
+            if (latest != null) {
+                val prev = saveJob
+                saveScope.launch {
+                    prev?.join(); store.save(latest)
+                }
+            }
+        }
     }
 
     // Menu ⋮ (itens definidos pelo Reinan): Nova conversa, Histórico de
@@ -301,7 +334,14 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         val current = state ?: return
         if (busy || conversation.id == current.activeConversationId) return
         val conversations = if (current.messages.isEmpty()) current.conversations else archived(current)
-        session = ReiIaSession(context = conversation.context)
+        // pAQ: open foco — conversa reaberta
+        // restaura foco/candidatos salvos.
+        session = ReiIaSession(
+            context = conversation.context,
+            focusAnimeId = conversation.context.focusAnimeId,
+            focusTitle = conversation.context.focusTitle,
+            pendingCandidates = conversation.context.pendingCandidates,
+        )
         draft = ""
         persist(
             current.copy(
@@ -354,7 +394,14 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 },
             )
         }
-        session = session.copy(context = loaded.context)
+        // pAQ: load foco — fechar/reabrir
+        // restaura alvo do follow-up (Bug3).
+        session = session.copy(
+            context = loaded.context,
+            focusAnimeId = loaded.context.focusAnimeId,
+            focusTitle = loaded.context.focusTitle,
+            pendingCandidates = loaded.context.pendingCandidates,
+        )
         state = loaded.copy(
             messages = checkCards(loaded.messages),
             conversations = loaded.conversations.map { it.copy(messages = checkCards(it.messages)) },
@@ -379,7 +426,10 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             text = if (sensitive) "[trecho sensível não guardado]" else question,
         )
         val withUser = current.copy(messages = (current.messages + userMessage).takeLast(ReiIaStore.MAX_MESSAGES))
-        state = withUser
+        // pAQ: persist pergunta — pergunta
+        // salva ja no pensando; fechar no
+        // meio nao perde o turno (Bug3).
+        persist(withUser.copy(context = session.context))
         busy = true
         job = scope.launch {
             try {
@@ -393,14 +443,24 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     withUser.memories,
                     true,
                 )
+                val newFocusId = if (reply.clearFocus) null
+                    else reply.focusAnimeId ?: session.focusAnimeId
+                val newFocusTitle = if (reply.clearFocus) null
+                    else reply.focusTitle ?: session.focusTitle
                 session = ReiIaSession(
                     history = session.history,
-                    focusAnimeId = if (reply.clearFocus) null
-                    else reply.focusAnimeId ?: session.focusAnimeId,
-                    focusTitle = if (reply.clearFocus) null
-                    else reply.focusTitle ?: session.focusTitle,
+                    focusAnimeId = newFocusId,
+                    focusTitle = newFocusTitle,
                     pendingCandidates = reply.pendingCandidates,
-                    context = reply.context ?: session.context.copy(pendingSlot = null),
+                    // pAQ: foco no contexto salvo —
+                    // reabrir restaura o alvo.
+                    context = (reply.context
+                        ?: session.context.copy(pendingSlot = null)
+                    ).copy(
+                        focusAnimeId = newFocusId,
+                        focusTitle = newFocusTitle,
+                        pendingCandidates = reply.pendingCandidates,
+                    ),
                 )
                 // Pensar antes de responder (ordem do Reinan 2026-12-22
                 // 15:43): o cérebro já tentou de novo por dentro se a

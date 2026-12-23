@@ -320,11 +320,6 @@ class ReiIaBrain(
             "quint", "ultim", "penultim",
         ).count { it in q } >= 2 ||
             kindMatches.size >= 2
-        if (!anaforico || (!containsAny(
-                q, "temporada", "da lista",
-                "dessa lista", "na lista",
-            ) && !rival)
-        ) return null
         // pAP: lote ordinal — ultima msg com
         // >=2 cards (B3): resposta de nota com
         // 1 card nao sombreia o lote em cadeia
@@ -332,6 +327,27 @@ class ReiIaBrain(
         val cards = session.history.asReversed()
             .firstOrNull { it.cards.size >= 2 }
             ?.cards.orEmpty()
+        // pAQ: ordinal sem da lista — "reviews
+        // do terceiro"/"nota do segundo" com
+        // lote vivo resolve o card do lote,
+        // nunca o communityTitle anterior
+        // (advogado Bug5); multi-kind com
+        // titulo explicito (cardcaptor sakura)
+        // tambem entra, "card" no meio do
+        // titulo nao e recusado (B4).
+        val pAQOrdinalLoteOk = cards.size >= 2 &&
+            pAEOrdinalIndex(q, cards.size) != null
+        val pAQMultiExplicito =
+            kindMatches.size >= 2 && Regex(
+                """\b(?:de|do|da) [a-z]{3,}""",
+            ).containsMatchIn(q)
+        if ((!anaforico && !pAQMultiExplicito) ||
+            (!containsAny(
+                q, "temporada", "da lista",
+                "dessa lista", "na lista",
+            ) && !rival && !pAQOrdinalLoteOk &&
+                !pAQMultiExplicito)
+        ) return null
         val starts = kindMatches.map {
             kindName(it.groupValues[1]) to it.range.first
         }
@@ -423,7 +439,14 @@ class ReiIaBrain(
                 ?: session.context.communityTitle
             return inherit
         }
-        var inherit: String? = null
+        // pAQ: titulo herdado multi-kind —
+        // "nota e reviews de X": kind sem
+        // titulo herda o explicito do outro
+        // segmento, metade nao some.
+        var inherit: String? = kinds
+            .firstNotNullOfOrNull { (_, seg) ->
+                titleFor(seg, null)
+            }
         // pAN: kinds dedup — segmento kind
         // identico nao executa duas vezes
         // (titulo literal duplicado do print).
@@ -553,8 +576,15 @@ class ReiIaBrain(
                     "eu tento outra vez.",
             cards = parts.flatMap { it.cards }
                 .distinctBy {
-                    (it.aniListId?.toString()
-                        ?: it.animeId.toString()) +
+                    // pAQ: distinct fonte — id local
+                    // e aniListId sao espacos
+                    // diferentes, chave leva a
+                    // fonte (advogado Bug4).
+                    (if (it.aniListId != null) {
+                        "ani:" + it.aniListId
+                    } else {
+                        "local:" + it.animeId
+                    }) + "|" +
                         AiLibraryGateway.normalize(it.title)
                 },
             context = (last.context ?: session.context)
@@ -1192,8 +1222,15 @@ class ReiIaBrain(
                     pANPartAni?.cards.orEmpty()
                         .map { it to false }
                 ).distinctBy {
-                    (it.first.aniListId?.toString()
-                        ?: it.first.animeId.toString()) +
+                    // pAQ: distinct fonte misto —
+                    // animeId local 5 e aniListId 5
+                    // nao colidem (Bug4).
+                    (if (it.second) {
+                        "local:" + it.first.animeId
+                    } else {
+                        "ani:" + (it.first.aniListId
+                            ?: it.first.animeId)
+                    }) + "|" +
                         AiLibraryGateway.normalize(
                             it.first.title,
                         )
@@ -1217,14 +1254,35 @@ class ReiIaBrain(
             val pAPShortAni = !pAPCrashAni &&
                 (pANPartAni?.cards?.size ?: 0) <
                 pANQtyAni
+            // pAQ: resto nao infla — duplicata
+            // removida no distinct nao aumenta o
+            // resto alem do pedido original da
+            // rodada (advogado Bug4); a perda e
+            // declarada na nota abaixo.
+            val pAQDedupLocal = !pAPCrashLocal &&
+                !pAPShortLocal &&
+                (pANPartLocal?.cards?.size ?: 0) >
+                pAPDeliveredLocal
+            val pAQDedupAni = !pAPCrashAni &&
+                !pAPShortAni &&
+                (pANPartAni?.cards?.size ?: 0) >
+                pAPDeliveredAni
             val pAPRestLocal = if (
                 pAPCrashLocal || pAPShortLocal
-            ) 0 else (pANAskLocal - pAPDeliveredLocal)
-                .coerceAtLeast(0)
+            ) 0 else minOf(
+                (pANAskLocal - pANQtyLocal)
+                    .coerceAtLeast(0),
+                (pANAskLocal - pAPDeliveredLocal)
+                    .coerceAtLeast(0),
+            )
             val pAPRestAni = if (
                 pAPCrashAni || pAPShortAni
-            ) 0 else (pANAskAni - pAPDeliveredAni)
-                .coerceAtLeast(0)
+            ) 0 else minOf(
+                (pANAskAni - pANQtyAni)
+                    .coerceAtLeast(0),
+                (pANAskAni - pAPDeliveredAni)
+                    .coerceAtLeast(0),
+            )
             val pAPRestTotal =
                 pAPRestLocal + pAPRestAni
             val pANPending = when {
@@ -1282,6 +1340,14 @@ class ReiIaBrain(
                 "Do AniList só achei " +
                     "$pAPDeliveredAni — não tem " +
                     "resto dele pra mandar."
+            if (pAQDedupLocal || pAQDedupAni)
+                // pAQ: nota repetido misto —
+                // perda do distinct declarada,
+                // resto segue o pedido original.
+                pAPNotes += "Um repetido saiu " +
+                    "da lista, então o resto " +
+                    "segue o pedido original, " +
+                    "sem inflar o mais."
             if (pAPCrashLocal) pAPNotes +=
                 // pAP: copy metade falha nomeada
                 // (Copy 3), sem promessa de mais.
@@ -1350,9 +1416,17 @@ class ReiIaBrain(
             q, "dele", "dela", "da lista", "dessa lista",
             "desta lista", "na lista", "do segundo",
             "do terceiro", "do ultimo", "do primeiro",
+            "do quarto", "do quinto",
         )
+        // pAQ: fallback ordinal sem lista —
+        // ordinal do lote sem "da lista" tambem
+        // entra aqui, nunca cai no titulo do
+        // turno anterior (Bug5).
         if ((!querNota && !querReviews) || !anaforico ||
-            !containsAny(q, "temporada", "da lista", "dessa lista")
+            (!containsAny(q, "temporada", "da lista", "dessa lista") &&
+                !Regex(
+                    """\b(primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|ultim[oa])\b""",
+                ).containsMatchIn(q))
         ) return null
         // pAP: lote ordinal — ultima msg com
         // >=2 cards (B3): resposta de nota com
@@ -1364,9 +1438,20 @@ class ReiIaBrain(
         val idx = if (cards.isNotEmpty()) {
             pAEOrdinalIndex(q, cards.size)
         } else null
-        val title = idx?.let { cards.getOrNull(it)?.title }
-            ?: session.focusTitle
-            ?: session.context.communityTitle
+        // pAQ: ordinal sem alvo — ordinal fora
+        // do lote declara, nunca responde do
+        // communityTitle anterior (Bug5).
+        val pAQOrdinalSemAlvo = idx == null &&
+            !containsAny(q, "temporada", "episodio") &&
+            Regex(
+                """\b(primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|ultim[oa])\b""",
+            ).containsMatchIn(q)
+        val title = when {
+            idx != null -> cards.getOrNull(idx)?.title
+            pAQOrdinalSemAlvo -> null
+            else -> session.focusTitle
+                ?: session.context.communityTitle
+        }
         if (title.isNullOrBlank()) {
             return ReiIaReply(
                 "Qual anime da lista você quer? Me " +
@@ -1488,8 +1573,15 @@ class ReiIaBrain(
                         "que eu tento outra vez.",
             cards = parts.flatMap { it.cards }
                 .distinctBy {
-                    (it.aniListId?.toString()
-                        ?: it.animeId.toString()) +
+                    // pAQ: distinct fonte — id local
+                    // e aniListId sao espacos
+                    // diferentes, chave leva a
+                    // fonte (advogado Bug4).
+                    (if (it.aniListId != null) {
+                        "ani:" + it.aniListId
+                    } else {
+                        "local:" + it.animeId
+                    }) + "|" +
                         AiLibraryGateway.normalize(it.title)
                 },
             context = (last.context ?: session.context)
@@ -15263,7 +15355,14 @@ class ReiIaBrain(
                         ?: session.context.pendingRequest
                         ?: historyPendingRequest(session)
                         ?: syntheticRequest(session.context)
-                } else raw.takeUnless {
+                // pAQ: retry preserva resto — parte
+                // que falhou na interrupcao ordinal
+                // nao sobrescreve o resto misto.
+                } else if (pAQRestoPendente(
+                        session.context.pendingRequest,
+                    ) && isIntermediateTurn(raw, session)
+                ) session.context.pendingRequest
+                else raw.takeUnless {
                     // pAJ: applyPending executavel —
                     // correcao/meta/capacidade nao
                     // viram pendencia aqui tambem.
@@ -15305,6 +15404,23 @@ class ReiIaBrain(
             // pendente novo mata a pendencia.
             result.context?.pendingRequest != null ->
                 result
+            // pAQ: interrupcao preserva resto —
+            // nota/reviews de ordinal do lote e
+            // meta com vocativo devolvem o resto
+            // misto intacto; "mais" depois traz
+            // biblioteca+AniList, nunca fonte
+            // unica trocada em silencio (Bug1).
+            session.context.pendingRequest != null &&
+                pAQRestoPendente(
+                    session.context.pendingRequest,
+                ) && isIntermediateTurn(raw, session) ->
+                result.copy(
+                    context = (result.context
+                        ?: session.context).copy(
+                        pendingRequest = session
+                            .context.pendingRequest,
+                    ),
+                )
             // Troca de assunto substantiva mata a pendência; turno
             // intermediário social/meta/estado ("beleza", "já salvou?")
             // não mata — o usuário ainda pode falar "tenta de novo".
@@ -15465,6 +15581,43 @@ class ReiIaBrain(
         else -> null
     }
 
+    // pAQ: pendente resto — recomendacao com
+    // fonte (misto ou resto de uma fonte) e o
+    // resto prometido; interrupcao de
+    // comunidade sobre o lote (nota/reviews
+    // de ordinal, com ou sem "da lista") e
+    // meta nao matam esse resto: so pedido
+    // substantivo novo mata (advogado Bug1).
+    private fun pAQRestoPendente(
+        pending: String?,
+    ): Boolean {
+        val p = pending?.let {
+            normalizeInformal(it)
+        } ?: return false
+        return containsAny(
+            p, "recomenda", "manda", "mostra",
+            "separa", "indica",
+        ) && containsAny(
+            p, "biblioteca", "anilist", "de fora",
+        )
+    }
+
+    private fun pAQOrdinalLote(
+        q: String,
+        session: ReiIaSession,
+    ): Boolean {
+        if (!containsAny(
+            q, "nota", "review", "resenha",
+            "forum", "feed", "sinopse", "score",
+            "media", "avaliacao",
+        )) return false
+        val lote = session.history.asReversed()
+            .firstOrNull { it.cards.size >= 2 }
+            ?.cards.orEmpty()
+        return lote.size >= 2 &&
+            pAEOrdinalIndex(q, lote.size) != null
+    }
+
     /** Turno intermediário social/meta/estado não mata a pendência. */
     private fun isIntermediateTurn(raw: String, session: ReiIaSession): Boolean {
         val q = normalizeInformal(raw)
@@ -15473,6 +15626,13 @@ class ReiIaBrain(
         // turno intermediario: nao limpa a
         // pendencia na entrada (B6).
         if (pAPMetaKind(q) != null) return true
+        // pAQ: interrupcao ordinal intermediaria
+        // — nota/reviews do ordinal do lote nao
+        // limpa o resto misto na entrada.
+        if (pAQRestoPendente(
+                session.context.pendingRequest,
+            ) && pAQOrdinalLote(q, session)
+        ) return true
         if (q in setOf(
                 "oi", "ola", "beleza", "ok", "entendi", "obrigado", "obrigada",
                 "valeu", "espera", "esperai", "ta bom", "aham", "sim", "nao",
