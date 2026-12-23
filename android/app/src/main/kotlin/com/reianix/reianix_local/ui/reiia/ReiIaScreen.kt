@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.ui.reiia
 
+import android.util.Log
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -466,36 +468,66 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 persist(withUser.copy(messages = withUser.messages + interrupted))
                 throw cancelled
             } catch (e: Exception) {
-                // pAE: borda crash send — falha fora do
-                // Brain tambem nao derruba o app nem
-                // trava o busy; pedido fica pendente.
-                // pAIfix: screen crash nao repete —
-                // segunda falha seguida declara, limpa
-                // a pendencia e nao repete o fallback.
-                val jaTravei = withUser.messages
-                    .asReversed()
-                    .firstOrNull { !it.fromUser }?.text
-                    ?.startsWith("Travei") == true
+                // pAJ: screen streak — log classe/msg
+                // (tag ReiIa, sem texto do usuario),
+                // streak de verdade e pendencia so
+                // executavel, igual a borda do Brain.
+                Log.e(
+                    "ReiIa",
+                    "screen crash " +
+                        e.javaClass.simpleName + ": " +
+                        (e.message ?: ""),
+                )
+                var streak = 0
+                for (m in withUser.messages.asReversed()) {
+                    if (m.fromUser) continue
+                    if (m.text.startsWith("Travei")) {
+                        streak++
+                    } else break
+                }
+                val executavel = !Regex(
+                    "nao+ era isso|era isso nao|" +
+                        "perguntei se|responde direto|" +
+                        "nao respondeu|tenta de novo|" +
+                        "sem enrolar",
+                ).containsMatchIn(
+                    question.lowercase(),
+                )
                 session = session.copy(
                     context = session.context.copy(
-                        pendingRequest =
-                            if (jaTravei) null else question,
+                        pendingRequest = if (
+                            streak == 0 && executavel
+                        ) question else null,
+                        fallbackStreak =
+                            (streak + 1).coerceAtMost(9),
                     ),
                 )
                 val failed = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
-                    text = if (jaTravei) {
-                        "Travei de novo nessa — não vou " +
-                            "repetir o mesmo pedido do " +
-                            "mesmo jeito. Me fala só a " +
-                            "parte que você quer agora " +
-                            "que eu respondo direto daí."
-                    } else {
-                        "Travei tentando responder " +
-                            "isso agora — não vou fingir " +
-                            "que deu certo. Fala \u201ctenta " +
-                            "de novo\u201d que eu tento outra vez."
+                    text = when {
+                        streak >= 2 ->
+                            "Travei outra vez nessa " +
+                                "parte — parei de " +
+                                "tentar o mesmo caminho " +
+                                "pra não ficar " +
+                                "repetindo. Me fala só " +
+                                "um pedaço por vez que " +
+                                "eu respondo direto."
+                        streak == 1 ->
+                            "Travei de novo nessa — " +
+                                "não vou repetir o " +
+                                "mesmo pedido do mesmo " +
+                                "jeito. Me fala só a " +
+                                "parte que você quer " +
+                                "agora que eu respondo " +
+                                "direto daí."
+                        else ->
+                            "Travei tentando responder " +
+                                "isso agora — não vou " +
+                                "fingir que deu certo. " +
+                                "Fala \u201ctenta de novo\u201d " +
+                                "que eu tento outra vez."
                     },
                 )
                 persist(
@@ -506,18 +538,72 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     ),
                 )
             } catch (e: StackOverflowError) {
+                // pAJ: screen SO igual Exception —
+                // log, streak, pendencia e texto
+                // variado; nunca repete o mesmo.
+                Log.e(
+                    "ReiIa",
+                    "screen crash " +
+                        "StackOverflowError: " +
+                        (e.message ?: ""),
+                )
+                var streak = 0
+                for (m in withUser.messages.asReversed()) {
+                    if (m.fromUser) continue
+                    if (m.text.startsWith("Travei")) {
+                        streak++
+                    } else break
+                }
+                val executavel = !Regex(
+                    "nao+ era isso|era isso nao|" +
+                        "perguntei se|responde direto|" +
+                        "nao respondeu|tenta de novo|" +
+                        "sem enrolar",
+                ).containsMatchIn(
+                    question.lowercase(),
+                )
+                session = session.copy(
+                    context = session.context.copy(
+                        pendingRequest = if (
+                            streak == 0 && executavel
+                        ) question else null,
+                        fallbackStreak =
+                            (streak + 1).coerceAtMost(9),
+                    ),
+                )
                 val failed = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
-                    text = "Travei tentando responder " +
-                        "isso agora — não vou fingir " +
-                        "que deu certo. Fala \u201ctenta " +
-                        "de novo\u201d que eu tento outra vez.",
+                    text = when {
+                        streak >= 2 ->
+                            "Travei outra vez nessa " +
+                                "parte — parei de " +
+                                "tentar o mesmo caminho " +
+                                "pra não ficar " +
+                                "repetindo. Me fala só " +
+                                "um pedaço por vez que " +
+                                "eu respondo direto."
+                        streak == 1 ->
+                            "Travei de novo nessa — " +
+                                "não vou repetir o " +
+                                "mesmo pedido do mesmo " +
+                                "jeito. Me fala só a " +
+                                "parte que você quer " +
+                                "agora que eu respondo " +
+                                "direto daí."
+                        else ->
+                            "Travei tentando responder " +
+                                "isso agora — não vou " +
+                                "fingir que deu certo. " +
+                                "Fala \u201ctenta de novo\u201d " +
+                                "que eu tento outra vez."
+                    },
                 )
                 persist(
                     withUser.copy(
                         messages = withUser.messages +
                             failed,
+                        context = session.context,
                     ),
                 )
             } finally {
