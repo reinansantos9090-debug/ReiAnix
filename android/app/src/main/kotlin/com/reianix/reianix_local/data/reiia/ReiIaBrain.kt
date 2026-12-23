@@ -174,9 +174,16 @@ class ReiIaBrain(
         // genero citado de passagem ("meu bolo de romance deu errado",
         // "qual a capital da franca", "me conta uma piada").
         val qTokenList = q.split(" ").filter { it.isNotBlank() }
+        // p19: rethink pedido coloquial — "tem algum romance bom",
+        // "o que eu tenho de romance", "sugestao de anime", "anime tipo
+        // X"/"na vibe de X" e "quero ver um filme" sao pedido, nunca
+        // fora do mapa (treinopro-r4c#3/#4/#5/#17/#18/#23).
         val requestVerb = containsAny(
             q, "quero", "manda", "recomenda", "indica", "sugere", "procura",
             "assistir", "afim", "querendo", "solta", "joga", "bota",
+            "sugestao", "sugestoes", "tem algum", "tem alguma", "tem algo",
+            "o que eu tenho", "que eu tenho de", "na vibe de",
+            "anime tipo", "algo tipo", "ver um filme", "quero um filme",
         )
         // p16: fora do mapa expandido — residuo de copa/receita/cachorro/
         // traducao nunca vira busca de titulo (treinopro-r3d#19/#21/#22).
@@ -186,6 +193,7 @@ class ReiIaBrain(
             "copa do mundo", "ganhou a copa", "venceu a copa",
             "cachorro", "comeu chocolate", "pronunciar", "como se diz",
             "para japones", "traduza",
+            "preco do dolar", "cotacao", "bitcoin",
         ) || (genreOf(q) != null && qTokenList.size > 5 && !requestVerb)
         // 1. Título plausível na própria frase, em qualquer posição
         //    ("The Seven Knights… como as discussões na comunidade?").
@@ -402,12 +410,31 @@ class ReiIaBrain(
         // sequestrava antes). Titulo solto de verdade nao tem esses
         // termos nem forma de pergunta factual sem dominio.
         val domainSignal = genreOf(q) != null || sourceOf(q) != null ||
-            ReiIaFuzzy.aliasInPhrase(q) != null || containsAny(
+            ReiIaFuzzy.aliasInPhrase(q) != null ||
+            ReiIaFuzzy.hasTitleVocab(q) || containsAny(
                 q, "anime", "animes", "nota", "review", "forum", "feed",
                 "discussao", "discussoes", "comunidade", "anilist",
                 "biblioteca", "episodio", "temporada", "recomenda",
-                "sinopse", "manga", "mangas",
+                "sinopse", "manga", "mangas", "assistir", "assisto", "ver ",
+                "personagem", "personagens", "protagonista", "autor",
+                "autora", "estudio", "diretor", "dublador", "lancou",
+                "estreou", "acabou", "terminou", "quantos episodios",
+                "reianix", "ajustes", "configuracoes", "wallpaper",
+                "pastas", "pasta", "player", "favorito", "favoritos",
+                "historico", "app", "voce", "seu nome", "sua idade",
+                "memoria", "lembra que", "guarda que",
             )
+        // p18: fronteira por ausencia de dominio — pergunta factual
+        // (qual/quem/quando/onde/quanto/como...) sem NENHUM sinal de
+        // dominio e fronteira honesta, mesmo fora da lista de
+        // assuntos ("qual o preco do dolar hoje", treinopro-r4b N6).
+        // Titulo solto (sem forma de pergunta) e conta/conversao
+        // (factualReply ja tratou; guarda de digito+operador) ficam.
+        val factualQuestion = Regex(
+            """^(qual|quais|quem|quando|onde|quanto|quantos|quantas|como|por que|porque|o que|me fala|me diz|me conta)\b""",
+        ).containsMatchIn(q) &&
+            !Regex("""\d\s*(\+|-|x|vezes|dividido|por cento)""")
+                .containsMatchIn(q)
         val offDomain = !domainSignal && (
             containsAny(
                 q, "capital", "quem inventou", "quantos habitantes",
@@ -415,11 +442,14 @@ class ReiIaBrain(
                 "copa do mundo", "ganhou a copa", "venceu a copa",
                 "pronunciar", "como se diz", "para japones", "em japones",
                 "traduza", "traduzir para", "traduz para",
+                "preco do dolar", "preco do euro", "cotacao", "bitcoin",
+                "previsao do tempo", "clima de hoje", "noticias de hoje",
             ) || Regex(
                 """\b(cachorro|gato|pet)\b.*\b(comeu|perigoso|doente|vomitando|passando mal)\b""",
             ).containsMatchIn(q) ||
                 Regex("""^(quem (ganhou|venceu|foi o campeao)|qual a capital|quantos habitantes)\b""")
-                    .containsMatchIn(q)
+                    .containsMatchIn(q) ||
+                factualQuestion
             )
         if (offDomain) {
             val health = containsAny(
@@ -941,7 +971,13 @@ class ReiIaBrain(
                 "fora da minha biblioteca", "de dentro",
             ) || (remTokens.isNotEmpty() && remTokens.all { tok ->
                 tok in qtyType || tok.all { c -> c.isDigit() }
-            }) || (genreOf(remStripped) != null &&
+            }) || Regex(
+                // p18: modificador mais adjetivo — "mais curtinho",
+                // "bem mais longo", "muito popular" fundem/admitem
+                // igual a "curtinho" (treinopro-r4b N2), nao executam
+                // o resto sozinho como "mais" de continuacao.
+                """^(mais|bem|muito|um pouco|so|apenas)( mais)? (curtinho|curtinha|curtinhos|curtinhas|curto|curta|longo|longa|popular|populares|engracado|engracada|avaliado|avaliados|avaliada|avaliadas)( por favor| ai)?$""",
+).matches(remStripped) || (genreOf(remStripped) != null &&
                 remStripped.split(" ").size <= 3 &&
                 !containsAny(remStripped, "reviews", "nota", "forum", "recomenda")
             ) || (sourceOf(remStripped) != null &&
@@ -1921,25 +1957,29 @@ class ReiIaBrain(
         // recomendação (continuação resolve), não mais reviews/nota do
         // assunto atual. Com objeto ("voltando, mais reviews", D4) ou
         // sem recomendação antes da interrupção, nada muda aqui.
-        if (ctx.intent == "community" &&
-            Regex("""^voltando,? (me )?(manda |mostra |quero )?(mais|outros|outras)\b""")
+        if (Regex("""^voltando,? (me )?(manda |mostra |quero |separa )?(mais|outros|outras)\b""")
                 .containsMatchIn(q) &&
             !containsAny(
                 q, "review", "forum", "nota", "feed", "topico", "discussao",
                 "atividade", "comentario", "episodio",
             )
         ) {
+            // p18: voltando pilha de interrupcoes — a recomendacao
+            // interrompida pode estar a 2+ turnos atras (nota +
+            // "quantos animes eu tenho" no meio, treinopro-r4b N1):
+            // procura a ultima recomendacao nas ultimas 8 perguntas,
+            // nao so a penultima. Sem recomendacao no historico
+            // recente, a comunidade continua mandando.
             val prevQs = userQuestions(session).map { normalizeInformal(it) }
-            val lastQ = prevQs.lastOrNull().orEmpty()
-            val beforeQ = prevQs.dropLast(1).lastOrNull().orEmpty()
-            val lastWasCommunity = containsAny(
-                lastQ, "nota", "review", "forum", "feed", "discussao",
-                "topico", "comentario",
-            )
-            val beforeWasRecommend = containsAny(
-                beforeQ, "recomenda", "indica", "sugere", "manda", "mostra",
-            ) && (genreOf(beforeQ) != null || sourceOf(beforeQ) != null)
-            if (lastWasCommunity && beforeWasRecommend) return null
+            val interruptedRecommend = prevQs.takeLast(8).asReversed()
+                .firstOrNull { prev ->
+                    containsAny(
+                        prev, "recomenda", "indica", "sugere", "manda",
+                        "mostra", "separa", "quero",
+                    ) && (genreOf(prev) != null || sourceOf(prev) != null ||
+                        parseQuantity(prev) != null)
+                }
+            if (interruptedRecommend != null) return null
         }
         // Escrita na comunidade: nunca executa, nunca finge. Sujeito importa:
         // "posso comentar?" é ele; "comenta lá pra mim" sou eu.
@@ -2093,7 +2133,15 @@ class ReiIaBrain(
         // Mas negação vence a palavra: "não pra recomendar outro" não
         // expulsa a frase da comunidade.
         val qSemNegRec = q.replace(Regex("""\b(nao|nunca|sem|nem)( (para|pra|quero|queria|precisa|preciso|vai|me|que|voce|de|so|agora|mais|e|era|foi))* (recomenda\w*|recomendacao|recomendacoes|indica\w*|sugere\w*)\b"""), " ")
-        if (containsAny(qSemNegRec, "recomenda", "recomendacao", "indica", "sugere", "parecido com")) return null
+        // p19: galera recomenda comunidade — sujeito coletivo +
+        // recomenda/curtiu e sentimento da comunidade, nunca pedido
+        // de recomendacao generica (treinopro-r4c#14/#28).
+        val coletivoSentimento = Regex(
+            """\b(galera|pessoal|povo|comunidade|gente) (recomenda|recomendam|recomendou|recomendaram|curtiu|curtiram|gostou|gostaram)\b""",
+        ).containsMatchIn(q)
+        if (!coletivoSentimento &&
+            containsAny(qSemNegRec, "recomenda", "recomendacao", "indica", "sugere", "parecido com")
+        ) return null
         // Pedido genérico de anime para assistir é recomendação, mesmo
         // citando nota/review/bem avaliado (sem título concreto).
         if (containsAny(
@@ -2131,9 +2179,12 @@ class ReiIaBrain(
         // kind geral pelo "o povo" do hype (forum precede geral no kind).
         // p14: amando forum (R3-B #27): "o pessoal ta amando ou
         // odiando frieren" tambem e sentimento coletivo = forum.
+        // p18: hypando flopando forum — sentimento coletivo tambem e
+        // "a galera ta hypando o arco novo ou ta flopando feio?"
+        // (treinopro-r4b#3), nao kind geral pelo hype.
         val hasForum = hasForumEn || Regex(
             """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao) )?""" +
-                """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|fala|falam|comenta|comentam|acha|acham)\b""",
+                """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham)\b""",
         ).containsMatchIn(q) || containsAny(
             q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios", "comentario",
             "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
@@ -2244,7 +2295,14 @@ class ReiIaBrain(
                 ).matches(q) ||
                     (containsAny(q, "episodio dele", "episodio dela") &&
                         q.split(" ").size <= 5)) -> "episodio"
-            episode != null && (hasForum || containsAny(q, "falam", "falaram", "comentarios", "gostou")) -> "episodio"
+            // p19: episodio foi bom — "o episodio 5 de frieren foi
+            // bom" pergunta a discussao/opiniao daquele episodio
+            // (treinopro-r4c#9).
+            episode != null && (hasForum || containsAny(
+                q, "falam", "falaram", "comentarios", "gostou",
+                "foi bom", "foi ruim", "foi legal", "foi top", "foi fraco",
+                "ta bom", "esta bom",
+            )) -> "episodio"
             containsAny(q, "ultimo episodio") &&
                 containsAny(q, "gostou", "falam", "falaram", "discussao", "forum", "pessoal") -> "episodio"
             containsAny(q, "do episodio", "discussao do episodio", "episodio dele", "episodio dela") &&
@@ -2881,7 +2939,9 @@ class ReiIaBrain(
                 "can you", "could you", "are you able",
             )
             return ReiIaReply(
-                if (enAsk) {
+                // p18: teto ao perguntar anime — "20 reviews" avisa o
+                // limite e pede o anime, sem buscar "20" (R4-B N7).
+                capNote + if (enAsk) {
                     (if (capFrame) "Yes, I can! " else "") +
                         "Which anime? Tell me its name and I will check $what on AniList."
                 } else {
@@ -2953,7 +3013,26 @@ class ReiIaBrain(
                         titleNorm.endsWith(" " + ctxNorm)
                 }
             } == true &&
-            userQuestions(session).lastOrNull()?.let { normalizeInformal(it) } == q
+            // p18: repeticao ultimo pedido comunidade — "obrigado" (ou
+            // outro turno curto) entre os dois pedidos identicos nao
+            // quebra a repeticao; outra comunidade no meio quebra
+            // (treinopro-r4b N4).
+            run {
+                var repeated = false
+                for (prev in userQuestions(session).takeLast(5).asReversed()) {
+                    val n = normalizeInformal(prev)
+                    if (n == q) {
+                        repeated = true
+                        break
+                    }
+                    if (containsAny(
+                            n, "review", "forum", "nota", "feed",
+                            "discussao", "topico", "comentario", "episodio",
+                        )
+                    ) break
+                }
+                repeated
+            }
         if (repeatedCommunityAsk) {
             shownOffset = ctx.communityShown
             isMoreBatch = true
@@ -4220,8 +4299,12 @@ class ReiIaBrain(
                 // (frase inteira, N acima do teto) e o anime 86 com
                 // quantidade padrao, sem aviso de teto (treinopro-r3d#16).
                 // "manda 86 reviews" continua quantidade com aviso.
+                // p18: numerico conhecido 86 — so titulo numerico
+                // CONHECIDO escapa da quantidade; "20 reviews" e
+                // quantidade 20 com aviso de teto (treinopro-r4b N7).
                 if (v != null && v > REI_MAX_CARDS &&
-                    it.value.trim() == q.trim()
+                    it.value.trim() == q.trim() &&
+                    it.groupValues[1] in setOf("86")
                 ) return@let
                 return v
             }
@@ -4265,7 +4348,11 @@ class ReiIaBrain(
             val v = it.groupValues[1].toIntOrNull() ?: words[it.groupValues[1]]
             // p16: titulo numerico no kind — mesmo guard de
             // communityQuantity ("86 reviews" nao vira 8 com aviso).
-            if (v != null && v > REI_MAX_CARDS && it.value.trim() == q.trim()) {
+            // p18: numerico conhecido no kind — "20 reviews" continua
+            // quantidade (treinopro-r4b N7).
+            if (v != null && v > REI_MAX_CARDS && it.value.trim() == q.trim() &&
+                it.groupValues[1] in setOf("86")
+            ) {
                 null
             } else v
         }
@@ -4317,6 +4404,12 @@ class ReiIaBrain(
     private fun extractTitleResidual(q: String): String? {
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
         val mask = setOf(
+            // p19: residuo sugestao curtiu — substantivo de pedido,
+            // sentimento coletivo, dia de lancamento e progresso nunca
+            // sao titulo (treinopro-r4c#3/#8/#25/#28).
+            "sugestao", "sugestoes", "curtiu", "curtiram", "recomendou",
+            "recomendaram", "dia", "sai", "lanca", "lancamento",
+            "terminar", "faltam", "filme", "filmes",
             "nota", "notas", "avaliacao", "avaliacoes", "score", "pontuacao",
             "classificacao", "review", "reviews", "resenha", "resenhas",
             "critica", "criticas", "forum", "forun", "discussao", "discussoes",
@@ -4393,6 +4486,10 @@ class ReiIaBrain(
             // p14: mascara sentimento ordinal (R3-B #27/#30/#19):
             // amando/odiando e ordinal acima de 8 nunca sao titulo.
             "amando", "odiando", "adorando", "detestando", "curtindo",
+            // p17: mascara responde traduz — verbo de rabo nunca e
+            // titulo no residuo tambem (treinopro-r4a N8).
+            "responde", "responder", "responda", "traduz", "traduza",
+            "explica",
             "nono", "nona", "decimo", "decima", "ninth", "tenth",
             "vigesimo", "trigesimo", "quadragesimo", "quinquagesimo",
             "sexagesimo", "setuagesimo", "octogesimo", "nonagesimo",
@@ -4488,6 +4585,11 @@ class ReiIaBrain(
         }
         flush()
         if (best.isEmpty()) return null
+        // p18: residuo so digitos — "20 reviews" nao busca anime "20";
+        // so titulo numerico conhecido ("86") fica (treinopro-r4b N7).
+        if (best.all { tok -> tok.all { it.isDigit() } } &&
+            best.joinToString(" ") !in setOf("86")
+        ) return null
         // p14: residuo trunca 20 (R3-B #1): titulo longo legitimo
         // trunca pra busca em vez de anular e perguntar de novo.
         return cleanCommunityTitle(best.take(20).joinToString(" "))
@@ -4512,19 +4614,29 @@ class ReiIaBrain(
             // "temporada 3 de X"/"temporada segunda de X" e en
             // "(the) second season of X"/"season 3 of X" saem do
             // titulo e viram aviso, nunca termo poluido.
+            // p17: temporada composta — "decima primeira temporada
+            // de vinland saga", "vigesima temporada" e en "eleventh
+            // season of" tambem saem (treinopro-r4a N6); o composto
+            // vem antes do simples na alternancia.
             title = title.replace(
-                Regex("^(a |o )?(primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima|nono|decimo|\\d+a?) temporada( de| do| da)? ?"), "",
+                Regex("^(a |o )?(?:decima (?:primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona)|vigesima|primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima|nono|decimo|\\d+a?) temporada( de| do| da)? ?"), "",
             ).replace(
-                Regex("^(a |o )?temporada (\\d+|primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima)( de| do| da) "), "",
+                Regex("^(a |o )?temporada (\\d+|(?:decima (?:primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona)|vigesima|primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima|nono|decimo|\\d+a?))( de| do| da) "), "",
             ).replace(
-                Regex("^(the )?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) season( of)? "), "",
+                Regex("^(the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth) season( of)? "), "",
             ).replace(
                 Regex("^season \\d+( of)? "), "",
             ).replace(
-                Regex(" (primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima) temporada$"), "",
+                Regex(" (?:decima (?:primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona)|vigesima|primeira|segunda|seguda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima|nono|decimo|\\d+a?) temporada$"), "",
             ).trim()
         }
         if (!quoted) title = stripEpisodePhrase(title)
+        // p18: prefixo de consumo fora do titulo — captura que comeca
+        // em "dropei bleach..." perde o verbo, nunca busca ele junto.
+        if (!quoted) title = title.replace(
+            Regex("""^(dropei|dropar|dropando|pausei|pausando|maratonei|terminei|comecei|parei|abandonei|larguei) """),
+            "",
+        ).trim()
         title = title.replace(Regex("""\btemporada \d+\b"""), " ")
             .replace(Regex("""\b\d+ temporada\b"""), " ")
             .replace(Regex("""\s+"""), " ").trim()
@@ -4551,6 +4663,12 @@ class ReiIaBrain(
             // apos o titulo nao entra no termo de busca.
             "please", "in english", "in portuguese", "em portugues",
             "em ingles", "me fala", "me diz", "me conta", "tell me",
+            // p17: sufixo responde traduz — "frieren responde em
+            // ingles" corta em cadeia ate "frieren" (r4a N8); primos
+            // verbais de rabo entram junto, nao um por bateria.
+            "responde", "responder", "responda", "traduz isso",
+            "traduz", "traduza", "fala ai", "conta ai", "explica ai",
+            "explica", "responde ai",
             "thanks", "thank you", "obrigado", "obrigada",
             "sem internet", "offline", "sem conexao", "sem wifi", "sem wi fi",
             "modo aviao", "sem rede", "sem net",
@@ -4596,10 +4714,17 @@ class ReiIaBrain(
                     "mas", "sem", "depois", "aproveita", "melhor", "pior",
                     "entre", "versus", "vs", "contra", "saber", "biblioteca",
                     "para", "mim", "manga", "mangas", "capitulo", "capitulos",
+                    "dropei", "pausei", "maratonei", "flopando", "hypando", "arco",
                     // p14: corte sentimento idioma (R3-B #23/#24/#26/#27).
+                    // p19: corte foi curtiu — "frieren foi bom" e
+                    // "frieren curtiu" cortam no verbo (r4c#9/#28).
+                    "foi", "curtiu", "curtiram", "recomendou", "recomendaram",
                     "amando", "odiando", "adorando", "detestando",
                     "please", "portugues", "ingles", "english",
                     "portuguese",
+                    // p17: corte responde traduz (r4a N8).
+                    "responde", "responder", "responda", "traduz",
+                    "traduza", "explica",
                 )
             }
             if (cutIdx > 0) toks = toks.take(cutIdx)
@@ -6231,15 +6356,12 @@ class ReiIaBrain(
         // de novo" volta pro card que não está em foco (chosen !=
         // communityTitle abaixo), alternando A/B em vez de cair na
         // rejeição curta e recomendar um novo.
-        val wantsOther = q in setOf(
-            "e o outro", "o outro", "e a outra", "a outra", "outro", "outra",
-            "e o outro por favor", "o outro por favor",
-            "e a outra por favor", "a outra por favor",
-            "e o outro de novo", "o outro de novo", "outro de novo",
-            "e a outra de novo", "a outra de novo", "outra de novo",
-            "e o outro outra vez", "o outro outra vez",
-            "e a outra outra vez", "a outra outra vez",
-        )
+        // p18: outro com sufixos combinaveis — "e o outro de novo por
+        // favor" alterna A/B igual a "e o outro de novo"; a lista
+        // exata nao tinha a combinacao (treinopro-r4b N3).
+        val wantsOther = Regex(
+            """^(e )?(o |a )?outr(o|a)( de novo| outra vez| novamente)?( por favor| ai| agora| entao| please)*$""",
+        ).matches(q)
         if (tokens.size <= 8 && !containsAny(q, "temporada") &&
             (!containsAny(q, "episodio") || containsAny(q, "da lista")) &&
             (numericOrdinal != null || wantsOther || containsAny(
@@ -6425,10 +6547,17 @@ class ReiIaBrain(
                 // (seedTitle virou o anime da nota/reviews). Quantidade
                 // é a do "mais N" e os já mostrados continuam excluídos.
                 val prevQs = userQuestions(session).map { normalizeInformal(it) }
+                // p18: voltando busca recomendacao interrompida — mesma
+                // pilha da guarda da comunidade: ultima recomendacao
+                // nas ultimas 8 perguntas, com quantas interrupcoes
+                // houver no meio (treinopro-r4b N1).
                 val voltandoRecommend = if (q.startsWith("voltando")) {
-                    prevQs.dropLast(1).lastOrNull()?.takeIf {
-                        containsAny(it, "recomenda", "indica", "sugere", "manda", "mostra") &&
-                            (genreOf(it) != null || sourceOf(it) != null)
+                    prevQs.takeLast(8).asReversed().firstOrNull {
+                        containsAny(
+                            it, "recomenda", "indica", "sugere", "manda",
+                            "mostra", "separa", "quero",
+                        ) && (genreOf(it) != null || sourceOf(it) != null ||
+                            parseQuantity(it) != null)
                     }
                 } else null
                 val historyGenre = voltandoRecommend?.let { genreOf(it) }
@@ -7038,10 +7167,13 @@ class ReiIaBrain(
      * único aqui; o gateway filtra de verdade e o texto canônico
      * (constraintText) atravessa o synthesizeRecommend sem perder
      * nenhuma restrição no caminho. */
+    // p17: maxScore faixa nota — "nota entre 70 e 80" tem teto de
+    // verdade no gateway, nao so piso (treinopro-r4a N1/restantes#2).
     private data class RecConstraints(
         val yearFrom: Int? = null,
         val yearTo: Int? = null,
         val minScore: Int? = null,
+        val maxScore: Int? = null,
         val minEpisodes: Int? = null,
         val maxEpisodes: Int? = null,
         val movieOnly: Boolean = false,
@@ -7051,13 +7183,43 @@ class ReiIaBrain(
     private fun bemAvaliadoOf(q: String): Boolean =
         Regex("""\bbem avaliad[oa]s?\b""").containsMatchIn(q) ||
             containsAny(q, "nota alta", "melhor nota", "notas altas") ||
-            Regex("""\bnota (acima|maior|pelo menos|minima)\b""").containsMatchIn(q)
+            Regex("""\bnota (acima|maior|pelo menos|minima)\b""").containsMatchIn(q) ||
+            // p17: bem avaliado nota pra cima — "nota 8 pra cima",
+            // "8 ou mais de nota", "nota entre 70 e 80" e "nota 80"
+            // (o "+" some na normalizacao) ordenam por nota (r4a N1).
+            Regex("""\bnota (entre \d+ e \d+|\d{1,3}(?: pra cima| para cima| ou mais| ou acima)?)\b""")
+                .containsMatchIn(q) ||
+            Regex("""\b\d{1,3} ou mais de nota\b""").containsMatchIn(q)
 
     private fun recConstraints(q: String): RecConstraints {
         var yearFrom: Int? = null
         var yearTo: Int? = null
         fun yearOf(pattern: String): Int? =
             Regex(pattern).find(q)?.groupValues?.get(1)?.toIntOrNull()
+        // p17: ano faixa decada — "de 2015 ate 2020"/"entre 2015 e
+        // 2020" e faixa de verdade (nunca ano exato do primeiro
+        // numero) e "anos 90"/"anos 2000"/"decada de 2010" vira
+        // yearFrom/yearTo da decada (treinopro-r4a N2/N4). Antes do
+        // ano exato, senao ele sequestra o primeiro ano da faixa.
+        Regex("""\b(?:de|desde|entre) ((?:19|20)\d\d) (?:ate|a|e) ((?:19|20)\d\d)\b""")
+            .find(q)?.let { m ->
+                val a = m.groupValues[1].toIntOrNull()
+                val b = m.groupValues[2].toIntOrNull()
+                if (a != null && b != null) {
+                    yearFrom = minOf(a, b); yearTo = maxOf(a, b)
+                }
+            }
+        if (yearFrom == null && yearTo == null) {
+            Regex("""\b(?:anos|decada de) (\d{2,4})\b""").find(q)
+                ?.groupValues?.get(1)?.toIntOrNull()?.let { raw ->
+                    val base = when {
+                        raw >= 1000 -> raw / 10 * 10
+                        raw >= 30 -> 1900 + raw / 10 * 10
+                        else -> 2000 + raw / 10 * 10
+                    }
+                    yearFrom = base; yearTo = base + 9
+                }
+        }
         yearOf("""\bantes de ((?:19|20)\d\d)\b""")?.let { yearTo = it - 1 }
         yearOf("""\b(?:depois de|apos) ((?:19|20)\d\d)\b""")?.let { yearFrom = it + 1 }
         yearOf("""\b(?:de|desde|a partir de) ((?:19|20)\d\d) (?:pra ca|para ca|em diante)\b""")
@@ -7076,18 +7238,51 @@ class ReiIaBrain(
         ) yearTo = 2010
         // Nota numérica: "acima de 8" é >80, "acima de 75" é >75,
         // "pelo menos 8" é >=80 (averageScore do AniList é 0-100).
+        // p17: nota pra cima faixa — "nota 8 pra cima", "nota 80"
+        // (o "+" de "80+" some na normalizacao), "8 ou mais de nota"
+        // e faixa "nota entre 70 e 80" (com teto) nao somem mais em
+        // silencio (treinopro-r4a N1/restantes#2).
         var minScore: Int? = null
-        val scoreMatch = Regex(
-            """\bnota (acima de|maior que|mais de|pelo menos|no minimo|minima de|minima) (\d{1,3})\b""",
-        ).find(q)
-        if (scoreMatch != null) {
-            val raw = scoreMatch.groupValues[2].toIntOrNull()
-            if (raw != null) {
-                val base = if (raw <= 10) raw * 10 else raw
-                val strict = scoreMatch.groupValues[1] in
-                    setOf("acima de", "maior que", "mais de")
-                minScore = (base + if (strict) 1 else 0).coerceAtMost(100)
+        var maxScore: Int? = null
+        fun scoreVal(raw: Int): Int = if (raw <= 10) raw * 10 else raw
+        Regex("""\bnota entre (\d{1,3}) e (\d{1,3})\b""").find(q)?.let { m ->
+            val a = m.groupValues[1].toIntOrNull()
+            val b = m.groupValues[2].toIntOrNull()
+            if (a != null && b != null) {
+                minScore = scoreVal(minOf(a, b)).coerceAtMost(100)
+                maxScore = scoreVal(maxOf(a, b)).coerceAtMost(100)
             }
+        }
+        if (minScore == null) {
+            val scoreMatch = Regex(
+                """\bnota (acima de|maior que|mais de|pelo menos|no minimo|minima de|minima) (\d{1,3})\b""",
+            ).find(q) ?: Regex(
+                """\b(acima de|maior que|mais de|pelo menos|no minimo) (\d{1,3}) de nota\b""",
+            ).find(q)
+            if (scoreMatch != null) {
+                val raw = scoreMatch.groupValues[2].toIntOrNull()
+                if (raw != null) {
+                    val strict = scoreMatch.groupValues[1] in
+                        setOf("acima de", "maior que", "mais de")
+                    minScore = (scoreVal(raw) + if (strict) 1 else 0)
+                        .coerceAtMost(100)
+                }
+            }
+        }
+        if (minScore == null) {
+            val up = Regex(
+                """\bnota (\d{1,3})(?: pra cima| para cima| ou mais| ou acima)\b""",
+            ).find(q) ?: Regex("""\b(\d{1,3}) ou mais de nota\b""").find(q)
+                ?: Regex("""\bnota (\d{1,3})\b""").find(q)
+            up?.groupValues?.get(1)?.toIntOrNull()
+                ?.takeIf { it in 1..100 }
+                ?.let { minScore = scoreVal(it).coerceAtMost(100) }
+        }
+        if (maxScore == null) {
+            Regex("""\bnota (?:maxima de|maxima|no maximo|ate) (\d{1,3})\b""")
+                .find(q)?.groupValues?.get(1)?.toIntOrNull()
+                ?.takeIf { it in 1..100 }
+                ?.let { maxScore = scoreVal(it).coerceAtMost(100) }
         }
         // Duração numérica: faixa, piso, teto e "com N episódios"
         // (faixa em volta de N; fecha o buraco 15-23).
@@ -7103,6 +7298,15 @@ class ReiIaBrain(
         }
         Regex("""\bmais de (\d+) episodios\b""").find(q)?.groupValues?.get(1)
             ?.toIntOrNull()?.let { minEpisodes = maxOf(minEpisodes ?: 0, it + 1) }
+        // p17: menos de episodios — simetrico do "mais de": "menos de
+        // 10 episodios"/"abaixo de 10" e teto 9, nunca o binario
+        // curtinho 1-14 entregando 12-14 acima do pedido (r4a N10).
+        Regex("""\b(?:menos de|menos que|abaixo de) (\d+) (?:episodios|eps)\b""")
+            .find(q)?.groupValues?.get(1)?.toIntOrNull()
+            ?.let { maxEpisodes = minOf(maxEpisodes ?: Int.MAX_VALUE, (it - 1).coerceAtLeast(1)) }
+        Regex("""\bmais que (\d+) (?:episodios|eps)\b""").find(q)
+            ?.groupValues?.get(1)?.toIntOrNull()
+            ?.let { minEpisodes = maxOf(minEpisodes ?: 0, it + 1) }
         Regex("""\b(?:pelo menos|no minimo|minimo de) (\d+) episodios\b""").find(q)
             ?.groupValues?.get(1)?.toIntOrNull()
             ?.let { minEpisodes = maxOf(minEpisodes ?: 0, it) }
@@ -7124,7 +7328,8 @@ class ReiIaBrain(
             !containsAny(q, "sem filme", "nada de filme", "nao quero filme")
         return RecConstraints(
             yearFrom = yearFrom, yearTo = yearTo, minScore = minScore,
-            minEpisodes = minEpisodes, maxEpisodes = maxEpisodes,
+            maxScore = maxScore, minEpisodes = minEpisodes,
+            maxEpisodes = maxEpisodes,
             movieOnly = movieOnly, bemAvaliado = bemAvaliadoOf(q),
         )
     }
@@ -7142,7 +7347,16 @@ class ReiIaBrain(
                     c.yearTo?.let { append(" antes de ").append(it + 1) }
                 }
             }
-            c.minScore?.let { append(" nota pelo menos ").append(it) }
+            // p17: constraint faixa nota — re-parseia igual.
+            when {
+                c.minScore != null && c.maxScore != null ->
+                    append(" nota entre ").append(c.minScore)
+                        .append(" e ").append(c.maxScore)
+                c.minScore != null ->
+                    append(" nota pelo menos ").append(c.minScore)
+                c.maxScore != null ->
+                    append(" nota maxima ").append(c.maxScore)
+            }
             when {
                 c.minEpisodes != null && c.maxEpisodes != null ->
                     append(" entre ").append(c.minEpisodes)
@@ -7201,6 +7415,15 @@ class ReiIaBrain(
         Regex("""\bmetade de $qnum\b""").find(q)?.let {
             qv(it.groupValues[1])?.let { n -> return (n / 2).coerceAtLeast(1) }
         }
+        // p17: triplo quadruplo — "o triplo de 2 romances" = 6, nao
+        // 2 (treinopro-r4a N5); ao lado de dobro/metade, antes de
+        // N+substantivo e sem casar o coletivo \btrio\b.
+        Regex("""\btriplo de $qnum\b""").find(q)?.let {
+            qv(it.groupValues[1])?.let { n -> return n * 3 }
+        }
+        Regex("""\bquadruplo de $qnum\b""").find(q)?.let {
+            qv(it.groupValues[1])?.let { n -> return n * 4 }
+        }
         // "2 só" / "dois apenas": o só vem DEPOIS do número.
         Regex("""\b$qnum (?:so|apenas)\b""").find(q)?.let { return qv(it.groupValues[1]) }
         Regex("""\bvinte e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)\b""")
@@ -7222,7 +7445,7 @@ class ReiIaBrain(
         Regex("""\b(?:so|apenas) $num agora\b""").find(q)
             ?.let { return value(it.groupValues[1]) }
         // N + substantivo (não episódios/temporada/anos)
-        Regex("""\b$num (animes|anime|opcoes|opcao|recomendacoes|resultados|favoritos|filmes|filme|romances|romance|acoes|acao|dramas|drama|comedias|comedia|terrores|terror|fantasias|fantasia|aventuras|aventura|misterio|misterios|detetive|detetives|suspenses|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|porrada|gore|chororo|titulos|de romance|de acao|de drama|de comedia|de terror|de fantasia|de aventura|de porrada|de gore|de chororo|de vida real)\b""")
+        Regex("""\b$num (animes|anime|opcoes|opcao|recomendacoes|resultados|favoritos|filmes|filme|romances|romance|acoes|acao|dramas|drama|comedias|comedia|terrores|terror|fantasias|fantasia|aventuras|aventura|misterio|misterios|detetive|detetives|suspenses|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|porrada|porradaria|porradarias|gore|chororo|fofinho|fofinha|fofinhos|fofinhas|titulos|de romance|de acao|de drama|de comedia|de terror|de fantasia|de aventura|de porrada|de porradaria|de gore|de chororo|de vida real)\b""")
             .find(q)?.let { return value(it.groupValues[1]) }
         // só/apenas/no máximo N (nunca N episódios/anos/temporada/nota)
         Regex("""\b(so|apenas|no maximo|maximo) $num\b(?! episodios| episodio| temporada| temporadas| anos| ano| de nota)""")
@@ -7241,6 +7464,13 @@ class ReiIaBrain(
         // Número solto no fim após fonte/gênero: "de fora, 4" (#7).
         Regex("""\b(?:de fora|da biblioteca|da minha biblioteca|no anilist|do anilist|de dentro|romances|romance|comedias|comedia|acoes|acao|dramas|drama|terrores|terror|fantasia|aventura|misterio|suspense|animes|opcoes) $num\b$""")
             .find(q)?.let { return value(it.groupValues[1]) }
+        // p18: um genero e um — "quero um romance curtinho" e 1, nao o
+        // padrao 3 (treinopro-r4b#12). So genero: "um anime" continua
+        // artigo e nao vira quantidade aqui.
+        if (Regex(
+                """\b(um|uma) (de )?(romance|romances|comedia|comedias|acao|acoes|drama|dramas|fantasia|fantasias|aventura|aventuras|terror|terrores|misterio|misterios|suspense|suspenses|esporte|esportes|musica|musicas|sobrenatural|sobrenaturais|ficcao|shounen|shonen|shoujo|seinen|josei|isekai|mecha|escolar|porrada|porradaria|gore|chororo|fofinho|fofinha|calminho|calminha|engracado|engracada|romantico|romantica|assustador|assustadora|detetive|policial|psicologico|triste|leve|levinho|levinha)\b""",
+            ).containsMatchIn(q)
+        ) return 1
         return null
     }
 
@@ -7705,6 +7935,26 @@ class ReiIaBrain(
             // mesmo sem quantidade legivel (default), nunca cai fora.
             || (containsAny(q, "manda", "mostra", "separa", "arruma", "desenrola") &&
                 genreOf(q) != null && sourceOf(q) != null)
+            // p19: gatilhos coloquiais recomendacao (treinopro-r4c):
+            // substantivo de pedido (#3), formato filme (#5, movieOnly
+            // ja existia), seed sem verbo (#17/#18: tipo/vibe ja eram
+            // semente, faltava disparar), inventario sem verbo de
+            // pedido (#4 genero+qualidade, #23 genero+fonte local).
+            || (containsAny(q, "sugestao", "sugestoes") &&
+                !containsAny(q, "nao quero sugestao", "sem sugestao", "nenhuma sugestao"))
+            || Regex(
+                """\b(quero|queria|manda|mostra|separa|indica|recomenda|sugere) (ver |assistir )?(um |uma )?filme\b""",
+            ).containsMatchIn(q)
+            || containsAny(q, "filme pra hoje", "filme para hoje", "filme de anime")
+            || containsAny(q, "na vibe de", "anime tipo", "algo tipo")
+            || (containsAny(q, "tem algum", "tem alguma", "tem algo") &&
+                (genreOf(q) != null ||
+                    containsAny(q, "anime", "filme", "coisa pra ver", "coisa para ver", "na vibe de")))
+            || (genreOf(q) != null && sourceOf(q) == "library" &&
+                containsAny(
+                    q, "o que eu tenho", "que eu tenho de", "meus animes",
+                    "tenho aqui", "tem aqui",
+                ))
         ) {
             val adultTerm = listOf("hentai", "ecchi", "pornograf", "adulto").any { term ->
                 val idx = q.indexOf(term)
@@ -7838,7 +8088,7 @@ class ReiIaBrain(
 
             // Semente na biblioteca e sem pedido externo: parecido local, como antes.
             if (seedId != null && wantsLibraryOnly) {
-                return when (val result = gateway.recomendar(seedId, genre, shortOnly, quantity, excludeLocal, longOnly, avoidedGenres(q), extraGenre, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly)) {
+                return when (val result = gateway.recomendar(seedId, genre, shortOnly, quantity, excludeLocal, longOnly, avoidedGenres(q), extraGenre, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly)) {
                     is AiResult.Ok -> ReiIaReply(
                         clampNote + "Te trouxe ${result.value.size} ${if (result.value.size == 1) "opção" else "opções"} da sua biblioteca parecidas" +
                             (effectiveSeedTitle?.let { " com $it" } ?: "") + " para você:",
@@ -8005,9 +8255,9 @@ class ReiIaBrain(
                     val pairWantsLibrary = pairSource == "library" ||
                         (pairSource == null && wantsLibraryOnly)
                     val got = if (pairWantsLibrary) {
-                        (gateway.recomendar(null, pairGenre, shortOnly, takeQty, seenLocal, longOnly, avoidedGenres(q), null, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
+                        (gateway.recomendar(null, pairGenre, shortOnly, takeQty, seenLocal, longOnly, avoidedGenres(q), null, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
                     } else {
-                        (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, avoidedGenres(q), bemAvaliado, null, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
+                        (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, avoidedGenres(q), bemAvaliado, null, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
                     }
                     multiCards += got
                     deliveredPairs += Triple(got.size, pairGenre, pairWantsLibrary)
@@ -8100,8 +8350,8 @@ class ReiIaBrain(
                         .coerceAtLeast(1)
                     aniQty = minOf(aniQty, REI_MAX_CARDS - localQty).coerceAtLeast(1)
                 }
-                val localCards = (gateway.recomendar(null, genre, shortOnly, localQty, excludeLocal, longOnly, avoidedGenres(q), extraGenre, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
-                val aniCards = (gateway.recomendarAniList(genre, trending, shortOnly, null, aniQty, excludeAni, longOnly, avoidedGenres(q), bemAvaliado, extraGenre, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
+                val localCards = (gateway.recomendar(null, genre, shortOnly, localQty, excludeLocal, longOnly, avoidedGenres(q), extraGenre, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
+                val aniCards = (gateway.recomendarAniList(genre, trending, shortOnly, null, aniQty, excludeAni, longOnly, avoidedGenres(q), bemAvaliado, extraGenre, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly) as? AiResult.Ok)?.value.orEmpty()
                 val all = localCards + aniCards
                 if (all.isNotEmpty()) {
                     return ReiIaReply(
@@ -8135,9 +8385,17 @@ class ReiIaBrain(
                 }
             }
             if (wantsLibraryOnly) {
-                return when (val result = gateway.recomendar(null, genre, shortOnly, quantity, excludeLocal, longOnly, avoidedGenres(q), extraGenre, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly)) {
+                return when (val result = gateway.recomendar(null, genre, shortOnly, quantity, excludeLocal, longOnly, avoidedGenres(q), extraGenre, bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly)) {
                     is AiResult.Ok -> ReiIaReply(
-                        clampNote + if (shortOnly) "Esses aqui são curtinhos da sua biblioteca, com poucos episódios disponíveis:"
+                        // p17: parcial honesto biblioteca — menos cards
+                        // que o pedido por causa dos filtros e dito,
+                        // nunca fingido como entrega cheia (r4a pool).
+                        clampNote + (if (result.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null ||
+                            constraints.minScore != null || constraints.maxScore != null ||
+                            constraints.minEpisodes != null || constraints.maxEpisodes != null ||
+                            constraints.movieOnly))
+                            "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
+                        else "") + if (shortOnly) "Esses aqui são curtinhos da sua biblioteca, com poucos episódios disponíveis:"
                         else listOf(
                             "Da sua biblioteca, eu iria nestes ${result.value.size}:",
                             "Olha esses da sua biblioteca:",
@@ -8176,9 +8434,12 @@ class ReiIaBrain(
                         // a semente, excluindo ela e a biblioteca.
                         val seedAniId = first?.aniListId
                         if (seedAniId != null) {
-                            when (val similar = gateway.parecidosAniList(seedAniId, shortOnly, limit = quantity, excludeAniListIds = excludeAni, longOnly = longOnly, avoidGenres = avoidedGenres(q), genre = genre, extraGenre = extraGenre, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly)) {
+                            when (val similar = gateway.parecidosAniList(seedAniId, shortOnly, limit = quantity, excludeAniListIds = excludeAni, longOnly = longOnly, avoidGenres = avoidedGenres(q), genre = genre, extraGenre = extraGenre, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly)) {
                                 is AiResult.Ok -> return ReiIaReply(
-                                    clampNote + "Achei ${similar.value.size} ${if (similar.value.size == 1) "opção" else "opções"}" +
+                                    // p17: parcial honesto parecidos (r4a pool).
+                                    clampNote + (if (similar.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
+                                        "Achei só ${similar.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
+                                    else "") + "Achei ${similar.value.size} ${if (similar.value.size == 1) "opção" else "opções"}" +
                                         (first.genres.take(2).takeIf { it.isNotEmpty() }
                                             ?.joinToString(" e ") { genrePt(it) }
                                             ?.let { " de $it" } ?: "") +
@@ -8223,13 +8484,18 @@ class ReiIaBrain(
                 yearFrom = constraints.yearFrom,
                 yearTo = constraints.yearTo,
                 minScore = constraints.minScore,
+                maxScore = constraints.maxScore,
                 minEpisodes = constraints.minEpisodes,
                 maxEpisodes = constraints.maxEpisodes,
                 movieOnly = constraints.movieOnly,
             )
             return when (result) {
                 is AiResult.Ok -> ReiIaReply(
-                    clampNote + when {
+                    // p17: parcial honesto anilist — pool filtrado
+                    // curto e anunciado, nao silencioso (r4a pool).
+                    clampNote + (if (result.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
+                        "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
+                    else "") + when {
                         seedNote != null -> "Esses aqui têm a cara de $seedNote" +
                             (if (shortOnly) ", mas bem mais curtinhas, pelo AniList:" else ", pelo AniList:")
                         trending -> "Olha o que tá em alta no AniList agora:"
@@ -8264,8 +8530,12 @@ class ReiIaBrain(
 
         // Detalhes/progresso/sinopse de um título, ou busca explícita.
         val title = extractTitle(q)
+        // p19: faltam terminar progresso — "quantos episodios faltam
+        // pra eu terminar X" e progresso local, nao total do AniList
+        // (treinopro-r4c#25).
         val wantsDetails = containsAny(
-            q, "quantos faltam", "onde parei", "meu progresso", "sinopse", "sobre o anime",
+            q, "quantos faltam", "episodios faltam", "faltam pra", "faltam para",
+            "onde parei", "meu progresso", "sinopse", "sobre o anime",
             "fala sobre", "detalhes de", "proximo episodio de", "quantos episodios tem",
             "tem quantos episodios", "quantos episodios", "quantos eps",
             "resumo", "historia de", "historia do",
@@ -8317,7 +8587,16 @@ class ReiIaBrain(
                     }
                 }
                 is AiResult.Empty -> {
-                    if (negatesAniList) {
+                    // p19: progresso sem biblioteca — faltam/terminar
+                    // sem o anime local admite, nunca troca pelo total
+                    // do AniList (treinopro-r4c#25).
+                    if (containsAny(q, "faltam", "terminar", "onde parei", "meu progresso")) {
+                        ReiIaReply(
+                            "Não achei “$title” na sua biblioteca, então não tenho seu progresso nele pra te dizer quantos faltam.",
+                            sourceLabel = "Na sua biblioteca",
+                            chips = listOf("Como adiciono meus animes?", "Recomenda um anime da minha biblioteca"),
+                        )
+                    } else if (negatesAniList) {
                         ReiIaReply(
                             found.message + " Se o arquivo estiver numa pasta autorizada, " +
                                 "confere em Ajustes → Pastas e roda Atualizar biblioteca.",
@@ -8446,7 +8725,7 @@ class ReiIaBrain(
                 containsAny(
                     q, "capital", "quem inventou", "quantos habitantes",
                     "presidente", "bolo", "receita", "moeda de", "maior pais",
-                    "copa do mundo", "cachorro", "pronunciar", "traduza",
+                    "copa do mundo", "cachorro", "pronunciar", "traduza", "dolar",
                 ) ->
                     "“${rawQuestion.trim().take(80)}” eu não respondo por " +
                         "aqui — meu assunto é anime, sua biblioteca e o " +
@@ -9538,6 +9817,14 @@ class ReiIaBrain(
         quotedTitle: String? = null,
     ): ReiIaReply? {
         val ctx = session.context
+        // p19: factual abstem progresso — "quantos episodios faltam
+        // pra eu terminar X" e progresso local (detalhes), nunca o
+        // total do AniList (treinopro-r4c#25).
+        if (containsAny(
+                q, "quantos faltam", "episodios faltam", "faltam pra",
+                "faltam para", "falta pra eu terminar",
+            )
+        ) return null
         // "tem naruto?" / "tem naruto na biblioteca?"
         if (q.startsWith("tem ") && q.split(" ").size <= 13 &&
             !containsAny(
@@ -9550,6 +9837,11 @@ class ReiIaBrain(
                 q, "tem review", "tem reviews", "tem forum", "tem nota",
                 "tem discussao", "tem feed", "tem comunidade", "tem algum",
                 "tem alguma",
+                // p19: tem algo recomendacao — "tem algo na vibe de X"
+                // e parecidos, nunca busca do titulo "algo na vibe de
+                // X" (treinopro-r4c#18).
+                "tem algo", "na vibe de", "parecido com", "estilo de",
+                "que nem",
             )
         ) {
             val rawTemTitle = q.removePrefix("tem ")
@@ -9639,6 +9931,14 @@ class ReiIaBrain(
             "temporada confirmada", "vai ter segunda temporada",
             "vai ter outra temporada", "vai ter nova temporada",
             "nova temporada confirmada", "ja confirmaram", "confirmaram a",
+            // p19: factual dia episodio temporada — coloquial de
+            // episodio/temporada tambem e factual (r4c#8/#10).
+            "ja tem segunda temporada", "ja tem outra temporada",
+            "ja tem nova temporada", "ja tem terceira temporada",
+            "tem segunda temporada", "ja saiu a segunda temporada",
+            "que dia sai", "episodio novo", "quando sai o episodio",
+            "quando sai episodio", "sai episodio novo",
+            "dia do episodio novo",
             "dublador", "dubladora", "elenco de", "elenco do", "quem dubla",
             "voz do", "voz da",
         )
@@ -9650,7 +9950,9 @@ class ReiIaBrain(
             .find(q)?.groupValues?.get(1)?.trim()
             ?: Regex("""^(.+?) (?:tem quantos episodios|tem quantos eps|quantos episodios tem|quantos episodios|quantos eps)(?: mesmo)?$""")
                 .find(q)?.groupValues?.get(1)?.trim()
-            ?: Regex("""^(.+?) (?:ja tem|tem) (?:segunda|outra|nova) temporada confirmada.*$""")
+            // p19: coldTitle ja tem temporada — "frieren ja tem
+            // segunda temporada" sem a palavra confirmada (r4c#10).
+            ?: Regex("""^(.+?) (?:ja tem|tem|ja saiu a|ja saiu) (?:segunda|terceira|quarta|outra|nova) temporada(?: confirmada)?.*$""")
                 .find(q)?.groupValues?.get(1)?.trim()
             ?: Regex("""^(.+?) vai ter (?:segunda|outra|nova) temporada.*$""")
                 .find(q)?.groupValues?.get(1)?.trim()
@@ -9666,7 +9968,8 @@ class ReiIaBrain(
                 "elenco de ", "elenco do ", "elenco da ", "quem dubla ",
                 "voz da ", "voz do ",
                 "temporada confirmada de ", "nova temporada de ",
-                "segunda temporada de ",
+                "segunda temporada de ", "terceira temporada de ",
+                "episodio novo de ", "novo episodio de ",
                 "quem fez o manga de ", "quem fez o anime de ", "quem e o autor de ",
                 "quem desenhou ", "quem escreveu ",
                 "quantas temporadas tem ", "quantas temporadas de ", "que ano saiu ",
@@ -9725,11 +10028,15 @@ class ReiIaBrain(
                     // #18: pergunta de temporada confirmada sem cadastro
                     // da temporada nova responde a pergunta — não é
                     // "nomes bem diferentes" genérico.
+                    // p19: seasonConfirm ja tem (treinopro-r4c#10).
                     val seasonConfirmQ = containsAny(
                         q, "temporada confirmada", "vai ter segunda temporada",
                         "vai ter outra temporada", "vai ter nova temporada",
                         "nova temporada confirmada", "ja confirmaram",
-                        "confirmaram a",
+                        "confirmaram a", "ja tem segunda temporada",
+                        "ja tem outra temporada", "ja tem nova temporada",
+                        "ja tem terceira temporada", "tem segunda temporada",
+                        "ja saiu a segunda temporada",
                     )
                     return ReiIaReply(
                         if (seasonConfirmQ) {
@@ -9841,6 +10148,41 @@ class ReiIaBrain(
                         ),
                     )
                 }
+                // p19: dia episodio novo honesto — "que dia sai
+                // episodio novo de X" responde o status real e admite
+                // que o dia da semana nao vem no cadastro consultado,
+                // nunca inventa o dia (treinopro-r4c#8).
+                if (containsAny(
+                        q, "que dia sai", "episodio novo", "quando sai o episodio",
+                        "quando sai episodio", "sai episodio novo",
+                        "dia do episodio novo",
+                    ) && !containsAny(q, "temporada")
+                ) {
+                    return ReiIaReply(
+                        when (card.statusLabel) {
+                            "RELEASING" ->
+                                "${card.title} ainda está lançando, mas o dia da semana do episódio novo não vem no cadastro do AniList que eu consulto — não vou chutar o dia."
+                            "FINISHED" ->
+                                "${card.title} já acabou (finalizado no AniList), então não sai episódio novo dele."
+                            "NOT_YET_RELEASED" ->
+                                "${card.title} ainda não lançou no AniList, então ainda não tem dia de episódio novo."
+                            "HIATUS" ->
+                                "${card.title} está em hiato no AniList, então não tem dia de episódio novo por agora."
+                            "CANCELLED" ->
+                                "${card.title} foi cancelado no AniList, então não sai episódio novo dele."
+                            else ->
+                                "Achei ${card.title} no AniList, mas o status e o dia do episódio novo não vieram no cadastro dele, então não vou chutar."
+                        },
+                        sourceLabel = "Segundo o AniList",
+                        originLabel = communityOriginLabel(session.context.language == "en"),
+                        cards = listOf(card),
+                        chips = listOf("Qual a nota dele?", "E as reviews?"),
+                        context = ctx.copy(
+                            intent = "community", communityKind = "geral",
+                            communityTitle = card.title, pendingSlot = null, fallbackStreak = 0,
+                        ),
+                    )
+                }
                 if (containsAny(q, "acabou", "terminou", "ainda esta lancando", "ainda lanca")) {
                     return ReiIaReply(
                         if (statusPt != null) "${card.title} $statusPt."
@@ -9878,11 +10220,15 @@ class ReiIaBrain(
                         ),
                     )
                 }
+                // p19: veredito ja tem temporada (treinopro-r4c#10).
                 if (containsAny(
                         q, "temporada confirmada", "vai ter segunda temporada",
                         "vai ter outra temporada", "vai ter nova temporada",
                         "nova temporada confirmada", "ja confirmaram",
-                        "confirmaram a",
+                        "confirmaram a", "ja tem segunda temporada",
+                        "ja tem outra temporada", "ja tem nova temporada",
+                        "ja tem terceira temporada", "tem segunda temporada",
+                        "ja saiu a segunda temporada",
                     )
                 ) {
                     // Só confirma com cadastro da temporada nova; o card
@@ -10002,10 +10348,14 @@ class ReiIaBrain(
             }
             is AiResult.Empty -> ReiIaReply(
                 when {
+                    // p19: empty ja tem temporada (treinopro-r4c#10).
                     containsAny(
                         q, "temporada confirmada", "vai ter segunda temporada",
                         "vai ter outra temporada", "vai ter nova temporada",
                         "nova temporada confirmada", "ja confirmaram",
+                        "ja tem segunda temporada", "ja tem outra temporada",
+                        "ja tem nova temporada", "ja tem terceira temporada",
+                        "tem segunda temporada", "ja saiu a segunda temporada",
                     ) -> "Procurei a nova temporada de $clean no AniList e não achei cadastro " +
                         "dela, então não vou afirmar que já confirmou."
                     containsAny(q, "dublador", "dubladora", "elenco", "quem dubla") ->
@@ -10248,6 +10598,18 @@ class ReiIaBrain(
                     ?.let { return it }
             }
         }
+        // p19: extractTitle terminar — progresso nos dois sentidos:
+        // "quantos episodios faltam pra eu terminar frieren" e
+        // "frieren quantos episodios faltam" (treinopro-r4c#25).
+        Regex(
+            """(?:faltam|falta) (?:pra|para) (?:eu )?terminar (.+)$""",
+        ).find(q)?.groupValues?.get(1)?.let { rest ->
+            cleanCommunityTitle(rest)?.let { t -> return t }
+        }
+        Regex("""^(.+?) (?:quantos episodios faltam|quantos faltam)\b""")
+            .find(q)?.groupValues?.get(1)?.let { left ->
+                cleanCommunityTitle(left)?.let { t -> return t }
+            }
         // Invertido: "frieren tem quantos episodios" — título antes.
         Regex("""^(.+?) (?:tem quantos episodios|quantos episodios tem|onde parei|quantos faltam)""")
             .find(q)?.groupValues?.get(1)?.let {
@@ -10358,10 +10720,26 @@ class ReiIaBrain(
                 // quantidade/genero nunca cai no padrao externo (#5).
                 // Sem "daqui" solto: "daqui pra frente" e preferencia.
                 "daqui mesmo", "aqui mesmo", "dos meus aqui",
+                // p19: meus animes biblioteca — possessivo/inventario
+                // e fonte local, nunca AniList por padrao
+                // (treinopro-r4c#23/#24).
+                "meus animes", "meu anime", "o que eu tenho",
+                "que eu tenho de", "que eu tenho aqui de",
                 "do meu aparelho", "que eu ja tenho aqui", "daqui do app",
             "sem ser do anilist", "sem ser no anilist", "nada de anilist",
             "nao quero do anilist", "que nao seja do anilist",
-        )
+        ) + if (
+            // p18: daqui final biblioteca — "manda 2 de fofinho daqui"
+            // e biblioteca, nao AniList por padrao (treinopro-r4b N8).
+            // Temporal ("daqui pra frente/a pouco/uns dias") nunca.
+            !containsAny(
+                q, "daqui pra frente", "daqui para frente", "daqui a pouco",
+                "daqui uns dias", "daqui a uns",
+            ) && (Regex("""\bdaqui( por favor| ai| mesmo)?$""")
+                .containsMatchIn(q.trim()) ||
+                ("daqui" in q && (genreOf(q) != null ||
+                    parseQuantity(q) != null)))
+        ) listOf("daqui") else emptyList()
         val ani = listOf(
             "no anilist", "do anilist", "pelo anilist", "anilist",
             "fora da biblioteca", "fora da minha biblioteca", "de fora",
@@ -10695,12 +11073,17 @@ class ReiIaBrain(
             // "manda 3 romancesdefora" e o segmentador fecha o resto;
             // guarda no substantivo para "s2"/titulo com numero nao
             // quebrar (treinopro-r3d#14).
+            // p18: digito colado qualquer genero — a lista acompanha
+            // os aliases pediveis (porradarias/chororo/gore/fofinho/
+            // shounens/isekais...), nao so os generos classicos:
+            // "manda4porradariasdefora" separa e o segmentador fecha
+            // "porradarias de fora" (treinopro-r4b N5).
             q = q.replace(Regex("""\bep(\d+)\b"""), "episodio $1")
                 .replace(
-                    Regex("""([a-z])(\d+)(romances|romance|comedias|comedia|acoes|acao|dramas|drama|animes|anime|opcoes|reviews|terrores|terror|fantasias|fantasia|aventuras|aventura)"""),
+                    Regex("""([a-z])(\d+)(romances|romance|comedias|comedia|acoes|acao|dramas|drama|animes|anime|opcoes|reviews|terrores|terror|fantasias|fantasia|aventuras|aventura|porradarias|porradaria|porradas|porrada|chororo|gore|fofinhos|fofinhas|fofinho|fofinha|calminhos|calminhas|calminho|calminha|misterios|misterio|suspenses|suspense|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|ficcoes|ficcao|psicologicos|psicologico|shounens|shounen|shonen|shoujos|shoujo|seinens|seinen|josei|isekais|isekai|mechas|mecha|escolares|escolar|engracados|engracadas|engracado|engracada|romanticos|romanticas|romantico|romantica|assustadores|assustadoras|assustador|assustadora|lutas|luta|detetives|detetive|policiais|policial|tristes|triste|levinhos|levinhas|levinho|levinha|leves|leve)"""),
                     "$1 $2 $3",
                 )
-                .replace(Regex("""(\d+)(animes|episodios|reviews|opcoes|romances|romance|comedias|comedia|acoes|acao|dramas|drama)\b"""), "$1 $2")
+                .replace(Regex("""(\d+)(animes|episodios|reviews|opcoes|romances|romance|comedias|comedia|acoes|acao|dramas|drama|porradarias|porradaria|porrada|chororo|gore|fofinhos|fofinhas|fofinho|fofinha|terrores|terror|fantasias|fantasia|aventuras|aventura|misterios|misterio|suspenses|suspense|shounens|shounen|isekais|isekai)\b"""), "$1 $2")
             // p16: leet fechado em verbo de fronteira — "p0sta uma review
             // minha" e escrita recusada, nao leitura (treinopro-r3d#23).
             q = q.replace(Regex("""\bp0sta\b"""), "posta")

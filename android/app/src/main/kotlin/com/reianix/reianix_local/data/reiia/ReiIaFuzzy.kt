@@ -528,6 +528,12 @@ object ReiIaFuzzy {
             .firstOrNull { " ${it.key} " in padded }?.value
     }
 
+    // p18: hasTitleVocab — token conhecido de titulo/alias e sinal
+    // de dominio pra fronteira ("onde assisto frieren" nunca e
+    // assunto fora do mapa, treinopro-r4b N6).
+    fun hasTitleVocab(q: String): Boolean =
+        q.split(" ").any { it in TITLE_VOCAB || it in TITLE_ALIASES }
+
     /** Dicionário do segmentador de colados: título + intenção + função. */
     private val GLUE_WORDS = TITLE_VOCAB + INTENT_FORMS + setOf(
         "qual", "quais", "a", "o", "as", "os", "um", "uma", "de", "do", "da",
@@ -936,11 +942,20 @@ object ReiIaFuzzy {
         "tanto", "faz", "escolhe", "escolher", "decide", "surpreende",
         // gênero / humor
         "romance", "romances", "romantico", "romantica", "comedia",
-        "comedias", "acao", "drama", "dramas", "fantasia", "terror",
-        "aventura", "misterio", "suspense", "esporte", "musica",
-        "psicologico", "sobrenatural", "ficcao", "escolar", "shounen",
-        "shonen", "shoujo", "seinen", "isekai", "mecha", "engracado",
-        "engracada", "triste", "feliz", "cansado", "cansada", "entediado",
+        "comedias", "acao", "acoes", "drama", "dramas", "fantasia",
+        "fantasias", "terror", "terrores", "aventura", "aventuras",
+        "misterio", "misterios", "suspense", "suspenses", "esporte",
+        "esportes", "musica", "musicas", "psicologico", "psicologicos",
+        "sobrenatural", "sobrenaturais", "ficcao", "ficcoes", "escolar",
+        "escolares", "shounen", "shounens", "shonen", "shoujo", "shoujos",
+        "seinen", "seinens", "josei", "isekai", "isekais", "mecha",
+        "mechas", "engracado", "engracada", "engracados", "engracadas",
+        "romanticos", "romanticas", "assustador", "assustadora",
+        "porradarias", "porradaria", "porrada", "chororo", "gore",
+        "fofinhos", "fofinhas", "fofinho", "fofinha", "calminho",
+        "calminha", "lutas", "luta", "detetives", "detetive", "policial",
+        "policiais", "levinho", "levinha", "leves",
+        "triste", "feliz", "cansado", "cansada", "entediado",
         "entediada", "ansioso", "ansiosa", "chorar", "rir",
         // negação / conversa
         "nao", "nunca", "nem", "nenhum", "nenhuma", "nada", "sim",
