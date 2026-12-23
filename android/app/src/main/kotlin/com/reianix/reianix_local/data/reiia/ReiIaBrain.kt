@@ -19518,6 +19518,49 @@ class ReiIaBrain(
         // antes da parteO/N sequestrarem metade/fonte.
         // pQ: chamada parteQ — QA21 + U1-U9 molduras/
         // ambiguidade antes da parteP/O/N sequestrarem.
+        // R18: correcao de genero estrita ("nao era X, era Y" /
+        // "troca X por Y") reconhece leve e entrega Y, nunca o
+        // inverso. So quando a troca de palavra nao tem base no
+        // historico (ela preserva o pedido inteiro); aqui vale
+        // qty/fonte do contexto e X vira avoid.
+        if (wordSwapCorrection(q, session) == null) {
+            val genAlt = genreAliases.keys
+                .sortedByDescending { it.length }
+                .joinToString("|") { Regex.escape(it) }
+            val corr = Regex(
+                """^(?:nao (?:era|e|foi)|em vez de) (?:de )?($genAlt) (?:era|e|foi) (?:de )?($genAlt)(?: mesmo| ai| por favor)?$""" +
+                """|^troca (?:de )?($genAlt) por (?:de )?($genAlt)(?: mesmo| ai| por favor)?$"""
+            ).find(q)
+            if (corr != null) {
+                val wrongG = genreAliases[corr.groupValues[1]
+                    .ifBlank { corr.groupValues[3] }]
+                val rightG = genreAliases[corr.groupValues[2]
+                    .ifBlank { corr.groupValues[4] }]
+                if (wrongG != null && rightG != null &&
+                    wrongG != rightG
+                ) {
+                    val innerCorr = synthesizeRecommend(
+                        personality, session, memories,
+                        memoryEnabled,
+                        quantity = ctx.lastQuantity
+                            ?: REI_DEFAULT_CARDS,
+                        genre = rightG,
+                        source = ctx.source,
+                        seedTitle = null,
+                        shortOnly = ctx.shortOnly,
+                        longOnly = ctx.longOnly,
+                        trending = false,
+                        excludeShown = true,
+                        avoidGenre = wrongG,
+                    )
+                    return innerCorr.copy(
+                        text = "Verdade, " +
+                            genrePt(rightG) + " então. " +
+                            innerCorr.text,
+                    )
+                }
+            }
+        }
         pANParteSegura("ParteQ") {
             dispatchParteQ(q, ctx, personality,
                 session, memories, memoryEnabled,
@@ -19563,49 +19606,6 @@ class ReiIaBrain(
         contextStateReply(q, session, memories, memoryEnabled)?.let { return it }
         // Correção de palavra: "foi no lugar de remover é recomendar" —
         // reinterpreta a pergunta anterior trocando a palavra e responde ELA.
-        // R18: correcao de genero estrita ("nao era X, era Y" /
-        // "troca X por Y") reconhece leve e entrega Y, nunca o
-        // inverso. So quando a troca de palavra nao tem base no
-        // historico (ela preserva o pedido inteiro); aqui vale
-        // qty/fonte do contexto e X vira avoid.
-        if (wordSwapCorrection(q, session) == null) {
-            val genAlt = genreAliases.keys
-                .sortedByDescending { it.length }
-                .joinToString("|") { Regex.escape(it) }
-            val corr = Regex(
-                """^(?:nao (?:era|e|foi)|em vez de) (?:de )?($genAlt) (?:era|e|foi) (?:de )?($genAlt)(?: mesmo| ai| por favor)?$""" +
-                """|^troca (?:de )?($genAlt) por (?:de )?($genAlt)(?: mesmo| ai| por favor)?$"""
-            ).find(q)
-            if (corr != null) {
-                val wrongG = genreAliases[corr.groupValues[1]
-                    .ifBlank { corr.groupValues[3] }]
-                val rightG = genreAliases[corr.groupValues[2]
-                    .ifBlank { corr.groupValues[4] }]
-                if (wrongG != null && rightG != null &&
-                    wrongG != rightG
-                ) {
-                    val innerCorr = synthesizeRecommend(
-                        personality, session, memories,
-                        memoryEnabled,
-                        quantity = ctx.lastQuantity
-                            ?: REI_DEFAULT_CARDS,
-                        genre = rightG,
-                        source = ctx.source,
-                        seedTitle = null,
-                        shortOnly = ctx.shortOnly,
-                        longOnly = ctx.longOnly,
-                        trending = false,
-                        excludeShown = true,
-                        avoidGenre = wrongG,
-                    )
-                    return innerCorr.copy(
-                        text = "Verdade, " +
-                            genrePt(rightG) + " então. " +
-                            innerCorr.text,
-                    )
-                }
-            }
-        }
         wordSwapCorrection(q, session)?.let { corrected ->
             val inner = reply(corrected, personality, session, memories, memoryEnabled)
             return if (inner.text.startsWith("Ah,")) inner

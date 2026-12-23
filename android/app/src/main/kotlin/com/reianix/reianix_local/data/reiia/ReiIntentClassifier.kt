@@ -609,6 +609,18 @@ object ReiIntentClassifier {
             "qual foi o anime que eu acabei",
             "eu terminei esse anime ja",
             "meus favoritos sao quais",
+            // R20: progresso pessoal e memoria, nao factual
+            // da obra (padrao geral, sem frase de bateria).
+            "quantos capitulos eu ja li desse",
+            "em que parte eu parei de assistir",
+            "o que eu ja vi ate agora",
+            "quais animes eu ja acabei",
+            "eu ja comecei esse anime ou nao",
+            "meu progresso nesse anime ta como",
+            "o ultimo episodio que eu vi foi qual",
+            "quantos eu ja assisti da minha lista",
+            "eu favoritei quais animes mesmo",
+            "o que ficou faltando pra eu terminar",
         ),
         ReiIntent.OUTRO to listOf(
             "qual a capital da franca",

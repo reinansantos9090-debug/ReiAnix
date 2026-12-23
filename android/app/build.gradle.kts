@@ -130,6 +130,16 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // R20: mensagem do assert + stdout no log do CI
+        // (sem isso falha de harness e cega).
+        unitTests.all {
+            it.testLogging {
+                events("failed")
+                exceptionFormat =
+                    org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStandardStreams = true
+            }
+        }
     }
 
     defaultConfig {
