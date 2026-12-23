@@ -75,6 +75,13 @@ class ReiIaBrainHarnessTest {
         var activityTranslated = true
         // pBA juiz4': topico sem comentarios.
         var commentsEmpty = false
+        // L13-15: comunidade inexistente/erro — Ok vazio, Empty do
+        // gateway (inclusive mensagem vazia) e Failure, por kind.
+        val communityEmpty = mutableSetOf<String>()
+        val communityFailure = mutableSetOf<String>()
+        var communityEmptyMessage: String? = null
+        val communityFailureText = "Não consegui consultar o " +
+            "AniList agora. Não vou inventar resultado."
         // pAQ: fake pools — metade curta e
         // colisao distinct configuraveis.
         var shortLocal = false
@@ -198,20 +205,20 @@ class ReiIaBrainHarnessTest {
         limit: Int,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityReviews> = run { calls += "reviews:$title"; if (pauseReviews || pausaSe("reviews")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityReviews(cardAni(title), reviewsExtra ?: listOf(review()))) }
+    ): AiResult<AiCommunityReviews> = run { calls += "reviews:$title"; if (pauseReviews || pausaSe("reviews")) AiResult.Failure(pausaTexto) else if ("reviews" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("reviews" in communityEmpty) AiResult.Ok(AiCommunityReviews(cardAni(title), emptyList())) else AiResult.Ok(AiCommunityReviews(cardAni(title), reviewsExtra ?: listOf(review()))) }
 
     override suspend fun comunidadeForum(
         title: String,
         episode: Int?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; if (pausaSe("forum")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated)))) }
+    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; if (pausaSe("forum")) AiResult.Failure(pausaTexto) else if ("forum" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("forum" in communityEmpty) AiResult.Ok(AiCommunityThreads(cardAni(title), emptyList())) else AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated)))) }
 
     override suspend fun comunidadeFeed(
         title: String?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, activityText, activityTranslated)))) }
+    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else if ("feed" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("feed" in communityEmpty) AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, emptyList())) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, activityText, activityTranslated)))) }
 
     override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> = run { calls += "forumGeral"; AiResult.Ok(listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated))) }
 
@@ -5903,5 +5910,114 @@ class ReiIaBrainHarnessTest {
                 r.context?.language == "pt")
         }
         println("HARNESS so-portugues PASS")
+    }
+
+    @Test
+    fun `comunidade vazia e erro honesto fonte rotulada`() {
+        // L13-15: sem reviews/forum/feed o Rei nao inventa clima,
+        // review nem topico — diz curto em pt-BR, com fonte AniList
+        // rotulada e sem cards. Gateway vazio (Ok/Empty) e erro.
+        val casos = listOf(
+            Triple("reviews", "reviews de frieren",
+                "ainda não tem review pública no AniList"),
+            Triple("forum", "forum de frieren",
+                "Não achei discussão"),
+            Triple("feed", "feed de frieren",
+                "Não vi atividade recente"),
+        )
+        for ((kind, q, trecho) in casos) {
+            val gw = FakeGateway().apply {
+                communityEmpty += kind
+            }
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertSemGenerico(r)
+            assertTrue("$kind vazio honesto: ${r.text}",
+                r.text.contains(trecho, true) &&
+                    r.text.contains("AniList", true))
+            assertTrue("$kind vazio sem cards: ${r.cards}",
+                r.cards.isEmpty())
+            assertFalse("$kind vazio nao inventa: ${r.text}",
+                r.text.contains("Review boa do harness") ||
+                    r.text.contains("Topico harness") ||
+                    r.text.contains("clima da comunidade", true))
+            assertEquals("$kind fonte", "Comunidade do AniList",
+                r.sourceLabel)
+            assertEquals("$kind origem", "Consulta ao AniList",
+                r.originLabel)
+            assertCall("$kind call", gw, "$kind:")
+        }
+        // Empty do gateway (titulo nao achado e mensagem vazia):
+        // honesto curto, fonte rotulada, sem inventar resultado.
+        for ((kind, q) in casos.map { it.first to it.second }) {
+            val gw = FakeGateway().apply {
+                communityEmptyMessage =
+                    "Não achei \u201cfrieren\u201d no AniList."
+            }
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertTrue("$kind empty gateway: ${r.text}",
+                r.text.contains("Não achei", true) &&
+                    r.text.contains("AniList", true))
+            assertTrue("$kind empty sem cards", r.cards.isEmpty())
+            assertEquals("$kind empty fonte",
+                "Comunidade do AniList", r.sourceLabel)
+            assertEquals("$kind empty origem",
+                "Consulta ao AniList", r.originLabel)
+        }
+        run {
+            val gw = FakeGateway().apply {
+                communityEmptyMessage = ""
+            }
+            val r = ask(gw, "reviews de frieren")
+            assertSemTravei("empty mensagem vazia", r)
+            assertTrue("empty vazio honesto: ${r.text}",
+                r.text.contains("não vou inventar", true))
+            assertEquals("empty vazio fonte",
+                "Comunidade do AniList", r.sourceLabel)
+        }
+        // Failure do gateway: declara o erro, nao finge vazio nem
+        // entrega review/topico/atividade inventados.
+        for ((kind, q) in casos.map { it.first to it.second }) {
+            val gw = FakeGateway().apply {
+                communityFailure += kind
+            }
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertTrue("$kind erro honesto: ${r.text}",
+                r.text.contains("Não consegui consultar", true) &&
+                    r.text.contains("não vou inventar", true) &&
+                    r.text.contains("tenta de novo", true))
+            assertTrue("$kind erro sem cards", r.cards.isEmpty())
+            assertFalse("$kind erro nao inventa: ${r.text}",
+                r.text.contains("Review boa do harness") ||
+                    r.text.contains("Topico harness"))
+            assertEquals("$kind erro fonte",
+                "Comunidade do AniList", r.sourceLabel)
+            assertEquals("$kind erro origem",
+                "Consulta ao AniList", r.originLabel)
+        }
+        // Fonte biblioteca x AniList/de fora rotulada na saida.
+        run {
+            val gw = FakeGateway()
+            val bib = ask(gw, "recomenda 2 de romance da biblioteca")
+            assertSemTravei("fonte biblioteca", bib)
+            assertTrue("biblioteca cards locais: ${bib.cards}",
+                bib.cards.isNotEmpty() &&
+                    bib.cards.all { it.animeId > 0 })
+            assertTrue("biblioteca rotulo: ${bib.sourceLabel}",
+                bib.sourceLabel?.contains("biblioteca", true) == true)
+            val fora = ask(FakeGateway(),
+                "recomenda 2 de romance de fora")
+            assertSemTravei("fonte fora", fora)
+            assertTrue("fora cards externos: ${fora.cards}",
+                fora.cards.isNotEmpty() &&
+                    fora.cards.all { it.animeId == 0L })
+            assertTrue("fora rotulo: ${fora.sourceLabel}",
+                fora.sourceLabel?.contains("AniList", true) == true)
+            assertEquals("fora origem", "Consulta ao AniList",
+                fora.originLabel)
+        }
+        println("HARNESS comunidade-vazia-erro-fonte PASS")
     }
 }

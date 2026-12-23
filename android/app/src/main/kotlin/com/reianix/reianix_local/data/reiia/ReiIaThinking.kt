@@ -121,6 +121,16 @@ object ReiIaThinking {
         if (reply.sourceLabel?.contains("ajuda") == true) {
             return ReiReplyKind.DIRECT
         }
+        // Comunidade vazia/erro ja conferida no AniList (rotulo de
+        // fonte presente): negativo honesto e resposta, nao incerteza
+        // — segunda passada nao troca "sem reviews/forum/feed" por
+        // busca de outro titulo nem por clima inventado.
+        if (reply.context?.communityKind != null &&
+            (reply.sourceLabel?.contains("AniList") == true ||
+                reply.originLabel?.contains("AniList") == true)
+        ) {
+            return ReiReplyKind.SEARCHED
+        }
 
         val text = normalize(reply.text)
         // Falha de rede/pausa do AniList: não tentar de novo na hora

@@ -105,7 +105,7 @@ class ReiIaBrain(
                 memories, memoryEnabled,
             )
             return if (pR6Outer) {
-                pR6Breve(rawQuestion, pR6Result)
+                rotularFonte(pR6Breve(rawQuestion, pR6Result))
             } else pR6Result
         } finally {
             pAYDepth--
@@ -288,6 +288,51 @@ class ReiIaBrain(
             }
         }
         return r
+    }
+
+    // Comunidade/fonte (L13-15): fonte sempre rotulada na saida —
+    // biblioteca, AniList e de fora nunca se misturam sem nome.
+    // Card local tem animeId > 0; card AniList tem animeId == 0.
+    // Rotulo ja posto nao e trocado; so a origem generica
+    // "Resposta local" vira a consulta real quando a fonte e AniList.
+    private fun rotularFonte(r: ReiIaReply): ReiIaReply {
+        val fonte = r.sourceLabel
+        if (fonte != null) {
+            return if (fonte.contains("AniList") &&
+                r.originLabel == "Resposta local"
+            ) {
+                r.copy(originLabel = "Consulta ao AniList")
+            } else r
+        }
+        val locais = r.cards.count { it.animeId > 0 }
+        val externos = r.cards.count { it.animeId == 0L }
+        return when {
+            locais > 0 && externos > 0 -> r.copy(
+                sourceLabel = "Na sua biblioteca · De fora (AniList)",
+                originLabel = "Consulta à biblioteca e ao AniList",
+            )
+            locais > 0 -> r.copy(
+                sourceLabel = "Na sua biblioteca",
+                originLabel = "Consulta à sua biblioteca",
+            )
+            externos > 0 -> r.copy(
+                sourceLabel = "De fora da biblioteca · AniList",
+                originLabel = "Consulta ao AniList",
+            )
+            r.context?.communityKind != null -> r.copy(
+                sourceLabel = "Comunidade do AniList",
+                originLabel = "Consulta ao AniList",
+            )
+            r.context?.source == "anilist" -> r.copy(
+                sourceLabel = "De fora da biblioteca · AniList",
+                originLabel = "Consulta ao AniList",
+            )
+            r.context?.source == "library" -> r.copy(
+                sourceLabel = "Na sua biblioteca",
+                originLabel = "Consulta à sua biblioteca",
+            )
+            else -> r
+        }
     }
 
     // pBC juiz7-4: chip de lista so resolve em
@@ -23115,6 +23160,14 @@ class ReiIaBrain(
      * en honesta (nunca mistura, nunca inventa resultado).
      */
     private fun communityGatewayText(message: String, en: Boolean): String {
+        if (message.isBlank()) {
+            return if (en) {
+                "I found nothing about that in the AniList community right now, " +
+                    "and I will not make it up."
+            } else {
+                "Não achei isso na comunidade do AniList agora — e não vou inventar."
+            }
+        }
         if (!en) return message
         val m = message
         return when {
@@ -25654,12 +25707,17 @@ class ReiIaBrain(
             )
         }
         is AiResult.Empty -> ReiIaReply(
-            communityGatewayText(result.message, ctx.language == "en"), chips = communityChips(ctx.language == "en"),
+            communityGatewayText(result.message, ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
+            chips = communityChips(ctx.language == "en"),
             context = ctx.copy(intent = "community", source = "anilist", communityKind = kind, communityTitle = title),
         )
         is AiResult.Failure -> ReiIaReply(
             communityGatewayText(result.message, ctx.language == "en") +
                 communityRetrySuffix(ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
             chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = kind,
@@ -26111,12 +26169,17 @@ class ReiIaBrain(
             }
         }
         is AiResult.Empty -> ReiIaReply(
-            communityGatewayText(result.message, ctx.language == "en"), chips = communityChips(ctx.language == "en"),
+            communityGatewayText(result.message, ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
+            chips = communityChips(ctx.language == "en"),
             context = ctx.copy(intent = "community", source = "anilist", communityKind = "review", communityTitle = title),
         )
         is AiResult.Failure -> ReiIaReply(
             communityGatewayText(result.message, ctx.language == "en") +
                 communityRetrySuffix(ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
             chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "review",
@@ -26326,7 +26389,10 @@ class ReiIaBrain(
             }
         }
         is AiResult.Empty -> ReiIaReply(
-            communityGatewayText(result.message, ctx.language == "en"), chips = communityChips(ctx.language == "en"),
+            communityGatewayText(result.message, ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
+            chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist",
                 communityKind = if (episode != null) "episodio" else "forum",
@@ -26336,6 +26402,8 @@ class ReiIaBrain(
         is AiResult.Failure -> ReiIaReply(
             communityGatewayText(result.message, ctx.language == "en") +
                 communityRetrySuffix(ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
             chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist",
@@ -26476,7 +26544,10 @@ class ReiIaBrain(
             }
         }
         is AiResult.Empty -> ReiIaReply(
-            communityGatewayText(result.message, ctx.language == "en"), chips = communityChips(ctx.language == "en"),
+            communityGatewayText(result.message, ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
+            chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "feed",
                 communityTitle = title, communityGeneral = title == null,
@@ -26486,6 +26557,8 @@ class ReiIaBrain(
         is AiResult.Failure -> ReiIaReply(
             communityGatewayText(result.message, ctx.language == "en") +
                 communityRetrySuffix(ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
             chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "feed",
@@ -26631,7 +26704,10 @@ class ReiIaBrain(
             }
         }
         is AiResult.Empty -> ReiIaReply(
-            communityGatewayText(result.message, ctx.language == "en"), chips = communityChips(ctx.language == "en"),
+            communityGatewayText(result.message, ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
+            chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist",
                 communityKind = "comentarios",
@@ -26642,6 +26718,8 @@ class ReiIaBrain(
         is AiResult.Failure -> ReiIaReply(
             communityGatewayText(result.message, ctx.language == "en") +
                 communityRetrySuffix(ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
             chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist",
@@ -26741,7 +26819,10 @@ class ReiIaBrain(
             )
         }
         is AiResult.Empty -> ReiIaReply(
-            communityGatewayText(result.message, ctx.language == "en"), chips = communityChips(ctx.language == "en"),
+            communityGatewayText(result.message, ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
+            chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "forum",
                 communityGeneral = true, communityTitle = null, communityEpisode = null, communityShown = 0,
@@ -26750,6 +26831,8 @@ class ReiIaBrain(
         is AiResult.Failure -> ReiIaReply(
             communityGatewayText(result.message, ctx.language == "en") +
                 communityRetrySuffix(ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
             chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "forum",
@@ -26866,7 +26949,10 @@ class ReiIaBrain(
             )
         }
         is AiResult.Empty -> ReiIaReply(
-            communityGatewayText(result.message, ctx.language == "en"), chips = communityChips(ctx.language == "en"),
+            communityGatewayText(result.message, ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
+            chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "comentarios",
                 communityGeneral = true, communityTitle = null, communityEpisode = null, communityShown = 0,
@@ -26876,6 +26962,8 @@ class ReiIaBrain(
         is AiResult.Failure -> ReiIaReply(
             communityGatewayText(result.message, ctx.language == "en") +
                 communityRetrySuffix(ctx.language == "en"),
+            sourceLabel = communitySourceLabel(ctx.language == "en"),
+            originLabel = communityOriginLabel(ctx.language == "en"),
             chips = communityChips(ctx.language == "en"),
             context = ctx.copy(
                 intent = "community", source = "anilist", communityKind = "comentarios",
