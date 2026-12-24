@@ -104,6 +104,11 @@ class ReiIaBrain(
                 context = session.context.copy(language = "pt"),
             )
         } else session
+        if (pR6Outer && normalizeInformal(rawQuestion) in
+            setOf("porque", "por que")) {
+            socialReply(normalizeInformal(rawQuestion), sessionPt)
+                ?.let { return rotularFonte(it) }
+        }
         pAYDepth++
         try {
             val pR6Result = replyTurn(
