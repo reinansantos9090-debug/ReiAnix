@@ -6941,4 +6941,76 @@ class ReiIaBrainHarnessTest {
                 r2.text.contains("Sem repetir"))
         println("HARNESS ram11 PASS")
     }
+
+    // Estilo completo + Ram baterias 1-2
+    // (2026-12-24): social 2 caminhos, identidade
+    // direta, limite com alternativa, memoria
+    // escopo Reinan, vago 2 caminhos, correcao
+    // sem discussao, contexto continua/corrigido/
+    // falta, sem frases reprovadas na saida.
+    @Test
+    fun `estilo completo nyx sendo rei`() {
+        val gw = FakeGateway()
+        val dia = ask(gw, "bom dia")
+        assertTrue("bom dia 2 caminhos: ${dia.text}",
+            dia.text.contains("biblioteca") &&
+                dia.text.contains("AniList"))
+        val obg = ask(gw, "valeu rei")
+        assertTrue("obrigado curto: ${obg.text}",
+            obg.text.length < 140)
+        val nyx = ask(gw, "voce e a nyx?")
+        assertTrue("nao nyx: ${nyx.text}",
+            nyx.text.contains("Não sou a Nyx") &&
+                nyx.text.contains("eu sou o Rei"))
+        val limite = ask(gw,
+            "voce consegue assistir por mim?")
+        assertTrue("limite alternativa: ${limite.text}",
+            limite.text.contains("não consigo") &&
+                limite.text.contains("separar"))
+        val mem = ask(gw,
+            "isso fica salvo pra proxima conversa?")
+        assertTrue("memoria escopo: ${mem.text}",
+            mem.text.contains("Guardar") &&
+                mem.text.contains("Não guardar") &&
+                !mem.text.contains("só nesta conversa"))
+        val vago = ask(gw, "nao sei o que assistir")
+        assertTrue("vago 2 caminhos: ${vago.text}",
+            vago.text.contains("biblioteca") &&
+                vago.text.contains("AniList"))
+        val corr = ask(gw,
+            "na verdade me chama de Rei, nao de mano")
+        assertTrue("correcao aceita: ${corr.text}",
+            corr.text.contains("Combinado") &&
+                corr.text.contains("Rei"))
+        val resumo = ask(gw,
+            "resume o que a gente combinou")
+        assertTrue("contexto 3 partes: ${resumo.text}",
+            resumo.text.contains("Continua:") &&
+                resumo.text.contains("Corrigido:") &&
+                resumo.text.contains("Falta:"))
+        val menu = ask(gw, "como apago a memoria?")
+        assertTrue("menu memoria: ${menu.text}",
+            menu.text.contains("Apagar Memória") &&
+                menu.text.contains("Nova conversa"))
+        // Nenhuma saida com frase reprovada.
+        for (q in listOf(
+            "frieren e bom?", "qual a nota de frieren?",
+            "recomenda 3 de romance",
+            "o que falam no forum de frieren?",
+            "quem e voce?", "bom dia",
+        )) {
+            val r = ask(FakeGateway(), q)
+            assertFalse("$q presta: ${r.text}",
+                r.text.contains("presta", true))
+            assertFalse("$q torta: ${r.text}",
+                r.text.contains(
+                    "eu acho que vale sim", true))
+            assertFalse("$q orgulho: ${r.text}",
+                r.text.contains("com orgulho", true))
+            assertFalse("$q seco: ${r.text}",
+                r.text.contains(
+                    "Não consigo confirmar", true))
+        }
+        println("HARNESS estilo-completo PASS")
+    }
 }

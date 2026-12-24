@@ -112,7 +112,7 @@ class ReiIaBrain(
         // Ram/Nyx 11 padroes (2026-12-24): interceptos
         // estreitos na borda, so turno externo.
         if (pR6Outer) {
-            ram11Intercept(rawQuestion)?.let {
+            ram11Intercept(rawQuestion, sessionPt, memories)?.let {
                 return rotularFonte(it)
             }
         }
@@ -816,7 +816,11 @@ class ReiIaBrain(
     // detalhe, limite de terceiros breve, erro corrige
     // leve, social curto e ajuda com atalho. So frases
     // claras; o resto segue o cerebro normal.
-    private fun ram11Intercept(raw: String): ReiIaReply? {
+    private fun ram11Intercept(
+        raw: String,
+        session: ReiIaSession = ReiIaSession(),
+        memories: List<String> = emptyList(),
+    ): ReiIaReply? {
         val q = normalizeInformal(raw).trim()
             .trimEnd('?', '!', '.')
         // Limite terceiros: dado/conta de outra pessoa
@@ -892,6 +896,285 @@ class ReiIaBrain(
                     "hora — qual era o anime?",
             )
         }
+        // Estilo completo (2026-12-24): social com
+        // ideia concreta + 2 caminhos, identidade
+        // direta, limite suave com alternativa,
+        // memoria com escopo do Reinan (fatos ligada
+        // por padrao, Guardar/Nao guardar vence o
+        // "so nesta conversa" da referencia).
+        if (q in setOf(
+                "bom dia", "boa tarde", "boa noite",
+                "bom dia rei", "boa tarde rei",
+                "boa noite rei",
+            )
+        ) {
+            val saudacao = q.removeSuffix(" rei")
+                .replaceFirstChar { it.uppercase() }
+            return ReiIaReply(
+                text = "$saudacao! Posso te ajudar a " +
+                    "encontrar um anime incrível pra " +
+                    "hoje — quer ver o que tem na sua " +
+                    "biblioteca ou que eu recomende " +
+                    "algo especial do AniList?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                    "O que tem na minha biblioteca?",
+                ),
+            )
+        }
+        if (q in setOf(
+                "obrigado", "obrigada", "valeu",
+                "valeu rei", "muito obrigado",
+                "muito obrigada", "brigado", "brigada",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Imagina, é pra isso que eu " +
+                    "tô aqui! Quer que eu separe mais " +
+                    "alguma coisa pra você?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                ),
+            )
+        }
+        if (q in setOf(
+                "tchau", "tchau rei", "ate mais",
+                "fui", "vou dormir",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Tchau! Quando voltar, eu " +
+                    "separo algo bom pra gente " +
+                    "assistir. Descansa bem!",
+            )
+        }
+        if (containsAny(
+                q, "voce e a nyx", "voce e nyx",
+                "e a nyx", "seu nome e nyx",
+            )
+        ) {
+            return ReiIaReply(
+                text = Não sou a Nyx não — eu sou o Rei, "
+                    "mascote e " +
+                    "assistente virtual do ReiAnix, " +
+                    "criado pela equipe do Reinan. " +
+                    "Meu forte é sua biblioteca e a " +
+                    "comunidade do AniList — quer uma " +
+                    "recomendação pra hoje?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                ),
+            )
+        }
+        if (q in setOf(
+                "quem e voce", "qual seu nome",
+                "qual e seu nome", "seu nome",
+                "voce e uma ia", "voce e ia",
+                "voce e um robo", "voce e robo",
+                "quem te criou", "quem criou voce",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Eu sou o Rei, mascote e " +
+                    "assistente virtual do ReiAnix, " +
+                    "fui criado pela equipe do Reinan. " +
+                    "Leio sua biblioteca local e vejo " +
+                    "nota, reviews, fórum e feed da " +
+                    "comunidade do AniList — me fala " +
+                    "um gênero que eu já começo.",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                ),
+            )
+        }
+        if (containsAny(
+                q, "assistir por mim", "assiste por mim",
+                "ve por mim", "ver por mim",
+                "maratona por mim",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Eu adoraria, mas assistir " +
+                    "por você eu não consigo não. O " +
+                    "que eu faço é separar os " +
+                    "melhores pra você assistir — " +
+                    "quer que eu escolha um pra hoje?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                ),
+            )
+        }
+        if (containsAny(
+                q, "voce sabe tudo", "sabe de tudo",
+                "voce sabe de tudo",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Tudo não, sendo sincero. Mas " +
+                    "de anime, da sua biblioteca e da " +
+                    "comunidade do AniList eu manjo " +
+                    "bem — me testa com um título.",
+                chips = listOf(
+                    "Qual a nota de Frieren?",
+                ),
+            )
+        }
+        if (containsAny(
+                q, "conta uma piada", "me conta uma piada",
+                "manda uma piada", "conta piada",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Por que o protagonista de " +
+                    "anime nunca perde o ônibus? " +
+                    "Porque ele sempre corre com a " +
+                    "torrada na boca e chega no " +
+                    "último segundo. Quer uma " +
+                    "comédia pra rir de verdade?",
+                chips = listOf(
+                    "Recomenda uma comédia",
+                ),
+            )
+        }
+        // Memória: escopo do Reinan vence a
+        // referencia — fatos ligada por padrao,
+        // guarda so com Guardar, nao e "so nesta
+        // conversa".
+        if (containsAny(
+                q, "fica salvo", "fica guardado",
+                "lembra depois", "lembra quando fechar",
+                "lembra na proxima", "memoria funciona",
+                "como funciona sua memoria",
+                "voce guarda o que eu falo",
+                "so nesta conversa", "so nessa conversa",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Funciona assim: minha " +
+                    "memória de fatos fica ligada, " +
+                    "mas eu só guardo quando você " +
+                    "toca em Guardar — aí fica salvo " +
+                    "pra próxima conversa também. Se " +
+                    "tocar em Não guardar, não salvo " +
+                    "nada. Quer me contar algo pra " +
+                    "guardar?",
+            )
+        }
+        // Vago: 2 caminhos curtos, sem interrogatorio.
+        if (q in setOf(
+                "me ajuda a escolher",
+                "ajuda a escolher", "nao sei o que ver",
+                "nao sei o que assistir",
+                "o que eu assisto", "o que assistir",
+                "quero ver algo", "quero assistir algo",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Bora! Você prefere algo da " +
+                    "sua biblioteca ou uma novidade " +
+                    "de fora, do AniList?",
+                chips = listOf(
+                    "Da minha biblioteca",
+                    "De fora da biblioteca",
+                ),
+            )
+        }
+        // Ajuda memoria/conversa: caminho do menu,
+        // sem executar (fase conversa/consulta).
+        if (containsAny(
+                q, "apagar memoria", "apaga memoria",
+                "apagar a memoria", "limpar memoria",
+                "onde apaga", "apagar conversa",
+                "apaga conversa", "nova conversa",
+                "historico de conversas",
+            ) && containsAny(
+                q, "como", "onde", "quero", "apaga",
+                "apagar", "limpar", "nova", "historico",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Rapidinho: toca no menu " +
+                    "\u22ee aqui em cima — lá tem " +
+                    "Nova conversa, Histórico de " +
+                    "conversas, Apagar conversa e " +
+                    "Apagar Memória. Quer ajuda com " +
+                    "mais alguma coisa daqui?",
+            )
+        }
+        if (containsAny(
+                q, "como organizo", "organizar minha biblioteca",
+                "organiza minha biblioteca",
+                "como organizo minha biblioteca",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Começa pela aba Biblioteca: " +
+                    "lá seus animes ficam separados " +
+                    "e você vê onde parou. Quer que " +
+                    "eu separe algo dela pra hoje?",
+                chips = listOf(
+                    "O que tem na minha biblioteca?",
+                ),
+            )
+        }
+        // Correcao sem discussao (Ram bateria2):
+        // apelido/preferencia corrigida aceita na
+        // hora, sem defender a leitura velha.
+        val apelido = Regex(
+            "me chama de ([a-z0-9 ]{1,20}?)" +
+                "(?:,| nao| em vez|$)",
+        ).find(q)?.groupValues?.get(1)?.trim()
+        if (apelido != null && apelido.isNotBlank() &&
+            containsAny(
+                q, "na verdade", "corrige", "corrigindo",
+                "nao e", "em vez", "prefiro",
+            )
+        ) {
+            val nome = apelido.replaceFirstChar {
+                it.uppercase()
+            }
+            return ReiIaReply(
+                text = "Combinado, $nome! Já " +
+                    "corrigi aqui — se eu errar de " +
+                    "novo, me corrige que eu ajusto " +
+                    "na hora.",
+            )
+        }
+        // Contexto resumido (Ram bateria2):
+        // Continua / Corrigido / Falta, sem
+        // inventar o que nao esta na conversa.
+        if (containsAny(
+                q, "resume o que a gente combinou",
+                "o que ficou combinado",
+                "resume nossa conversa",
+                "o que a gente combinou",
+                "recapitulando",
+            )
+        ) {
+            val foco = session.focusTitle
+                ?: session.context.communityTitle
+            val continua = when {
+                foco != null ->
+                    "estamos falando de $foco"
+                memories.isNotEmpty() ->
+                    "guardei: " +
+                        memories.take(3)
+                            .joinToString("; ")
+                else -> "ainda não combinamos nada " +
+                    "específico"
+            }
+            return ReiIaReply(
+                text = "Continua: $continua. " +
+                    "Corrigido: vale a última coisa " +
+                    "que você me corrigiu. Falta: " +
+                    "você me dizer o próximo passo — " +
+                    "recomendação, nota ou comunidade " +
+                    "do AniList?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                ),
+            )
+        }
         // Social curto: saudacao pura, 1-2 frases.
         if (q in setOf(
                 "oi", "ola", "eai", "opa", "oi rei",
@@ -952,6 +1235,38 @@ class ReiIaBrain(
         val q = normalizeInformal(raw)
         var texto = r.text.trim()
         if (texto.isEmpty()) return r
+        // Estilo completo: nenhuma saida com as
+        // frases que o Reinan reprovou, comunidade
+        // sempre do AniList, sem orgulho.
+        texto = texto
+            .replace("eu acho que vale sim",
+                "vale a pena sim", ignoreCase = true)
+            .replace("acho que vale sim",
+                "vale a pena sim", ignoreCase = true)
+            .replace("se presta pela nota",
+                "se vale a pena pela nota",
+                ignoreCase = true)
+            .replace("presta pela nota",
+                "vale a pena pela nota",
+                ignoreCase = true)
+            .replace(", com orgulho", "",
+                ignoreCase = true)
+            .replace(" com orgulho", "",
+                ignoreCase = true)
+            .replace(
+                Regex(
+                    "feed da comunidade" +
+                        "(?! do AniList)",
+                    RegexOption.IGNORE_CASE,
+                ), "feed da comunidade do AniList",
+            )
+            .replace(
+                Regex(
+                    "forum da comunidade" +
+                        "(?! do AniList)",
+                    RegexOption.IGNORE_CASE,
+                ), "forum da comunidade do AniList",
+            )
         // Factual simples: 1 frase + card.
         val factuais = listOf(
             "quantos episodios", "quantas temporadas",
@@ -1019,6 +1334,54 @@ class ReiIaBrain(
             texto += " Quer que eu use isso pra " +
                 "separar uma recomendação pra hoje?"
         }
+        // Nao forcar indicacao (Ram bateria2): se
+        // nada cumpre os criterios, diz o conflito
+        // e oferece afrouxar um criterio, em vez
+        // de empurrar titulo errado.
+        if (r.cards.isEmpty() && containsAny(
+                q, "recomenda", "indica", "separa",
+            ) && containsAny(
+                normalizeInformal(texto),
+                "nao achei", "nao encontrei",
+                "nenhum", "sem resultado",
+            ) && "afrouxar" !in normalizeInformal(texto)
+        ) {
+            texto += " Prefiro nao forcar uma " +
+                "indicacao errada: quer afrouxar " +
+                "um criterio, tipo genero ou " +
+                "duracao?"
+            texto = texto
+                .replace("nao forcar", "não forçar")
+                .replace("indicacao", "indicação")
+                .replace("criterio", "critério")
+                .replace("genero", "gênero")
+                .replace("duracao", "duração")
+        }
+        // Teto estilo Nyx: com card, opiniao/nota/
+        // recomendação em ate 3 frases; detalhe
+        // pedido, multi-parte e listas com quebra
+        // de linha ficam intactos.
+        val detalhePedido = containsAny(
+            q, "detalha", "explica", "resume",
+            "sinopse", "conta mais", "porque",
+            "por que", "reviews", "forum", "feed",
+            "discussao", "quantos", "quem fez",
+        )
+        if (r.cards.isNotEmpty() && !detalhePedido &&
+            "\n" !in texto && containsAny(
+                q, "recomenda", "indica", "separa",
+                "vale a pena", "e bom", "nota de",
+                "qual a nota",
+            )
+        ) {
+            val frases = texto.split(
+                Regex("(?<=[.!?]) "),
+            ).filter { it.isNotBlank() }
+            if (frases.size > 3) {
+                texto = frases.take(3)
+                    .joinToString(" ").trim()
+            }
+        }
         // "mais" confirma que nao repete os de antes.
         if (q.trim().trimEnd('?', '!') in
             setOf("mais", "manda mais") &&
@@ -1027,8 +1390,17 @@ class ReiIaBrain(
         ) {
             texto += " Sem repetir os de antes."
         }
-        return if (texto == r.text.trim()) r
-        else r.copy(text = texto)
+        val chipsLimpos = r.chips.map { chip ->
+            chip.replace(
+                "feed da comunidade?",
+                "feed da comunidade do AniList?",
+                ignoreCase = true,
+            )
+        }
+        return if (texto == r.text.trim() &&
+            chipsLimpos == r.chips
+        ) r
+        else r.copy(text = texto, chips = chipsLimpos)
     }
 
     // Comunidade/fonte (L13-15): fonte sempre rotulada na saida —
@@ -38400,7 +38772,7 @@ class ReiIaBrain(
                 if (pronounTitle) {
                     return ReiIaReply(
                         "De qual anime? Me fala o nome que eu vejo se " +
-                            "presta pela nota dele no AniList.",
+                            "vale a pena pela nota dele no AniList.",
                         chips = defaultChips(),
                         context = session.context.copy(
                             intent = "community", communityKind = "geral",
