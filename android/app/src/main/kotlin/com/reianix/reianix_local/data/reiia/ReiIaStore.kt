@@ -44,11 +44,6 @@ class ReiIaStore(context: Context) {
     private val file = File(context.applicationContext.filesDir, "reiia/rei_ia_state_v1.json")
     private val mutex = sharedMutex
 
-    companion object {
-        // Um lock pro arquivo inteiro: duas telas do
-        // Rei nao gravam o mesmo tmp ao mesmo tempo.
-        private val sharedMutex = Mutex()
-    }
 
     suspend fun load(): ReiIaState = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -470,6 +465,9 @@ class ReiIaStore(context: Context) {
     }
 
     companion object {
+        // Um lock pro arquivo inteiro: duas telas do
+        // Rei nao gravam o mesmo tmp ao mesmo tempo.
+        private val sharedMutex = Mutex()
         const val MAX_MESSAGES = 200
         const val MAX_CONVERSATIONS = 50
         const val MAX_MEMORIES = 50
