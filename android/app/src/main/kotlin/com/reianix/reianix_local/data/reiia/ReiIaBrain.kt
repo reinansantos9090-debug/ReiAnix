@@ -6891,7 +6891,7 @@ class ReiIaBrain(
                         "recomendo da sua biblioteca local " +
                         "mesmo sem internet — só " +
                         "buscar no AniList precisa " +
-                        "de conexão."
+                        "de conexão. Como posso te ajudar hoje?"
             }
             // pAL: rest sempre — clausula
             // capturada e executavel por
@@ -27196,7 +27196,7 @@ class ReiIaBrain(
                                 "Achei a discussão do episódio $episode de $name no fórum do " +
                                     "AniList — cuidado com spoiler, tá?"
                             isMoreBatch -> "Mais tópicos de $name no fórum:"
-                            else -> "No fórum do AniList, o pessoal tá falando de $name nestes tópicos:"
+                            else -> "Olha só o que o pessoal tá comentando de $name no fórum do AniList:"
                         }
                         ReiIaReply(
                             if (semSpoiler) {
