@@ -2773,7 +2773,7 @@ class ReiIaBrain(
                     notaReal == null -> nota.text
                     notaReal >= 7.5 ->
                         "Recomendo sim — " +
-                            "$nomeOpiniao presta."
+                            "$nomeOpiniao é bom."
                     notaReal >= 6.0 ->
                         "Eu iria com calma — " +
                             "$nomeOpiniao é mediano."
@@ -5264,13 +5264,13 @@ class ReiIaBrain(
                             notaCard == null ->
                                 "O $nomeOrd é " +
                                     "${card.title}. " +
-                                    "Se presta, não " +
+                                    "Se é bom, não " +
                                     "consigo confirmar " +
                                     "só pelo card."
                             notaCard >= 7.5 ->
                                 "O $nomeOrd é " +
                                     "${card.title} " +
-                                    "e presta sim."
+                                    "e é bom sim."
                             notaCard >= 6.0 ->
                                 "O $nomeOrd é " +
                                     "${card.title}, " +
@@ -38117,7 +38117,7 @@ class ReiIaBrain(
             score == null -> reply.text
             containsAny(q, "superestimado", "superestimada") && score >= 7.5 ->
                 "Superestimado eu não acho não — " +
-                    "$nomeOpiniao presta."
+                    "$nomeOpiniao é bom."
             containsAny(q, "superestimado", "superestimada") && score >= 6.0 ->
                 "Um pouquinho superestimado eu " +
                     "acho sim — $nomeOpiniao é mediano."
@@ -38127,14 +38127,14 @@ class ReiIaBrain(
             containsAny(q, "subestimado", "subestimada") && score >= 7.5 ->
                 "Subestimado eu não acho não, ele " +
                     "já é bem reconhecido — " +
-                    "$nomeOpiniao presta."
+                    "$nomeOpiniao é bom."
             containsAny(q, "subestimado", "subestimada") ->
                 "Subestimado eu acho sim, merecia " +
                     "mais atenção."
             // p16: pika ou bucha — giria pedida, curto.
             containsAny(q, "pika", "bucha", "pedrada") && score >= 7.5 ->
                 "É pika sim, sem caô — " +
-                    "$nomeOpiniao presta."
+                    "$nomeOpiniao é bom."
             containsAny(q, "pika", "bucha", "pedrada") && score >= 6.0 ->
                 "Nem pika nem bucha: " +
                     "$nomeOpiniao fica no meio " +
@@ -38143,7 +38143,7 @@ class ReiIaBrain(
                 "Sendo sincero, tá mais pra bucha."
             score >= 7.5 ->
                 "Eu acho que vale sim. " +
-                    "$nomeOpiniao presta."
+                    "$nomeOpiniao é bom."
             score >= 6.0 ->
                 "Eu acho mediano, depende do seu " +
                     "gosto. $nomeOpiniao fica no " +

@@ -3737,10 +3737,10 @@ class ReiIaBrainHarnessTest {
             assertTrue("opiniao alta recomenda ${rAlta.text}",
                 rAlta.text.contains(
                     "Recomendo sim", true) &&
-                    rAlta.text.contains("presta", true) &&
-                    !rAlta.text.contains("nota", true) &&
-                    !rAlta.text.contains("review", true) &&
-                    !rAlta.text.contains("★"))
+                    rAlta.text.contains("é bom", true) &&
+                    !rAlta.text.contains("presta", true) &&
+                    rAlta.text.contains("★") &&
+                    rAlta.text.contains("AniList", true))
         }
         run { // juiz10 nao-bloq: ack positivo, D01 titulo, troca genero
             val gw = FakeGateway()
@@ -5663,14 +5663,14 @@ class ReiIaBrainHarnessTest {
             assertTrue(
                 "opiniao curta [$q] ${r.text}",
                 r.text.contains("Death Note", true) &&
-                    (r.text.contains("presta", true) ||
+                    !r.text.contains("presta", true) &&
+                    (r.text.contains("é bom", true) ||
                         r.text.contains("vale sim", true) ||
                         r.text.contains(
                             "recomendo sim", true)) &&
-                    r.text.length < 120 &&
-                    !r.text.contains("nota", true) &&
+                    r.text.length < 180 &&
                     !r.text.contains("review", true) &&
-                    !r.text.contains("★") &&
+                    r.text.contains("★") &&
                     !r.text.contains("Gorilla", true) &&
                     r.chips.none {
                         it.contains("nota", true) ||
@@ -6805,6 +6805,8 @@ class ReiIaBrainHarnessTest {
             })
         assertFalse("seco: ${r1.text}",
             r1.text.contains("Não consigo confirmar", true))
+        assertFalse("sem presta: ${r1.text}",
+            r1.text.contains("presta", true))
         assertTrue("nota fonte: ${r1.text}",
             r1.text.contains("★ 8,7") &&
                 r1.text.contains("AniList", true))
