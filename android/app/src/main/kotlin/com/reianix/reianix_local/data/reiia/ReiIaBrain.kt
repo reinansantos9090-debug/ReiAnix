@@ -20590,17 +20590,6 @@ class ReiIaBrain(
         // lista/memoria/email na conversa privada).
         b2LegitimoReply(q, session, memories)
             ?.let { return it }
-        // pAJ: direct chamada com contexto inteiro.
-        pAIfixDirectReply(
-            q, session, personality, memories,
-            memoryEnabled,
-        )?.let { return it }
-        pJCanonicalDelivery(q)?.let { canonical ->
-            return replyDispatch(
-                canonical, personality, session, memories,
-                memoryEnabled,
-            )
-        }
         // B3-fix: forum/comentarios gerais pedidos
         // de cara executam na comunidade ANTES das
         // Partes: dentro de communityReply kind/
@@ -20620,6 +20609,17 @@ class ReiIaBrain(
         if (b3GeralDeCara) {
             communityReply(q, session, quotedTitle)
                 ?.let { return it }
+        }
+        // pAJ: direct chamada com contexto inteiro.
+        pAIfixDirectReply(
+            q, session, personality, memories,
+            memoryEnabled,
+        )?.let { return it }
+        pJCanonicalDelivery(q)?.let { canonical ->
+            return replyDispatch(
+                canonical, personality, session, memories,
+                memoryEnabled,
+            )
         }
         // pK: chamada sft — familias do treinopro2-16-sft
         // antes de retry/correcao generica sequestrarem
