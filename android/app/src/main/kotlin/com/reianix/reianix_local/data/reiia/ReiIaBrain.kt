@@ -3118,1034 +3118,1034 @@ class ReiIaBrain(
         val estadoHumorNegado =
             gatilhosHumor.isNotEmpty() &&
                 !humorPositivo
-        val kindNovo = containsAny(
-            q, "episodio", "temporada", "nota",
-            "review", "forum", "feed",
-        )
-        val loteBloqueado = negacaoVerbo || kindNovo
-        // Titulo nomeado que nao e o do contexto:
-        // sobra token fora do vocabulario da
-        // familia e fora do titulo velho.
-        fun tituloNovoComunidade(): Boolean {
-            val base = ctx.communityTitle
-                ?.let { normalizeInformal(it) }
-                ?.split(" ")?.toSet().orEmpty()
-            val vocab = setOf(
-                "qual", "temporada", "melhor",
-                "gostou", "gostaram", "mais",
-                "menos", "ja", "saiu", "sai",
-                "ainda", "nao", "e", "ou", "de",
-                "do", "da", "das", "dos", "a",
-                "o", "as", "os", "um", "uma",
-                "esse", "essa", "dele", "dela",
-                "povo", "pessoal", "voce", "acha",
-                "entre", "primeira", "segunda",
-                "terceira", "quarta", "quinta",
-                "sexta", "nota", "review",
-                "forum", "feed", "foi", "era",
-                "que", "em", "no", "na", "pra",
-                "para", "com", "sem", "ai",
-                // R12 juiz11-2: funcao/pronome curto
-                // e vocabulario; titulo curto real
-                // ("k", "86") nao e.
-                "me", "te", "se", "eu", "vc", "ta",
-                "to", "ne", "eh", "uns", "umas",
-                "ao", "aos", "pelo", "pela",
-                "ele", "ela", "eles", "elas",
-                "isso", "isto", "aquilo", "lancou",
-                "lanca", "estreou", "vem", "vai",
-                "tem", "ser", "ver", "diz", "fala",
-                "conta", "sabe", "quer", "quero",
+        // Quebra anti-VerifyError: cauda pBC em funcao local.
+        suspend fun pBCParteFinal(): ReiIaReply? {
+            val kindNovo = containsAny(
+                q, "episodio", "temporada", "nota",
+                "review", "forum", "feed",
             )
-            val toks = q.split(" ")
-                .filter { it.isNotBlank() }
-            return toks.withIndex().any { (i, tok) ->
-                // R12 juiz11-2: numerico/curto fora
-                // do titulo do contexto tambem e
-                // titulo novo ("86 ja saiu?" apos
-                // nota de outro nao responde pelo
-                // velho); so numero colado em
-                // "temporada" e ordinal conhecido.
-                val ordinalTemporada =
-                    (tok.toIntOrNull() != null ||
-                        Regex("""\d+a""")
-                            .matches(tok)) &&
-                        (toks.getOrNull(i + 1) ==
-                            "temporada" ||
-                            toks.getOrNull(i - 1) ==
-                            "temporada")
-                tok !in vocab && tok !in base &&
-                    !ordinalTemporada
-            }
-        }
-        // R10 B03/B10: temporada solta apos nota e
-        // correcao de temporada do MESMO titulo —
-        // executa a nota daquela temporada, nunca
-        // cai no menu nem busca "segunda temporada"
-        // como titulo.
-        val temporadaSolta = Regex(
-            """^(?:e\s+)?(?:nao,?\s*)?(?:a\s+)?""" +
-                """(primeira|segunda|terceira|quarta|""" +
-                """quinta|sexta)\s+temporada$""",
-        ).find(q)
-        if (temporadaSolta != null &&
-            ctx.communityTitle != null
-        ) {
-            val n = when (temporadaSolta.groupValues[1]) {
-                "primeira" -> 1; "segunda" -> 2
-                "terceira" -> 3; "quarta" -> 4
-                "quinta" -> 5; else -> 6
-            }
-            val base = ctx.communityTitle.replace(
-                Regex("""\s+\d+$"""), "",
-            )
-            return communityNotaReply(
-                q, "$base $n", "nota",
-                ctx.copy(
-                    communityTitle = null,
-                    communityAniListId = null,
-                ),
-                temporadaPedida = true,
-            )
-        }
-        // R10 B03: "o povo gostou mais de qual" apos
-        // temporadas do mesmo titulo compara a nota
-        // das duas de verdade, sem inventar vencedor.
-        if (containsAny(
-                q, "gostou mais de qual",
-                "qual gostaram mais",
-                "qual temporada e melhor",
-                "qual e melhor das temporadas",
-            ) && ctx.communityTitle != null &&
-            !tituloNovoComunidade() &&
-            !containsAny(q, " ou ")
-        ) {
-            val base = ctx.communityTitle.replace(
-                Regex("""\s+\d+$"""), "",
-            )
-            val nAtual = Regex("""\s+(\d+)$""")
-                .find(ctx.communityTitle)
-                ?.groupValues?.get(1)?.toIntOrNull()
-                ?: 2
-            val notaBase = gateway.comunidadeNota(
-                base, knownId = null,
-                language = ctx.language ?: "pt",
-            )
-            val notaTemp = gateway.comunidadeNota(
-                "$base $nAtual", knownId = null,
-                language = ctx.language ?: "pt",
-            )
-            val sBase = (notaBase as? AiResult.Ok)
-                ?.value?.averageScore
-            val sTemp = (notaTemp as? AiResult.Ok)
-                ?.value?.averageScore
-            if (sBase != null && sTemp != null) {
-                val ordNome = listOf(
-                    "primeira", "segunda", "terceira",
-                    "quarta", "quinta", "sexta",
-                ).getOrElse(nAtual - 1) { "${nAtual}a" }
-                val veredito = when {
-                    sTemp > sBase ->
-                        "o povo gostou mais da " +
-                            "$ordNome temporada"
-                    sBase > sTemp ->
-                        "o povo gostou mais da " +
-                            "primeira temporada"
-                    else -> "as duas temporadas " +
-                        "tão empatadas na nota"
+            val loteBloqueado = negacaoVerbo || kindNovo
+            // Titulo nomeado que nao e o do contexto:
+            // sobra token fora do vocabulario da
+            // familia e fora do titulo velho.
+            fun tituloNovoComunidade(): Boolean {
+                val base = ctx.communityTitle
+                    ?.let { normalizeInformal(it) }
+                    ?.split(" ")?.toSet().orEmpty()
+                val vocab = setOf(
+                    "qual", "temporada", "melhor",
+                    "gostou", "gostaram", "mais",
+                    "menos", "ja", "saiu", "sai",
+                    "ainda", "nao", "e", "ou", "de",
+                    "do", "da", "das", "dos", "a",
+                    "o", "as", "os", "um", "uma",
+                    "esse", "essa", "dele", "dela",
+                    "povo", "pessoal", "voce", "acha",
+                    "entre", "primeira", "segunda",
+                    "terceira", "quarta", "quinta",
+                    "sexta", "nota", "review",
+                    "forum", "feed", "foi", "era",
+                    "que", "em", "no", "na", "pra",
+                    "para", "com", "sem", "ai",
+                    // R12 juiz11-2: funcao/pronome curto
+                    // e vocabulario; titulo curto real
+                    // ("k", "86") nao e.
+                    "me", "te", "se", "eu", "vc", "ta",
+                    "to", "ne", "eh", "uns", "umas",
+                    "ao", "aos", "pelo", "pela",
+                    "ele", "ela", "eles", "elas",
+                    "isso", "isto", "aquilo", "lancou",
+                    "lanca", "estreou", "vem", "vai",
+                    "tem", "ser", "ver", "diz", "fala",
+                    "conta", "sabe", "quer", "quero",
+                )
+                val toks = q.split(" ")
+                    .filter { it.isNotBlank() }
+                return toks.withIndex().any { (i, tok) ->
+                    // R12 juiz11-2: numerico/curto fora
+                    // do titulo do contexto tambem e
+                    // titulo novo ("86 ja saiu?" apos
+                    // nota de outro nao responde pelo
+                    // velho); so numero colado em
+                    // "temporada" e ordinal conhecido.
+                    val ordinalTemporada =
+                        (tok.toIntOrNull() != null ||
+                            Regex("""\d+a""")
+                                .matches(tok)) &&
+                            (toks.getOrNull(i + 1) ==
+                                "temporada" ||
+                                toks.getOrNull(i - 1) ==
+                                "temporada")
+                    tok !in vocab && tok !in base &&
+                        !ordinalTemporada
                 }
-                return ReiIaReply(
-                    "Comparando a nota da " +
-                        "comunidade de $base: " +
-                        "$veredito — primeira " +
-                        "temporada com ★ " +
-                        String.format(
-                            Locale("pt", "BR"),
-                            "%.1f", sBase / 10.0,
-                        ) + " e a $ordNome com ★ " +
-                        String.format(
-                            Locale("pt", "BR"),
-                            "%.1f", sTemp / 10.0,
-                        ) + ".",
-                    chips = defaultChips(),
-                    context = ctx,
-                )
             }
-        }
-        // R10 B10: "se ainda nao saiu, fala logo"
-        // apos temporada responde daquela temporada
-        // com a nota que existe, sem enrolar.
-        if (containsAny(
-                q, "ainda nao saiu", "nao saiu ainda",
-                "ja saiu",
-            ) && ctx.communityTitle != null &&
-            q.split(" ").size <= 8 &&
-            !tituloNovoComunidade()
-        ) {
-            return communityNotaReply(
-                q, ctx.communityTitle, "nota", ctx,
-                temporadaPedida = true,
-            )
-        }
-        // R10 R8: retry curto apos consulta de
-        // comunidade re-executa a MESMA consulta
-        // (kind+titulo do contexto), nao vira menu
-        // nem lote. Pendencia de verdade (pausa)
-        // segue o caminho antigo de retry.
-        val retryCurto = q in setOf(
-            "tenta de novo", "tenta de novo ai",
-            "tentar de novo", "de novo",
-            "repete ai", "repete", "vai de novo",
-            // R11 B11: outra vez/novamente e o
-            // mesmo retry, nao titulo novo.
-            "tenta outra vez", "outra vez",
-            "tenta novamente", "novamente",
-            "vai outra vez",
-        ) || Regex(
-            """^(?:vai|tenta|tentar)\s+""" +
-                """(?:de novo|outra vez|""" +
-                """novamente)(?:,?\s+mas\s+""" +
-                """(?:e|eh)\s+(?:a|o)\s+""" +
-                """(?:nota|reviews?|forum|feed)""" +
-                """(?:\s+mesmo)?)?$""",
-        ).containsMatchIn(q)
-        if (retryCurto &&
-            ctx.pendingRequest == null &&
-            ctx.suspendedRequest == null &&
-            ctx.communityTitle != null
-        ) {
-            val titulo = ctx.communityTitle
-            // R11 A12: kind nomeado no retry e
-            // ordem ("mas e a nota mesmo").
-            val kindRetry = when {
-                containsAny(q, "nota") -> "nota"
-                containsAny(q, "review") -> "review"
-                containsAny(q, "forum") -> "forum"
-                containsAny(q, "feed") -> "feed"
-                else -> ctx.communityKind
-            }
-            return when (kindRetry) {
-                "review", "reviews" ->
-                    communityReviewsReply(
-                        titulo, 2, "", ctx, 0, false,
-                    )
-                "forum" -> communityForumReply(
-                    titulo, ctx.communityEpisode,
-                    2, "", ctx, 0, false,
-                )
-                "feed" -> communityFeedReply(
-                    titulo, 2, "", ctx, 0,
-                )
-                else -> communityNotaReply(
-                    q, titulo, "nota", ctx,
-                )
-            }
-        }
-        // R10 A08: "voce recomenda <titulo>?" e
-        // opiniao sobre o titulo nomeado, nao pedido
-        // de lista — responde sim/nao pela nota da
-        // comunidade, curto. Genero/qty/fonte na
-        // frase derrubam pro dispatch de lista.
-        val opiniaoTitulo = Regex(
-            """^(?:voce\s+)?(?:recomenda|indica)\s+""" +
-                """(.+?)(?:\s+fala ai|\s+sem enrolar|""" +
-                """\s+vale a pena)?$""",
-        ).find(q) ?: Regex(
-            // R11 D11: "presta esse X ou e perda
-            // de tempo" e opiniao do titulo, sem
-            // precisar da palavra recomenda.
-            """^(?:presta|vale a pena(?:\s+ver)?)""" +
-                """\s+(?:esse\s+|essa\s+|o\s+|a\s+)?""" +
-                """(.+?)(?:\s+ou\s+(?:e|eh)\s+""" +
-                """(?:perda|perca) de tempo)?$""",
-        ).find(q)
-        if (opiniaoTitulo != null &&
-            !negacaoVerboRaw &&
-            genreOf(q) == null &&
-            parseQuantity(q) == null &&
-            sourceOf(q) == null &&
-            !containsAny(
-                q, "nota", "review", "forum", "feed",
-                "temporada", "episodio", "biblioteca",
-                "anilist", "outro", "outra", "mais",
-            )
-        ) {
-            val titulo = opiniaoTitulo.groupValues[1]
-                .trim()
-                .takeIf {
-                    it.isNotBlank() &&
-                        it !in setOf(
-                            "um anime", "anime", "algo",
-                            "algum", "alguma coisa",
-                            "esse", "essa", "ele", "ela",
-                            "primeiro", "segundo",
-                            "terceiro", "ultimo",
-                        ) && !it.startsWith("um ") &&
-                        !it.startsWith("uma ") &&
-                        // R16: "indica filme pra ver
-                        // com meu namorado hj" e
-                        // pedido de filme, nao opiniao
-                        // sobre titulo "filme".
-                        it != "filme" &&
-                        !it.startsWith("filme ") &&
-                        it != "anime" &&
-                        !it.startsWith("anime ") &&
-                        batch.none { c ->
-                            normalizeInformal(c.title) ==
-                                it
-                        }
+            // R10 B03/B10: temporada solta apos nota e
+            // correcao de temporada do MESMO titulo —
+            // executa a nota daquela temporada, nunca
+            // cai no menu nem busca "segunda temporada"
+            // como titulo.
+            val temporadaSolta = Regex(
+                """^(?:e\s+)?(?:nao,?\s*)?(?:a\s+)?""" +
+                    """(primeira|segunda|terceira|quarta|""" +
+                    """quinta|sexta)\s+temporada$""",
+            ).find(q)
+            if (temporadaSolta != null &&
+                ctx.communityTitle != null
+            ) {
+                val n = when (temporadaSolta.groupValues[1]) {
+                    "primeira" -> 1; "segunda" -> 2
+                    "terceira" -> 3; "quarta" -> 4
+                    "quinta" -> 5; else -> 6
                 }
-                ?.let { cleanCommunityTitle(it) ?: it }
-            if (titulo != null) {
-                val nota = communityNotaReply(
-                    q, titulo, "nota", ctx,
+                val base = ctx.communityTitle.replace(
+                    Regex("""\s+\d+$"""), "",
                 )
-                // R11 juiz10-3: veredito so com
-                // nota real e limiar declarado —
-                // falha/vazio/sem nota nao vira
-                // "recomendo sim" inventado.
-                val notaReal = Regex(
-                    """★\s*(\d+)[.,](\d)""",
-                ).find(nota.text)?.let {
-                    it.groupValues[1].toDouble() +
-                        it.groupValues[2].toDouble() /
-                        10.0
-                }
-                // Opiniao presta curta: veredito
-                // so, sem nota/review nao pedida
-                // (nota interna so decide o sim/nao).
-                val nomeOpiniao =
-                    nota.cards.firstOrNull()?.title
-                        ?: titulo
-                // Print 2026-12-24: sem nota, o motivo
-                // exato da consulta (nao achei/pausa/
-                // offline/sem nota) vai na resposta,
-                // nunca "nao consigo confirmar" seco.
-                val veredito = when {
-                    notaReal == null -> nota.text
-                    notaReal >= 7.5 ->
-                        "Vale a pena sim — " +
-                            "$nomeOpiniao é bom."
-                    notaReal >= 6.0 ->
-                        "Vale a pena dar uma olhada, " +
-                            "mas sem esperar muito — " +
-                            "$nomeOpiniao é mediano."
-                    else ->
-                        "Eu passaria esse — " +
-                            "$nomeOpiniao não " +
-                            "empolga tanto."
-                }
-                return nota.copy(
-                    text = if (notaReal == null) veredito else
-                        veredito +
-                            (if (notaReal >= 6.0)
-                                opiniaoMotivo(nota.cards.firstOrNull())
-                            else "") +
-                            " Tá com ★ " +
-                            String.format(
-                                java.util.Locale("pt", "BR"),
-                                "%.1f", notaReal,
-                            ).replace(".", ",") +
-                            " no AniList.",
-                    chips = defaultChips(),
-                )
-            }
-        }
-        // R10 D03: instrucao de idioma no fim nao
-        // sequestra o pedido — "me fala de X
-        // respondendo em portugues" executa o
-        // pedido sem a instrucao, em portugues.
-        val semIdioma = q.replace(
-            Regex(
-                """\s+(respondendo em portugues|""" +
-                    """respondendo em ingles|""" +
-                    """em portugues|in english|""" +
-                    """responde em portugues)$""",
-            ), "",
-        ).trim()
-        if (semIdioma != q &&
-            !containsAny(
-                q, "nao me fala", "nao fala de",
-                "nao me conta", "nao conta de",
-            ) && Regex(
-                """^(me fala de|me conta de|""" +
-                    """fala de|conta de|sobre)\s+\S""",
-            ).containsMatchIn(semIdioma)
-        ) {
-            // R10 D03: titulo japones conhecido
-            // resolve pro nome que a comunidade
-            // conhece, sem perder o pedido.
-            val canonico = semIdioma.replace(
-                "shingeki no kyojin",
-                "attack on titan",
-            )
-            val tentativa = replyDispatch(
-                canonico, personality, session,
-                memories, memoryEnabled,
-            )
-            val titulo = Regex(
-                """^(?:me fala de|me conta de|""" +
-                    """fala de|conta de|sobre)\s+(.+)$""",
-            ).find(canonico)?.groupValues?.get(1)
-                ?.trim()
-                ?.let { cleanCommunityTitle(it) ?: it }
-            if (titulo == null ||
-                tentativa.cards.isNotEmpty() ||
-                tentativa.text.contains(titulo, true) &&
-                !containsAny(
-                    tentativa.text,
-                    "não fechei", "nao fechei",
-                )
-            ) return tentativa
-            return communityNotaReply(
-                canonico, titulo, "nota", ctx,
-            )
-        }
-        // Juiz9-1/R11: negacaoVerbo/kindNovo/
-        // loteBloqueado definidos no topo do
-        // pBC (guarda comum das familias novas).
-        // R10 E09: "deixa um anime pra eu ver
-        // amanha" e pedido de 1 card, nao social.
-        if (containsAny(
-                q, "deixa um anime", "separa um anime",
-                "deixa um pra", "guarda um anime",
-            ) && containsAny(
-                q, "amanha", "depois", "mais tarde",
-            ) && !negacaoVerboRaw &&
-            !containsAny(
-                q, "nao deixa", "nao guarda",
-                "nao separa",
-            )
-        ) {
-            val novo = synthesizeRecommend(
-                personality, session, memories,
-                memoryEnabled, quantity = 1,
-                // R11 juiz10-3: explicito manda;
-                // ctx depois; default so no fim.
-                genre = genreOf(q) ?: ctx.genre
-                    ?: "Romance",
-                source = sourceOf(q) ?: ctx.source
-                    ?: "anilist",
-                seedTitle = null, shortOnly = false,
-                longOnly = false, trending = false,
-                excludeShown = true,
-            )
-            if (novo.cards.isNotEmpty()) {
-                return novo.copy(
-                    text = "Deixei um pra você ver " +
-                        "amanhã: " + novo.text,
-                )
-            }
-        }
-        // R10 B06: "pausa: nota de X" e interrupcao
-        // com pedido novo — executa o pedido apos
-        // a pausa, sem perder o assunto anterior
-        // do historico pra volta seguinte.
-        if (q.startsWith("pausa ") &&
-            containsAny(
-                q, "nota", "review", "forum", "feed",
-            )
-        ) {
-            val pedido = q.removePrefix("pausa ")
-                .trim()
-            val tituloNota = Regex(
-                """nota (?:de|do|da) (.+)$""",
-            ).find(pedido)?.groupValues?.get(1)
-                ?.trim()
-                ?.let { cleanCommunityTitle(it) ?: it }
-            if (tituloNota != null) {
                 return communityNotaReply(
-                    pedido, tituloNota, "nota", ctx,
+                    q, "$base $n", "nota",
+                    ctx.copy(
+                        communityTitle = null,
+                        communityAniListId = null,
+                    ),
+                    temporadaPedida = true,
                 )
             }
-            return replyDispatch(
-                pedido, personality, session,
-                memories, memoryEnabled,
-            )
-        }
-        // R10 B05: "esse que voce mandou tem?"
-        // apos restricao de violencia responde do
-        // atributo pedido, sem inventar dado.
-        if (Regex(
-                """^esse(?: que voce mandou)? tem$""",
-            ).containsMatchIn(q) &&
-            session.history.any {
-                it.fromUser &&
-                    normalizeInformal(it.text)
-                        .contains("violencia")
+            // R10 B03: "o povo gostou mais de qual" apos
+            // temporadas do mesmo titulo compara a nota
+            // das duas de verdade, sem inventar vencedor.
+            if (containsAny(
+                    q, "gostou mais de qual",
+                    "qual gostaram mais",
+                    "qual temporada e melhor",
+                    "qual e melhor das temporadas",
+                ) && ctx.communityTitle != null &&
+                !tituloNovoComunidade() &&
+                !containsAny(q, " ou ")
+            ) {
+                val base = ctx.communityTitle.replace(
+                    Regex("""\s+\d+$"""), "",
+                )
+                val nAtual = Regex("""\s+(\d+)$""")
+                    .find(ctx.communityTitle)
+                    ?.groupValues?.get(1)?.toIntOrNull()
+                    ?: 2
+                val notaBase = gateway.comunidadeNota(
+                    base, knownId = null,
+                    language = ctx.language ?: "pt",
+                )
+                val notaTemp = gateway.comunidadeNota(
+                    "$base $nAtual", knownId = null,
+                    language = ctx.language ?: "pt",
+                )
+                val sBase = (notaBase as? AiResult.Ok)
+                    ?.value?.averageScore
+                val sTemp = (notaTemp as? AiResult.Ok)
+                    ?.value?.averageScore
+                if (sBase != null && sTemp != null) {
+                    val ordNome = listOf(
+                        "primeira", "segunda", "terceira",
+                        "quarta", "quinta", "sexta",
+                    ).getOrElse(nAtual - 1) { "${nAtual}a" }
+                    val veredito = when {
+                        sTemp > sBase ->
+                            "o povo gostou mais da " +
+                                "$ordNome temporada"
+                        sBase > sTemp ->
+                            "o povo gostou mais da " +
+                                "primeira temporada"
+                        else -> "as duas temporadas " +
+                            "tão empatadas na nota"
+                    }
+                    return ReiIaReply(
+                        "Comparando a nota da " +
+                            "comunidade de $base: " +
+                            "$veredito — primeira " +
+                            "temporada com ★ " +
+                            String.format(
+                                Locale("pt", "BR"),
+                                "%.1f", sBase / 10.0,
+                            ) + " e a $ordNome com ★ " +
+                            String.format(
+                                Locale("pt", "BR"),
+                                "%.1f", sTemp / 10.0,
+                            ) + ".",
+                        chips = defaultChips(),
+                        context = ctx,
+                    )
+                }
             }
-        ) {
-            val foco = session.focusTitle
-                ?: ctx.focusTitle
-                ?: batch.firstOrNull()?.title
-            return ReiIaReply(
-                "Violência nesse" +
-                    (foco?.let { " ($it)" } ?: "") +
-                    " eu não consigo confirmar " +
-                    "pelo card — não tenho esse " +
-                    "dado aqui, então confere a " +
-                    "classificação antes de ver " +
-                    "com ele.",
-                chips = defaultChips(),
-                context = ctx.copy(
-                    pendingOffer = null,
-                    pendingRequest = null,
-                ),
-            )
-        }
-        // R10 B05: filme pra ver com pai/familia
-        // entrega 1 card declarando o filtro de
-        // classificacao que nao existe aqui.
-        // R12 juiz11-1: "nao quero filme pra
-        // familia" nega pelo quero; positivo que
-        // libera tem que pedir filme+acompanhante
-        // de novo ("quero filme com minha mae"),
-        // "quero 2 de acao" nao libera o negado.
-        // R16 juiz15-2/4 + advogado B/D: fonte
-        // unica de acompanhante (token, nunca
-        // substring: "vo" nao casa "voce") e de
-        // verbos de filme (sugerir/trazer
-        // entram no gate e no ack tambem).
-        val filmeVerbos = arrayOf(
-            "quero", "queria", "querer",
-            "indica", "indicar", "recomenda",
-            "recomendar", "manda", "mandar",
-            "separa", "separar", "passa",
-            "passar", "sugere", "sugerir",
-            "traz", "trazer",
-        )
-        val acompTermoAlt =
-            "irmaozinho|irmaozinha|irmao|irma|" +
-                "namorada|namorado|esposa|marido|" +
-                "familia|crianca|filho|filha|" +
-                "pais|mae|pai|avo|vovo|vo"
-        fun canonicoAcomp(termo: String): String =
-            when (termo) {
-                "irmaozinho", "irmaozinha" -> "irmao"
-                "avo", "vovo", "vo" -> "vo"
-                else -> termo
+            // R10 B10: "se ainda nao saiu, fala logo"
+            // apos temporada responde daquela temporada
+            // com a nota que existe, sem enrolar.
+            if (containsAny(
+                    q, "ainda nao saiu", "nao saiu ainda",
+                    "ja saiu",
+                ) && ctx.communityTitle != null &&
+                q.split(" ").size <= 8 &&
+                !tituloNovoComunidade()
+            ) {
+                return communityNotaReply(
+                    q, ctx.communityTitle, "nota", ctx,
+                    temporadaPedida = true,
+                )
             }
-        fun nomeAcomp(
-            canonico: String,
-            possessivo: String?,
-        ): String = when (canonico) {
-            "mae" -> "sua mãe"
-            "pai" -> "seu pai"
-            "pais" -> "seus pais"
-            "irmao" -> "seu irmão"
-            "irma" -> "sua irmã"
-            "vo" -> if (possessivo == "meu") {
-                "seu avô"
-            } else "sua vó"
-            "namorada" -> "sua namorada"
-            "namorado" -> "seu namorado"
-            "esposa" -> "sua esposa"
-            "marido" -> "seu marido"
-            "crianca" -> "uma criança"
-            "filho" -> "seu filho"
-            "filha" -> "sua filha"
-            else -> "a família"
-        }
-        // Acompanhante de companhia: com/pra +
-        // possessivo/artigo opcional + termo.
-        // Mencao ("filme da irma do
-        // protagonista", "sem minha irma") nao
-        // conta.
-        fun acompanhantesDe(
-            texto: String,
-        ): List<Pair<String, String?>> {
-            val comPra = Regex(
-                """\b(?:com|pra|para)\s+""" +
-                    """(?:ver\s+com\s+|assistir\s+""" +
-                    """com\s+)?(meu|minha|meus|""" +
-                    """minhas|a|o|as|os)?\s*""" +
-                    """($acompTermoAlt)s?\b""",
-            ).findAll(texto).map { m ->
-                m.range.first to
-                    (canonicoAcomp(
-                        m.groupValues[2],
-                    ) to m.groupValues[1]
-                        .ifBlank { null })
-            }.toList()
-            // Lista na mesma clausula: "com meu
-            // pai e minha mae" sao dois.
-            val listaE = if (comPra.isEmpty()) {
-                emptyList()
-            } else {
+            // R10 R8: retry curto apos consulta de
+            // comunidade re-executa a MESMA consulta
+            // (kind+titulo do contexto), nao vira menu
+            // nem lote. Pendencia de verdade (pausa)
+            // segue o caminho antigo de retry.
+            val retryCurto = q in setOf(
+                "tenta de novo", "tenta de novo ai",
+                "tentar de novo", "de novo",
+                "repete ai", "repete", "vai de novo",
+                // R11 B11: outra vez/novamente e o
+                // mesmo retry, nao titulo novo.
+                "tenta outra vez", "outra vez",
+                "tenta novamente", "novamente",
+                "vai outra vez",
+            ) || Regex(
+                """^(?:vai|tenta|tentar)\s+""" +
+                    """(?:de novo|outra vez|""" +
+                    """novamente)(?:,?\s+mas\s+""" +
+                    """(?:e|eh)\s+(?:a|o)\s+""" +
+                    """(?:nota|reviews?|forum|feed)""" +
+                    """(?:\s+mesmo)?)?$""",
+            ).containsMatchIn(q)
+            if (retryCurto &&
+                ctx.pendingRequest == null &&
+                ctx.suspendedRequest == null &&
+                ctx.communityTitle != null
+            ) {
+                val titulo = ctx.communityTitle
+                // R11 A12: kind nomeado no retry e
+                // ordem ("mas e a nota mesmo").
+                val kindRetry = when {
+                    containsAny(q, "nota") -> "nota"
+                    containsAny(q, "review") -> "review"
+                    containsAny(q, "forum") -> "forum"
+                    containsAny(q, "feed") -> "feed"
+                    else -> ctx.communityKind
+                }
+                return when (kindRetry) {
+                    "review", "reviews" ->
+                        communityReviewsReply(
+                            titulo, 2, "", ctx, 0, false,
+                        )
+                    "forum" -> communityForumReply(
+                        titulo, ctx.communityEpisode,
+                        2, "", ctx, 0, false,
+                    )
+                    "feed" -> communityFeedReply(
+                        titulo, 2, "", ctx, 0,
+                    )
+                    else -> communityNotaReply(
+                        q, titulo, "nota", ctx,
+                    )
+                }
+            }
+            // R10 A08: "voce recomenda <titulo>?" e
+            // opiniao sobre o titulo nomeado, nao pedido
+            // de lista — responde sim/nao pela nota da
+            // comunidade, curto. Genero/qty/fonte na
+            // frase derrubam pro dispatch de lista.
+            val opiniaoTitulo = Regex(
+                """^(?:voce\s+)?(?:recomenda|indica)\s+""" +
+                    """(.+?)(?:\s+fala ai|\s+sem enrolar|""" +
+                    """\s+vale a pena)?$""",
+            ).find(q) ?: Regex(
+                // R11 D11: "presta esse X ou e perda
+                // de tempo" e opiniao do titulo, sem
+                // precisar da palavra recomenda.
+                """^(?:presta|vale a pena(?:\s+ver)?)""" +
+                    """\s+(?:esse\s+|essa\s+|o\s+|a\s+)?""" +
+                    """(.+?)(?:\s+ou\s+(?:e|eh)\s+""" +
+                    """(?:perda|perca) de tempo)?$""",
+            ).find(q)
+            if (opiniaoTitulo != null &&
+                !negacaoVerboRaw &&
+                genreOf(q) == null &&
+                parseQuantity(q) == null &&
+                sourceOf(q) == null &&
+                !containsAny(
+                    q, "nota", "review", "forum", "feed",
+                    "temporada", "episodio", "biblioteca",
+                    "anilist", "outro", "outra", "mais",
+                )
+            ) {
+                val titulo = opiniaoTitulo.groupValues[1]
+                    .trim()
+                    .takeIf {
+                        it.isNotBlank() &&
+                            it !in setOf(
+                                "um anime", "anime", "algo",
+                                "algum", "alguma coisa",
+                                "esse", "essa", "ele", "ela",
+                                "primeiro", "segundo",
+                                "terceiro", "ultimo",
+                            ) && !it.startsWith("um ") &&
+                            !it.startsWith("uma ") &&
+                            // R16: "indica filme pra ver
+                            // com meu namorado hj" e
+                            // pedido de filme, nao opiniao
+                            // sobre titulo "filme".
+                            it != "filme" &&
+                            !it.startsWith("filme ") &&
+                            it != "anime" &&
+                            !it.startsWith("anime ") &&
+                            batch.none { c ->
+                                normalizeInformal(c.title) ==
+                                    it
+                            }
+                    }
+                    ?.let { cleanCommunityTitle(it) ?: it }
+                if (titulo != null) {
+                    val nota = communityNotaReply(
+                        q, titulo, "nota", ctx,
+                    )
+                    // R11 juiz10-3: veredito so com
+                    // nota real e limiar declarado —
+                    // falha/vazio/sem nota nao vira
+                    // "recomendo sim" inventado.
+                    val notaReal = Regex(
+                        """★\s*(\d+)[.,](\d)""",
+                    ).find(nota.text)?.let {
+                        it.groupValues[1].toDouble() +
+                            it.groupValues[2].toDouble() /
+                            10.0
+                    }
+                    // Opiniao presta curta: veredito
+                    // so, sem nota/review nao pedida
+                    // (nota interna so decide o sim/nao).
+                    val nomeOpiniao =
+                        nota.cards.firstOrNull()?.title
+                            ?: titulo
+                    // Print 2026-12-24: sem nota, o motivo
+                    // exato da consulta (nao achei/pausa/
+                    // offline/sem nota) vai na resposta,
+                    // nunca "nao consigo confirmar" seco.
+                    val veredito = when {
+                        notaReal == null -> nota.text
+                        notaReal >= 7.5 ->
+                            "Vale a pena sim — " +
+                                "$nomeOpiniao é bom."
+                        notaReal >= 6.0 ->
+                            "Vale a pena dar uma olhada, " +
+                                "mas sem esperar muito — " +
+                                "$nomeOpiniao é mediano."
+                        else ->
+                            "Eu passaria esse — " +
+                                "$nomeOpiniao não " +
+                                "empolga tanto."
+                    }
+                    return nota.copy(
+                        text = if (notaReal == null) veredito else
+                            veredito +
+                                (if (notaReal >= 6.0)
+                                    opiniaoMotivo(nota.cards.firstOrNull())
+                                else "") +
+                                " Tá com ★ " +
+                                String.format(
+                                    java.util.Locale("pt", "BR"),
+                                    "%.1f", notaReal,
+                                ).replace(".", ",") +
+                                " no AniList.",
+                        chips = defaultChips(),
+                    )
+                }
+            }
+            // R10 D03: instrucao de idioma no fim nao
+            // sequestra o pedido — "me fala de X
+            // respondendo em portugues" executa o
+            // pedido sem a instrucao, em portugues.
+            val semIdioma = q.replace(
                 Regex(
-                    """\be\s+(meu|minha)\s+""" +
+                    """\s+(respondendo em portugues|""" +
+                        """respondendo em ingles|""" +
+                        """em portugues|in english|""" +
+                        """responde em portugues)$""",
+                ), "",
+            ).trim()
+            if (semIdioma != q &&
+                !containsAny(
+                    q, "nao me fala", "nao fala de",
+                    "nao me conta", "nao conta de",
+                ) && Regex(
+                    """^(me fala de|me conta de|""" +
+                        """fala de|conta de|sobre)\s+\S""",
+                ).containsMatchIn(semIdioma)
+            ) {
+                // R10 D03: titulo japones conhecido
+                // resolve pro nome que a comunidade
+                // conhece, sem perder o pedido.
+                val canonico = semIdioma.replace(
+                    "shingeki no kyojin",
+                    "attack on titan",
+                )
+                val tentativa = replyDispatch(
+                    canonico, personality, session,
+                    memories, memoryEnabled,
+                )
+                val titulo = Regex(
+                    """^(?:me fala de|me conta de|""" +
+                        """fala de|conta de|sobre)\s+(.+)$""",
+                ).find(canonico)?.groupValues?.get(1)
+                    ?.trim()
+                    ?.let { cleanCommunityTitle(it) ?: it }
+                if (titulo == null ||
+                    tentativa.cards.isNotEmpty() ||
+                    tentativa.text.contains(titulo, true) &&
+                    !containsAny(
+                        tentativa.text,
+                        "não fechei", "nao fechei",
+                    )
+                ) return tentativa
+                return communityNotaReply(
+                    canonico, titulo, "nota", ctx,
+                )
+            }
+            // Juiz9-1/R11: negacaoVerbo/kindNovo/
+            // loteBloqueado definidos no topo do
+            // pBC (guarda comum das familias novas).
+            // R10 E09: "deixa um anime pra eu ver
+            // amanha" e pedido de 1 card, nao social.
+            if (containsAny(
+                    q, "deixa um anime", "separa um anime",
+                    "deixa um pra", "guarda um anime",
+                ) && containsAny(
+                    q, "amanha", "depois", "mais tarde",
+                ) && !negacaoVerboRaw &&
+                !containsAny(
+                    q, "nao deixa", "nao guarda",
+                    "nao separa",
+                )
+            ) {
+                val novo = synthesizeRecommend(
+                    personality, session, memories,
+                    memoryEnabled, quantity = 1,
+                    // R11 juiz10-3: explicito manda;
+                    // ctx depois; default so no fim.
+                    genre = genreOf(q) ?: ctx.genre
+                        ?: "Romance",
+                    source = sourceOf(q) ?: ctx.source
+                        ?: "anilist",
+                    seedTitle = null, shortOnly = false,
+                    longOnly = false, trending = false,
+                    excludeShown = true,
+                )
+                if (novo.cards.isNotEmpty()) {
+                    return novo.copy(
+                        text = "Deixei um pra você ver " +
+                            "amanhã: " + novo.text,
+                    )
+                }
+            }
+            // R10 B06: "pausa: nota de X" e interrupcao
+            // com pedido novo — executa o pedido apos
+            // a pausa, sem perder o assunto anterior
+            // do historico pra volta seguinte.
+            if (q.startsWith("pausa ") &&
+                containsAny(
+                    q, "nota", "review", "forum", "feed",
+                )
+            ) {
+                val pedido = q.removePrefix("pausa ")
+                    .trim()
+                val tituloNota = Regex(
+                    """nota (?:de|do|da) (.+)$""",
+                ).find(pedido)?.groupValues?.get(1)
+                    ?.trim()
+                    ?.let { cleanCommunityTitle(it) ?: it }
+                if (tituloNota != null) {
+                    return communityNotaReply(
+                        pedido, tituloNota, "nota", ctx,
+                    )
+                }
+                return replyDispatch(
+                    pedido, personality, session,
+                    memories, memoryEnabled,
+                )
+            }
+            // R10 B05: "esse que voce mandou tem?"
+            // apos restricao de violencia responde do
+            // atributo pedido, sem inventar dado.
+            if (Regex(
+                    """^esse(?: que voce mandou)? tem$""",
+                ).containsMatchIn(q) &&
+                session.history.any {
+                    it.fromUser &&
+                        normalizeInformal(it.text)
+                            .contains("violencia")
+                }
+            ) {
+                val foco = session.focusTitle
+                    ?: ctx.focusTitle
+                    ?: batch.firstOrNull()?.title
+                return ReiIaReply(
+                    "Violência nesse" +
+                        (foco?.let { " ($it)" } ?: "") +
+                        " eu não consigo confirmar " +
+                        "pelo card — não tenho esse " +
+                        "dado aqui, então confere a " +
+                        "classificação antes de ver " +
+                        "com ele.",
+                    chips = defaultChips(),
+                    context = ctx.copy(
+                        pendingOffer = null,
+                        pendingRequest = null,
+                    ),
+                )
+            }
+            // R10 B05: filme pra ver com pai/familia
+            // entrega 1 card declarando o filtro de
+            // classificacao que nao existe aqui.
+            // R12 juiz11-1: "nao quero filme pra
+            // familia" nega pelo quero; positivo que
+            // libera tem que pedir filme+acompanhante
+            // de novo ("quero filme com minha mae"),
+            // "quero 2 de acao" nao libera o negado.
+            // R16 juiz15-2/4 + advogado B/D: fonte
+            // unica de acompanhante (token, nunca
+            // substring: "vo" nao casa "voce") e de
+            // verbos de filme (sugerir/trazer
+            // entram no gate e no ack tambem).
+            val filmeVerbos = arrayOf(
+                "quero", "queria", "querer",
+                "indica", "indicar", "recomenda",
+                "recomendar", "manda", "mandar",
+                "separa", "separar", "passa",
+                "passar", "sugere", "sugerir",
+                "traz", "trazer",
+            )
+            val acompTermoAlt =
+                "irmaozinho|irmaozinha|irmao|irma|" +
+                    "namorada|namorado|esposa|marido|" +
+                    "familia|crianca|filho|filha|" +
+                    "pais|mae|pai|avo|vovo|vo"
+            fun canonicoAcomp(termo: String): String =
+                when (termo) {
+                    "irmaozinho", "irmaozinha" -> "irmao"
+                    "avo", "vovo", "vo" -> "vo"
+                    else -> termo
+                }
+            fun nomeAcomp(
+                canonico: String,
+                possessivo: String?,
+            ): String = when (canonico) {
+                "mae" -> "sua mãe"
+                "pai" -> "seu pai"
+                "pais" -> "seus pais"
+                "irmao" -> "seu irmão"
+                "irma" -> "sua irmã"
+                "vo" -> if (possessivo == "meu") {
+                    "seu avô"
+                } else "sua vó"
+                "namorada" -> "sua namorada"
+                "namorado" -> "seu namorado"
+                "esposa" -> "sua esposa"
+                "marido" -> "seu marido"
+                "crianca" -> "uma criança"
+                "filho" -> "seu filho"
+                "filha" -> "sua filha"
+                else -> "a família"
+            }
+            // Acompanhante de companhia: com/pra +
+            // possessivo/artigo opcional + termo.
+            // Mencao ("filme da irma do
+            // protagonista", "sem minha irma") nao
+            // conta.
+            fun acompanhantesDe(
+                texto: String,
+            ): List<Pair<String, String?>> {
+                val comPra = Regex(
+                    """\b(?:com|pra|para)\s+""" +
+                        """(?:ver\s+com\s+|assistir\s+""" +
+                        """com\s+)?(meu|minha|meus|""" +
+                        """minhas|a|o|as|os)?\s*""" +
                         """($acompTermoAlt)s?\b""",
                 ).findAll(texto).map { m ->
                     m.range.first to
                         (canonicoAcomp(
                             m.groupValues[2],
-                        ) to m.groupValues[1])
+                        ) to m.groupValues[1]
+                            .ifBlank { null })
                 }.toList()
+                // Lista na mesma clausula: "com meu
+                // pai e minha mae" sao dois.
+                val listaE = if (comPra.isEmpty()) {
+                    emptyList()
+                } else {
+                    Regex(
+                        """\be\s+(meu|minha)\s+""" +
+                            """($acompTermoAlt)s?\b""",
+                    ).findAll(texto).map { m ->
+                        m.range.first to
+                            (canonicoAcomp(
+                                m.groupValues[2],
+                            ) to m.groupValues[1])
+                    }.toList()
+                }
+                return (comPra + listaE)
+                    .sortedBy { it.first }
+                    .map { it.second }
+                    .distinctBy { it.first }
             }
-            return (comPra + listaE)
-                .sortedBy { it.first }
-                .map { it.second }
-                .distinctBy { it.first }
-        }
-        fun acompanhanteDe(texto: String): String? =
-            acompanhantesDe(texto)
-                .firstOrNull()?.first
-        // Acompanhantes da clausula negada param
-        // na fronteira/segmento so: eliptico
-        // depois nao e negado ("nao quero filme
-        // com meu pai, com minha mae").
-        fun acompanhantesNegadosDe(
-            neg: MatchResult,
-        ): List<Pair<String, String?>> {
-            var texto = clausulaApos(neg)
-            val verbIdx = indiceToken(
-                neg.range.first,
-            )
-            val tokensQ = Regex("""\S+""")
-                .findAll(q).toList()
-            // Fronteira de parentetica nao corta
-            // a clausula negada ("nao quero, de
-            // verdade, filme com minha mae"): so
-            // corta onde clausula nova de verdade
-            // comeca.
-            val fronteirasOrd = fronteirasClausula
-                .filter { it > verbIdx }.sorted()
-            fronteirasOrd.firstOrNull { f ->
-                val prox = fronteirasOrd
-                    .firstOrNull { it > f }
-                    ?: tokensQ.size
-                val ant = fronteirasOrd
-                    .lastOrNull { it < f } ?: 0
-                !ehParentetica(
-                    tokensQ.subList(
-                        f, minOf(prox, tokensQ.size),
-                    ).map { it.value },
-                ) && !ehParentetica(
-                    tokensQ.subList(ant, f)
-                        .map { it.value },
+            fun acompanhanteDe(texto: String): String? =
+                acompanhantesDe(texto)
+                    .firstOrNull()?.first
+            // Acompanhantes da clausula negada param
+            // na fronteira/segmento so: eliptico
+            // depois nao e negado ("nao quero filme
+            // com meu pai, com minha mae").
+            fun acompanhantesNegadosDe(
+                neg: MatchResult,
+            ): List<Pair<String, String?>> {
+                var texto = clausulaApos(neg)
+                val verbIdx = indiceToken(
+                    neg.range.first,
                 )
-            }?.let { f ->
-                val charF = tokensQ.getOrNull(f)
-                    ?.range?.first ?: q.length
-                val corte = charF -
-                    (neg.range.last + 1)
-                if (corte in 0..texto.length) {
-                    texto = texto.substring(0, corte)
+                val tokensQ = Regex("""\S+""")
+                    .findAll(q).toList()
+                // Fronteira de parentetica nao corta
+                // a clausula negada ("nao quero, de
+                // verdade, filme com minha mae"): so
+                // corta onde clausula nova de verdade
+                // comeca.
+                val fronteirasOrd = fronteirasClausula
+                    .filter { it > verbIdx }.sorted()
+                fronteirasOrd.firstOrNull { f ->
+                    val prox = fronteirasOrd
+                        .firstOrNull { it > f }
+                        ?: tokensQ.size
+                    val ant = fronteirasOrd
+                        .lastOrNull { it < f } ?: 0
+                    !ehParentetica(
+                        tokensQ.subList(
+                            f, minOf(prox, tokensQ.size),
+                        ).map { it.value },
+                    ) && !ehParentetica(
+                        tokensQ.subList(ant, f)
+                            .map { it.value },
+                    )
+                }?.let { f ->
+                    val charF = tokensQ.getOrNull(f)
+                        ?.range?.first ?: q.length
+                    val corte = charF -
+                        (neg.range.last + 1)
+                    if (corte in 0..texto.length) {
+                        texto = texto.substring(0, corte)
+                    }
+                }
+                val idxSo = texto.indexOf(" so ")
+                if (idxSo >= 0) {
+                    texto = texto.substring(0, idxSo)
+                }
+                // Justaposicao de acompanhante
+                // distinto apos o negado e correcao
+                // ("com minha mae com meu pai sim"),
+                // nao segundo negado; coordenado
+                // por e/nem segue negado junto.
+                val ocorrencias = Regex(
+                    """\b(com|pra|para)\s+""" +
+                        """(meu|minha|meus|minhas|a|o|""" +
+                        """as|os)?\s*($acompTermoAlt)""" +
+                        """s?\b""",
+                ).findAll(texto).toList()
+                val resultado =
+                    mutableListOf<Pair<String, String?>>()
+                for (oc in ocorrencias) {
+                    val canonico = canonicoAcomp(
+                        oc.groupValues[3],
+                    )
+                    if (resultado.isNotEmpty() &&
+                        resultado.none {
+                            it.first == canonico
+                        }
+                    ) {
+                        val antes = texto.substring(
+                            0, oc.range.first,
+                        ).split(" ")
+                            .filter { it.isNotBlank() }
+                            .lastOrNull()
+                        if (antes !in setOf("e", "nem")) {
+                            break
+                        }
+                    }
+                    if (resultado.none {
+                            it.first == canonico
+                        }
+                    ) {
+                        resultado += canonico to
+                            oc.groupValues[2]
+                                .ifBlank { null }
+                    }
+                }
+                return resultado.ifEmpty {
+                    acompanhantesDe(texto)
                 }
             }
-            val idxSo = texto.indexOf(" so ")
-            if (idxSo >= 0) {
-                texto = texto.substring(0, idxSo)
-            }
-            // Justaposicao de acompanhante
-            // distinto apos o negado e correcao
-            // ("com minha mae com meu pai sim"),
-            // nao segundo negado; coordenado
-            // por e/nem segue negado junto.
-            val ocorrencias = Regex(
-                """\b(com|pra|para)\s+""" +
-                    """(meu|minha|meus|minhas|a|o|""" +
-                    """as|os)?\s*($acompTermoAlt)""" +
-                    """s?\b""",
-            ).findAll(texto).toList()
-            val resultado =
-                mutableListOf<Pair<String, String?>>()
-            for (oc in ocorrencias) {
-                val canonico = canonicoAcomp(
-                    oc.groupValues[3],
+            // Filme pode vir antes do verbo
+            // ("filme com meu pai nao quero").
+            fun filmeNaClausula(m: MatchResult): Boolean {
+                if ("filme" in clausulaApos(m)) {
+                    return true
+                }
+                val verbIdx = indiceToken(m.range.first)
+                val inicio = fronteirasClausula
+                    .filter { it <= verbIdx }
+                    .maxOrNull() ?: 0
+                val tokensQ = Regex("""\S+""")
+                    .findAll(q).toList()
+                val charInicio = tokensQ
+                    .getOrNull(inicio)?.range?.first ?: 0
+                return "filme" in q.substring(
+                    charInicio, m.range.first,
                 )
-                if (resultado.isNotEmpty() &&
-                    resultado.none {
-                        it.first == canonico
-                    }
-                ) {
-                    val antes = texto.substring(
-                        0, oc.range.first,
+            }
+            val filmePositivos = verbosPedido.filter { m ->
+                m.value in filmeVerbos &&
+                    verboPositivoPedido(m) &&
+                    filmeNaClausula(m) &&
+                    acompanhantesDe(
+                        clausulaApos(m),
+                    ).isNotEmpty()
+            }
+            val filmeNegados = verbosPedido.filter { m ->
+                m.value in filmeVerbos &&
+                    verboNegado(m) &&
+                    filmeNaClausula(m)
+            }
+            // Ocorrencias de acompanhante na frase
+            // inteira (eliptico nu apos virgula/so
+            // tambem conta, com/sem/nem classificam).
+            data class AcompOc(
+                val canonico: String,
+                val possessivo: String?,
+                val prefixo: String?,
+                val inicio: Int,
+                val fim: Int,
+                val segmentoInicio: Int,
+            )
+            val acompOcorrencias = Regex(
+                """\b(com|pra|para|sem|nem|so)?\s*""" +
+                    """(meu|minha|meus|minhas|a|o|""" +
+                    """as|os)?\s*($acompTermoAlt)s?\b""",
+            ).findAll(q).mapNotNull { m ->
+                // Termo nu sem prefixo/possessivo so
+                // vale apos virgula/so/mas (eliptico)
+                // ou com com/pra; mencao solta nao.
+                val prefixo = m.groupValues[1]
+                    .ifBlank { null }
+                val poss = m.groupValues[2]
+                    .ifBlank { null }
+                if (prefixo == null && poss == null) {
+                    val idx = indiceToken(m.range.first)
+                    val toksAntes = q.substring(
+                        0, m.range.first,
                     ).split(" ")
                         .filter { it.isNotBlank() }
-                        .lastOrNull()
-                    if (antes !in setOf("e", "nem")) {
-                        break
-                    }
+                    val elipticoNu =
+                        idx in fronteirasClausula ||
+                            toksAntes.lastOrNull() in
+                            setOf("so", "mas", "com")
+                    if (!elipticoNu) return@mapNotNull null
                 }
-                if (resultado.none {
-                        it.first == canonico
+                AcompOc(
+                    canonicoAcomp(m.groupValues[3]),
+                    poss, prefixo,
+                    m.range.first, m.range.last + 1,
+                    m.range.first,
+                )
+            }.toList()
+            fun trailingNaoApos(fim: Int): Boolean {
+                val resto = q.substring(fim).trim()
+                val m = Regex(
+                    """^(?:tambem\s+)?nao\b\s*(.*)$""",
+                ).find(resto) ?: return false
+                // "so acao nao quero romance": nao +
+                // verbo e clausula nova, nao trailing.
+                // R16: "quero acao nao romance": nao +
+                // objeto (genero/acompanhante/ordinal)
+                // nega o objeto seguinte, nao o
+                // anterior.
+                val proximo = m.groupValues[1]
+                    .split(" ").firstOrNull()
+                if (proximo in setOf(
+                        "romance", "romances", "comedia",
+                        "acao", "drama", "fantasia",
+                        "terror", "misterio", "esporte",
+                        "aventura", "ficcao", "suspense",
+                        "filme", "primeiro", "segundo",
+                        "terceiro", "quarto", "ultimo",
+                    )
+                ) return false
+                return proximo !in formasPedido
+            }
+            fun segmentoLivre(
+                inicio: Int,
+                comSo: Boolean,
+            ): Boolean {
+                val toksAntes = q.substring(0, inicio)
+                    .split(" ").filter { it.isNotBlank() }
+                val antes = toksAntes.lastOrNull()
+                // Coordenado por e/ou/nem segue sob a
+                // negacao, exceto marcador so.
+                if (antes in setOf("e", "ou", "nem") &&
+                    !comSo
+                ) return false
+                val neg = negadoresAntes(inicio)
+                    .lastOrNull() ?: return true
+                if (comSo) return true
+                return fronteiraClausula(
+                    tokensEntre(
+                        neg.range.last + 1, inicio,
+                    ),
+                    indiceToken(neg.range.first),
+                    indiceToken(inicio),
+                    alvoInfinitivo = false,
+                )
+            }
+            val acompNegados = mutableSetOf<String>()
+            filmeNegados.forEach { neg ->
+                acompanhantesNegadosDe(neg)
+                    .forEach { acompNegados += it.first }
+            }
+            acompOcorrencias.forEach { oc ->
+                val depoisToks = q.substring(oc.fim)
+                    .split(" ").filter { it.isNotBlank() }
+                // "com minha mae nao quero" (fim)
+                // nega a mae; "quero um com minha
+                // mae, nao quero nenhum filme" nao.
+                val negacaoPosterior =
+                    depoisToks.firstOrNull() == "nao" &&
+                        depoisToks.getOrNull(1) in
+                        formasPedido &&
+                        (depoisToks.size == 2 ||
+                            acompanhantesDe(
+                                depoisToks.joinToString(" "),
+                            ).any {
+                                it.first == oc.canonico
+                            })
+                // Acompanhante antes do verbo negado
+                // na mesma clausula ("filme com meu
+                // pai nao quero") e o negado.
+                val antesVerboNegado =
+                    verbosPedido.none { v ->
+                        v.value in filmeVerbos &&
+                            verboPositivoPedido(v) &&
+                            v.range.first < oc.inicio
+                    } && filmeNegados.any { neg ->
+                        neg.range.first > oc.fim &&
+                            fronteirasClausula.none { f ->
+                                f > indiceToken(oc.fim) &&
+                                    f <= indiceToken(
+                                        neg.range.first,
+                                    )
+                            }
                     }
+                if (oc.prefixo in setOf("sem", "nem") ||
+                    trailingNaoApos(oc.fim) ||
+                    negacaoPosterior ||
+                    antesVerboNegado
                 ) {
-                    resultado += canonico to
-                        oc.groupValues[2]
-                            .ifBlank { null }
+                    acompNegados += oc.canonico
                 }
             }
-            return resultado.ifEmpty {
-                acompanhantesDe(texto)
-            }
-        }
-        // Filme pode vir antes do verbo
-        // ("filme com meu pai nao quero").
-        fun filmeNaClausula(m: MatchResult): Boolean {
-            if ("filme" in clausulaApos(m)) {
-                return true
-            }
-            val verbIdx = indiceToken(m.range.first)
-            val inicio = fronteirasClausula
-                .filter { it <= verbIdx }
-                .maxOrNull() ?: 0
-            val tokensQ = Regex("""\S+""")
-                .findAll(q).toList()
-            val charInicio = tokensQ
-                .getOrNull(inicio)?.range?.first ?: 0
-            return "filme" in q.substring(
-                charInicio, m.range.first,
-            )
-        }
-        val filmePositivos = verbosPedido.filter { m ->
-            m.value in filmeVerbos &&
-                verboPositivoPedido(m) &&
-                filmeNaClausula(m) &&
-                acompanhantesDe(
-                    clausulaApos(m),
-                ).isNotEmpty()
-        }
-        val filmeNegados = verbosPedido.filter { m ->
-            m.value in filmeVerbos &&
-                verboNegado(m) &&
-                filmeNaClausula(m)
-        }
-        // Ocorrencias de acompanhante na frase
-        // inteira (eliptico nu apos virgula/so
-        // tambem conta, com/sem/nem classificam).
-        data class AcompOc(
-            val canonico: String,
-            val possessivo: String?,
-            val prefixo: String?,
-            val inicio: Int,
-            val fim: Int,
-            val segmentoInicio: Int,
-        )
-        val acompOcorrencias = Regex(
-            """\b(com|pra|para|sem|nem|so)?\s*""" +
-                """(meu|minha|meus|minhas|a|o|""" +
-                """as|os)?\s*($acompTermoAlt)s?\b""",
-        ).findAll(q).mapNotNull { m ->
-            // Termo nu sem prefixo/possessivo so
-            // vale apos virgula/so/mas (eliptico)
-            // ou com com/pra; mencao solta nao.
-            val prefixo = m.groupValues[1]
-                .ifBlank { null }
-            val poss = m.groupValues[2]
-                .ifBlank { null }
-            if (prefixo == null && poss == null) {
-                val idx = indiceToken(m.range.first)
-                val toksAntes = q.substring(
-                    0, m.range.first,
-                ).split(" ")
-                    .filter { it.isNotBlank() }
-                val elipticoNu =
-                    idx in fronteirasClausula ||
-                        toksAntes.lastOrNull() in
-                        setOf("so", "mas", "com")
-                if (!elipticoNu) return@mapNotNull null
-            }
-            AcompOc(
-                canonicoAcomp(m.groupValues[3]),
-                poss, prefixo,
-                m.range.first, m.range.last + 1,
-                m.range.first,
-            )
-        }.toList()
-        fun trailingNaoApos(fim: Int): Boolean {
-            val resto = q.substring(fim).trim()
-            val m = Regex(
-                """^(?:tambem\s+)?nao\b\s*(.*)$""",
-            ).find(resto) ?: return false
-            // "so acao nao quero romance": nao +
-            // verbo e clausula nova, nao trailing.
-            // R16: "quero acao nao romance": nao +
-            // objeto (genero/acompanhante/ordinal)
-            // nega o objeto seguinte, nao o
-            // anterior.
-            val proximo = m.groupValues[1]
-                .split(" ").firstOrNull()
-            if (proximo in setOf(
-                    "romance", "romances", "comedia",
-                    "acao", "drama", "fantasia",
-                    "terror", "misterio", "esporte",
-                    "aventura", "ficcao", "suspense",
-                    "filme", "primeiro", "segundo",
-                    "terceiro", "quarto", "ultimo",
-                )
-            ) return false
-            return proximo !in formasPedido
-        }
-        fun segmentoLivre(
-            inicio: Int,
-            comSo: Boolean,
-        ): Boolean {
-            val toksAntes = q.substring(0, inicio)
-                .split(" ").filter { it.isNotBlank() }
-            val antes = toksAntes.lastOrNull()
-            // Coordenado por e/ou/nem segue sob a
-            // negacao, exceto marcador so.
-            if (antes in setOf("e", "ou", "nem") &&
-                !comSo
-            ) return false
-            val neg = negadoresAntes(inicio)
-                .lastOrNull() ?: return true
-            if (comSo) return true
-            return fronteiraClausula(
-                tokensEntre(
-                    neg.range.last + 1, inicio,
-                ),
-                indiceToken(neg.range.first),
-                indiceToken(inicio),
-                alvoInfinitivo = false,
-            )
-        }
-        val acompNegados = mutableSetOf<String>()
-        filmeNegados.forEach { neg ->
-            acompanhantesNegadosDe(neg)
-                .forEach { acompNegados += it.first }
-        }
-        acompOcorrencias.forEach { oc ->
-            val depoisToks = q.substring(oc.fim)
-                .split(" ").filter { it.isNotBlank() }
-            // "com minha mae nao quero" (fim)
-            // nega a mae; "quero um com minha
-            // mae, nao quero nenhum filme" nao.
-            val negacaoPosterior =
-                depoisToks.firstOrNull() == "nao" &&
-                    depoisToks.getOrNull(1) in
-                    formasPedido &&
-                    (depoisToks.size == 2 ||
-                        acompanhantesDe(
-                            depoisToks.joinToString(" "),
-                        ).any {
-                            it.first == oc.canonico
-                        })
-            // Acompanhante antes do verbo negado
-            // na mesma clausula ("filme com meu
-            // pai nao quero") e o negado.
-            val antesVerboNegado =
-                verbosPedido.none { v ->
-                    v.value in filmeVerbos &&
-                        verboPositivoPedido(v) &&
-                        v.range.first < oc.inicio
-                } && filmeNegados.any { neg ->
-                    neg.range.first > oc.fim &&
-                        fronteirasClausula.none { f ->
-                            f > indiceToken(oc.fim) &&
-                                f <= indiceToken(
-                                    neg.range.first,
-                                )
-                        }
-                }
-            if (oc.prefixo in setOf("sem", "nem") ||
-                trailingNaoApos(oc.fim) ||
-                negacaoPosterior ||
-                antesVerboNegado
-            ) {
-                acompNegados += oc.canonico
-            }
-        }
-        // Eliptico de acompanhante: ultimo
-        // segmento valido, distinto do negado,
-        // sem trailing e sem negacao posterior
-        // do mesmo acompanhante.
-        val filmeElipticoOc =
-            if (filmeNegados.isEmpty() &&
-                acompNegados.isEmpty()
-            ) {
-                null
-            } else {
-                acompOcorrencias.lastOrNull { oc ->
-                    oc.canonico !in acompNegados &&
-                        oc.prefixo !in setOf(
-                            "sem", "nem",
-                        ) &&
-                        !trailingNaoApos(oc.fim) &&
-                        segmentoLivre(
-                            oc.segmentoInicio,
-                            oc.prefixo == "so" ||
-                                q.substring(
-                                    0, oc.inicio,
-                                ).split(" ")
-                                    .filter {
-                                        it.isNotBlank()
-                                    }.lastOrNull() ==
-                                "so",
-                        ) &&
-                        filmeNegados.none { neg ->
-                            neg.range.first > oc.inicio &&
-                                acompanhantesNegadosDe(
-                                    neg,
-                                ).any {
-                                    it.first ==
-                                        oc.canonico
-                                }
-                        }
-                }
-            }
-        // Positivo normal: conjunto de
-        // acompanhantes menos os negados depois
-        // (generico posterior nao derruba
-        // especifico anterior).
-        val filmePositivo = filmePositivos
-            .lastOrNull { pos ->
-                val conjunto = acompanhantesDe(
-                    clausulaApos(pos),
-                ).map { it.first }.toMutableSet()
-                filmeNegados.filter {
-                    it.range.first > pos.range.first
-                }.forEach { neg ->
-                    acompanhantesNegadosDe(neg)
-                        .forEach {
-                            conjunto.remove(it.first)
-                        }
-                }
-                conjunto.isNotEmpty()
-            }
-        val acompPositivo: Pair<String, String?>? =
-            filmeElipticoOc?.let {
-                it.canonico to it.possessivo
-            } ?: filmePositivo?.let { pos ->
-                val conjunto = acompanhantesDe(
-                    clausulaApos(pos),
-                ).toMutableList()
-                filmeNegados.filter {
-                    it.range.first > pos.range.first
-                }.forEach { neg ->
-                    val removidos =
-                        acompanhantesNegadosDe(neg)
-                            .map { it.first }
-                    conjunto.removeAll {
-                        it.first in removidos
+            // Eliptico de acompanhante: ultimo
+            // segmento valido, distinto do negado,
+            // sem trailing e sem negacao posterior
+            // do mesmo acompanhante.
+            val filmeElipticoOc =
+                if (filmeNegados.isEmpty() &&
+                    acompNegados.isEmpty()
+                ) {
+                    null
+                } else {
+                    acompOcorrencias.lastOrNull { oc ->
+                        oc.canonico !in acompNegados &&
+                            oc.prefixo !in setOf(
+                                "sem", "nem",
+                            ) &&
+                            !trailingNaoApos(oc.fim) &&
+                            segmentoLivre(
+                                oc.segmentoInicio,
+                                oc.prefixo == "so" ||
+                                    q.substring(
+                                        0, oc.inicio,
+                                    ).split(" ")
+                                        .filter {
+                                            it.isNotBlank()
+                                        }.lastOrNull() ==
+                                    "so",
+                            ) &&
+                            filmeNegados.none { neg ->
+                                neg.range.first > oc.inicio &&
+                                    acompanhantesNegadosDe(
+                                        neg,
+                                    ).any {
+                                        it.first ==
+                                            oc.canonico
+                                    }
+                            }
                     }
                 }
-                conjunto.firstOrNull()
-            }
-        // Fatia eliptica isolada: quantidade,
-        // genero e fonte so dela, herdando
-        // quantidade/fonte da clausula negada
-        // quando ela nao especifica.
-        val fatiaEliptica = filmeElipticoOc?.let { oc ->
-            // Quantidade colada antes do segmento
-            // ("2 com minha mae") e da fatia.
-            val antesSeg = q.substring(
-                0, oc.segmentoInicio,
-            ).trimEnd()
-            val qtyAntes = Regex(
-                """\b(\d+|um|uma|dois|duas|""" +
-                    """tres|quatro|cinco|seis|""" +
-                    """sete|oito)$""",
-            ).find(antesSeg)
-            // Genero colado antes do segmento
-            // ("so acao com minha mae") e da
-            // fatia, nao da clausula negada.
-            val generoAntes = Regex(
-                """\b(?:so\s+)?(?:romance|""" +
-                    """comedia|acao|drama|fantasia|""" +
-                    """terror|misterio|esporte|""" +
-                    """aventura|ficcao|suspense)""" +
-                    """\s*$""",
-            ).find(antesSeg)
-            val inicioFatia = generoAntes
-                ?.range?.first
-                ?: qtyAntes?.range?.first
-                ?: oc.segmentoInicio
-            var fim = q.length
-            negadoresAntes(q.length)
-                .firstOrNull { neg ->
-                    neg.range.first > oc.fim &&
-                        verbosPedido.any { v ->
-                            v.range.first >
-                                neg.range.first &&
-                                v.range.first -
-                                neg.range.last < 12
+            // Positivo normal: conjunto de
+            // acompanhantes menos os negados depois
+            // (generico posterior nao derruba
+            // especifico anterior).
+            val filmePositivo = filmePositivos
+                .lastOrNull { pos ->
+                    val conjunto = acompanhantesDe(
+                        clausulaApos(pos),
+                    ).map { it.first }.toMutableSet()
+                    filmeNegados.filter {
+                        it.range.first > pos.range.first
+                    }.forEach { neg ->
+                        acompanhantesNegadosDe(neg)
+                            .forEach {
+                                conjunto.remove(it.first)
+                            }
+                    }
+                    conjunto.isNotEmpty()
+                }
+            val acompPositivo: Pair<String, String?>? =
+                filmeElipticoOc?.let {
+                    it.canonico to it.possessivo
+                } ?: filmePositivo?.let { pos ->
+                    val conjunto = acompanhantesDe(
+                        clausulaApos(pos),
+                    ).toMutableList()
+                    filmeNegados.filter {
+                        it.range.first > pos.range.first
+                    }.forEach { neg ->
+                        val removidos =
+                            acompanhantesNegadosDe(neg)
+                                .map { it.first }
+                        conjunto.removeAll {
+                            it.first in removidos
                         }
-                }?.let { fim = it.range.first }
-            q.substring(inicioFatia, fim)
-        }
-        val clausulaNegadaTexto = filmeNegados
-            .firstOrNull()?.let {
-                it.value + clausulaApos(it)
-            } ?: ""
-        val filmeNegado = filmeNegados.isNotEmpty() &&
-            filmePositivo == null &&
-            filmeElipticoOc == null
-        val textoFilme = when {
-            filmeElipticoOc != null ->
-                "quero filme " + fatiaEliptica
-            filmePositivo != null ->
-                filmePositivo.value +
-                    clausulaApos(filmePositivo)
-            else -> q
-        }
-        if (containsAny(textoFilme, "filme") &&
-            acompPositivo != null &&
-            filmeVerbos.any {
-                Regex("""\b$it\b""")
-                    .containsMatchIn(textoFilme)
-            } && (filmePositivo != null ||
-                filmeElipticoOc != null ||
-                filmeNegados.isEmpty())
-        ) {
-            val novo = synthesizeRecommend(
-                personality, session, memories,
-                memoryEnabled,
-                quantity = fatiaEliptica?.let { fatia ->
-                    Regex(
-                        """^\s*(?:so\s+)?(\d+|um|""" +
-                            """uma|dois|duas|tres|""" +
-                            """quatro|cinco|seis|""" +
-                            """sete|oito)\b""",
-                    ).find(fatia)?.let { m ->
-                        m.groupValues[1].toIntOrNull()
-                            ?: mapOf(
-                                "um" to 1, "uma" to 1,
-                                "dois" to 2,
-                                "duas" to 2,
-                                "tres" to 3,
-                                "quatro" to 4,
-                                "cinco" to 5,
-                                "seis" to 6,
-                                "sete" to 7,
-                                "oito" to 8,
-                            )[m.groupValues[1]]
-                    } ?: parseQuantity(fatia)
-                } ?: parseQuantity(textoFilme)
-                    ?: parseQuantity(
-                        clausulaNegadaTexto,
-                    ) ?: 1,
-                genre = genreOf(textoFilme),
-                source = sourceOf(textoFilme)
-                    ?: sourceOf(clausulaNegadaTexto)
-                    ?: "anilist",
-                seedTitle = null, shortOnly = false,
-                longOnly = false, trending = false,
-                excludeShown = true,
-            )
-            if (novo.cards.isNotEmpty()) {
-                val acompanhante = nomeAcomp(
-                    acompPositivo.first,
-                    acompPositivo.second,
-                )
-                return novo.copy(
-                    text = "Separei pra ver com " +
-                        "$acompanhante. Só confere a " +
-                        "classificação antes, que eu " +
-                        "não filtro idade aqui: " +
-                        novo.text,
-                )
+                    }
+                    conjunto.firstOrNull()
+                }
+            // Fatia eliptica isolada: quantidade,
+            // genero e fonte so dela, herdando
+            // quantidade/fonte da clausula negada
+            // quando ela nao especifica.
+            val fatiaEliptica = filmeElipticoOc?.let { oc ->
+                // Quantidade colada antes do segmento
+                // ("2 com minha mae") e da fatia.
+                val antesSeg = q.substring(
+                    0, oc.segmentoInicio,
+                ).trimEnd()
+                val qtyAntes = Regex(
+                    """\b(\d+|um|uma|dois|duas|""" +
+                        """tres|quatro|cinco|seis|""" +
+                        """sete|oito)$""",
+                ).find(antesSeg)
+                // Genero colado antes do segmento
+                // ("so acao com minha mae") e da
+                // fatia, nao da clausula negada.
+                val generoAntes = Regex(
+                    """\b(?:so\s+)?(?:romance|""" +
+                        """comedia|acao|drama|fantasia|""" +
+                        """terror|misterio|esporte|""" +
+                        """aventura|ficcao|suspense)""" +
+                        """\s*$""",
+                ).find(antesSeg)
+                val inicioFatia = generoAntes
+                    ?.range?.first
+                    ?: qtyAntes?.range?.first
+                    ?: oc.segmentoInicio
+                var fim = q.length
+                negadoresAntes(q.length)
+                    .firstOrNull { neg ->
+                        neg.range.first > oc.fim &&
+                            verbosPedido.any { v ->
+                                v.range.first >
+                                    neg.range.first &&
+                                    v.range.first -
+                                    neg.range.last < 12
+                            }
+                    }?.let { fim = it.range.first }
+                q.substring(inicioFatia, fim)
             }
-        }
-        // Eliptico de genero sem verbo ("nao
-        // quero romance, so acao"; "quero acao
-        // nao romance"): ultimo segmento
-        // valido, coordenado/trailing derrubam,
-        // quantidade/fonte herdam da negada.
-        // Quebra anti-VerifyError: cauda pBC em funcao local.
-        suspend fun pBCParteFinal(): ReiIaReply? {
+            val clausulaNegadaTexto = filmeNegados
+                .firstOrNull()?.let {
+                    it.value + clausulaApos(it)
+                } ?: ""
+            val filmeNegado = filmeNegados.isNotEmpty() &&
+                filmePositivo == null &&
+                filmeElipticoOc == null
+            val textoFilme = when {
+                filmeElipticoOc != null ->
+                    "quero filme " + fatiaEliptica
+                filmePositivo != null ->
+                    filmePositivo.value +
+                        clausulaApos(filmePositivo)
+                else -> q
+            }
+            if (containsAny(textoFilme, "filme") &&
+                acompPositivo != null &&
+                filmeVerbos.any {
+                    Regex("""\b$it\b""")
+                        .containsMatchIn(textoFilme)
+                } && (filmePositivo != null ||
+                    filmeElipticoOc != null ||
+                    filmeNegados.isEmpty())
+            ) {
+                val novo = synthesizeRecommend(
+                    personality, session, memories,
+                    memoryEnabled,
+                    quantity = fatiaEliptica?.let { fatia ->
+                        Regex(
+                            """^\s*(?:so\s+)?(\d+|um|""" +
+                                """uma|dois|duas|tres|""" +
+                                """quatro|cinco|seis|""" +
+                                """sete|oito)\b""",
+                        ).find(fatia)?.let { m ->
+                            m.groupValues[1].toIntOrNull()
+                                ?: mapOf(
+                                    "um" to 1, "uma" to 1,
+                                    "dois" to 2,
+                                    "duas" to 2,
+                                    "tres" to 3,
+                                    "quatro" to 4,
+                                    "cinco" to 5,
+                                    "seis" to 6,
+                                    "sete" to 7,
+                                    "oito" to 8,
+                                )[m.groupValues[1]]
+                        } ?: parseQuantity(fatia)
+                    } ?: parseQuantity(textoFilme)
+                        ?: parseQuantity(
+                            clausulaNegadaTexto,
+                        ) ?: 1,
+                    genre = genreOf(textoFilme),
+                    source = sourceOf(textoFilme)
+                        ?: sourceOf(clausulaNegadaTexto)
+                        ?: "anilist",
+                    seedTitle = null, shortOnly = false,
+                    longOnly = false, trending = false,
+                    excludeShown = true,
+                )
+                if (novo.cards.isNotEmpty()) {
+                    val acompanhante = nomeAcomp(
+                        acompPositivo.first,
+                        acompPositivo.second,
+                    )
+                    return novo.copy(
+                        text = "Separei pra ver com " +
+                            "$acompanhante. Só confere a " +
+                            "classificação antes, que eu " +
+                            "não filtro idade aqui: " +
+                            novo.text,
+                    )
+                }
+            }
+            // Eliptico de genero sem verbo ("nao
+            // quero romance, so acao"; "quero acao
+            // nao romance"): ultimo segmento
+            // valido, coordenado/trailing derrubam,
+            // quantidade/fonte herdam da negada.
             val generoTermos = listOf(
                 "romance" to "Romance",
                 "comedia" to "Comedy",
