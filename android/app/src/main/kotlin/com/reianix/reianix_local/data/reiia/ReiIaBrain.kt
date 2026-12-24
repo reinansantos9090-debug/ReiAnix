@@ -36646,1419 +36646,12 @@ class ReiIaBrain(
             )
         }
 
-        // "não pra recomendar outro" não é pedido de recomendação.
-        // Quebra anti-VerifyError: bloco recomendacao em funcao local.
-        suspend fun replyInternalRecomendacao(): ReiIaReply? {
-            val qSemNegRec = q.replace(Regex("""\b(nao|nunca|sem|nem)( (para|pra|quero|queria|precisa|preciso|vai|me|que|voce|de|so|agora|mais|e|era|foi))* (recomenda\w*|recomendacao|recomendacoes|indica\w*|sugere\w*)\b"""), " ")
-            if (containsAny(
-                    qSemNegRec, "recomenda", "recomendacao", "recomendacoes", "sugere", "o que assistir",
-                    // pA: trigger en es
-                    "recommend", "recomienda", "recomiendame", "suggest", "dame", "algo parecido",
-                    "em alta", "trending", "bombando", "populares", "todo mundo assistindo",
-                    "estilo de", "que nem", "me indica", "indica um",
-                    "queria um anime", "quero um anime", "quero assistir",
-                    "me fala um anime", "fala um anime", "manda um anime", "me manda um anime",
-                    "joga um anime", "solta um anime", "passa um anime", "me da um anime",
-                    "qualquer um serve", "qualquer anime serve", "tanto faz", "surpreende",
-                    "surpreenda", "anime bom ai", "um anime bom", "algo para assistir",
-                    "algo para assistir", "nao sei o que assistir", "me ajuda a escolher",
-                    "escolhe um anime", "escolhe para mim", "quero ver algo", "quero assistir algo",
-                    "qualquer genero", "qualquer um menos", "qualquer coisa menos",
-                    "desenrola", "para maratonar", "maratonar", "bagulho daora",
-                    "arruma um anime", "separa ai", "manda ai",
-                ) || Regex("""(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (da minha biblioteca|da biblioteca|de dentro) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (do anilist|de fora)""")
-                    .containsMatchIn(q)
-                || (Regex("""(?:\d+|dois|duas|tres|quatro|cinco) de cada""").containsMatchIn(q) &&
-                    containsAny(q, "biblioteca", "anilist"))
-                // pP: gatilho generico classe — qty+genero+fonte
-                // so entrega sem cabeca de opiniao: declaracao
-                // com qty por extenso nao e sequestrada aqui
-                // (QA20 fam.1).
-                || (parseQuantity(q) != null && genreOf(q) != null && sourceOf(q) != null &&
-                    !pPOpinionHead(q))
-                || (containsAny(q, "qualquer genero", "qualquer um", "tanto faz") &&
-                    containsAny(q, "manda", "mostra", "separa", "quero", "desenrola"))
-                || (parseQuantity(q) != null && genreOf(q) != null &&
-                    (containsAny(q, "agora", "quero", "manda", "mostra", "separa") ||
-                        q.split(" ").size <= 4)) || (
-                    parseQuantity(q) != null && containsAny(q, "opcoes", "animes") &&
-                    containsAny(q, "quero", "manda", "mostra", "separa", "agora")
-                )
-                // Quantidade+fonte claras sem gênero disparam: "manda 4 de
-                // fora", "manda 1 curtinho de fora" (#5/#12).
-                || (parseQuantity(q) != null && sourceOf(q) != null &&
-                    containsAny(q, "manda", "mostra", "separa", "quero", "recomenda", "indica", "desenrola", "arruma"))
-                || (sourceOf(q) != null &&
-                    containsAny(q, "manda algo", "mostra algo", "separa algo", "quero algo"))
-                || ("metade" in q && sourceOf(q) != null &&
-                    containsAny(q, "manda", "mostra", "separa", "quero", "recomenda"))
-                // p13: gatilho reserva — verbo + genero + fonte recomenda
-                // mesmo sem quantidade legivel (default), nunca cai fora.
-                || (containsAny(q, "manda", "mostra", "separa", "arruma", "desenrola") &&
-                    genreOf(q) != null && sourceOf(q) != null)
-                // pC: trigger quero genero — "quero uns romancezinhos
-                // de fora" (sem numero) e pedido completo: verbo de
-                // desejo + genero + fonte, quantidade padrao.
-                || (containsAny(q, "quero", "queria", "joga", "solta", "lanca", "descola", "passa") &&
-                    genreOf(q) != null && sourceOf(q) != null &&
-                    !containsAny(q, "nota", "review", "forum", "discussao"))
-                // p19: gatilhos coloquiais recomendacao (treinopro-r4c):
-                // substantivo de pedido (#3), formato filme (#5, movieOnly
-                // ja existia), seed sem verbo (#17/#18: tipo/vibe ja eram
-                // semente, faltava disparar), inventario sem verbo de
-                // pedido (#4 genero+qualidade, #23 genero+fonte local).
-                || (containsAny(q, "sugestao", "sugestoes") &&
-                    !containsAny(q, "nao quero sugestao", "sem sugestao", "nenhuma sugestao"))
-                || Regex(
-                    """\b(quero|queria|manda|mostra|separa|indica|recomenda|sugere) (ver |assistir )?(um |uma )?filme\b""",
-                ).containsMatchIn(q)
-                || containsAny(q, "filme pra hoje", "filme para hoje", "filme de anime")
-                || containsAny(q, "na vibe de", "anime tipo", "algo tipo")
-                || (containsAny(q, "tem algum", "tem alguma", "tem algo") &&
-                    (genreOf(q) != null ||
-                        containsAny(q, "anime", "filme", "coisa pra ver", "coisa para ver", "na vibe de")))
-                || (genreOf(q) != null && sourceOf(q) == "library" &&
-                    containsAny(
-                        q, "o que eu tenho", "que eu tenho de", "meus animes",
-                        "tenho aqui", "tem aqui",
-                    ))
-                // p20: manda genero curto — "manda terror" / "manda
-                // terror ai" e pedido mesmo sem quantidade/fonte; a
-                // troca de genero do D9 ("manda terror" no fim) tambem
-                // fecha aqui se a continuacao nao pegar (treinopro-r5b).
-                || (containsAny(q, "manda", "mostra", "separa", "arruma") &&
-                    genreOf(q) != null && q.split(" ").size <= 7 &&
-                    !containsAny(
-                        q, "nota", "review", "forum", "discussao", "foto",
-                        "imagem", "episodio",
-                    ))
-            ) {
-                val adultTerm = listOf("hentai", "ecchi", "pornograf", "adulto").any { term ->
-                    val idx = q.indexOf(term)
-                    idx >= 0 && !containsAny(q.substring(maxOf(0, idx - 16), idx), "sem ", "nao ", "nada de", "evita")
-                }
-                if (adultTerm || "+18" in rawQuestion || "mais 18" in q) {
-                    return ReiIaReply(
-                        "Recomendação adulta eu não faço. Quer um romance bom do AniList no lugar?",
-                        chips = listOf("Recomenda um romance no AniList", "Recomenda um anime da minha biblioteca"),
-                    )
-                }
-                val genre = genreOf(q)
-                val avoid = avoidedGenre(q)
-                // pA: recAvoid — avoid da frase + fato guardado; genero
-                // explicito da frase vence o fato (sai do avoid).
-                val recAvoidGenres = (avoidedGenres(q) + memoryAvoidGenres(memories))
-                    .filter { it != genre }.toSet()
-                val requestedQty = if (Regex("""-\d""").containsMatchIn(rawQuestion)) -1 else parseQuantity(q)
-                if (requestedQty != null && requestedQty <= 0) {
-                    return ReiIaReply(
-                        "Zero não dá. Me pede de 1 até $REI_MAX_CARDS por vez — quantos vão ser?",
-                        chips = listOf("Recomenda 3 animes", "Recomenda 5 romances no AniList"),
-                    )
-                }
-                val quantity = (requestedQty ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS)
-                    .coerceIn(1, REI_MAX_CARDS)
-                // p20: subfiltro anunciado — "terror sem gore": o
-                // genero fica (avoid subconjunto) e o limite do subfiltro
-                // e dito, nunca fingido nem ignorado (treinopro-r5b#2).
-                val subAvoid = listOf(
-                    "gore" to "Horror", "sangue" to "Horror",
-                    "shoujo" to "Romance", "josei" to "Romance",
-                    "shounen" to "Action", "seinen" to "Drama",
-                    "porrada" to "Action", "chororo" to "Drama",
-                    "isekai" to "Fantasy", "mecha" to "Sci-Fi",
-                    "escolar" to "Slice of Life", "fofinho" to "Slice of Life",
-                ).firstOrNull { (alias, aliasGenre) ->
-                    aliasGenre == genre && Regex(
-                        """\b(sem|nao quero|nada de|evita) $alias\b""",
-                    ).containsMatchIn(q)
-                }?.first
-                // pA: declaracao sem campo — restricao reconhecida mas
-                // nao filtrável e DITA na entrega, nunca fingida/silenciosa.
-                val c0 = recConstraints(q)
-                // pD: nota fonte principal — reserva nao apaga a declaracao
-                // do caminho principal; misto/pares declaram dos dois lados.
-                // pE: reserva formas — senao/completa com tambem sao
-                // reserva; a fonte principal le so antes dela (A5).
-                // pF: reserva vizinha — caso/senao + fonte tambem sao
-                // reserva; fonte principal le so antes dela (K7).
-                // pG: reserva padrao — reserva por padrao (se/caso/
-                // na falta/faltando + fonte), nao lista de frases:
-                // "se faltarem", "na falta", "se nao completar"
-                // tambem sao reserva (L7).
-                // pH: reserva conseguir — se/caso + verbo de falha
-                // qualquer (conseguir/consiga) + fonte (M7).
-                // pI: reserva padrao — se/caso + negacao + qualquer
-                // verbo (+ complemento) + fonte na clausula e
-                // reserva ("se nao rolar completar, vai de
-                // fora"), nao lista de verbos de falha (N7).
-                // pJ: reserva principal — helper unico, se/caso +
-                // qualquer verbo com ou sem negacao (O7).
-                val reserveAt = pJReserveAt(q)
-                val mainSource = sourceOf(
-                    if (reserveAt != null) q.substring(0, reserveAt) else q,
-                )
-                val bothSources = reserveAt == null &&
-                    containsAny(q, "biblioteca", "de dentro") &&
-                    containsAny(q, "de fora", "anilist")
-                val unfilterableNote = buildString {
-                    if (c0.dubbedUnfilterable) append(
-                        "Dublagem/legenda eu não consigo filtrar daqui, então separei sem esse filtro — confere antes de assistir. ",
-                    )
-                    if ((c0.finishedOnly || c0.releasingOnly) &&
-                        (mainSource == "library" || bothSources)
-                    ) append(
-                        "Status de lançamento na sua biblioteca eu não consigo filtrar, então separei sem esse filtro. ",
-                    )
-                    // pF: declaracao fonte padrao — sem fonte falada o
-                    // caminho efetivo e AniList, entao declara igual;
-                    // filtro nao some no caminho mais comum (K3).
-                    // pG: declaracao completed — ja-terminei declara
-                    // como ele mesmo fora da biblioteca (qa #3).
-                    if (c0.unfinishedOnly && c0.startedOnly &&
-                        (mainSource != "library" || bothSources)
-                    ) append(
-                        "Quem você já terminou só existe na sua biblioteca; no AniList separei sem esse filtro. ",
-                    )
-                    if (c0.unfinishedOnly && !c0.startedOnly &&
-                        (mainSource != "library" || bothSources)
-                    ) append(
-                        "Progresso só existe na sua biblioteca; no AniList separei sem esse filtro. ",
-                    )
-                    // pE: started declarado — parei no meio so existe
-                    // na biblioteca; no AniList declara (juiz J3).
-                    // pF: started declarado padrao
-                    if (c0.startedOnly && !c0.unfinishedOnly &&
-                        (mainSource != "library" || bothSources)
-                    ) append(
-                        "Quem você parou no meio só existe na sua biblioteca; no AniList separei sem esse filtro. ",
-                    )
-                    // pC: declaracao recorte — tema/elemento/
-                    // protagonista/estudio/ano relativo/favoritos:
-                    // separa pelo mais perto e DIZ o que nao filtrou.
-                    // pAE: terceiro genero declara —
-                    // terror e drama e comedia: filtro
-                    // fecha dois, o do meio e nomeado,
-                    // nunca some calado.
-                    run {
-                        val coordinated = genreAliases.entries
-                            .mapNotNull { (k, v) ->
-                                Regex(
-                                    "\\b" + Regex.escape(k) +
-                                        "\\b",
-                                ).find(q)?.range?.first
-                                    ?.let { it to v }
-                            }.sortedBy { it.first }
-                            .map { it.second }.distinct()
-                            .filter {
-                                it !in avoidedGenres(q)
-                            }
-                        if (coordinated.size >= 3 &&
-                            " e " in q &&
-                            !containsAny(
-                                q, "comedia romantica",
-                                "comedia romantico",
-                            )
-                        ) {
-                            val middle = coordinated
-                                .drop(1).dropLast(1)
-                            if (middle.isNotEmpty()) append(
-                                "Você coordenou " +
-                                    coordinated.joinToString(
-                                        ", ",
-                                    ) { genrePt(it) } +
-                                    "; filtrei " +
-                                    genrePt(coordinated.first()) +
-                                    " e " +
-                                    genrePt(coordinated.last()) +
-                                    ", e " +
-                                    middle.joinToString(", ") {
-                                        genrePt(it)
-                                    } +
-                                    " não entrou como filtro " +
-                                    "separado — confere a " +
-                                    "sinopse. ",
-                            )
-                        }
-                    }
-                    c0.unfilterableLabel?.let { label ->
-                        append(
-                            "O recorte $label eu não consigo filtrar separado " +
-                                "daqui, então separei pelo " +
-                                "mais perto sem esse filtro — confere a sinopse. ",
-                        )
-                    }
-                }
-                val clampNote = unfilterableNote + (if ((requestedQty ?: 0) > REI_MAX_CARDS)
-                    "Só consigo recomendar $REI_MAX_CARDS por vez, então aqui vão os $REI_MAX_CARDS primeiros. Fala “mais” que eu mando o resto, sem repetir. " else "") +
-                    if (subAvoid != null) {
-                        "Separei ${genrePt(genre!!)} evitando $subAvoid no que dá — o cadastro que eu consulto não marca $subAvoid separado, então confere a sinopse antes. "
-                    } else ""
-                val episodeMatch = Regex("""(\d+) episodios""").find(q)
-                val episodeCount = episodeMatch?.groupValues?.get(1)?.toIntOrNull()
-                // Duração pela ÚLTIMA menção, como gênero/fonte: "curtinho
-                // tipo 200 episodios, so que longo de verdade" = longo.
-                fun lastPos(terms: List<String>): Int = terms.maxOf { q.lastIndexOf(it) }
-                var shortPos = lastPos(listOf("curto", "curta", "curtinho", "curtinha", "poucos episodios"))
-                var longPos = lastPos(listOf("longo", "longa", "muitos episodios", "maratona longa", "bem longo", "maratonar"))
-                if (episodeCount != null && episodeMatch != null) {
-                    if (episodeCount <= 14) shortPos = maxOf(shortPos, episodeMatch.range.first)
-                    if (episodeCount >= 24) longPos = maxOf(longPos, episodeMatch.range.first)
-                }
-                if (containsAny(q, "nao precisa ser curto", "sem ser curto", "nada de anime curtinho")) shortPos = -1
-                val shortOnly = shortPos >= 0 && shortPos > longPos
-                val longOnly = longPos >= 0 && longPos > shortPos
-                // Rotação: pedido seguido do mesmo tipo não repete os mesmos
-                // cards; "mais" exclui todos os já mostrados na conversa.
-                val sameAsBefore = session.context.intent == "recommend" &&
-                    (genre == session.context.genre || genre == null) &&
-                    (avoid == null)
-                // Rotação sempre: romance→comédia→romance não repete o primeiro
-                // lote; card já mostrado nesta conversa não volta.
-                val rotate = session.context.excludeShownNext || sameAsBefore ||
-                    session.context.intent == "recommend"
-                val excludeAni = if (rotate)
-                    session.context.shownAniListIds.toSet() else emptySet()
-                val excludeLocal = if (rotate)
-                    session.context.shownLocalIds.toSet() else emptySet()
-                fun recContext(cards: List<AiAnimeCard>, source: String, seed: String?): ReiConversationContext =
-                    session.context.copy(
-                        intent = "recommend", source = source,
-                        genre = genre ?: session.context.genre?.takeIf { seed != null },
-                        seedTitle = seed, shortOnly = shortOnly, longOnly = longOnly,
-                        trending = containsAny(q, "em alta", "trending", "bombando"),
-                        lastQuantity = quantity, pendingQuantity = null,
-                        shownAniListIds = (session.context.shownAniListIds +
-                            cards.mapNotNull { it.aniListId }).distinct().takeLast(64),
-                        shownLocalIds = (session.context.shownLocalIds +
-                            cards.map { it.animeId }.filter { it > 0 }).distinct().takeLast(64),
-                        excludeShownNext = false, pendingSlot = null, fallbackStreak = 0,
-                        // pAX: recomendacao simples apaga
-                        // pares velhos (retorno de pares
-                        // sobrescreve com a estrutura).
-                        lastPairs = null,
-                        // communityTitle vira o "último escolhido" (não há
-                        // campo próprio no contexto): "dele/parecidos" depois
-                        // da recomendação continuam no anime certo (D5).
-                        communityKind = null,
-                        communityTitle = session.context.communityTitle,
-                        communityAniListId = session.context.communityAniListId,
-                        communityGeneral = false,
-                        communityEpisode = null, communityShown = 0,
-                        avoidGenres = ((session.context.avoidGenres + avoidedGenres(q))
-                            .filter { it != genre }).distinct().take(8),
-                    )
-                val trending = containsAny(q, "em alta", "trending", "bombando")
-                // "Bem avaliado/a(s)" é nota, não popularidade nem "em
-                // alta"; restrições combinadas parseadas uma vez (R3-A).
-                val constraints = recConstraints(q)
-                val bemAvaliado = constraints.bemAvaliado
-                // pA: conflito duracao — contradicao do proprio pedido e
-                // nomeada com saida, nunca Empty mudo de filtros.
-                val durConflict = when {
-                    shortOnly && (constraints.minEpisodes ?: 0) > 14 ->
-                        "curtinho (até 14 episódios) com pelo menos ${constraints.minEpisodes} episódios"
-                    longOnly && constraints.maxEpisodes != null && constraints.maxEpisodes < 24 ->
-                        "longo (24+ episódios) com no máximo ${constraints.maxEpisodes} episódios"
-                    constraints.minEpisodes != null && constraints.maxEpisodes != null &&
-                        constraints.minEpisodes > constraints.maxEpisodes ->
-                        "pelo menos ${constraints.minEpisodes} e no máximo ${constraints.maxEpisodes} episódios"
-                    constraints.minScore != null && constraints.maxScore != null &&
-                        constraints.minScore > constraints.maxScore ->
-                        "nota pelo menos ${constraints.minScore} e no máximo ${constraints.maxScore}"
-                    else -> null
-                }
-                if (durConflict != null) {
-                    return ReiIaReply(
-                        "Isso aí se contradiz: $durConflict não fecha junto. " +
-                            "Quer que eu afrouxe qual lado?",
-                        chips = listOf(
-                            "Recomenda $quantity curtinhos de fora",
-                            "Recomenda $quantity de fora com pelo menos ${constraints.minEpisodes ?: 20} episodios",
-                            "Recomenda $quantity longos de fora",
-                        ),
-                    )
-                }
-                // pA: fonte papeis — reserva condicional nao vira principal:
-                // principal e a fonte ANTES do "se nao tiver..."; a outra
-                // so entra se a principal vier vazia (Empty abaixo).
-                // pF: reserva marker vizinho
-                // pG: reserva marker padrao — mesmo padrao do
-                // reserveAt nos dois lugares (L7/L8).
-                // pH: reserva marker conseguir — mesmo padrao.
-                // pI: reserva marker padrao — mesmo padrao do
-                // reserveAt nos dois lugares (N7).
-                // pJ: reserva marker unico — mesmo helper do
-                // reserveAt, fonte principal le so antes dele.
-                val reserveMarker = pJReserveAt(q)
-                val qMain = reserveMarker?.let { q.substring(0, it) } ?: q
-                val reserveSource = reserveMarker?.let {
-                    sourceOf(q.substring(it))
-                }?.takeIf { it != sourceOf(qMain) }
-                val wantsLibraryOnly = sourceOf(qMain) == "library"
-                // Gênero composto: "comedia romantica" = Comedy E Romance;
-                // genreOf fica com o último, o outro vira extraGenre no gateway.
-                // pAJ: generos presenca — genero
-                // coordenado por presenca na frase
-                // (virgula/sem conector incluso:
-                // terror drama comedia e acao), na
-                // ordem falada; extra e extras leem
-                // a MESMA leitura, todos filtram.
-                val genreHits = genreAliases.entries
-                    .mapNotNull { (k, v) ->
-                        Regex(
-                            "\\b" + Regex.escape(k) + "\\b",
-                        ).find(qMain)?.range
-                            ?.let { Triple(it.first, it.last, v) }
-                    }.sortedBy { it.first }
-                val coordinatedGenres: List<String> =
-                    genreHits.filterIndexed { i, hit ->
-                        // Cluster coordenado: genero vizinho
-                        // separado so por espaco/e (titulo-
-                        // semente com genero solto nao entra).
-                        // pAK: generos cluster conector —
-                        // com/mais/junto com e modificador
-                        // (terror pesado drama) nao quebram
-                        // o cluster; titulo-semente com
-                        // verbo/qty no meio continua fora.
-                        // pAL: gap modificador — gap so
-                        // de conector/modificador
-                        // qualquer (sombrio, bem pesado,
-                        // junto de, acompanhado de) nao
-                        // quebra o cluster; verbo/qty/
-                        // fonte/negacao/semente no gap
-                        // continua fora (titulo-semente
-                        // nao entra calado).
-                        fun gap(a: Triple<Int, Int, String>,
-                                b: Triple<Int, Int, String>): Boolean {
-                            val g = qMain.substring(
-                                a.second + 1, b.first,
-                            ).trim().trim(',', ';').trim()
-                            if (g.isEmpty()) return true
-                            if (g.any { it.isDigit() }) {
-                                return false
-                            }
-                            val ws = g.split(" ")
-                                .filter { it.isNotBlank() }
-                            // pAM: gap sem teto —
-                            // modificador qualquer sem
-                            // teto de palavras (muito
-                            // muito muito muito sombrio)
-                            // e relativo que/sem ser
-                            // modificador (que seja bem
-                            // sombrio, sem ser leve) nao
-                            // quebram o cluster; verbo/
-                            // qty/fonte/negacao forte/
-                            // semente no gap continua
-                            // fora, genero negado sai
-                            // pelo avoidedGenres.
-                            return ws.none {
-                                it in setOf(
-                                    "manda", "mostra",
-                                    "separa", "recomenda",
-                                    "indica", "sugere",
-                                    "solta", "quero",
-                                    "nao", "nunca", "jamais",
-                                    "biblioteca", "anilist",
-                                    "fora", "dentro",
-                                    "quando", "porque",
-                                    "mas", "nota", "review",
-                                    "reviews", "forum",
-                                    "feed", "episodio",
-                                    "temporada", "lista",
-                                    "anime", "animes",
-                                    "parecido", "parecidos",
-                                    "parecida", "parecidas",
-                                    "estilo", "tipo", "qual",
-                                    "consegue", "responder",
-                                    "um", "uma", "dois",
-                                    "duas", "tres", "quatro",
-                                    "cinco", "seis", "sete",
-                                    "oito", "nove", "dez",
-                                    "meia", "meio", "duzia",
-                                )
-                            }
-                        }
-                        hit.third == genre ||
-                            (i > 0 && gap(genreHits[i - 1], hit)) ||
-                            (i + 1 < genreHits.size &&
-                                gap(hit, genreHits[i + 1]))
-                    }.map { it.third }.distinct()
-                        .filter { it !in avoidedGenres(q) }
-                val extraGenre: String? = when {
-                    containsAny(q, "comedia romantica", "comedia romantico") &&
-                        !containsAny(q, "sem comedia", "sem romance", "nada de comedia", "nada de romance") ->
-                        if (genre == "Comedy") "Romance" else "Comedy"
-                    containsAny(q, "romance comedia", "romantica comedia", "romantico comedia") &&
-                        !containsAny(q, "sem comedia", "sem romance", "nada de comedia", "nada de romance") ->
-                        if (genre == "Romance") "Comedy" else "Romance"
-                    // pAD: genero coordenado extra —
-                    // terror e drama: o primeiro vira
-                    // extraGenre, metade nao some (AH1).
-                    // pAJ: extraGenre presenca.
-                    else -> coordinatedGenres
-                        .firstOrNull { it != genre }
-                }?.takeIf { it != genre && it !in avoidedGenres(q) }
-                // pAIfix: extraGenresAll — fora do misto
-                // 3+ generos coordenados filtram TODOS:
-                // coordenados menos genero/extra/evitado,
-                // mesma leitura do extraGenre (X e).
-                // pAJ: extraGenresAll presenca.
-                val extraGenresAll: List<String> =
-                    coordinatedGenres.filter {
-                        it != genre && it != extraGenre
-                    }
-                // "tipo" coloquial ("tipo, se eu quiser…") não é título-semente:
-                // semente longa ou com verbo de pedido é descartada, nunca vira
-                // termo de busca local/AniList.
-                val seedTitle = extractAfter(
-                    q,
-                    listOf("no estilo de", "estilo de", "parecidos com", "parecidas com", "parecido com", "parecida com", "semelhantes a", "semelhante a", "similar to", "similar a", "parecidos a", "parecido a", "na vibe de", "que nem", "igual a", "tipo"), // pA: semente plural
-                )
-                    ?.replace(" qual voce recomenda", "")
-                    ?.replace(" mais bem curtinho", "")?.replace(" bem curtinho", "")
-                    ?.replace(" mais curtinho", "")?.replace(" curtinho", "")
-                    ?.replace(" mais curto", "")?.replace(" curto", "")
-                    ?.replace(Regex("""\b(so que|mas|porem|bem menor|menor|mais curto|mais curtinho)\b.*$"""), "")
-                    ?.replace(Regex("""\b\d+ animes\b"""), "")
-                    ?.replace(" da minha biblioteca", "")?.replace(" no anilist", "")
-                    ?.replace(" mais longo", "")?.replace(" longo", "")
-                    ?.replace(" so que curto", "")?.replace(" so que curtinho", "")
-                    ?.replace(Regex(""",.*$"""), "")
-                    // pA: semente corte — titulo em qualquer posicao: corta
-                    // em verbo de pedido/fonte/avoid/quantidade que vem
-                    // DEPOIS do titulo ("vinland saga manda 2 curtinhos de
-                    // fora sem terror", "86 de fora" = "86").
-                    ?.replace(
-                        Regex("""^(.+?) (manda|mostra|separa|recomenda|indica|sugere|quero|de fora|da biblioteca|da minha biblioteca|do anilist|no anilist|fora da biblioteca|sem|curtinhos?|curtinhas?|longos?|longas?|\d+ (animes?|opcoes|de))\b.*$"""),
-                        "$1",
-                    )
-                    ?.removeSuffix(" de fora")?.removeSuffix(" no anilist")?.trim()
-                    ?.takeIf { seed ->
-                        seed.split(" ").size <= 6 && !containsAny(
-                            seed, "recomenda", "lugar", "baixar", "abaixar", "quero",
-                            "assistir", "biblioteca", "site",
-                        ) && !Regex("""^\d+ (episodios|episodio|eps|temporadas|temporada)$""").matches(seed) &&
-                            seed !in setOf("curtinho", "curtinha", "curto", "curta", "longo", "longa", "bem longo", "bem curtinho")
-                    }
-                var seedId: Long? = null
-                if (seedTitle != null && seedTitle !in setOf("ele", "ela", "esse", "essa", "outro", "outra")) {
-                    when (val found = gateway.buscar(seedTitle, 3)) {
-                        is AiResult.Ok -> seedId = found.value.firstOrNull()?.animeId
-                        else -> Unit
-                    }
-                }
-                val effectiveSeedTitle = seedTitle?.takeIf { it !in setOf("ele", "ela", "esse", "essa", "outro", "outra") }
-                    ?: session.focusTitle?.takeIf { containsAny(q, "parecido", "parecida") }
-                if (seedId == null && containsAny(q, "parecido", "parecida") &&
-                    (seedTitle == null || seedTitle in setOf("ele", "ela", "esse", "essa"))
-                ) {
-                    seedId = session.focusAnimeId
-                }
-
-                // pC: split duracao formato — subgrupo com restricao
-                // propria (metade curtinho/metade longo, N filmes e
-                // M series) separa cada parte com o filtro dela, na
-                // ordem falada; um booleano da frase toda nao apaga
-                // o outro lado em silencio.
-                run {
-                    data class SplitPart(
-                        val qty: Int, val short: Boolean, val long: Boolean,
-                        val extra: String, val label: String,
-                    )
-                    fun splitNum(raw: String): Int = raw.toIntOrNull() ?: mapOf(
-                        "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2,
-                        "tres" to 3, "quatro" to 4, "cinco" to 5,
-                        "seis" to 6, "sete" to 7, "oito" to 8,
-                    )[raw] ?: 0
-                    val numPat = """(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito)"""
-                    val metadeCurto = Regex(
-                        """metade (?:curtinh\w*|curt\w*).*metade (?:long\w*)""",
-                    ).containsMatchIn(q)
-                    val metadeLongo = Regex(
-                        """metade (?:long\w*).*metade (?:curtinh\w*|curt\w*)""",
-                    ).containsMatchIn(q)
-                    val explicitDur = Regex(
-                        """$numPat (curtinhos|curtinhas|curtos|curtas|longos|longas) e $numPat (curtinhos|curtinhas|curtos|curtas|longos|longas)\b""",
-                    ).find(q)
-                    val explicitFmt = Regex(
-                        """$numPat (filmes|filme|series|serie) e $numPat (filmes|filme|series|serie)\b""",
-                    ).find(q)
-                    val parts: List<SplitPart>? = when {
-                        metadeCurto || metadeLongo -> {
-                            val firstQty = (quantity + 1) / 2
-                            val secondQty = quantity - firstQty
-                            if (secondQty <= 0) null else if (metadeCurto) listOf(
-                                SplitPart(firstQty, true, false, "", "curtinhos"),
-                                SplitPart(secondQty, false, true, "", "longos"),
-                            ) else listOf(
-                                SplitPart(firstQty, false, true, "", "longos"),
-                                SplitPart(secondQty, true, false, "", "curtinhos"),
-                            )
-                        }
-                        explicitDur != null &&
-                            explicitDur.groupValues[2].startsWith("curt") !=
-                            explicitDur.groupValues[4].startsWith("curt") ->
-                            listOf(explicitDur.groupValues[1] to explicitDur.groupValues[2],
-                                explicitDur.groupValues[3] to explicitDur.groupValues[4])
-                                .map { (n, kind) ->
-                                    val isShort = kind.startsWith("curt")
-                                    SplitPart(
-                                        splitNum(n), isShort, !isShort, "",
-                                        if (isShort) "curtinhos" else "longos",
-                                    )
-                                }.takeIf { it.all { p -> p.qty > 0 } }
-                        explicitFmt != null &&
-                            explicitFmt.groupValues[2].startsWith("filme") !=
-                            explicitFmt.groupValues[4].startsWith("filme") ->
-                            listOf(explicitFmt.groupValues[1] to explicitFmt.groupValues[2],
-                                explicitFmt.groupValues[3] to explicitFmt.groupValues[4])
-                                .map { (n, kind) ->
-                                    val isMovie = kind.startsWith("filme")
-                                    SplitPart(
-                                        splitNum(n), false, false,
-                                        if (isMovie) " filmes" else " sem filme so serie",
-                                        if (isMovie) "filmes" else "séries",
-                                    )
-                                }.takeIf { it.all { p -> p.qty > 0 } }
-                        else -> null
-                    }
-                    if (parts != null) {
-                        val splitSource = sourceOf(qMain) ?: session.context.source
-                            ?: "anilist"
-                        var splitSession = session
-                        val delivered = mutableListOf<Pair<SplitPart, List<AiAnimeCard>>>()
-                        for (part in parts) {
-                            val got = synthesizeRecommend(
-                                personality, splitSession, memories, memoryEnabled,
-                                quantity = part.qty.coerceIn(1, REI_MAX_CARDS),
-                                genre = genre, source = splitSource,
-                                seedTitle = effectiveSeedTitle,
-                                shortOnly = part.short, longOnly = part.long,
-                                trending = trending, excludeShown = true,
-                                avoidGenres = recAvoidGenres,
-                                bemAvaliado = bemAvaliado,
-                                extraConstraints = part.extra,
-                            )
-                            delivered += part to got.cards
-                            splitSession = splitSession.copy(
-                                context = splitSession.context.copy(
-                                    shownAniListIds = (splitSession.context.shownAniListIds +
-                                        got.cards.mapNotNull { it.aniListId })
-                                        .distinct().takeLast(64),
-                                    shownLocalIds = (splitSession.context.shownLocalIds +
-                                        got.cards.map { it.animeId }.filter { it > 0 })
-                                        .distinct().takeLast(64),
-                                ),
-                            )
-                        }
-                        val splitCards = delivered.flatMap { it.second }
-                            .distinctBy {
-                                (it.aniListId?.toString() ?: it.animeId.toString()) +
-                                    AiLibraryGateway.normalize(it.title)
-                            }
-                        if (splitCards.isNotEmpty()) {
-                            return ReiIaReply(
-                                clampNote + "Separei " + delivered.joinToString(" e ") {
-                                    "${it.second.size} ${it.first.label}"
-                                } + if (splitSource == "library") {
-                                    " da sua biblioteca:"
-                                } else " do AniList, fora da sua biblioteca:",
-                                sourceLabel = if (splitSource == "library") {
-                                    "Na sua biblioteca"
-                                } else "Segundo o AniList",
-                                cards = splitCards,
-                                chips = listOf(
-                                    "Recomenda um anime no AniList",
-                                    "Recomenda um anime da minha biblioteca",
-                                ),
-                                clearFocus = splitSource != "library",
-                                context = recContext(
-                                    splitCards, splitSource, effectiveSeedTitle,
-                                ).copy(lastQuantity = splitCards.size),
-                            )
-                        }
-                    }
-                }
-                // Semente na biblioteca e sem pedido externo: parecido local, como antes.
-                if (seedId != null && wantsLibraryOnly) {
-                    return when (val result = gateway.recomendar(seedId, genre, shortOnly, quantity, excludeLocal, longOnly, recAvoidGenres, extraGenre, extraGenres = extraGenresAll, /* pAIfix: fonte unica local todos */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */)) {
-                        is AiResult.Ok -> ReiIaReply(
-                            clampNote + "Te trouxe ${result.value.size} ${if (result.value.size == 1) "opção" else "opções"} da sua biblioteca parecidas" +
-                                (effectiveSeedTitle?.let { " com $it" } ?: "") + " para você:",
-                            sourceLabel = "Na sua biblioteca",
-                            cards = result.value,
-                            chips = listOfNotNull(
-                                effectiveSeedTitle?.let { "Recomenda algo parecido com $it no AniList" },
-                                "Recomenda um anime no AniList",
-                            ),
-                            focusAnimeId = result.value.firstOrNull()?.animeId,
-                            focusTitle = result.value.firstOrNull()?.title,
-                            context = recContext(result.value, "library", effectiveSeedTitle),
-                        )
-                        is AiResult.Empty -> ReiIaReply(
-                            result.message + " Quer que eu procure parecidos no AniList?",
-                            chips = listOfNotNull(
-                                effectiveSeedTitle?.let { "Recomenda algo parecido com $it no AniList" },
-                                "Recomenda um anime no AniList",
-                            ),
-                            context = recContext(emptyList(), "library", effectiveSeedTitle),
-                        )
-                        is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
-                    }
-                }
-
-                // Subpedidos (quantidade, gênero, fonte): "2 de terror e 3 de
-                // comedia", "3 romances e 2 comédias" (plural, sem "de"),
-                // coletivo como quantidade ("um trio de terror e um par de
-                // comedia" = 3+2, "2 trios de terror" = 6; N9), fonte por
-                // par ("2 de romance da biblioteca e 2 de terror de fora"),
-                // dois gêneros ligados e metade/metade. Teto 8.
-                val pairMatches = Regex(
-                    """\b(?:(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) (?:(pares|trios|quartetos|duplas|par|trio|quarteto|dupla) de |(?:de )?)?|(par|trio|quarteto|dupla) de )(terrores|terror|comedias|comedia|romances|romance|acoes|acao|dramas|drama|fantasias|fantasia|aventuras|aventura|misterios|misterio|suspense|detetives|detetive|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|porrada|porradaria|gore|chororo)\b""",
-                ).findAll(q).toList()
-                var genrePairs = mutableListOf<Triple<Int, String?, String?>>()
-                for ((pairIndex, m) in pairMatches.withIndex()) {
-                    val baseQty = m.groupValues[1].takeIf { it.isNotEmpty() }?.let { raw ->
-                        raw.toIntOrNull() ?: mapOf(
-                            "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3,
-                            "quatro" to 4, "cinco" to 5, "seis" to 6, "sete" to 7,
-                            "oito" to 8, "nove" to 9, "dez" to 10,
-                        )[raw]
-                    }
-                    val collectiveQty = when (m.groupValues[2].ifEmpty { m.groupValues[3] }) {
-                        "par", "pares", "dupla", "duplas" -> 2
-                        "trio", "trios" -> 3
-                        "quarteto", "quartetos" -> 4
-                        else -> null
-                    }
-                    val n = when {
-                        baseQty != null && collectiveQty != null -> baseQty * collectiveQty
-                        collectiveQty != null -> collectiveQty
-                        else -> baseQty
-                    }
-                    val g = genreOf(m.groupValues[4])
-                    if (n == null || g == null || g in avoidedGenres(q)) continue
-                    // A fonte do par é a do trecho até o próximo par.
-                    val segmentEnd = pairMatches.getOrNull(pairIndex + 1)?.range?.first ?: q.length
-                    val segment = q.substring(m.range.last + 1, segmentEnd)
-                    // pA: par cancelado — "3 de terror da biblioteca nao,
-                    // quero 2 de comedia": correcao cancela o subpedido
-                    // ja parseado; negacao antes do par idem.
-                    if (Regex("""\bnao( quero| quer)?\s*$""").containsMatchIn(segment.trimEnd()) ||
-                        negatedBefore(q, m.range.first)
-                    ) continue
-                    val pairSource = sourceOf(segment)
-                    val existingIndex = genrePairs.indexOfFirst { it.second == g && it.third == pairSource }
-                    if (existingIndex >= 0) {
-                        val oldPair = genrePairs[existingIndex]
-                        genrePairs[existingIndex] = Triple(oldPair.first + n, g, pairSource)
-                    } else {
-                        genrePairs += Triple(n, g, pairSource)
-                    }
-                }
-                val mentionedGenres = listOf(
-                    "romances" to "Romance", "romance" to "Romance",
-                    "comedias" to "Comedy", "comedia" to "Comedy",
-                    "acoes" to "Action", "acao" to "Action",
-                    "dramas" to "Drama", "drama" to "Drama",
-                    "terrores" to "Horror", "terror" to "Horror",
-                    "fantasias" to "Fantasy", "fantasia" to "Fantasy",
-                    "aventuras" to "Adventure", "aventura" to "Adventure",
-                    "misterios" to "Mystery", "misterio" to "Mystery",
-                    "suspense" to "Thriller", "esportes" to "Sports", "esporte" to "Sports",
-                    "musicas" to "Music", "musica" to "Music",
-                    "sobrenaturais" to "Supernatural", "sobrenatural" to "Supernatural",
-                    "slice of life" to "Slice of Life",
-                    "porrada" to "Action", "gore" to "Horror", "chororo" to "Drama",
-                ).mapNotNull { (term, g) ->
-                    Regex("\\b" + Regex.escape(term) + "\\b").findAll(q)
-                        .firstOrNull { !negatedBefore(q, it.range.first) }
-                        ?.let { it.range.first to g }
-                }.sortedBy { it.first }.distinctBy { it.second }
-                // "4 de romance e comédia": o segundo gênero não tem número
-                // próprio; divide a quantidade em vez de descartar um (#15).
-                if (genrePairs.size == 1 && mentionedGenres.size >= 2) {
-                    val firstPair = genrePairs[0]
-                    val other = mentionedGenres.firstOrNull { it.second != firstPair.second }
-                    val pairEnd = pairMatches.firstOrNull()?.range?.last ?: -1
-                    if (other != null && other.first > pairEnd &&
-                        Regex("""\b(?:e|com|ou)(?: de)?$""")
-                            .containsMatchIn(q.substring(0, other.first).trimEnd())
-                    ) {
-                        val firstQty = (firstPair.first + 1) / 2
-                        val secondQty = firstPair.first - firstQty
-                        if (secondQty > 0) {
-                            genrePairs = mutableListOf(
-                                Triple(firstQty, firstPair.second, firstPair.third),
-                                Triple(secondQty, other.second, firstPair.third),
-                            )
-                        }
-                    }
-                }
-                // "5 de fora, metade romance metade terror" (N3): metade
-                // também divide entre GÊNEROS, não só entre fontes (o ramo
-                // de fonte vem logo abaixo e só roda se este não dividiu).
-                // Sem total falado, divide a quantidade padrão/preferida;
-                // ímpar, o resto vai para o primeiro gênero citado, como
-                // no metade de fonte. Gênero evitado não entra na divisão.
-                val metadeGenre = Regex(
-                    """\bmetade (?:de )?(?:terrores|terror|comedias|comedia|romances|romance|acoes|acao|dramas|drama|fantasias|fantasia|aventuras|aventura|misterios|misterio|suspense|detetives|detetive|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|porrada|gore|chororo)\b""",
-                ).containsMatchIn(q)
-                val splitGenres = mentionedGenres.filter { it.second !in avoidedGenres(q) }
-                if (genrePairs.isEmpty() && splitGenres.size >= 2 &&
-                    (requestedQty != null || metadeGenre)
-                ) {
-                    val between = q.substring(splitGenres[0].first, splitGenres[1].first)
-                    if (metadeGenre || containsAny(between, " e ", " com ", " ou ")) {
-                        val firstQty = (quantity + 1) / 2
-                        val secondQty = quantity - firstQty
-                        if (secondQty > 0) {
-                            genrePairs = mutableListOf(
-                                Triple(firstQty, splitGenres[0].second, null),
-                                Triple(secondQty, splitGenres[1].second, null),
-                            )
-                        }
-                    }
-                }
-                // "6 romances, metade da biblioteca e metade de fora" (#21):
-                // ímpar, o resto vai para a primeira fonte citada.
-                if ("metade" in q && genrePairs.size <= 1 &&
-                    (containsAny(q, "metade de cada", "metade de cada fonte") ||
-                        (containsAny(q, "biblioteca", "de dentro") &&
-                            containsAny(q, "de fora", "anilist")))
-                ) {
-                    val libPos = listOf(q.indexOf("biblioteca"), q.indexOf("de dentro"))
-                        .filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
-                    val aniPos = listOf(q.indexOf("de fora"), q.indexOf("anilist"))
-                        .filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
-                    val firstSource = if (libPos <= aniPos) "library" else "anilist"
-                    val secondSource = if (firstSource == "library") "anilist" else "library"
-                    val pairGenre = genrePairs.firstOrNull()?.second ?: genre
-                    val firstQty = (quantity + 1) / 2
-                    val secondQty = quantity - firstQty
-                    if (secondQty > 0) {
-                        genrePairs = mutableListOf(
-                            Triple(firstQty, pairGenre, firstSource),
-                            Triple(secondQty, pairGenre, secondSource),
-                        )
-                    }
-                }
-                if (genrePairs.size >= 2 && effectiveSeedTitle == null) {
-                    var remaining = REI_MAX_CARDS
-                    val multiCards = mutableListOf<AiAnimeCard>()
-                    val deliveredPairs = mutableListOf<Triple<Int, String?, Boolean>>()
-                    val seenLocal = excludeLocal.toMutableSet()
-                    val seenAni = excludeAni.toMutableSet()
-                    for ((pairQty, pairGenre, pairSource) in genrePairs) {
-                        if (remaining <= 0) break
-                        val takeQty = minOf(pairQty, remaining)
-                        // pA: fonte cabecalho — par sem fonte herda a
-                        // fonte-cabecalho do inicio ("5 da biblioteca: 2
-                        // terror e 3 comedia de fora"), nao a ultima mencao.
-                        val headerSource = pairMatches.firstOrNull()?.let {
-                            sourceOf(q.substring(0, it.range.first))
-                        }
-                        val pairWantsLibrary = pairSource == "library" ||
-                            (pairSource == null && (headerSource == "library" ||
-                                (headerSource == null && wantsLibraryOnly)))
-                        val got = if (pairWantsLibrary) {
-                            (gateway.recomendar(null, pairGenre, shortOnly, takeQty, seenLocal, longOnly, recAvoidGenres - setOfNotNull(pairGenre), null, /* pA: pares avoid proprio */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */) as? AiResult.Ok)?.value.orEmpty()
-                        } else {
-                            (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, recAvoidGenres - setOfNotNull(pairGenre), bemAvaliado, /* pA: par ani avoid */ null, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */) as? AiResult.Ok)?.value.orEmpty()
-                        }
-                        multiCards += got
-                        deliveredPairs += Triple(got.size, pairGenre, pairWantsLibrary)
-                        got.forEach { c -> seenLocal += c.animeId; c.aniListId?.let { seenAni += it } }
-                        remaining -= got.size
-                    }
-                    if (multiCards.isNotEmpty()) {
-                        val totalAsked = genrePairs.sumOf { it.first }
-                        val mixedSources = deliveredPairs.filter { it.first > 0 }
-                            .map { it.third }.distinct().size > 1
-                        // O texto anuncia o ENTREGUE por par, não o pedido (#18).
-                        val deliveredText = deliveredPairs.filter { it.first > 0 }
-                            .joinToString(" e ") { delivered ->
-                                "${delivered.first} " +
-                                    (delivered.second?.let { "de " + genrePt(it) } ?: "animes") +
-                                    when {
-                                        mixedSources && delivered.third -> " da sua biblioteca"
-                                        mixedSources -> " do AniList"
-                                        else -> ""
-                                    }
-                            }
-                        val anyAni = deliveredPairs.any { it.first > 0 && !it.third }
-                        val anyLibrary = deliveredPairs.any { it.first > 0 && it.third }
-                        // pD: nota pares — declaracao tambem nos pares.
-                        return ReiIaReply(
-                            clampNote +
-                                (if (totalAsked > REI_MAX_CARDS) "Só consigo recomendar $REI_MAX_CARDS por vez, então aqui vão ${multiCards.size} no total. Fala “mais” que eu mando o resto. " else "") +
-                                "Separei " + deliveredText +
-                                when {
-                                    mixedSources -> ":"
-                                    anyLibrary -> " da sua biblioteca:"
-                                    else -> " do AniList, fora da sua biblioteca:"
-                                },
-                            sourceLabel = when {
-                                mixedSources -> "Na sua biblioteca · Segundo o AniList"
-                                anyLibrary -> "Na sua biblioteca"
-                                else -> "Segundo o AniList"
-                            },
-                            cards = multiCards,
-                            chips = listOf("Recomenda um anime no AniList", "Recomenda um anime da minha biblioteca"),
-                            clearFocus = anyAni && !anyLibrary,
-                            context = recContext(multiCards, if (anyAni) "anilist" else "library", null)
-                                .copy(
-                                    lastQuantity = multiCards.size,
-                                    genre = genrePairs.first().second ?: genre,
-                                    // pAX: pares gravados em
-                                    // pedido canonico pro
-                                    // "mais"/"sim" repetir a
-                                    // estrutura (qty+genero+
-                                    // fonte de cada par).
-                                    lastPairs = "recomenda " +
-                                        genrePairs.joinToString(
-                                            " e ",
-                                        ) { (pairQty, pairGenre, pairSource) ->
-                                            "$pairQty de " +
-                                                (pairGenre?.let {
-                                                    // pAZ M: canonico
-                                                    // sem acento
-                                                    // (acao, nao acao
-                                                    // com til) pro
-                                                    // reparse/contains.
-                                                    AiLibraryGateway
-                                                        .normalize(
-                                                            genrePt(it),
-                                                        )
-                                                } ?: "anime") +
-                                                when (pairSource) {
-                                                    "library" ->
-                                                        " da biblioteca"
-                                                    "anilist" ->
-                                                        " de fora"
-                                                    else -> when {
-                                                        anyLibrary &&
-                                                            !anyAni ->
-                                                            " da biblioteca"
-                                                        else -> " de fora"
-                                                    }
-                                                }
-                                        },
-                                ),
-                        )
-                    }
-                }
-                // Misto de fonte aceita número por extenso ("tres ... e dois").
-                // pAE: misto numword escala — 9+9/20+20
-                // e extenso grande caem no teto avisado,
-                // nunca corte silencioso.
-                // pAG: misto numword — extenso completo
-                // na MESMA tabela pOQtyWord (quarenta
-                // nao quebra a metade).
-                val numWord = """(\d+|(?:mei[oa] (?:milhao|bilhao|trilhao|quatrilhao|quintilhao|sextilhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove) (?:trilhoes|trilhao|bilhoes|bilhao|milhoes|milhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?|(?:mil|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)) (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove) (?:trilhoes|trilhao|bilhoes|bilhao|milhoes|milhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))| (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove) (?:trilhoes|trilhao|bilhoes|bilhao|milhoes|milhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?))?)|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:cento|cem|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)"""
-                fun numValue(raw: String): Int =
-                    pOQtyWord(raw) ?: 0
-                // pA: misto resto — "6 romances, 4 da biblioteca e o
-                // resto de fora" = 4+2 (resto = total - parte nomeada).
-                val restoMixed = Regex(
-                    """$numWord (?:de \w+ )?(da minha biblioteca|da biblioteca|de dentro|do anilist|de fora) e o resto (?:de \w+ )?(da minha biblioteca|da biblioteca|de dentro|do anilist|de fora)""",
-                ).find(q)?.let { m ->
-                    val named = numValue(m.groupValues[1])
-                    val rest = (quantity - named).coerceAtLeast(0)
-                    if (rest <= 0) null else {
-                        val namedLib = containsAny(m.groupValues[2], "biblioteca", "dentro")
-                        val local = if (namedLib) named else rest
-                        val ani = if (namedLib) rest else named
-                        Regex("""(\d+) (\d+)""").find("$local $ani")
-                    }
-                }
-                // pAF: misto interno metade — pedido de
-                // duas metades (fonte+genero+qty por
-                // metade) num handler so: qualquer
-                // palavra entre qty e fonte (mecha/
-                // esporte/terror japones fora da lista
-                // antiga), genero da metade nunca some
-                // nem vaza pra outra, resto sem coerce
-                // (20+20 pendente inteiro, cadeia de
-                // "mais" entrega tudo), sem corte o
-                // pendente de continuacao guarda as
-                // duas fontes pro "mais".
-                fun pAFGenresOf(text: String): List<String> =
-                    genreAliases.entries.mapNotNull { (k, v) ->
-                        Regex(
-                            "\\b" + Regex.escape(k) + "\\b",
-                        ).find(text)?.range?.first
-                            ?.let { it to v }
-                    }.sortedBy { it.first }
-                        .map { it.second }.distinct()
-                var pAFAskLocal: Int? = null
-                var pAFAskAni: Int? = null
-                var pAFLocalText = ""
-                var pAFAniText = ""
-                Regex(
-                    "$numWord((?: [a-z]+)*?) (?:da minha biblioteca|da biblioteca|de dentro) e $numWord((?: [a-z]+)*?) (?:do anilist|de fora|do catalogo)",
-                ).find(q)?.let { m ->
-                    pAFAskLocal = numValue(m.groupValues[1])
-                    pAFLocalText = m.groupValues[2]
-                    pAFAskAni = numValue(m.groupValues[3])
-                    pAFAniText = m.groupValues[4]
-                }
-                if (pAFAskLocal == null) {
-                    Regex(
-                        "$numWord((?: [a-z]+)*?) (?:do anilist|de fora|do catalogo) e $numWord((?: [a-z]+)*?) (?:da minha biblioteca|da biblioteca|de dentro)",
-                    ).find(q)?.let { m ->
-                        pAFAskAni = numValue(m.groupValues[1])
-                        pAFAniText = m.groupValues[2]
-                        pAFAskLocal =
-                            numValue(m.groupValues[3])
-                        pAFLocalText = m.groupValues[4]
-                    }
-                }
-                if (pAFAskLocal == null &&
-                    restoMixed != null
-                ) {
-                    pAFAskLocal =
-                        restoMixed.groupValues[1].toInt()
-                    pAFAskAni =
-                        restoMixed.groupValues[2].toInt()
-                }
-                if (pAFAskLocal == null) {
-                    Regex("$numWord de cada").find(q)
-                        ?.let { m ->
-                            pAFAskLocal =
-                                numValue(m.groupValues[1])
-                            pAFAskAni = pAFAskLocal
-                        }
-                }
-                var mixed = pAFAskLocal != null &&
-                    pAFAskAni != null
-                if (mixed && containsAny(
-                        q, "mas so da biblioteca", "mas so de dentro", "so da biblioteca mesmo",
-                        "nada de fora", "nada do anilist", "mas so de fora", "mas so do anilist",
-                        "so de fora mesmo", "so do anilist mesmo", "nada da biblioteca",
-                        "nada de biblioteca", "so no anilist", "so na biblioteca",
-                    ) && (q.lastIndexOf("mas so") > q.indexOf(" e ") || "nada de" in q || "mesmo" in q)
-                ) {
-                    val corrPos = listOf("mas so", "nada de fora", "nada da biblioteca", "so da biblioteca mesmo", "so de fora mesmo")
-                        .maxOf { q.lastIndexOf(it) }
-                    if (corrPos > q.indexOf(" e ")) mixed = false
-                }
-                if (mixed) {
-                    val askLocal =
-                        pAFAskLocal!!.coerceAtLeast(1)
-                    val askAni =
-                        pAFAskAni!!.coerceAtLeast(1)
-                    val mixedClamped =
-                        askLocal + askAni > REI_MAX_CARDS
-                    // Proporcional preservando a metade
-                    // menor: 7+2 -> 6+2, 2+7 -> 2+6,
-                    // 20+20 -> 4+4, 1+20 -> 1+7.
-                    var localQty = if (!mixedClamped) {
-                        askLocal
-                    } else {
-                        minOf(
-                            askLocal,
-                            REI_MAX_CARDS - minOf(
-                                askAni, REI_MAX_CARDS / 2,
-                            ),
-                        ).coerceAtLeast(1)
-                    }
-                    var aniQty = if (!mixedClamped) {
-                        askAni
-                    } else {
-                        minOf(
-                            askAni,
-                            REI_MAX_CARDS - localQty,
-                        ).coerceAtLeast(1)
-                    }
-                    if (localQty + aniQty > REI_MAX_CARDS) {
-                        localQty = REI_MAX_CARDS - aniQty
-                    }
-                    val localGenres =
-                        pAFGenresOf(pAFLocalText)
-                    val aniGenres = pAFGenresOf(pAFAniText)
-                    val anyHalfGenre =
-                        localGenres.isNotEmpty() ||
-                            aniGenres.isNotEmpty()
-                    // pAH: misto generos todos — metade
-                    // guarda a lista inteira (3o genero
-                    // nao some); sem X explicito vence
-                    // genero da metade (contradicao
-                    // declarada no texto, evitado nunca
-                    // entregue calado).
-                    val localGenresAll = localGenres
-                        .filter { it !in recAvoidGenres }
-                    val aniGenresAll = aniGenres
-                        .filter { it !in recAvoidGenres }
-                    val pAHContra = (localGenres +
-                        aniGenres).any {
-                        it in recAvoidGenres
-                    }
-                    val localGenre =
-                        localGenresAll.firstOrNull()
-                            ?: if (anyHalfGenre) null
-                            else genre?.takeIf {
-                                it !in recAvoidGenres
-                            }
-                    val aniGenre =
-                        aniGenresAll.firstOrNull()
-                            ?: if (anyHalfGenre) null
-                            else genre?.takeIf {
-                                it !in recAvoidGenres
-                            }
-                    // pAG: misto extra metade — extraGenre
-                    // global so quando nenhuma metade tem
-                    // genero; com genero por metade, extra
-                    // e so o 2o genero da PROPRIA metade
-                    // (drama da biblioteca nao vaza pro
-                    // AniList nem some do resto).
-                    // pAH: misto extras lista — extras
-                    // sao todos os generos alem do 1o da
-                    // propria metade (gateway recebe o
-                    // 2o; texto/pendente nomeiam todos).
-                    val localExtra =
-                        localGenresAll.getOrNull(1)
-                            ?: if (!anyHalfGenre) {
-                                extraGenre?.takeIf {
-                                    it !in recAvoidGenres
-                                }
-                            } else null
-                    val aniExtra =
-                        aniGenresAll.getOrNull(1)
-                            ?: if (!anyHalfGenre) {
-                                extraGenre?.takeIf {
-                                    it !in recAvoidGenres
-                                }
-                            } else null
-                    val localExtras =
-                        if (localGenresAll.size > 1) {
-                            localGenresAll.drop(1)
-                        } else {
-                            listOfNotNull(localExtra)
-                        }
-                    val aniExtras =
-                        if (aniGenresAll.size > 1) {
-                            aniGenresAll.drop(1)
-                        } else {
-                            listOfNotNull(aniExtra)
-                        }
-                    val localCards = (gateway.recomendar(null, localGenre, shortOnly, localQty, excludeLocal, longOnly, recAvoidGenres - setOfNotNull(localGenre), localExtra, extraGenres = localExtras, /* pAIfix: gateway todos local */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
-                    val aniCards = (gateway.recomendarAniList(aniGenre, trending, shortOnly, null, aniQty, excludeAni, longOnly, recAvoidGenres - setOfNotNull(aniGenre), bemAvaliado, aniExtra, extraGenres = aniExtras, /* pAIfix: gateway todos ani */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
-                    val all = localCards + aniCards
-                    if (all.isNotEmpty()) {
-                        // pAG: misto pendente generos —
-                        // pendente guarda genero+extra da
-                        // metade; resto pelo ENTREGUE
-                        // (biblioteca com 2 de 8: entregue
-                        // + pendente fecha 16, nao 14).
-                        // pAH: misto pendente todos —
-                        // pendente guarda genero + todos
-                        // os extras da metade.
-                        fun pAFHalf(
-                            qty: Int,
-                            g: String?,
-                            src: String,
-                            extras: List<String> =
-                                emptyList(),
-                        ): String = "recomenda $qty" +
-                            (g?.let {
-                                " " + genrePt(it).lowercase()
-                            } ?: "") + (extras.takeIf {
-                                it.isNotEmpty()
-                            }?.let { ex ->
-                                " e " + ex.joinToString(
-                                    " e ",
-                                ) {
-                                    genrePt(it).lowercase()
-                                }
-                            } ?: "") + " " + src
-                        val restLocal = askLocal -
-                            localCards.size
-                        val restAni = askAni -
-                            aniCards.size
-                        val pAFPending = when {
-                            restLocal > 0 && restAni > 0 ->
-                                pAFHalf(
-                                    restLocal, localGenre,
-                                    "da biblioteca",
-                                    localExtras,
-                                ) + " e " + pAFHalf(
-                                    restAni, aniGenre,
-                                    "do anilist", aniExtras,
-                                ).removePrefix("recomenda ")
-                            restLocal > 0 -> pAFHalf(
-                                restLocal, localGenre,
-                                "da minha biblioteca",
-                                localExtras,
-                            )
-                            restAni > 0 -> pAFHalf(
-                                restAni, aniGenre,
-                                "do anilist", aniExtras,
-                            )
-                            else -> pAFHalf(
-                                localQty, localGenre,
-                                "da biblioteca", localExtras,
-                            ) + " e " + pAFHalf(
-                                aniQty, aniGenre,
-                                "do anilist", aniExtras,
-                            ).removePrefix("recomenda ")
-                        }
-                        return ReiIaReply(
-                            memoryQualifiedNote(
-                                memories,
-                                localGenre ?: aniGenre
-                                    ?: genre,
-                            ) + clampNote +
-                                (if (mixedClamped) {
-                                    "Só consigo recomendar $REI_MAX_CARDS por vez, " +
-                                        "então aqui vão ${localCards.size + aniCards.size} no total. " +
-                                        "Fala “mais” que eu mando o resto. "
-                                } else "") +
-                                // pAG: misto texto extra —
-                                // texto nomeia genero+extra
-                                // de cada metade.
-                                // pAH: misto texto todos —
-                                // texto nomeia TODOS os
-                                // generos da metade e declara
-                                // a contradicao sem X.
-                                (if (pAHContra) {
-                                    "Você pediu um gênero e " +
-                                        "também sem ele — " +
-                                        "segui o sem, tá? "
-                                } else "") +
-                                "Olha: ${localCards.size}" +
-                                (localGenre?.let {
-                                    " de " + genrePt(it)
-                                } ?: "") +
-                                (localExtras.takeIf {
-                                    it.isNotEmpty()
-                                }?.let { ex ->
-                                    " e " + ex.joinToString(
-                                        " e ",
-                                    ) { genrePt(it) }
-                                } ?: "") +
-                                " da sua biblioteca e " +
-                                "${aniCards.size}" +
-                                (aniGenre?.let {
-                                    " de " + genrePt(it)
-                                } ?: "") +
-                                (aniExtras.takeIf {
-                                    it.isNotEmpty()
-                                }?.let { ex ->
-                                    " e " + ex.joinToString(
-                                        " e ",
-                                    ) { genrePt(it) }
-                                } ?: "") +
-                                " do AniList, fora da sua biblioteca:",
-                            sourceLabel = "Na sua biblioteca · Segundo o AniList",
-                            cards = all,
-                            chips = listOf("Recomenda um anime no AniList", "Recomenda um anime da minha biblioteca"),
-                            context = recContext(all, "anilist", effectiveSeedTitle).copy(
-                                lastQuantity = all.size,
-                                genre = localGenre
-                                    ?: aniGenre ?: genre,
-                                pendingRequest = pAFPending,
-                            ),
-                        )
-                    }
-                }
-                if (wantsLibraryOnly) {
-                    // pF: favorito biblioteca — fato positivo guardado
-                    // enviesa a recomendacao livre local tambem (qa #56).
-                    val pFLibGenre = genre ?: memoryFavoriteGenre(memories)
-                        ?.takeIf { it !in recAvoidGenres }
-                    return when (val result = gateway.recomendar(null, pFLibGenre, shortOnly, quantity, excludeLocal, longOnly, recAvoidGenres, extraGenre, extraGenres = extraGenresAll, /* pAIfix: fonte unica biblioteca todos */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */)) {
-                        is AiResult.Ok -> ReiIaReply(
-                            // pU: recorte nota biblioteca uso.
-                            memoryQualifiedNote(
-                                memories, pFLibGenre,
-                            ) +
-                            // p17: parcial honesto biblioteca — menos cards
-                            // que o pedido por causa dos filtros e dito,
-                            // nunca fingido como entrega cheia (r4a pool).
-                            clampNote + (if (result.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null ||
-                                constraints.minScore != null || constraints.maxScore != null ||
-                                constraints.minEpisodes != null || constraints.maxEpisodes != null ||
-                                constraints.movieOnly))
-                                "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
-                            else "") + if (shortOnly) "Esses aqui são curtinhos da sua biblioteca, com poucos episódios disponíveis:"
-                            else listOf(
-                                "Da sua biblioteca, eu iria nestes ${result.value.size}:",
-                                "Olha esses da sua biblioteca:",
-                                "Achei esses aqui na sua biblioteca pra você:",
-                            )[session.history.count { !it.fromUser } % 3],
-                            sourceLabel = "Na sua biblioteca",
-                            cards = result.value,
-                            chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
-                            focusAnimeId = result.value.firstOrNull()?.animeId,
-                            focusTitle = result.value.firstOrNull()?.title,
-                            context = recContext(result.value, "library", effectiveSeedTitle),
-                        )
-                        is AiResult.Empty -> if (reserveSource == "anilist") {
-                            // pA: reserva biblioteca — principal vazia, so
-                            // agora a reserva entra, avisando a troca.
-                            val alt = synthesizeRecommend(
-                                personality, session, memories, memoryEnabled,
-                                quantity = quantity, genre = genre, source = "anilist",
-                                seedTitle = effectiveSeedTitle, shortOnly = shortOnly,
-                                longOnly = longOnly, trending = trending,
-                                excludeShown = false, avoidGenres = recAvoidGenres,
-                                extraConstraints = constraintText(q),
-                            )
-                            alt.copy(text = "Na sua biblioteca não achei, então fui na reserva que você liberou, o AniList: " + alt.text)
-                        } else ReiIaReply(
-                            result.message + " Quer uma recomendação do AniList, fora da biblioteca?",
-                            chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
-                            context = recContext(emptyList(), "library", effectiveSeedTitle),
-                        )
-                        is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
-                    }
-                }
-
-                // Recomendação externa: AniList, somente leitura. Semente fora da
-                // biblioteca vira busca do título no AniList e o gênero dela guia
-                // a descoberta (só o título/gênero sai do aparelho).
-                var effectiveGenre = genre
-                var excludeId: Int? = null
-                var seedNote: String? = null
-                if (effectiveSeedTitle != null) {
-                    when (val seed = gateway.buscarAniList(effectiveSeedTitle, 1)) {
-                        is AiResult.Ok -> {
-                            val first = seed.value.firstOrNull()
-                            excludeId = first?.aniListId
-                            if (effectiveGenre == null) effectiveGenre = first?.genres?.firstOrNull()
-                            seedNote = first?.let { it.title }
-                            // Parecidos de verdade: recomendações do AniList para
-                            // a semente, excluindo ela e a biblioteca.
-                            val seedAniId = first?.aniListId
-                            if (seedAniId != null) {
-                                when (val similar = gateway.parecidosAniList(seedAniId, shortOnly, limit = quantity, excludeAniListIds = excludeAni, longOnly = longOnly, avoidGenres = recAvoidGenres, genre = genre, /* pA: parecidos recAvoid */ extraGenre = extraGenre, extraGenres = extraGenresAll, /* pAIfix: parecidos todos */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */)) {
-                                    is AiResult.Ok -> return ReiIaReply(
-                                        // pV: recorte nota rota parecidos.
-                                        memoryQualifiedNote(
-                                            memories,
-                                            genre ?: effectiveGenre,
-                                        ) +
-                                        // p17: parcial honesto parecidos (r4a pool).
-                                        clampNote + (if (similar.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
-                                            "Achei só ${similar.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
-                                        else "") + "Achei ${similar.value.size} ${if (similar.value.size == 1) "opção" else "opções"}" +
-                                            (first.genres.take(2).takeIf { it.isNotEmpty() }
-                                                ?.joinToString(" e ") { genrePt(it) }
-                                                ?.let { " de $it" } ?: "") +
-                                            " que nem ${first.title}" +
-                                            (if (shortOnly) ", mas com histórias bem mais curtas para você maratonar sem medo!"
-                                            else ", pelo AniList:"),
-                                        sourceLabel = "Segundo o AniList",
-                                        originLabel = communityOriginLabel(session.context.language == "en"),
-                                        cards = similar.value,
-                                        chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
-                                        clearFocus = true,
-                                        context = recContext(similar.value, "anilist", effectiveSeedTitle),
-                                    )
-                                    is AiResult.Failure -> return aniListFailureWithLocalFallback(similar.message, genre, shortOnly, quantity, excludeLocal, session, effectiveSeedTitle, longOnly, trending, explicitAniList = sourceOf(q) == "anilist")
-                                    is AiResult.Empty -> Unit // cai para descoberta por gênero
-                                }
-                            }
-                        }
-                        is AiResult.Empty -> return ReiIaReply(
-                            "Não achei “$effectiveSeedTitle” na sua biblioteca nem no AniList, então não quero te passar o anime errado. " +
-                                "Confere o nome ou pede por gênero, tipo “recomenda um romance”.",
-                            chips = listOf("Recomenda um romance no AniList", "Recomenda um anime da minha biblioteca"),
-                        )
-                        is AiResult.Failure -> return aniListFailureWithLocalFallback(seed.message, genre, shortOnly, quantity, excludeLocal, session, effectiveSeedTitle, longOnly, trending, explicitAniList = sourceOf(q) == "anilist")
-                    }
-                }
-                val tasteGenre = if (effectiveGenre == null && !trending &&
-                    !containsAny(q, "qualquer genero", "qualquer um", "tanto faz", "desenrola", "maratonar")
-                ) (memoryFavoriteGenre(memories) ?: gateway.generoFavoritoLocal())
-                    // pA: favorito memoria — fato guardado guia a livre.
-                    ?.takeIf { it !in recAvoidGenres && it !in session.context.avoidGenres } else null
-                val result = gateway.recomendarAniList(
-                    genre = effectiveGenre ?: tasteGenre?.takeIf { it != avoid },
-                    trending = trending,
-                    shortOnly = shortOnly,
-                    excludeAniListId = excludeId,
-                    limit = quantity,
-                    excludeAniListIds = excludeAni,
-                    longOnly = longOnly,
-                    avoidGenres = recAvoidGenres, // pA: recAvoid nomeado
-                    scoreSort = bemAvaliado,
-                    extraGenre = extraGenre,
-                    // pAIfix: discover todos — 3+ generos
-                    // da fonte unica filtram no gateway.
-                    extraGenres = extraGenresAll,
-                    yearFrom = constraints.yearFrom,
-                    yearTo = constraints.yearTo,
-                    minScore = constraints.minScore,
-                    maxScore = constraints.maxScore,
-                    minEpisodes = constraints.minEpisodes,
-                    maxEpisodes = constraints.maxEpisodes,
-                    movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */,
-                )
-                return when (result) {
-                    is AiResult.Ok -> ReiIaReply(
-                        // pU: recorte nota anilist uso —
-                        // fato qualificado declarado junto.
-                        memoryQualifiedNote(
-                            memories,
-                            effectiveGenre ?: tasteGenre,
-                        ) +
-                        // p17: parcial honesto anilist — pool filtrado
-                        // curto e anunciado, nao silencioso (r4a pool).
-                        clampNote + (if (result.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
-                            "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
-                        else "") + when {
-                            seedNote != null -> "Esses aqui têm a cara de $seedNote" +
-                                (if (shortOnly) ", mas bem mais curtinhas, pelo AniList:" else ", pelo AniList:")
-                            trending -> "Olha o que tá em alta no AniList agora:"
-                            effectiveGenre != null -> listOf(
-                                "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)} do AniList, fora da sua biblioteca:",
-                                "Achei esses de ${genrePt(effectiveGenre)} pra você, de fora da biblioteca:",
-                                "Olha esses de ${genrePt(effectiveGenre)} que eu achei no AniList:",
-                            )[session.history.count { !it.fromUser } % 3]
-                            // pF: favorito texto fato — declara a fonte
-                            // do vies (fato guardado x favoritos) (qa #56).
-                            tasteGenre != null && memoryFavoriteGenre(memories) != null ->
-                                "Pelo fato que você me pediu pra guardar, puxei pra ${genrePt(tasteGenre)} — olha esses do AniList:"
-                            tasteGenre != null -> "Pelo gênero que mais aparece nos seus favoritos, olha esses do AniList:"
-                            else -> "Achei esses bem avaliados no AniList, fora da sua biblioteca:"
-                        },
-                        sourceLabel = "Segundo o AniList",
-                        originLabel = communityOriginLabel(session.context.language == "en"),
-                        cards = result.value,
-                        chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
-                        clearFocus = true,
-                        context = recContext(result.value, "anilist", effectiveSeedTitle)
-                            .copy(genre = effectiveGenre ?: tasteGenre),
-                    )
-                    is AiResult.Empty -> if (reserveSource == "library") {
-                        // pA: reserva anilist — idem, sentido inverso.
-                        val alt = synthesizeRecommend(
-                            personality, session, memories, memoryEnabled,
-                            quantity = quantity, genre = genre, source = "library",
-                            seedTitle = effectiveSeedTitle, shortOnly = shortOnly,
-                            longOnly = longOnly, trending = trending,
-                            excludeShown = false, avoidGenres = recAvoidGenres,
-                            extraConstraints = constraintText(q),
-                        )
-                        alt.copy(text = "No AniList não achei, então fui na reserva que você liberou, sua biblioteca: " + alt.text)
-                    } else ReiIaReply(
-                        result.message,
-                        sourceLabel = "Segundo o AniList",
-                        originLabel = communityOriginLabel(session.context.language == "en"),
-                        chips = listOf("Recomenda um anime da minha biblioteca", "O que está em alta no AniList?"),
-                        clearFocus = true,
-                        context = recContext(emptyList(), "anilist", effectiveSeedTitle)
-                            .copy(genre = effectiveGenre ?: tasteGenre),
-                    )
-                    is AiResult.Failure -> aniListFailureWithLocalFallback(result.message, genre, shortOnly, quantity, excludeLocal, session, effectiveSeedTitle, longOnly, trending, explicitAniList = sourceOf(q) == "anilist")
-                }
-            }
-            return null
-        }
-        replyInternalRecomendacao()?.let { return it }
+        // Quebra anti-VerifyError: recomendacao em funcao
+        // membro privada (era local de 244 registradores).
+        replyInternalRecomendacao(
+            q, rawQuestion, personality, session, memories,
+            memoryEnabled,
+        )?.let { return it }
 
 
         // Detalhes/progresso/sinopse de um título, ou busca explícita.
@@ -38297,6 +36890,1556 @@ class ReiIaBrain(
         }
         return replyInternalParteFinal()
     }
+
+    // Quebra anti-VerifyError (244 registradores no DEX,
+    // gate 240): recomendacao era funcao local suspend de
+    // replyInternal capturando q/this/rawQuestion/memories/
+    // session/personality/memoryEnabled; virou membro
+    // privado nao-inline com parametros explicitos e o
+    // corpo quebrado em gatilho/split/pares/cauda, tudo
+    // verbatim, sem mudar comportamento.
+    private suspend fun replyInternalRecomendacao(
+        q: String,
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply? {
+        val qSemNegRec = q.replace(Regex("""\b(nao|nunca|sem|nem)( (para|pra|quero|queria|precisa|preciso|vai|me|que|voce|de|so|agora|mais|e|era|foi))* (recomenda\w*|recomendacao|recomendacoes|indica\w*|sugere\w*)\b"""), " ")
+        if (replyInternalRecGatilho(q, qSemNegRec)) {
+            val adultTerm = listOf("hentai", "ecchi", "pornograf", "adulto").any { term ->
+                val idx = q.indexOf(term)
+                idx >= 0 && !containsAny(q.substring(maxOf(0, idx - 16), idx), "sem ", "nao ", "nada de", "evita")
+            }
+            if (adultTerm || "+18" in rawQuestion || "mais 18" in q) {
+                return ReiIaReply(
+                    "Recomendação adulta eu não faço. Quer um romance bom do AniList no lugar?",
+                    chips = listOf("Recomenda um romance no AniList", "Recomenda um anime da minha biblioteca"),
+                )
+            }
+            val genre = genreOf(q)
+            val avoid = avoidedGenre(q)
+            // pA: recAvoid — avoid da frase + fato guardado; genero
+            // explicito da frase vence o fato (sai do avoid).
+            val recAvoidGenres = (avoidedGenres(q) + memoryAvoidGenres(memories))
+                .filter { it != genre }.toSet()
+            val requestedQty = if (Regex("""-\d""").containsMatchIn(rawQuestion)) -1 else parseQuantity(q)
+            if (requestedQty != null && requestedQty <= 0) {
+                return ReiIaReply(
+                    "Zero não dá. Me pede de 1 até $REI_MAX_CARDS por vez — quantos vão ser?",
+                    chips = listOf("Recomenda 3 animes", "Recomenda 5 romances no AniList"),
+                )
+            }
+            val quantity = (requestedQty ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS)
+                .coerceIn(1, REI_MAX_CARDS)
+            // p20: subfiltro anunciado — "terror sem gore": o
+            // genero fica (avoid subconjunto) e o limite do subfiltro
+            // e dito, nunca fingido nem ignorado (treinopro-r5b#2).
+            val subAvoid = listOf(
+                "gore" to "Horror", "sangue" to "Horror",
+                "shoujo" to "Romance", "josei" to "Romance",
+                "shounen" to "Action", "seinen" to "Drama",
+                "porrada" to "Action", "chororo" to "Drama",
+                "isekai" to "Fantasy", "mecha" to "Sci-Fi",
+                "escolar" to "Slice of Life", "fofinho" to "Slice of Life",
+            ).firstOrNull { (alias, aliasGenre) ->
+                aliasGenre == genre && Regex(
+                    """\b(sem|nao quero|nada de|evita) $alias\b""",
+                ).containsMatchIn(q)
+            }?.first
+            // pA: declaracao sem campo — restricao reconhecida mas
+            // nao filtrável e DITA na entrega, nunca fingida/silenciosa.
+            val c0 = recConstraints(q)
+            // pD: nota fonte principal — reserva nao apaga a declaracao
+            // do caminho principal; misto/pares declaram dos dois lados.
+            // pE: reserva formas — senao/completa com tambem sao
+            // reserva; a fonte principal le so antes dela (A5).
+            // pF: reserva vizinha — caso/senao + fonte tambem sao
+            // reserva; fonte principal le so antes dela (K7).
+            // pG: reserva padrao — reserva por padrao (se/caso/
+            // na falta/faltando + fonte), nao lista de frases:
+            // "se faltarem", "na falta", "se nao completar"
+            // tambem sao reserva (L7).
+            // pH: reserva conseguir — se/caso + verbo de falha
+            // qualquer (conseguir/consiga) + fonte (M7).
+            // pI: reserva padrao — se/caso + negacao + qualquer
+            // verbo (+ complemento) + fonte na clausula e
+            // reserva ("se nao rolar completar, vai de
+            // fora"), nao lista de verbos de falha (N7).
+            // pJ: reserva principal — helper unico, se/caso +
+            // qualquer verbo com ou sem negacao (O7).
+            val reserveAt = pJReserveAt(q)
+            val mainSource = sourceOf(
+                if (reserveAt != null) q.substring(0, reserveAt) else q,
+            )
+            val bothSources = reserveAt == null &&
+                containsAny(q, "biblioteca", "de dentro") &&
+                containsAny(q, "de fora", "anilist")
+            val unfilterableNote = buildString {
+                if (c0.dubbedUnfilterable) append(
+                    "Dublagem/legenda eu não consigo filtrar daqui, então separei sem esse filtro — confere antes de assistir. ",
+                )
+                if ((c0.finishedOnly || c0.releasingOnly) &&
+                    (mainSource == "library" || bothSources)
+                ) append(
+                    "Status de lançamento na sua biblioteca eu não consigo filtrar, então separei sem esse filtro. ",
+                )
+                // pF: declaracao fonte padrao — sem fonte falada o
+                // caminho efetivo e AniList, entao declara igual;
+                // filtro nao some no caminho mais comum (K3).
+                // pG: declaracao completed — ja-terminei declara
+                // como ele mesmo fora da biblioteca (qa #3).
+                if (c0.unfinishedOnly && c0.startedOnly &&
+                    (mainSource != "library" || bothSources)
+                ) append(
+                    "Quem você já terminou só existe na sua biblioteca; no AniList separei sem esse filtro. ",
+                )
+                if (c0.unfinishedOnly && !c0.startedOnly &&
+                    (mainSource != "library" || bothSources)
+                ) append(
+                    "Progresso só existe na sua biblioteca; no AniList separei sem esse filtro. ",
+                )
+                // pE: started declarado — parei no meio so existe
+                // na biblioteca; no AniList declara (juiz J3).
+                // pF: started declarado padrao
+                if (c0.startedOnly && !c0.unfinishedOnly &&
+                    (mainSource != "library" || bothSources)
+                ) append(
+                    "Quem você parou no meio só existe na sua biblioteca; no AniList separei sem esse filtro. ",
+                )
+                // pC: declaracao recorte — tema/elemento/
+                // protagonista/estudio/ano relativo/favoritos:
+                // separa pelo mais perto e DIZ o que nao filtrou.
+                // pAE: terceiro genero declara —
+                // terror e drama e comedia: filtro
+                // fecha dois, o do meio e nomeado,
+                // nunca some calado.
+                run {
+                    val coordinated = genreAliases.entries
+                        .mapNotNull { (k, v) ->
+                            Regex(
+                                "\\b" + Regex.escape(k) +
+                                    "\\b",
+                            ).find(q)?.range?.first
+                                ?.let { it to v }
+                        }.sortedBy { it.first }
+                        .map { it.second }.distinct()
+                        .filter {
+                            it !in avoidedGenres(q)
+                        }
+                    if (coordinated.size >= 3 &&
+                        " e " in q &&
+                        !containsAny(
+                            q, "comedia romantica",
+                            "comedia romantico",
+                        )
+                    ) {
+                        val middle = coordinated
+                            .drop(1).dropLast(1)
+                        if (middle.isNotEmpty()) append(
+                            "Você coordenou " +
+                                coordinated.joinToString(
+                                    ", ",
+                                ) { genrePt(it) } +
+                                "; filtrei " +
+                                genrePt(coordinated.first()) +
+                                " e " +
+                                genrePt(coordinated.last()) +
+                                ", e " +
+                                middle.joinToString(", ") {
+                                    genrePt(it)
+                                } +
+                                " não entrou como filtro " +
+                                "separado — confere a " +
+                                "sinopse. ",
+                        )
+                    }
+                }
+                c0.unfilterableLabel?.let { label ->
+                    append(
+                        "O recorte $label eu não consigo filtrar separado " +
+                            "daqui, então separei pelo " +
+                            "mais perto sem esse filtro — confere a sinopse. ",
+                    )
+                }
+            }
+            val clampNote = unfilterableNote + (if ((requestedQty ?: 0) > REI_MAX_CARDS)
+                "Só consigo recomendar $REI_MAX_CARDS por vez, então aqui vão os $REI_MAX_CARDS primeiros. Fala “mais” que eu mando o resto, sem repetir. " else "") +
+                if (subAvoid != null) {
+                    "Separei ${genrePt(genre!!)} evitando $subAvoid no que dá — o cadastro que eu consulto não marca $subAvoid separado, então confere a sinopse antes. "
+                } else ""
+            val episodeMatch = Regex("""(\d+) episodios""").find(q)
+            val episodeCount = episodeMatch?.groupValues?.get(1)?.toIntOrNull()
+            // Duração pela ÚLTIMA menção, como gênero/fonte: "curtinho
+            // tipo 200 episodios, so que longo de verdade" = longo.
+            fun lastPos(terms: List<String>): Int = terms.maxOf { q.lastIndexOf(it) }
+            var shortPos = lastPos(listOf("curto", "curta", "curtinho", "curtinha", "poucos episodios"))
+            var longPos = lastPos(listOf("longo", "longa", "muitos episodios", "maratona longa", "bem longo", "maratonar"))
+            if (episodeCount != null && episodeMatch != null) {
+                if (episodeCount <= 14) shortPos = maxOf(shortPos, episodeMatch.range.first)
+                if (episodeCount >= 24) longPos = maxOf(longPos, episodeMatch.range.first)
+            }
+            if (containsAny(q, "nao precisa ser curto", "sem ser curto", "nada de anime curtinho")) shortPos = -1
+            val shortOnly = shortPos >= 0 && shortPos > longPos
+            val longOnly = longPos >= 0 && longPos > shortPos
+            // Rotação: pedido seguido do mesmo tipo não repete os mesmos
+            // cards; "mais" exclui todos os já mostrados na conversa.
+            val sameAsBefore = session.context.intent == "recommend" &&
+                (genre == session.context.genre || genre == null) &&
+                (avoid == null)
+            // Rotação sempre: romance→comédia→romance não repete o primeiro
+            // lote; card já mostrado nesta conversa não volta.
+            val rotate = session.context.excludeShownNext || sameAsBefore ||
+                session.context.intent == "recommend"
+            val excludeAni = if (rotate)
+                session.context.shownAniListIds.toSet() else emptySet()
+            val excludeLocal = if (rotate)
+                session.context.shownLocalIds.toSet() else emptySet()
+            fun recContext(cards: List<AiAnimeCard>, source: String, seed: String?): ReiConversationContext =
+                session.context.copy(
+                    intent = "recommend", source = source,
+                    genre = genre ?: session.context.genre?.takeIf { seed != null },
+                    seedTitle = seed, shortOnly = shortOnly, longOnly = longOnly,
+                    trending = containsAny(q, "em alta", "trending", "bombando"),
+                    lastQuantity = quantity, pendingQuantity = null,
+                    shownAniListIds = (session.context.shownAniListIds +
+                        cards.mapNotNull { it.aniListId }).distinct().takeLast(64),
+                    shownLocalIds = (session.context.shownLocalIds +
+                        cards.map { it.animeId }.filter { it > 0 }).distinct().takeLast(64),
+                    excludeShownNext = false, pendingSlot = null, fallbackStreak = 0,
+                    // pAX: recomendacao simples apaga
+                    // pares velhos (retorno de pares
+                    // sobrescreve com a estrutura).
+                    lastPairs = null,
+                    // communityTitle vira o "último escolhido" (não há
+                    // campo próprio no contexto): "dele/parecidos" depois
+                    // da recomendação continuam no anime certo (D5).
+                    communityKind = null,
+                    communityTitle = session.context.communityTitle,
+                    communityAniListId = session.context.communityAniListId,
+                    communityGeneral = false,
+                    communityEpisode = null, communityShown = 0,
+                    avoidGenres = ((session.context.avoidGenres + avoidedGenres(q))
+                        .filter { it != genre }).distinct().take(8),
+                )
+            val trending = containsAny(q, "em alta", "trending", "bombando")
+            // "Bem avaliado/a(s)" é nota, não popularidade nem "em
+            // alta"; restrições combinadas parseadas uma vez (R3-A).
+            val constraints = recConstraints(q)
+            val bemAvaliado = constraints.bemAvaliado
+            // pA: conflito duracao — contradicao do proprio pedido e
+            // nomeada com saida, nunca Empty mudo de filtros.
+            val durConflict = when {
+                shortOnly && (constraints.minEpisodes ?: 0) > 14 ->
+                    "curtinho (até 14 episódios) com pelo menos ${constraints.minEpisodes} episódios"
+                longOnly && constraints.maxEpisodes != null && constraints.maxEpisodes < 24 ->
+                    "longo (24+ episódios) com no máximo ${constraints.maxEpisodes} episódios"
+                constraints.minEpisodes != null && constraints.maxEpisodes != null &&
+                    constraints.minEpisodes > constraints.maxEpisodes ->
+                    "pelo menos ${constraints.minEpisodes} e no máximo ${constraints.maxEpisodes} episódios"
+                constraints.minScore != null && constraints.maxScore != null &&
+                    constraints.minScore > constraints.maxScore ->
+                    "nota pelo menos ${constraints.minScore} e no máximo ${constraints.maxScore}"
+                else -> null
+            }
+            if (durConflict != null) {
+                return ReiIaReply(
+                    "Isso aí se contradiz: $durConflict não fecha junto. " +
+                        "Quer que eu afrouxe qual lado?",
+                    chips = listOf(
+                        "Recomenda $quantity curtinhos de fora",
+                        "Recomenda $quantity de fora com pelo menos ${constraints.minEpisodes ?: 20} episodios",
+                        "Recomenda $quantity longos de fora",
+                    ),
+                )
+            }
+            // pA: fonte papeis — reserva condicional nao vira principal:
+            // principal e a fonte ANTES do "se nao tiver..."; a outra
+            // so entra se a principal vier vazia (Empty abaixo).
+            // pF: reserva marker vizinho
+            // pG: reserva marker padrao — mesmo padrao do
+            // reserveAt nos dois lugares (L7/L8).
+            // pH: reserva marker conseguir — mesmo padrao.
+            // pI: reserva marker padrao — mesmo padrao do
+            // reserveAt nos dois lugares (N7).
+            // pJ: reserva marker unico — mesmo helper do
+            // reserveAt, fonte principal le so antes dele.
+            val reserveMarker = pJReserveAt(q)
+            val qMain = reserveMarker?.let { q.substring(0, it) } ?: q
+            val reserveSource = reserveMarker?.let {
+                sourceOf(q.substring(it))
+            }?.takeIf { it != sourceOf(qMain) }
+            val wantsLibraryOnly = sourceOf(qMain) == "library"
+            // Gênero composto: "comedia romantica" = Comedy E Romance;
+            // genreOf fica com o último, o outro vira extraGenre no gateway.
+            // pAJ: generos presenca — genero
+            // coordenado por presenca na frase
+            // (virgula/sem conector incluso:
+            // terror drama comedia e acao), na
+            // ordem falada; extra e extras leem
+            // a MESMA leitura, todos filtram.
+            val genreHits = genreAliases.entries
+                .mapNotNull { (k, v) ->
+                    Regex(
+                        "\\b" + Regex.escape(k) + "\\b",
+                    ).find(qMain)?.range
+                        ?.let { Triple(it.first, it.last, v) }
+                }.sortedBy { it.first }
+            val coordinatedGenres: List<String> =
+                genreHits.filterIndexed { i, hit ->
+                    // Cluster coordenado: genero vizinho
+                    // separado so por espaco/e (titulo-
+                    // semente com genero solto nao entra).
+                    // pAK: generos cluster conector —
+                    // com/mais/junto com e modificador
+                    // (terror pesado drama) nao quebram
+                    // o cluster; titulo-semente com
+                    // verbo/qty no meio continua fora.
+                    // pAL: gap modificador — gap so
+                    // de conector/modificador
+                    // qualquer (sombrio, bem pesado,
+                    // junto de, acompanhado de) nao
+                    // quebra o cluster; verbo/qty/
+                    // fonte/negacao/semente no gap
+                    // continua fora (titulo-semente
+                    // nao entra calado).
+                    fun gap(a: Triple<Int, Int, String>,
+                            b: Triple<Int, Int, String>): Boolean {
+                        val g = qMain.substring(
+                            a.second + 1, b.first,
+                        ).trim().trim(',', ';').trim()
+                        if (g.isEmpty()) return true
+                        if (g.any { it.isDigit() }) {
+                            return false
+                        }
+                        val ws = g.split(" ")
+                            .filter { it.isNotBlank() }
+                        // pAM: gap sem teto —
+                        // modificador qualquer sem
+                        // teto de palavras (muito
+                        // muito muito muito sombrio)
+                        // e relativo que/sem ser
+                        // modificador (que seja bem
+                        // sombrio, sem ser leve) nao
+                        // quebram o cluster; verbo/
+                        // qty/fonte/negacao forte/
+                        // semente no gap continua
+                        // fora, genero negado sai
+                        // pelo avoidedGenres.
+                        return ws.none {
+                            it in setOf(
+                                "manda", "mostra",
+                                "separa", "recomenda",
+                                "indica", "sugere",
+                                "solta", "quero",
+                                "nao", "nunca", "jamais",
+                                "biblioteca", "anilist",
+                                "fora", "dentro",
+                                "quando", "porque",
+                                "mas", "nota", "review",
+                                "reviews", "forum",
+                                "feed", "episodio",
+                                "temporada", "lista",
+                                "anime", "animes",
+                                "parecido", "parecidos",
+                                "parecida", "parecidas",
+                                "estilo", "tipo", "qual",
+                                "consegue", "responder",
+                                "um", "uma", "dois",
+                                "duas", "tres", "quatro",
+                                "cinco", "seis", "sete",
+                                "oito", "nove", "dez",
+                                "meia", "meio", "duzia",
+                            )
+                        }
+                    }
+                    hit.third == genre ||
+                        (i > 0 && gap(genreHits[i - 1], hit)) ||
+                        (i + 1 < genreHits.size &&
+                            gap(hit, genreHits[i + 1]))
+                }.map { it.third }.distinct()
+                    .filter { it !in avoidedGenres(q) }
+            val extraGenre: String? = when {
+                containsAny(q, "comedia romantica", "comedia romantico") &&
+                    !containsAny(q, "sem comedia", "sem romance", "nada de comedia", "nada de romance") ->
+                    if (genre == "Comedy") "Romance" else "Comedy"
+                containsAny(q, "romance comedia", "romantica comedia", "romantico comedia") &&
+                    !containsAny(q, "sem comedia", "sem romance", "nada de comedia", "nada de romance") ->
+                    if (genre == "Romance") "Comedy" else "Romance"
+                // pAD: genero coordenado extra —
+                // terror e drama: o primeiro vira
+                // extraGenre, metade nao some (AH1).
+                // pAJ: extraGenre presenca.
+                else -> coordinatedGenres
+                    .firstOrNull { it != genre }
+            }?.takeIf { it != genre && it !in avoidedGenres(q) }
+            // pAIfix: extraGenresAll — fora do misto
+            // 3+ generos coordenados filtram TODOS:
+            // coordenados menos genero/extra/evitado,
+            // mesma leitura do extraGenre (X e).
+            // pAJ: extraGenresAll presenca.
+            val extraGenresAll: List<String> =
+                coordinatedGenres.filter {
+                    it != genre && it != extraGenre
+                }
+            // "tipo" coloquial ("tipo, se eu quiser…") não é título-semente:
+            // semente longa ou com verbo de pedido é descartada, nunca vira
+            // termo de busca local/AniList.
+            val seedTitle = extractAfter(
+                q,
+                listOf("no estilo de", "estilo de", "parecidos com", "parecidas com", "parecido com", "parecida com", "semelhantes a", "semelhante a", "similar to", "similar a", "parecidos a", "parecido a", "na vibe de", "que nem", "igual a", "tipo"), // pA: semente plural
+            )
+                ?.replace(" qual voce recomenda", "")
+                ?.replace(" mais bem curtinho", "")?.replace(" bem curtinho", "")
+                ?.replace(" mais curtinho", "")?.replace(" curtinho", "")
+                ?.replace(" mais curto", "")?.replace(" curto", "")
+                ?.replace(Regex("""\b(so que|mas|porem|bem menor|menor|mais curto|mais curtinho)\b.*$"""), "")
+                ?.replace(Regex("""\b\d+ animes\b"""), "")
+                ?.replace(" da minha biblioteca", "")?.replace(" no anilist", "")
+                ?.replace(" mais longo", "")?.replace(" longo", "")
+                ?.replace(" so que curto", "")?.replace(" so que curtinho", "")
+                ?.replace(Regex(""",.*$"""), "")
+                // pA: semente corte — titulo em qualquer posicao: corta
+                // em verbo de pedido/fonte/avoid/quantidade que vem
+                // DEPOIS do titulo ("vinland saga manda 2 curtinhos de
+                // fora sem terror", "86 de fora" = "86").
+                ?.replace(
+                    Regex("""^(.+?) (manda|mostra|separa|recomenda|indica|sugere|quero|de fora|da biblioteca|da minha biblioteca|do anilist|no anilist|fora da biblioteca|sem|curtinhos?|curtinhas?|longos?|longas?|\d+ (animes?|opcoes|de))\b.*$"""),
+                    "$1",
+                )
+                ?.removeSuffix(" de fora")?.removeSuffix(" no anilist")?.trim()
+                ?.takeIf { seed ->
+                    seed.split(" ").size <= 6 && !containsAny(
+                        seed, "recomenda", "lugar", "baixar", "abaixar", "quero",
+                        "assistir", "biblioteca", "site",
+                    ) && !Regex("""^\d+ (episodios|episodio|eps|temporadas|temporada)$""").matches(seed) &&
+                        seed !in setOf("curtinho", "curtinha", "curto", "curta", "longo", "longa", "bem longo", "bem curtinho")
+                }
+            var seedId: Long? = null
+            if (seedTitle != null && seedTitle !in setOf("ele", "ela", "esse", "essa", "outro", "outra")) {
+                when (val found = gateway.buscar(seedTitle, 3)) {
+                    is AiResult.Ok -> seedId = found.value.firstOrNull()?.animeId
+                    else -> Unit
+                }
+            }
+            val effectiveSeedTitle = seedTitle?.takeIf { it !in setOf("ele", "ela", "esse", "essa", "outro", "outra") }
+                ?: session.focusTitle?.takeIf { containsAny(q, "parecido", "parecida") }
+            if (seedId == null && containsAny(q, "parecido", "parecida") &&
+                (seedTitle == null || seedTitle in setOf("ele", "ela", "esse", "essa"))
+            ) {
+                seedId = session.focusAnimeId
+            }
+
+            replyInternalRecSplit(
+                q, qMain, quantity, genre, effectiveSeedTitle,
+                trending, bemAvaliado, recAvoidGenres, clampNote,
+                personality, session, memories, memoryEnabled,
+                recContext = { cards, source, seed ->
+                    recContext(cards, source, seed)
+                },
+            )?.let { return it }
+            // Semente na biblioteca e sem pedido externo: parecido local, como antes.
+            if (seedId != null && wantsLibraryOnly) {
+                return when (val result = gateway.recomendar(seedId, genre, shortOnly, quantity, excludeLocal, longOnly, recAvoidGenres, extraGenre, extraGenres = extraGenresAll, /* pAIfix: fonte unica local todos */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */)) {
+                    is AiResult.Ok -> ReiIaReply(
+                        clampNote + "Te trouxe ${result.value.size} ${if (result.value.size == 1) "opção" else "opções"} da sua biblioteca parecidas" +
+                            (effectiveSeedTitle?.let { " com $it" } ?: "") + " para você:",
+                        sourceLabel = "Na sua biblioteca",
+                        cards = result.value,
+                        chips = listOfNotNull(
+                            effectiveSeedTitle?.let { "Recomenda algo parecido com $it no AniList" },
+                            "Recomenda um anime no AniList",
+                        ),
+                        focusAnimeId = result.value.firstOrNull()?.animeId,
+                        focusTitle = result.value.firstOrNull()?.title,
+                        context = recContext(result.value, "library", effectiveSeedTitle),
+                    )
+                    is AiResult.Empty -> ReiIaReply(
+                        result.message + " Quer que eu procure parecidos no AniList?",
+                        chips = listOfNotNull(
+                            effectiveSeedTitle?.let { "Recomenda algo parecido com $it no AniList" },
+                            "Recomenda um anime no AniList",
+                        ),
+                        context = recContext(emptyList(), "library", effectiveSeedTitle),
+                    )
+                    is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+                }
+            }
+
+            // Subpedidos (quantidade, gênero, fonte): "2 de terror e 3 de
+            // comedia", "3 romances e 2 comédias" (plural, sem "de"),
+            // coletivo como quantidade ("um trio de terror e um par de
+            // comedia" = 3+2, "2 trios de terror" = 6; N9), fonte por
+            // par ("2 de romance da biblioteca e 2 de terror de fora"),
+            // dois gêneros ligados e metade/metade. Teto 8.
+            val pairMatches = Regex(
+                """\b(?:(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) (?:(pares|trios|quartetos|duplas|par|trio|quarteto|dupla) de |(?:de )?)?|(par|trio|quarteto|dupla) de )(terrores|terror|comedias|comedia|romances|romance|acoes|acao|dramas|drama|fantasias|fantasia|aventuras|aventura|misterios|misterio|suspense|detetives|detetive|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|porrada|porradaria|gore|chororo)\b""",
+            ).findAll(q).toList()
+            var genrePairs = mutableListOf<Triple<Int, String?, String?>>()
+            for ((pairIndex, m) in pairMatches.withIndex()) {
+                val baseQty = m.groupValues[1].takeIf { it.isNotEmpty() }?.let { raw ->
+                    raw.toIntOrNull() ?: mapOf(
+                        "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3,
+                        "quatro" to 4, "cinco" to 5, "seis" to 6, "sete" to 7,
+                        "oito" to 8, "nove" to 9, "dez" to 10,
+                    )[raw]
+                }
+                val collectiveQty = when (m.groupValues[2].ifEmpty { m.groupValues[3] }) {
+                    "par", "pares", "dupla", "duplas" -> 2
+                    "trio", "trios" -> 3
+                    "quarteto", "quartetos" -> 4
+                    else -> null
+                }
+                val n = when {
+                    baseQty != null && collectiveQty != null -> baseQty * collectiveQty
+                    collectiveQty != null -> collectiveQty
+                    else -> baseQty
+                }
+                val g = genreOf(m.groupValues[4])
+                if (n == null || g == null || g in avoidedGenres(q)) continue
+                // A fonte do par é a do trecho até o próximo par.
+                val segmentEnd = pairMatches.getOrNull(pairIndex + 1)?.range?.first ?: q.length
+                val segment = q.substring(m.range.last + 1, segmentEnd)
+                // pA: par cancelado — "3 de terror da biblioteca nao,
+                // quero 2 de comedia": correcao cancela o subpedido
+                // ja parseado; negacao antes do par idem.
+                if (Regex("""\bnao( quero| quer)?\s*$""").containsMatchIn(segment.trimEnd()) ||
+                    negatedBefore(q, m.range.first)
+                ) continue
+                val pairSource = sourceOf(segment)
+                val existingIndex = genrePairs.indexOfFirst { it.second == g && it.third == pairSource }
+                if (existingIndex >= 0) {
+                    val oldPair = genrePairs[existingIndex]
+                    genrePairs[existingIndex] = Triple(oldPair.first + n, g, pairSource)
+                } else {
+                    genrePairs += Triple(n, g, pairSource)
+                }
+            }
+            val mentionedGenres = listOf(
+                "romances" to "Romance", "romance" to "Romance",
+                "comedias" to "Comedy", "comedia" to "Comedy",
+                "acoes" to "Action", "acao" to "Action",
+                "dramas" to "Drama", "drama" to "Drama",
+                "terrores" to "Horror", "terror" to "Horror",
+                "fantasias" to "Fantasy", "fantasia" to "Fantasy",
+                "aventuras" to "Adventure", "aventura" to "Adventure",
+                "misterios" to "Mystery", "misterio" to "Mystery",
+                "suspense" to "Thriller", "esportes" to "Sports", "esporte" to "Sports",
+                "musicas" to "Music", "musica" to "Music",
+                "sobrenaturais" to "Supernatural", "sobrenatural" to "Supernatural",
+                "slice of life" to "Slice of Life",
+                "porrada" to "Action", "gore" to "Horror", "chororo" to "Drama",
+            ).mapNotNull { (term, g) ->
+                Regex("\\b" + Regex.escape(term) + "\\b").findAll(q)
+                    .firstOrNull { !negatedBefore(q, it.range.first) }
+                    ?.let { it.range.first to g }
+            }.sortedBy { it.first }.distinctBy { it.second }
+            // "4 de romance e comédia": o segundo gênero não tem número
+            // próprio; divide a quantidade em vez de descartar um (#15).
+            if (genrePairs.size == 1 && mentionedGenres.size >= 2) {
+                val firstPair = genrePairs[0]
+                val other = mentionedGenres.firstOrNull { it.second != firstPair.second }
+                val pairEnd = pairMatches.firstOrNull()?.range?.last ?: -1
+                if (other != null && other.first > pairEnd &&
+                    Regex("""\b(?:e|com|ou)(?: de)?$""")
+                        .containsMatchIn(q.substring(0, other.first).trimEnd())
+                ) {
+                    val firstQty = (firstPair.first + 1) / 2
+                    val secondQty = firstPair.first - firstQty
+                    if (secondQty > 0) {
+                        genrePairs = mutableListOf(
+                            Triple(firstQty, firstPair.second, firstPair.third),
+                            Triple(secondQty, other.second, firstPair.third),
+                        )
+                    }
+                }
+            }
+            // "5 de fora, metade romance metade terror" (N3): metade
+            // também divide entre GÊNEROS, não só entre fontes (o ramo
+            // de fonte vem logo abaixo e só roda se este não dividiu).
+            // Sem total falado, divide a quantidade padrão/preferida;
+            // ímpar, o resto vai para o primeiro gênero citado, como
+            // no metade de fonte. Gênero evitado não entra na divisão.
+            val metadeGenre = Regex(
+                """\bmetade (?:de )?(?:terrores|terror|comedias|comedia|romances|romance|acoes|acao|dramas|drama|fantasias|fantasia|aventuras|aventura|misterios|misterio|suspense|detetives|detetive|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|porrada|gore|chororo)\b""",
+            ).containsMatchIn(q)
+            val splitGenres = mentionedGenres.filter { it.second !in avoidedGenres(q) }
+            if (genrePairs.isEmpty() && splitGenres.size >= 2 &&
+                (requestedQty != null || metadeGenre)
+            ) {
+                val between = q.substring(splitGenres[0].first, splitGenres[1].first)
+                if (metadeGenre || containsAny(between, " e ", " com ", " ou ")) {
+                    val firstQty = (quantity + 1) / 2
+                    val secondQty = quantity - firstQty
+                    if (secondQty > 0) {
+                        genrePairs = mutableListOf(
+                            Triple(firstQty, splitGenres[0].second, null),
+                            Triple(secondQty, splitGenres[1].second, null),
+                        )
+                    }
+                }
+            }
+            // "6 romances, metade da biblioteca e metade de fora" (#21):
+            // ímpar, o resto vai para a primeira fonte citada.
+            if ("metade" in q && genrePairs.size <= 1 &&
+                (containsAny(q, "metade de cada", "metade de cada fonte") ||
+                    (containsAny(q, "biblioteca", "de dentro") &&
+                        containsAny(q, "de fora", "anilist")))
+            ) {
+                val libPos = listOf(q.indexOf("biblioteca"), q.indexOf("de dentro"))
+                    .filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
+                val aniPos = listOf(q.indexOf("de fora"), q.indexOf("anilist"))
+                    .filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
+                val firstSource = if (libPos <= aniPos) "library" else "anilist"
+                val secondSource = if (firstSource == "library") "anilist" else "library"
+                val pairGenre = genrePairs.firstOrNull()?.second ?: genre
+                val firstQty = (quantity + 1) / 2
+                val secondQty = quantity - firstQty
+                if (secondQty > 0) {
+                    genrePairs = mutableListOf(
+                        Triple(firstQty, pairGenre, firstSource),
+                        Triple(secondQty, pairGenre, secondSource),
+                    )
+                }
+            }
+            replyInternalRecPares(
+                q, genre, genrePairs, pairMatches,
+                effectiveSeedTitle, wantsLibraryOnly,
+                shortOnly, longOnly, trending, bemAvaliado,
+                constraints, recAvoidGenres, excludeLocal,
+                excludeAni, clampNote,
+                recContext = { cards, source, seed ->
+                    recContext(cards, source, seed)
+                },
+            )?.let { return it }
+            // Misto de fonte aceita número por extenso ("tres ... e dois").
+            // pAE: misto numword escala — 9+9/20+20
+            // e extenso grande caem no teto avisado,
+            // nunca corte silencioso.
+            // pAG: misto numword — extenso completo
+            // na MESMA tabela pOQtyWord (quarenta
+            // nao quebra a metade).
+            val numWord = """(\d+|(?:mei[oa] (?:milhao|bilhao|trilhao|quatrilhao|quintilhao|sextilhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove) (?:trilhoes|trilhao|bilhoes|bilhao|milhoes|milhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?|(?:mil|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)) (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove) (?:trilhoes|trilhao|bilhoes|bilhao|milhoes|milhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))| (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes|trilhao|trilhoes|quatrilhao|quatrilhoes|quintilhao|quintilhoes|sextilhao|sextilhoes))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove) (?:trilhoes|trilhao|bilhoes|bilhao|milhoes|milhao)(?: e (?:mei[oa](?: (?:milhao|milhoes|bilhao|bilhoes))?|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)))?))?)|(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas) mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|mil(?: e (?:(?:cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:cento|cem|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas)(?: e (?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?| e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove))?|(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove)"""
+            fun numValue(raw: String): Int =
+                pOQtyWord(raw) ?: 0
+            // pA: misto resto — "6 romances, 4 da biblioteca e o
+            // resto de fora" = 4+2 (resto = total - parte nomeada).
+            val restoMixed = Regex(
+                """$numWord (?:de \w+ )?(da minha biblioteca|da biblioteca|de dentro|do anilist|de fora) e o resto (?:de \w+ )?(da minha biblioteca|da biblioteca|de dentro|do anilist|de fora)""",
+            ).find(q)?.let { m ->
+                val named = numValue(m.groupValues[1])
+                val rest = (quantity - named).coerceAtLeast(0)
+                if (rest <= 0) null else {
+                    val namedLib = containsAny(m.groupValues[2], "biblioteca", "dentro")
+                    val local = if (namedLib) named else rest
+                    val ani = if (namedLib) rest else named
+                    Regex("""(\d+) (\d+)""").find("$local $ani")
+                }
+            }
+            // pAF: misto interno metade — pedido de
+            // duas metades (fonte+genero+qty por
+            // metade) num handler so: qualquer
+            // palavra entre qty e fonte (mecha/
+            // esporte/terror japones fora da lista
+            // antiga), genero da metade nunca some
+            // nem vaza pra outra, resto sem coerce
+            // (20+20 pendente inteiro, cadeia de
+            // "mais" entrega tudo), sem corte o
+            // pendente de continuacao guarda as
+            // duas fontes pro "mais".
+            fun pAFGenresOf(text: String): List<String> =
+                genreAliases.entries.mapNotNull { (k, v) ->
+                    Regex(
+                        "\\b" + Regex.escape(k) + "\\b",
+                    ).find(text)?.range?.first
+                        ?.let { it to v }
+                }.sortedBy { it.first }
+                    .map { it.second }.distinct()
+            var pAFAskLocal: Int? = null
+            var pAFAskAni: Int? = null
+            var pAFLocalText = ""
+            var pAFAniText = ""
+            Regex(
+                "$numWord((?: [a-z]+)*?) (?:da minha biblioteca|da biblioteca|de dentro) e $numWord((?: [a-z]+)*?) (?:do anilist|de fora|do catalogo)",
+            ).find(q)?.let { m ->
+                pAFAskLocal = numValue(m.groupValues[1])
+                pAFLocalText = m.groupValues[2]
+                pAFAskAni = numValue(m.groupValues[3])
+                pAFAniText = m.groupValues[4]
+            }
+            if (pAFAskLocal == null) {
+                Regex(
+                    "$numWord((?: [a-z]+)*?) (?:do anilist|de fora|do catalogo) e $numWord((?: [a-z]+)*?) (?:da minha biblioteca|da biblioteca|de dentro)",
+                ).find(q)?.let { m ->
+                    pAFAskAni = numValue(m.groupValues[1])
+                    pAFAniText = m.groupValues[2]
+                    pAFAskLocal =
+                        numValue(m.groupValues[3])
+                    pAFLocalText = m.groupValues[4]
+                }
+            }
+            if (pAFAskLocal == null &&
+                restoMixed != null
+            ) {
+                pAFAskLocal =
+                    restoMixed.groupValues[1].toInt()
+                pAFAskAni =
+                    restoMixed.groupValues[2].toInt()
+            }
+            if (pAFAskLocal == null) {
+                Regex("$numWord de cada").find(q)
+                    ?.let { m ->
+                        pAFAskLocal =
+                            numValue(m.groupValues[1])
+                        pAFAskAni = pAFAskLocal
+                    }
+            }
+            var mixed = pAFAskLocal != null &&
+                pAFAskAni != null
+            if (mixed && containsAny(
+                    q, "mas so da biblioteca", "mas so de dentro", "so da biblioteca mesmo",
+                    "nada de fora", "nada do anilist", "mas so de fora", "mas so do anilist",
+                    "so de fora mesmo", "so do anilist mesmo", "nada da biblioteca",
+                    "nada de biblioteca", "so no anilist", "so na biblioteca",
+                ) && (q.lastIndexOf("mas so") > q.indexOf(" e ") || "nada de" in q || "mesmo" in q)
+            ) {
+                val corrPos = listOf("mas so", "nada de fora", "nada da biblioteca", "so da biblioteca mesmo", "so de fora mesmo")
+                    .maxOf { q.lastIndexOf(it) }
+                if (corrPos > q.indexOf(" e ")) mixed = false
+            }
+            return replyInternalRecCauda(
+                q, mixed, pAFAskLocal, pAFAskAni,
+                pAFLocalText, pAFAniText,
+                { text -> pAFGenresOf(text) },
+                genre, extraGenre, extraGenresAll, avoid,
+                quantity, shortOnly, longOnly, trending,
+                bemAvaliado, constraints, recAvoidGenres,
+                excludeLocal, excludeAni, clampNote,
+                effectiveSeedTitle, wantsLibraryOnly,
+                reserveSource, personality, session,
+                memories, memoryEnabled,
+                recContext = { cards, source, seed ->
+                    recContext(cards, source, seed)
+                },
+            )
+        }
+        return null
+    }
+
+    // Quebra anti-VerifyError (244 registradores, gate 240):
+    // gatilho da recomendacao em funcao membro privada
+    // nao-inline, expressao verbatim da condicao original.
+    private fun replyInternalRecGatilho(
+        q: String,
+        qSemNegRec: String,
+    ): Boolean =
+        containsAny(
+                qSemNegRec, "recomenda", "recomendacao", "recomendacoes", "sugere", "o que assistir",
+                // pA: trigger en es
+                "recommend", "recomienda", "recomiendame", "suggest", "dame", "algo parecido",
+                "em alta", "trending", "bombando", "populares", "todo mundo assistindo",
+                "estilo de", "que nem", "me indica", "indica um",
+                "queria um anime", "quero um anime", "quero assistir",
+                "me fala um anime", "fala um anime", "manda um anime", "me manda um anime",
+                "joga um anime", "solta um anime", "passa um anime", "me da um anime",
+                "qualquer um serve", "qualquer anime serve", "tanto faz", "surpreende",
+                "surpreenda", "anime bom ai", "um anime bom", "algo para assistir",
+                "algo para assistir", "nao sei o que assistir", "me ajuda a escolher",
+                "escolhe um anime", "escolhe para mim", "quero ver algo", "quero assistir algo",
+                "qualquer genero", "qualquer um menos", "qualquer coisa menos",
+                "desenrola", "para maratonar", "maratonar", "bagulho daora",
+                "arruma um anime", "separa ai", "manda ai",
+            ) || Regex("""(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (da minha biblioteca|da biblioteca|de dentro) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (do anilist|de fora)""")
+                .containsMatchIn(q)
+            || (Regex("""(?:\d+|dois|duas|tres|quatro|cinco) de cada""").containsMatchIn(q) &&
+                containsAny(q, "biblioteca", "anilist"))
+            // pP: gatilho generico classe — qty+genero+fonte
+            // so entrega sem cabeca de opiniao: declaracao
+            // com qty por extenso nao e sequestrada aqui
+            // (QA20 fam.1).
+            || (parseQuantity(q) != null && genreOf(q) != null && sourceOf(q) != null &&
+                !pPOpinionHead(q))
+            || (containsAny(q, "qualquer genero", "qualquer um", "tanto faz") &&
+                containsAny(q, "manda", "mostra", "separa", "quero", "desenrola"))
+            || (parseQuantity(q) != null && genreOf(q) != null &&
+                (containsAny(q, "agora", "quero", "manda", "mostra", "separa") ||
+                    q.split(" ").size <= 4)) || (
+                parseQuantity(q) != null && containsAny(q, "opcoes", "animes") &&
+                containsAny(q, "quero", "manda", "mostra", "separa", "agora")
+            )
+            // Quantidade+fonte claras sem gênero disparam: "manda 4 de
+            // fora", "manda 1 curtinho de fora" (#5/#12).
+            || (parseQuantity(q) != null && sourceOf(q) != null &&
+                containsAny(q, "manda", "mostra", "separa", "quero", "recomenda", "indica", "desenrola", "arruma"))
+            || (sourceOf(q) != null &&
+                containsAny(q, "manda algo", "mostra algo", "separa algo", "quero algo"))
+            || ("metade" in q && sourceOf(q) != null &&
+                containsAny(q, "manda", "mostra", "separa", "quero", "recomenda"))
+            // p13: gatilho reserva — verbo + genero + fonte recomenda
+            // mesmo sem quantidade legivel (default), nunca cai fora.
+            || (containsAny(q, "manda", "mostra", "separa", "arruma", "desenrola") &&
+                genreOf(q) != null && sourceOf(q) != null)
+            // pC: trigger quero genero — "quero uns romancezinhos
+            // de fora" (sem numero) e pedido completo: verbo de
+            // desejo + genero + fonte, quantidade padrao.
+            || (containsAny(q, "quero", "queria", "joga", "solta", "lanca", "descola", "passa") &&
+                genreOf(q) != null && sourceOf(q) != null &&
+                !containsAny(q, "nota", "review", "forum", "discussao"))
+            // p19: gatilhos coloquiais recomendacao (treinopro-r4c):
+            // substantivo de pedido (#3), formato filme (#5, movieOnly
+            // ja existia), seed sem verbo (#17/#18: tipo/vibe ja eram
+            // semente, faltava disparar), inventario sem verbo de
+            // pedido (#4 genero+qualidade, #23 genero+fonte local).
+            || (containsAny(q, "sugestao", "sugestoes") &&
+                !containsAny(q, "nao quero sugestao", "sem sugestao", "nenhuma sugestao"))
+            || Regex(
+                """\b(quero|queria|manda|mostra|separa|indica|recomenda|sugere) (ver |assistir )?(um |uma )?filme\b""",
+            ).containsMatchIn(q)
+            || containsAny(q, "filme pra hoje", "filme para hoje", "filme de anime")
+            || containsAny(q, "na vibe de", "anime tipo", "algo tipo")
+            || (containsAny(q, "tem algum", "tem alguma", "tem algo") &&
+                (genreOf(q) != null ||
+                    containsAny(q, "anime", "filme", "coisa pra ver", "coisa para ver", "na vibe de")))
+            || (genreOf(q) != null && sourceOf(q) == "library" &&
+                containsAny(
+                    q, "o que eu tenho", "que eu tenho de", "meus animes",
+                    "tenho aqui", "tem aqui",
+                ))
+            // p20: manda genero curto — "manda terror" / "manda
+            // terror ai" e pedido mesmo sem quantidade/fonte; a
+            // troca de genero do D9 ("manda terror" no fim) tambem
+            // fecha aqui se a continuacao nao pegar (treinopro-r5b).
+            || (containsAny(q, "manda", "mostra", "separa", "arruma") &&
+                genreOf(q) != null && q.split(" ").size <= 7 &&
+                !containsAny(
+                    q, "nota", "review", "forum", "discussao", "foto",
+                    "imagem", "episodio",
+                ))
+
+    // Quebra anti-VerifyError: split duracao/formato da
+    // recomendacao em funcao membro privada nao-inline,
+    // corpo verbatim; null = segue o fluxo principal.
+    private suspend fun replyInternalRecSplit(
+        q: String,
+        qMain: String,
+        quantity: Int,
+        genre: String?,
+        effectiveSeedTitle: String?,
+        trending: Boolean,
+        bemAvaliado: Boolean,
+        recAvoidGenres: Set<String>,
+        clampNote: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        recContext: (List<AiAnimeCard>, String, String?) -> ReiConversationContext,
+    ): ReiIaReply? {
+        // pC: split duracao formato — subgrupo com restricao
+        // propria (metade curtinho/metade longo, N filmes e
+        // M series) separa cada parte com o filtro dela, na
+        // ordem falada; um booleano da frase toda nao apaga
+        // o outro lado em silencio.
+        run {
+            data class SplitPart(
+                val qty: Int, val short: Boolean, val long: Boolean,
+                val extra: String, val label: String,
+            )
+            fun splitNum(raw: String): Int = raw.toIntOrNull() ?: mapOf(
+                "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2,
+                "tres" to 3, "quatro" to 4, "cinco" to 5,
+                "seis" to 6, "sete" to 7, "oito" to 8,
+            )[raw] ?: 0
+            val numPat = """(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito)"""
+            val metadeCurto = Regex(
+                """metade (?:curtinh\w*|curt\w*).*metade (?:long\w*)""",
+            ).containsMatchIn(q)
+            val metadeLongo = Regex(
+                """metade (?:long\w*).*metade (?:curtinh\w*|curt\w*)""",
+            ).containsMatchIn(q)
+            val explicitDur = Regex(
+                """$numPat (curtinhos|curtinhas|curtos|curtas|longos|longas) e $numPat (curtinhos|curtinhas|curtos|curtas|longos|longas)\b""",
+            ).find(q)
+            val explicitFmt = Regex(
+                """$numPat (filmes|filme|series|serie) e $numPat (filmes|filme|series|serie)\b""",
+            ).find(q)
+            val parts: List<SplitPart>? = when {
+                metadeCurto || metadeLongo -> {
+                    val firstQty = (quantity + 1) / 2
+                    val secondQty = quantity - firstQty
+                    if (secondQty <= 0) null else if (metadeCurto) listOf(
+                        SplitPart(firstQty, true, false, "", "curtinhos"),
+                        SplitPart(secondQty, false, true, "", "longos"),
+                    ) else listOf(
+                        SplitPart(firstQty, false, true, "", "longos"),
+                        SplitPart(secondQty, true, false, "", "curtinhos"),
+                    )
+                }
+                explicitDur != null &&
+                    explicitDur.groupValues[2].startsWith("curt") !=
+                    explicitDur.groupValues[4].startsWith("curt") ->
+                    listOf(explicitDur.groupValues[1] to explicitDur.groupValues[2],
+                        explicitDur.groupValues[3] to explicitDur.groupValues[4])
+                        .map { (n, kind) ->
+                            val isShort = kind.startsWith("curt")
+                            SplitPart(
+                                splitNum(n), isShort, !isShort, "",
+                                if (isShort) "curtinhos" else "longos",
+                            )
+                        }.takeIf { it.all { p -> p.qty > 0 } }
+                explicitFmt != null &&
+                    explicitFmt.groupValues[2].startsWith("filme") !=
+                    explicitFmt.groupValues[4].startsWith("filme") ->
+                    listOf(explicitFmt.groupValues[1] to explicitFmt.groupValues[2],
+                        explicitFmt.groupValues[3] to explicitFmt.groupValues[4])
+                        .map { (n, kind) ->
+                            val isMovie = kind.startsWith("filme")
+                            SplitPart(
+                                splitNum(n), false, false,
+                                if (isMovie) " filmes" else " sem filme so serie",
+                                if (isMovie) "filmes" else "séries",
+                            )
+                        }.takeIf { it.all { p -> p.qty > 0 } }
+                else -> null
+            }
+            if (parts != null) {
+                val splitSource = sourceOf(qMain) ?: session.context.source
+                    ?: "anilist"
+                var splitSession = session
+                val delivered = mutableListOf<Pair<SplitPart, List<AiAnimeCard>>>()
+                for (part in parts) {
+                    val got = synthesizeRecommend(
+                        personality, splitSession, memories, memoryEnabled,
+                        quantity = part.qty.coerceIn(1, REI_MAX_CARDS),
+                        genre = genre, source = splitSource,
+                        seedTitle = effectiveSeedTitle,
+                        shortOnly = part.short, longOnly = part.long,
+                        trending = trending, excludeShown = true,
+                        avoidGenres = recAvoidGenres,
+                        bemAvaliado = bemAvaliado,
+                        extraConstraints = part.extra,
+                    )
+                    delivered += part to got.cards
+                    splitSession = splitSession.copy(
+                        context = splitSession.context.copy(
+                            shownAniListIds = (splitSession.context.shownAniListIds +
+                                got.cards.mapNotNull { it.aniListId })
+                                .distinct().takeLast(64),
+                            shownLocalIds = (splitSession.context.shownLocalIds +
+                                got.cards.map { it.animeId }.filter { it > 0 })
+                                .distinct().takeLast(64),
+                        ),
+                    )
+                }
+                val splitCards = delivered.flatMap { it.second }
+                    .distinctBy {
+                        (it.aniListId?.toString() ?: it.animeId.toString()) +
+                            AiLibraryGateway.normalize(it.title)
+                    }
+                if (splitCards.isNotEmpty()) {
+                    return ReiIaReply(
+                        clampNote + "Separei " + delivered.joinToString(" e ") {
+                            "${it.second.size} ${it.first.label}"
+                        } + if (splitSource == "library") {
+                            " da sua biblioteca:"
+                        } else " do AniList, fora da sua biblioteca:",
+                        sourceLabel = if (splitSource == "library") {
+                            "Na sua biblioteca"
+                        } else "Segundo o AniList",
+                        cards = splitCards,
+                        chips = listOf(
+                            "Recomenda um anime no AniList",
+                            "Recomenda um anime da minha biblioteca",
+                        ),
+                        clearFocus = splitSource != "library",
+                        context = recContext(
+                            splitCards, splitSource, effectiveSeedTitle,
+                        ).copy(lastQuantity = splitCards.size),
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    // Quebra anti-VerifyError: pares genero/fonte da
+    // recomendacao em funcao membro privada nao-inline,
+    // corpo verbatim; null = segue o fluxo principal.
+    private suspend fun replyInternalRecPares(
+        q: String,
+        genre: String?,
+        genrePairs: List<Triple<Int, String?, String?>>,
+        pairMatches: List<MatchResult>,
+        effectiveSeedTitle: String?,
+        wantsLibraryOnly: Boolean,
+        shortOnly: Boolean,
+        longOnly: Boolean,
+        trending: Boolean,
+        bemAvaliado: Boolean,
+        constraints: RecConstraints,
+        recAvoidGenres: Set<String>,
+        excludeLocal: Set<Long>,
+        excludeAni: Set<Int>,
+        clampNote: String,
+        recContext: (List<AiAnimeCard>, String, String?) -> ReiConversationContext,
+    ): ReiIaReply? {
+        if (genrePairs.size >= 2 && effectiveSeedTitle == null) {
+            var remaining = REI_MAX_CARDS
+            val multiCards = mutableListOf<AiAnimeCard>()
+            val deliveredPairs = mutableListOf<Triple<Int, String?, Boolean>>()
+            val seenLocal = excludeLocal.toMutableSet()
+            val seenAni = excludeAni.toMutableSet()
+            for ((pairQty, pairGenre, pairSource) in genrePairs) {
+                if (remaining <= 0) break
+                val takeQty = minOf(pairQty, remaining)
+                // pA: fonte cabecalho — par sem fonte herda a
+                // fonte-cabecalho do inicio ("5 da biblioteca: 2
+                // terror e 3 comedia de fora"), nao a ultima mencao.
+                val headerSource = pairMatches.firstOrNull()?.let {
+                    sourceOf(q.substring(0, it.range.first))
+                }
+                val pairWantsLibrary = pairSource == "library" ||
+                    (pairSource == null && (headerSource == "library" ||
+                        (headerSource == null && wantsLibraryOnly)))
+                val got = if (pairWantsLibrary) {
+                    (gateway.recomendar(null, pairGenre, shortOnly, takeQty, seenLocal, longOnly, recAvoidGenres - setOfNotNull(pairGenre), null, /* pA: pares avoid proprio */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */) as? AiResult.Ok)?.value.orEmpty()
+                } else {
+                    (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, recAvoidGenres - setOfNotNull(pairGenre), bemAvaliado, /* pA: par ani avoid */ null, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */) as? AiResult.Ok)?.value.orEmpty()
+                }
+                multiCards += got
+                deliveredPairs += Triple(got.size, pairGenre, pairWantsLibrary)
+                got.forEach { c -> seenLocal += c.animeId; c.aniListId?.let { seenAni += it } }
+                remaining -= got.size
+            }
+            if (multiCards.isNotEmpty()) {
+                val totalAsked = genrePairs.sumOf { it.first }
+                val mixedSources = deliveredPairs.filter { it.first > 0 }
+                    .map { it.third }.distinct().size > 1
+                // O texto anuncia o ENTREGUE por par, não o pedido (#18).
+                val deliveredText = deliveredPairs.filter { it.first > 0 }
+                    .joinToString(" e ") { delivered ->
+                        "${delivered.first} " +
+                            (delivered.second?.let { "de " + genrePt(it) } ?: "animes") +
+                            when {
+                                mixedSources && delivered.third -> " da sua biblioteca"
+                                mixedSources -> " do AniList"
+                                else -> ""
+                            }
+                    }
+                val anyAni = deliveredPairs.any { it.first > 0 && !it.third }
+                val anyLibrary = deliveredPairs.any { it.first > 0 && it.third }
+                // pD: nota pares — declaracao tambem nos pares.
+                return ReiIaReply(
+                    clampNote +
+                        (if (totalAsked > REI_MAX_CARDS) "Só consigo recomendar $REI_MAX_CARDS por vez, então aqui vão ${multiCards.size} no total. Fala “mais” que eu mando o resto. " else "") +
+                        "Separei " + deliveredText +
+                        when {
+                            mixedSources -> ":"
+                            anyLibrary -> " da sua biblioteca:"
+                            else -> " do AniList, fora da sua biblioteca:"
+                        },
+                    sourceLabel = when {
+                        mixedSources -> "Na sua biblioteca · Segundo o AniList"
+                        anyLibrary -> "Na sua biblioteca"
+                        else -> "Segundo o AniList"
+                    },
+                    cards = multiCards,
+                    chips = listOf("Recomenda um anime no AniList", "Recomenda um anime da minha biblioteca"),
+                    clearFocus = anyAni && !anyLibrary,
+                    context = recContext(multiCards, if (anyAni) "anilist" else "library", null)
+                        .copy(
+                            lastQuantity = multiCards.size,
+                            genre = genrePairs.first().second ?: genre,
+                            // pAX: pares gravados em
+                            // pedido canonico pro
+                            // "mais"/"sim" repetir a
+                            // estrutura (qty+genero+
+                            // fonte de cada par).
+                            lastPairs = "recomenda " +
+                                genrePairs.joinToString(
+                                    " e ",
+                                ) { (pairQty, pairGenre, pairSource) ->
+                                    "$pairQty de " +
+                                        (pairGenre?.let {
+                                            // pAZ M: canonico
+                                            // sem acento
+                                            // (acao, nao acao
+                                            // com til) pro
+                                            // reparse/contains.
+                                            AiLibraryGateway
+                                                .normalize(
+                                                    genrePt(it),
+                                                )
+                                        } ?: "anime") +
+                                        when (pairSource) {
+                                            "library" ->
+                                                " da biblioteca"
+                                            "anilist" ->
+                                                " de fora"
+                                            else -> when {
+                                                anyLibrary &&
+                                                    !anyAni ->
+                                                    " da biblioteca"
+                                                else -> " de fora"
+                                            }
+                                        }
+                                },
+                        ),
+                )
+            }
+        }
+        return null
+    }
+
+    // Quebra anti-VerifyError: cauda da recomendacao
+    // (misto biblioteca/AniList, so biblioteca e descoberta
+    // AniList) em funcao membro privada nao-inline, corpo
+    // verbatim; sempre responde (return final do bloco).
+    private suspend fun replyInternalRecCauda(
+        q: String,
+        mixed: Boolean,
+        pAFAskLocal: Int?,
+        pAFAskAni: Int?,
+        pAFLocalText: String,
+        pAFAniText: String,
+        pAFGenresOf: (String) -> List<String>,
+        genre: String?,
+        extraGenre: String?,
+        extraGenresAll: List<String>,
+        avoid: String?,
+        quantity: Int,
+        shortOnly: Boolean,
+        longOnly: Boolean,
+        trending: Boolean,
+        bemAvaliado: Boolean,
+        constraints: RecConstraints,
+        recAvoidGenres: Set<String>,
+        excludeLocal: Set<Long>,
+        excludeAni: Set<Int>,
+        clampNote: String,
+        effectiveSeedTitle: String?,
+        wantsLibraryOnly: Boolean,
+        reserveSource: String?,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        recContext: (List<AiAnimeCard>, String, String?) -> ReiConversationContext,
+    ): ReiIaReply {
+        if (mixed) {
+            val askLocal =
+                pAFAskLocal!!.coerceAtLeast(1)
+            val askAni =
+                pAFAskAni!!.coerceAtLeast(1)
+            val mixedClamped =
+                askLocal + askAni > REI_MAX_CARDS
+            // Proporcional preservando a metade
+            // menor: 7+2 -> 6+2, 2+7 -> 2+6,
+            // 20+20 -> 4+4, 1+20 -> 1+7.
+            var localQty = if (!mixedClamped) {
+                askLocal
+            } else {
+                minOf(
+                    askLocal,
+                    REI_MAX_CARDS - minOf(
+                        askAni, REI_MAX_CARDS / 2,
+                    ),
+                ).coerceAtLeast(1)
+            }
+            var aniQty = if (!mixedClamped) {
+                askAni
+            } else {
+                minOf(
+                    askAni,
+                    REI_MAX_CARDS - localQty,
+                ).coerceAtLeast(1)
+            }
+            if (localQty + aniQty > REI_MAX_CARDS) {
+                localQty = REI_MAX_CARDS - aniQty
+            }
+            val localGenres =
+                pAFGenresOf(pAFLocalText)
+            val aniGenres = pAFGenresOf(pAFAniText)
+            val anyHalfGenre =
+                localGenres.isNotEmpty() ||
+                    aniGenres.isNotEmpty()
+            // pAH: misto generos todos — metade
+            // guarda a lista inteira (3o genero
+            // nao some); sem X explicito vence
+            // genero da metade (contradicao
+            // declarada no texto, evitado nunca
+            // entregue calado).
+            val localGenresAll = localGenres
+                .filter { it !in recAvoidGenres }
+            val aniGenresAll = aniGenres
+                .filter { it !in recAvoidGenres }
+            val pAHContra = (localGenres +
+                aniGenres).any {
+                it in recAvoidGenres
+            }
+            val localGenre =
+                localGenresAll.firstOrNull()
+                    ?: if (anyHalfGenre) null
+                    else genre?.takeIf {
+                        it !in recAvoidGenres
+                    }
+            val aniGenre =
+                aniGenresAll.firstOrNull()
+                    ?: if (anyHalfGenre) null
+                    else genre?.takeIf {
+                        it !in recAvoidGenres
+                    }
+            // pAG: misto extra metade — extraGenre
+            // global so quando nenhuma metade tem
+            // genero; com genero por metade, extra
+            // e so o 2o genero da PROPRIA metade
+            // (drama da biblioteca nao vaza pro
+            // AniList nem some do resto).
+            // pAH: misto extras lista — extras
+            // sao todos os generos alem do 1o da
+            // propria metade (gateway recebe o
+            // 2o; texto/pendente nomeiam todos).
+            val localExtra =
+                localGenresAll.getOrNull(1)
+                    ?: if (!anyHalfGenre) {
+                        extraGenre?.takeIf {
+                            it !in recAvoidGenres
+                        }
+                    } else null
+            val aniExtra =
+                aniGenresAll.getOrNull(1)
+                    ?: if (!anyHalfGenre) {
+                        extraGenre?.takeIf {
+                            it !in recAvoidGenres
+                        }
+                    } else null
+            val localExtras =
+                if (localGenresAll.size > 1) {
+                    localGenresAll.drop(1)
+                } else {
+                    listOfNotNull(localExtra)
+                }
+            val aniExtras =
+                if (aniGenresAll.size > 1) {
+                    aniGenresAll.drop(1)
+                } else {
+                    listOfNotNull(aniExtra)
+                }
+            val localCards = (gateway.recomendar(null, localGenre, shortOnly, localQty, excludeLocal, longOnly, recAvoidGenres - setOfNotNull(localGenre), localExtra, extraGenres = localExtras, /* pAIfix: gateway todos local */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
+            val aniCards = (gateway.recomendarAniList(aniGenre, trending, shortOnly, null, aniQty, excludeAni, longOnly, recAvoidGenres - setOfNotNull(aniGenre), bemAvaliado, aniExtra, extraGenres = aniExtras, /* pAIfix: gateway todos ani */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
+            val all = localCards + aniCards
+            if (all.isNotEmpty()) {
+                // pAG: misto pendente generos —
+                // pendente guarda genero+extra da
+                // metade; resto pelo ENTREGUE
+                // (biblioteca com 2 de 8: entregue
+                // + pendente fecha 16, nao 14).
+                // pAH: misto pendente todos —
+                // pendente guarda genero + todos
+                // os extras da metade.
+                fun pAFHalf(
+                    qty: Int,
+                    g: String?,
+                    src: String,
+                    extras: List<String> =
+                        emptyList(),
+                ): String = "recomenda $qty" +
+                    (g?.let {
+                        " " + genrePt(it).lowercase()
+                    } ?: "") + (extras.takeIf {
+                        it.isNotEmpty()
+                    }?.let { ex ->
+                        " e " + ex.joinToString(
+                            " e ",
+                        ) {
+                            genrePt(it).lowercase()
+                        }
+                    } ?: "") + " " + src
+                val restLocal = askLocal -
+                    localCards.size
+                val restAni = askAni -
+                    aniCards.size
+                val pAFPending = when {
+                    restLocal > 0 && restAni > 0 ->
+                        pAFHalf(
+                            restLocal, localGenre,
+                            "da biblioteca",
+                            localExtras,
+                        ) + " e " + pAFHalf(
+                            restAni, aniGenre,
+                            "do anilist", aniExtras,
+                        ).removePrefix("recomenda ")
+                    restLocal > 0 -> pAFHalf(
+                        restLocal, localGenre,
+                        "da minha biblioteca",
+                        localExtras,
+                    )
+                    restAni > 0 -> pAFHalf(
+                        restAni, aniGenre,
+                        "do anilist", aniExtras,
+                    )
+                    else -> pAFHalf(
+                        localQty, localGenre,
+                        "da biblioteca", localExtras,
+                    ) + " e " + pAFHalf(
+                        aniQty, aniGenre,
+                        "do anilist", aniExtras,
+                    ).removePrefix("recomenda ")
+                }
+                return ReiIaReply(
+                    memoryQualifiedNote(
+                        memories,
+                        localGenre ?: aniGenre
+                            ?: genre,
+                    ) + clampNote +
+                        (if (mixedClamped) {
+                            "Só consigo recomendar $REI_MAX_CARDS por vez, " +
+                                "então aqui vão ${localCards.size + aniCards.size} no total. " +
+                                "Fala “mais” que eu mando o resto. "
+                        } else "") +
+                        // pAG: misto texto extra —
+                        // texto nomeia genero+extra
+                        // de cada metade.
+                        // pAH: misto texto todos —
+                        // texto nomeia TODOS os
+                        // generos da metade e declara
+                        // a contradicao sem X.
+                        (if (pAHContra) {
+                            "Você pediu um gênero e " +
+                                "também sem ele — " +
+                                "segui o sem, tá? "
+                        } else "") +
+                        "Olha: ${localCards.size}" +
+                        (localGenre?.let {
+                            " de " + genrePt(it)
+                        } ?: "") +
+                        (localExtras.takeIf {
+                            it.isNotEmpty()
+                        }?.let { ex ->
+                            " e " + ex.joinToString(
+                                " e ",
+                            ) { genrePt(it) }
+                        } ?: "") +
+                        " da sua biblioteca e " +
+                        "${aniCards.size}" +
+                        (aniGenre?.let {
+                            " de " + genrePt(it)
+                        } ?: "") +
+                        (aniExtras.takeIf {
+                            it.isNotEmpty()
+                        }?.let { ex ->
+                            " e " + ex.joinToString(
+                                " e ",
+                            ) { genrePt(it) }
+                        } ?: "") +
+                        " do AniList, fora da sua biblioteca:",
+                    sourceLabel = "Na sua biblioteca · Segundo o AniList",
+                    cards = all,
+                    chips = listOf("Recomenda um anime no AniList", "Recomenda um anime da minha biblioteca"),
+                    context = recContext(all, "anilist", effectiveSeedTitle).copy(
+                        lastQuantity = all.size,
+                        genre = localGenre
+                            ?: aniGenre ?: genre,
+                        pendingRequest = pAFPending,
+                    ),
+                )
+            }
+        }
+        if (wantsLibraryOnly) {
+            // pF: favorito biblioteca — fato positivo guardado
+            // enviesa a recomendacao livre local tambem (qa #56).
+            val pFLibGenre = genre ?: memoryFavoriteGenre(memories)
+                ?.takeIf { it !in recAvoidGenres }
+            return when (val result = gateway.recomendar(null, pFLibGenre, shortOnly, quantity, excludeLocal, longOnly, recAvoidGenres, extraGenre, extraGenres = extraGenresAll, /* pAIfix: fonte unica biblioteca todos */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */)) {
+                is AiResult.Ok -> ReiIaReply(
+                    // pU: recorte nota biblioteca uso.
+                    memoryQualifiedNote(
+                        memories, pFLibGenre,
+                    ) +
+                    // p17: parcial honesto biblioteca — menos cards
+                    // que o pedido por causa dos filtros e dito,
+                    // nunca fingido como entrega cheia (r4a pool).
+                    clampNote + (if (result.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null ||
+                        constraints.minScore != null || constraints.maxScore != null ||
+                        constraints.minEpisodes != null || constraints.maxEpisodes != null ||
+                        constraints.movieOnly))
+                        "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
+                    else "") + if (shortOnly) "Esses aqui são curtinhos da sua biblioteca, com poucos episódios disponíveis:"
+                    else listOf(
+                        "Da sua biblioteca, eu iria nestes ${result.value.size}:",
+                        "Olha esses da sua biblioteca:",
+                        "Achei esses aqui na sua biblioteca pra você:",
+                    )[session.history.count { !it.fromUser } % 3],
+                    sourceLabel = "Na sua biblioteca",
+                    cards = result.value,
+                    chips = listOf("Recomenda um anime no AniList", "O que eu estava assistindo?"),
+                    focusAnimeId = result.value.firstOrNull()?.animeId,
+                    focusTitle = result.value.firstOrNull()?.title,
+                    context = recContext(result.value, "library", effectiveSeedTitle),
+                )
+                is AiResult.Empty -> if (reserveSource == "anilist") {
+                    // pA: reserva biblioteca — principal vazia, so
+                    // agora a reserva entra, avisando a troca.
+                    val alt = synthesizeRecommend(
+                        personality, session, memories, memoryEnabled,
+                        quantity = quantity, genre = genre, source = "anilist",
+                        seedTitle = effectiveSeedTitle, shortOnly = shortOnly,
+                        longOnly = longOnly, trending = trending,
+                        excludeShown = false, avoidGenres = recAvoidGenres,
+                        extraConstraints = constraintText(q),
+                    )
+                    alt.copy(text = "Na sua biblioteca não achei, então fui na reserva que você liberou, o AniList: " + alt.text)
+                } else ReiIaReply(
+                    result.message + " Quer uma recomendação do AniList, fora da biblioteca?",
+                    chips = listOf("Recomenda um anime no AniList", "Como adiciono meus animes?"),
+                    context = recContext(emptyList(), "library", effectiveSeedTitle),
+                )
+                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+            }
+        }
+
+        // Recomendação externa: AniList, somente leitura. Semente fora da
+        // biblioteca vira busca do título no AniList e o gênero dela guia
+        // a descoberta (só o título/gênero sai do aparelho).
+        var effectiveGenre = genre
+        var excludeId: Int? = null
+        var seedNote: String? = null
+        if (effectiveSeedTitle != null) {
+            when (val seed = gateway.buscarAniList(effectiveSeedTitle, 1)) {
+                is AiResult.Ok -> {
+                    val first = seed.value.firstOrNull()
+                    excludeId = first?.aniListId
+                    if (effectiveGenre == null) effectiveGenre = first?.genres?.firstOrNull()
+                    seedNote = first?.let { it.title }
+                    // Parecidos de verdade: recomendações do AniList para
+                    // a semente, excluindo ela e a biblioteca.
+                    val seedAniId = first?.aniListId
+                    if (seedAniId != null) {
+                        when (val similar = gateway.parecidosAniList(seedAniId, shortOnly, limit = quantity, excludeAniListIds = excludeAni, longOnly = longOnly, avoidGenres = recAvoidGenres, genre = genre, /* pA: parecidos recAvoid */ extraGenre = extraGenre, extraGenres = extraGenresAll, /* pAIfix: parecidos todos */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */)) {
+                            is AiResult.Ok -> return ReiIaReply(
+                                // pV: recorte nota rota parecidos.
+                                memoryQualifiedNote(
+                                    memories,
+                                    genre ?: effectiveGenre,
+                                ) +
+                                // p17: parcial honesto parecidos (r4a pool).
+                                clampNote + (if (similar.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
+                                    "Achei só ${similar.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
+                                else "") + "Achei ${similar.value.size} ${if (similar.value.size == 1) "opção" else "opções"}" +
+                                    (first.genres.take(2).takeIf { it.isNotEmpty() }
+                                        ?.joinToString(" e ") { genrePt(it) }
+                                        ?.let { " de $it" } ?: "") +
+                                    " que nem ${first.title}" +
+                                    (if (shortOnly) ", mas com histórias bem mais curtas para você maratonar sem medo!"
+                                    else ", pelo AniList:"),
+                                sourceLabel = "Segundo o AniList",
+                                originLabel = communityOriginLabel(session.context.language == "en"),
+                                cards = similar.value,
+                                chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
+                                clearFocus = true,
+                                context = recContext(similar.value, "anilist", effectiveSeedTitle),
+                            )
+                            is AiResult.Failure -> return aniListFailureWithLocalFallback(similar.message, genre, shortOnly, quantity, excludeLocal, session, effectiveSeedTitle, longOnly, trending, explicitAniList = sourceOf(q) == "anilist")
+                            is AiResult.Empty -> Unit // cai para descoberta por gênero
+                        }
+                    }
+                }
+                is AiResult.Empty -> return ReiIaReply(
+                    "Não achei “$effectiveSeedTitle” na sua biblioteca nem no AniList, então não quero te passar o anime errado. " +
+                        "Confere o nome ou pede por gênero, tipo “recomenda um romance”.",
+                    chips = listOf("Recomenda um romance no AniList", "Recomenda um anime da minha biblioteca"),
+                )
+                is AiResult.Failure -> return aniListFailureWithLocalFallback(seed.message, genre, shortOnly, quantity, excludeLocal, session, effectiveSeedTitle, longOnly, trending, explicitAniList = sourceOf(q) == "anilist")
+            }
+        }
+        val tasteGenre = if (effectiveGenre == null && !trending &&
+            !containsAny(q, "qualquer genero", "qualquer um", "tanto faz", "desenrola", "maratonar")
+        ) (memoryFavoriteGenre(memories) ?: gateway.generoFavoritoLocal())
+            // pA: favorito memoria — fato guardado guia a livre.
+            ?.takeIf { it !in recAvoidGenres && it !in session.context.avoidGenres } else null
+        val result = gateway.recomendarAniList(
+            genre = effectiveGenre ?: tasteGenre?.takeIf { it != avoid },
+            trending = trending,
+            shortOnly = shortOnly,
+            excludeAniListId = excludeId,
+            limit = quantity,
+            excludeAniListIds = excludeAni,
+            longOnly = longOnly,
+            avoidGenres = recAvoidGenres, // pA: recAvoid nomeado
+            scoreSort = bemAvaliado,
+            extraGenre = extraGenre,
+            // pAIfix: discover todos — 3+ generos
+            // da fonte unica filtram no gateway.
+            extraGenres = extraGenresAll,
+            yearFrom = constraints.yearFrom,
+            yearTo = constraints.yearTo,
+            minScore = constraints.minScore,
+            maxScore = constraints.maxScore,
+            minEpisodes = constraints.minEpisodes,
+            maxEpisodes = constraints.maxEpisodes,
+            movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */,
+        )
+        return when (result) {
+            is AiResult.Ok -> ReiIaReply(
+                // pU: recorte nota anilist uso —
+                // fato qualificado declarado junto.
+                memoryQualifiedNote(
+                    memories,
+                    effectiveGenre ?: tasteGenre,
+                ) +
+                // p17: parcial honesto anilist — pool filtrado
+                // curto e anunciado, nao silencioso (r4a pool).
+                clampNote + (if (result.value.size < quantity && (constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
+                    "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
+                else "") + when {
+                    seedNote != null -> "Esses aqui têm a cara de $seedNote" +
+                        (if (shortOnly) ", mas bem mais curtinhas, pelo AniList:" else ", pelo AniList:")
+                    trending -> "Olha o que tá em alta no AniList agora:"
+                    effectiveGenre != null -> listOf(
+                        "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)} do AniList, fora da sua biblioteca:",
+                        "Achei esses de ${genrePt(effectiveGenre)} pra você, de fora da biblioteca:",
+                        "Olha esses de ${genrePt(effectiveGenre)} que eu achei no AniList:",
+                    )[session.history.count { !it.fromUser } % 3]
+                    // pF: favorito texto fato — declara a fonte
+                    // do vies (fato guardado x favoritos) (qa #56).
+                    tasteGenre != null && memoryFavoriteGenre(memories) != null ->
+                        "Pelo fato que você me pediu pra guardar, puxei pra ${genrePt(tasteGenre)} — olha esses do AniList:"
+                    tasteGenre != null -> "Pelo gênero que mais aparece nos seus favoritos, olha esses do AniList:"
+                    else -> "Achei esses bem avaliados no AniList, fora da sua biblioteca:"
+                },
+                sourceLabel = "Segundo o AniList",
+                originLabel = communityOriginLabel(session.context.language == "en"),
+                cards = result.value,
+                chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
+                clearFocus = true,
+                context = recContext(result.value, "anilist", effectiveSeedTitle)
+                    .copy(genre = effectiveGenre ?: tasteGenre),
+            )
+            is AiResult.Empty -> if (reserveSource == "library") {
+                // pA: reserva anilist — idem, sentido inverso.
+                val alt = synthesizeRecommend(
+                    personality, session, memories, memoryEnabled,
+                    quantity = quantity, genre = genre, source = "library",
+                    seedTitle = effectiveSeedTitle, shortOnly = shortOnly,
+                    longOnly = longOnly, trending = trending,
+                    excludeShown = false, avoidGenres = recAvoidGenres,
+                    extraConstraints = constraintText(q),
+                )
+                alt.copy(text = "No AniList não achei, então fui na reserva que você liberou, sua biblioteca: " + alt.text)
+            } else ReiIaReply(
+                result.message,
+                sourceLabel = "Segundo o AniList",
+                originLabel = communityOriginLabel(session.context.language == "en"),
+                chips = listOf("Recomenda um anime da minha biblioteca", "O que está em alta no AniList?"),
+                clearFocus = true,
+                context = recContext(emptyList(), "anilist", effectiveSeedTitle)
+                    .copy(genre = effectiveGenre ?: tasteGenre),
+            )
+            is AiResult.Failure -> aniListFailureWithLocalFallback(result.message, genre, shortOnly, quantity, excludeLocal, session, effectiveSeedTitle, longOnly, trending, explicitAniList = sourceOf(q) == "anilist")
+        }
+    }
+
 
 
     /**
