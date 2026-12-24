@@ -37610,6 +37610,11 @@ class ReiIaBrain(
      * resposta específica com o que tentou + pendência armada.
      */
     private suspend fun bareTitleReply(term: String, session: ReiIaSession): ReiIaReply {
+        // "porque?" nunca e titulo: explica causa anterior.
+        if (normalizeInformal(term) in setOf("porque", "por que")) {
+            return socialReply(normalizeInformal(term), session)
+                ?: ReiIaReply("De qual parte? Me fala que eu explico direto.")
+        }
         val ctx = session.context
         // "frieren s2" / "frieren temporada 2": busca a temporada, nao
         // a entrada base em silencio (treinopro-06#8).
@@ -38576,6 +38581,21 @@ class ReiIaBrain(
                 """\bcomo (e que )?voce (esta|ta|vai)\b""",
             ).containsMatchIn(q)
         ) return null
+        // "Nao entendi / explica de novo": repete simples
+        // a resposta anterior + confirma clareza.
+        if (containsAny(q, "nao entendi", "explica de novo",
+                "explicar de novo", "nao compreendi")) {
+            val anterior = session.history
+                .lastOrNull { !it.fromUser }?.text?.trim()
+            return ReiIaReply(
+                if (anterior.isNullOrBlank()) {
+                    "Claro! Me fala qual parte ficou confusa que eu explico bem simples."
+                } else {
+                    "Claro, bem simples: $anterior Ficou mais claro agora?"
+                },
+                chips = defaultChips(),
+            )
+        }
         val variants = { list: List<String> ->
             list[session.history.count { !it.fromUser } % list.size]
         }
