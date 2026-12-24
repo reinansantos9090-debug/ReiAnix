@@ -26087,13 +26087,13 @@ class ReiIaBrain(
                 (explicitGeneral || generalContinuation) && explicitTitle == null
             ) null
                 else if (ordinalPhrase && ordinalTitle == null &&
-                    extractCommunityTitle(q, kind) == null
+                    extractCommunityTitle(q, kind!!) == null
                 ) null
                 else if ((ordinalPhrase ||
                         containsAny(q, "da lista", "do card", "da lista que voce mandou")) &&
                     ordinalTitle != null
                 ) ordinalTitle
-                else otherTitle ?: explicitTitle ?: extractCommunityTitle(q, kind)
+                else otherTitle ?: explicitTitle ?: extractCommunityTitle(q, kind!!)
                     ?: ordinalTitle
                     // Pronome ("dele") = último escolhido; sem pronome depois
                     // de cards, o card da tela manda (D5).
@@ -26729,25 +26729,25 @@ class ReiIaBrain(
             // p15: aviso repeticao comunidade — resultado guardado p/ prefixo abaixo.
             val communityResult = when (kind) {
                 "nota", "geral" -> communityNotaReply(
-                    q, title!!, kind, ctx,
+                    q, title!!, kind!!, ctx,
                     temporadaPedida = containsAny(q, "temporada") ||
                         Regex(
                             """\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) season\b|\bs\d{1,2}\b""",
                         ).containsMatchIn(q),
                 )
                 "review" -> communityReviewsReply(
-                    title, limit, capNote, ctx, shownOffset, isMoreBatch,
+                    title!!, limit, capNote, ctx, shownOffset, isMoreBatch,
                     semSpoiler = semSpoiler,
                     temporadaPedida = containsAny(q, "temporada", "season"),
                     criterio = q,
                 )
                 "forum", "episodio" -> if (wantsComments) {
                     communityCommentsReply(
-                        title, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
+                        title!!, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
                         topicIndex = topicIndex, topicBase = topicBase,
                     )
                 } else communityForumReply(
-                    title, if (kind == "episodio") effectiveEpisode else null,
+                    title!!, if (kind == "episodio") effectiveEpisode else null,
                     limit, capNote, ctx, shownOffset, isMoreBatch,
                     // pB: episodio final ultimo flag.
                     ultimo = kind == "episodio" && containsAny(
@@ -26759,7 +26759,7 @@ class ReiIaBrain(
                 )
                 // pB: feed call single criterio.
                 "feed" -> communityFeedReply(
-                    title, limit, capNote, ctx, shownOffset, semSpoiler, criterio = q,
+                    title!!, limit, capNote, ctx, shownOffset, semSpoiler, criterio = q,
                 )
                 "comentarios" -> communityCommentsReply(
                     title, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
