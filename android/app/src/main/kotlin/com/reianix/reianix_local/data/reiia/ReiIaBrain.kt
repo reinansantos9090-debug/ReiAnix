@@ -954,7 +954,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                text = Não sou a Nyx não — eu sou o Rei, "
+                text = "Não sou a Nyx não — eu sou o Rei, " +
                     "mascote e " +
                     "assistente virtual do ReiAnix, " +
                     "criado pela equipe do Reinan. " +
