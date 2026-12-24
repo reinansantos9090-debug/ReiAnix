@@ -574,6 +574,9 @@ object ReiIaFuzzy {
         "slam", "dunk", "initial", "hajime", "ippo", "jojo", "bizarre",
         "adventure", "jotaro", "dio", "fist", "north", "star", "kenshiro",
         "saint", "seiya", "knights", "zodiac", "cavaleiros", "zodiaco",
+        // Print 2026-12-24: titulo da biblioteca com typo/colado
+        // ("TheSeven ... Matrommier Kirgdom") resolve token a token.
+        "seven", "marronnier", "kingdom",
     )
 
     /** Personagem solto -> franquia, só como variante de busca (não substitui). */
@@ -719,6 +722,17 @@ object ReiIaFuzzy {
         }
         if (tokens.size > 1 && tokens.last() in setOf("manga", "mangas", "anime")) {
             tokens = tokens.dropLast(1)
+        }
+        // Print 2026-12-24: artigo colado no token seguinte
+        // ("theseven" -> "the seven") quando o resto e vocabulario
+        // de titulo conhecido; nunca fatia palavra comum.
+        tokens = tokens.flatMap { token ->
+            val prefix = listOf("the", "of", "a").firstOrNull {
+                token.length > it.length + 3 && token.startsWith(it) &&
+                    token.removePrefix(it) in TITLE_VOCAB
+            }
+            if (prefix == null) listOf(token)
+            else listOf(prefix, token.removePrefix(prefix))
         }
         if (tokens.isEmpty()) return Correction(title, title, false, 1.0)
         // p05: titulo colado de um token so ("sololeveling") segmenta se a

@@ -2765,10 +2765,12 @@ class ReiIaBrain(
                 val nomeOpiniao =
                     nota.cards.firstOrNull()?.title
                         ?: titulo
+                // Print 2026-12-24: sem nota, o motivo
+                // exato da consulta (nao achei/pausa/
+                // offline/sem nota) vai na resposta,
+                // nunca "nao consigo confirmar" seco.
                 val veredito = when {
-                    notaReal == null ->
-                        "Não consigo confirmar se " +
-                            "recomendo $nomeOpiniao agora."
+                    notaReal == null -> nota.text
                     notaReal >= 7.5 ->
                         "Recomendo sim — " +
                             "$nomeOpiniao presta."
@@ -2781,7 +2783,13 @@ class ReiIaBrain(
                             "empolga tanto."
                 }
                 return nota.copy(
-                    text = veredito,
+                    text = if (notaReal == null) veredito else
+                        veredito + " Tá com ★ " +
+                            String.format(
+                                java.util.Locale("pt", "BR"),
+                                "%.1f", notaReal,
+                            ).replace(".", ",") +
+                            " no AniList.",
                     chips = defaultChips(),
                 )
             }
@@ -38103,10 +38111,10 @@ class ReiIaBrain(
         // nao cola aqui.
         val nomeOpiniao = reply.cards.firstOrNull()
             ?.title ?: clean
+        // Print 2026-12-24: idem caminho recomenda —
+        // motivo exato + nota/fonte no veredito.
         val verdict = when {
-            score == null ->
-                "Não consigo confirmar se " +
-                    "$nomeOpiniao presta agora."
+            score == null -> reply.text
             containsAny(q, "superestimado", "superestimada") && score >= 7.5 ->
                 "Superestimado eu não acho não — " +
                     "$nomeOpiniao presta."
@@ -38146,10 +38154,13 @@ class ReiIaBrain(
         }
         // pB: opiniao final entrega.
         return reply.copy(
-            text = if (finalAsked) {
+            text = (if (finalAsked && score != null) {
                 "Do final em si eu não opino pelo cadastro — meu veredito " +
                     "é da obra: " + verdict
-            } else verdict,
+            } else verdict) + if (score == null) "" else
+                " Tá com ★ " + String.format(
+                    java.util.Locale("pt", "BR"), "%.1f", score,
+                ).replace(".", ",") + " no AniList.",
             chips = defaultChips(),
         )
     }
@@ -38549,8 +38560,38 @@ class ReiIaBrain(
                             "Tô aqui contigo. Quer que eu separe um anime bom pra companhia?"
                         containsAny(q, "dorme") ->
                             "Não durmo não, fico aqui pra quando você chamar. Quer um anime?"
-                        q in setOf("porque", "por que") ->
-                            "Porque eu quero acertar do seu jeito, sem te responder qualquer coisa."
+                        q in setOf("porque", "por que") -> {
+                            // Print 2026-12-24: "porque?" explica a
+                            // causa real da resposta anterior,
+                            // nunca frase generica.
+                            val anterior = session.history
+                                .lastOrNull { !it.fromUser }?.text
+                                ?.lowercase().orEmpty()
+                            when {
+                                "pausa" in anterior ->
+                                    "Porque o AniList pediu uma pausa nas consultas agora. " +
+                                        "Eu espero sozinho e respondo quando liberar, sem você precisar ficar pedindo."
+                                "não achei" in anterior || "nao achei" in anterior ->
+                                    "Porque procurei esse nome no AniList e não achei ele lá. " +
+                                        "Me manda o nome de outro jeito que eu procuro de novo."
+                                "ainda não tem nota" in anterior ->
+                                    "Porque ele ainda não tem nota da comunidade no AniList, " +
+                                        "então eu não invento um veredito sem nota."
+                                "sem internet" in anterior || "offline" in anterior ||
+                                    "sem conexão" in anterior ->
+                                    "Porque sem internet eu não consigo consultar o AniList. " +
+                                        "Da sua biblioteca eu respondo mesmo offline."
+                                "não consigo confirmar" in anterior ||
+                                    "nao consigo confirmar" in anterior ->
+                                    "Porque a consulta não me trouxe a nota dele agora, " +
+                                        "e eu não invento veredito sem dado. Fala \"tenta de novo\" que eu busco outra vez."
+                                anterior.isNotBlank() ->
+                                    "Porque foi isso que eu achei na consulta agora há pouco. " +
+                                        "Quer que eu veja a nota, as reviews ou o fórum dele pra confirmar?"
+                                else ->
+                                    "De qual parte? Me fala o que você quer saber que eu explico direto."
+                            }
+                        }
                         containsAny(q, "burro") -> variants(listOf(
                             "Kkkk tá bom, mereci. Me fala de novo que eu acerto agora.",
                             "Foi mal se errei antes. Me fala do seu jeito, mesmo com letra trocada, que eu entendo e ajo.",

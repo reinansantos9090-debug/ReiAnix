@@ -6785,4 +6785,53 @@ class ReiIaBrainHarnessTest {
         }
         println("HARNESS R25-abstencao PASS")
     }
+
+    // Print 2026-12-24 08:36: titulo colado/com typo
+    // ("TheSeven Knights of the Matrommier Kirgdom
+    // e bom?") resolve, opiniao direta com nota/fonte;
+    // sem nota, motivo exato; "porque?" explica a
+    // causa real, nunca generico.
+    @Test
+    fun `print opiniao titulo colado typo e porque motivo exato`() {
+        val gw = FakeGateway()
+        val (r1, s1) = turn(gw,
+            "TheSeven Knights of the Matrommier Kirgdom é bom?",
+            ReiIaSession())
+        assertTrue("titulo resolvido ${gw.calls}",
+            gw.calls.any {
+                it.contains("seven knights", true) &&
+                    it.contains("marronnier", true) &&
+                    it.contains("kingdom", true)
+            })
+        assertFalse("seco: ${r1.text}",
+            r1.text.contains("Não consigo confirmar", true))
+        assertTrue("nota fonte: ${r1.text}",
+            r1.text.contains("★ 8,7") &&
+                r1.text.contains("AniList", true))
+        // Sem nota: motivo exato, nao veredito inventado.
+        val gw2 = FakeGateway().apply {
+            communityEmptyMessage =
+                "Não achei \"obra x\" no AniList, mesmo procurando por nomes parecidos."
+        }
+        val (r2, s2) = turn(gw2, "obra x é bom?", ReiIaSession())
+        assertTrue("motivo exato: ${r2.text}",
+            r2.text.contains("Não achei", true))
+        assertFalse("seco2: ${r2.text}",
+            r2.text.contains("Não consigo confirmar", true))
+        val (r3, _) = turn(gw2, "porque?", s2)
+        assertTrue("porque causa: ${r3.text}",
+            r3.text.contains("procurei", true) &&
+                r3.text.contains("não achei", true))
+        assertFalse("porque generico: ${r3.text}",
+            r3.text.contains("acertar do seu jeito", true))
+        // Pausa: porque explica a pausa.
+        val gw3 = FakeGateway().apply { pauseNota = true }
+        val (r4, s4) = turn(gw3, "frieren é bom?", ReiIaSession())
+        assertTrue("pausa motivo: ${r4.text}",
+            r4.text.contains("pausa", true))
+        val (r5, _) = turn(gw3, "porque?", s4)
+        assertTrue("porque pausa: ${r5.text}",
+            r5.text.contains("pausa", true))
+        println("HARNESS print-opiniao-porque PASS")
+    }
 }
