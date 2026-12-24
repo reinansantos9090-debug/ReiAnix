@@ -726,6 +726,19 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # A copia do mapping so existia dentro da verificacao do
+      # AAB (dispatch na main); em pull_request o upload abaixo
+      # falhava com arquivo ausente assim que o gate DEX passou.
+      - name: Prepare R8 mapping artifact
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle) || github.event_name == 'pull_request')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android/app/build/outputs/mapping/release/mapping.txt
+          mkdir -p build
+          cp android/app/build/outputs/mapping/release/mapping.txt build/reianix-r8-mapping.txt
+          test -s build/reianix-r8-mapping.txt
+
       - name: Upload R8 mapping for this Play build
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle) || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v4
