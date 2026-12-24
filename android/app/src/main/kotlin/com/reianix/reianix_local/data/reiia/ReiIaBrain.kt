@@ -21021,6 +21021,49 @@ class ReiIaBrain(
         }
     }
 
+    // Quebra anti-VerifyError: canon factual EN fora do dispatch.
+    private fun enFactualCanonDe(q: String): String? {
+    return listOf(
+        Regex(
+            """^how many (?:episodes|episodios|episode|episodio) does (.+?) have""" +
+                """(?: in total| total| altogether)?""" +
+                """(?: please)?$""",
+        ) to "quantos episodios tem ",
+        Regex(
+            """^how many (?:episodes|episodios|episode|episodio) (?:has (.+?)(?: got)?""" +
+                """|are there in (.+)|in (.+))""" +
+                """(?: in total| total)?(?: please)?$""",
+        ) to "quantos episodios tem ",
+        Regex(
+            """^how many (?:seasons|temporadas|season|temporada) does (.+?) have""" +
+                """(?: in total| total)?(?: please)?$""",
+        ) to "quantas temporadas tem ",
+        Regex(
+            """^how many (?:seasons|temporadas|season|temporada) (?:has (.+?)(?: got)?""" +
+                """|are there in (.+)|in (.+))""" +
+                """(?: in total| total)?(?: please)?$""",
+        ) to "quantas temporadas tem ",
+        Regex(
+            """^who (?:made|created) (.+?)(?: please)?$""",
+        ) to "quem fez ",
+        Regex(
+            """^what year (?:did|was) (.+?)""" +
+                """(?: come out| released)?(?: please)?$""",
+        ) to "de que ano e ",
+    ).firstNotNullOfOrNull { (padrao, prefixo) ->
+        val titulo = padrao.find(q)?.groupValues
+            ?.drop(1)?.firstOrNull { it.isNotBlank() }
+            ?.trim()
+        if (!titulo.isNullOrBlank() &&
+            titulo.split(" ").size <= 8 &&
+            titulo !in setOf(
+                "it", "that", "this", "he", "she", "you",
+            ) &&
+            !containsAny(titulo, " have ", " has ")
+        ) prefixo + titulo else null
+    }
+    }
+
     private suspend fun replyDispatchInner(
         rawQuestion: String,
         personality: ReiIaPersonality,
@@ -21086,45 +21129,7 @@ class ReiIaBrain(
         // vez de entregar os episodios em pt.
         // So a frase inteira (ancorada); multi
         // com "and" segue o caminho de partes.
-        val enFactualCanon = listOf(
-            Regex(
-                """^how many (?:episodes|episodios|episode|episodio) does (.+?) have""" +
-                    """(?: in total| total| altogether)?""" +
-                    """(?: please)?$""",
-            ) to "quantos episodios tem ",
-            Regex(
-                """^how many (?:episodes|episodios|episode|episodio) (?:has (.+?)(?: got)?""" +
-                    """|are there in (.+)|in (.+))""" +
-                    """(?: in total| total)?(?: please)?$""",
-            ) to "quantos episodios tem ",
-            Regex(
-                """^how many (?:seasons|temporadas|season|temporada) does (.+?) have""" +
-                    """(?: in total| total)?(?: please)?$""",
-            ) to "quantas temporadas tem ",
-            Regex(
-                """^how many (?:seasons|temporadas|season|temporada) (?:has (.+?)(?: got)?""" +
-                    """|are there in (.+)|in (.+))""" +
-                    """(?: in total| total)?(?: please)?$""",
-            ) to "quantas temporadas tem ",
-            Regex(
-                """^who (?:made|created) (.+?)(?: please)?$""",
-            ) to "quem fez ",
-            Regex(
-                """^what year (?:did|was) (.+?)""" +
-                    """(?: come out| released)?(?: please)?$""",
-            ) to "de que ano e ",
-        ).firstNotNullOfOrNull { (padrao, prefixo) ->
-            val titulo = padrao.find(q)?.groupValues
-                ?.drop(1)?.firstOrNull { it.isNotBlank() }
-                ?.trim()
-            if (!titulo.isNullOrBlank() &&
-                titulo.split(" ").size <= 8 &&
-                titulo !in setOf(
-                    "it", "that", "this", "he", "she", "you",
-                ) &&
-                !containsAny(titulo, " have ", " has ")
-            ) prefixo + titulo else null
-        }
+        val enFactualCanon = enFactualCanonDe(q)
         if (enFactualCanon != null) {
             return replyDispatch(
                 enFactualCanon, personality,

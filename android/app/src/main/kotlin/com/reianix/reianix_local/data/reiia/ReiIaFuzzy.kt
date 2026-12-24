@@ -195,7 +195,7 @@ object ReiIaFuzzy {
      * intenção de nota; "índio" viraria "indica"; "forma" viraria "forum".
      * Token nesta lista nunca é reescrito — nem por intenção, nem por título.
      */
-    private val NEVER_REWRITE = setOf(
+    private val NEVER_REWRITE by lazy { setOf(
         // perto de nota/review/forum/feed
         "note", "death", "nada", "novo", "nova", "nora", "mota", "rota",
         "forma", "forno", "foro", "forte", "fede", "fome", "revista",
@@ -234,6 +234,7 @@ object ReiIaFuzzy {
         // caia em busca de titulo sem o fato).
         "episode", "episodes", "season", "seasons",
     )
+    }
 
     // ------------------------------------------------------------------
     // Fuzzy de intenção: notta, reviu, forun, anilis, recomeda...
@@ -248,7 +249,7 @@ object ReiIaFuzzy {
      * "indica"/"sugere" teto 1 (índio); "review" teto 2 porque "reviu"
      * (fonético) está a 2 e não tem vizinha real.
      */
-    private val INTENT_KEYWORDS = listOf(
+    private val INTENT_KEYWORDS by lazy { listOf(
         Keyword("nota", 1), Keyword("notas", 1),
         Keyword("avaliacao", 2), Keyword("avaliado", 2), Keyword("score", 1),
         Keyword("review", 2), Keyword("reviews", 2), Keyword("resenha", 1),
@@ -296,9 +297,10 @@ object ReiIaFuzzy {
         Keyword("ficcao", 1), Keyword("suspense", 1),
         Keyword("sobrenatural", 2), Keyword("psicologico", 2),
     )
+    }
 
     /** Typos conhecidos que os portões numéricos não pegam (transposição curta etc.). */
-    private val KNOWN_INTENT_TYPOS = mapOf(
+    private val KNOWN_INTENT_TYPOS by lazy { mapOf(
         "ntoa" to "nota", "forun" to "forum", "reviu" to "review",
         "revil" to "review", "anilis" to "anilist", "anilits" to "anilist",
         "recomeda" to "recomenda", "rcomenda" to "recomenda",
@@ -312,14 +314,16 @@ object ReiIaFuzzy {
         "comentta" to "comenta", "publicca" to "publica",
         "curtti" to "curte", "gratiz" to "gratis", "gratuito" to "gratis",
     )
+    }
 
     /** Truncamentos legítimos que a regra genérica segura não pega. */
-    private val KNOWN_TRUNCATIONS = mapOf(
+    private val KNOWN_TRUNCATIONS by lazy { mapOf(
         "anili" to "anilist", "tempor" to "temporada", "episo" to "episodio",
         "biblio" to "biblioteca", "comu" to "comunidade",
     )
+    }
 
-    private val INTENT_FORMS: Set<String> = INTENT_KEYWORDS.map { it.form }.toSet()
+    private val INTENT_FORMS: Set<String> by lazy { INTENT_KEYWORDS.map { it.form }.toSet() }
 
     /**
      * Casa um token com uma palavra-chave de intenção, ou null.
@@ -331,6 +335,7 @@ object ReiIaFuzzy {
      * segunda palavra-chave. Truncamento ("bibliotec", "anilis") e
      * squeeze-igual ("notta") também casam.
      */
+
     private fun matchIntentToken(token: String): Pair<String, Double>? {
         if (token.length < 4 || token.any { it.isDigit() }) return null
         if (token in NEVER_REWRITE || token in INTENT_FORMS) return null
@@ -375,26 +380,28 @@ object ReiIaFuzzy {
     }
 
     /** O token anterior sugere que este é palavra de intenção, não título. */
-    private val INTENT_PREV = setOf(
+    private val INTENT_PREV by lazy { setOf(
         "qual", "que", "me", "mostra", "mostrar", "ve", "ver", "e", "no",
         "na", "o", "a", "um", "uma", "quero", "tem", "manda",
         "procura", "busca", "pesquisa", "sobre", "nas", "nos", "da", "do", "de", "dos", "das",
         "as", "os", "uns", "umas", "esse", "essa", "desse", "dessa", "dele",
         "dela", "ai", "la",
     )
+    }
 
     /** O token seguinte sugere intenção: "reviu de X", "recomeda um romance". */
-    private val INTENT_NEXT = setOf(
+    private val INTENT_NEXT by lazy { setOf(
         "de", "do", "da", "dos", "das", "no", "na", "um", "uma", "anime",
         "animes", "pra", "para", "dele", "dela", "desse", "dessa", "ai", "la",
     )
+    }
 
     /** Pares de titulo conhecido: typo que fecha
      * um deles e titulo, nao intencao (print
      * 2026-12-23: "death notta presta" e Death
      * Note, nao "death nota"; ja "frieren notta"
      * nao fecha par nenhum e segue nota). */
-    private val KNOWN_TITLE_PHRASES = setOf(
+    private val KNOWN_TITLE_PHRASES by lazy { setOf(
         "death note", "dragon ball", "one piece",
         "jujutsu kaisen", "demon slayer",
         "attack on titan", "my hero academia",
@@ -408,6 +415,7 @@ object ReiIaFuzzy {
         "mob psycho", "violet evergarden",
         "naruto shippuden", "one punch man",
     )
+    }
 
     /**
      * Reescreve SÓ os tokens de intenção com typo, na frase já normalizada
@@ -512,7 +520,7 @@ object ReiIaFuzzy {
      * o AniList responde com título em inglês (senão o score de conferência
      * despenca e um re-rank ingênuo rejeitaria o anime certo).
      */
-    private val TITLE_ALIASES = mapOf(
+    private val TITLE_ALIASES by lazy { mapOf(
         "dbz" to "dragon ball z",
         "dbs" to "dragon ball super",
         "dbgt" to "dragon ball gt",
@@ -539,6 +547,7 @@ object ReiIaFuzzy {
         "86" to "86 eighty six",
         "k on" to "k-on",
     )
+    }
 
     /**
      * Vocabulário de franquias/personagens populares para correção token a
@@ -546,7 +555,7 @@ object ReiIaFuzzy {
      * "berus"->"beerus" antes de buscar. Título fora daqui continua
      * buscável pelo termo original e pelo fuzzy da biblioteca/AniList.
      */
-    private val TITLE_VOCAB = setOf(
+    private val TITLE_VOCAB by lazy { setOf(
         "dragon", "ball", "super", "beerus", "goku", "vegeta", "gohan",
         "piccolo", "frieza", "broly", "naruto", "boruto", "shippuden",
         "sasuke", "sakura", "kakashi", "piece", "luffy", "zoro", "sanji",
@@ -578,9 +587,10 @@ object ReiIaFuzzy {
         // ("TheSeven ... Matrommier Kirgdom") resolve token a token.
         "seven", "marronnier", "kingdom",
     )
+    }
 
     /** Personagem solto -> franquia, só como variante de busca (não substitui). */
-    private val CHARACTER_FRANCHISE = mapOf(
+    private val CHARACTER_FRANCHISE by lazy { mapOf(
         "beerus" to "dragon ball super beerus",
         "goku" to "dragon ball",
         "vegeta" to "dragon ball",
@@ -594,6 +604,7 @@ object ReiIaFuzzy {
         "ichigo" to "bleach",
         "pikachu" to "pokemon",
     )
+    }
 
     /**
      * p05: alias de título-frase contido na frase, por fronteira de token
@@ -636,7 +647,7 @@ object ReiIaFuzzy {
         q.split(" ").any { it in TITLE_VOCAB || it in TITLE_ALIASES }
 
     /** Dicionário do segmentador de colados: título + intenção + função. */
-    private val GLUE_WORDS = TITLE_VOCAB + INTENT_FORMS + setOf(
+    private val GLUE_WORDS by lazy { TITLE_VOCAB + INTENT_FORMS + setOf(
         "qual", "quais", "a", "o", "as", "os", "um", "uma", "de", "do", "da",
         "dos", "das", "em", "no", "na", "nos", "nas", "para", "me", "quero",
         "queria", "tem", "manga", "mangas", "anime", "animes", "capitulo",
@@ -645,6 +656,7 @@ object ReiIaFuzzy {
         "flop", "brabo", "on", "of", "the", "my", "art", "x", "legalmente",
         "onde", "assisto", "leio", "ler", "gratis", "link",
     )
+    }
 
     /**
      * p05: palavra colada fora da lista fixa, por programação dinâmica com
@@ -805,7 +817,7 @@ object ReiIaFuzzy {
     // ------------------------------------------------------------------
 
     /** Verbos/perguntas/conversa que denunciam que NÃO é título solto. */
-    private val NOT_BARE_TITLE = setOf(
+    private val NOT_BARE_TITLE by lazy { setOf(
         "quero", "queria", "assistir", "recomenda", "recomendar", "indica",
         "sugere", "busca", "buscar", "procura", "procurar", "pesquisa",
         "pesquisar", "mostra", "mostrar", "manda", "qual", "quais", "como",
@@ -863,6 +875,7 @@ object ReiIaFuzzy {
         "gratiz", "arruma", "arrumar", "drive", "mega", "telegram",
         "leio", "ler", "postta", "comentta", "publicca",
     )
+    }
 
     /**
      * A frase é só um nome de anime (1 a 8 tokens, nenhum verbo/pergunta/
@@ -995,13 +1008,14 @@ object ReiIaFuzzy {
      * nem o melhor chega a 0,50. Para reordenar resultado de busca e para
      * decidir a faixa da resposta (afirma / parecido / não afirma).
      */
-    private val GLUED_TITLES = mapOf(
+    private val GLUED_TITLES by lazy { mapOf(
         "dragonball" to "dragon ball", "deathnote" to "death note",
         "onepiece" to "one piece", "narutoshippuden" to "naruto shippuden",
         "attackontitan" to "attack on titan", "demonslayer" to "demon slayer",
         "jujutsukaisen" to "jujutsu kaisen", "spyxfamily" to "spy x family",
         "chainsawman" to "chainsaw man", "blackclover" to "black clover",
     )
+    }
 
     // ------------------------------------------------------------------
     // Palavra colada genérica: "dabiblioteca", "queroum", "meindica",
@@ -1015,7 +1029,7 @@ object ReiIaFuzzy {
     // "evangelion", "konosuba", "mushoku", "steinsgate").
     // ------------------------------------------------------------------
 
-    private val GLUED_EXPLICIT = mapOf(
+    private val GLUED_EXPLICIT by lazy { mapOf(
         "oque" to "o que", "defora" to "de fora", "tantofaz" to "tanto faz",
         "dragonball" to "dragon ball", "deathnote" to "death note",
         "onepiece" to "one piece", "narutoshippuden" to "naruto shippuden",
@@ -1026,9 +1040,10 @@ object ReiIaFuzzy {
         "hunterxhunter" to "hunter x hunter", "swordartonline" to "sword art online",
         "fullmetalalchemist" to "fullmetal alchemist",
     )
+    }
 
     /** Palavra real que a segmentação fatiaria errado: nunca separar. */
-    private val GLUED_KEEP = setOf(
+    private val GLUED_KEEP by lazy { setOf(
         "parada", "paradas", "semana", "semanas", "qualquer", "porque",
         "tambem", "depois", "sempre", "exemplo", "problema", "sistema",
         "cinema", "novidade", "favorita", "favoritas", "querida", "queridas",
@@ -1044,8 +1059,9 @@ object ReiIaFuzzy {
         "separa", "separe", "separar",
         "separando", "separem",
     )
+    }
 
-    private val GLUED_PIECES = setOf(
+    private val GLUED_PIECES by lazy { setOf(
         // função / ligação (peças curtas só encostadas em peça longa)
         "o", "a", "e", "de", "do", "da", "dos", "das", "no", "na", "nos",
         "nas", "um", "uma", "uns", "umas", "me", "te", "se", "eu", "vc",
@@ -1094,6 +1110,7 @@ object ReiIaFuzzy {
         "obrigado", "obrigada", "valeu", "beleza", "verdade", "sei",
         "gosto", "gostei", "odeio", "detesto", "evita", "menos", "exceto",
     )
+    }
 
     /** Separa palavra colada de cada token da frase já normalizada. */
     fun splitGluedWords(q: String): String {
