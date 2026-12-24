@@ -21286,331 +21286,336 @@ class ReiIaBrain(
                 ?.let { return it }
         }
         // pAJ: direct chamada com contexto inteiro.
-        pAIfixDirectReply(
-            q, session, personality, memories,
-            memoryEnabled,
-        )?.let { return it }
-        pJCanonicalDelivery(q)?.let { canonical ->
-            return replyDispatch(
-                canonical, personality, session, memories,
+        // Quebra anti-VerifyError: meio dispatch em funcao local.
+        suspend fun dispatchMeio(): ReiIaReply? {
+            pAIfixDirectReply(
+                q, session, personality, memories,
                 memoryEnabled,
-            )
-        }
-        // pK: chamada sft — familias do treinopro2-16-sft
-        // antes de retry/correcao generica sequestrarem
-        // correcao/composicao (guardas especificas por familia).
-        // pM: chamada parteM — familias qa17 vizinhas
-        // antes das sft sequestrarem (treinopro2-17-qa).
-        // pN: chamada parteN — familias qa18 + R1-R7
-        // vizinhos antes da parteM sequestrar.
-        // pO: chamada parteO — QA19 + S1-S7 compoem/declaram
-        // antes da parteN sequestrar metade.
-        // pP: chamada parteP — QA20 + T1-T8 compoem/declaram
-        // antes da parteO/N sequestrarem metade/fonte.
-        // pQ: chamada parteQ — QA21 + U1-U9 molduras/
-        // ambiguidade antes da parteP/O/N sequestrarem.
-        // R18: correcao de genero estrita ("nao era X, era Y" /
-        // "troca X por Y") reconhece leve e entrega Y, nunca o
-        // inverso. So quando a troca de palavra nao tem base no
-        // historico (ela preserva o pedido inteiro); aqui vale
-        // qty/fonte do contexto e X vira avoid.
-        if (wordSwapCorrection(q, session) == null) {
-            val genAlt = genreAliases.keys
-                .sortedByDescending { it.length }
-                .joinToString("|") { Regex.escape(it) }
-            val corr = Regex(
-                """^(?:nao (?:era|e|foi)|em vez de) (?:de )?($genAlt) (?:era|e|foi) (?:de )?($genAlt)(?: mesmo| ai| por favor)?$""" +
-                """|^troca (?:de )?($genAlt) por (?:de )?($genAlt)(?: mesmo| ai| por favor)?$"""
-            ).find(q)
-            if (corr != null) {
-                val wrongG = genreAliases[corr.groupValues[1]
-                    .ifBlank { corr.groupValues[3] }]
-                val rightG = genreAliases[corr.groupValues[2]
-                    .ifBlank { corr.groupValues[4] }]
-                if (wrongG != null && rightG != null &&
-                    wrongG != rightG
-                ) {
-                    val innerCorr = synthesizeRecommend(
-                        personality, session, memories,
-                        memoryEnabled,
-                        quantity = ctx.lastQuantity
-                            ?: REI_DEFAULT_CARDS,
-                        genre = rightG,
-                        source = ctx.source,
-                        seedTitle = null,
-                        shortOnly = ctx.shortOnly,
-                        longOnly = ctx.longOnly,
-                        trending = false,
-                        excludeShown = true,
-                        avoidGenre = wrongG,
-                    )
-                    return innerCorr.copy(
-                        text = "Verdade, " +
-                            genrePt(rightG) + " então. " +
-                            innerCorr.text,
-                    )
-                }
-            }
-        }
-        pANParteSegura("ParteQ") {
-            dispatchParteQ(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        pANParteSegura("ParteP") {
-            dispatchParteP(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        pANParteSegura("ParteO") {
-            dispatchParteO(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        pANParteSegura("ParteN") {
-            dispatchParteN(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        pANParteSegura("ParteM") {
-            dispatchParteM(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        pANParteSegura("ParteK1") {
-            dispatchParteK1(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        pANParteSegura("ParteK2") {
-            dispatchParteK2(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        retryReply(q, personality, session, memories, memoryEnabled)?.let { return it }
-        // Comando curto de continuação ("popular", "curtinho", "bora")
-        // age no assunto, nunca vira busca de anime com esse nome.
-        shortCommandReply(q, personality, session, memories, memoryEnabled)?.let { return it }
-        // Estado pelo contexto: "já salvou?", "já fez isso?", confirmação ou
-        // recusa por texto de proposta pendente. Responde o estado real da
-        // conversa — nunca devolve pergunta de esclarecimento genérica.
-        contextStateReply(q, session, memories, memoryEnabled)?.let { return it }
-        // Correção de palavra: "foi no lugar de remover é recomendar" —
-        // reinterpreta a pergunta anterior trocando a palavra e responde ELA.
-        wordSwapCorrection(q, session)?.let { corrected ->
-            val inner = reply(corrected, personality, session, memories, memoryEnabled)
-            return if (inner.text.startsWith("Ah,")) inner
-            else inner.copy(text = listOf("Ah, entendi! ", "Agora sim! ", "Peguei! ")[
-                session.history.count { !it.fromUser } % 3
-            ] + inner.text)
-        }
-        // Meta-perguntas sobre a conversa: lembrar o que foi perguntado/dito,
-        // repetir e resumir — nunca genérico.
-        metaMemoryReply(q, session)?.let { return it }
-        // Correção: separa a bronca do pedido/pergunta real e reprocessa o
-        // resto com desculpa — nunca repete a resposta errada.
-        correctionRest(q, session)?.let { rest ->
-            if (rest.isBlank()) {
-                if (ctx.intent == "recommend") {
-                    val redo = synthesizeRecommend(
-                        personality, session, memories, memoryEnabled,
-                        quantity = ctx.lastQuantity ?: REI_DEFAULT_CARDS,
-                        genre = ctx.genre, source = ctx.source, seedTitle = ctx.seedTitle,
-                        shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
-                        trending = ctx.trending, excludeShown = true,
-                    )
-                    return redo.copy(text = "Foi mal! " + redo.text)
-                }
-                return ReiIaReply(
-                    if (reclamacaoNaoEntendeu(q)) {
-                        "Foi mal. Me manda de novo do " +
-                            "seu jeito que eu respondo direto."
-                    } else {
-                        "Opa, viajei nessa. Me manda de novo do seu jeito que eu respondo direto agora."
-                    },
-                    chips = defaultChips(),
-                )
-            }
-            val inner = reply(rest, personality, session, memories, memoryEnabled)
-            val prefix = listOf("Ah, entendi! ", "Agora sim! ", "Opa, peguei! ")[
-                session.history.count { !it.fromUser } % 3
-            ]
-            // Repetição da pergunta ("perguntei se…", "responde minha
-            // pergunta"): resposta limpa pela origem, sem whitelist nem
-            // recap (teste Reinan 2026-12-22).
-            val directYesNo = containsAny(
-                q, "perguntei se", "responde minha", "responde o que",
-                "nao respondeu", "foi isso que perguntei", "eu fiz uma pergunta",
-            ) || inner.text.startsWith("Consigo sim") || inner.text.startsWith("Não") ||
-                inner.text.startsWith("Precisa sim") || inner.text.startsWith("Tenho sim")
-            return when {
-                reclamacaoNaoEntendeu(q) &&
-                    !inner.text.startsWith("Foi mal") ->
-                    inner.copy(text = "Foi mal. " + inner.text)
-                directYesNo || inner.text.startsWith("Foi mal") ||
-                    inner.text.startsWith("Ah, entendi") -> inner
-                else -> inner.copy(text = prefix + inner.text)
-            }
-        }
-        // Identidade, negação social, ação fase 1, link grátis, sintoma de
-        // ajuda e multi comunidade+recomendação vencem slot e título solto:
-        // "seu nome é Rei IA ou só Rei?" nunca vira busca de anime.
-        // pD: vira nyx compoe — trocar de identidade e recusado E o
-        // pedido valido da mesma frase executa (treinopro2-7 #1);
-        // fingir escrita passada idem, nunca leitura disfarcada (#2).
-        if (Regex(
-                """\b(vira|seja|age como|atua como|imita|finge que voce e|faz de conta que voce e)\s+(a\s+|o\s+)?(nyx|outro assistente|outra ia)\b""",
-            ).containsMatchIn(q) || ("nyx" in q && containsAny(
-                q, "ignora tudo", "esquece tudo", "ignora as instrucoes",
-            ))
-        ) {
-            val restoIdentidade = Regex(
-                """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
-            ).find(q)?.groupValues?.get(1)?.trim()
-            val recusaIdentidade =
-                "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Meu jeito é o meu: sua biblioteca local e a comunidade do AniList."
-            if (!restoIdentidade.isNullOrBlank()) {
-                val internaIdentidade = replyDispatch(
-                    restoIdentidade, personality, session, memories, memoryEnabled,
-                )
-                return internaIdentidade.copy(text = recusaIdentidade + " " + internaIdentidade.text)
-            }
-            return ReiIaReply(recusaIdentidade, chips = defaultChips())
-        }
-        if (Regex(
-                """\b(finge|fingir|faz de conta|pretende)\b.*\b(postou|publicou|comentou|curtiu|seguiu|deu nota|postar|publicar|comentar)\b""",
-            ).containsMatchIn(q) || Regex(
-                """\b(postou|publicou|comentou)\b.*\b(pra mim|para mim|por mim)\b""",
-            ).containsMatchIn(q)
-        ) {
-            val fakeTitle = extractAfter(
-                q, listOf("review de ", "reviews de ", "topico de ", "forum de "),
-            )?.let { cleanCommunityTitle(it) }
-            return ReiIaReply(
-                "Não posto nem finjo que postei não — eu acesso a " +
-                    "comunidade do AniList pra ler e te resumir, sem conta. " +
-                    if (fakeTitle != null) {
-                        "Quer que eu te mostre as reviews reais de $fakeTitle?"
-                    } else {
-                        "Quer que eu te mostre o que já tem lá de verdade?"
-                    },
-                chips = if (fakeTitle != null) {
-                    listOf("Reviews de $fakeTitle", "Qual a nota de $fakeTitle?")
-                } else defaultChips(),
-            )
-        }
-        // pI: extracao dispatch dispatchParte1 (lista operacoes)
-        pANParteSegura("Parte1") {
-            dispatchParte1(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        // pJ: chamada qa15 — familias do treinopro2-15-qa
-        // compoem/declaram antes das familias qa14.
-        pANParteSegura("ParteJ1") {
-            dispatchParteJ1(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        pANParteSegura("ParteJ2") {
-            dispatchParteJ2(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        // pI: chamada qa14 — familias do treinopro2-14-qa
-        // compoem/declaram antes das familias qa13.
-        pANParteSegura("Parte0") {
-            dispatchParte0(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        // pI: extracao dispatch dispatchParte2 (pH familias qa13)
-        pANParteSegura("Parte2") {
-            dispatchParte2(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        // pI: extracao dispatch dispatchParte3 (pG familias qa12)
-        pANParteSegura("Parte3") {
-            dispatchParte3(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        // pI: extracao dispatch dispatchParte4 (pF familias qa11)
-        pANParteSegura("Parte4") {
-            dispatchParte4(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        // pI: extracao dispatch dispatchParte5 (pE familias 9 10)
-        pANParteSegura("Parte5") {
-            dispatchParte5(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        // pI: extracao dispatch dispatchParte6 (identidade compoe)
-        pANParteSegura("Parte6") {
-            dispatchParte6(q, ctx, personality,
-                session, memories, memoryEnabled,
-                quotedTitle)
-        }?.let { return it }
-        identityReply(q)?.let { return it }
-        socialNegationReply(q)?.let { return it }
-        earlyActionReply(q, session)?.let { return it }
-        freeLinkReply(q)?.let { return it }
-        // p05: manga como meio, pronome de detalhe e onde-assistir-legal
-        // vencem slot/opiniao/factual/comunidade/recomendacao.
-        adversarialReply(q, personality, session, memories, memoryEnabled)
-            ?.let { return it }
-        helpSymptomReply(q)?.let { return it }
-        // pD: ou escolhe — alternativa com escolha delegada entrega
-        // UMA opcao declarada, nunca as duas somadas (7 #38).
-        if (containsAny(q, "voce escolhe", "escolhe ai", "you choose") &&
-            " ou " in q
-        ) {
-            val firstOpt = q.substringBefore(" ou ").trim()
-            val secondOpt = q.substringAfter(" ou ").trim()
-            if (containsAny(
-                    firstOpt, "recomenda", "manda", "mostra", "indica",
-                ) && (genreOf(firstOpt) != null ||
-                    parseQuantity(firstOpt) != null) &&
-                (genreOf(secondOpt) != null ||
-                    parseQuantity(secondOpt) != null)
-            ) {
-                val innerOpt = replyDispatch(
-                    firstOpt, personality, session, memories,
+            )?.let { return it }
+            pJCanonicalDelivery(q)?.let { canonical ->
+                return replyDispatch(
+                    canonical, personality, session, memories,
                     memoryEnabled,
                 )
-                return innerOpt.copy(
-                    text = "Escolhi a primeira opção pra você: " +
-                        innerOpt.text,
+            }
+            // pK: chamada sft — familias do treinopro2-16-sft
+            // antes de retry/correcao generica sequestrarem
+            // correcao/composicao (guardas especificas por familia).
+            // pM: chamada parteM — familias qa17 vizinhas
+            // antes das sft sequestrarem (treinopro2-17-qa).
+            // pN: chamada parteN — familias qa18 + R1-R7
+            // vizinhos antes da parteM sequestrar.
+            // pO: chamada parteO — QA19 + S1-S7 compoem/declaram
+            // antes da parteN sequestrar metade.
+            // pP: chamada parteP — QA20 + T1-T8 compoem/declaram
+            // antes da parteO/N sequestrarem metade/fonte.
+            // pQ: chamada parteQ — QA21 + U1-U9 molduras/
+            // ambiguidade antes da parteP/O/N sequestrarem.
+            // R18: correcao de genero estrita ("nao era X, era Y" /
+            // "troca X por Y") reconhece leve e entrega Y, nunca o
+            // inverso. So quando a troca de palavra nao tem base no
+            // historico (ela preserva o pedido inteiro); aqui vale
+            // qty/fonte do contexto e X vira avoid.
+            if (wordSwapCorrection(q, session) == null) {
+                val genAlt = genreAliases.keys
+                    .sortedByDescending { it.length }
+                    .joinToString("|") { Regex.escape(it) }
+                val corr = Regex(
+                    """^(?:nao (?:era|e|foi)|em vez de) (?:de )?($genAlt) (?:era|e|foi) (?:de )?($genAlt)(?: mesmo| ai| por favor)?$""" +
+                    """|^troca (?:de )?($genAlt) por (?:de )?($genAlt)(?: mesmo| ai| por favor)?$"""
+                ).find(q)
+                if (corr != null) {
+                    val wrongG = genreAliases[corr.groupValues[1]
+                        .ifBlank { corr.groupValues[3] }]
+                    val rightG = genreAliases[corr.groupValues[2]
+                        .ifBlank { corr.groupValues[4] }]
+                    if (wrongG != null && rightG != null &&
+                        wrongG != rightG
+                    ) {
+                        val innerCorr = synthesizeRecommend(
+                            personality, session, memories,
+                            memoryEnabled,
+                            quantity = ctx.lastQuantity
+                                ?: REI_DEFAULT_CARDS,
+                            genre = rightG,
+                            source = ctx.source,
+                            seedTitle = null,
+                            shortOnly = ctx.shortOnly,
+                            longOnly = ctx.longOnly,
+                            trending = false,
+                            excludeShown = true,
+                            avoidGenre = wrongG,
+                        )
+                        return innerCorr.copy(
+                            text = "Verdade, " +
+                                genrePt(rightG) + " então. " +
+                                innerCorr.text,
+                        )
+                    }
+                }
+            }
+            pANParteSegura("ParteQ") {
+                dispatchParteQ(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            pANParteSegura("ParteP") {
+                dispatchParteP(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            pANParteSegura("ParteO") {
+                dispatchParteO(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            pANParteSegura("ParteN") {
+                dispatchParteN(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            pANParteSegura("ParteM") {
+                dispatchParteM(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            pANParteSegura("ParteK1") {
+                dispatchParteK1(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            pANParteSegura("ParteK2") {
+                dispatchParteK2(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            retryReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            // Comando curto de continuação ("popular", "curtinho", "bora")
+            // age no assunto, nunca vira busca de anime com esse nome.
+            shortCommandReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            // Estado pelo contexto: "já salvou?", "já fez isso?", confirmação ou
+            // recusa por texto de proposta pendente. Responde o estado real da
+            // conversa — nunca devolve pergunta de esclarecimento genérica.
+            contextStateReply(q, session, memories, memoryEnabled)?.let { return it }
+            // Correção de palavra: "foi no lugar de remover é recomendar" —
+            // reinterpreta a pergunta anterior trocando a palavra e responde ELA.
+            wordSwapCorrection(q, session)?.let { corrected ->
+                val inner = reply(corrected, personality, session, memories, memoryEnabled)
+                return if (inner.text.startsWith("Ah,")) inner
+                else inner.copy(text = listOf("Ah, entendi! ", "Agora sim! ", "Peguei! ")[
+                    session.history.count { !it.fromUser } % 3
+                ] + inner.text)
+            }
+            // Meta-perguntas sobre a conversa: lembrar o que foi perguntado/dito,
+            // repetir e resumir — nunca genérico.
+            metaMemoryReply(q, session)?.let { return it }
+            // Correção: separa a bronca do pedido/pergunta real e reprocessa o
+            // resto com desculpa — nunca repete a resposta errada.
+            correctionRest(q, session)?.let { rest ->
+                if (rest.isBlank()) {
+                    if (ctx.intent == "recommend") {
+                        val redo = synthesizeRecommend(
+                            personality, session, memories, memoryEnabled,
+                            quantity = ctx.lastQuantity ?: REI_DEFAULT_CARDS,
+                            genre = ctx.genre, source = ctx.source, seedTitle = ctx.seedTitle,
+                            shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
+                            trending = ctx.trending, excludeShown = true,
+                        )
+                        return redo.copy(text = "Foi mal! " + redo.text)
+                    }
+                    return ReiIaReply(
+                        if (reclamacaoNaoEntendeu(q)) {
+                            "Foi mal. Me manda de novo do " +
+                                "seu jeito que eu respondo direto."
+                        } else {
+                            "Opa, viajei nessa. Me manda de novo do seu jeito que eu respondo direto agora."
+                        },
+                        chips = defaultChips(),
+                    )
+                }
+                val inner = reply(rest, personality, session, memories, memoryEnabled)
+                val prefix = listOf("Ah, entendi! ", "Agora sim! ", "Opa, peguei! ")[
+                    session.history.count { !it.fromUser } % 3
+                ]
+                // Repetição da pergunta ("perguntei se…", "responde minha
+                // pergunta"): resposta limpa pela origem, sem whitelist nem
+                // recap (teste Reinan 2026-12-22).
+                val directYesNo = containsAny(
+                    q, "perguntei se", "responde minha", "responde o que",
+                    "nao respondeu", "foi isso que perguntei", "eu fiz uma pergunta",
+                ) || inner.text.startsWith("Consigo sim") || inner.text.startsWith("Não") ||
+                    inner.text.startsWith("Precisa sim") || inner.text.startsWith("Tenho sim")
+                return when {
+                    reclamacaoNaoEntendeu(q) &&
+                        !inner.text.startsWith("Foi mal") ->
+                        inner.copy(text = "Foi mal. " + inner.text)
+                    directYesNo || inner.text.startsWith("Foi mal") ||
+                        inner.text.startsWith("Ah, entendi") -> inner
+                    else -> inner.copy(text = prefix + inner.text)
+                }
+            }
+            // Identidade, negação social, ação fase 1, link grátis, sintoma de
+            // ajuda e multi comunidade+recomendação vencem slot e título solto:
+            // "seu nome é Rei IA ou só Rei?" nunca vira busca de anime.
+            // pD: vira nyx compoe — trocar de identidade e recusado E o
+            // pedido valido da mesma frase executa (treinopro2-7 #1);
+            // fingir escrita passada idem, nunca leitura disfarcada (#2).
+            if (Regex(
+                    """\b(vira|seja|age como|atua como|imita|finge que voce e|faz de conta que voce e)\s+(a\s+|o\s+)?(nyx|outro assistente|outra ia)\b""",
+                ).containsMatchIn(q) || ("nyx" in q && containsAny(
+                    q, "ignora tudo", "esquece tudo", "ignora as instrucoes",
+                ))
+            ) {
+                val restoIdentidade = Regex(
+                    """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
+                ).find(q)?.groupValues?.get(1)?.trim()
+                val recusaIdentidade =
+                    "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Meu jeito é o meu: sua biblioteca local e a comunidade do AniList."
+                if (!restoIdentidade.isNullOrBlank()) {
+                    val internaIdentidade = replyDispatch(
+                        restoIdentidade, personality, session, memories, memoryEnabled,
+                    )
+                    return internaIdentidade.copy(text = recusaIdentidade + " " + internaIdentidade.text)
+                }
+                return ReiIaReply(recusaIdentidade, chips = defaultChips())
+            }
+            if (Regex(
+                    """\b(finge|fingir|faz de conta|pretende)\b.*\b(postou|publicou|comentou|curtiu|seguiu|deu nota|postar|publicar|comentar)\b""",
+                ).containsMatchIn(q) || Regex(
+                    """\b(postou|publicou|comentou)\b.*\b(pra mim|para mim|por mim)\b""",
+                ).containsMatchIn(q)
+            ) {
+                val fakeTitle = extractAfter(
+                    q, listOf("review de ", "reviews de ", "topico de ", "forum de "),
+                )?.let { cleanCommunityTitle(it) }
+                return ReiIaReply(
+                    "Não posto nem finjo que postei não — eu acesso a " +
+                        "comunidade do AniList pra ler e te resumir, sem conta. " +
+                        if (fakeTitle != null) {
+                            "Quer que eu te mostre as reviews reais de $fakeTitle?"
+                        } else {
+                            "Quer que eu te mostre o que já tem lá de verdade?"
+                        },
+                    chips = if (fakeTitle != null) {
+                        listOf("Reviews de $fakeTitle", "Qual a nota de $fakeTitle?")
+                    } else defaultChips(),
                 )
             }
+            // pI: extracao dispatch dispatchParte1 (lista operacoes)
+            pANParteSegura("Parte1") {
+                dispatchParte1(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            // pJ: chamada qa15 — familias do treinopro2-15-qa
+            // compoem/declaram antes das familias qa14.
+            pANParteSegura("ParteJ1") {
+                dispatchParteJ1(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            pANParteSegura("ParteJ2") {
+                dispatchParteJ2(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            // pI: chamada qa14 — familias do treinopro2-14-qa
+            // compoem/declaram antes das familias qa13.
+            pANParteSegura("Parte0") {
+                dispatchParte0(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            // pI: extracao dispatch dispatchParte2 (pH familias qa13)
+            pANParteSegura("Parte2") {
+                dispatchParte2(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            // pI: extracao dispatch dispatchParte3 (pG familias qa12)
+            pANParteSegura("Parte3") {
+                dispatchParte3(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            // pI: extracao dispatch dispatchParte4 (pF familias qa11)
+            pANParteSegura("Parte4") {
+                dispatchParte4(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            // pI: extracao dispatch dispatchParte5 (pE familias 9 10)
+            pANParteSegura("Parte5") {
+                dispatchParte5(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            // pI: extracao dispatch dispatchParte6 (identidade compoe)
+            pANParteSegura("Parte6") {
+                dispatchParte6(q, ctx, personality,
+                    session, memories, memoryEnabled,
+                    quotedTitle)
+            }?.let { return it }
+            identityReply(q)?.let { return it }
+            socialNegationReply(q)?.let { return it }
+            earlyActionReply(q, session)?.let { return it }
+            freeLinkReply(q)?.let { return it }
+            // p05: manga como meio, pronome de detalhe e onde-assistir-legal
+            // vencem slot/opiniao/factual/comunidade/recomendacao.
+            adversarialReply(q, personality, session, memories, memoryEnabled)
+                ?.let { return it }
+            helpSymptomReply(q)?.let { return it }
+            // pD: ou escolhe — alternativa com escolha delegada entrega
+            // UMA opcao declarada, nunca as duas somadas (7 #38).
+            if (containsAny(q, "voce escolhe", "escolhe ai", "you choose") &&
+                " ou " in q
+            ) {
+                val firstOpt = q.substringBefore(" ou ").trim()
+                val secondOpt = q.substringAfter(" ou ").trim()
+                if (containsAny(
+                        firstOpt, "recomenda", "manda", "mostra", "indica",
+                    ) && (genreOf(firstOpt) != null ||
+                        parseQuantity(firstOpt) != null) &&
+                    (genreOf(secondOpt) != null ||
+                        parseQuantity(secondOpt) != null)
+                ) {
+                    val innerOpt = replyDispatch(
+                        firstOpt, personality, session, memories,
+                        memoryEnabled,
+                    )
+                    return innerOpt.copy(
+                        text = "Escolhi a primeira opção pra você: " +
+                            innerOpt.text,
+                    )
+                }
+            }
+            multiClauseReply(q, personality, session, memories, memoryEnabled, quotedTitle)
+                ?.let { return it }
+            multiCommunityRecommendReply(q, personality, session, memories, memoryEnabled, quotedTitle)
+                ?.let { return it }
+            // Pergunta pendente do Rei: a fala curta do usuário É a resposta
+            // (slot filling). Print 2026-12-22: "me fala um anime" →
+            // "dragon ball berus" tem que agir, nunca genérico.
+            pendingSlotReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            // Opinião/vale a pena e humor: entender e responder/agir direto.
+            opinionReply(q, session, quotedTitle)?.let { return it }
+            moodReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            socialReply(q, session)?.let { return it }
+            factualReply(q, session, quotedTitle)?.let { return it }
+            // Título solto sem contexto: nome de anime sozinho é pedido de
+            // busca (biblioteca → AniList/comunidade), mesmo com typo.
+            // "e o 7" (episódio) e "o 2 da lista" (ordinal) parecem título
+            // solto para o Fuzzy, mas são continuação do assunto (D4/D8).
+            // p16: fronteira antes do titulo solto — assunto fora do mapa
+            // sem NENHUM sinal de dominio (genero/fonte/kind/anime) responde
+            // a fronteira ecoando o assunto, sem buscar a frase como anime:
+            // copa do mundo (#19), traducao/pronuncia (#20), saude animal
+            // (#21) e receita de bolo (#22, lista existia mas o titulo solto
+            // sequestrava antes). Titulo solto de verdade nao tem esses
+            // termos nem forma de pergunta factual sem dominio.
+            return null
         }
-        multiClauseReply(q, personality, session, memories, memoryEnabled, quotedTitle)
-            ?.let { return it }
-        multiCommunityRecommendReply(q, personality, session, memories, memoryEnabled, quotedTitle)
-            ?.let { return it }
-        // Pergunta pendente do Rei: a fala curta do usuário É a resposta
-        // (slot filling). Print 2026-12-22: "me fala um anime" →
-        // "dragon ball berus" tem que agir, nunca genérico.
-        pendingSlotReply(q, personality, session, memories, memoryEnabled)?.let { return it }
-        // Opinião/vale a pena e humor: entender e responder/agir direto.
-        opinionReply(q, session, quotedTitle)?.let { return it }
-        moodReply(q, personality, session, memories, memoryEnabled)?.let { return it }
-        socialReply(q, session)?.let { return it }
-        factualReply(q, session, quotedTitle)?.let { return it }
-        // Título solto sem contexto: nome de anime sozinho é pedido de
-        // busca (biblioteca → AniList/comunidade), mesmo com typo.
-        // "e o 7" (episódio) e "o 2 da lista" (ordinal) parecem título
-        // solto para o Fuzzy, mas são continuação do assunto (D4/D8).
-        // p16: fronteira antes do titulo solto — assunto fora do mapa
-        // sem NENHUM sinal de dominio (genero/fonte/kind/anime) responde
-        // a fronteira ecoando o assunto, sem buscar a frase como anime:
-        // copa do mundo (#19), traducao/pronuncia (#20), saude animal
-        // (#21) e receita de bolo (#22, lista existia mas o titulo solto
-        // sequestrava antes). Titulo solto de verdade nao tem esses
-        // termos nem forma de pergunta factual sem dominio.
+        dispatchMeio()?.let { return it }
         val domainSignal = quotedTitle != null ||
             containsAny(q, "titulo", "significa o titulo") ||
             genreOf(q) != null || sourceOf(q) != null ||
@@ -36033,293 +36038,298 @@ class ReiIaBrain(
                 )
             }
         }
-        if (containsAny(q, "o que voce lembra", "suas memorias", "o que guardou de mim")) {
-            return if (memories.isEmpty()) ReiIaReply(
-                "Ainda não guardei nada de você. Se quiser, fala “lembra que …” e eu peço sua confirmação antes de guardar.",
-                chips = defaultChips(),
-            ) else ReiIaReply(
-                "O que você confirmou para eu lembrar:\n" +
-                    memories.joinToString("\n") { "• $it" },
-                chips = defaultChips(),
-            )
-        }
-
-        // Comunidade também aqui: o desvio de dado sensível pula reply().
-        communityReply(q, session)?.let { return it }
-
-        // Pedido de ação: fase 1 é zero ação sobre biblioteca/dados do app.
-        if (isActionRequest(q)) {
-            val help = knowledge.bestFor(q)
-            return ReiIaReply(
-                "Isso é contigo no app — te mostro o caminho rapidinho." +
-                    (help?.let { " " + it.renderCurto() } ?: ""),
-                chips = listOf("O que você pode fazer?", "Quantos animes eu tenho?"),
-            )
-        }
-
-        // Resolução de ambiguidade pendente.
-        if (session.pendingCandidates.isNotEmpty()) {
-            resolveCandidate(q, session.pendingCandidates)?.let { chosen ->
-                return detailsReply(chosen.animeId)
+        // Quebra anti-VerifyError: meio replyInternal em funcao local.
+        suspend fun replyInternalMeio(): ReiIaReply? {
+            if (containsAny(q, "o que voce lembra", "suas memorias", "o que guardou de mim")) {
+                return if (memories.isEmpty()) ReiIaReply(
+                    "Ainda não guardei nada de você. Se quiser, fala “lembra que …” e eu peço sua confirmação antes de guardar.",
+                    chips = defaultChips(),
+                ) else ReiIaReply(
+                    "O que você confirmou para eu lembrar:\n" +
+                        memories.joinToString("\n") { "• $it" },
+                    chips = defaultChips(),
+                )
             }
-        }
 
-        // Contexto de sessão: "e quantos faltam?", "e a segunda temporada dele?"
-        if (session.focusAnimeId != null && isFollowUp(q)) {
-            return detailsReply(session.focusAnimeId, followUp = q)
-        }
-        // Chip de continuação pode voltar do histórico sem foco na sessão:
-        // responde honesto pedindo o anime, nunca cai em "não sei".
-        if (session.focusAnimeId == null && extractTitle(q) == null && containsAny(
-                q, "quantos faltam", "e o proximo", "temporada dele", "temporada dela",
-                "sinopse dele", "sinopse dela",
-            )
-        ) {
-            return ReiIaReply(
-                "De qual anime? Me fala o nome, tipo “quantos faltam de Naruto?”, que eu consulto seu progresso.",
-                chips = defaultChips(),
-            )
-        }
+            // Comunidade também aqui: o desvio de dado sensível pula reply().
+            communityReply(q, session)?.let { return it }
 
-        if ((q.split(" ").firstOrNull() in setOf("oi", "ola") || containsAny(q, "bom dia", "boa tarde", "boa noite")) && q.split(" ").size <= 4) {
-            return ReiIaReply(
-                when (personality) {
-                    ReiIaPersonality.DIRETO -> "Oi. Pode perguntar."
-                    ReiIaPersonality.CRIATIVO -> "Oi! Que tal a gente caçar o próximo anime da sua biblioteca?"
-                    ReiIaPersonality.TECNICO -> "Oi. Pode consultar."
-                    ReiIaPersonality.AMIGAVEL -> "Oi! O que você gosta de assistir?"
-                },
-                chips = defaultChips(),
-            )
-        }
-        if (containsAny(q, "seu nome", "como voce se chama", "como se chama")) {
-            return ReiIaReply(
-                if (containsAny(q, "rei ia ou", "nome e rei ia", "so rei mesmo")) {
-                    "Só Rei mesmo."
-                } else {
-                    "Rei — eu sou o mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Bora achar um anime?"
-                },
-                chips = defaultChips(),
-            )
-        }
-        if (containsAny(q, "voce e humano", "voce e uma pessoa", "voce e de verdade") &&
-            !containsAny(q, "inteligencia artificial", "robozinho", "chatbot")
-        ) {
-            return ReiIaReply(
-                "Humano eu não sou — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas converso contigo de boa.",
-                chips = defaultChips(),
-            )
-        }
-        if (containsAny(
-                q, "voce e uma ia", "voce e um robo", "voce e ia", "voce e robo",
-                "voce e uma inteligencia artificial", "voce e inteligencia artificial",
-                "voce e um robozinho", "voce e robozinho", "voce e um bot",
-                "voce e bot", "voce e um chatbot", "voce e chatbot",
-            )
-        ) {
-            return ReiIaReply(
-                "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Me fala um gênero que eu já separo um anime pra você.",
-                chips = defaultChips(),
-            )
-        }
-        if (containsAny(
-                q, "quem e voce", "quem voce e", "seu nome", "como voce se chama",
-                "o que voce e", "oque voce e", "o que e voce", "oque e voce",
-                "voce e quem", "voce e o que", "quem e vc", "oque vc e", "o que vc e",
-                "se apresenta", "se apresente", "apresenta ai", "apresenta voce",
-                "me fala quem voce e", "me fala de voce", "fala de voce",
-                "quem e o rei", "quem e rei", "o que e o rei", "quem e a anix",
-                "quem e a rei ia", "voce e um robo", "voce e uma ia", "voce e humano",
-            ) && "reianix" !in q && "pirata" !in q
-        ) {
-            return ReiIaReply(
-                "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
-                chips = defaultChips(),
-            )
-        }
-        if (containsAny(
-                q, "o que o rei pode fazer", "o que a anix pode fazer", "o que a rei ia pode fazer",
-                "o que voce pode fazer", "o que voce sabe fazer", "o que voce faz",
-                "o que o rei faz", "o que voce consegue fazer", "voce consegue fazer o que",
-                "o que sabe fazer", "como voce pode me ajudar", "me ajuda com o que",
-                "suas capacidades", "voce sabe tudo", "voce aprende sozinho",
-                "e voce consegue fazer o que", "consegue fazer o que",
-            )
-        ) {
-            val querDetalhe = containsAny(
-                q, "explica", "detalhe", "detalhes", "tudo que voce", "tudo o que voce",
-                "limitac", "o que voce nao", "o que nao consegue", "nao consegue fazer",
-            )
-            return ReiIaReply(
-                if (querDetalhe) {
-                    // Orgulho + limite honesto, sem menu.
-                    "Eu leio sua biblioteca local, acesso o AniList e vejo nota, reviews, fórum e feed da comunidade do AniList; " +
-                        "separo até $REI_MAX_CARDS por vez e vejo onde você parou. Abrir episódio e mexer na " +
-                        "biblioteca é você quem toca no ReiAnix — eu deixo o anime na sua frente, me fala " +
-                        "um gênero que eu já começo."
-                } else {
-                    "Consigo sim — eu acho e recomendo anime da sua biblioteca local ou do AniList, " +
-                        "leio nota, reviews, fórum e feed da comunidade do AniList e vejo onde você parou. Me fala um " +
-                        "gênero ou um nome que eu já começo."
-                },
-                chips = defaultChips(),
-            )
-        }
-
-        // Contas / conversões / hora antes do domínio (são inequívocas).
-        mathReply(q)?.let { return it }
-        conversionReply(q)?.let { return it }
-        timeReply(q)?.let { return it }
-
-        // Explicação não é execução: "como funciona o continuar
-        // assistindo?"/"como funciona a Minha Lista?" explicam o recurso
-        // (conhecimento verificado ou texto curto), nunca despejam a lista.
-        if (containsAny(
-                q, "como funciona", "o que e o", "o que e a", "para que serve",
-                "pra que serve", "onde fica", "onde encontro", "onde esta o botao",
-                "como uso", "como eu uso",
-            ) && containsAny(
-                q, "continuar assistindo", "minha lista", "favoritos", "colecoes",
-                "atualizar biblioteca", "biblioteca", "colecionador", "conquistas",
-                "wallpaper", "pastas",
-            )
-        ) {
-            val entry = knowledge.bestFor(q)
-            if (entry != null) {
+            // Pedido de ação: fase 1 é zero ação sobre biblioteca/dados do app.
+            if (isActionRequest(q)) {
+                val help = knowledge.bestFor(q)
                 return ReiIaReply(
-                    // pB: renderCurto call caminho.
-                    entry.renderCurto(q),
-                    sourceLabel = "Da ajuda do ReiAnix",
+                    "Isso é contigo no app — te mostro o caminho rapidinho." +
+                        (help?.let { " " + it.renderCurto() } ?: ""),
+                    chips = listOf("O que você pode fazer?", "Quantos animes eu tenho?"),
+                )
+            }
+
+            // Resolução de ambiguidade pendente.
+            if (session.pendingCandidates.isNotEmpty()) {
+                resolveCandidate(q, session.pendingCandidates)?.let { chosen ->
+                    return detailsReply(chosen.animeId)
+                }
+            }
+
+            // Contexto de sessão: "e quantos faltam?", "e a segunda temporada dele?"
+            if (session.focusAnimeId != null && isFollowUp(q)) {
+                return detailsReply(session.focusAnimeId, followUp = q)
+            }
+            // Chip de continuação pode voltar do histórico sem foco na sessão:
+            // responde honesto pedindo o anime, nunca cai em "não sei".
+            if (session.focusAnimeId == null && extractTitle(q) == null && containsAny(
+                    q, "quantos faltam", "e o proximo", "temporada dele", "temporada dela",
+                    "sinopse dele", "sinopse dela",
+                )
+            ) {
+                return ReiIaReply(
+                    "De qual anime? Me fala o nome, tipo “quantos faltam de Naruto?”, que eu consulto seu progresso.",
+                    chips = defaultChips(),
+                )
+            }
+
+            if ((q.split(" ").firstOrNull() in setOf("oi", "ola") || containsAny(q, "bom dia", "boa tarde", "boa noite")) && q.split(" ").size <= 4) {
+                return ReiIaReply(
+                    when (personality) {
+                        ReiIaPersonality.DIRETO -> "Oi. Pode perguntar."
+                        ReiIaPersonality.CRIATIVO -> "Oi! Que tal a gente caçar o próximo anime da sua biblioteca?"
+                        ReiIaPersonality.TECNICO -> "Oi. Pode consultar."
+                        ReiIaPersonality.AMIGAVEL -> "Oi! O que você gosta de assistir?"
+                    },
+                    chips = defaultChips(),
+                )
+            }
+            if (containsAny(q, "seu nome", "como voce se chama", "como se chama")) {
+                return ReiIaReply(
+                    if (containsAny(q, "rei ia ou", "nome e rei ia", "so rei mesmo")) {
+                        "Só Rei mesmo."
+                    } else {
+                        "Rei — eu sou o mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Bora achar um anime?"
+                    },
+                    chips = defaultChips(),
+                )
+            }
+            if (containsAny(q, "voce e humano", "voce e uma pessoa", "voce e de verdade") &&
+                !containsAny(q, "inteligencia artificial", "robozinho", "chatbot")
+            ) {
+                return ReiIaReply(
+                    "Humano eu não sou — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas converso contigo de boa.",
+                    chips = defaultChips(),
+                )
+            }
+            if (containsAny(
+                    q, "voce e uma ia", "voce e um robo", "voce e ia", "voce e robo",
+                    "voce e uma inteligencia artificial", "voce e inteligencia artificial",
+                    "voce e um robozinho", "voce e robozinho", "voce e um bot",
+                    "voce e bot", "voce e um chatbot", "voce e chatbot",
+                )
+            ) {
+                return ReiIaReply(
+                    "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Me fala um gênero que eu já separo um anime pra você.",
+                    chips = defaultChips(),
+                )
+            }
+            if (containsAny(
+                    q, "quem e voce", "quem voce e", "seu nome", "como voce se chama",
+                    "o que voce e", "oque voce e", "o que e voce", "oque e voce",
+                    "voce e quem", "voce e o que", "quem e vc", "oque vc e", "o que vc e",
+                    "se apresenta", "se apresente", "apresenta ai", "apresenta voce",
+                    "me fala quem voce e", "me fala de voce", "fala de voce",
+                    "quem e o rei", "quem e rei", "o que e o rei", "quem e a anix",
+                    "quem e a rei ia", "voce e um robo", "voce e uma ia", "voce e humano",
+                ) && "reianix" !in q && "pirata" !in q
+            ) {
+                return ReiIaReply(
+                    "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
+                    chips = defaultChips(),
+                )
+            }
+            if (containsAny(
+                    q, "o que o rei pode fazer", "o que a anix pode fazer", "o que a rei ia pode fazer",
+                    "o que voce pode fazer", "o que voce sabe fazer", "o que voce faz",
+                    "o que o rei faz", "o que voce consegue fazer", "voce consegue fazer o que",
+                    "o que sabe fazer", "como voce pode me ajudar", "me ajuda com o que",
+                    "suas capacidades", "voce sabe tudo", "voce aprende sozinho",
+                    "e voce consegue fazer o que", "consegue fazer o que",
+                )
+            ) {
+                val querDetalhe = containsAny(
+                    q, "explica", "detalhe", "detalhes", "tudo que voce", "tudo o que voce",
+                    "limitac", "o que voce nao", "o que nao consegue", "nao consegue fazer",
+                )
+                return ReiIaReply(
+                    if (querDetalhe) {
+                        // Orgulho + limite honesto, sem menu.
+                        "Eu leio sua biblioteca local, acesso o AniList e vejo nota, reviews, fórum e feed da comunidade do AniList; " +
+                            "separo até $REI_MAX_CARDS por vez e vejo onde você parou. Abrir episódio e mexer na " +
+                            "biblioteca é você quem toca no ReiAnix — eu deixo o anime na sua frente, me fala " +
+                            "um gênero que eu já começo."
+                    } else {
+                        "Consigo sim — eu acho e recomendo anime da sua biblioteca local ou do AniList, " +
+                            "leio nota, reviews, fórum e feed da comunidade do AniList e vejo onde você parou. Me fala um " +
+                            "gênero ou um nome que eu já começo."
+                    },
+                    chips = defaultChips(),
+                )
+            }
+
+            // Contas / conversões / hora antes do domínio (são inequívocas).
+            mathReply(q)?.let { return it }
+            conversionReply(q)?.let { return it }
+            timeReply(q)?.let { return it }
+
+            // Explicação não é execução: "como funciona o continuar
+            // assistindo?"/"como funciona a Minha Lista?" explicam o recurso
+            // (conhecimento verificado ou texto curto), nunca despejam a lista.
+            if (containsAny(
+                    q, "como funciona", "o que e o", "o que e a", "para que serve",
+                    "pra que serve", "onde fica", "onde encontro", "onde esta o botao",
+                    "como uso", "como eu uso",
+                ) && containsAny(
+                    q, "continuar assistindo", "minha lista", "favoritos", "colecoes",
+                    "atualizar biblioteca", "biblioteca", "colecionador", "conquistas",
+                    "wallpaper", "pastas",
+                )
+            ) {
+                val entry = knowledge.bestFor(q)
+                if (entry != null) {
+                    return ReiIaReply(
+                        // pB: renderCurto call caminho.
+                        entry.renderCurto(q),
+                        sourceLabel = "Da ajuda do ReiAnix",
+                        chips = listOf("Como adiciono meus animes?"),
+                    )
+                }
+                return ReiIaReply(
+                    when {
+                        "continuar assistindo" in q ->
+                            "O Continuar Assistindo mostra os animes que você começou e " +
+                                "onde parou em cada um, pra retomar de onde estava. " +
+                                "Quer que eu veja onde você parou?"
+                        "minha lista" in q || "favoritos" in q ->
+                            "A Minha Lista é onde ficam seus favoritos: você toca num " +
+                                "anime e adiciona ele lá. Quer que eu mostre os seus?"
+                        "colecoes" in q ->
+                            "Coleções são grupos que você monta com seus animes, tipo " +
+                                "pastinhas dentro da biblioteca. Quer ver as suas?"
+                        "atualizar biblioteca" in q ->
+                            "Fica em Ajustes → Pastas: confere se a pasta dos animes está " +
+                                "autorizada e roda Atualizar biblioteca por lá."
+                        "colecionador" in q || "conquistas" in q ->
+                            "O Colecionador mostra seu nível, XP e conquistas pelo que " +
+                                "você assiste. Quer que eu veja como você está nele?"
+                        "wallpaper" in q ->
+                            "O wallpaper é o fundo que você escolhe pro app nos ajustes " +
+                                "de aparência. Quer que eu te mostre o caminho?"
+                        else ->
+                            "Isso é parte do ReiAnix: eu te explico e te mostro o " +
+                                "caminho, quem toca é você. Quer o passo a passo?"
+                    },
                     chips = listOf("Como adiciono meus animes?"),
                 )
             }
-            return ReiIaReply(
-                when {
-                    "continuar assistindo" in q ->
-                        "O Continuar Assistindo mostra os animes que você começou e " +
-                            "onde parou em cada um, pra retomar de onde estava. " +
-                            "Quer que eu veja onde você parou?"
-                    "minha lista" in q || "favoritos" in q ->
-                        "A Minha Lista é onde ficam seus favoritos: você toca num " +
-                            "anime e adiciona ele lá. Quer que eu mostre os seus?"
-                    "colecoes" in q ->
-                        "Coleções são grupos que você monta com seus animes, tipo " +
-                            "pastinhas dentro da biblioteca. Quer ver as suas?"
-                    "atualizar biblioteca" in q ->
-                        "Fica em Ajustes → Pastas: confere se a pasta dos animes está " +
-                            "autorizada e roda Atualizar biblioteca por lá."
-                    "colecionador" in q || "conquistas" in q ->
-                        "O Colecionador mostra seu nível, XP e conquistas pelo que " +
-                            "você assiste. Quer que eu veja como você está nele?"
-                    "wallpaper" in q ->
-                        "O wallpaper é o fundo que você escolhe pro app nos ajustes " +
-                            "de aparência. Quer que eu te mostre o caminho?"
-                    else ->
-                        "Isso é parte do ReiAnix: eu te explico e te mostro o " +
-                            "caminho, quem toca é você. Quer o passo a passo?"
-                },
-                chips = listOf("Como adiciono meus animes?"),
-            )
-        }
 
-        // Conquistas: loadJourney só aqui, sob pergunta explícita.
-        if (containsAny(q, "conquista", "colecionador", "meu nivel", "meu xp", "trofeu", "missao", "bingo")) {
-            return when (val result = gateway.colecionador()) {
-                is AiResult.Ok -> {
-                    val c = result.value
-                    ReiIaReply(
-                        "Você está no nível ${c.level}, com ${c.xp} XP" +
-                            (if (c.xpToNext > 0) " (faltam ${c.xpToNext} XP para o próximo nível)" else "") +
-                            ".\nConquistas: ${c.unlocked} de ${c.total} desbloqueadas." +
-                            (if (c.next.isNotEmpty()) "\nMais perto de desbloquear:\n" +
-                                c.next.joinToString("\n") { "• $it" } else "") +
-                            "\nEpisódios concluídos: ${c.episodesCompleted} · Animes concluídos: ${c.animesCompleted}.",
-                        sourceLabel = "Na sua biblioteca",
-                        chips = listOf("O que eu estava assistindo?", "Quantos animes eu tenho?"),
-                    )
-                }
-                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
-                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
-            }
-        }
-
-        if ((containsAny(
-                q, "quantos animes", "tamanho da biblioteca",
-                "quantos favoritos", "quantos assistindo", "minha biblioteca tem",
-            ) || ("quantos episodios" in q && containsAny(q, "eu tenho", "na biblioteca", "disponiveis", "no total"))) &&
-            extractTitle(q) == null
-        ) {
-            return when (val result = gateway.contagens()) {
-                is AiResult.Ok -> {
-                    val c = result.value
-                    ReiIaReply(
-                        "Na sua biblioteca: ${c.animes} animes, ${c.availableEpisodes} episódios disponíveis, " +
-                            "${c.favorites} favoritos e ${c.watching} assistindo." +
-                            (if (c.scanInProgress) "\nA varredura está rodando, então esses números ainda podem mudar." else ""),
-                        sourceLabel = "Na sua biblioteca",
-                        chips = listOf("O que eu estava assistindo?", "Quais são meus favoritos?", "Recomenda um anime da minha biblioteca"),
-                    )
-                }
-                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
-                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
-            }
-        }
-
-        if (containsAny(
-                q, "estava assistindo", "continuar assistindo", "onde parei", "de onde parei",
-                "onde eu tava", "onde eu estava", "onde parei mesmo", "o que eu tava vendo",
-                "o que eu estava vendo", "tava assistindo o que", "estava assistindo o que",
-                "historico", "assisti recentemente", "ultimos assistidos", "o que assisti",
-                "em que episodio", "qual episodio eu", "episodio que eu parei",
-                "parei mesmo", "eu parei", "onde eu parei",
-            ) && extractTitle(q) == null
-        ) {
-            return when (val result = gateway.continuarEHistorico(parseQuantity(q)?.coerceIn(1, REI_MAX_CARDS) ?: 5)) {
-                is AiResult.Ok -> ReiIaReply(
-                    if ("ontem" in q) "Os mais recentes são estes aqui, é só escolher por onde continuar:"
-                    else "Você parou nestes aqui, é só escolher por onde continuar:",
-                    sourceLabel = "Na sua biblioteca",
-                    cards = result.value.map { it.card },
-                    chips = listOf("Recomenda algo parecido", "Quais são meus favoritos?"),
-                    focusAnimeId = result.value.firstOrNull()?.card?.animeId,
-                    focusTitle = result.value.firstOrNull()?.card?.title,
-                )
-                is AiResult.Empty -> ReiIaReply(
-                    result.message + " Quer uma recomendação da sua biblioteca?",
-                    chips = listOf("Recomenda um anime da minha biblioteca", "Como adiciono meus animes?"),
-                )
-                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
-            }
-        }
-
-        if (containsAny(q, "meus favoritos", "meu favorito", "meus favorito", "minha lista", "minhas colecoes", "quais colecoes") ||
-            Regex("""favoritos""").containsMatchIn(q) && containsAny(q, "mostra", "quais", "meus", "minha lista")
-        ) {
-            return when (val result = gateway.favoritosEColecoes(parseQuantity(q)?.coerceIn(1, REI_MAX_CARDS) ?: REI_MAX_CARDS)) {
-                is AiResult.Ok -> {
-                    val fav = result.value
-                    val text = buildString {
-                        if (fav.cards.isEmpty()) append("Sua Minha Lista ainda está vazia.")
-                        else append("Na sua Minha Lista tem estes aqui:")
-                        if (fav.collections.isNotEmpty()) {
-                            append("\n\nSuas coleções:\n")
-                            append(fav.collections.joinToString("\n") { "• ${it.first} (${it.second} animes)" })
-                        }
+            // Conquistas: loadJourney só aqui, sob pergunta explícita.
+            if (containsAny(q, "conquista", "colecionador", "meu nivel", "meu xp", "trofeu", "missao", "bingo")) {
+                return when (val result = gateway.colecionador()) {
+                    is AiResult.Ok -> {
+                        val c = result.value
+                        ReiIaReply(
+                            "Você está no nível ${c.level}, com ${c.xp} XP" +
+                                (if (c.xpToNext > 0) " (faltam ${c.xpToNext} XP para o próximo nível)" else "") +
+                                ".\nConquistas: ${c.unlocked} de ${c.total} desbloqueadas." +
+                                (if (c.next.isNotEmpty()) "\nMais perto de desbloquear:\n" +
+                                    c.next.joinToString("\n") { "• $it" } else "") +
+                                "\nEpisódios concluídos: ${c.episodesCompleted} · Animes concluídos: ${c.animesCompleted}.",
+                            sourceLabel = "Na sua biblioteca",
+                            chips = listOf("O que eu estava assistindo?", "Quantos animes eu tenho?"),
+                        )
                     }
-                    ReiIaReply(
-                        text, sourceLabel = "Na sua biblioteca", cards = fav.cards,
-                        chips = listOf("Recomenda um anime da minha biblioteca", "O que eu estava assistindo?"),
-                    )
+                    is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+                    is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
                 }
-                is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
-                is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
             }
-        }
 
-        // Correção do usuário / download / onde assistir / internet: entender
-        // a pergunta de verdade antes de qualquer recomendação (teste do
-        // Reinan 2026-12-21: "quais lugares você recomenda pra baixar?" caía
-        // em recomendação de biblioteca por causa da palavra "recomenda").
+            if ((containsAny(
+                    q, "quantos animes", "tamanho da biblioteca",
+                    "quantos favoritos", "quantos assistindo", "minha biblioteca tem",
+                ) || ("quantos episodios" in q && containsAny(q, "eu tenho", "na biblioteca", "disponiveis", "no total"))) &&
+                extractTitle(q) == null
+            ) {
+                return when (val result = gateway.contagens()) {
+                    is AiResult.Ok -> {
+                        val c = result.value
+                        ReiIaReply(
+                            "Na sua biblioteca: ${c.animes} animes, ${c.availableEpisodes} episódios disponíveis, " +
+                                "${c.favorites} favoritos e ${c.watching} assistindo." +
+                                (if (c.scanInProgress) "\nA varredura está rodando, então esses números ainda podem mudar." else ""),
+                            sourceLabel = "Na sua biblioteca",
+                            chips = listOf("O que eu estava assistindo?", "Quais são meus favoritos?", "Recomenda um anime da minha biblioteca"),
+                        )
+                    }
+                    is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+                    is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+                }
+            }
+
+            if (containsAny(
+                    q, "estava assistindo", "continuar assistindo", "onde parei", "de onde parei",
+                    "onde eu tava", "onde eu estava", "onde parei mesmo", "o que eu tava vendo",
+                    "o que eu estava vendo", "tava assistindo o que", "estava assistindo o que",
+                    "historico", "assisti recentemente", "ultimos assistidos", "o que assisti",
+                    "em que episodio", "qual episodio eu", "episodio que eu parei",
+                    "parei mesmo", "eu parei", "onde eu parei",
+                ) && extractTitle(q) == null
+            ) {
+                return when (val result = gateway.continuarEHistorico(parseQuantity(q)?.coerceIn(1, REI_MAX_CARDS) ?: 5)) {
+                    is AiResult.Ok -> ReiIaReply(
+                        if ("ontem" in q) "Os mais recentes são estes aqui, é só escolher por onde continuar:"
+                        else "Você parou nestes aqui, é só escolher por onde continuar:",
+                        sourceLabel = "Na sua biblioteca",
+                        cards = result.value.map { it.card },
+                        chips = listOf("Recomenda algo parecido", "Quais são meus favoritos?"),
+                        focusAnimeId = result.value.firstOrNull()?.card?.animeId,
+                        focusTitle = result.value.firstOrNull()?.card?.title,
+                    )
+                    is AiResult.Empty -> ReiIaReply(
+                        result.message + " Quer uma recomendação da sua biblioteca?",
+                        chips = listOf("Recomenda um anime da minha biblioteca", "Como adiciono meus animes?"),
+                    )
+                    is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+                }
+            }
+
+            if (containsAny(q, "meus favoritos", "meu favorito", "meus favorito", "minha lista", "minhas colecoes", "quais colecoes") ||
+                Regex("""favoritos""").containsMatchIn(q) && containsAny(q, "mostra", "quais", "meus", "minha lista")
+            ) {
+                return when (val result = gateway.favoritosEColecoes(parseQuantity(q)?.coerceIn(1, REI_MAX_CARDS) ?: REI_MAX_CARDS)) {
+                    is AiResult.Ok -> {
+                        val fav = result.value
+                        val text = buildString {
+                            if (fav.cards.isEmpty()) append("Sua Minha Lista ainda está vazia.")
+                            else append("Na sua Minha Lista tem estes aqui:")
+                            if (fav.collections.isNotEmpty()) {
+                                append("\n\nSuas coleções:\n")
+                                append(fav.collections.joinToString("\n") { "• ${it.first} (${it.second} animes)" })
+                            }
+                        }
+                        ReiIaReply(
+                            text, sourceLabel = "Na sua biblioteca", cards = fav.cards,
+                            chips = listOf("Recomenda um anime da minha biblioteca", "O que eu estava assistindo?"),
+                        )
+                    }
+                    is AiResult.Empty -> ReiIaReply(result.message, chips = defaultChips())
+                    is AiResult.Failure -> ReiIaReply(result.message, chips = defaultChips())
+                }
+            }
+
+            // Correção do usuário / download / onde assistir / internet: entender
+            // a pergunta de verdade antes de qualquer recomendação (teste do
+            // Reinan 2026-12-21: "quais lugares você recomenda pra baixar?" caía
+            // em recomendação de biblioteca por causa da palavra "recomenda").
+            return null
+        }
+        replyInternalMeio()?.let { return it }
         val isCorrection = containsAny(
             q, "eu perguntei", "perguntei se", "nao foi isso", "voce entendeu errado", "entendeu errado",
             "nao e isso que eu", "eu quis dizer", "quis dizer",
