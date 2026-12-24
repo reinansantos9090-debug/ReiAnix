@@ -7019,4 +7019,65 @@ class ReiIaBrainHarnessTest {
                 criterio.text.contains("Comédia"))
         println("HARNESS estilo-completo PASS")
     }
+
+    // Print 2026-12-24 build 10595: titulo novo
+    // vence contexto (Lord apos Oshi no Ko).
+    @Test
+    fun `titulo novo vence contexto opiniao comunidade`() {
+        val gw = FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "OSHI NO KO", 2023,
+                listOf("Drama"), "8.4", aniListId = 1),
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "Oshi no Ko é bom mesmo?", session)
+        session = s1
+        assertTrue("oshi opiniao: ${r1.text}",
+            r1.text.contains("OSHI NO KO", true))
+        gw.calls.clear()
+        val (r2, s2) = turn(gw,
+            "Lord of Mysteries me oque fala a respeito dele",
+            session)
+        session = s2
+        assertFalse("nao mesmo oshi: ${r2.text}",
+            r2.text.contains("mesmo OSHI", true))
+        assertTrue("lord texto/cards: ${r2.text} ${r2.cards}",
+            r2.text.contains("Lord of Mysteries", true) ||
+                r2.cards.any {
+                    it.title.contains("Lord", true)
+                })
+        assertTrue("buscou lord: ${gw.calls}",
+            gw.calls.any {
+                it.contains("Lord", true) ||
+                    it.contains("lord", true)
+            })
+        // Variantes: opiniao e comunidade titulo novo.
+        for (q in listOf(
+            "Frieren é bom mesmo?",
+            "qual a nota de Frieren?",
+            "o que falam nas reviews de Frieren?",
+            "Frieren me fala a respeito dele",
+        )) {
+            gw.calls.clear()
+            val (r, s) = turn(gw, q, session)
+            session = s
+            assertFalse("$q preso lord/oshi: ${r.text}",
+                r.text.contains("mesmo Lord", true) ||
+                    r.text.contains("mesmo OSHI", true))
+            assertTrue("$q frieren: ${r.text} ${gw.calls}",
+                r.text.contains("Frieren", true) ||
+                    r.cards.any {
+                        it.title.contains("Frieren", true)
+                    } ||
+                    gw.calls.any {
+                        it.contains("frieren", true)
+                    })
+        }
+        println("HARNESS titulo-novo-vence PASS")
+    }
 }
