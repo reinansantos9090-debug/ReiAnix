@@ -1307,6 +1307,39 @@ class ReiIaBrain(
                 texto = "Sem $nome, fechado. $texto"
             }
         }
+        // Confirmar criterio (Ram bateria3): genero
+        // pedido confirmado na abertura, card curto.
+        if (r.cards.isNotEmpty() && containsAny(
+                q, "recomenda", "indica", "separa",
+            )
+        ) {
+            val generosOk = listOf(
+                "romance" to "Romance",
+                "acao" to "Acao",
+                "comedia" to "Comedia",
+                "terror" to "Terror",
+                "drama" to "Drama",
+                "fantasia" to "Fantasia",
+                "ficcao" to "Ficcao",
+            )
+            val pedido = generosOk.firstOrNull { (g, _) ->
+                containsAny(
+                    q, "de $g", "um $g", "uns $g",
+                    "genero $g",
+                ) && !containsAny(
+                    q, "sem $g", "nada de $g",
+                )
+            }
+            if (pedido != null &&
+                pedido.first !in normalizeInformal(texto)
+            ) {
+                val nome = pedido.second
+                    .replace("Acao", "Ação")
+                    .replace("Comedia", "Comédia")
+                    .replace("Ficcao", "Ficção")
+                texto = "De $nome, fechado. $texto"
+            }
+        }
         // Spoiler tag nas linhas de discussao de episodio.
         if ("discussao do episodio" in
             normalizeInformal(texto) &&

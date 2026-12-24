@@ -7011,6 +7011,12 @@ class ReiIaBrainHarnessTest {
                 r.text.contains(
                     "Não consigo confirmar", true))
         }
+        val criterio = ask(gw,
+            "recomenda 2 de comedia")
+        assertTrue("criterio confirmado: ${criterio.text}",
+            criterio.cards.isEmpty() ||
+                criterio.text.contains("comédia", true) ||
+                criterio.text.contains("Comédia"))
         println("HARNESS estilo-completo PASS")
     }
 }
