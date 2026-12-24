@@ -412,7 +412,7 @@ object ReiIaFuzzy {
         "fairy tail", "cowboy bebop",
         "steins gate", "code geass",
         "sailor moon", "slam dunk",
-        "mob psycho", "violet evergarden",
+        "mob psycho", "violet evergarden", "lord of mysteries",
         "naruto shippuden", "one punch man",
     )
     }
@@ -545,6 +545,8 @@ object ReiIaFuzzy {
         // não trata como pedido genérico.
         "quero comer seu pancreas" to "i want to eat your pancreas",
         "86" to "86 eighty six",
+        "lord of mysteries" to "lord of mysteries",
+        "loid of mysteries" to "lord of mysteries",
         "k on" to "k-on",
     )
     }
@@ -586,6 +588,7 @@ object ReiIaFuzzy {
         // Print 2026-12-24: titulo da biblioteca com typo/colado
         // ("TheSeven ... Matrommier Kirgdom") resolve token a token.
         "seven", "marronnier", "kingdom",
+        "lord", "mysteries", "oshi",
     )
     }
 
