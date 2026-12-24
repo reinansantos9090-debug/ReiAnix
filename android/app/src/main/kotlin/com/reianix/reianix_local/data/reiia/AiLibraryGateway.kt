@@ -1887,11 +1887,30 @@ class AiLibraryGateway(
             }
             delay(waitMs + 250L)
         }
-        val result = block()
-        if (result is AiResult.Failure && "pediu uma pausa" in result.message) {
+        var result = block()
+        // Pausa do AniList (print Reinan 24/12 07:54: 19s -> 12s -> 33s):
+        // quem espera e o Rei, sozinho, sem mandar o usuario ficar
+        // falando "tenta de novo". No maximo 2 esperas automaticas e
+        // ~90s no total; passou do teto, aviso honesto com o numero que
+        // o AniList mandou e pendencia guardada. Sem numero na pausa,
+        // sem contagem inventada e sem retry automatico.
+        var autoWaits = 0
+        var autoWaitedMs = 0L
+        while (result is AiResult.Failure && "pediu uma pausa" in result.message) {
             val seconds = Regex("uns (\\d+)s").find(result.message)
-                ?.groupValues?.get(1)?.toLongOrNull() ?: 30L
-            aniListCooldownUntil = System.currentTimeMillis() + seconds * 1000L
+                ?.groupValues?.get(1)?.toLongOrNull()
+            if (seconds != null) {
+                aniListCooldownUntil =
+                    System.currentTimeMillis() + seconds * 1000L
+            }
+            val waitMs = (seconds ?: 0L) * 1000L + 500L
+            if (seconds == null || seconds !in 1..60L || autoWaits >= 2 ||
+                autoWaitedMs + waitMs > 90_000L
+            ) break
+            autoWaits++
+            autoWaitedMs += waitMs
+            delay(waitMs)
+            result = block()
         }
         if (result is AiResult.Ok) {
             synchronized(aniListCache) {

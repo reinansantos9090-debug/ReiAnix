@@ -39,8 +39,8 @@ import kotlinx.coroutines.delay
 
 /**
  * Estados animados do Rei (vídeos aprovados pelo Reinan em 2026-12-23).
- * Arquivos em res/raw: 192x192, sem áudio, ~9,4s, loop com crossfade
- * embutido no encode (primeiro e último frame casam, sem pulo).
+ * Arquivos em res/raw: 192x192, sem áudio, loop ping-pong só do trecho de balanço
+ * contínuo (pontas em virada natural, sem corte visível — Reinan 24/12).
  */
 internal enum class ReiAvatarState(@RawRes val rawRes: Int) {
     /** Esperando: tela do Rei ociosa e botão flutuante. */

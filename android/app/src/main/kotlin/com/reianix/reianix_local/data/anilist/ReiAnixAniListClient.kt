@@ -40,6 +40,9 @@ class ReiAnixAniListClient(
 
     private val requestMutex = Mutex()
     private var lastRequestAtMs = 0L
+    // Pausa pedida pelo AniList vale pro app inteiro: durante ela,
+    // nenhuma parte faz HTTP novo (senao o castigo do IP estica).
+    @Volatile private var cooldownUntilMs = 0L
 
     suspend fun searchAnime(term: String, limit: Int = 10): AniListResult<List<AniListAnime>> {
         val query = term.trim()
@@ -814,6 +817,12 @@ class ReiAnixAniListClient(
     ): AniListResult<T> {
         val response = try {
             requestMutex.withLock {
+                val cooldownWait = cooldownUntilMs - System.currentTimeMillis()
+                if (cooldownWait > 0L) {
+                    return AniListResult.Failure(
+                        AniListError.RateLimited((cooldownWait + 999L) / 1000L),
+                    )
+                }
                 val now = System.currentTimeMillis()
                 val wait = (lastRequestAtMs + minimumRequestIntervalMs - now).coerceAtLeast(0L)
                 if (wait > 0L) delay(wait)
@@ -835,6 +844,9 @@ class ReiAnixAniListClient(
         }
 
         if (response.statusCode == 429) {
+            response.retryAfterSeconds?.let {
+                cooldownUntilMs = System.currentTimeMillis() + it * 1000L
+            }
             return AniListResult.Failure(AniListError.RateLimited(response.retryAfterSeconds))
         }
         if (response.statusCode !in 200..299) {
@@ -1151,7 +1163,18 @@ class HttpUrlConnectionAniListTransport(
                 val code = activeConnection.responseCode
                 val stream = if (code in 200..299) activeConnection.inputStream else activeConnection.errorStream
                 val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val retryAfter = activeConnection.getHeaderField("Retry-After")?.toLongOrNull()
+                val retryAfterHeader = activeConnection.getHeaderField("Retry-After")
+                val retryAfter = retryAfterHeader?.toLongOrNull()
+                    ?: retryAfterHeader?.let { header ->
+                        runCatching {
+                            val at = java.time.ZonedDateTime.parse(
+                                header,
+                                java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+                            ).toInstant().toEpochMilli()
+                            ((at - System.currentTimeMillis()) / 1000L)
+                                .coerceAtLeast(0L)
+                        }.getOrNull()
+                    }
                 AniListHttpResponse(code, responseBody, retryAfter)
             } finally {
                 connection?.disconnect()
