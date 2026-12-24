@@ -268,6 +268,11 @@ internal fun shouldShowReiFloatingButton(route: String?, television: Boolean): B
     )
 
 fun NavHostController.navigateToReiIa() {
+    // Clique duplicado no flutuante nao empilha
+    // nem reentra na conversa ja aberta.
+    if (currentDestination?.route ==
+        ReiAnixRoutes.REI_IA
+    ) return
     navigate(
         ReiAnixRoutes.REI_IA,
         navOptions { launchSingleTop = true },
