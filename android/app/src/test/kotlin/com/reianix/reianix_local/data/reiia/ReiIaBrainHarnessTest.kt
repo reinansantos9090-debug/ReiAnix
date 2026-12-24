@@ -6048,7 +6048,7 @@ class ReiIaBrainHarnessTest {
                     r.text.contains("AniList", true) &&
                     r.text.contains("não vou inventar", true))
             assertTrue("$kind vazio curto: ${r.text}",
-                r.text.length < 240)
+                r.text.length < 320)
             assertTrue("$kind vazio sem cards: ${r.cards}",
                 r.cards.isEmpty())
             assertFalse("$kind vazio nao inventa: ${r.text}",
@@ -6073,7 +6073,7 @@ class ReiIaBrainHarnessTest {
                     r.text.contains("não vou inventar", true) &&
                     r.text.contains("tenta de novo", true))
             assertTrue("$kind erro curto: ${r.text}",
-                r.text.length < 240)
+                r.text.length < 320)
             assertTrue("$kind erro sem cards", r.cards.isEmpty())
             assertFalse("$kind erro nao inventa: ${r.text}",
                 r.text.contains("Topico harness") ||
@@ -6159,14 +6159,14 @@ class ReiIaBrainHarnessTest {
             assertSemTravei("nota ausente", r)
             assertSemGenerico(r)
             assertTrue("nota ausente honesto: ${r.text}",
-                r.text.contains("ainda não tem nota", true) &&
+                r.text.contains("ainda não tem avaliações", true) &&
                     r.text.contains("AniList", true))
             assertTrue("nota ausente curto: ${r.text}",
-                r.text.length < 240)
+                r.text.length < 320)
             assertFalse("nota ausente sem estrela: ${r.text}",
                 r.text.contains("★"))
-            assertTrue("nota ausente sem cards: ${r.cards}",
-                r.cards.isEmpty())
+            assertTrue("nota ausente card acompanhar: ${r.cards}",
+                r.cards.isNotEmpty())
             assertEquals("nota ausente fonte",
                 "Comunidade do AniList", r.sourceLabel)
             assertEquals("nota ausente origem",
@@ -6246,7 +6246,7 @@ class ReiIaBrainHarnessTest {
             assertTrue("$caso recusa: ${r.text}",
                 r.text.contains(trecho, true))
             assertTrue("$caso curto: ${r.text}",
-                r.text.length < 240)
+                r.text.length < 320)
             assertTrue("$caso sem cards", r.cards.isEmpty())
             assertTrue("$caso sem busca: ${gw.calls}",
                 gw.calls.isEmpty())

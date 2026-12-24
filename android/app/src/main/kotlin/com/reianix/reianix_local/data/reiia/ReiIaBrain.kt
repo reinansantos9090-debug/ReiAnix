@@ -26133,9 +26133,24 @@ class ReiIaBrain(
             val en = ctx.language == "en"
             val text = buildString {
                 if (s.averageScore == null) {
+                    // Padrao natural (print Nyx 2026-12-24,
+                    // adaptado Rei): motivo exato + card
+                    // pra acompanhar, sem inventar veredito.
+                    val naoEstreou = s.card.statusLabel
+                        ?.uppercase() in setOf(
+                            "NOT_YET_RELEASED", "NOT YET RELEASED",
+                        )
                     append(
-                        if (en) "$name does not have a community score on AniList yet"
-                        else "$name ainda não tem nota da comunidade no AniList",
+                        when {
+                            en && naoEstreou ->
+                                "$name has not premiered on AniList yet, so there is no way to know if it is good yet. I will leave its card here so you can keep an eye on it"
+                            en ->
+                                "$name does not have community ratings on AniList yet, so there is no way to know if it is good yet. I will leave its card here so you can keep an eye on it"
+                            naoEstreou ->
+                                "$name ainda não estreou no AniList, então ainda não dá pra saber se é bom. Deixo o card dele aqui pra você acompanhar"
+                            else ->
+                                "$name ainda não tem avaliações da comunidade no AniList, então ainda não dá pra saber se é bom. Deixo o card dele aqui pra você acompanhar"
+                        },
                     )
                     if (s.popularity != null && s.popularity > 0) {
                         append(
@@ -26479,11 +26494,9 @@ class ReiIaBrain(
                 },
                 sourceLabel = communitySourceLabel(ctx.language == "en"),
                 originLabel = communityOriginLabel(ctx.language == "en"),
-                // B3: nota ausente nao entrega card como se
-                // tivesse nota; texto honesto + fonte bastam.
-                cards = if (s.averageScore == null) {
-                    emptyList()
-                } else listOf(s.card),
+                // Sem nota: card fica pra acompanhar
+                // (texto declara que nao tem nota).
+                cards = listOf(s.card),
                 chips = if (en) {
                     listOf("What about the reviews?", "And in the forum?", "And its feed?")
                 } else listOf("E as reviews?", "E no fórum?", "E o feed dele?"),
