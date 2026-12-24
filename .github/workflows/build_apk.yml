@@ -552,7 +552,15 @@ jobs:
           # VerifyError A15/Android 16: metodo R8 >255 registradores
           # rejeitado pelo ART. Gate no APK minificado real.
           python3 scripts/check_dex_registers.py "$apk" 240 || {
-            grep -E "reiia\.[A-Za-z]+ -> " android/app/build/outputs/mapping/release/mapping.txt || true
+            # Diagnostico: secao inteira do ReiIaBrain no mapping
+            # (linhas de metodo com assinatura -> nome ofuscado),
+            # pra casar com o proto do DEX_TOP/DEX_REGISTER_LIMIT.
+            echo "=== R8 mapping: ReiIaBrain ==="
+            awk '
+              /^[^ ].*\.ReiIaBrain -> / { f=1; print; next }
+              /^[^ ]/ { f=0 }
+              f { print }
+            ' android/app/build/outputs/mapping/release/mapping.txt || true
             exit 1
           }
           printf 'BASELINE_PROFILE_BYTES=%s\nAPK_BYTES=%s\n' "$profile_bytes" "$(stat -c '%s' "$apk")"
