@@ -273,6 +273,13 @@ fun NavHostController.navigateToReiIa() {
     if (currentDestination?.route ==
         ReiAnixRoutes.REI_IA
     ) return
+    if (!shouldShowReiFloatingButton(
+            currentDestination?.route, false,
+        )
+    ) return
+    // Rei ja na pilha (detalhes por card): volta pra
+    // conversa existente, nao empilha outro Rei.
+    if (popBackStack(ReiAnixRoutes.REI_IA, false)) return
     navigate(
         ReiAnixRoutes.REI_IA,
         navOptions { launchSingleTop = true },

@@ -378,6 +378,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     fun deleteConversation() {
+        if (busy) return
         val current = state ?: return
         val fresh = ReiConversation()
         session = ReiIaSession()
@@ -393,6 +394,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     fun deleteHistoryConversation(conversation: ReiConversation) {
+        if (busy) return
         val current = state ?: return
         if (conversation.id == current.activeConversationId) {
             deleteConversation()
@@ -728,7 +730,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { navController.popBackStack() }) {
+            IconButton(onClick = {
+                if (navController.currentDestination?.route ==
+                    com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+                ) navController.popBackStack()
+            }) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.ui_back),
@@ -973,6 +979,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         )
                     },
                     onOpenCard = { card ->
+                        if (navController.currentDestination?.route !=
+                            com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+                        ) return@MessageBubble
                         when {
                             card.aniListId != null && card.aniListId > 0 ->
                                 navController.navigate(

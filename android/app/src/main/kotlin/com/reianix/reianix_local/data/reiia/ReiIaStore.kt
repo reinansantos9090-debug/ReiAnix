@@ -42,7 +42,13 @@ data class ReiIaState(
  */
 class ReiIaStore(context: Context) {
     private val file = File(context.applicationContext.filesDir, "reiia/rei_ia_state_v1.json")
-    private val mutex = Mutex()
+    private val mutex = sharedMutex
+
+    companion object {
+        // Um lock pro arquivo inteiro: duas telas do
+        // Rei nao gravam o mesmo tmp ao mesmo tempo.
+        private val sharedMutex = Mutex()
+    }
 
     suspend fun load(): ReiIaState = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -250,8 +256,9 @@ class ReiIaStore(context: Context) {
         val seen = mutableSetOf<String>()
         return messages.takeLast(MAX_MESSAGES).map { m ->
             if (seen.add(m.id)) m
-            else m.copy(id = m.id + "-" + seen.size)
-                .also { seen.add(it.id) }
+            else m.copy(
+                id = UUID.randomUUID().toString(),
+            ).also { seen.add(it.id) }
         }
     }
 
