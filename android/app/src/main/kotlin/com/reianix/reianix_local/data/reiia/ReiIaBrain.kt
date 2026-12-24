@@ -975,7 +975,11 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                text = "Eu sou o Rei, mascote e " +
+                text = (if (q.contains("ia") ||
+                        q.contains("robo")
+                    ) "Sou uma IA sim — eu sou o Rei, "
+                    else "Eu sou o Rei, ") +
+                    "mascote e " +
                     "assistente virtual do ReiAnix, " +
                     "fui criado pela equipe do Reinan. " +
                     "Leio sua biblioteca local e vejo " +
