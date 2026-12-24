@@ -335,6 +335,16 @@ private class ReiAvatarPlayer {
             player = mp
             mp.setOnPreparedListener {
                 prepared = true
+                // Sincronia (Reinan 21:52): header, ultima bolha e
+                // flutuante entram na mesma fase do loop pelo relogio
+                // do aparelho, sem comecar do zero desencontrado.
+                runCatching {
+                    val dur = mp.duration
+                    if (dur > 0) {
+                        val phase = (android.os.SystemClock.elapsedRealtime() % dur).toInt()
+                        mp.seekTo(phase)
+                    }
+                }
                 applyPlayPause()
             }
             mp.setOnInfoListener { _, what, _ ->
