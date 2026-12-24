@@ -866,10 +866,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Start,
                     ) {
-                        ReiAvatar(32.dp)
-                        Spacer(Modifier.width(ReiAnixTokens.Spacing.sm))
                         Surface(
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                            color = androidx.compose.ui.graphics.Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.weight(1f),
@@ -1433,30 +1431,17 @@ private fun MessageBubble(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
     ) {
-        // Avatarzinho do Rei à esquerda do balão dele; usuário sem avatar.
-        if (!message.fromUser) {
-            if (animateAvatar) {
-                ReiAnimatedAvatar(
-                    state = avatarState,
-                    animate = com.reianix.reianix_local.ui.motion
-                        .ReiAnixMotionPolicy.systemAnimationsEnabled(),
-                    modifier = Modifier.size(32.dp),
-                )
-            } else {
-                ReiAvatar(32.dp)
-            }
-            Spacer(Modifier.width(ReiAnixTokens.Spacing.sm))
-        }
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+            else androidx.compose.ui.graphics.Color.Transparent,
             contentColor = if (message.fromUser) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            // Layout conversa adaptado: Rei texto largo sem bolha, usuario bolha a direita.
             // Balão limpo estilo chat: sem borda/quadrado, largura
             // acompanhando o texto (cards de capa usam quase toda a largura).
             modifier = Modifier
-                .widthIn(max = 640.dp)
+                .widthIn(max = if (message.fromUser) 320.dp else 640.dp)
                 .then(
                     when {
                         // Balão do Rei ocupa quase toda a largura restante
@@ -1467,8 +1452,8 @@ private fun MessageBubble(
                 )
         ) {
             Column(
-                Modifier.padding(ReiAnixTokens.Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+                Modifier.padding(horizontal = if (message.fromUser) 14.dp else 4.dp, vertical = if (message.fromUser) 10.dp else 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SelectionContainer {
                     Text(
@@ -1481,7 +1466,7 @@ private fun MessageBubble(
                     // busca local e AniList): fileira horizontal de capas
                     // grandes com título embaixo, estilo Rei, sem caixa.
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
                         items(message.cards) { card -> PosterCard(card) { onOpenCard(card) } }
@@ -1493,7 +1478,7 @@ private fun MessageBubble(
                         message.linkBoxes.forEach { box ->
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     runCatching {
                                         ctx.startActivity(
@@ -1505,7 +1490,7 @@ private fun MessageBubble(
                                     }
                                 },
                             ) {
-                                Column(Modifier.padding(12.dp)) {
+                                Column(Modifier.padding(14.dp)) {
                                     Text(box.title, fontFamily = FontFamily.SansSerif, fontSize = 15.sp)
                                     box.subtitle?.let {
                                         Text(it, fontFamily = FontFamily.SansSerif, fontSize = 12.sp,
@@ -1515,14 +1500,6 @@ private fun MessageBubble(
                             }
                         }
                     }
-                }
-                if (!message.fromUser) {
-                    Text(
-                        stringResource(R.string.reiia_now),
-                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 message.memoryProposal?.let { fact ->
                     Row(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
@@ -1544,13 +1521,13 @@ private fun MessageBubble(
 @Composable
 private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
     Column(
-        Modifier.width(132.dp)
+        Modifier.width(150.dp)
             .clickable { onClick() }
             .semantics { contentDescription = card.title },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            Modifier.size(width = 132.dp, height = 190.dp)
+            Modifier.size(width = 150.dp, height = 216.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
