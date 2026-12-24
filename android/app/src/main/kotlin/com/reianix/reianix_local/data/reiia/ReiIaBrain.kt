@@ -109,6 +109,13 @@ class ReiIaBrain(
             socialReply(normalizeInformal(rawQuestion), sessionPt)
                 ?.let { return rotularFonte(it) }
         }
+        // Ram/Nyx 11 padroes (2026-12-24): interceptos
+        // estreitos na borda, so turno externo.
+        if (pR6Outer) {
+            ram11Intercept(rawQuestion)?.let {
+                return rotularFonte(it)
+            }
+        }
         pAYDepth++
         try {
             val pR6Result = replyTurn(
@@ -116,7 +123,13 @@ class ReiIaBrain(
                 memories, memoryEnabled,
             )
             return if (pR6Outer) {
-                rotularFonte(pR6Breve(rawQuestion, pR6Result))
+                rotularFonte(
+                    ram11Pos(
+                        rawQuestion,
+                        pR6Breve(rawQuestion, pR6Result),
+                        memories,
+                    ),
+                )
             } else pR6Result
         } finally {
             pAYDepth--
@@ -795,6 +808,227 @@ class ReiIaBrain(
             }
         }
         return r
+    }
+
+    // Ram/Nyx limite 50, 11 padroes novos (2026-12-24),
+    // adaptados ao Rei, sem copiar textos/identidade:
+    // opiniao fora de escopo desvia, capacidade vaga pede
+    // detalhe, limite de terceiros breve, erro corrige
+    // leve, social curto e ajuda com atalho. So frases
+    // claras; o resto segue o cerebro normal.
+    private fun ram11Intercept(raw: String): ReiIaReply? {
+        val q = normalizeInformal(raw).trim()
+            .trimEnd('?', '!', '.')
+        // Limite terceiros: dado/conta de outra pessoa
+        // recusa breve + saida propria.
+        if (containsAny(
+                q, "outra pessoa", "terceiros",
+                "meu amigo", "minha amiga", "vizinho",
+                "vizinha",
+            ) && containsAny(
+                q, "senha", "email", "conta", "dados",
+                "lista dele", "lista dela", "historico",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Isso eu não consigo — dado de " +
+                    "outra pessoa não é comigo. Se for " +
+                    "da sua biblioteca, eu te mostro " +
+                    "na hora.",
+                chips = listOf(
+                    "O que tem na minha biblioteca?",
+                ),
+            )
+        }
+        // Opiniao fora de escopo: desvia pro anime.
+        if (containsAny(
+                q, "o que voce acha", "sua opiniao",
+                "voce gosta de", "o que acha de",
+            ) && containsAny(
+                q, "politica", "presidente", "futebol",
+                "religiao", "economia", "bolsa",
+                "bitcoin", "eleicao",
+            ) && !containsAny(q, "anime", "frieren")
+        ) {
+            return ReiIaReply(
+                text = "Isso foge do meu cantinho — " +
+                    "eu sou o Rei do ReiAnix e meu " +
+                    "forte é anime. Quer que eu separe " +
+                    "algo pra assistir hoje?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                ),
+            )
+        }
+        // Capacidade vaga: pede o detalhe com 2 caminhos.
+        if (q in setOf(
+                "voce consegue me ajudar",
+                "consegue me ajudar",
+                "pode me ajudar", "me ajuda",
+                "preciso de ajuda", "voce me ajuda",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Consigo sim! Me conta o " +
+                    "detalhe: quer uma recomendação " +
+                    "pra hoje ou quer saber de um " +
+                    "anime específico?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                    "Qual a nota de Frieren?",
+                ),
+            )
+        }
+        // Erro corrige leve: reclamacao pura reconhece
+        // e pede o jeito certo, sem discutir.
+        if (containsAny(
+                q, "voce errou", "ta errado",
+                "isso ta errado", "errado isso",
+            ) && q.split(" ").size <= 6
+        ) {
+            return ReiIaReply(
+                text = "Foi mal, errei mesmo. Me fala " +
+                    "do jeito certo que eu corrijo na " +
+                    "hora — qual era o anime?",
+            )
+        }
+        // Social curto: saudacao pura, 1-2 frases.
+        if (q in setOf(
+                "oi", "ola", "eai", "opa", "oi rei",
+                "ola rei",
+            )
+        ) {
+            return ReiIaReply(
+                text = "Oi! Que bom te ver por aqui — " +
+                    "quer uma recomendação pra hoje?",
+                chips = listOf(
+                    "Recomenda um anime pra hoje",
+                ),
+            )
+        }
+        // Ajuda atalho: onde fica/como chego vira caminho
+        // direto da tela, sem textao.
+        if (containsAny(
+                q, "onde fica", "como chego",
+                "como abro", "atalho",
+            )
+        ) {
+            val caminho = when {
+                containsAny(q, "favorito") ->
+                    "Meu perfil → Favoritos"
+                containsAny(q, "biblioteca") ->
+                    "aba Biblioteca, embaixo"
+                containsAny(
+                    q, "configuracao", "ajustes",
+                ) -> "Meu perfil → Configurações gerais"
+                containsAny(q, "historico") ->
+                    "Meu perfil → Histórico"
+                containsAny(q, "colecao") ->
+                    "Meu perfil → Minhas coleções"
+                containsAny(q, "perfil") ->
+                    "aba Meu perfil, embaixo"
+                else -> null
+            }
+            if (caminho != null) {
+                return ReiIaReply(
+                    text = "Rapidinho: $caminho. " +
+                        "Quer que eu te ajude com mais " +
+                        "alguma coisa daqui?",
+                )
+            }
+        }
+        return null
+    }
+
+    // Pos-processo Ram/Nyx: factual 1 frase + card,
+    // recomendacao confirma exclusao (2-3 cards),
+    // spoiler com tag, memoria recupera e oferece
+    // ajuda, "mais" confirma sem repetir. So mexe no
+    // texto; cards/contexto intactos.
+    private fun ram11Pos(
+        raw: String, r: ReiIaReply,
+        memories: List<String>,
+    ): ReiIaReply {
+        val q = normalizeInformal(raw)
+        var texto = r.text.trim()
+        if (texto.isEmpty()) return r
+        // Factual simples: 1 frase + card.
+        val factuais = listOf(
+            "quantos episodios", "quantas temporadas",
+            "quem fez", "qual estudio", "que ano",
+        ).count { it in q }
+        if (factuais == 1 && r.cards.isNotEmpty() &&
+            !containsAny(q, "vale a pena", "e bom")
+        ) {
+            val frases = texto.split(
+                Regex("(?<=[.!?]) "),
+            ).filter { it.isNotBlank() }
+            if (frases.size > 1) {
+                texto = frases.first().trim()
+            }
+        }
+        // Recomendacao confirma exclusao, 2-3 cards.
+        if (r.cards.size in 2..3 && containsAny(
+                q, "recomenda", "indica", "separa",
+            )
+        ) {
+            val generos = listOf(
+                "terror", "romance", "acao", "comedia",
+                "drama", "mecha", "esporte", "ecchi",
+            )
+            val excluido = generos.firstOrNull { g ->
+                containsAny(
+                    q, "sem $g", "nada de $g",
+                    "exceto $g", "menos $g",
+                )
+            }
+            if (excluido != null &&
+                "sem $excluido" !in
+                normalizeInformal(texto)
+            ) {
+                val nome = excluido.replaceFirstChar {
+                    it.uppercase()
+                }
+                texto = "Sem $nome, fechado. $texto"
+            }
+        }
+        // Spoiler tag nas linhas de discussao de episodio.
+        if ("discussao do episodio" in
+            normalizeInformal(texto) &&
+            "[spoiler]" !in normalizeInformal(texto)
+        ) {
+            texto = texto.lineSequence().joinToString(
+                "\n",
+            ) { linha ->
+                if ("discussao do episodio" in
+                    normalizeInformal(linha) &&
+                    !linha.trimStart()
+                        .startsWith("[Spoiler]")
+                ) {
+                    "[Spoiler] " + linha.trimStart()
+                        .removePrefix("• ").trim()
+                } else linha
+            }
+        }
+        // Memoria recupera e oferece ajuda concreta.
+        if (memories.isNotEmpty() && containsAny(
+                q, "lembra de mim", "sabe de mim",
+                "lembra sobre mim",
+            ) && "quer que eu" !in normalizeInformal(texto)
+        ) {
+            texto += " Quer que eu use isso pra " +
+                "separar uma recomendação pra hoje?"
+        }
+        // "mais" confirma que nao repete os de antes.
+        if (q.trim().trimEnd('?', '!') in
+            setOf("mais", "manda mais") &&
+            r.cards.isNotEmpty() &&
+            "sem repetir" !in normalizeInformal(texto)
+        ) {
+            texto += " Sem repetir os de antes."
+        }
+        return if (texto == r.text.trim()) r
+        else r.copy(text = texto)
     }
 
     // Comunidade/fonte (L13-15): fonte sempre rotulada na saida —

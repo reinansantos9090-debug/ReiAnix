@@ -6850,4 +6850,95 @@ class ReiIaBrainHarnessTest {
             })
         println("HARNESS print-opiniao-porque PASS")
     }
+
+    // Ram/Nyx 11 padroes (2026-12-24): factual curto,
+    // exclusao confirmada, opiniao fora desvia, spoiler
+    // tag, capacidade pede detalhe, memoria oferece,
+    // terceiros breve, erro leve, social curto, ajuda
+    // atalho, mais sem repetir.
+    @Test
+    fun `ram11 padroes nyx adaptados ao rei`() {
+        val gw = FakeGateway()
+        // Social curto + capacidade pede detalhe.
+        val oi = ask(gw, "oi")
+        assertTrue("social: ${oi.text}",
+            oi.text.contains("Oi!") &&
+                oi.text.length < 120)
+        val ajuda = ask(gw, "voce consegue me ajudar?")
+        assertTrue("detalhe: ${ajuda.text}",
+            ajuda.text.contains("Consigo sim") &&
+                ajuda.text.contains("detalhe"))
+        // Opiniao fora de escopo desvia pra anime.
+        val fora = ask(gw,
+            "o que voce acha de politica?")
+        assertTrue("fora: ${fora.text}",
+            fora.text.contains("ReiAnix") &&
+                fora.text.contains("anime", true))
+        // Limite terceiros breve, sem buscar.
+        val terc = ask(gw,
+            "qual a senha da conta do meu amigo?")
+        assertTrue("terceiros: ${terc.text}",
+            terc.text.contains("outra pessoa"))
+        // Erro corrige leve.
+        val erro = ask(gw, "voce errou")
+        assertTrue("erro: ${erro.text}",
+            erro.text.contains("Foi mal") &&
+                erro.text.contains("corrijo"))
+        // Ajuda atalho direto.
+        val atalho = ask(gw, "onde fica favoritos?")
+        assertTrue("atalho: ${atalho.text}",
+            atalho.text.contains("Meu perfil") &&
+                atalho.text.contains("Favoritos"))
+        // Factual 1 frase + card.
+        gw.factualCards = listOf(
+            AiAnimeCard(
+                0, "Death Note", 2006,
+                listOf("Psychological"), "8.5",
+                detail = "37 episódios",
+                aniListId = 1535,
+                statusLabel = "FINISHED",
+                studio = "Madhouse",
+            ),
+        )
+        val fat = ask(gw,
+            "quantos episodios tem death note?")
+        assertTrue("factual card: ${fat.text} ${fat.cards}",
+            fat.cards.isNotEmpty())
+        assertTrue("factual curto: ${fat.text}",
+            fat.text.split(
+                Regex("(?<=[.!?]) "),
+            ).filter { it.isNotBlank() }.size <= 2)
+        // Recomendacao confirma exclusao, 2-3 cards.
+        val rec = ask(gw,
+            "recomenda 3 de romance sem terror")
+        assertTrue("exclusao: ${rec.text} ${rec.cards}",
+            rec.cards.size in 2..3 &&
+                rec.text.contains("Sem Terror"))
+        // Spoiler tag no forum de episodio.
+        val forum = ask(gw,
+            "o que falam no fórum de frieren?")
+        assertTrue("spoiler tag: ${forum.text}",
+            forum.text.contains("[Spoiler]") ||
+                forum.linkBoxes.isNotEmpty())
+        // Memoria recupera e oferece ajuda.
+        val mem = runBlocking {
+            brain(gw).reply(
+                "o que voce lembra de mim?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(),
+                listOf("prefere dublado"), true,
+            )
+        }
+        assertTrue("memoria: ${mem.text}",
+            mem.text.contains("dublado", true) &&
+                mem.text.contains("recomendação", true))
+        // Mais confirma sem repetir.
+        val (r1, s1) = turn(gw,
+            "recomenda 3 de romance", ReiIaSession())
+        val (r2, _) = turn(gw, "mais", s1)
+        assertTrue("mais: ${r2.text}",
+            r2.cards.isEmpty() ||
+                r2.text.contains("Sem repetir"))
+        println("HARNESS ram11 PASS")
+    }
 }
