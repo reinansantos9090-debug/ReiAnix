@@ -38734,9 +38734,9 @@ class ReiIaBrain(
                             "$saudacao! Não durmo não, fico aqui pra quando você chamar. " +
                                 "O que vamos assistir hoje?"
                         } else if ("tudo bem" in q) {
-                            "$saudacao! Tudo bem por aqui. E você, o que vamos assistir hoje?"
+                            "$saudacao! Tudo bem por aqui. Posso te ajudar a encontrar um anime incrível pra hoje — quer ver o que tem na sua biblioteca ou que eu recomende algo especial do AniList?"
                         } else {
-                            "$saudacao! O que vamos assistir hoje?"
+                            "$saudacao! Posso te ajudar a encontrar um anime incrível pra hoje — quer ver o que tem na sua biblioteca ou que eu recomende algo especial do AniList?"
                         }
                     },
                     chips = defaultChips(),
