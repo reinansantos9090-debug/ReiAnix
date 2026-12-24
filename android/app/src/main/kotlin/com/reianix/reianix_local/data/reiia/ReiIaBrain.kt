@@ -748,10 +748,12 @@ class ReiIaBrain(
                 containsAny(
                     n, "nao vale", "acho que nao",
                     "nao recomendo", "nao presta",
+                    "eu passaria",
                 ) -> r.copy(text = "Não.")
                 containsAny(
                     n, "vale sim", "acho que sim",
-                    "recomendo sim",
+                    "recomendo sim", "vale a pena sim",
+                    "vale a pena dar uma olhada",
                 ) -> r.copy(text = "Sim.")
                 else -> r.copy(
                     text = t.split(
@@ -26967,6 +26969,30 @@ class ReiIaBrain(
         )
     }
 
+    // Caixinhas clicaveis comunidade (print 2026-12-24):
+    // URL publica AniList do topico/atividade; sem id,
+    // sem caixinha (nunca link inventado).
+    private fun threadBoxes(threads: List<AiCommunityThread>, en: Boolean) =
+        threads.mapNotNull { t ->
+            val id = t.id?.takeIf { it > 0 } ?: return@mapNotNull null
+            ReiLinkBox(
+                title = pAWCleanMarkup(t.title).take(120),
+                subtitle = t.replyCount?.let {
+                    if (en) "$it replies · AniList" else "$it respostas · AniList"
+                } ?: "AniList",
+                url = "https://anilist.co/forum/thread/$id",
+            )
+        }
+    private fun activityBoxes(acts: List<AiCommunityActivity>) =
+        acts.mapNotNull { a ->
+            val id = a.id?.takeIf { it > 0 } ?: return@mapNotNull null
+            ReiLinkBox(
+                title = (a.mediaTitle ?: a.userName).take(120),
+                subtitle = a.userName + " · AniList",
+                url = "https://anilist.co/activity/$id",
+            )
+        }
+
     private suspend fun communityForumReply(
         title: String,
         episode: Int?,
@@ -27159,6 +27185,8 @@ class ReiIaBrain(
                                 listOf("What about the reviews?", "What is its score?", "And its feed?")
                             } else listOf("E as reviews?", "Qual a nota dele?", "E o feed dele?"),
                             clearFocus = true,
+                            linkBoxes = if (semSpoiler) emptyList()
+                                else threadBoxes(batch, en),
                             context = communityContext(
                                 ctx, kind, result.value.card, episode, shownOffset + batch.size,
                             ).copy(pendingQuantity = shownOffset),
@@ -27308,6 +27336,8 @@ class ReiIaBrain(
                     chips = if (en) {
                         listOf("What about the reviews?", "And in the forum?", "What is its score?")
                     } else listOf("E as reviews?", "E no fórum?", "Qual a nota dele?"),
+                    linkBoxes = if (semSpoiler) emptyList()
+                        else activityBoxes(batch),
                     clearFocus = true,
                     context = if (card != null) {
                         communityContext(ctx, "feed", card, null, shownOffset + batch.size)
@@ -27594,6 +27624,8 @@ class ReiIaBrain(
                 chips = if (en) {
                     listOf("And the community feed?", "What is the score of One Piece?")
                 } else listOf("E o feed da comunidade?", "Qual a nota de One Piece?"),
+                linkBoxes = if (semSpoiler) emptyList()
+                    else threadBoxes(batch, en),
                 clearFocus = true,
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = "forum",

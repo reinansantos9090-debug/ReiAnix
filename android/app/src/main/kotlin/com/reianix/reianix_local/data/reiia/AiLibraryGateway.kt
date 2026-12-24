@@ -58,6 +58,7 @@ data class AiCommunityComments(
 data class AiCommunityActivity(
     val userName: String, val status: String?, val progress: String?,
     val mediaTitle: String?, val text: String?, val textTranslated: Boolean = true,
+    val id: Int? = null,
 )
 data class AiCommunityStats(
     val card: AiAnimeCard, val averageScore: Int?, val meanScore: Int?,
@@ -1009,6 +1010,7 @@ class AiLibraryGateway(
                                     mediaTitle = it.mediaTitle,
                                     text = translatedText?.first,
                                     textTranslated = translatedText?.second ?: true,
+                                    id = it.id,
                                 )
                             },
                         ),

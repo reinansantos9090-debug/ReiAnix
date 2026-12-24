@@ -141,6 +141,9 @@ data class AiAnimeCard(
     val studio: String? = null,
 )
 
+/** Caixinha clicavel (topico/feed AniList): abre a URL publica. */
+data class ReiLinkBox(val title: String, val subtitle: String?, val url: String)
+
 data class ReiIaMessage(
     val id: String,
     val fromUser: Boolean,
@@ -149,6 +152,7 @@ data class ReiIaMessage(
     val originLabel: String? = null,
     val cards: List<AiAnimeCard> = emptyList(),
     val chips: List<String> = emptyList(),
+    val linkBoxes: List<ReiLinkBox> = emptyList(),
     val createdAtMs: Long = System.currentTimeMillis(),
     val memoryProposal: String? = null,
 )
@@ -159,6 +163,7 @@ data class ReiIaReply(
     val originLabel: String = "Resposta local",
     val cards: List<AiAnimeCard> = emptyList(),
     val chips: List<String> = emptyList(),
+    val linkBoxes: List<ReiLinkBox> = emptyList(),
     val memoryProposal: String? = null,
     /** Confirmação por texto ("pode guardar") de proposta pendente: fato a salvar. */
     val memorySave: String? = null,

@@ -519,6 +519,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     // verdade do Brain e do Store (8).
                     cards = reply.cards.take(REI_MAX_CARDS),
                     chips = reply.chips,
+                    linkBoxes = reply.linkBoxes,
                     memoryProposal = reply.memoryProposal,
                 )
                 // Confirmação/recusa por texto ("pode guardar"/"não guarda"):
@@ -1484,6 +1485,35 @@ private fun MessageBubble(
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
                         items(message.cards) { card -> PosterCard(card) { onOpenCard(card) } }
+                    }
+                }
+                if (message.linkBoxes.isNotEmpty()) {
+                    val ctx = LocalContext.current
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        message.linkBoxes.forEach { box ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    runCatching {
+                                        ctx.startActivity(
+                                            android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(box.url),
+                                            ),
+                                        )
+                                    }
+                                },
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(box.title, fontFamily = FontFamily.SansSerif, fontSize = 15.sp)
+                                    box.subtitle?.let {
+                                        Text(it, fontFamily = FontFamily.SansSerif, fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (!message.fromUser) {

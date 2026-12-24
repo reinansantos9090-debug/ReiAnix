@@ -772,7 +772,15 @@ object ReiIaFuzzy {
                     squeezeDistance > maxEdits
                 ) continue
                 val score = similarity(token, word)
-                if (score < floor) continue
+                // Print 2026-12-24: token longo com
+                // typo pesado ("matrommier") e mesma
+                // inicial/final aceita piso menor;
+                // margem sobre o 2o continua mandando.
+                val piso = if (token.length >= 9 &&
+                    word.first() == token.first() &&
+                    word.last() == token.last()
+                ) minOf(floor, 0.52) else floor
+                if (score < piso) continue
                 if (best == null || score > best.second) {
                     secondScore = best?.second ?: 0.0
                     best = word to score

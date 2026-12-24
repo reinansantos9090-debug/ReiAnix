@@ -121,6 +121,8 @@ class ReiIaStore(context: Context) {
                             .put("at", message.createdAtMs)
                             .put("memoryProposal", message.memoryProposal?.take(200) ?: "")
                             .put("chips", JSONArray(message.chips.take(6).map { it.take(120) }))
+                .put("linkBoxes", JSONArray(message.linkBoxes.take(8).map { JSONObject().put("t", it.title.take(160)).put("s", it.subtitle?.take(80) ?: "").put("u", it.url.take(200)) }))
+                            .put("linkBoxes", JSONArray(message.linkBoxes.take(8).map { JSONObject().put("t", it.title.take(160)).put("s", it.subtitle?.take(80) ?: "").put("u", it.url.take(200)) }))
                         val cards = JSONArray()
                         message.cards.take(REI_MAX_CARDS).forEach { card ->
                             cards.put(
@@ -202,6 +204,19 @@ class ReiIaStore(context: Context) {
         }
     }
 
+    private fun parseLinkBoxes(array: JSONArray?): List<ReiLinkBox> {
+        if (array == null) return emptyList()
+        val out = mutableListOf<ReiLinkBox>()
+        for (i in 0 until minOf(array.length(), 8)) {
+            val o = array.optJSONObject(i) ?: continue
+            val url = o.optString("u")
+            // So URL publica AniList volta do historico.
+            if (!url.startsWith("https://anilist.co/")) continue
+            out += ReiLinkBox(o.optString("t"), o.optString("s").ifBlank { null }, url)
+        }
+        return out
+    }
+
     private fun parseMessages(array: JSONArray?): List<ReiIaMessage> {
         if (array == null) return emptyList()
         val messages = mutableListOf<ReiIaMessage>()
@@ -215,6 +230,7 @@ class ReiIaStore(context: Context) {
                 originLabel = item.optString("origin").ifBlank { null },
                 cards = parseCards(item.optJSONArray("cards")),
                 chips = parseStrings(item.optJSONArray("chips")),
+                linkBoxes = parseLinkBoxes(item.optJSONArray("linkBoxes")),
                 createdAtMs = item.optLong("at", 0L),
                 memoryProposal = item.optString("memoryProposal").ifBlank { null },
             )

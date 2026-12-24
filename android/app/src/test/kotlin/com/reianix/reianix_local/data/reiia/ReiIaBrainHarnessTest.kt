@@ -218,7 +218,7 @@ class ReiIaBrainHarnessTest {
         title: String?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else if ("feed" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("feed" in communityEmpty) AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, emptyList())) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, activityText, activityTranslated)))) }
+    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else if ("feed" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("feed" in communityEmpty) AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, emptyList())) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, activityText, activityTranslated, id = 7)))) }
 
     override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> = run { calls += "forumGeral"; if ("forumGeral" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("forumGeral" in communityEmpty) AiResult.Ok(emptyList()) else AiResult.Ok(listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated))) }
 
@@ -5383,10 +5383,10 @@ class ReiIaBrainHarnessTest {
             assertTrue(
                 "opiniao [$q] ${r.text} ${gw.calls}",
                 r.text.contains(titulo, true) &&
-                    (r.text.contains("vale sim", true) ||
+                    (r.text.contains("vale a pena", true) ||
                         r.text.contains("mediano", true) ||
                         r.text.contains(
-                            "não empolgaria", true)),
+                            "eu passaria", true)),
             )
             assertTrue(
                 "episodios [$q] ${r.text} ${gw.calls}",
@@ -5516,8 +5516,8 @@ class ReiIaBrainHarnessTest {
             assertTrue(
                 "death note [$caso] ${r.text} ${gw.calls}",
                 r.text.contains("Death Note", true) &&
-                    (r.text.contains("vale sim", true) ||
-                        r.text.contains("presta", true)) &&
+                    (r.text.contains("vale a pena", true) ||
+                        r.text.contains("é bom", true)) &&
                     r.text.contains(
                         "37 episódios", true) &&
                     r.text.contains("Madhouse", true),
@@ -6838,6 +6838,19 @@ class ReiIaBrainHarnessTest {
         val (r5, _) = turn(gw3, "porque?", s4)
         assertTrue("porque pausa: ${r5.text}",
             r5.text.contains("pausa", true))
+        // Caixinhas clicaveis: forum/feed abrem URL
+        // publica AniList do topico/atividade.
+        val gw4 = FakeGateway()
+        val rf = ask(gw4, "o que falam no fórum de frieren?")
+        assertTrue("caixinha forum ${rf.linkBoxes} ${rf.text}",
+            rf.linkBoxes.any {
+                it.url == "https://anilist.co/forum/thread/1"
+            })
+        val rfeed = ask(gw4, "e o feed de frieren?")
+        assertTrue("caixinha feed ${rfeed.linkBoxes} ${rfeed.text}",
+            rfeed.linkBoxes.any {
+                it.url == "https://anilist.co/activity/7"
+            })
         println("HARNESS print-opiniao-porque PASS")
     }
 }

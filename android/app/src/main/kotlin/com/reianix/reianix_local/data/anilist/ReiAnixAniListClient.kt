@@ -323,7 +323,7 @@ class ReiAnixAniListClient(
               Page(page: 1, perPage: ${'$'}perPage) {
                 activities(mediaId: ${'$'}mediaId, type: MEDIA_LIST, sort: [ID_DESC]) {
                   ... on ListActivity {
-                    status progress user { name }
+                    id status progress user { name }
                     media { title { romaji english } }
                   }
                 }
@@ -334,11 +334,11 @@ class ReiAnixAniListClient(
               Page(page: 1, perPage: ${'$'}perPage) {
                 activities(type_in: [MEDIA_LIST, TEXT], sort: [ID_DESC]) {
                   ... on ListActivity {
-                    status progress user { name }
+                    id status progress user { name }
                     media { title { romaji english } }
                   }
                   ... on TextActivity {
-                    text(asHtml: false) user { name }
+                    id text(asHtml: false) user { name }
                   }
                 }
               }
@@ -363,6 +363,7 @@ class ReiAnixAniListClient(
                                 ?: mediaTitle?.stringOrNull("romaji"))
                                 ?.takeIf { it.isNotBlank() }?.take(120),
                             text = item.stringOrNull("text")?.takeIf { it.isNotBlank() }?.take(300),
+                            id = item.intOrNull("id")?.takeIf { it > 0 },
                         ),
                     )
                 }
@@ -1092,6 +1093,7 @@ data class AniListCommunityActivity(
     val progress: String?,
     val mediaTitle: String?,
     val text: String?,
+    val id: Int? = null,
 )
 
 data class AniListCommunityStats(
