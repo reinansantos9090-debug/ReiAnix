@@ -75,6 +75,15 @@ class ReiIaStore(context: Context) {
                         context = legacyContext,
                     )
                 }
+                val seenConv = mutableSetOf<String>()
+                val deduped = conversations.map { c ->
+                    if (seenConv.add(c.id)) c
+                    else c.copy(
+                        id = UUID.randomUUID().toString(),
+                    )
+                }
+                conversations.clear()
+                conversations.addAll(deduped)
                 val activeId = root.optString("activeConversationId")
                     .takeIf { id -> conversations.any { it.id == id } }
                     ?: conversations.last().id
@@ -219,12 +228,13 @@ class ReiIaStore(context: Context) {
     private fun parseMessages(array: JSONArray?): List<ReiIaMessage> {
         if (array == null) return emptyList()
         val messages = mutableListOf<ReiIaMessage>()
-        for (i in 0 until array.length()) {
+        for (i in maxOf(0, array.length() - MAX_MESSAGES)
+            until array.length()) {
             val item = array.optJSONObject(i) ?: continue
             messages += ReiIaMessage(
                 id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
                 fromUser = item.optBoolean("fromUser"),
-                text = item.optString("text"),
+                text = item.optString("text").take(4000),
                 sourceLabel = item.optString("source").ifBlank { null },
                 originLabel = item.optString("origin").ifBlank { null },
                 cards = parseCards(item.optJSONArray("cards")),

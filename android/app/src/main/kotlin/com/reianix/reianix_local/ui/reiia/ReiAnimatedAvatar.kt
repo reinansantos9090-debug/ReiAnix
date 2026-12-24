@@ -295,7 +295,8 @@ private class ReiAvatarPlayer {
         }
         currentRes = res
         prepared = false
-        val mp = ensurePlayer()
+        val mp = runCatching { ensurePlayer() }
+            .getOrElse { onError?.invoke(); return }
         runCatching {
             mp.reset()
             // Sem áudio nos arquivos; volume zero e nenhum foco de
@@ -325,6 +326,8 @@ private class ReiAvatarPlayer {
             runCatching { it.release() }
         }
         player = null
+        runCatching { surface?.release() }
+        surface = null
         prepared = false
         currentRes = 0
     }

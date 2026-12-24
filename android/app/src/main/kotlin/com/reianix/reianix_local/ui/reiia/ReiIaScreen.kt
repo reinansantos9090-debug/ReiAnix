@@ -442,10 +442,26 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     val messages = state?.messages.orEmpty()
+    // Crash flutuante: abertura pula direto pro fim.
+    // Animar do topo compunha o historico inteiro
+    // (capas/Coil) e estourava memoria no A15.
+    var initialScrollDone by remember {
+        mutableStateOf(false)
+    }
     LaunchedEffect(messages.size, busy) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(
-            (messages.size - 1).coerceAtLeast(0),
-        )
+        if (messages.isEmpty()) return@LaunchedEffect
+        val target = (messages.size - 1)
+            .coerceAtLeast(0)
+        if (!initialScrollDone) {
+            initialScrollDone = true
+            runCatching {
+                listState.scrollToItem(target)
+            }
+        } else {
+            runCatching {
+                listState.animateScrollToItem(target)
+            }
+        }
     }
 
     fun send(text: String) {
@@ -1545,7 +1561,7 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
             if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
                 var coverModel by remember(card.coverPath, card.coverUrl) {
                     mutableStateOf<Any?>(
-                        card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }
+                        card.coverPath?.takeIf { it.isNotBlank() }
                             ?.let { File(it) } ?: card.coverUrl,
                     )
                 }
@@ -1631,7 +1647,7 @@ private fun AnimeInfoCard(card: AiAnimeCard) {
                 if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
                     var coverModel by remember(card.coverPath, card.coverUrl) {
                         mutableStateOf<Any?>(
-                            card.coverPath?.takeIf { it.isNotBlank() && File(it).isFile && File(it).length() > 0L }
+                            card.coverPath?.takeIf { it.isNotBlank() }
                                 ?.let { File(it) } ?: card.coverUrl,
                         )
                     }
