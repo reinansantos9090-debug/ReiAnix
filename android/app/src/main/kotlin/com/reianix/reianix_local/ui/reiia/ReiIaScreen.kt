@@ -99,6 +99,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
+import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.reiia.AiAnimeCard
@@ -116,6 +117,7 @@ import com.reianix.reianix_local.data.reiia.ReiReplyKind
 import com.reianix.reianix_local.data.reiia.REI_MAX_CARDS
 import com.reianix.reianix_local.data.reiia.ReiConversation
 import com.reianix.reianix_local.data.reiia.ReiIaState
+import com.reianix.reianix_local.data.reiia.ReiIaHistoryWindow
 import com.reianix.reianix_local.data.reiia.ReiIaStore
 import com.reianix.reianix_local.ui.ReiAnixProgressIndicator
 import com.reianix.reianix_local.ui.ReiAnixTopBar
@@ -333,52 +335,82 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         conversationId: String,
         messages: List<ReiIaMessage>,
     ) {
-        val ids = messages.flatMap { it.cards }
-            .map { it.animeId }.filter { it > 0 }.distinct()
+        // So a janela visivel inicial: checar 200 mensagens
+        // de cards na abertura somava com load+capas no A15.
+        val ids = messages
+            .takeLast(ReiIaHistoryWindow.INITIAL)
+            .flatMap { it.cards }
+            .map { it.animeId }.filter { it > 0 }
+            .distinct().take(48)
         if (ids.isEmpty()) return
         scope.launch {
-            val removidos = ids.filter {
-                gatewayForCards.cardRemovido(it) == true
-            }.toHashSet()
-            if (removidos.isEmpty()) return@launch
-            val current = state ?: return@launch
-            if (current.activeConversationId !=
-                conversationId
-            ) {
-                return@launch
-            }
-            fun patch(list: List<ReiIaMessage>) =
-                list.map { message ->
-                    if (message.cards.none {
-                            it.animeId in removidos
+            // Protecao total: falha aqui nunca derruba o app;
+            // cancelamento continua cancelamento.
+            try {
+                val removidos = ids.filter { id ->
+                    runCatching {
+                        gatewayForCards.cardRemovido(id)
+                    }.getOrElse { e ->
+                        if (e is CancellationException) {
+                            throw e
                         }
-                    ) {
-                        message
-                    } else {
-                        message.copy(
-                            cards = message.cards.map { card ->
-                                if (card.animeId in removidos) {
-                                    card.copy(
-                                        gone = true,
-                                        coverPath = null,
-                                    )
-                                } else {
-                                    card
-                                }
-                            },
-                        )
-                    }
+                        null
+                    } == true
+                }.toHashSet()
+                if (removidos.isEmpty()) return@launch
+                val current = state ?: return@launch
+                if (current.activeConversationId !=
+                    conversationId
+                ) {
+                    return@launch
                 }
-            state = current.copy(
-                messages = patch(current.messages),
-                conversations = current.conversations.map {
-                    if (it.id == conversationId) {
-                        it.copy(messages = patch(it.messages))
-                    } else {
-                        it
+                fun patch(list: List<ReiIaMessage>) =
+                    list.map { message ->
+                        if (message.cards.none {
+                                it.animeId in removidos
+                            }
+                        ) {
+                            message
+                        } else {
+                            message.copy(
+                                cards = message.cards.map { card ->
+                                    if (card.animeId in removidos) {
+                                        card.copy(
+                                            gone = true,
+                                            coverPath = null,
+                                        )
+                                    } else {
+                                        card
+                                    }
+                                },
+                            )
+                        }
                     }
-                },
-            )
+                state = current.copy(
+                    messages = patch(current.messages),
+                    conversations = current.conversations.map {
+                        if (it.id == conversationId &&
+                            !it.truncated
+                        ) {
+                            it.copy(
+                                messages = patch(it.messages),
+                            )
+                        } else {
+                            it
+                        }
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(
+                    "ReiIa",
+                    "checkCards falhou: " +
+                        e.javaClass.simpleName,
+                )
+            } catch (e: OutOfMemoryError) {
+                Log.w("ReiIa", "checkCards sem memoria")
+            }
         }
     }
 
@@ -389,6 +421,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             messages = current.messages,
             context = current.context,
             updatedAtMs = System.currentTimeMillis(),
+            truncated = false,
+            messageCount = current.messages.size,
         )
         return (current.conversations.filter { it.id != activeId } + snapshot)
             .takeLast(ReiIaStore.MAX_CONVERSATIONS)
@@ -414,6 +448,29 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     fun openConversation(conversation: ReiConversation) {
         val current = state ?: return
         if (busy || conversation.id == current.activeConversationId) return
+        if (conversation.truncated) {
+            // Resumo em memoria: inteiro volta do disco fora
+            // da main. Se falhar, fica onde esta (nunca salva
+            // resumo por cima do historico inteiro).
+            val fromId = current.activeConversationId
+            scope.launch {
+                val full = try {
+                    store.loadConversation(conversation.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                } catch (e: OutOfMemoryError) {
+                    null
+                }
+                if (full != null && !busy &&
+                    state?.activeConversationId == fromId
+                ) {
+                    openConversation(full)
+                }
+            }
+            return
+        }
         val conversations = if (current.messages.isEmpty()) current.conversations else archived(current)
         // pAQ: open foco — conversa reaberta
         // restaura foco/candidatos salvos.
@@ -490,23 +547,52 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     val messages = state?.messages.orEmpty()
-    // Crash flutuante: abertura pula direto pro fim.
-    // Animar do topo compunha o historico inteiro
-    // (capas/Coil) e estourava memoria no A15.
+    val activeConversationId =
+        state?.activeConversationId
+    // Janela inicial (regressao A15): abertura compoe so as
+    // ultimas 30; anteriores entram em levas pelo botao.
+    // (conversa, visiveis): trocar de conversa volta pra
+    // janela inicial ja na primeira composicao, sem escrever
+    // estado durante a composicao.
+    var windowState by remember {
+        mutableStateOf<Pair<String?, Int>>(
+            null to ReiIaHistoryWindow.INITIAL,
+        )
+    }
+    val visibleCount =
+        if (windowState.first == activeConversationId) {
+            windowState.second
+        } else {
+            ReiIaHistoryWindow.INITIAL
+        }
+    val window = ReiIaHistoryWindow.window(
+        messages, visibleCount,
+    )
     var scrolledConversationId by remember {
         mutableStateOf<String?>(null)
     }
-    val activeConversationId =
-        state?.activeConversationId
     LaunchedEffect(
         messages.size, busy, activeConversationId,
     ) {
         if (messages.isEmpty()) return@LaunchedEffect
-        val target = (messages.size - 1)
-            .coerceAtLeast(0)
-        // Abertura e troca de conversa pulam direto:
-        // animar conversa longa compoe capas e pode
-        // estourar memoria no Galaxy A15.
+        val currentWindow = ReiIaHistoryWindow.window(
+            messages,
+            if (scrolledConversationId !=
+                activeConversationId
+            ) {
+                ReiIaHistoryWindow.INITIAL
+            } else {
+                visibleCount
+            },
+        )
+        val target = ReiIaHistoryWindow.scrollTargetIndex(
+            windowSize = currentWindow.messages.size,
+            hasEarlierButton =
+                currentWindow.hiddenCount > 0,
+            busy = busy,
+        )
+        // Abertura e troca de conversa pulam direto pro fim
+        // da janela; mensagem nova anima so esse trecho.
         if (scrolledConversationId !=
             activeConversationId
         ) {
@@ -596,14 +682,23 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
-                    text = cleanText,
+                    text = cleanText.take(
+                        ReiIaHistoryWindow.MAX_TEXT,
+                    ),
                     sourceLabel = reply.sourceLabel,
                     originLabel = reply.originLabel,
                     // pAE: teto cards tela — mesma
                     // verdade do Brain e do Store (8).
                     cards = reply.cards.take(REI_MAX_CARDS),
-                    chips = reply.chips,
-                    linkBoxes = reply.linkBoxes,
+                    chips = reply.chips
+                        .take(ReiIaHistoryWindow.MAX_CHIPS)
+                        .map {
+                            it.take(
+                                ReiIaHistoryWindow.MAX_CHIP,
+                            )
+                        },
+                    linkBoxes = ReiIaHistoryWindow
+                        .capLinkBoxes(reply.linkBoxes),
                     memoryProposal = reply.memoryProposal,
                 )
                 // Confirmação/recusa por texto ("pode guardar"/"não guarda"):
@@ -823,9 +918,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
+                    // Marcador discreto de build (run do CI =
+                    // versionCode): prova qual APK foi testado.
+                    (if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
                     else if (busy) stringResource(R.string.reiia_consulting)
-                    else stringResource(R.string.reiia_subtitle),
+                    else stringResource(R.string.reiia_subtitle)) +
+                        " · build " + BuildConfig.VERSION_CODE,
                     style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -982,7 +1080,32 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     }
                 }
             }
-            items(messages.distinctBy { it.id }, key = { it.id }) { message ->
+            if (window.hiddenCount > 0) {
+                item(key = "rei-ver-anteriores") {
+                    Box(
+                        Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TextButton(onClick = {
+                            windowState =
+                                activeConversationId to
+                                    ReiIaHistoryWindow.expanded(
+                                        visibleCount,
+                                        window.totalDistinct,
+                                    )
+                        }) {
+                            Text(
+                                stringResource(
+                                    R.string
+                                        .reiia_earlier_messages,
+                                    window.hiddenCount,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            items(window.messages, key = { it.id }) { message ->
                 MessageBubble(
                     message = message,
                     // So a ultima bolha do Rei anima (1 video extra,
@@ -1364,7 +1487,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                                                             dateLabel,
                                                             stringResource(
                                                                 R.string.reiia_history_messages,
-                                                                conversation.messages.size,
+                                                                conversation.effectiveMessageCount,
                                                             ),
                                                         ).filter { it.isNotBlank() }
                                                             .joinToString(" · "),
@@ -1560,13 +1683,15 @@ private fun MessageBubble(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        items(message.cards) { card -> PosterCard(card) { onOpenCard(card) } }
+                        items(message.cards.take(REI_MAX_CARDS)) { card -> PosterCard(card) { onOpenCard(card) } }
                     }
                 }
                 if (message.linkBoxes.isNotEmpty()) {
                     val ctx = LocalContext.current
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        message.linkBoxes.forEach { box ->
+                        ReiIaHistoryWindow.capLinkBoxes(
+                            message.linkBoxes,
+                        ).forEach { box ->
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = RoundedCornerShape(16.dp),

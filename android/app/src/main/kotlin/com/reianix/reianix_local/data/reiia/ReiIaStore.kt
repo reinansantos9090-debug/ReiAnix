@@ -1,6 +1,10 @@
 package com.reianix.reianix_local.data.reiia
 
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -8,6 +12,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.util.UUID
 
 data class ReiIaSettings(
@@ -22,7 +30,17 @@ data class ReiConversation(
     val messages: List<ReiIaMessage> = emptyList(),
     val context: ReiConversationContext = ReiConversationContext(),
     val updatedAtMs: Long = System.currentTimeMillis(),
-)
+    /**
+     * true = so resumo em memoria (titulo+previa); o inteiro
+     * fica no disco, volta em loadConversation ao abrir e o
+     * save copia o trecho do disco sem apagar nada.
+     */
+    val truncated: Boolean = false,
+    val messageCount: Int = 0,
+) {
+    val effectiveMessageCount: Int
+        get() = maxOf(messageCount, messages.size)
+}
 
 data class ReiIaState(
     val messages: List<ReiIaMessage> = emptyList(),
@@ -45,108 +63,576 @@ class ReiIaStore(context: Context) {
     private val mutex = sharedMutex
 
 
+    /**
+     * Abertura leve (regressao A15 2026-12-24): parse em
+     * streaming com JsonReader, podando DURANTE o parse.
+     * Nunca readText+JSONObject do arquivo inteiro, nunca
+     * retem as 50 conversas x 200 mensagens: so a ativa vem
+     * inteira (ultimas 200); as outras viram resumo
+     * titulo+previa e o inteiro fica no disco.
+     */
     suspend fun load(): ReiIaState = withContext(Dispatchers.IO) {
         mutex.withLock {
-            runCatching {
-                if (!file.isFile) return@withLock ReiIaState()
-                // Teto de seguranca contra arquivo
-                // corrompido/inflado: quarentena
-                // recuperavel, nunca truncar/apagar.
-                if (file.length() > MAX_STATE_BYTES) {
-                    quarantine(file)
-                    return@withLock ReiIaState()
-                }
-                val root = JSONObject(file.readText())
-                val convArray0 = root.optJSONArray("conversations")
-                // Com conversas, raiz duplicada nao
-                // parseia de novo (ativa vem de la).
-                val messages = if (
-                    convArray0 == null || convArray0.length() == 0
-                ) {
-                    parseMessages(root.optJSONArray("messages"))
-                } else {
-                    emptyList()
-                }
-                val memories = mutableListOf<String>()
-                val memoryArray = root.optJSONArray("memories") ?: JSONArray()
-                for (i in 0 until minOf(
-                    memoryArray.length(), MAX_MEMORIES,
-                )) {
-                    memoryArray.optString(i).take(200)
-                        .takeIf { it.isNotBlank() }
-                        ?.let { memories += it }
-                }
-                val settingsJson = root.optJSONObject("settings") ?: JSONObject()
-                val legacyContext = parseContext(root.optJSONObject("context"))
-                val conversations = mutableListOf<ReiConversation>()
-                val convArray = convArray0 ?: JSONArray()
-                // Teto durante o parse: ultimas 50,
-                // garantindo a ativa mesmo se antiga.
-                val activeRaw = root.optString(
-                    "activeConversationId",
-                )
-                val indices = (maxOf(
-                    0, convArray.length() - MAX_CONVERSATIONS,
-                ) until convArray.length()).toMutableSet()
-                for (i in 0 until convArray.length()) {
-                    if (convArray.optJSONObject(i)
-                            ?.optString("id") == activeRaw
-                    ) {
-                        indices += i
-                    }
-                }
-                for (i in indices.sorted()) {
-                    val conv = convArray.optJSONObject(i) ?: continue
-                    conversations += ReiConversation(
-                        id = conv.optString("id").ifBlank { UUID.randomUUID().toString() },
-                        messages = parseMessages(conv.optJSONArray("messages")),
-                        context = parseContext(conv.optJSONObject("context")),
-                        updatedAtMs = conv.optLong("updatedAt", 0L),
-                    )
-                }
-                // Migração: arquivo antigo (conversa única) vira conversa ativa.
-                if (conversations.isEmpty()) {
-                    conversations += ReiConversation(
-                        messages = messages.takeLast(MAX_MESSAGES),
-                        context = legacyContext,
-                    )
-                }
-                val seenConv = mutableSetOf<String>()
-                val deduped = conversations.map { c ->
-                    if (seenConv.add(c.id)) c
-                    else c.copy(
-                        id = UUID.randomUUID().toString(),
-                    )
-                }
-                conversations.clear()
-                conversations.addAll(deduped)
-                val activeId = activeRaw
-                    .takeIf { id -> conversations.any { it.id == id } }
-                    ?: conversations.last().id
-                val active = conversations.first { it.id == activeId }
-                ReiIaState(
-                    messages = active.messages.takeLast(MAX_MESSAGES),
-                    memories = memories.take(MAX_MEMORIES),
-                    settings = ReiIaSettings(
-                        personality = ReiIaPersonality.fromId(settingsJson.optString("personality")),
-                        memoryEnabled = true,
-                        transparencySeen = settingsJson.optBoolean("transparencySeen", false),
-                    ),
-                    context = active.context,
-                    conversations = (
-                        conversations.filter {
-                            it.id != activeId
-                        }.takeLast(MAX_CONVERSATIONS - 1) +
-                            active
-                        ),
-                    activeConversationId = activeId,
-                )
-            }.getOrElse {
-                // Ilegivel: quarentena unica antes de
-                // qualquer save sobrescrever em silencio.
+            try {
+                loadLocked()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                // Arquivo preservado em quarentena (rename,
+                // sem copia) e o Rei abre vazio em vez de
+                // fechar o app em loop.
+                runCatching { quarantine(file) }
+                ReiIaState()
+            } catch (e: Exception) {
                 runCatching { quarantine(file) }
                 ReiIaState()
             }
+        }
+    }
+
+    /** Conversa inteira do disco, so ao abrir do historico. */
+    suspend fun loadConversation(
+        id: String,
+    ): ReiConversation? = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            try {
+                if (!file.isFile) return@withLock null
+                var found: ReiConversation? = null
+                streamRoot { reader, name ->
+                    if (name == "conversations") {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            val parsed = parseConversation(
+                                reader, id,
+                            )
+                            if (parsed.id == id) {
+                                found = parsed.full()
+                            }
+                        }
+                        reader.endArray()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                found
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } catch (e: OutOfMemoryError) {
+                null
+            }
+        }
+    }
+
+    private class ParsedConversation(
+        val id: String,
+        val updatedAtMs: Long,
+        val context: ReiConversationContext,
+        val messages: List<ReiIaMessage>,
+        val count: Int,
+        val firstUser: ReiIaMessage?,
+        val last: ReiIaMessage?,
+    ) {
+        fun full(): ReiConversation = ReiConversation(
+            id = id,
+            messages = messages,
+            context = context,
+            updatedAtMs = updatedAtMs,
+            truncated = false,
+            messageCount = count,
+        )
+
+        fun summary(): ReiConversation = ReiConversation(
+            id = id,
+            messages = ReiIaHistoryWindow.summaryMessages(
+                firstUser, last,
+            ),
+            context = ReiConversationContext(),
+            updatedAtMs = updatedAtMs,
+            truncated = true,
+            messageCount = count,
+        )
+    }
+
+    /** Percorre campos da raiz; handler true = consumiu. */
+    private fun streamRoot(
+        handler: (JsonReader, String) -> Boolean,
+    ) {
+        FileInputStream(file).use { input ->
+            val reader = JsonReader(
+                InputStreamReader(input, Charsets.UTF_8),
+            )
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val name = reader.nextName()
+                if (!handler(reader, name)) {
+                    reader.skipValue()
+                }
+            }
+            reader.endObject()
+        }
+    }
+
+    private fun loadLocked(): ReiIaState {
+        if (!file.isFile) return ReiIaState()
+        if (file.length() > MAX_STATE_BYTES) {
+            quarantine(file)
+            return ReiIaState()
+        }
+        // Passada 1 (streaming): ativa, memorias, settings.
+        var activeRaw = ""
+        val memories = mutableListOf<String>()
+        var personality = ReiIaPersonality.AMIGAVEL
+        var transparencySeen = false
+        streamRoot { reader, name ->
+            when (name) {
+                "activeConversationId" -> {
+                    activeRaw = nextStringOrSkip(reader)
+                    true
+                }
+                "memories" -> {
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        val value = nextStringOrSkip(reader)
+                            .take(200)
+                        if (value.isNotBlank() &&
+                            memories.size < MAX_MEMORIES
+                        ) {
+                            memories += value
+                        }
+                    }
+                    reader.endArray()
+                    true
+                }
+                "settings" -> {
+                    val json = readValue(reader)
+                        as? JSONObject
+                    personality = ReiIaPersonality.fromId(
+                        json?.optString("personality"),
+                    )
+                    transparencySeen = json?.optBoolean(
+                        "transparencySeen", false,
+                    ) ?: false
+                    true
+                }
+                else -> false
+            }
+        }
+        // Passada 2: ativa inteira, resto resumo podado
+        // durante o parse (deque de 1 conversa por vez).
+        var active: ReiConversation? = null
+        val summaries = ArrayDeque<ReiConversation>()
+        var legacyMessages: List<ReiIaMessage> = emptyList()
+        var legacyContext = ReiConversationContext()
+        var sawConversations = false
+        streamRoot { reader, name ->
+            when (name) {
+                "conversations" -> {
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        sawConversations = true
+                        val parsed = parseConversation(
+                            reader, activeRaw,
+                        )
+                        if (parsed.id == activeRaw &&
+                            activeRaw.isNotBlank()
+                        ) {
+                            active = parsed.full()
+                        } else {
+                            summaries.addLast(
+                                parsed.summary(),
+                            )
+                            while (summaries.size >
+                                MAX_CONVERSATIONS - 1
+                            ) {
+                                summaries.removeFirst()
+                            }
+                        }
+                    }
+                    reader.endArray()
+                    true
+                }
+                "messages" -> {
+                    // Raiz legada (conversa unica antiga);
+                    // arquivo novo grava [] aqui, sem duplicar.
+                    legacyMessages = parseMessagesStream(
+                        reader,
+                    ).first
+                    true
+                }
+                "context" -> {
+                    legacyContext = parseContext(
+                        readValue(reader) as? JSONObject,
+                    )
+                    true
+                }
+                else -> false
+            }
+        }
+        if (!sawConversations) {
+            val migrated = ReiConversation(
+                messages = legacyMessages
+                    .takeLast(MAX_MESSAGES),
+                context = legacyContext,
+                messageCount = legacyMessages.size,
+            )
+            return ReiIaState(
+                messages = migrated.messages,
+                memories = memories,
+                settings = ReiIaSettings(
+                    personality = personality,
+                    memoryEnabled = true,
+                    transparencySeen = transparencySeen,
+                ),
+                context = legacyContext,
+                conversations = listOf(migrated),
+                activeConversationId = migrated.id,
+            )
+        }
+        var activeConv = active
+        if (activeConv == null) {
+            // activeId invalido/ausente: ultima vira ativa,
+            // buscando o inteiro dela no disco.
+            val lastSummary = summaries.removeLastOrNull()
+            activeConv = lastSummary?.let { summary ->
+                loadConversationLocked(summary.id)
+                    ?: summary.copy(truncated = false)
+            } ?: ReiConversation()
+        }
+        val seen = mutableSetOf(activeConv.id)
+        val keptSummaries = summaries.filter {
+            seen.add(it.id)
+        }.takeLast(MAX_CONVERSATIONS - 1)
+        return ReiIaState(
+            messages = activeConv.messages
+                .takeLast(MAX_MESSAGES),
+            memories = memories.take(MAX_MEMORIES),
+            settings = ReiIaSettings(
+                personality = personality,
+                memoryEnabled = true,
+                transparencySeen = transparencySeen,
+            ),
+            context = activeConv.context,
+            conversations = keptSummaries + activeConv,
+            activeConversationId = activeConv.id,
+        )
+    }
+
+    private fun loadConversationLocked(
+        id: String,
+    ): ReiConversation? {
+        var found: ReiConversation? = null
+        streamRoot { reader, name ->
+            if (name == "conversations") {
+                reader.beginArray()
+                while (reader.hasNext()) {
+                    val parsed = parseConversation(
+                        reader, id,
+                    )
+                    if (parsed.id == id) {
+                        found = parsed.full()
+                    }
+                }
+                reader.endArray()
+                true
+            } else {
+                false
+            }
+        }
+        return found
+    }
+
+    private fun nextStringOrSkip(
+        reader: JsonReader,
+    ): String = if (reader.peek() == JsonToken.STRING) {
+        reader.nextString()
+    } else {
+        reader.skipValue()
+        ""
+    }
+
+    /**
+     * Uma conversa em streaming. Se o id vem antes das
+     * mensagens e nao e a desejada, as mensagens sao puladas
+     * (so contagem + titulo/previa via campos baratos nao:
+     * skipValue inteiro). Se mensagens vem antes do id, o
+     * deque de ultimas 200 e transitorio de 1 conversa e o
+     * chamador descarta se for resumo.
+     */
+    private fun parseConversation(
+        reader: JsonReader,
+        wantedId: String,
+    ): ParsedConversation {
+        var id = ""
+        var updatedAt = 0L
+        var context = ReiConversationContext()
+        var messages: List<ReiIaMessage> = emptyList()
+        var count = 0
+        var firstUser: ReiIaMessage? = null
+        var last: ReiIaMessage? = null
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "id" -> id = nextStringOrSkip(reader)
+                "updatedAt" -> {
+                    updatedAt = if (
+                        reader.peek() == JsonToken.NUMBER
+                    ) {
+                        reader.nextLong()
+                    } else {
+                        reader.skipValue()
+                        0L
+                    }
+                }
+                "context" -> {
+                    val json = readValue(reader)
+                        as? JSONObject
+                    if (id.isBlank() || id == wantedId) {
+                        context = parseContext(json)
+                    }
+                }
+                "messages" -> {
+                    val summaryOnly = id.isNotBlank() &&
+                        id != wantedId
+                    if (summaryOnly) {
+                        val summary = parseMessagesSummary(
+                            reader,
+                        )
+                        count = summary.count
+                        firstUser = summary.firstUser
+                        last = summary.last
+                    } else {
+                        val parsed = parseMessagesStream(
+                            reader,
+                        )
+                        messages = parsed.first
+                        count = parsed.second
+                        firstUser = messages.firstOrNull {
+                            it.fromUser
+                        }
+                        last = messages.lastOrNull()
+                    }
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return ParsedConversation(
+            id = id.ifBlank {
+                UUID.randomUUID().toString()
+            },
+            updatedAtMs = updatedAt,
+            context = context,
+            messages = messages,
+            count = count,
+            firstUser = firstUser,
+            last = last,
+        )
+    }
+
+    private class MessagesSummary(
+        val count: Int,
+        val firstUser: ReiIaMessage?,
+        val last: ReiIaMessage?,
+    )
+
+    /**
+     * Resumo sem reter cards/caixinhas: le 1 mensagem por vez
+     * (subarvore pequena, strings com teto) e guarda so
+     * titulo/previa cortados.
+     */
+    private fun parseMessagesSummary(
+        reader: JsonReader,
+    ): MessagesSummary {
+        var count = 0
+        var firstUser: ReiIaMessage? = null
+        var last: ReiIaMessage? = null
+        reader.beginArray()
+        while (reader.hasNext()) {
+            val item = readValue(reader) as? JSONObject
+            count++
+            if (item == null) continue
+            val light = ReiIaMessage(
+                id = item.optString("id")
+                    .ifBlank { "resumo-$count" },
+                fromUser = item.optBoolean("fromUser"),
+                text = item.optString("text").take(200),
+                createdAtMs = item.optLong("at", 0L),
+            )
+            if (firstUser == null && light.fromUser) {
+                firstUser = light
+            }
+            last = light
+        }
+        reader.endArray()
+        return MessagesSummary(count, firstUser, last)
+    }
+
+    /**
+     * Mensagens inteiras com poda durante o parse: deque so
+     * das ultimas [MAX_MESSAGES], IDs duplicados ganham id
+     * novo (key repetida derrubava a LazyColumn).
+     * Retorna lista + total visto.
+     */
+    private fun parseMessagesStream(
+        reader: JsonReader,
+    ): Pair<List<ReiIaMessage>, Int> {
+        val deque = ArrayDeque<ReiIaMessage>()
+        var count = 0
+        reader.beginArray()
+        while (reader.hasNext()) {
+            val item = readValue(reader) as? JSONObject
+            count++
+            if (item == null) continue
+            deque.addLast(parseMessage(item))
+            while (deque.size > MAX_MESSAGES) {
+                deque.removeFirst()
+            }
+        }
+        reader.endArray()
+        val seen = mutableSetOf<String>()
+        val deduped = deque.map { message ->
+            if (seen.add(message.id)) {
+                message
+            } else {
+                message.copy(
+                    id = UUID.randomUUID().toString(),
+                ).also { seen.add(it.id) }
+            }
+        }
+        return deduped to count
+    }
+
+    private fun parseMessage(
+        item: JSONObject,
+    ): ReiIaMessage = ReiIaHistoryWindow.capMessage(
+        ReiIaMessage(
+            id = item.optString("id")
+                .ifBlank { UUID.randomUUID().toString() },
+            fromUser = item.optBoolean("fromUser"),
+            text = item.optString("text"),
+            sourceLabel = item.optString("source")
+                .take(80).ifBlank { null },
+            originLabel = item.optString("origin")
+                .take(80).ifBlank { null },
+            cards = parseCards(item.optJSONArray("cards")),
+            chips = parseStrings(item.optJSONArray("chips")),
+            linkBoxes = parseLinkBoxes(
+                item.optJSONArray("linkBoxes"),
+            ),
+            createdAtMs = item.optLong("at", 0L),
+            memoryProposal = item
+                .optString("memoryProposal")
+                .ifBlank { null },
+        ),
+    )
+
+    /**
+     * Subarvore pequena (1 mensagem/contexto/settings) com
+     * tetos: string ate 4000, array ate [arrayCap], objeto
+     * ate 64 chaves, profundidade ate 12. Nunca o arquivo.
+     */
+    private fun readValue(
+        reader: JsonReader,
+        depth: Int = 0,
+        arrayCap: Int = 128,
+    ): Any? {
+        if (depth > 12) {
+            reader.skipValue()
+            return null
+        }
+        return when (reader.peek()) {
+            JsonToken.BEGIN_OBJECT -> {
+                val obj = JSONObject()
+                reader.beginObject()
+                var keys = 0
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    if (keys < 64) {
+                        obj.put(
+                            name,
+                            readValue(
+                                reader, depth + 1,
+                                arrayCap,
+                            ) ?: JSONObject.NULL,
+                        )
+                        keys++
+                    } else {
+                        reader.skipValue()
+                    }
+                }
+                reader.endObject()
+                obj
+            }
+            JsonToken.BEGIN_ARRAY -> {
+                val array = JSONArray()
+                reader.beginArray()
+                var items = 0
+                while (reader.hasNext()) {
+                    if (items < arrayCap) {
+                        array.put(
+                            readValue(
+                                reader, depth + 1,
+                                arrayCap,
+                            ) ?: JSONObject.NULL,
+                        )
+                        items++
+                    } else {
+                        reader.skipValue()
+                    }
+                }
+                reader.endArray()
+                array
+            }
+            JsonToken.STRING -> reader.nextString()
+                .take(ReiIaHistoryWindow.MAX_TEXT)
+            JsonToken.NUMBER -> {
+                val raw = reader.nextString()
+                raw.toLongOrNull()
+                    ?: raw.toDoubleOrNull()
+                    ?: 0L
+            }
+            JsonToken.BOOLEAN -> reader.nextBoolean()
+            JsonToken.NULL -> {
+                reader.nextNull()
+                JSONObject.NULL
+            }
+            else -> {
+                reader.skipValue()
+                null
+            }
+        }
+    }
+
+    private fun writeValue(
+        writer: JsonWriter,
+        value: Any?,
+    ) {
+        when (value) {
+            null, JSONObject.NULL -> writer.nullValue()
+            is JSONObject -> {
+                writer.beginObject()
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    writer.name(key)
+                    writeValue(writer, value.opt(key))
+                }
+                writer.endObject()
+            }
+            is JSONArray -> {
+                writer.beginArray()
+                for (i in 0 until value.length()) {
+                    writeValue(writer, value.opt(i))
+                }
+                writer.endArray()
+            }
+            is String -> writer.value(value)
+            is Boolean -> writer.value(value)
+            is Number -> writer.value(value)
+            else -> writer.value(value.toString())
         }
     }
 
@@ -156,61 +642,151 @@ class ReiIaStore(context: Context) {
             f.parentFile,
             f.name + ".bak-" + System.currentTimeMillis(),
         )
-        if (!f.renameTo(bak)) f.copyTo(bak)
+        // So rename: copiar arquivo inflado pode estourar.
+        f.renameTo(bak)
     }
 
+    /**
+     * Save em streaming: escreve o temp campo a campo.
+     * Conversa resumida (truncated) e copiada do arquivo
+     * atual trecho a trecho (1 conversa por vez), entao
+     * abrir leve nunca apaga historico ao salvar. Raiz
+     * messages fica [] (sem duplicar a ativa).
+     */
     suspend fun save(state: ReiIaState) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                runCatching {
-                    val root = JSONObject()
-                    root.put("context", contextJson(state.context))
-                    // Ativa so em conversations: raiz
-                    // duplicada inflava arquivo e parse.
-                    root.put("messages", JSONArray())
-                    // Conversas (histórico + ativa sincronizada com messages).
-                    val activeId = state.activeConversationId.ifBlank { UUID.randomUUID().toString() }
-                    val synced = state.conversations
-                        .filter { it.id != activeId }
-                        .plus(
-                            ReiConversation(
-                                id = activeId,
-                                messages = state.messages.takeLast(MAX_MESSAGES),
-                                context = state.context,
-                                updatedAtMs = System.currentTimeMillis(),
-                            ),
-                        )
-                        .takeLast(MAX_CONVERSATIONS)
-                    val convArray = JSONArray()
-                    synced.forEach { conv ->
-                        convArray.put(
-                            JSONObject()
-                                .put("id", conv.id)
-                                .put("updatedAt", conv.updatedAtMs)
-                                .put("context", contextJson(conv.context))
-                                .put("messages", messagesJson(conv.messages)),
-                        )
-                    }
-                    root.put("conversations", convArray)
-                    root.put("activeConversationId", activeId)
-                    root.put("memories", JSONArray(state.memories.take(MAX_MEMORIES).map { it.take(200) }))
-                    root.put(
-                        "settings",
-                        JSONObject()
-                            .put("personality", state.settings.personality.id)
-                            .put("memoryEnabled", true)
-                            .put("transparencySeen", state.settings.transparencySeen),
-                    )
-                    file.parentFile?.mkdirs()
-                    val json = root.toString()
-                    val temp = File(file.parentFile, file.name + ".tmp")
-                    temp.writeText(json)
-                    if (!temp.renameTo(file)) {
-                        file.writeText(json)
-                        temp.delete()
+                try {
+                    saveLocked(state)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Falha de save nao derruba a conversa.
+                } catch (e: OutOfMemoryError) {
+                    // Idem: arquivo anterior fica intacto.
+                }
+            }
+        }
+    }
+
+    private fun saveLocked(state: ReiIaState) {
+        val activeId = state.activeConversationId
+            .ifBlank { UUID.randomUUID().toString() }
+        val synced = state.conversations
+            .filter { it.id != activeId }
+            .plus(
+                ReiConversation(
+                    id = activeId,
+                    messages = state.messages
+                        .takeLast(MAX_MESSAGES),
+                    context = state.context,
+                    updatedAtMs = System.currentTimeMillis(),
+                    truncated = false,
+                    messageCount = state.messages.size,
+                ),
+            )
+            .takeLast(MAX_CONVERSATIONS)
+        val truncatedIds = synced
+            .filter { it.truncated }
+            .map { it.id }
+            .toHashSet()
+        file.parentFile?.mkdirs()
+        val temp = File(file.parentFile, file.name + ".tmp")
+        val writtenTruncated = mutableSetOf<String>()
+        FileOutputStream(temp).use { output ->
+            val writer = JsonWriter(
+                OutputStreamWriter(output, Charsets.UTF_8),
+            )
+            writer.beginObject()
+            writer.name("context")
+            writeValue(writer, contextJson(state.context))
+            writer.name("messages")
+            writer.beginArray()
+            writer.endArray()
+            writer.name("conversations")
+            writer.beginArray()
+            // Resumidas primeiro, copiadas do disco; inteiras
+            // (incl. ativa) depois. Ordem nao muda historico
+            // (ordenado por updatedAt) nem a ativa (por id).
+            if (truncatedIds.isNotEmpty() && file.isFile) {
+                streamRoot { reader, name ->
+                    if (name == "conversations") {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            val conv = readValue(
+                                reader,
+                                arrayCap = 1000,
+                            ) as? JSONObject
+                            val convId = conv
+                                ?.optString("id")
+                            if (conv != null &&
+                                convId in truncatedIds &&
+                                writtenTruncated
+                                    .add(convId!!)
+                            ) {
+                                writeValue(writer, conv)
+                            }
+                        }
+                        reader.endArray()
+                        true
+                    } else {
+                        false
                     }
                 }
             }
+            synced.forEach { conv ->
+                if (conv.truncated &&
+                    conv.id in writtenTruncated
+                ) {
+                    return@forEach
+                }
+                writer.beginObject()
+                writer.name("id").value(conv.id)
+                writer.name("updatedAt")
+                    .value(conv.updatedAtMs)
+                writer.name("context")
+                writeValue(writer, contextJson(conv.context))
+                writer.name("messages")
+                writeValue(
+                    writer, messagesJson(conv.messages),
+                )
+                writer.endObject()
+            }
+            writer.endArray()
+            writer.name("activeConversationId")
+                .value(activeId)
+            writer.name("memories")
+            writeValue(
+                writer,
+                JSONArray(
+                    state.memories.take(MAX_MEMORIES)
+                        .map { it.take(200) },
+                ),
+            )
+            writer.name("settings")
+            writeValue(
+                writer,
+                JSONObject()
+                    .put(
+                        "personality",
+                        state.settings.personality.id,
+                    )
+                    .put("memoryEnabled", true)
+                    .put(
+                        "transparencySeen",
+                        state.settings.transparencySeen,
+                    ),
+            )
+            writer.endObject()
+            writer.flush()
+        }
+        if (!temp.renameTo(file)) {
+            FileInputStream(temp).use { input ->
+                FileOutputStream(file).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            temp.delete()
         }
     }
 
@@ -218,14 +794,12 @@ class ReiIaStore(context: Context) {
     suspend fun clearAll() {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                runCatching {
-                    file.delete()
-                    File(file.parentFile, file.name + ".tmp").delete()
-                    // Apagar tudo apaga quarentenas tambem.
-                    file.parentFile?.listFiles()
-                        ?.filter { it.name.startsWith(file.name + ".bak") }
-                        ?.forEach { it.delete() }
-                }
+                file.delete()
+                File(file.parentFile, file.name + ".tmp").delete()
+                // Apagar tudo apaga quarentenas tambem.
+                file.parentFile?.listFiles()
+                    ?.filter { it.name.startsWith(file.name + ".bak") }
+                    ?.forEach { it.delete() }
             }
         }
     }
@@ -238,40 +812,21 @@ class ReiIaStore(context: Context) {
             val url = o.optString("u")
             // So URL publica AniList volta do historico.
             if (!url.startsWith("https://anilist.co/")) continue
-            out += ReiLinkBox(o.optString("t"), o.optString("s").ifBlank { null }, url)
-        }
-        return out
-    }
-
-    private fun parseMessages(array: JSONArray?): List<ReiIaMessage> {
-        if (array == null) return emptyList()
-        val messages = mutableListOf<ReiIaMessage>()
-        for (i in maxOf(0, array.length() - MAX_MESSAGES)
-            until array.length()) {
-            val item = array.optJSONObject(i) ?: continue
-            messages += ReiIaMessage(
-                id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
-                fromUser = item.optBoolean("fromUser"),
-                text = item.optString("text").take(4000),
-                sourceLabel = item.optString("source").ifBlank { null },
-                originLabel = item.optString("origin").ifBlank { null },
-                cards = parseCards(item.optJSONArray("cards")),
-                chips = parseStrings(item.optJSONArray("chips")),
-                linkBoxes = parseLinkBoxes(item.optJSONArray("linkBoxes")),
-                createdAtMs = item.optLong("at", 0L),
-                memoryProposal = item.optString("memoryProposal").ifBlank { null },
+            // Teto de titulo/subtitulo na leitura tambem:
+            // historico antigo pode ter caixinha gigante.
+            out += ReiLinkBox(
+                o.optString("t")
+                    .take(ReiIaHistoryWindow.MAX_LINK_TITLE),
+                o.optString("s")
+                    .take(
+                        ReiIaHistoryWindow
+                            .MAX_LINK_SUBTITLE,
+                    )
+                    .ifBlank { null },
+                url.take(ReiIaHistoryWindow.MAX_LINK_URL),
             )
         }
-        // IDs duplicados no historico derrubam a
-        // LazyColumn (key repetida): desduplica na
-        // leitura, preservando ordem e conteudo.
-        val seen = mutableSetOf<String>()
-        return messages.takeLast(MAX_MESSAGES).map { m ->
-            if (seen.add(m.id)) m
-            else m.copy(
-                id = UUID.randomUUID().toString(),
-            ).also { seen.add(it.id) }
-        }
+        return out
     }
 
     private fun messagesJson(list: List<ReiIaMessage>): JSONArray {
@@ -292,8 +847,8 @@ class ReiIaStore(context: Context) {
                 cards.put(
                     JSONObject()
                         .put("animeId", card.animeId)
-                        .put("title", card.title)
-                        .put("detail", card.detail ?: "")
+                        .put("title", card.title.take(160))
+                        .put("detail", card.detail?.take(500) ?: "")
                         .put("favorite", card.favorite)
                         .put("year", card.year ?: 0)
                         .put("genres", JSONArray(card.genres.take(6)))
@@ -432,8 +987,8 @@ class ReiIaStore(context: Context) {
             array.put(
                 JSONObject()
                     .put("animeId", card.animeId)
-                    .put("title", card.title)
-                    .put("detail", card.detail ?: "")
+                    .put("title", card.title.take(160))
+                    .put("detail", card.detail?.take(500) ?: "")
                     .put("favorite", card.favorite)
                     .put("year", card.year ?: 0)
                     .put("genres", JSONArray(card.genres.take(6)))

@@ -1148,7 +1148,10 @@ object ReiIntentClassifier {
             // treino de 256 mil docs nao compete com a
             // abertura da tela/home pesada; modelo
             // embutido responde enquanto isso.
-            runCatching { Thread.sleep(8_000) }
+            // 60s: nunca treina na abertura da conversa
+            // (regressao A15 fechava ~8s apos abrir). O
+            // modelo embutido responde esse tempo todo.
+            runCatching { Thread.sleep(60_000) }
             // Memoria apertada: fica no embutido, sem
             // pico do corpus competindo com o app.
             val am = appContext.getSystemService(
@@ -1156,9 +1159,13 @@ object ReiIntentClassifier {
             ) as? ActivityManager
             val info = ActivityManager.MemoryInfo()
             am?.getMemoryInfo(info)
+            val runtime = Runtime.getRuntime()
+            val usableFree = runtime.freeMemory() +
+                (runtime.maxMemory() -
+                    runtime.totalMemory())
             if (!shouldTrainCorpus(
                     info.availMem, info.lowMemory,
-                    Runtime.getRuntime().maxMemory(),
+                    runtime.maxMemory(), usableFree,
                 )
             ) {
                 Log.w(TAG, "corpus pulado: memoria")
@@ -1202,9 +1209,11 @@ object ReiIntentClassifier {
         availBytes: Long,
         lowMemory: Boolean,
         maxHeapBytes: Long,
+        usableFreeBytes: Long = Long.MAX_VALUE,
     ): Boolean = !lowMemory &&
-        availBytes >= 384L * 1024 * 1024 &&
-        maxHeapBytes >= 192L * 1024 * 1024
+        availBytes >= 512L * 1024 * 1024 &&
+        maxHeapBytes >= 256L * 1024 * 1024 &&
+        usableFreeBytes >= 128L * 1024 * 1024
 
     /**
      * Treina embutido (peso [EMBEDDED_WEIGHT]) + corpus parseado

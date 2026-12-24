@@ -1356,5 +1356,6 @@
     <string name="reiia_memory_confirm">Guardar</string>
     <string name="reiia_memory_dismiss">Não guardar</string>
     <string name="reiia_card_gone">Não está mais na biblioteca</string>
+    <string name="reiia_earlier_messages">Ver mensagens anteriores (%1$d)</string>
     <string name="reiia_now">Rei · agora</string>
 </resources>
