@@ -329,7 +329,7 @@ jobs:
           # Roku uses separate host-side Python tools; none belong to the Android APK.
           # Allow only these exact source files. Keep rejecting all Python bytecode
           # and unexpected Python files everywhere else, including within Android.
-          unexpected_python="$(find . -path './.git' -prune -o -path './build' -prune -o -type f \( -name '*.py' -o -name '*.pyc' \) ! -path './roku/tools/package.py' ! -path './roku/tools/share.py' ! -path './roku/tools/test_share.py' -print)"
+          unexpected_python="$(find . -path './.git' -prune -o -path './build' -prune -o -type f \( -name '*.py' -o -name '*.pyc' \) ! -path './roku/tools/package.py' ! -path './roku/tools/share.py' ! -path './roku/tools/test_share.py' ! -path './scripts/check_dex_registers.py' -print)"
           if [[ -n "$unexpected_python" ]]; then
             echo "Unexpected Python source/bytecode remains in the repository:"
             printf '%s\n' "$unexpected_python"
