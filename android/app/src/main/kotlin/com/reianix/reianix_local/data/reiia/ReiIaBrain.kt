@@ -958,7 +958,7 @@ class ReiIaBrain(
                     "mascote e " +
                     "assistente virtual do ReiAnix, " +
                     "criado pela equipe do Reinan. " +
-                    "Meu forte é sua biblioteca e a " +
+                    Meu forte é sua biblioteca local e a " +
                     "comunidade do AniList — quer uma " +
                     "recomendação pra hoje?",
                 chips = listOf(
@@ -1084,6 +1084,8 @@ class ReiIaBrain(
         if (containsAny(
                 q, "apagar memoria", "apaga memoria",
                 "apagar a memoria", "limpar memoria",
+                "apago a memoria", "apago memoria",
+                "apago a conversa", "apagar a conversa",
                 "onde apaga", "apagar conversa",
                 "apaga conversa", "nova conversa",
                 "historico de conversas",
@@ -1410,8 +1412,8 @@ class ReiIaBrain(
             val frases = texto.split(
                 Regex("(?<=[.!?]) "),
             ).filter { it.isNotBlank() }
-            if (frases.size > 3) {
-                texto = frases.take(3)
+            if (frases.size > 4) {
+                texto = frases.take(4)
                     .joinToString(" ").trim()
             }
         }

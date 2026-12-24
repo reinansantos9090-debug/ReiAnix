@@ -1143,6 +1143,11 @@ object ReiIntentClassifier {
         }
         val appContext = context.applicationContext
         Thread({
+            // Crash flutuante Galaxy A15 (2026-12-24):
+            // treino de 256 mil docs nao compete com a
+            // abertura da tela/home pesada; modelo
+            // embutido responde enquanto isso.
+            runCatching { Thread.sleep(8_000) }
             val ok = runCatching {
                 loadCorpus {
                     sequence {

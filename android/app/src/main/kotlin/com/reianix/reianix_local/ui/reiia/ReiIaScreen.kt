@@ -406,7 +406,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     }
 
     LaunchedEffect(store) {
-        val loaded = store.load()
+        // Crash flutuante (video 2026-12-24): abrir o Rei
+        // nunca derruba o app — qualquer falha de load/
+        // checagem degrada pra conversa vazia.
+        val loaded = runCatching { store.load() }
+            .getOrElse { ReiIaState() }
         // Card antigo degrada se o anime saiu da biblioteca.
         suspend fun checkCards(list: List<ReiIaMessage>) = list.map { message ->
             if (message.cards.isEmpty()) message
@@ -426,16 +430,22 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             focusTitle = loaded.context.focusTitle,
             pendingCandidates = loaded.context.pendingCandidates,
         )
+        // So a conversa ativa checa cards no banco:
+        // historico inteiro na abertura pesava e
+        // multiplicava consulta por card antigo.
         state = loaded.copy(
-            messages = checkCards(loaded.messages),
-            conversations = loaded.conversations.map { it.copy(messages = checkCards(it.messages)) },
+            messages = runCatching {
+                checkCards(loaded.messages)
+            }.getOrElse { loaded.messages },
             settings = loaded.settings.copy(memoryEnabled = true),
         )
     }
 
     val messages = state?.messages.orEmpty()
     LaunchedEffect(messages.size, busy) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size)
+        if (messages.isNotEmpty()) listState.animateScrollToItem(
+            (messages.size - 1).coerceAtLeast(0),
+        )
     }
 
     fun send(text: String) {

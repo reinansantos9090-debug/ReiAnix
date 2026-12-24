@@ -121,7 +121,6 @@ class ReiIaStore(context: Context) {
                             .put("at", message.createdAtMs)
                             .put("memoryProposal", message.memoryProposal?.take(200) ?: "")
                             .put("chips", JSONArray(message.chips.take(6).map { it.take(120) }))
-                .put("linkBoxes", JSONArray(message.linkBoxes.take(8).map { JSONObject().put("t", it.title.take(160)).put("s", it.subtitle?.take(80) ?: "").put("u", it.url.take(200)) }))
                             .put("linkBoxes", JSONArray(message.linkBoxes.take(8).map { JSONObject().put("t", it.title.take(160)).put("s", it.subtitle?.take(80) ?: "").put("u", it.url.take(200)) }))
                         val cards = JSONArray()
                         message.cards.take(REI_MAX_CARDS).forEach { card ->
@@ -235,7 +234,15 @@ class ReiIaStore(context: Context) {
                 memoryProposal = item.optString("memoryProposal").ifBlank { null },
             )
         }
-        return messages.takeLast(MAX_MESSAGES)
+        // IDs duplicados no historico derrubam a
+        // LazyColumn (key repetida): desduplica na
+        // leitura, preservando ordem e conteudo.
+        val seen = mutableSetOf<String>()
+        return messages.takeLast(MAX_MESSAGES).map { m ->
+            if (seen.add(m.id)) m
+            else m.copy(id = m.id + "-" + seen.size)
+                .also { seen.add(it.id) }
+        }
     }
 
     private fun messagesJson(list: List<ReiIaMessage>): JSONArray {
@@ -250,6 +257,7 @@ class ReiIaStore(context: Context) {
                 .put("at", message.createdAtMs)
                 .put("memoryProposal", message.memoryProposal?.take(200) ?: "")
                 .put("chips", JSONArray(message.chips.take(6).map { it.take(120) }))
+                .put("linkBoxes", JSONArray(message.linkBoxes.take(8).map { JSONObject().put("t", it.title.take(160)).put("s", it.subtitle?.take(80) ?: "").put("u", it.url.take(200)) }))
             val cards = JSONArray()
             message.cards.take(REI_MAX_CARDS).forEach { card ->
                 cards.put(
