@@ -86,12 +86,11 @@ internal object ReiFloatingButtonSpec {
  * 64dp expanded (fixed at the expanded height so the button never jumps
  * when the floating bar collapses to 48dp while scrolling).
  */
-internal fun reiFloatingBottomClearance(bar: ReiFloatingNavBar): Dp = when (bar) {
-    ReiFloatingNavBar.CLASSIC -> 64.dp + ReiFloatingButtonSpec.gapAboveBar
-    ReiFloatingNavBar.CAPSULES -> 80.dp + ReiFloatingButtonSpec.gapAboveBar
-    ReiFloatingNavBar.FLOATING -> 78.dp + ReiFloatingButtonSpec.gapAboveBar
-    ReiFloatingNavBar.NONE -> ReiFloatingButtonSpec.bottomMarginNoBar
-}
+// Posicao FIXA global (Reinan 21:55): mesmo canto inferior direito
+// acima da barra em toda aba/tela, inclusive detalhes sem barra.
+// Antes NONE usava 16dp e o icone descia nos detalhes.
+internal fun reiFloatingBottomClearance(bar: ReiFloatingNavBar): Dp =
+    78.dp + ReiFloatingButtonSpec.gapAboveBar
 
 /**
  * Value for LocalFloatingNavClearance. Without the button this preserves the

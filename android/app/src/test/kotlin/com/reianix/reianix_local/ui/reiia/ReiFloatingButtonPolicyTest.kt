@@ -18,10 +18,10 @@ class ReiFloatingButtonPolicyTest {
     @Test
     fun clearanceSitsAboveEachBottomBarStyle() {
         // Bar height + 12dp gap; navigationBarsPadding adds the system inset.
-        assertEquals(76.dp, reiFloatingBottomClearance(ReiFloatingNavBar.CLASSIC))
-        assertEquals(92.dp, reiFloatingBottomClearance(ReiFloatingNavBar.CAPSULES))
+        assertEquals(90.dp, reiFloatingBottomClearance(ReiFloatingNavBar.CLASSIC))
+        assertEquals(90.dp, reiFloatingBottomClearance(ReiFloatingNavBar.CAPSULES))
         assertEquals(90.dp, reiFloatingBottomClearance(ReiFloatingNavBar.FLOATING))
-        assertEquals(16.dp, reiFloatingBottomClearance(ReiFloatingNavBar.NONE))
+        assertEquals(90.dp, reiFloatingBottomClearance(ReiFloatingNavBar.NONE))
     }
 
     @Test
