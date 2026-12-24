@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.data.reiia
 
+import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
 import java.text.Normalizer
@@ -1148,8 +1149,23 @@ object ReiIntentClassifier {
             // abertura da tela/home pesada; modelo
             // embutido responde enquanto isso.
             runCatching { Thread.sleep(8_000) }
+            // Memoria apertada: fica no embutido, sem
+            // pico do corpus competindo com o app.
+            val am = appContext.getSystemService(
+                Context.ACTIVITY_SERVICE,
+            ) as? ActivityManager
+            val info = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(info)
+            if (!shouldTrainCorpus(
+                    info.availMem, info.lowMemory,
+                    Runtime.getRuntime().maxMemory(),
+                )
+            ) {
+                Log.w(TAG, "corpus pulado: memoria")
+                return@Thread
+            }
             val ok = runCatching {
-                loadCorpus {
+                loadCorpus(minCorpusDocs = 200_000) {
                     sequence {
                         val reader = appContext.assets
                             .open(CORPUS_ASSET)
@@ -1181,6 +1197,15 @@ object ReiIntentClassifier {
         }.start()
     }
 
+    /** Guarda de memoria do treino (pura, testavel). */
+    internal fun shouldTrainCorpus(
+        availBytes: Long,
+        lowMemory: Boolean,
+        maxHeapBytes: Long,
+    ): Boolean = !lowMemory &&
+        availBytes >= 384L * 1024 * 1024 &&
+        maxHeapBytes >= 192L * 1024 * 1024
+
     /**
      * Treina embutido (peso [EMBEDDED_WEIGHT]) + corpus parseado
      * de [linesProvider] e, se veio doc válido do asset, troca o
@@ -1189,14 +1214,34 @@ object ReiIntentClassifier {
      * Devolve false sem trocar nada se o asset não trouxe doc.
      */
     internal fun loadCorpus(
+        minCorpusDocs: Int = 0,
         linesProvider: () -> Sequence<String>,
     ): Boolean {
         val startNs = System.nanoTime()
+        var corpusDocs = 0
+        val porIntencao = mutableMapOf<ReiIntent, Int>()
         val trained = trainWeighted {
             embeddedDocs(EMBEDDED_WEIGHT) +
-                parseCorpus(linesProvider())
+                parseCorpus(linesProvider()).map { doc ->
+                    corpusDocs++
+                    porIntencao[doc.intent] =
+                        (porIntencao[doc.intent] ?: 0) + 1
+                    doc
+                }
         }
         if (trained.exampleCount <= embeddedExampleCount) {
+            return false
+        }
+        // Asset truncado/quebrado nao substitui o
+        // embutido: volume e todas intencoes presentes.
+        if (minCorpusDocs > 0 && (
+                corpusDocs < minCorpusDocs ||
+                    ReiIntent.entries.any {
+                        (porIntencao[it] ?: 0) <
+                            minCorpusDocs / 20
+                    }
+                )
+        ) {
             return false
         }
         // treinoMs antes do modelo: quem lê o marcador já
@@ -1333,14 +1378,49 @@ object ReiIntentClassifier {
     internal fun trainWeighted(
         docsProvider: () -> Sequence<WeightedExample>,
     ): Model {
+        // Uma passada so: df + contagens brutas por
+        // intencao sao estatisticas suficientes; idf
+        // entra depois, multiplicando no lugar. Antes
+        // eram duas passadas (512 mil docs parseados).
         var nWeighted = 0.0
         var docCount = 0
         val df = HashMap<String, Double>()
+        val canonical = HashMap<String, String>()
+        val counts = ReiIntent.entries.associateWith {
+            HashMap<String, Double>()
+        }
+        val docCounts = ReiIntent.entries.associateWith { 0.0 }
+            .toMutableMap()
         for (doc in docsProvider()) {
             nWeighted += doc.weight
             docCount++
-            for (f in features(normalize(doc.text)).toSet()) {
-                df[f] = (df[f] ?: 0.0) + doc.weight
+            docCounts[doc.intent] =
+                docCounts.getValue(doc.intent) + doc.weight
+            val perFeature = HashMap<String, Int>()
+            for (f in features(normalize(doc.text))) {
+                perFeature[f] = (perFeature[f] ?: 0) + 1
+            }
+            val classCounts = counts.getValue(doc.intent)
+            for ((f, c) in perFeature) {
+                val key = canonical.getOrPut(f) { f }
+                df[key] = (df[key] ?: 0.0) + doc.weight
+                classCounts[key] =
+                    (classCounts[key] ?: 0.0) +
+                        doc.weight * (1.0 + ln(c.toDouble()))
+            }
+        }
+        canonical.clear()
+        // Poda feature rara de corpus sintetico
+        // (df <= 0.1: uma ocorrencia peso baixo):
+        // vocabulario e RAM caem sem tocar embutido.
+        val raras = df.entries
+            .filter { it.value <= 0.1 }
+            .map { it.key }
+        for (f in raras) df.remove(f)
+        if (raras.isNotEmpty()) {
+            val raraSet = raras.toHashSet()
+            for (map in counts.values) {
+                map.keys.removeAll(raraSet)
             }
         }
         for (e in df.entries) {
@@ -1350,35 +1430,16 @@ object ReiIntentClassifier {
         }
         val idf: Map<String, Double> = df
         val vocab = df.size
-        // Chave canônica por feature: as tabelas por intenção
-        // reusam a mesma String do idf em vez de uma cópia por
-        // intenção (vocab ~107 mil com o corpus, RAM do A15).
-        val canonical = HashMap<String, String>(vocab * 2)
-        for (key in idf.keys) canonical[key] = key
-        val counts = ReiIntent.entries.associateWith {
-            HashMap<String, Double>()
-        }
         val totals = ReiIntent.entries.associateWith { 0.0 }
             .toMutableMap()
-        val docCounts = ReiIntent.entries.associateWith { 0.0 }
-            .toMutableMap()
-        for (doc in docsProvider()) {
-            docCounts[doc.intent] =
-                docCounts.getValue(doc.intent) + doc.weight
-            val perFeature = HashMap<String, Int>()
-            for (f in features(normalize(doc.text))) {
-                perFeature[f] = (perFeature[f] ?: 0) + 1
+        for ((intent, map) in counts) {
+            var total = 0.0
+            for (e in map.entries) {
+                val w = e.value * idf.getValue(e.key)
+                e.setValue(w)
+                total += w
             }
-            val classCounts = counts.getValue(doc.intent)
-            for ((f, c) in perFeature) {
-                val w = doc.weight *
-                    (1.0 + ln(c.toDouble())) * idf.getValue(f)
-                val key = canonical.getValue(f)
-                classCounts[key] =
-                    (classCounts[key] ?: 0.0) + w
-                totals[doc.intent] =
-                    totals.getValue(doc.intent) + w
-            }
+            totals[intent] = total
         }
         val logProb = ReiIntent.entries.associateWith { intent ->
             val denom = totals.getValue(intent) + ALPHA * vocab

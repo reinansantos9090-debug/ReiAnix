@@ -325,6 +325,63 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     // Menu ⋮ (itens definidos pelo Reinan): Nova conversa, Histórico de
     // conversas, Apagar conversa, Apagar Memória. Memória sempre ativada,
     // sem switch/folha antiga.
+    // Cards removidos: consulta distinta fora da main,
+    // depois de publicar a conversa; patch guardado
+    // por conversa + id da mensagem (nao sobrescreve
+    // envio/troca/exclusao que aconteceu no meio).
+    fun checkCardsAsync(
+        conversationId: String,
+        messages: List<ReiIaMessage>,
+    ) {
+        val ids = messages.flatMap { it.cards }
+            .map { it.animeId }.filter { it > 0 }.distinct()
+        if (ids.isEmpty()) return
+        scope.launch {
+            val removidos = ids.filter {
+                gatewayForCards.cardRemovido(it) == true
+            }.toHashSet()
+            if (removidos.isEmpty()) return@launch
+            val current = state ?: return@launch
+            if (current.activeConversationId !=
+                conversationId
+            ) {
+                return@launch
+            }
+            fun patch(list: List<ReiIaMessage>) =
+                list.map { message ->
+                    if (message.cards.none {
+                            it.animeId in removidos
+                        }
+                    ) {
+                        message
+                    } else {
+                        message.copy(
+                            cards = message.cards.map { card ->
+                                if (card.animeId in removidos) {
+                                    card.copy(
+                                        gone = true,
+                                        coverPath = null,
+                                    )
+                                } else {
+                                    card
+                                }
+                            },
+                        )
+                    }
+                }
+            state = current.copy(
+                messages = patch(current.messages),
+                conversations = current.conversations.map {
+                    if (it.id == conversationId) {
+                        it.copy(messages = patch(it.messages))
+                    } else {
+                        it
+                    }
+                },
+            )
+        }
+    }
+
     fun archived(current: ReiIaState): List<ReiConversation> {
         val activeId = current.activeConversationId.ifBlank { UUID.randomUUID().toString() }
         val snapshot = ReiConversation(
@@ -375,6 +432,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 activeConversationId = conversation.id,
             ),
         )
+        checkCardsAsync(conversation.id, conversation.messages)
     }
 
     fun deleteConversation() {
@@ -413,17 +471,6 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         // checagem degrada pra conversa vazia.
         val loaded = runCatching { store.load() }
             .getOrElse { ReiIaState() }
-        // Card antigo degrada se o anime saiu da biblioteca.
-        suspend fun checkCards(list: List<ReiIaMessage>) = list.map { message ->
-            if (message.cards.isEmpty()) message
-            else message.copy(
-                cards = message.cards.map { card ->
-                    if (card.animeId > 0 && !gatewayForCards.existe(card.animeId)) {
-                        card.copy(gone = true, coverPath = null)
-                    } else card
-                },
-            )
-        }
         // pAQ: load foco — fechar/reabrir
         // restaura alvo do follow-up (Bug3).
         session = session.copy(
@@ -432,14 +479,13 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             focusTitle = loaded.context.focusTitle,
             pendingCandidates = loaded.context.pendingCandidates,
         )
-        // So a conversa ativa checa cards no banco:
-        // historico inteiro na abertura pesava e
-        // multiplicava consulta por card antigo.
+        // Publica ja; cards checam depois, fora da
+        // main, sem prender abertura no spinner.
         state = loaded.copy(
-            messages = runCatching {
-                checkCards(loaded.messages)
-            }.getOrElse { loaded.messages },
             settings = loaded.settings.copy(memoryEnabled = true),
+        )
+        checkCardsAsync(
+            loaded.activeConversationId, loaded.messages,
         )
     }
 

@@ -261,6 +261,42 @@ class ReiIntentClassifierTest {
     }
 
     @Test
+    fun `guarda memoria e poda feature rara`() {
+        assertTrue(
+            ReiIntentClassifier.shouldTrainCorpus(
+                512L * 1024 * 1024, false,
+                256L * 1024 * 1024,
+            ),
+        )
+        assertFalse(
+            ReiIntentClassifier.shouldTrainCorpus(
+                512L * 1024 * 1024, true,
+                256L * 1024 * 1024,
+            ),
+        )
+        assertFalse(
+            ReiIntentClassifier.shouldTrainCorpus(
+                100L * 1024 * 1024, false,
+                256L * 1024 * 1024,
+            ),
+        )
+        val modelo = ReiIntentClassifier.trainWeighted {
+            sequenceOf(
+                ReiIntentClassifier.WeightedExample(
+                    ReiIntent.SOCIAL,
+                    "oi tudo bem", 1.0,
+                ),
+                ReiIntentClassifier.WeightedExample(
+                    ReiIntent.OUTRO,
+                    "xilofone roxo unico", 0.05,
+                ),
+            )
+        }
+        assertFalse("xilofone" in modelo.idf)
+        assertTrue("oi" in modelo.idf)
+    }
+
+    @Test
     fun `loadCorpus vazio degrada pro embutido e valido troca`() {
         ReiIntentClassifier.resetForTest()
         try {

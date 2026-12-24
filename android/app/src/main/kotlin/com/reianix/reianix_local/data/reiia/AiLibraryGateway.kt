@@ -12,7 +12,9 @@ import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryQueryResult
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import org.json.JSONArray
 import java.text.Normalizer
@@ -1792,7 +1794,20 @@ class AiLibraryGateway(
         }
     }
 
-    suspend fun existe(animeId: Long): Boolean = anime(animeId) != null
+    /**
+     * Card removido da biblioteca? true = removido,
+     * false = existe, null = falha de leitura (preservar
+     * card; indisponivel nao e removido). SQLite fora
+     * da main thread.
+     */
+    suspend fun cardRemovido(animeId: Long): Boolean? =
+        withContext(Dispatchers.IO) {
+            when (deps.libraryQueryService.animeById(animeId)) {
+                is ReiAnixLibraryQueryResult.Success -> false
+                is ReiAnixLibraryQueryResult.NotFound -> true
+                else -> null
+            }
+        }
 
     private suspend fun anime(id: Long): ReiAnixAnimeRecord? =
         when (val r = deps.libraryQueryService.animeById(id)) {
