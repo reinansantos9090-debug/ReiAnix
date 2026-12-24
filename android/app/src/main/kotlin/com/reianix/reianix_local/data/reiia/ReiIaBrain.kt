@@ -8490,6 +8490,9 @@ class ReiIaBrain(
         )
         // p16: fora do mapa expandido — residuo de copa/receita/cachorro/
         // traducao nunca vira busca de titulo (treinopro-r3d#19/#21/#22).
+        val falaRespeito = Regex(
+            """\b(fala a respeito|o que fala|me fala dele|me fala dela)\b""",
+        ).containsMatchIn(q)
         val foraDoMapa = containsAny(
             q, "capital", "quem inventou", "quantos habitantes", "presidente",
             "piada", "bolo", "receita", "moeda de", "maior pais",
@@ -8497,7 +8500,8 @@ class ReiIaBrain(
             "cachorro", "comeu chocolate", "pronunciar", "como se diz",
             "para japones", "traduza",
             "preco do dolar", "cotacao", "bitcoin",
-        ) || (genreOf(q) != null && qTokenList.size > 5 && !requestVerb)
+        ) || (genreOf(q) != null && qTokenList.size > 5 &&
+            !requestVerb && !falaRespeito)
         // 1. Título plausível na própria frase, em qualquer posição
         //    ("The Seven Knights… como as discussões na comunidade?").
         if (!foraDoMapa) {
@@ -8538,7 +8542,9 @@ class ReiIaBrain(
             ?.let { attempts += withKind(it) }
         // 3. Título da pergunta anterior do usuário (histórico).
         session.history.lastOrNull { it.fromUser }?.text
-            ?.takeIf { pronounContinuation }
+            ?.takeIf {
+                pronounContinuation && residualNovo == null
+            }
             ?.let { normalizeInformal(it) }
             ?.let { extractTitleResidual(it) ?: extractCommunityTitle(it, "geral") }
             ?.let { attempts += withKind(it) }
@@ -21825,7 +21831,14 @@ class ReiIaBrain(
             // frase vence o contexto (print build 10595, Lord
             // apos Oshi respondia Oshi). Sem titulo, pronome
             // segue no contexto pelos caminhos de sempre.
-            if (Regex("""\b(fala a respeito|o que fala)\b""").containsMatchIn(q)) {
+            if (Regex("""\b(fala a respeito|o que fala)\b""").containsMatchIn(q) &&
+                !containsAny(
+                    q, "nota", "review", "resenha", "forum", "feed",
+                    "discussao", "topico", "presta", "vale a pena",
+                    "e bom", "voce acha", "pessoal acha",
+                    "quantos episodios", "quem fez",
+                )
+            ) {
                 val tituloNovo = extractTitleResidual(q)
                     ?.takeIf { titulo ->
                         val ctxTitulo = ctx.communityTitle
@@ -29036,7 +29049,7 @@ class ReiIaBrain(
             // sentimento coletivo, dia de lancamento e progresso nunca
             // sao titulo (treinopro-r4c#3/#8/#25/#28).
             "sugestao", "sugestoes", "curtiu", "curtiram", "recomendou",
-            "respeito", "acerca",
+            "respeito", "acerca", "oque",
             "recomendaram", "dia", "sai", "lanca", "lancamento",
             // p20: residuo aprovou foto — sentimento coletivo no
             // passado e pedido de midia nunca sao titulo (r5a/r5b#25).
