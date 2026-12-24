@@ -1171,7 +1171,7 @@ object ReiIntentClassifier {
                     TAG,
                     "corpus falhou; segue $modelMarker",
                 )
-                initStarted.set(false)
+                // Sem retry no mesmo processo (A15).
             }
         }, "rei-clf-corpus").apply {
             isDaemon = true
@@ -1343,9 +1343,12 @@ object ReiIntentClassifier {
                 df[f] = (df[f] ?: 0.0) + doc.weight
             }
         }
-        val idf = df.mapValues { (_, d) ->
-            ln((1.0 + nWeighted) / (1.0 + d)) + 1.0
+        for (e in df.entries) {
+            e.setValue(
+                ln((1.0 + nWeighted) / (1.0 + e.value)) + 1.0,
+            )
         }
+        val idf: Map<String, Double> = df
         val vocab = df.size
         // Chave canônica por feature: as tabelas por intenção
         // reusam a mesma String do idf em vez de uma cópia por
@@ -1379,9 +1382,11 @@ object ReiIntentClassifier {
         }
         val logProb = ReiIntent.entries.associateWith { intent ->
             val denom = totals.getValue(intent) + ALPHA * vocab
-            counts.getValue(intent).mapValues { (_, c) ->
-                ln((c + ALPHA) / denom)
+            val map = counts.getValue(intent)
+            for (e in map.entries) {
+                e.setValue(ln((e.value + ALPHA) / denom))
             }
+            map as Map<String, Double>
         }
         val defaultLogProb = ReiIntent.entries.associateWith { intent ->
             ln(ALPHA / (totals.getValue(intent) + ALPHA * vocab))

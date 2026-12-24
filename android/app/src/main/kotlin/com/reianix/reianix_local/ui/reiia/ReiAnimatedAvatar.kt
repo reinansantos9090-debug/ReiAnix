@@ -261,7 +261,7 @@ private class ReiAvatarPlayer {
             height: Int,
         ) {
             surface = Surface(surfaceTexture)
-            player?.setSurface(surface)
+            runCatching { player?.setSurface(surface) }
             applyPlayPause()
         }
 
@@ -276,7 +276,7 @@ private class ReiAvatarPlayer {
         ): Boolean {
             player?.let {
                 runCatching { if (it.isPlaying) it.pause() }
-                it.setSurface(null)
+                runCatching { it.setSurface(null) }
             }
             surface?.release()
             surface = null

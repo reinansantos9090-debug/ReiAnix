@@ -936,7 +936,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     }
                 }
             }
-            items(messages, key = { it.id }) { message ->
+            items(messages.distinctBy { it.id }, key = { it.id }) { message ->
                 MessageBubble(
                     message = message,
                     // So a ultima bolha do Rei anima (1 video extra,
