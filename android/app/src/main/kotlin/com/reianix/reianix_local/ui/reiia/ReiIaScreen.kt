@@ -933,6 +933,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         onNewConversation = { newConversation() },
         onOpenConversation = { openConversation(it) },
         onDeleteHistoryConversation = { deleteHistoryConversation(it) },
+        onDeleteConversation = { deleteConversation() },
         onPersist = { persist(it) },
     )
     }
@@ -1509,6 +1510,7 @@ private fun ReiIaHistoryAndDialogs(
     onNewConversation: () -> Unit,
     onOpenConversation: (ReiConversation) -> Unit,
     onDeleteHistoryConversation: (ReiConversation) -> Unit,
+    onDeleteConversation: () -> Unit,
     onPersist: (ReiIaState) -> Unit,
 ) {
 if (showHistory) {
@@ -1837,7 +1839,7 @@ if (confirmDeleteConversation) {
         confirmButton = {
             TextButton(onClick = {
                 onConfirmDeleteConversationChange(false)
-                deleteConversation()
+                onDeleteConversation()
             }) { Text(stringResource(R.string.reiia_clear)) }
         },
         dismissButton = {
