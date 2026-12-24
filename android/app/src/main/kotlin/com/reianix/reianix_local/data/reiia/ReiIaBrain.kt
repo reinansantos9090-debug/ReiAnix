@@ -25102,6 +25102,11 @@ class ReiIaBrain(
         var capNote = ""
         var limit = 3
         var title: String? = null
+        var languageOnlyPhrase = false
+        var negReview = false
+        var negForum = false
+        var negNota = false
+        var negFeed = false
         suspend fun communityParte1(): ReiIaReply? {
             Regex(
                 """(?:de|do|da|sobre) (.+?) comparado (?:com|a|ao) (.+?)(?: no forum| nas reviews| na nota| no feed)?$""",
@@ -25562,13 +25567,13 @@ class ReiIaBrain(
                     .containsMatchIn(qNegKind) ||
                     Regex("""\b$w nao\b(?! e\b)""").containsMatchIn(qNegKind)
             }
-            val negReview = negKind("review", "reviews", "resenha", "resenhas") ||
+            negReview = negKind("review", "reviews", "resenha", "resenhas") ||
                 Regex("""\bno reviews?\b""").containsMatchIn(q)
-            val negForum = negKind("forum", "discussao", "discussoes", "topico", "topicos") ||
+            negForum = negKind("forum", "discussao", "discussoes", "topico", "topicos") ||
                 Regex("""\bnot the (forum|discussions?|threads?)\b""").containsMatchIn(q)
-            val negNota = negKind("nota", "avaliacao", "score") ||
+            negNota = negKind("nota", "avaliacao", "score") ||
                 Regex("""\bno (score|rating)\b""").containsMatchIn(q)
-            val negFeed = negKind("feed", "atividades") ||
+            negFeed = negKind("feed", "atividades") ||
                 Regex("""\bnot the feed\b""").containsMatchIn(q)
             kind = when {
                 // p15: episodio ordinal dele (D10) — "o segundo episodio
@@ -25651,7 +25656,7 @@ class ReiIaBrain(
             // novo idioma, do começo ("em inglês" após reviews pt).
             // pB: idioma frase regex — combinacao natural ("in english
             // please") re-mostra no novo idioma, nao so o conjunto exato.
-            val languageOnlyPhrase = Regex(
+            languageOnlyPhrase = Regex(
                 """^(em ingles|in english|english|em portugues|in portuguese|portuguese|traduz para ingles|traduz para portugues|translate to english|translate to portuguese|em pt|in pt|em en|in en)( please| por favor)?$""",
             ).matches(q)
             if (kind == null && languageOnlyPhrase &&
@@ -25670,13 +25675,13 @@ class ReiIaBrain(
                 // contexto), sempre com aviso na frente.
                 val comAviso = when (ctx.communityKind) {
                     "forum", "episodio" -> communityForumReply(
-                        ctx.communityTitle,
+                        ctx.communityTitle!!,
                         if (ctx.communityKind == "episodio") ctx.communityEpisode else null,
                         3, "", ctx, 0, false, semSpoiler = false,
                     )
-                    "feed" -> communityFeedReply(ctx.communityTitle, 3, "", ctx, 0)
+                    "feed" -> communityFeedReply(ctx.communityTitle!!, 3, "", ctx, 0)
                     else -> communityReviewsReply(
-                        ctx.communityTitle, 3, "", ctx, 0, false, semSpoiler = false,
+                        ctx.communityTitle!!, 3, "", ctx, 0, false, semSpoiler = false,
                     )
                 }
                 return comAviso.copy(
@@ -25890,7 +25895,7 @@ class ReiIaBrain(
                         ctx.copy(
                             intent = "community", source = "anilist", communityKind = kind,
                             communityTitle = if (offlineGeneral) null
-                                else extractCommunityTitle(q, kind) ?: ctx.communityTitle,
+                                else extractCommunityTitle(q, kind!!) ?: ctx.communityTitle,
                             communityGeneral = offlineGeneral,
                             communityEpisode = if (offlineGeneral) null else effectiveEpisode,
                             communityShown = 0,
@@ -26100,7 +26105,7 @@ class ReiIaBrain(
                 // Pedido específico resolvido (explícito, contexto, card,
                 // pronome ou ordinal) limpa a marca geral sempre.
                 val ctxNorm = ctx.communityTitle?.let { AiLibraryGateway.normalize(it) }
-                val titleNorm = AiLibraryGateway.normalize(title)
+                val titleNorm = AiLibraryGateway.normalize(title!!)
                 // Mesmo anime: igual ou nome curto no fim do nome completo
                 // (frieren em "sousou no frieren"); franquia não confunde
                 // (naruto em "boruto naruto next generations" não é o fim).
@@ -26692,21 +26697,21 @@ class ReiIaBrain(
                     }
                     parts += when (k) {
                         "nota" -> communityNotaReply(
-                            q, title, "nota", ctx,
+                            q, title!!, "nota", ctx,
                             temporadaPedida = containsAny(q, "temporada", "season"),
                         )
                         "review" -> communityReviewsReply(
-                            title, kindLimit, note, ctx, 0, false,
+                            title!!, kindLimit, note, ctx, 0, false,
                             semSpoiler = semSpoiler,
                             temporadaPedida = containsAny(q, "temporada", "season"),
                             criterio = q,
                         )
                         "forum", "episodio" -> communityForumReply(
-                            title, if (k == "episodio") effectiveEpisode else null,
+                            title!!, if (k == "episodio") effectiveEpisode else null,
                             kindLimit, note, ctx, 0, false, semSpoiler = semSpoiler)
                         // pB: feed call multi criterio.
                         else -> communityFeedReply(
-                            title, kindLimit, note, ctx, 0, semSpoiler, criterio = q,
+                            title!!, kindLimit, note, ctx, 0, semSpoiler, criterio = q,
                         )
                     }
                     // Pausa longa do AniList: não espera cooldown nos próximos;
@@ -26724,7 +26729,7 @@ class ReiIaBrain(
             // p15: aviso repeticao comunidade — resultado guardado p/ prefixo abaixo.
             val communityResult = when (kind) {
                 "nota", "geral" -> communityNotaReply(
-                    q, title, kind, ctx,
+                    q, title!!, kind, ctx,
                     temporadaPedida = containsAny(q, "temporada") ||
                         Regex(
                             """\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) season\b|\bs\d{1,2}\b""",
