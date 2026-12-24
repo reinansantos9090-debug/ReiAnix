@@ -1029,7 +1029,7 @@ object ReiIntentClassifier {
     )
     }
 
-    private val SLANG = mapOf(
+    private val SLANG by lazy { mapOf(
         "vc" to "voce", "vcs" to "voces", "pra" to "para",
         "pro" to "para", "ta" to "esta", "to" to "estou",
         "tou" to "estou", "pq" to "porque", "tbm" to "tambem",
@@ -1042,6 +1042,7 @@ object ReiIntentClassifier {
         "favs" to "favoritos", "fav" to "favoritos",
         "cel" to "celular",
     )
+    }
 
     internal class Model(
         val idf: Map<String, Double>,
