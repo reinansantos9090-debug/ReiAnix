@@ -898,6 +898,15 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             items(messages, key = { it.id }) { message ->
                 MessageBubble(
                     message = message,
+                    // So a ultima bolha do Rei anima (1 video extra,
+                    // sem pesar/bateria); as outras ficam na foto.
+                    animateAvatar = message.id ==
+                        messages.lastOrNull { !it.fromUser }?.id,
+                    avatarState = reiAvatarState(
+                        busy = busy,
+                        searching = searchShown,
+                        celebrating = celebrating,
+                    ),
                     onConfirmMemory = { fact ->
                         if (busy) return@MessageBubble
                         val base = state ?: return@MessageBubble
@@ -1413,6 +1422,8 @@ private fun ReiAvatar(size: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun MessageBubble(
     message: ReiIaMessage,
+    animateAvatar: Boolean = false,
+    avatarState: ReiAvatarState = ReiAvatarState.PARADO,
     onConfirmMemory: (String) -> Unit,
     onDismissMemory: () -> Unit,
     onOpenCard: (AiAnimeCard) -> Unit = {},
@@ -1423,7 +1434,16 @@ private fun MessageBubble(
     ) {
         // Avatarzinho do Rei à esquerda do balão dele; usuário sem avatar.
         if (!message.fromUser) {
-            ReiAvatar(32.dp)
+            if (animateAvatar) {
+                ReiAnimatedAvatar(
+                    state = avatarState,
+                    animate = com.reianix.reianix_local.ui.motion
+                        .ReiAnixMotionPolicy.systemAnimationsEnabled(),
+                    modifier = Modifier.size(32.dp),
+                )
+            } else {
+                ReiAvatar(32.dp)
+            }
             Spacer(Modifier.width(ReiAnixTokens.Spacing.sm))
         }
         Surface(
