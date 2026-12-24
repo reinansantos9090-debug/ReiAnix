@@ -25349,6 +25349,8 @@ class ReiIaBrain(
                     "anilist", "comunidade",
                     "comentarios", "comentario",
                     "do", "da", "de", "no", "na",
+                    "os", "as", "o", "a", "me",
+                    "mostra", "manda", "quero", "ver",
                 )
             } == true
         ) null else explicitTitleRaw
