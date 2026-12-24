@@ -8523,10 +8523,17 @@ class ReiIaBrain(
                 ?.let { attempts += withKind(it) }
         }
         // 2. Título do contexto/foco ("e as reviews dele?" sem título).
+        // Titulo novo na frase vence: com residual diferente do
+        // contexto, nunca tentar o titulo velho (print 10595).
+        val residualNovo = extractTitleResidual(q)
+            ?: extractCommunityTitle(q, "geral")
         (ctx.communityTitle ?: session.focusTitle ?: ctx.seedTitle)
-            ?.takeIf {
-                pronounContinuation || q.split(" ").size <= 6 ||
-                    containsAny(q, "sinopse", "quantos faltam", "temporada")
+            ?.takeIf { ctxTitulo ->
+                (residualNovo == null ||
+                    AiLibraryGateway.normalize(residualNovo) ==
+                        AiLibraryGateway.normalize(ctxTitulo)) &&
+                (pronounContinuation || q.split(" ").size <= 6 ||
+                    containsAny(q, "sinopse", "quantos faltam", "temporada"))
             }
             ?.let { attempts += withKind(it) }
         // 3. Título da pergunta anterior do usuário (histórico).
@@ -21798,6 +21805,23 @@ class ReiIaBrain(
             // (slot filling). Print 2026-12-22: "me fala um anime" →
             // "dragon ball berus" tem que agir, nunca genérico.
             pendingSlotReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            // Titulo novo + "fala a respeito dele": o titulo da
+            // frase vence o contexto (print build 10595, Lord
+            // apos Oshi respondia Oshi). Sem titulo, pronome
+            // segue no contexto pelos caminhos de sempre.
+            if (containsAny(q, "fala a respeito", "o que fala")) {
+                val tituloNovo = extractTitleResidual(q)
+                    ?.takeIf { titulo ->
+                        val ctxTitulo = ctx.communityTitle
+                            ?: session.focusTitle
+                        ctxTitulo == null ||
+                            AiLibraryGateway.normalize(titulo) !=
+                                AiLibraryGateway.normalize(ctxTitulo)
+                    }
+                if (tituloNovo != null) {
+                    return bareTitleReply(tituloNovo, session)
+                }
+            }
             // Opinião/vale a pena e humor: entender e responder/agir direto.
             opinionReply(q, session, quotedTitle)?.let { return it }
             moodReply(q, personality, session, memories, memoryEnabled)?.let { return it }
@@ -25738,7 +25762,8 @@ class ReiIaBrain(
                 "falando bem", "falando mal", "vale o hype", "galera fala",
             )
             hasGeral = hasHype || containsAny(
-                q, "comunidade", "o que o pessoal acha", "o que acham de", "o que acham do",
+                q, "fala a respeito", "o que fala", "me fala dele", "me fala dela",
+                "comunidade", "o que o pessoal acha", "o que acham de", "o que acham do",
                 "o que acham da", "o que acha de", "o que acha do", "o que acha da",
                 "community thinks", "community think", "what does the community",
                 "what do people think", "people think about",
@@ -28995,6 +29020,7 @@ class ReiIaBrain(
             // sentimento coletivo, dia de lancamento e progresso nunca
             // sao titulo (treinopro-r4c#3/#8/#25/#28).
             "sugestao", "sugestoes", "curtiu", "curtiram", "recomendou",
+            "respeito", "acerca",
             "recomendaram", "dia", "sai", "lanca", "lancamento",
             // p20: residuo aprovou foto — sentimento coletivo no
             // passado e pedido de midia nunca sao titulo (r5a/r5b#25).
