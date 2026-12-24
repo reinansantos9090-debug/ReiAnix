@@ -21706,654 +21706,658 @@ class ReiIaBrain(
         // comunidade en/es continua no caminho proprio abaixo.
         // pD: canonico pares — en/es preserva pares, semente e a
         // declaracao sem-campo; show me/from outside tambem disparam.
-        val recLang = when {
-            // pF: rec lang muestrame — espanhol natural tambem
-            // canoniza, fonte nao inverte (qa #44).
-            // pQ: recLang my way de fuera — slang en/es
-            // canonizado mantem idioma pelo rabo/marcador.
-            containsAny(
-                q, "recomiendame", "recomienda", "fuera de", "sin drama",
-                "sin romance", "sin terror", "dame ", "de mi biblioteca",
-                "muestrame", "muestra ", "quiero ", "en mi biblioteca",
-                "de fuera", "echame", "pasame", "traeme",
-            ) -> "es"
-            containsAny(
-                q, "recommend", "suggest me", "outside my library",
-                "outside the library", "from outside", "in my library",
-                "from my library",
-            ) || (containsAny(q, "show me", "give me") &&
-                (genreOf(q) != null || parseQuantity(q) != null)) ||
-                // pBD: enfeite nao troca idioma —
-                // please/thank you/my way so contam
-                // sem marcador pt na frase (R24-4);
-                // "manda 3 de fora please" segue pt.
-                (containsAny(q, "please", "thank you", "my way") &&
-                    !Regex(
-                        "\\b(manda|mostra|separa|joga|solta|indica|" +
-                            "recomenda|quero|mais|fora|biblioteca|" +
-                            "obrigado|obrigada|valeu|nota|de|da|do|" +
-                            "das|dos|pra|para|com|sem|ai|pow|entao|" +
-                            "agora)\\b",
-                    ).containsMatchIn(q)) -> "en"
-            else -> null
-        }
-        if (recLang != null &&
-            !containsAny(q, "review", "forum", "discuss", "score", "rating", "nota de", "feed")
-        ) {
-            val gEnEs = genreOf(q)
-            val qtyEnEs = (parseQuantity(q) ?: REI_DEFAULT_CARDS).coerceIn(1, REI_MAX_CARDS)
-            val srcEnEs = sourceOf(q) ?: "anilist"
-            val seedEnEs = extractAfter(
-                q,
-                listOf(
-                    "similar to ", "like ", "parecido a ", "parecida a ",
-                    "como ",
-                ),
-            )?.replace(
-                Regex(
-                    """\s+(outside|fuera|from|in my library|de mi biblioteca).*$""",
-                ), "",
-            )?.trim()?.takeIf {
-                it.length >= 2 && it.split(" ").size <= 6 &&
-                    genreOf(it) == null
+        // Quebra anti-VerifyError: cauda dispatch em funcao local.
+        suspend fun dispatchParteFinal(): ReiIaReply {
+            val recLang = when {
+                // pF: rec lang muestrame — espanhol natural tambem
+                // canoniza, fonte nao inverte (qa #44).
+                // pQ: recLang my way de fuera — slang en/es
+                // canonizado mantem idioma pelo rabo/marcador.
+                containsAny(
+                    q, "recomiendame", "recomienda", "fuera de", "sin drama",
+                    "sin romance", "sin terror", "dame ", "de mi biblioteca",
+                    "muestrame", "muestra ", "quiero ", "en mi biblioteca",
+                    "de fuera", "echame", "pasame", "traeme",
+                ) -> "es"
+                containsAny(
+                    q, "recommend", "suggest me", "outside my library",
+                    "outside the library", "from outside", "in my library",
+                    "from my library",
+                ) || (containsAny(q, "show me", "give me") &&
+                    (genreOf(q) != null || parseQuantity(q) != null)) ||
+                    // pBD: enfeite nao troca idioma —
+                    // please/thank you/my way so contam
+                    // sem marcador pt na frase (R24-4);
+                    // "manda 3 de fora please" segue pt.
+                    (containsAny(q, "please", "thank you", "my way") &&
+                        !Regex(
+                            "\\b(manda|mostra|separa|joga|solta|indica|" +
+                                "recomenda|quero|mais|fora|biblioteca|" +
+                                "obrigado|obrigada|valeu|nota|de|da|do|" +
+                                "das|dos|pra|para|com|sem|ai|pow|entao|" +
+                                "agora)\\b",
+                        ).containsMatchIn(q)) -> "en"
+                else -> null
             }
-            // pE: pares generos en es — sci-fi/slice/supernatural/
-            // psychological e primos es nao perdem o par (A5).
-            // pF: par en es de — "2 de terror y 3 de comedia" e
-            // mecha/isekai/shounen e primos nao perdem o par (K7).
-            // pG: par en es plurais — terrores/horrors e primos
-            // no plural fecham o par igual ao singular (L7).
-            // pH: par plural demografico — plural opcional em
-            // todo genero do par (shounens/seinens/escolares/
-            // samurais...), nao so nos listados com s? (M7).
-            // pJ: par fonte unica — qty + palavra de genero do
-            // genreAliases (frase mais longa primeiro, plural
-            // pelo singular): kodomo/ecchi/policial/guerra
-            // fecham o par igual a horror/comedy (O7).
-            val pairEnEs = Regex(
-                """\b(\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:de\s+)?([a-z]+(?: [a-z]+){0,2})""",
-            ).findAll(q).mapNotNull { m ->
-                val n = m.groupValues[1].toIntOrNull()
-                    ?: parseQuantity(m.groupValues[1])
-                val tailWords = m.groupValues[2].split(" ")
-                var g: String? = null
-                for (len in tailWords.size downTo 1) {
-                    val phrase = tailWords.take(len)
-                        .joinToString(" ")
-                    g = genreAliases[phrase]
-                        ?: genreAliases[
-                            phrase.removeSuffix("es"),
-                        ] ?: genreAliases[
-                            phrase.removeSuffix("s"),
-                        ]
-                    if (g != null) break
+            if (recLang != null &&
+                !containsAny(q, "review", "forum", "discuss", "score", "rating", "nota de", "feed")
+            ) {
+                val gEnEs = genreOf(q)
+                val qtyEnEs = (parseQuantity(q) ?: REI_DEFAULT_CARDS).coerceIn(1, REI_MAX_CARDS)
+                val srcEnEs = sourceOf(q) ?: "anilist"
+                val seedEnEs = extractAfter(
+                    q,
+                    listOf(
+                        "similar to ", "like ", "parecido a ", "parecida a ",
+                        "como ",
+                    ),
+                )?.replace(
+                    Regex(
+                        """\s+(outside|fuera|from|in my library|de mi biblioteca).*$""",
+                    ), "",
+                )?.trim()?.takeIf {
+                    it.length >= 2 && it.split(" ").size <= 6 &&
+                        genreOf(it) == null
                 }
-                if (n != null && g != null) n to g else null
-            }.toList()
-            val canonical = buildString {
-                if (pairEnEs.size >= 2) {
-                    append("recomenda ")
-                    append(pairEnEs.joinToString(" e ") { (n, g) ->
-                        "$n de ${genrePt(g)}"
-                    })
-                } else if (seedEnEs != null) {
-                    append("recomenda ").append(qtyEnEs)
-                        .append(" animes parecido com ").append(seedEnEs)
+                // pE: pares generos en es — sci-fi/slice/supernatural/
+                // psychological e primos es nao perdem o par (A5).
+                // pF: par en es de — "2 de terror y 3 de comedia" e
+                // mecha/isekai/shounen e primos nao perdem o par (K7).
+                // pG: par en es plurais — terrores/horrors e primos
+                // no plural fecham o par igual ao singular (L7).
+                // pH: par plural demografico — plural opcional em
+                // todo genero do par (shounens/seinens/escolares/
+                // samurais...), nao so nos listados com s? (M7).
+                // pJ: par fonte unica — qty + palavra de genero do
+                // genreAliases (frase mais longa primeiro, plural
+                // pelo singular): kodomo/ecchi/policial/guerra
+                // fecham o par igual a horror/comedy (O7).
+                val pairEnEs = Regex(
+                    """\b(\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:de\s+)?([a-z]+(?: [a-z]+){0,2})""",
+                ).findAll(q).mapNotNull { m ->
+                    val n = m.groupValues[1].toIntOrNull()
+                        ?: parseQuantity(m.groupValues[1])
+                    val tailWords = m.groupValues[2].split(" ")
+                    var g: String? = null
+                    for (len in tailWords.size downTo 1) {
+                        val phrase = tailWords.take(len)
+                            .joinToString(" ")
+                        g = genreAliases[phrase]
+                            ?: genreAliases[
+                                phrase.removeSuffix("es"),
+                            ] ?: genreAliases[
+                                phrase.removeSuffix("s"),
+                            ]
+                        if (g != null) break
+                    }
+                    if (n != null && g != null) n to g else null
+                }.toList()
+                val canonical = buildString {
+                    if (pairEnEs.size >= 2) {
+                        append("recomenda ")
+                        append(pairEnEs.joinToString(" e ") { (n, g) ->
+                            "$n de ${genrePt(g)}"
+                        })
+                    } else if (seedEnEs != null) {
+                        append("recomenda ").append(qtyEnEs)
+                            .append(" animes parecido com ").append(seedEnEs)
+                    } else {
+                        append("recomenda ").append(qtyEnEs).append(" animes")
+                        if (gEnEs != null) append(" de ").append(genrePt(gEnEs))
+                    }
+                    append(if (srcEnEs == "library") " da minha biblioteca" else " no anilist")
+                    avoidedGenres(q).filter { it != gEnEs }
+                        .forEach { append(" sem ").append(genrePt(it)) }
+                    if (containsAny(q, "short", "cortos", "corto")) append(" curtinho")
+                    append(constraintText(q))
+                }
+                val inner = replyInternal(canonical, personality, session, memories, memoryEnabled)
+                val srcLabel = if (inner.context?.source == "library") {
+                    "da sua biblioteca"
                 } else {
-                    append("recomenda ").append(qtyEnEs).append(" animes")
-                    if (gEnEs != null) append(" de ").append(genrePt(gEnEs))
+                    "do AniList, fora da sua biblioteca"
                 }
-                append(if (srcEnEs == "library") " da minha biblioteca" else " no anilist")
-                avoidedGenres(q).filter { it != gEnEs }
-                    .forEach { append(" sem ").append(genrePt(it)) }
-                if (containsAny(q, "short", "cortos", "corto")) append(" curtinho")
-                append(constraintText(q))
-            }
-            val inner = replyInternal(canonical, personality, session, memories, memoryEnabled)
-            val srcLabel = if (inner.context?.source == "library") {
-                "da sua biblioteca"
-            } else {
-                "do AniList, fora da sua biblioteca"
-            }
-            val genreLabel = when {
-                pairEnEs.size >= 2 -> pairEnEs.joinToString(" + ") { (n, g) ->
-                    "$n ${genrePt(g)}"
+                val genreLabel = when {
+                    pairEnEs.size >= 2 -> pairEnEs.joinToString(" + ") { (n, g) ->
+                        "$n ${genrePt(g)}"
+                    }
+                    // pF: genre label es — semente em espanhol nao vaza
+                    // ingles (juiz3 nao bloqueante).
+                    seedEnEs != null -> "parecidos com $seedEnEs"
+                    else -> gEnEs?.let { genrePt(it) } ?: "anime"
                 }
-                // pF: genre label es — semente em espanhol nao vaza
-                // ingles (juiz3 nao bloqueante).
-                seedEnEs != null -> "parecidos com $seedEnEs"
-                else -> gEnEs?.let { genrePt(it) } ?: "anime"
-            }
-            // pD: canonico nota idioma — dublagem/status/progresso sem
-            // campo sao declarados no idioma, nunca somem na traducao.
-            val cEnEs = recConstraints(q)
-            val noteEnEs = buildString {
-                if (cEnEs.dubbedUnfilterable) append(
-                    "Dublagem/legenda eu não consigo filtrar no catálogo que consulto, então vão sem esse filtro. ",
-                )
-                if ((cEnEs.finishedOnly || cEnEs.releasingOnly) &&
-                    srcEnEs == "library"
-                ) append(
-                    "Status de lançamento na sua biblioteca eu não consigo filtrar. ",
-                )
-                if (cEnEs.unfinishedOnly && srcEnEs == "anilist") append(
-                    "Progresso só existe na sua biblioteca; no AniList vão sem esse filtro. ",
-                )
-                // pE: canonico declara tudo — started, label sem
-                // campo e semente junto de pares sao declarados no
-                // idioma, inclusive no retorno vazio (A5).
-                if (cEnEs.startedOnly && srcEnEs == "anilist") append(
-                    "Quem você parou no meio só existe na sua biblioteca; no AniList vão sem esse filtro. ",
-                )
-                cEnEs.unfilterableLabel?.let { label ->
-                    append(
-                        "O recorte $label eu não consigo filtrar no catálogo que consulto, então vai sem esse filtro. ",
+                // pD: canonico nota idioma — dublagem/status/progresso sem
+                // campo sao declarados no idioma, nunca somem na traducao.
+                val cEnEs = recConstraints(q)
+                val noteEnEs = buildString {
+                    if (cEnEs.dubbedUnfilterable) append(
+                        "Dublagem/legenda eu não consigo filtrar no catálogo que consulto, então vão sem esse filtro. ",
                     )
-                }
-                // pF: par metade declarada — quantidade+palavra
-                // fora dos pares nao some calada (K7).
-                // pG: par declaracao qualquer — vale com qualquer
-                // numero de pares fechados: terceiro par fora da
-                // lista (samurai) nao some em silencio (L7).
-                val pFQtyTokens = Regex(
-                    """\b(?:\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:de\s+)?[a-z]""",
-                ).findAll(q).count()
-                // pH: par declaracao sem qty — genero-palavra
-                // fora dos pares sem quantidade ("and samurai")
-                // tambem declara; zero pares com 2 qty idem (M7).
-                // pI: par declaracao mesma lista — a declaracao
-                // usa a MESMA lista de generos do par (uma
-                // fonte so): psychological/supernatural/music/
-                // escolar/gore/suspense e primos contam e a
-                // terceira metade nao some em silencio (N7).
-                // pJ: declaracao fonte unica — conta genero
-                // pelo genreAliases, a mesma fonte do par e do
-                // genreOf: terceira metade fora da lista
-                // antiga declara, nunca some calada (O7).
-                // pL: declaracao desconhecido — palavra fora
-                // do genreAliases em posicao de par ("and
-                // hentai/yaoi" sem qty) conta pra declaracao:
-                // terceira metade nao some em silencio (P7).
-                // pM: declaracao par qualquer — desconhecido
-                // com plus ou sem conector antes da fonte
-                // ("plus hentai", "3 comedy hentai outside")
-                // conta; status/dublagem (finished/dubbed)
-                // nao conta como genero (Q7).
-                // pQ: declaracao status cortesia fonte —
-                // status/dublagem/cortesia en/es/pt na
-                // mesma fonte do desconhecido: new/recent/
-                // ongoing/thank/you/very/much nao declaram
-                // metade falsa (QA21 fam.4/U7).
-                val pMNotGenre = setOf(
-                    "outside", "fuera", "from", "in", "my",
-                    "library", "biblioteca", "anilist",
-                    "please", "por", "favor", "short",
-                    "curtinho", "recommend", "show", "give",
-                    "recomienda", "muestra", "finished",
-                    "dubbed", "subbed", "releasing",
-                    "finalizado", "finalizados", "dublado",
-                    "dublados", "legendado", "legendados",
-                    "lancamento", "curto", "longo", "novo",
-                    "novos", "bom", "bons", "boa", "boas",
-                    "new", "recent", "ongoing", "airing",
-                    "upcoming", "released", "completed",
-                    "popular", "best", "good", "great",
-                    "nuevo", "nueva", "reciente", "thank",
-                    "thanks", "you", "very", "much", "a",
-                    "lot", "obrigado", "obrigada", "valeu",
-                    "gracias", "mucho", "way",
-                    // pR: par adjetivo status classe —
-                    // status/qualidade/origem nao declara
-                    // metade falsa (V8/QA22 fam.6).
-                    "trending", "subtitled", "classic",
-                    "classics", "long", "japones",
-                    "japoneses", "coreano", "chines",
-                    "americano", "antigo", "antiga",
-                    "recente", "famoso", "conhecido",
-                    "premiado", "aclamado", "cult",
-                    "indie", "retro", "vintage", "moderno",
-                    "atual", "hypado", "viral", "top",
-                    "alta", "em", "dublado", "legendado",
-                    // pS: par adjetivo dark old beautiful —
-                    // cor/tom, idade/tamanho, qualidade e
-                    // status por classe semantica nao
-                    // declaram metade falsa (W7/QA23-4).
-                    "dark", "light", "bright", "old",
-                    "young", "newer", "older", "big",
-                    "small", "beautiful", "pretty", "cute",
-                    "wholesome", "simulcast", "simuldub",
-                    "ongoing", "airing", "finished",
-                    "escuro", "claro", "velho", "velha",
-                    "bonito", "bonita", "fofo", "fofa",
-                    "leve", "pesado", "pesada", "sombrio",
-                    "sombria", "colorido", "colorida",
-                    // pT: par sad happy cozy modern
-                    // uncut — emocao/tom/status por
-                    // classe semantica nao declara
-                    // falso (X7/QA24-7).
-                    "sad", "happy", "gory", "cozy",
-                    "modern", "uncut", "uncensored",
-                    "scary", "funny", "sweet", "bloody",
-                    "comfy", "ancient", "emotional",
-                    "violent", "cute", "dark", "light",
-                    // pU: par tender gentle brutal grim
-                    // — tom/qualidade conhecido nao
-                    // declara falso; desconhecido -y
-                    // declara (abaixo) (Y7/QA25-8).
-                    "tender", "gentle", "brutal", "grim",
-                    "soft", "harsh", "mild", "wild",
-                    "calm", "tense", "moody", "creepy",
-                    "spooky", "eerie", "lovely", "silly",
-                    // pAE: par western fora — western
-                    // saiu da classe de adjetivo.
-                    "witty", "dreamy",
-                    // pV: par fun slow quiet loud bleak
-                    // — campo semantico de qualidade en
-                    // (ritmo/tom/tamanho/forca/idade)
-                    // nao declara falso; desconhecido
-                    // real continua declarando (Z7).
-                    "fun", "slow", "quiet", "loud",
-                    "bleak", "fast", "quick", "swift",
-                    "deep", "shallow", "heavy", "hard",
-                    "easy", "simple", "complex",
-                    "serious", "weird", "strange",
-                    "normal", "special", "different",
-                    "similar", "strong", "weak", "rich",
-                    "poor", "full", "empty", "free",
-                    "busy", "ready", "sure", "true",
-                    "false", "real", "fake", "hot",
-                    "cold", "warm", "cool", "dry", "wet",
-                    "clean", "dirty", "safe",
-                    "dangerous", "boring",
-                    "interesting", "exciting",
-                    "relaxing", "intense", "rough",
-                    "smooth", "sharp", "flat", "round",
-                    "wide", "narrow", "thick", "thin",
-                    "tall", "high", "low", "far", "near",
-                    "early", "late", "daily", "weekly",
-                    "young", "adult", "teen", "mature",
-                    "fresh", "stale", "raw", "pure",
-                    "wild", "tame", "brave", "bold",
-                    "shy", "proud", "humble", "kind",
-                    "cruel", "mean", "nice", "sweet",
-                    "bitter", "sour", "spicy", "salty",
-                    "bright", "dim", "vivid", "pale",
-                    "golden", "silver", "crimson",
-                    "azure", "scarlet", "violet",
-                    // pW: par dull huge odd rare plain
-                    // — qualidade comum en nao declara
-                    // falso; desconhecido real continua
-                    // declarando (AA7/QA27-7).
-                    // pX: par gloomy sleepy hungry
-                    // stark — adjetivo estado/clima/tom
-                    // nao declara falso (AB7/QA28-7).
-                    // pY: par drab sparse lush drowsy
-                    // — adjetivo estado/qualidade comum
-                    // nao declara falso (AC7/QA29-7).
-                    // pZ: par weary queasy murky —
-                    // estado/qualidade comum nao declara
-                    // falso (AD7/QA30-7).
-                    "weary", "queasy", "murky", "hazy",
-                    "dreary", "listless", "restless",
-                    "drab", "sparse", "lush", "drowsy",
-                    "groggy", "dense", "vivid", "muted",
-                    "bleary", "woozy", "peppy", "perky",
-                    "gloomy", "sleepy", "hungry", "stark",
-                    // pAC: par adjetivo classe —
-                    "bland", "gaunt", "glum", "wry",
-                    "merry", "dour", "brusque",
-                    "sullen", "morose", "placid",
-                    "serene", "stolid", "vivid",
-                    "thirsty", "angry", "sunny", "rainy",
-                    "cloudy", "windy", "snowy", "foggy",
-                    "stormy", "misty", "dusty", "muddy",
-                    "sandy", "rocky", "icy", "chilly",
-                    "frosty", "steamy", "sweaty", "dizzy",
-                    "severe", "stern", "austere",
-                    "dull", "huge", "odd", "rare",
-                    "plain", "brief", "vague", "quirky",
-                    "tiny", "vast", "massive",
-                    "enormous", "gigantic", "common",
-                    "usual", "typical", "ordinary",
-                    "unique", "perfect", "terrible",
-                    "awful", "horrible", "amazing",
-                    "awesome", "fantastic", "wonderful",
-                    "excellent", "superb", "mediocre",
-                    "average", "decent", "solid",
-                    "funky", "groovy", "nerdy", "geeky",
-                    "cheesy", "corny", "sappy", "mushy",
-                    "gritty", "edgy", "artsy", "campy",
-                    "zany", "wacky", "goofy", "lively",
-                    "lonely", "friendly", "deadly",
-                    "ghostly", "heavenly", "earthly",
-                    "wooden", "golden", "silken",
-                    "broken", "hidden", "lost", "found",
-                    "open", "closed", "free", "busy",
-                    // pAD: par adjetivo classe — tom/
-                    // ritmo/qualidade comum en nao
-                    // declara falso (AH7/QA34-39).
-                    "brisk", "cheerful", "joyful",
-                    "playful", "upbeat", "mellow",
-                    "somber", "sombre", "wobbly",
-                    "grumpy", "ashen", "wan", "crisp",
-                    "snappy", "zippy", "breezy",
-                    "sunny", "chirpy", "peppy",
-                    "perky", "jolly", "merry",
-                    "glad", "content", "pleased",
-                    "proud", "humble", "gentle",
-                    "tender", "brutal", "grim",
-                    "stark", "bleak", "dreary",
-                    "gloomy", "dismal", "somber",
-                    "vivid", "muted", "pale",
-                    "bright", "dim", "dull",
-                    "sharp", "blunt", "rough",
-                    "smooth", "coarse", "fine",
-                    "thick", "thin", "dense",
-                    "sparse", "lush", "barren",
-                    "fertile", "arid", "humid",
-                    "dry", "wet", "damp",
-                    "warm", "cool", "chilly",
-                    "frosty", "steamy", "sweaty",
-                )
-                // pR: par adjetivo sufixo guarda —
-                // adjetivo qualquer por sufixo adjetival
-                // (-ic/-ing/-ed/-ese/-ano/-oso/-avel) apos
-                // o genero e modificador, nao par; nome de
-                // genero desconhecido (hentai) declara (V8).
-                // pS: par adjetivo sufixo ful some cast —
-                // adjetivo qualquer por sufixo (beautiful,
-                // wholesome, simulcast) e modificador,
-                // nao par; hentai/yaoi declaram (W7).
-                // pT: par adjetivo sufixo y — cozy/
-                // happy/gory (-y), modern (-ern),
-                // uncut (-cut) sao modificador por
-                // papel; bara/hentai/yaoi declaram.
-                // pU: par sufixo y desconhecido declara
-                // — -y/-ern/-cut sozinhos nao sao
-                // adjetivo: conhecido (spooky/cozy/
-                // modern/uncut) esta na classe acima,
-                // desconhecido (furry) declara a metade
-                // em vez de sumir calado (Y7).
-                // pAA: par adjetivo y wan — estado
-                // en por morfologia (-y/-er/-en/wan:
-                // somber/wan/ashen/wobbly/grumpy) nao
-                // declara metade falsa; desconhecido
-                // real (manhwa/hentai/furry) declara
-                // (AE7/QA31-7).
-                // pAB: par modificador slot — apos
-                // genero do par fechado, desconhecido
-                // e modificador por papel (bland/
-                // gaunt/glum/bleak nao declaram falso);
-                // genero/demografia/meio nunca some
-                // calado (thriller/shounen contam pelo
-                // genreAliases, donghua/manhwa/hentai/
-                // furry declaram) (AF7/QA32-7).
-                // pAC: par desconhecido declara — so
-                // evidencia adjetival (classe conhecida
-                // ou sufixo adjetival en) e modificador;
-                // genero/demografia/meio/lixo
-                // (danmei/xianxia/lightnovel/xyzabc)
-                // declara a metade, nunca some calado
-                // (AG7/QA33-8).
-                // pAD: par sufixo nao decide —
-                // musical/historical/animated/gothic/
-                // qwerty declaram a metade visivel;
-                // so adjetivo da classe e modificador
-                // silencioso (AH7/QA34-37,38).
-                // pAE: par adjetivo sufixo —
-                // hilarious/whimsical/heartwarming por
-                // sufixo evidencial nao declaram falso;
-                // genero/demografia/meio (western/
-                // romantic/animated/gothic/qwerty)
-                // continua declarando a metade.
-                fun pRAdjective(w: String): Boolean =
-                    w in pMNotGenre || (w.length >= 6 &&
-                        w !in genreAliases &&
-                        Regex(
-                            """(?:ous|ical|ful|less|some|ish|able|ible|ing)$""",
-                        ).containsMatchIn(w))
-                val pHGenreWords = pJGenreWordCount(q) +
-                    Regex("""\b(?:and|y|e|plus|mas|tambem) ([a-z]+)\b""")
-                        .findAll(q).count { m ->
+                    if ((cEnEs.finishedOnly || cEnEs.releasingOnly) &&
+                        srcEnEs == "library"
+                    ) append(
+                        "Status de lançamento na sua biblioteca eu não consigo filtrar. ",
+                    )
+                    if (cEnEs.unfinishedOnly && srcEnEs == "anilist") append(
+                        "Progresso só existe na sua biblioteca; no AniList vão sem esse filtro. ",
+                    )
+                    // pE: canonico declara tudo — started, label sem
+                    // campo e semente junto de pares sao declarados no
+                    // idioma, inclusive no retorno vazio (A5).
+                    if (cEnEs.startedOnly && srcEnEs == "anilist") append(
+                        "Quem você parou no meio só existe na sua biblioteca; no AniList vão sem esse filtro. ",
+                    )
+                    cEnEs.unfilterableLabel?.let { label ->
+                        append(
+                            "O recorte $label eu não consigo filtrar no catálogo que consulto, então vai sem esse filtro. ",
+                        )
+                    }
+                    // pF: par metade declarada — quantidade+palavra
+                    // fora dos pares nao some calada (K7).
+                    // pG: par declaracao qualquer — vale com qualquer
+                    // numero de pares fechados: terceiro par fora da
+                    // lista (samurai) nao some em silencio (L7).
+                    val pFQtyTokens = Regex(
+                        """\b(?:\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:de\s+)?[a-z]""",
+                    ).findAll(q).count()
+                    // pH: par declaracao sem qty — genero-palavra
+                    // fora dos pares sem quantidade ("and samurai")
+                    // tambem declara; zero pares com 2 qty idem (M7).
+                    // pI: par declaracao mesma lista — a declaracao
+                    // usa a MESMA lista de generos do par (uma
+                    // fonte so): psychological/supernatural/music/
+                    // escolar/gore/suspense e primos contam e a
+                    // terceira metade nao some em silencio (N7).
+                    // pJ: declaracao fonte unica — conta genero
+                    // pelo genreAliases, a mesma fonte do par e do
+                    // genreOf: terceira metade fora da lista
+                    // antiga declara, nunca some calada (O7).
+                    // pL: declaracao desconhecido — palavra fora
+                    // do genreAliases em posicao de par ("and
+                    // hentai/yaoi" sem qty) conta pra declaracao:
+                    // terceira metade nao some em silencio (P7).
+                    // pM: declaracao par qualquer — desconhecido
+                    // com plus ou sem conector antes da fonte
+                    // ("plus hentai", "3 comedy hentai outside")
+                    // conta; status/dublagem (finished/dubbed)
+                    // nao conta como genero (Q7).
+                    // pQ: declaracao status cortesia fonte —
+                    // status/dublagem/cortesia en/es/pt na
+                    // mesma fonte do desconhecido: new/recent/
+                    // ongoing/thank/you/very/much nao declaram
+                    // metade falsa (QA21 fam.4/U7).
+                    val pMNotGenre = setOf(
+                        "outside", "fuera", "from", "in", "my",
+                        "library", "biblioteca", "anilist",
+                        "please", "por", "favor", "short",
+                        "curtinho", "recommend", "show", "give",
+                        "recomienda", "muestra", "finished",
+                        "dubbed", "subbed", "releasing",
+                        "finalizado", "finalizados", "dublado",
+                        "dublados", "legendado", "legendados",
+                        "lancamento", "curto", "longo", "novo",
+                        "novos", "bom", "bons", "boa", "boas",
+                        "new", "recent", "ongoing", "airing",
+                        "upcoming", "released", "completed",
+                        "popular", "best", "good", "great",
+                        "nuevo", "nueva", "reciente", "thank",
+                        "thanks", "you", "very", "much", "a",
+                        "lot", "obrigado", "obrigada", "valeu",
+                        "gracias", "mucho", "way",
+                        // pR: par adjetivo status classe —
+                        // status/qualidade/origem nao declara
+                        // metade falsa (V8/QA22 fam.6).
+                        "trending", "subtitled", "classic",
+                        "classics", "long", "japones",
+                        "japoneses", "coreano", "chines",
+                        "americano", "antigo", "antiga",
+                        "recente", "famoso", "conhecido",
+                        "premiado", "aclamado", "cult",
+                        "indie", "retro", "vintage", "moderno",
+                        "atual", "hypado", "viral", "top",
+                        "alta", "em", "dublado", "legendado",
+                        // pS: par adjetivo dark old beautiful —
+                        // cor/tom, idade/tamanho, qualidade e
+                        // status por classe semantica nao
+                        // declaram metade falsa (W7/QA23-4).
+                        "dark", "light", "bright", "old",
+                        "young", "newer", "older", "big",
+                        "small", "beautiful", "pretty", "cute",
+                        "wholesome", "simulcast", "simuldub",
+                        "ongoing", "airing", "finished",
+                        "escuro", "claro", "velho", "velha",
+                        "bonito", "bonita", "fofo", "fofa",
+                        "leve", "pesado", "pesada", "sombrio",
+                        "sombria", "colorido", "colorida",
+                        // pT: par sad happy cozy modern
+                        // uncut — emocao/tom/status por
+                        // classe semantica nao declara
+                        // falso (X7/QA24-7).
+                        "sad", "happy", "gory", "cozy",
+                        "modern", "uncut", "uncensored",
+                        "scary", "funny", "sweet", "bloody",
+                        "comfy", "ancient", "emotional",
+                        "violent", "cute", "dark", "light",
+                        // pU: par tender gentle brutal grim
+                        // — tom/qualidade conhecido nao
+                        // declara falso; desconhecido -y
+                        // declara (abaixo) (Y7/QA25-8).
+                        "tender", "gentle", "brutal", "grim",
+                        "soft", "harsh", "mild", "wild",
+                        "calm", "tense", "moody", "creepy",
+                        "spooky", "eerie", "lovely", "silly",
+                        // pAE: par western fora — western
+                        // saiu da classe de adjetivo.
+                        "witty", "dreamy",
+                        // pV: par fun slow quiet loud bleak
+                        // — campo semantico de qualidade en
+                        // (ritmo/tom/tamanho/forca/idade)
+                        // nao declara falso; desconhecido
+                        // real continua declarando (Z7).
+                        "fun", "slow", "quiet", "loud",
+                        "bleak", "fast", "quick", "swift",
+                        "deep", "shallow", "heavy", "hard",
+                        "easy", "simple", "complex",
+                        "serious", "weird", "strange",
+                        "normal", "special", "different",
+                        "similar", "strong", "weak", "rich",
+                        "poor", "full", "empty", "free",
+                        "busy", "ready", "sure", "true",
+                        "false", "real", "fake", "hot",
+                        "cold", "warm", "cool", "dry", "wet",
+                        "clean", "dirty", "safe",
+                        "dangerous", "boring",
+                        "interesting", "exciting",
+                        "relaxing", "intense", "rough",
+                        "smooth", "sharp", "flat", "round",
+                        "wide", "narrow", "thick", "thin",
+                        "tall", "high", "low", "far", "near",
+                        "early", "late", "daily", "weekly",
+                        "young", "adult", "teen", "mature",
+                        "fresh", "stale", "raw", "pure",
+                        "wild", "tame", "brave", "bold",
+                        "shy", "proud", "humble", "kind",
+                        "cruel", "mean", "nice", "sweet",
+                        "bitter", "sour", "spicy", "salty",
+                        "bright", "dim", "vivid", "pale",
+                        "golden", "silver", "crimson",
+                        "azure", "scarlet", "violet",
+                        // pW: par dull huge odd rare plain
+                        // — qualidade comum en nao declara
+                        // falso; desconhecido real continua
+                        // declarando (AA7/QA27-7).
+                        // pX: par gloomy sleepy hungry
+                        // stark — adjetivo estado/clima/tom
+                        // nao declara falso (AB7/QA28-7).
+                        // pY: par drab sparse lush drowsy
+                        // — adjetivo estado/qualidade comum
+                        // nao declara falso (AC7/QA29-7).
+                        // pZ: par weary queasy murky —
+                        // estado/qualidade comum nao declara
+                        // falso (AD7/QA30-7).
+                        "weary", "queasy", "murky", "hazy",
+                        "dreary", "listless", "restless",
+                        "drab", "sparse", "lush", "drowsy",
+                        "groggy", "dense", "vivid", "muted",
+                        "bleary", "woozy", "peppy", "perky",
+                        "gloomy", "sleepy", "hungry", "stark",
+                        // pAC: par adjetivo classe —
+                        "bland", "gaunt", "glum", "wry",
+                        "merry", "dour", "brusque",
+                        "sullen", "morose", "placid",
+                        "serene", "stolid", "vivid",
+                        "thirsty", "angry", "sunny", "rainy",
+                        "cloudy", "windy", "snowy", "foggy",
+                        "stormy", "misty", "dusty", "muddy",
+                        "sandy", "rocky", "icy", "chilly",
+                        "frosty", "steamy", "sweaty", "dizzy",
+                        "severe", "stern", "austere",
+                        "dull", "huge", "odd", "rare",
+                        "plain", "brief", "vague", "quirky",
+                        "tiny", "vast", "massive",
+                        "enormous", "gigantic", "common",
+                        "usual", "typical", "ordinary",
+                        "unique", "perfect", "terrible",
+                        "awful", "horrible", "amazing",
+                        "awesome", "fantastic", "wonderful",
+                        "excellent", "superb", "mediocre",
+                        "average", "decent", "solid",
+                        "funky", "groovy", "nerdy", "geeky",
+                        "cheesy", "corny", "sappy", "mushy",
+                        "gritty", "edgy", "artsy", "campy",
+                        "zany", "wacky", "goofy", "lively",
+                        "lonely", "friendly", "deadly",
+                        "ghostly", "heavenly", "earthly",
+                        "wooden", "golden", "silken",
+                        "broken", "hidden", "lost", "found",
+                        "open", "closed", "free", "busy",
+                        // pAD: par adjetivo classe — tom/
+                        // ritmo/qualidade comum en nao
+                        // declara falso (AH7/QA34-39).
+                        "brisk", "cheerful", "joyful",
+                        "playful", "upbeat", "mellow",
+                        "somber", "sombre", "wobbly",
+                        "grumpy", "ashen", "wan", "crisp",
+                        "snappy", "zippy", "breezy",
+                        "sunny", "chirpy", "peppy",
+                        "perky", "jolly", "merry",
+                        "glad", "content", "pleased",
+                        "proud", "humble", "gentle",
+                        "tender", "brutal", "grim",
+                        "stark", "bleak", "dreary",
+                        "gloomy", "dismal", "somber",
+                        "vivid", "muted", "pale",
+                        "bright", "dim", "dull",
+                        "sharp", "blunt", "rough",
+                        "smooth", "coarse", "fine",
+                        "thick", "thin", "dense",
+                        "sparse", "lush", "barren",
+                        "fertile", "arid", "humid",
+                        "dry", "wet", "damp",
+                        "warm", "cool", "chilly",
+                        "frosty", "steamy", "sweaty",
+                    )
+                    // pR: par adjetivo sufixo guarda —
+                    // adjetivo qualquer por sufixo adjetival
+                    // (-ic/-ing/-ed/-ese/-ano/-oso/-avel) apos
+                    // o genero e modificador, nao par; nome de
+                    // genero desconhecido (hentai) declara (V8).
+                    // pS: par adjetivo sufixo ful some cast —
+                    // adjetivo qualquer por sufixo (beautiful,
+                    // wholesome, simulcast) e modificador,
+                    // nao par; hentai/yaoi declaram (W7).
+                    // pT: par adjetivo sufixo y — cozy/
+                    // happy/gory (-y), modern (-ern),
+                    // uncut (-cut) sao modificador por
+                    // papel; bara/hentai/yaoi declaram.
+                    // pU: par sufixo y desconhecido declara
+                    // — -y/-ern/-cut sozinhos nao sao
+                    // adjetivo: conhecido (spooky/cozy/
+                    // modern/uncut) esta na classe acima,
+                    // desconhecido (furry) declara a metade
+                    // em vez de sumir calado (Y7).
+                    // pAA: par adjetivo y wan — estado
+                    // en por morfologia (-y/-er/-en/wan:
+                    // somber/wan/ashen/wobbly/grumpy) nao
+                    // declara metade falsa; desconhecido
+                    // real (manhwa/hentai/furry) declara
+                    // (AE7/QA31-7).
+                    // pAB: par modificador slot — apos
+                    // genero do par fechado, desconhecido
+                    // e modificador por papel (bland/
+                    // gaunt/glum/bleak nao declaram falso);
+                    // genero/demografia/meio nunca some
+                    // calado (thriller/shounen contam pelo
+                    // genreAliases, donghua/manhwa/hentai/
+                    // furry declaram) (AF7/QA32-7).
+                    // pAC: par desconhecido declara — so
+                    // evidencia adjetival (classe conhecida
+                    // ou sufixo adjetival en) e modificador;
+                    // genero/demografia/meio/lixo
+                    // (danmei/xianxia/lightnovel/xyzabc)
+                    // declara a metade, nunca some calado
+                    // (AG7/QA33-8).
+                    // pAD: par sufixo nao decide —
+                    // musical/historical/animated/gothic/
+                    // qwerty declaram a metade visivel;
+                    // so adjetivo da classe e modificador
+                    // silencioso (AH7/QA34-37,38).
+                    // pAE: par adjetivo sufixo —
+                    // hilarious/whimsical/heartwarming por
+                    // sufixo evidencial nao declaram falso;
+                    // genero/demografia/meio (western/
+                    // romantic/animated/gothic/qwerty)
+                    // continua declarando a metade.
+                    fun pRAdjective(w: String): Boolean =
+                        w in pMNotGenre || (w.length >= 6 &&
+                            w !in genreAliases &&
+                            Regex(
+                                """(?:ous|ical|ful|less|some|ish|able|ible|ing)$""",
+                            ).containsMatchIn(w))
+                    val pHGenreWords = pJGenreWordCount(q) +
+                        Regex("""\b(?:and|y|e|plus|mas|tambem) ([a-z]+)\b""")
+                            .findAll(q).count { m ->
+                                val w = m.groupValues[1]
+                                // pR: par adjetivo aplica
+                                // guarda — mesma fonte nos
+                                // tres contadores.
+                                w !in genreAliases &&
+                                    w !in pMNotGenre &&
+                                    !pRAdjective(w) &&
+                                    genreOf(w) == null
+                            } + Regex(
+                            """\b([a-z]+) (?:outside|fuera|de fora)\b""",
+                        ).findAll(q).count { m ->
                             val w = m.groupValues[1]
-                            // pR: par adjetivo aplica
-                            // guarda — mesma fonte nos
-                            // tres contadores.
+                            // pR: par adjetivo aplica2 — idem.
+                            w !in genreAliases && w !in pMNotGenre &&
+                                !pRAdjective(w) &&
+                                genreOf(w) == null &&
+                                Regex(
+                                    """\b(?:\d+|one|two|three|four|five|six|seven|eight)\b""",
+                                ).containsMatchIn(
+                                    q.substring(0, m.range.first),
+                                )
+                        } + Regex(
+                            // pO: declaracao genero qualquer —
+                            // desconhecido apos genero QUALQUER do
+                            // genreAliases (mystery/fantasy/...),
+                            // qualquer cortesia depois (thanks/
+                            // please/por favor) e qty por extenso
+                            // en/es conta igual a digito: terceira
+                            // metade nao some (QA19 fam.4/S6).
+                                // pP: declaracao cortesia
+                                // qualquer — cortesia de 1-3
+                                // palavras depois do
+                                // desconhecido (thank you/por
+                                // favor/thanks a lot) nao apaga
+                                // a declaracao (QA20 fam.4/T7).
+                                // pQ: declaracao cortesia sem
+                                // teto — cortesia de N palavras
+                                // (thank you very much) depois
+                                // do desconhecido nao apaga a
+                                // declaracao (U7).
+                            """\b(""" + genreAliases.keys
+                                .sortedByDescending { it.length }
+                                .joinToString("|") {
+                                    Regex.escape(it)
+                                } + """) ([a-z]+)(?: [a-z]+)*$""",
+                        ).findAll(q).count { m ->
+                            val w = m.groupValues[2]
+                            // pR: par adjetivo aplica3 — idem.
                             w !in genreAliases &&
                                 w !in pMNotGenre &&
                                 !pRAdjective(w) &&
-                                genreOf(w) == null
-                        } + Regex(
-                        """\b([a-z]+) (?:outside|fuera|de fora)\b""",
-                    ).findAll(q).count { m ->
-                        val w = m.groupValues[1]
-                        // pR: par adjetivo aplica2 — idem.
-                        w !in genreAliases && w !in pMNotGenre &&
-                            !pRAdjective(w) &&
-                            genreOf(w) == null &&
-                            Regex(
-                                """\b(?:\d+|one|two|three|four|five|six|seven|eight)\b""",
-                            ).containsMatchIn(
-                                q.substring(0, m.range.first),
-                            )
-                    } + Regex(
-                        // pO: declaracao genero qualquer —
-                        // desconhecido apos genero QUALQUER do
-                        // genreAliases (mystery/fantasy/...),
-                        // qualquer cortesia depois (thanks/
-                        // please/por favor) e qty por extenso
-                        // en/es conta igual a digito: terceira
-                        // metade nao some (QA19 fam.4/S6).
-                            // pP: declaracao cortesia
-                            // qualquer — cortesia de 1-3
-                            // palavras depois do
-                            // desconhecido (thank you/por
-                            // favor/thanks a lot) nao apaga
-                            // a declaracao (QA20 fam.4/T7).
-                            // pQ: declaracao cortesia sem
-                            // teto — cortesia de N palavras
-                            // (thank you very much) depois
-                            // do desconhecido nao apaga a
-                            // declaracao (U7).
-                        """\b(""" + genreAliases.keys
-                            .sortedByDescending { it.length }
-                            .joinToString("|") {
-                                Regex.escape(it)
-                            } + """) ([a-z]+)(?: [a-z]+)*$""",
-                    ).findAll(q).count { m ->
-                        val w = m.groupValues[2]
-                        // pR: par adjetivo aplica3 — idem.
-                        w !in genreAliases &&
-                            w !in pMNotGenre &&
-                            !pRAdjective(w) &&
-                            genreOf(w) == null &&
-                            Regex(
-                                """\b(?:\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\b""",
-                            ).containsMatchIn(
-                                q.substring(0, m.range.first),
-                            )
+                                genreOf(w) == null &&
+                                Regex(
+                                    """\b(?:\d+|one|two|three|four|five|six|seven|eight|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho)\b""",
+                                ).containsMatchIn(
+                                    q.substring(0, m.range.first),
+                                )
+                        }
+                    if ((pairEnEs.isNotEmpty() &&
+                            (pFQtyTokens > pairEnEs.size ||
+                                pHGenreWords > pairEnEs.size)) ||
+                        (pairEnEs.isEmpty() && pFQtyTokens >= 2)
+                    ) append(
+                        "Uma parte do pedido eu não consegui fechar como par, então vai só a parte que entendi. ",
+                    )
+                    if (pairEnEs.size >= 2 && seedEnEs != null) append(
+                        "Com os pares pedidos, não apliquei o parecido com $seedEnEs. ",
+                    )
+                }
+                return if (inner.cards.isNotEmpty()) inner.copy(
+                    text = noteEnEs +
+                        "Separei ${inner.cards.size} de " +
+                        "$genreLabel $srcLabel:",
+                    chips = listOf(
+                        "Recomenda um romance fora da minha biblioteca",
+                    ),
+                ) else inner.copy(
+                    // pE: nota idioma vazio — declaracao acompanha o
+                    // retorno vazio tambem (A5).
+                    text = noteEnEs +
+                        "Não achei nada com esses filtros. " +
+                        "Quer que eu afrouxe algum?",
+                    chips = listOf(
+                        "Recomenda um romance fora da minha biblioteca",
+                    ),
+                )
+            }
+            // Comunidade AniList: diferenciar nota/review/fórum/feed/discussão
+            // de recomendação e busca, entendendo antes de responder.
+            // pD: ordem embaralhada — genero+qty+fonte+verbo em qualquer
+            // ordem ("romances 2 fora de manda") e pedido, nao generico.
+            if (!containsAny(q, "nota", "review", "forum", "feed", "discussao") &&
+                genreOf(q) != null && parseQuantity(q) != null &&
+                sourceOf(q) != null && containsAny(
+                    q, "manda", "recomenda", "mostra", "indica", "sugere", "separa",
+                ) && !Regex(
+                    """^(manda|recomenda|mostra|indica|sugere|separa|quero)\b""",
+                ).containsMatchIn(q)
+            ) {
+                return synthesizeRecommend(
+                    personality, session, memories, memoryEnabled,
+                    quantity = (parseQuantity(q) ?: REI_DEFAULT_CARDS)
+                        .coerceIn(1, REI_MAX_CARDS),
+                    genre = genreOf(q), source = sourceOf(q), seedTitle = null,
+                    shortOnly = "curt" in q, longOnly = "longo" in q,
+                    trending = containsAny(q, "em alta", "trending"),
+                    excludeShown = true, avoidGenres = avoidedGenres(q),
+                    bemAvaliado = bemAvaliadoOf(q),
+                    extraConstraints = constraintText(q),
+                )
+            }
+            communityReply(q, session, quotedTitle)?.let { return it }
+            // Busca citada: 'procura "Death Note" pra mim' busca exatamente o
+            // titulo entre aspas; "no anilist" citado vai direto ao AniList.
+            if (quotedTitle != null &&
+                containsAny(q, "procura", "busca", "acha", "pesquisa", "mostra") &&
+                !containsAny(q, "recomenda", "indica", "parecido com")
+            ) {
+                val quotedClean = cleanCommunityTitle(normalizeInformal(quotedTitle), quoted = true)
+                if (quotedClean != null) {
+                    return if (containsAny(q, "anilist", "fora da biblioteca")) {
+                        aniListSearchReply(quotedClean, baseContext = session.context)
+                    } else {
+                        bareTitleReply(quotedClean, session)
                     }
-                if ((pairEnEs.isNotEmpty() &&
-                        (pFQtyTokens > pairEnEs.size ||
-                            pHGenreWords > pairEnEs.size)) ||
-                    (pairEnEs.isEmpty() && pFQtyTokens >= 2)
-                ) append(
-                    "Uma parte do pedido eu não consegui fechar como par, então vai só a parte que entendi. ",
-                )
-                if (pairEnEs.size >= 2 && seedEnEs != null) append(
-                    "Com os pares pedidos, não apliquei o parecido com $seedEnEs. ",
-                )
-            }
-            return if (inner.cards.isNotEmpty()) inner.copy(
-                text = noteEnEs +
-                    "Separei ${inner.cards.size} de " +
-                    "$genreLabel $srcLabel:",
-                chips = listOf(
-                    "Recomenda um romance fora da minha biblioteca",
-                ),
-            ) else inner.copy(
-                // pE: nota idioma vazio — declaracao acompanha o
-                // retorno vazio tambem (A5).
-                text = noteEnEs +
-                    "Não achei nada com esses filtros. " +
-                    "Quer que eu afrouxe algum?",
-                chips = listOf(
-                    "Recomenda um romance fora da minha biblioteca",
-                ),
-            )
-        }
-        // Comunidade AniList: diferenciar nota/review/fórum/feed/discussão
-        // de recomendação e busca, entendendo antes de responder.
-        // pD: ordem embaralhada — genero+qty+fonte+verbo em qualquer
-        // ordem ("romances 2 fora de manda") e pedido, nao generico.
-        if (!containsAny(q, "nota", "review", "forum", "feed", "discussao") &&
-            genreOf(q) != null && parseQuantity(q) != null &&
-            sourceOf(q) != null && containsAny(
-                q, "manda", "recomenda", "mostra", "indica", "sugere", "separa",
-            ) && !Regex(
-                """^(manda|recomenda|mostra|indica|sugere|separa|quero)\b""",
-            ).containsMatchIn(q)
-        ) {
-            return synthesizeRecommend(
-                personality, session, memories, memoryEnabled,
-                quantity = (parseQuantity(q) ?: REI_DEFAULT_CARDS)
-                    .coerceIn(1, REI_MAX_CARDS),
-                genre = genreOf(q), source = sourceOf(q), seedTitle = null,
-                shortOnly = "curt" in q, longOnly = "longo" in q,
-                trending = containsAny(q, "em alta", "trending"),
-                excludeShown = true, avoidGenres = avoidedGenres(q),
-                bemAvaliado = bemAvaliadoOf(q),
-                extraConstraints = constraintText(q),
-            )
-        }
-        communityReply(q, session, quotedTitle)?.let { return it }
-        // Busca citada: 'procura "Death Note" pra mim' busca exatamente o
-        // titulo entre aspas; "no anilist" citado vai direto ao AniList.
-        if (quotedTitle != null &&
-            containsAny(q, "procura", "busca", "acha", "pesquisa", "mostra") &&
-            !containsAny(q, "recomenda", "indica", "parecido com")
-        ) {
-            val quotedClean = cleanCommunityTitle(normalizeInformal(quotedTitle), quoted = true)
-            if (quotedClean != null) {
-                return if (containsAny(q, "anilist", "fora da biblioteca")) {
-                    aniListSearchReply(quotedClean, baseContext = session.context)
-                } else {
-                    bareTitleReply(quotedClean, session)
                 }
             }
-        }
-        // Preferência de quantidade na conversa / cancelamento.
-        if (containsAny(q, "volta ao normal", "esquece isso de so", "esquece o limite", "tira o limite", "cancela a preferencia", "sem limite de") &&
-            (ctx.preferredQuantity != null || "volta ao normal" in q || "esquece" in q)
-        ) {
-            return ReiIaReply(
-                "Beleza, voltei ao normal: sem número pedido eu separo $REI_DEFAULT_CARDS por vez, " +
-                    "e você pode pedir de 1 até $REI_MAX_CARDS quando quiser.",
-                chips = defaultChips(),
-                context = ctx.copy(preferredQuantity = null, pendingQuantity = null),
-            )
-        }
-        val parsedQty = parseQuantity(q)
-        if (containsAny(q, "daqui pra frente", "daqui para frente", "toda vez", "prefiro", "por vez") &&
-            !containsAny(q, "quantos", "quantas", "qual o limite", "ate quanto", "voce consegue", "consegue recomendar") &&
-            parsedQty != null && containsAny(q, "so ", "apenas", "por vez", "daqui pra frente", "daqui para frente", "sempre", "prefiro", "opcoes", "animes")
-        ) {
-            // A preferência é o primeiro "só N"/"N por vez"; um pedido
-            // concreto depois de "mas agora/hoje" tem quantidade própria
-            // e executa junto, sem engolir nem ser engolido (#22).
-            val prefQty = Regex("""\b(?:so|apenas) (\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)(?: por vez)?\b""")
-                .find(q)?.groupValues?.get(1)
-                ?: Regex("""\b(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) por vez\b""")
+            // Preferência de quantidade na conversa / cancelamento.
+            if (containsAny(q, "volta ao normal", "esquece isso de so", "esquece o limite", "tira o limite", "cancela a preferencia", "sem limite de") &&
+                (ctx.preferredQuantity != null || "volta ao normal" in q || "esquece" in q)
+            ) {
+                return ReiIaReply(
+                    "Beleza, voltei ao normal: sem número pedido eu separo $REI_DEFAULT_CARDS por vez, " +
+                        "e você pode pedir de 1 até $REI_MAX_CARDS quando quiser.",
+                    chips = defaultChips(),
+                    context = ctx.copy(preferredQuantity = null, pendingQuantity = null),
+                )
+            }
+            val parsedQty = parseQuantity(q)
+            if (containsAny(q, "daqui pra frente", "daqui para frente", "toda vez", "prefiro", "por vez") &&
+                !containsAny(q, "quantos", "quantas", "qual o limite", "ate quanto", "voce consegue", "consegue recomendar") &&
+                parsedQty != null && containsAny(q, "so ", "apenas", "por vez", "daqui pra frente", "daqui para frente", "sempre", "prefiro", "opcoes", "animes")
+            ) {
+                // A preferência é o primeiro "só N"/"N por vez"; um pedido
+                // concreto depois de "mas agora/hoje" tem quantidade própria
+                // e executa junto, sem engolir nem ser engolido (#22).
+                val prefQty = Regex("""\b(?:so|apenas) (\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)(?: por vez)?\b""")
                     .find(q)?.groupValues?.get(1)
-            val prefRaw = prefQty?.toIntOrNull()
-                ?: prefQty?.let {
-                    mapOf(
-                        "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3,
-                        "quatro" to 4, "cinco" to 5, "seis" to 6, "sete" to 7,
-                        "oito" to 8, "nove" to 9, "dez" to 10,
-                    )[it]
+                    ?: Regex("""\b(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) por vez\b""")
+                        .find(q)?.groupValues?.get(1)
+                val prefRaw = prefQty?.toIntOrNull()
+                    ?: prefQty?.let {
+                        mapOf(
+                            "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3,
+                            "quatro" to 4, "cinco" to 5, "seis" to 6, "sete" to 7,
+                            "oito" to 8, "nove" to 9, "dez" to 10,
+                        )[it]
+                    }
+                    ?: parsedQty
+                val n = prefRaw.coerceIn(1, REI_MAX_CARDS)
+                val clampNote = if (prefRaw > REI_MAX_CARDS) " Só consigo recomendar $REI_MAX_CARDS por vez, então combinamos $REI_MAX_CARDS, tá?" else ""
+                val immediateRest = listOf(" mas agora ", " agora ", " mas hoje ", " hoje ", " mas ")
+                    .mapNotNull { marker ->
+                        val idx = q.indexOf(marker)
+                        if (idx < 0) null else q.substring(idx + marker.length).trim()
+                    }
+                    .firstOrNull { rest ->
+                        containsAny(rest, "manda", "mostra", "separa", "quero", "recomenda", "indica") &&
+                            (parseQuantity(rest) != null || genreOf(rest) != null || sourceOf(rest) != null)
+                    }
+                if (immediateRest != null) {
+                    val inner = replyDispatch(
+                        immediateRest, personality,
+                        session.copy(context = ctx.copy(preferredQuantity = n, pendingQuantity = null)),
+                        memories, memoryEnabled,
+                    )
+                    return inner.copy(
+                        text = "Combinado! Daqui pra frente eu separo só $n ${if (n == 1) "opção" else "opções"} por vez nesta conversa.$clampNote " + inner.text,
+                        context = (inner.context ?: ctx).copy(preferredQuantity = n, pendingQuantity = null),
+                    )
                 }
-                ?: parsedQty
-            val n = prefRaw.coerceIn(1, REI_MAX_CARDS)
-            val clampNote = if (prefRaw > REI_MAX_CARDS) " Só consigo recomendar $REI_MAX_CARDS por vez, então combinamos $REI_MAX_CARDS, tá?" else ""
-            val immediateRest = listOf(" mas agora ", " agora ", " mas hoje ", " hoje ", " mas ")
-                .mapNotNull { marker ->
-                    val idx = q.indexOf(marker)
-                    if (idx < 0) null else q.substring(idx + marker.length).trim()
-                }
-                .firstOrNull { rest ->
-                    containsAny(rest, "manda", "mostra", "separa", "quero", "recomenda", "indica") &&
-                        (parseQuantity(rest) != null || genreOf(rest) != null || sourceOf(rest) != null)
-                }
-            if (immediateRest != null) {
-                val inner = replyDispatch(
-                    immediateRest, personality,
-                    session.copy(context = ctx.copy(preferredQuantity = n, pendingQuantity = null)),
-                    memories, memoryEnabled,
-                )
-                return inner.copy(
-                    text = "Combinado! Daqui pra frente eu separo só $n ${if (n == 1) "opção" else "opções"} por vez nesta conversa.$clampNote " + inner.text,
-                    context = (inner.context ?: ctx).copy(preferredQuantity = n, pendingQuantity = null),
+                return ReiIaReply(
+                    "Combinado! Daqui pra frente eu separo só $n ${if (n == 1) "opção" else "opções"} por vez nesta conversa.$clampNote " +
+                        "Se quiser outro número num pedido é só falar, ou dizer “volta ao normal”.",
+                    chips = listOf("Recomenda um anime", "Recomenda um anime da minha biblioteca"),
+                    context = ctx.copy(preferredQuantity = n, lastQuantity = n, pendingQuantity = null),
                 )
             }
-            return ReiIaReply(
-                "Combinado! Daqui pra frente eu separo só $n ${if (n == 1) "opção" else "opções"} por vez nesta conversa.$clampNote " +
-                    "Se quiser outro número num pedido é só falar, ou dizer “volta ao normal”.",
-                chips = listOf("Recomenda um anime", "Recomenda um anime da minha biblioteca"),
-                context = ctx.copy(preferredQuantity = n, lastQuantity = n, pendingQuantity = null),
-            )
+            // Erro de digitação provável: "remover quantos animes no total?"
+            // perto de "recomendar" — confirma com a resposta certa junto.
+            if (containsAny(q, "remover", "removendo") &&
+                containsAny(q, "quantos", "quanto", "total", "por vez") &&
+                containsAny(q, "consegue", "pode", "voce")
+            ) {
+                return ReiIaReply(
+                    "Você quis dizer recomendar? Se for isso: eu consigo recomendar até $REI_MAX_CARDS " +
+                        "animes por vez (normalmente separo $REI_DEFAULT_CARDS). " +
+                        "Remover da biblioteca é contigo no app, te mostro o caminho se precisar. " +
+                        "Fala um gênero que eu já mando.",
+                    chips = listOf("Recomenda 5 romances no AniList", "Como removo um anime da biblioteca?"),
+                    context = ctx.copy(intent = "limit", pendingQuantity = null),
+                )
+            }
+            // Pergunta sim/não de capacidade: sim/não direto primeiro, natural
+            // estilo Rei — nunca genérico nem recap (teste Reinan 2026-12-22:
+            // "voce consegue me responder mesmo sem Internet?").
+            capabilityReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            // Pergunta meta/limite/capacidade: conversa, NÃO executa.
+            if (isMetaQuestion(q)) return limitReply(q, ctx)
+            // Pergunta específica sobre memória/autorização: responde ELA,
+            // curto estilo Rei — nunca o texto genérico de capacidades.
+            if (containsAny(q, "memoria", "salva coisas", "salvar coisas", "guarda coisas", "guardar coisas") &&
+                containsAny(q, "autorizacao", "permissao", "confirm", "verdade", "consegue", "pode", "salva", "guarda", "recurso")
+            ) {
+                return ReiIaReply(
+                    "É verdade! Eu consigo guardar um fato que você me contar, mas só com a sua " +
+                        "autorização: eu peço sua confirmação antes, e você pode apagar quando quiser " +
+                        "no menu ⋮, em Apagar Memória. Quer testar? É só falar “lembra que …”.",
+                    chips = listOf("O que você lembra de mim?"),
+                )
+            }
+            if (containsAny(q, "consegue so isso", "so consegue isso")) {
+                return ReiIaReply(
+                    "Faço sim, bastante coisa. Me fala um anime ou um gênero que eu te mostro na prática.",
+                    chips = defaultChips(),
+                )
+            }
+            if (containsAny(q, "com minha autorizacao", "com minha permissao") &&
+                containsAny(q, "fazer coisa", "faz coisa", "consegue fazer", "alterar", "mudar", "favoritar", "salvar")
+            ) {
+                return ReiIaReply(
+                    "Alterar é contigo no app, nem com autorização eu mexo — mas te " +
+                        "mostro o caminho rapidinho. O que você queria fazer?",
+                    chips = defaultChips(),
+                )
+            }
+            // Continuações com contexto.
+            continuationReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            return replyInternal(rawQuestion, personality, session, memories, memoryEnabled, q)
         }
-        // Erro de digitação provável: "remover quantos animes no total?"
-        // perto de "recomendar" — confirma com a resposta certa junto.
-        if (containsAny(q, "remover", "removendo") &&
-            containsAny(q, "quantos", "quanto", "total", "por vez") &&
-            containsAny(q, "consegue", "pode", "voce")
-        ) {
-            return ReiIaReply(
-                "Você quis dizer recomendar? Se for isso: eu consigo recomendar até $REI_MAX_CARDS " +
-                    "animes por vez (normalmente separo $REI_DEFAULT_CARDS). " +
-                    "Remover da biblioteca é contigo no app, te mostro o caminho se precisar. " +
-                    "Fala um gênero que eu já mando.",
-                chips = listOf("Recomenda 5 romances no AniList", "Como removo um anime da biblioteca?"),
-                context = ctx.copy(intent = "limit", pendingQuantity = null),
-            )
-        }
-        // Pergunta sim/não de capacidade: sim/não direto primeiro, natural
-        // estilo Rei — nunca genérico nem recap (teste Reinan 2026-12-22:
-        // "voce consegue me responder mesmo sem Internet?").
-        capabilityReply(q, personality, session, memories, memoryEnabled)?.let { return it }
-        // Pergunta meta/limite/capacidade: conversa, NÃO executa.
-        if (isMetaQuestion(q)) return limitReply(q, ctx)
-        // Pergunta específica sobre memória/autorização: responde ELA,
-        // curto estilo Rei — nunca o texto genérico de capacidades.
-        if (containsAny(q, "memoria", "salva coisas", "salvar coisas", "guarda coisas", "guardar coisas") &&
-            containsAny(q, "autorizacao", "permissao", "confirm", "verdade", "consegue", "pode", "salva", "guarda", "recurso")
-        ) {
-            return ReiIaReply(
-                "É verdade! Eu consigo guardar um fato que você me contar, mas só com a sua " +
-                    "autorização: eu peço sua confirmação antes, e você pode apagar quando quiser " +
-                    "no menu ⋮, em Apagar Memória. Quer testar? É só falar “lembra que …”.",
-                chips = listOf("O que você lembra de mim?"),
-            )
-        }
-        if (containsAny(q, "consegue so isso", "so consegue isso")) {
-            return ReiIaReply(
-                "Faço sim, bastante coisa. Me fala um anime ou um gênero que eu te mostro na prática.",
-                chips = defaultChips(),
-            )
-        }
-        if (containsAny(q, "com minha autorizacao", "com minha permissao") &&
-            containsAny(q, "fazer coisa", "faz coisa", "consegue fazer", "alterar", "mudar", "favoritar", "salvar")
-        ) {
-            return ReiIaReply(
-                "Alterar é contigo no app, nem com autorização eu mexo — mas te " +
-                    "mostro o caminho rapidinho. O que você queria fazer?",
-                chips = defaultChips(),
-            )
-        }
-        // Continuações com contexto.
-        continuationReply(q, personality, session, memories, memoryEnabled)?.let { return it }
-        return replyInternal(rawQuestion, personality, session, memories, memoryEnabled, q)
+        return dispatchParteFinal()
     }
 
     // ------------------------------------------------------------------
