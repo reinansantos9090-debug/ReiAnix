@@ -27,3 +27,7 @@
 # Keep sozinho nao impediu o R8 de re-inlinear os composables
 # extraidos de volta (build 10578: mesmos 846 registradores).
 # Desliga so a otimizacao de inlining; resto otimiza normal.
+# Diagnostico VerifyError: keep nao bastou (10580: 896 regs).
+# dontoptimize global testa se inlining R8 e a causa; gate dex
+# decide. Obfuscacao/shrink continuam.
+-dontoptimize
