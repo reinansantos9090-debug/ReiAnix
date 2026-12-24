@@ -26762,7 +26762,7 @@ class ReiIaBrain(
                     title!!, limit, capNote, ctx, shownOffset, semSpoiler, criterio = q,
                 )
                 "comentarios" -> communityCommentsReply(
-                    title, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
+                    title!!, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
                     topicIndex = topicIndex, topicBase = topicBase,
                 )
                 else -> null
