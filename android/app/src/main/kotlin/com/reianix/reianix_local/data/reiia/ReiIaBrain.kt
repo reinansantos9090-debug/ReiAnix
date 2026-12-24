@@ -38662,7 +38662,7 @@ class ReiIaBrain(
                             q, "para baixo", "pra baixo", "meio mal", "to mal",
                             "estou mal", "triste",
                         ) ->
-                            "Poxa... tô aqui contigo, só conversa mesmo, sem empurrar anime agora. " +
+                            "Sinto muito que você esteja assim. Tô aqui contigo, sem pressa — se quiser, separo uma história leve e fofa pra aquecer o coração, ou a gente só conversa. " +
                                 "Me conta o que rolou, no seu tempo."
                         containsAny(q, "cansado", "cansada") ->
                             "Descansa um pouco. Quer um anime calminho e curto pra relaxar?"
