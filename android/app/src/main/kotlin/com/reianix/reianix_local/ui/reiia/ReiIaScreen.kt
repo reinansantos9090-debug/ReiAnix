@@ -447,15 +447,25 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     // Crash flutuante: abertura pula direto pro fim.
     // Animar do topo compunha o historico inteiro
     // (capas/Coil) e estourava memoria no A15.
-    var initialScrollDone by remember {
-        mutableStateOf(false)
+    var scrolledConversationId by remember {
+        mutableStateOf<String?>(null)
     }
-    LaunchedEffect(messages.size, busy) {
+    val activeConversationId =
+        state?.activeConversationId
+    LaunchedEffect(
+        messages.size, busy, activeConversationId,
+    ) {
         if (messages.isEmpty()) return@LaunchedEffect
         val target = (messages.size - 1)
             .coerceAtLeast(0)
-        if (!initialScrollDone) {
-            initialScrollDone = true
+        // Abertura e troca de conversa pulam direto:
+        // animar conversa longa compoe capas e pode
+        // estourar memoria no Galaxy A15.
+        if (scrolledConversationId !=
+            activeConversationId
+        ) {
+            scrolledConversationId =
+                activeConversationId
             runCatching {
                 listState.scrollToItem(target)
             }
