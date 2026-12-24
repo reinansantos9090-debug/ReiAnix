@@ -3720,7 +3720,7 @@ class ReiIaBrainHarnessTest {
                     "Recomendo sim", true))
             assertTrue("opiniao baixa declara ${rBaixa.text}",
                 rBaixa.text.contains(
-                    "Não recomendo", true))
+                    "Eu passaria", true))
             val gwFalha = FakeGateway().apply {
                 failNota = true
             }
@@ -3736,7 +3736,7 @@ class ReiIaBrainHarnessTest {
             // Opiniao presta curta, sem nota/review.
             assertTrue("opiniao alta recomenda ${rAlta.text}",
                 rAlta.text.contains(
-                    "Recomendo sim", true) &&
+                    "Vale a pena sim", true) &&
                     rAlta.text.contains("é bom", true) &&
                     !rAlta.text.contains("presta", true) &&
                     rAlta.text.contains("★") &&
@@ -5667,7 +5667,7 @@ class ReiIaBrainHarnessTest {
                     (r.text.contains("é bom", true) ||
                         r.text.contains("vale sim", true) ||
                         r.text.contains(
-                            "recomendo sim", true)) &&
+                            "vale a pena sim", true)) &&
                     r.text.length < 180 &&
                     !r.text.contains("review", true) &&
                     r.text.contains("★") &&
@@ -6805,6 +6805,10 @@ class ReiIaBrainHarnessTest {
             })
         assertFalse("seco: ${r1.text}",
             r1.text.contains("Não consigo confirmar", true))
+        assertFalse("sem torta: ${r1.text}",
+            r1.text.contains("eu acho que vale sim", true))
+        assertTrue("natural: ${r1.text}",
+            r1.text.contains("vale a pena", true))
         assertFalse("sem presta: ${r1.text}",
             r1.text.contains("presta", true))
         assertTrue("nota fonte: ${r1.text}",

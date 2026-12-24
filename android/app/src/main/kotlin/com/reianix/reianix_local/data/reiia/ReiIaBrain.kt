@@ -2772,13 +2772,14 @@ class ReiIaBrain(
                 val veredito = when {
                     notaReal == null -> nota.text
                     notaReal >= 7.5 ->
-                        "Recomendo sim — " +
+                        "Vale a pena sim — " +
                             "$nomeOpiniao é bom."
                     notaReal >= 6.0 ->
-                        "Eu iria com calma — " +
+                        "Vale a pena dar uma olhada, " +
+                            "mas sem esperar muito — " +
                             "$nomeOpiniao é mediano."
                     else ->
-                        "Não recomendo — " +
+                        "Eu passaria esse — " +
                             "$nomeOpiniao não " +
                             "empolga tanto."
                 }
@@ -38116,41 +38117,47 @@ class ReiIaBrain(
         val verdict = when {
             score == null -> reply.text
             containsAny(q, "superestimado", "superestimada") && score >= 7.5 ->
-                "Superestimado eu não acho não — " +
+                "Superestimado eu não acho, não. " +
+                    "Vale a pena sim — " +
                     "$nomeOpiniao é bom."
             containsAny(q, "superestimado", "superestimada") && score >= 6.0 ->
                 "Um pouquinho superestimado eu " +
-                    "acho sim — $nomeOpiniao é mediano."
+                    "acho que é, sim. Vale a pena dar " +
+                    "uma olhada, mas $nomeOpiniao é mediano."
             containsAny(q, "superestimado", "superestimada") ->
                 "Sendo sincero, acho superestimado " +
-                    "sim — $nomeOpiniao não empolga tanto."
+                    "sim. Eu passaria — $nomeOpiniao " +
+                    "não empolga tanto."
             containsAny(q, "subestimado", "subestimada") && score >= 7.5 ->
-                "Subestimado eu não acho não, ele " +
-                    "já é bem reconhecido — " +
+                "Subestimado eu não acho, não — ele " +
+                    "já é bem reconhecido. Vale a pena sim — " +
                     "$nomeOpiniao é bom."
             containsAny(q, "subestimado", "subestimada") ->
-                "Subestimado eu acho sim, merecia " +
-                    "mais atenção."
+                "Subestimado eu acho que é, sim — " +
+                    "merecia mais atenção. Vale a pena " +
+                    "dar uma olhada."
             // p16: pika ou bucha — giria pedida, curto.
             containsAny(q, "pika", "bucha", "pedrada") && score >= 7.5 ->
-                "É pika sim, sem caô — " +
+                "É pika sim, sem caô. Vale a pena sim — " +
                     "$nomeOpiniao é bom."
             containsAny(q, "pika", "bucha", "pedrada") && score >= 6.0 ->
-                "Nem pika nem bucha: " +
+                "Nem pika nem bucha. Vale a pena dar " +
+                    "uma olhada, mas " +
                     "$nomeOpiniao fica no meio " +
                     "do caminho."
             containsAny(q, "pika", "bucha", "pedrada") ->
-                "Sendo sincero, tá mais pra bucha."
+                "Sendo sincero, tá mais pra bucha. Eu passaria."
             score >= 7.5 ->
-                "Eu acho que vale sim. " +
+                "Vale a pena sim. " +
                     "$nomeOpiniao é bom."
             score >= 6.0 ->
-                "Eu acho mediano, depende do seu " +
-                    "gosto. $nomeOpiniao fica no " +
-                    "meio do caminho."
+                "Vale a pena dar uma olhada sim, " +
+                    "mas sem esperar muito. " +
+                    "$nomeOpiniao é mediano, depende " +
+                    "do seu gosto."
             else ->
-                "Sendo sincero, eu não empolgaria " +
-                    "tanto com $nomeOpiniao."
+                "Sendo sincero, eu passaria esse. " +
+                    "$nomeOpiniao não empolga tanto."
         }
         // pB: opiniao final entrega.
         return reply.copy(
