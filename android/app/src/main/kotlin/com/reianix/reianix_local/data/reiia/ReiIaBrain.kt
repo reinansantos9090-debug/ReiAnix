@@ -2787,7 +2787,11 @@ class ReiIaBrain(
                 }
                 return nota.copy(
                     text = if (notaReal == null) veredito else
-                        veredito + " Tá com ★ " +
+                        veredito +
+                            (if (notaReal >= 6.0)
+                                opiniaoMotivo(nota.cards.firstOrNull())
+                            else "") +
+                            " Tá com ★ " +
                             String.format(
                                 java.util.Locale("pt", "BR"),
                                 "%.1f", notaReal,
@@ -26993,6 +26997,33 @@ class ReiIaBrain(
             )
         }
 
+    // Padrao opiniao natural (print Nyx 2026-12-24,
+    // adaptado Rei, sem copiar): direto + motivo
+    // curto pelos generos reais do card + pra quem
+    // vale. Sem genero, sem motivo inventado.
+    private fun opiniaoMotivo(card: AiAnimeCard?): String {
+        val generos = card?.genres.orEmpty().map {
+            when (it.lowercase()) {
+                "action" -> "ação"; "adventure" -> "aventura"
+                "comedy" -> "comédia"; "romance" -> "romance"
+                "drama" -> "drama"; "fantasy" -> "fantasia"
+                "sci-fi" -> "ficção"; "horror" -> "terror"
+                "mystery" -> "mistério"; "slice of life" -> "dia a dia"
+                "sports" -> "esporte"; "supernatural" -> "sobrenatural"
+                "thriller" -> "suspense"; "music" -> "música"
+                "psychological" -> "psicológico"
+                else -> it.lowercase()
+            }
+        }.distinct().take(3)
+        if (generos.isEmpty()) return ""
+        val lista = when (generos.size) {
+            1 -> generos[0]
+            2 -> generos[0] + " e " + generos[1]
+            else -> generos[0] + ", " + generos[1] + " e " + generos[2]
+        }
+        return " Se você curte $lista, tem tudo pra gostar."
+    }
+
     private suspend fun communityForumReply(
         title: String,
         episode: Int?,
@@ -38196,7 +38227,11 @@ class ReiIaBrain(
             text = (if (finalAsked && score != null) {
                 "Do final em si eu não opino pelo cadastro — meu veredito " +
                     "é da obra: " + verdict
-            } else verdict) + if (score == null) "" else
+            } else verdict) +
+                (if (score != null && score >= 6.0)
+                    opiniaoMotivo(reply.cards.firstOrNull())
+                else "") +
+                if (score == null) "" else
                 " Tá com ★ " + String.format(
                     java.util.Locale("pt", "BR"), "%.1f", score,
                 ).replace(".", ",") + " no AniList.",
