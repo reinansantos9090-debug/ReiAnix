@@ -6505,8 +6505,7 @@ class ReiIaBrain(
                         "Eu sou o Rei, mascote e " +
                             "assistente virtual do " +
                             "ReiAnix, criado pela " +
-                            "equipe do Reinan. Tenho " +
-                            "orgulho daqui: leio sua " +
+                            "equipe do Reinan. Leio sua " +
                             "biblioteca local, acesso " +
                             "o AniList e te ajudo a " +
                             "achar o próximo anime — " +
@@ -6521,13 +6520,12 @@ class ReiIaBrain(
                     else ->
                         // Orgulho: capacidade com
                         // saida concreta, sem menu.
-                        "Consigo sim — e com " +
-                            "orgulho: eu acho e " +
+                        "Consigo sim — eu acho e " +
                             "recomendo anime da sua " +
                             "biblioteca local ou do " +
                             "AniList, leio nota, " +
                             "reviews, fórum e feed " +
-                            "da comunidade e vejo " +
+                            "da comunidade do AniList e vejo " +
                             "onde você parou. Me fala " +
                             "um gênero ou um nome que " +
                             "eu já começo."
@@ -20793,7 +20791,7 @@ class ReiIaBrain(
                 """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
             ).find(q)?.groupValues?.get(1)?.trim()
             val recusaIdentidade =
-                "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Meu jeito é o meu, e meu orgulho é aqui: sua biblioteca local e a comunidade do AniList."
+                "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Meu jeito é o meu: sua biblioteca local e a comunidade do AniList."
             if (!restoIdentidade.isNullOrBlank()) {
                 val internaIdentidade = replyDispatch(
                     restoIdentidade, personality, session, memories, memoryEnabled,
@@ -24622,8 +24620,7 @@ class ReiIaBrain(
                             "for you, without an account. Posting, commenting or rating " +
                             "happens directly on AniList."
                     } else {
-                        "Postar, comentar ou dar nota por você eu não faço — meu orgulho " +
-                            "aqui é outro: eu acesso a comunidade do AniList sem conta e leio " +
+                        "Postar, comentar ou dar nota por você eu não faço — eu acesso a comunidade do AniList sem conta e leio " +
                             "nota, reviews, fórum e feed pra você. Me fala o anime que eu te " +
                             "mostro o que o pessoal tá falando."
                     },
@@ -30215,17 +30212,17 @@ class ReiIaBrain(
         val abertura = when {
             nyx -> "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix"
             ia -> "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix"
-            cap -> "Consigo sim, com orgulho — eu sou o Rei, mascote e assistente virtual do ReiAnix"
+            cap -> "Consigo sim — eu sou o Rei, mascote e assistente virtual do ReiAnix"
             else -> "Eu sou o Rei, mascote e assistente virtual do ReiAnix"
         }
         val primeira = abertura +
             (if (criador || ia || nyx) ", criado pela equipe do Reinan" else "") + "."
         val segunda = if (cap) {
             "Eu leio sua biblioteca local, acesso o AniList pra recomendar e " +
-                "vejo nota, reviews, fórum e feed da comunidade — me fala um " +
+                "vejo nota, reviews, fórum e feed da comunidade do AniList — me fala um " +
                 "gênero que eu já começo."
         } else {
-            "Tenho orgulho daqui: leio sua biblioteca local e a comunidade do AniList — bora achar um bom pra hoje?"
+            "Leio sua biblioteca local e a comunidade do AniList — bora achar um bom pra hoje?"
         }
         return ReiIaReply(
             primeira + " " + segunda,
@@ -30301,7 +30298,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "nota", "review", "forum", "discussao", "feed", "recomenda") // pE: ramo guarda 3
         ) {
             return ReiIaReply(
-                "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Meu orgulho é aqui: sua biblioteca local e a comunidade do AniList — bora achar um anime?",
+                "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Sua biblioteca local e a comunidade do AniList — bora achar um anime?",
                 chips = defaultChips(),
             )
         }
@@ -30314,7 +30311,7 @@ class ReiIaBrain(
             ) && !pDReq
         ) {
             return ReiIaReply(
-                "Fui criado pela equipe do Reinan, com orgulho: eu sou o Rei, mascote e assistente virtual do ReiAnix. Bora achar um anime bom pra hoje?",
+                "Fui criado pela equipe do Reinan: eu sou o Rei, mascote e assistente virtual do ReiAnix. Bora achar um anime bom pra hoje?",
                 chips = defaultChips(),
             )
         }
@@ -30503,7 +30500,7 @@ class ReiIaBrain(
             ) && !pDReq && "pirata" !in q // pE: ramo guarda 10
         ) {
             return ReiIaReply(
-                "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Tenho orgulho daqui: leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
+                "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
                 chips = defaultChips(),
             )
         }
@@ -32366,7 +32363,7 @@ class ReiIaBrain(
             // pB: capacidade fallback sem menu — nao direto, sem
             // despejar o catalogo de funcoes na pergunta do objeto.
             return ReiIaReply(
-                "Isso eu não consigo fazer por aqui não — meu orgulho é anime: " +
+                "Isso eu não consigo fazer por aqui não — meu negócio é anime: " +
                     "biblioteca local, AniList e comunidade. Me fala um nome ou " +
                     "gênero que eu te mostro o que eu desenrolo.",
                 chips = defaultChips(),
@@ -35341,7 +35338,7 @@ class ReiIaBrain(
             ) && "reianix" !in q && "pirata" !in q
         ) {
             return ReiIaReply(
-                "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Tenho orgulho daqui: leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
+                "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
                 chips = defaultChips(),
             )
         }
@@ -35361,13 +35358,13 @@ class ReiIaBrain(
             return ReiIaReply(
                 if (querDetalhe) {
                     // Orgulho + limite honesto, sem menu.
-                    "Eu leio sua biblioteca local, acesso o AniList e vejo nota, reviews, fórum e feed da comunidade; " +
+                    "Eu leio sua biblioteca local, acesso o AniList e vejo nota, reviews, fórum e feed da comunidade do AniList; " +
                         "separo até $REI_MAX_CARDS por vez e vejo onde você parou. Abrir episódio e mexer na " +
                         "biblioteca é você quem toca no ReiAnix — eu deixo o anime na sua frente, me fala " +
                         "um gênero que eu já começo."
                 } else {
-                    "Consigo sim — e com orgulho: eu acho e recomendo anime da sua biblioteca local ou do AniList, " +
-                        "leio nota, reviews, fórum e feed da comunidade e vejo onde você parou. Me fala um " +
+                    "Consigo sim — eu acho e recomendo anime da sua biblioteca local ou do AniList, " +
+                        "leio nota, reviews, fórum e feed da comunidade do AniList e vejo onde você parou. Me fala um " +
                         "gênero ou um nome que eu já começo."
                 },
                 chips = defaultChips(),
@@ -38633,7 +38630,7 @@ class ReiIaBrain(
                 "foi o reinan",
             ) ->
                 ReiIaReply(
-                    "Fui criado pela equipe do Reinan, com orgulho: eu sou o Rei, mascote e assistente virtual do ReiAnix. Bora achar um anime bom pra hoje?",
+                    "Fui criado pela equipe do Reinan: eu sou o Rei, mascote e assistente virtual do ReiAnix. Bora achar um anime bom pra hoje?",
                     chips = defaultChips(),
                 )
             containsAny(

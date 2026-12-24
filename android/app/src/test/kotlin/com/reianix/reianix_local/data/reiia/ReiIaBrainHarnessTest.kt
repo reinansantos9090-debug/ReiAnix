@@ -6585,7 +6585,7 @@ class ReiIaBrainHarnessTest {
     // Capacidade cita biblioteca local + acesso ao
     // AniList/comunidade; limite vira convite.
     @Test
-    fun `orgulho identidade capacidade comunidade biblioteca`() {
+    fun `identidade capacidade comunidade biblioteca sem orgulho`() {
         val identidade = listOf(
             "quem é você?", "qual seu nome?", "se apresenta",
         )
@@ -6597,7 +6597,7 @@ class ReiIaBrainHarnessTest {
                 "eu sou o Rei",
                 "mascote e assistente virtual do ReiAnix",
                 "criado pela equipe do Reinan",
-                "orgulho", "biblioteca local", "AniList",
+                "biblioteca local", "AniList",
             )) assertTrue("$q falta [$t]: ${r.text}",
                 r.text.contains(t, true))
             assertFalse("$q cuido: ${r.text}",
@@ -6614,7 +6614,7 @@ class ReiIaBrainHarnessTest {
             assertSemTravei(q, r)
             assertCapacidade(r)
             for (t in listOf(
-                "consigo sim", "orgulho", "biblioteca local",
+                "consigo sim", "biblioteca local",
                 "AniList", "reviews", "fórum", "feed",
                 "comunidade", "onde você parou",
             )) assertTrue("$q falta [$t]: ${r.text}",
@@ -6628,18 +6628,20 @@ class ReiIaBrainHarnessTest {
                 "e quem te criou?")
         assertSemTravei("multi orgulho", multi)
         for (t in listOf(
-            "consigo sim", "orgulho", "eu sou o Rei",
+            "consigo sim", "eu sou o Rei",
             "criado pela equipe do Reinan",
-            "biblioteca local", "AniList", "feed",
+            "biblioteca local", "AniList", "feed da comunidade do AniList",
         )) assertTrue("multi falta [$t]: ${multi.text}",
             multi.text.contains(t, true))
+        assertFalse("multi orgulho: ${multi.text}",
+            multi.text.contains("orgulho", true))
         assertTrue("multi frases: ${multi.text}",
             multi.text.count { it == '.' || it == '?' } <= 2)
         // Criador/Nyx/IA: identidade propria, sem medir.
         val criador = ask(FakeGateway(), "quem te criou?")
         assertSemTravei("criador", criador)
         for (t in listOf(
-            "fui criado pela equipe do Reinan", "orgulho",
+            "fui criado pela equipe do Reinan",
             "mascote e assistente virtual do ReiAnix",
         )) assertTrue("criador falta [$t]: ${criador.text}",
             criador.text.contains(t, true))
@@ -6647,7 +6649,7 @@ class ReiIaBrainHarnessTest {
         assertSemTravei("nyx", nyx)
         for (t in listOf(
             "não sou a nyx não", "eu sou o Rei",
-            "criado pela equipe do Reinan", "orgulho",
+            "criado pela equipe do Reinan",
             "biblioteca local", "comunidade do AniList",
         )) assertTrue("nyx falta [$t]: ${nyx.text}",
             nyx.text.contains(t, true))
@@ -6679,7 +6681,7 @@ class ReiIaBrainHarnessTest {
             "seu nome é Rei IA ou só Rei?")
         assertTrue("so rei: ${soRei.text}",
             soRei.text.contains("Só Rei mesmo", true))
-        println("HARNESS orgulho PASS")
+        println("HARNESS identidade sem orgulho PASS")
     }
 
     @Test

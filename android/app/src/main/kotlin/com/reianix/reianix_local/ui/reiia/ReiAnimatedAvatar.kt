@@ -52,8 +52,8 @@ internal enum class ReiAvatarState(@RawRes val rawRes: Int) {
     /** Buscando (AniList/comunidade/recomendação). */
     PROCURANDO(R.raw.rei_procurando),
 
-    /** Acabou de entregar a resposta. */
-    FELIZ(R.raw.rei_feliz),
+    /** Acabou de entregar a resposta (animação dançando removida a pedido do Reinan). */
+    FELIZ(R.raw.rei_parado),
 }
 
 /** Prioridade: ocupado > comemorando > parado. */
