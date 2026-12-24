@@ -25081,1671 +25081,1710 @@ class ReiIaBrain(
         // comparado com vinland saga no forum" entrega os dois
         // lados do mesmo kind, nao um titulo so com o outro
         // poluindo a extracao.
-        Regex(
-            """(?:de|do|da|sobre) (.+?) comparado (?:com|a|ao) (.+?)(?: no forum| nas reviews| na nota| no feed)?$""",
-        ).find(q)?.let { cmp ->
-            val titleA = cleanCommunityTitle(cmp.groupValues[1].trim())
-            val titleB = cleanCommunityTitle(
-                cmp.groupValues[2].trim()
-                    .removeSuffix(" no forum").removeSuffix(" nas reviews")
-                    .removeSuffix(" na nota").removeSuffix(" no feed").trim(),
-            )
-            if (titleA != null && titleB != null &&
-                titleA.split(" ").size <= 8 && titleB.split(" ").size <= 8
-            ) {
-                val kindWord = when {
-                    containsAny(q, "review", "resenha") -> "reviews"
-                    containsAny(q, "nota", "score") -> "nota"
-                    containsAny(q, "feed") -> "feed"
-                    else -> "forum"
-                }
-                val partA = communityReply("$kindWord de $titleA", session)
-                val partB = communityReply("$kindWord de $titleB", session)
-                if (partA != null && partB != null) {
-                    return partB.copy(
-                        text = partA.text + "\n\n" + partB.text,
-                        cards = (partA.cards + partB.cards).distinctBy {
-                            it.aniListId?.toString() ?: it.title
-                        },
-                    )
-                }
-            }
-        }
-        // "Mais romances / mais no AniList" depois de reviews é
-        // continuação de recomendação, não mais reviews (D15).
-        if (Regex("""^(voltando |agora |entao )?(me )?(manda |mostra |quero )?(mais|outros|outras)\b""")
-                .containsMatchIn(q) &&
-            (genreOf(q) != null || sourceOf(q) != null) &&
-            !containsAny(
-                q, "review", "forum", "nota", "feed", "topico", "discussao",
-                "atividade", "comentario",
-            )
-        ) return null
-        // p15: voltando volta ao assunto anterior (D3) — "voltando,
-        // mais 2" sem objeto de comunidade, logo depois de uma pergunta
-        // de comunidade que interrompeu uma recomendação, é retorno à
-        // recomendação (continuação resolve), não mais reviews/nota do
-        // assunto atual. Com objeto ("voltando, mais reviews", D4) ou
-        // sem recomendação antes da interrupção, nada muda aqui.
-        if (Regex("""^voltando,? (me )?(manda |mostra |quero |separa )?(mais|outros|outras)\b""")
-                .containsMatchIn(q) &&
-            !containsAny(
-                q, "review", "forum", "nota", "feed", "topico", "discussao",
-                "atividade", "comentario", "episodio",
-            )
-        ) {
-            // p18: voltando pilha de interrupcoes — a recomendacao
-            // interrompida pode estar a 2+ turnos atras (nota +
-            // "quantos animes eu tenho" no meio, treinopro-r4b N1):
-            // procura a ultima recomendacao nas ultimas 8 perguntas,
-            // nao so a penultima. Sem recomendacao no historico
-            // recente, a comunidade continua mandando.
-            val prevQs = userQuestions(session).map { normalizeInformal(it) }
-            val interruptedRecommend = prevQs.takeLast(8).asReversed()
-                .firstOrNull { prev ->
-                    containsAny(
-                        prev, "recomenda", "indica", "sugere", "manda",
-                        "mostra", "separa", "quero",
-                    ) && (genreOf(prev) != null || sourceOf(prev) != null ||
-                        parseQuantity(prev) != null)
-                }
-            if (interruptedRecommend != null) return null
-        }
-        // pAV: mais puro com resto — apos
-        // nota/reviews/capacidade o contexto
-        // segue intent=community (capacidade
-        // preserva o contexto inteiro) e este
-        // ramo casava o "mais" final como
-        // mais reviews do titulo em foco,
-        // antes da continuacao: resto misto
-        // preservado nas interrupcoes nunca
-        // executava (cadeia linha 524, fonte
-        // unica). "mais" puro sem objeto de
-        // comunidade, com resto pendente
-        // executavel, volta pra continuacao
-        // (pendingMixed das duas fontes);
-        // "mais reviews"/sem resto, nada muda.
-        val pAVRestoPendente = ctx.pendingRequest
-            ?.let {
-                it.startsWith("recomenda ") &&
-                    (it.contains("biblioteca") ||
-                        it.contains("anilist"))
-            } == true
-        if ((pAVRestoPendente ||
-                // pBD: "voltando mais" apos nota
-                // retoma os pares, nao vira mais
-                // reviews do foco.
-                (ctx.lastPairs != null &&
-                    q.startsWith("voltando"))) &&
-            Regex(
-                """^(voltando |agora |entao )?(me )?""" +
-                    """(manda |mostra |joga |solta |""" +
-                    """lanca |bota |passa |descola |""" +
-                    """separa |arruma |quero )?(mais|""" +
-                    """outros|outras)""" + pBDVocativo +
-                    """$""",
-            ).matches(q) &&
-            !containsAny(
-                q, "review", "forum", "nota", "feed",
-                "topico", "discussao", "atividade",
-                "comentario", "episodio",
-            )
-        ) return null
-        // Escrita na comunidade: nunca executa, nunca finge. Sujeito importa:
-        // "posso comentar?" é ele; "comenta lá pra mim" sou eu.
-        // Proibicao de escrever ("nao posta nada, so mostra as reviews") e
-        // ordem de LEITURA: remove a clausula proibida antes de detectar
-        // escrita; imperativo afirmativo depois dela continua recusado.
-        val writeQ = q.replace(
-            Regex(
-                """\b(nao|nunca|nem|sem)( [a-z]+){0,2} (posta|poste|postar|comenta|comente|comentar|publica|publique|publicar|curte|curtir|segue|seguir|marca|marcar|responde|responder|da nota|dar nota|manda|envia|sobe|escreve)\b( nada| isso| ai| (minha|meu) (review|comentario|topico)( para o anilist| no anilist| para mim)?| uma (review|comentario)( minha| meu)?( para o anilist| no anilist)?)?""",
-            ),
-            " ",
-        )
-        // B3-fix: infinitivo de escrita e palavra
-        // inteira — containsAny e substring e
-        // "comentarios" contem "comentar", entao
-        // ler comentarios gerais virava recusa de
-        // escrita. Idem postar/publicar/curtir em
-        // postaram/publicaram/curtiram.
-        val writeVerb = (Regex(
-            """\b(postar|comentar|publicar|curtir)\b""",
-        ).containsMatchIn(writeQ) || containsAny(
-            writeQ, "posta ", "comenta ", "responder no forum",
-            "responde o cara", "responde ele", "responde la", "curte ",
-            "seguir esse", "segue esse", "seguir o usuario", "segue ele",
-            "dar nota", "da nota", "publica ", "escreve uma review",
-            "marca ", "marcar como assistido", "favoritar no anilist",
-            "favorita no anilist",
-            // Escrita em inglês: "post a review for me", "can I comment…".
-            // "forum posts" (leitura) não casa: exige verbo + objeto.
-            "post a ", "post it", "post this", "comment on", "leave a comment",
-            "write a review", "rate it", "give it a score", "follow this user",
-            "follow him", "follow her", "like this post", "reply to him",
-            "reply to her", "mark as watched", "add to my list",
-        )) && !containsAny(
-            writeQ, "quantas pessoas", "o pessoal deu", "nota mais alta",
-            "how many people", "people gave",
-        )
-        val writeObject = containsAny(
-            writeQ, "anilist", "forum", "forun", "comunidade", "review", "topico",
-            "usuario", "pra mim", "para mim", "como assistido", "o cara", "ele falando",
-            "for me", "community", "topic", "user",
-        // pO: comenta opiniao nao escrita — "comenta
-        // romance/frieren" sem forum/anilist/pra mim e
-        // opiniao; escrita exige objeto de comunidade
-        // (QA19 #5).
-        ) || Regex("""^(posta|curte|segue|marca|publica|responde|post|comment|rate|follow|like)\b""")
-            .containsMatchIn(writeQ.trim())
-        // p05: sinonimo de publicar + autoria ("manda uma review minha para
-        // o anilist", "minha review no forum") e escrita, nao leitura.
-        // Calculado sobre writeQ: clausula negada ja saiu, entao "nao posta
-        // nada, so mostra as reviews" continua leitura.
-        val authorship = Regex(
-            """\b(manda|envia|sobe|publica|posta|escreve|coloca)\b.*\b(review|comentario|topico)\b.*\b(minha|meu)\b""",
-        ).containsMatchIn(writeQ) || Regex(
-            """\b(minha|meu) (review|comentario|topico)\b.*\b(anilist|forum|comunidade)\b""",
-        ).containsMatchIn(writeQ) || Regex(
-            """\b(manda|envia|sobe)\b.*\b(review|comentario|topico)\b.*\b(anilist|forum|comunidade)\b""",
-        ).containsMatchIn(writeQ) ||
-            // p16: autoria sem objeto — "review minha de frieren no
-            // anilist" mesmo sem verbo reconhecido (#23) e "sobe la no
-            // anilist o que eu achei de bleach, assina meu nome" sem a
-            // palavra review/comentario (#24) sao escrita recusada.
-            Regex(
-                """\b(review|comentario|topico) (minha|meu)\b.*\b(anilist|forum|comunidade)\b""",
-            ).containsMatchIn(writeQ) || Regex(
-                """\b(sobe|manda|envia|coloca|publica|posta)\b.*\b(anilist|forum|comunidade)\b.*\b(o que eu achei|minha opiniao|meu nome|assina)\b""",
-            ).containsMatchIn(writeQ) || Regex(
-                """\b(o que eu achei|minha opiniao|assina meu nome)\b.*\b(anilist|forum|comunidade)\b""",
-            ).containsMatchIn(writeQ)
-        if ((writeVerb && writeObject) || authorship) {
-            val enWrite = ctx.language == "en"
-            return if (containsAny(
-                    q, "posso ", "eu consigo", "eu posso", "da para eu",
-                    "can i", "could i", "am i able",
-                )
-            ) {
-                ReiIaReply(
-                    if (enWrite) {
-                        "You can, directly on AniList with your account. Here I only read " +
-                            "the community and summarize it for you — I do not post, " +
-                            "comment or rate for you."
-                    } else {
-                        "Pode sim, direto no AniList com a sua conta. Eu acesso a comunidade " +
-                            "pra ler e te resumir nota, reviews, fórum e feed — postar, comentar " +
-                            "ou dar nota por você eu não faço; me fala o anime que eu trago o " +
-                            "que o pessoal tá falando."
-                    },
-                    chips = if (enWrite) {
-                        listOf("What is its score?", "What about the reviews?")
-                    } else listOf("Qual a nota dele?", "E as reviews?"),
-                )
-            } else {
-                ReiIaReply(
-                    if (enWrite) {
-                        "I do not do that: I only search and read the AniList community " +
-                            "for you, without an account. Posting, commenting or rating " +
-                            "happens directly on AniList."
-                    } else {
-                        "Postar, comentar ou dar nota por você eu não faço — eu acesso a comunidade do AniList sem conta e leio " +
-                            "nota, reviews, fórum e feed pra você. Me fala o anime que eu te " +
-                            "mostro o que o pessoal tá falando."
-                    },
-                    chips = if (enWrite) {
-                        listOf("What about the reviews?", "And in the forum?")
-                    } else listOf("E as reviews?", "E no fórum?"),
-                )
-            }
-        }
-        if ((Regex(
-                """\b(me )?(avisa|avisar|alerta|alertar|notifica|notificar) quando\b""",
-            ).containsMatchIn(q) || containsAny(
-                q, "let me know when", "notify me when", "alert me when",
-            )) &&
-            containsAny(
-                q, "review", "discussao", "forum", "episodio", "comunidade",
-                "temporada", "episode", "community", "season", "sair", "lancar",
-                "novo", "nova",
-            )
-        ) {
-            // #4/N7: o título já dito é extraído — nunca pede o nome
-            // de novo nem oferece ver "o que já tem" genérico.
-            val enAlert = ctx.language == "en"
-            val alertTitle = (extractCommunityTitle(q, "forum")
-                ?: ctx.communityTitle ?: session.focusTitle)
-                ?.takeIf {
-                    genreOf(it) == null && !containsAny(
-                        it, "avisa", "alerta", "quando", "sair", "notifica",
-                    )
-                }
-            val alertKind = if (containsAny(q, "review")) "review" else "forum"
-            return ReiIaReply(
-                if (enAlert) {
-                    "I cannot notify you — I do not keep monitoring AniList." +
-                        if (alertTitle != null) {
-                            " But I can check what is already there for " +
-                                "$alertTitle right now — want me to look?"
-                        } else {
-                            " But I can check what is already there right now; tell me the anime."
-                        }
-                } else {
-                    "Avisar eu não consigo, não fico monitorando o AniList." +
-                        if (alertTitle != null) {
-                            " Mas posso ver agora o que já tem de " +
-                                "$alertTitle — quer que eu veja?"
-                        } else {
-                            " Mas posso ver agora o que já tem — me fala o anime."
-                        }
-                },
-                chips = if (alertTitle != null) {
-                    if (enAlert) {
-                        listOf("Reviews of $alertTitle", "Forum about $alertTitle")
-                    } else {
-                        listOf("Reviews de $alertTitle", "Fórum de $alertTitle")
-                    }
-                } else communityChips(enAlert),
-                context = if (alertTitle != null) ctx.copy(
-                    intent = "community", source = "anilist",
-                    communityKind = alertKind, communityTitle = alertTitle,
-                    communityGeneral = false, pendingSlot = null,
-                ) else ctx,
-            )
-        }
-        // "Minha nota" é detalhe local, não comunidade.
-        if (containsAny(q, "minha nota", "nota que eu dei", "nota que dei", "eu avaliei")) return null
-        // Recomendação continua recomendação, mesmo citando nota/review.
-        // Mas negação vence a palavra: "não pra recomendar outro" não
-        // expulsa a frase da comunidade.
-        val qSemNegRec = q.replace(Regex("""\b(nao|nunca|sem|nem)( (para|pra|quero|queria|precisa|preciso|vai|me|que|voce|de|so|agora|mais|e|era|foi))* (recomenda\w*|recomendacao|recomendacoes|indica\w*|sugere\w*)\b"""), " ")
-        // p19: galera recomenda comunidade — sujeito coletivo +
-        // recomenda/curtiu e sentimento da comunidade, nunca pedido
-        // de recomendacao generica (treinopro-r4c#14/#28).
-        // p20: coletivo sentimento kind — guarda E kind (abaixo):
-        // presente/passado de sentimento com sujeito coletivo e
-        // comunidade, nunca pedido generico (treinopro-r5a C#14/#28).
-        val coletivoSentimento = Regex(
-            """\b(galera|pessoal|povo|comunidade|gente) (recomenda|recomendam|recomendou|recomendaram|curtiu|curtiram|gostou|gostaram|aprovou|aprovaram|aprovando|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram)\b""",
-        ).containsMatchIn(q)
-        if (!coletivoSentimento &&
-            containsAny(qSemNegRec, "recomenda", "recomendacao", "indica", "sugere", "parecido com")
-        ) return null
-        // Pedido genérico de anime para assistir é recomendação, mesmo
-        // citando nota/review/bem avaliado (sem título concreto).
-        if (containsAny(
-                q, "quero um anime", "me mostra animes", "mostra animes",
-                "o que assistir", "anime para assistir", "animes com nota boa",
-                "anime bem avaliado",
-            ) && extractCommunityTitle(q, "nota") == null
-        ) return null
-
-        var episode = parseEpisodeNumber(q)
-        // p16: dropei no ep e progresso — "dropei bleach no ep 40, a
-        // galera ta hypando o arco novo?" pergunta o clima (forum), nao
-        // a discussao do episodio 40 (treinopro-r3d#3).
-        if (episode != null && containsAny(
-                q, "dropei", "pausei", "parei", "maratonei", "terminei",
-            ) && !containsAny(
-                q, "discussao do episodio", "forum do episodio",
-                "comentarios do episodio", "o que falaram do episodio",
-            )
-        ) episode = null
-        val hasReview = containsAny(
-            q, "review", "revil", "resenha", "criticas de", "critica do pessoal",
-            "o que dizem nas", "opiniao escrita", "opiniao do pessoal", "bem falado",
-            "bem falada",
-        )
-        val hasForumEn = containsAny(
-            q, "discussions about", "discussion about", "what do people say",
-            "people say about", "forum about", "threads about", "forum posts",
-            "people saying", "episode discussion", "discussing",
-            "comments about", "summarize the topic", "summarize the thread",
-            "summarize the comments", "summary of the topic",
-        ) || Regex(
-            // pB: kind threads solto — token de kind en espelha
-            // discussoes/topicos pt; "episode five discussion" tem
-            // o numero entre episode e discussion.
-            """\b(threads|discussions|discussion)\b""" +
-                """|\bepisode (?:\d+|[a-z]+(?: [a-z]+)?) discussion\b""",
-        ).containsMatchIn(q)
-        // p12: sentimento coletivo por padrao, nao so lista de frases:
-        // "o povo ta comentando de frieren" e forum/comentarios, nunca
-        // kind geral pelo "o povo" do hype (forum precede geral no kind).
-        // p14: amando forum (R3-B #27): "o pessoal ta amando ou
-        // odiando frieren" tambem e sentimento coletivo = forum.
-        // p18: hypando flopando forum — sentimento coletivo tambem e
-        // "a galera ta hypando o arco novo ou ta flopando feio?"
-        // (treinopro-r4b#3), nao kind geral pelo hype.
-        val hasForum = hasForumEn || Regex(
-            """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao) )?""" +
-                // p20: hasForum coletivo passado — o patch do p19
-                // foi pulado (marcador ja existia no regex coletivo),
-                // entao curtiu/recomenda nunca viravam forum (r5a).
-                """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|curtiu|curtiram|recomenda|recomendam|recomendou|recomendaram|gostou|gostaram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham)\b""",
-        ).containsMatchIn(q) || containsAny(
-            q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios", "comentario",
-            "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
-            "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
-            "reclamando de que", "falou do final",
-            // p05: sentimento com sujeito coletivo em qualquer conjugacao
-            // ("o que a galera esta falando de frieren").
-            "galera esta falando", "pessoal esta falando",
-            "povo esta falando", "comunidade esta falando",
-            "galera falando", "pessoal falando", "estao falando de",
-            "galera esta comentando", "pessoal esta comentando",
-            "galera comentando", "galera achando", "pessoal achando",
-            "galera gostando", "galera reclamando", "o que tao falando",
-            // Sentimento do tópico é fórum/comentários, mesmo sem a
-            // palavra fórum: "o pessoal ta gostando ou reclamando?"
-            // p14: frases amando forum (R3-B #27).
-            "amando ou odiando", "ta amando", "esta amando",
-            "estao amando", "tao amando", "ta odiando", "estao odiando",
-            "gostando ou reclamando", "ta gostando", "esta gostando",
-            "estao gostando", "tao gostando", "pessoal gostou",
-            "galera gostou", "tao reclamando", "esta reclamando",
-            "estao reclamando", "resume esse topico", "resume o topico",
-            "resume ele", "resume esse", "resumo dele", "resume ela",
-        )
-        val hasFeed = containsAny(
-            q, "feed", "atividades", "atividade recente", "o que ta rolando na comunidade",
-            "o que esta rolando na comunidade", "rolando na comunidade",
-            "acontecendo hoje", "ta acontecendo", "esta acontecendo",
-            "acontecendo na comunidade", "acontecendo no anilist",
-            "novidades da comunidade", "novidades do anilist",
-            "what is happening", "happening in the community", "community feed",
-            "recent activity", "recent activities", "what is going on",
-        ) || Regex(
-            // pB: kind quem terminou feed — quem fez o que no titulo
-            // e atividade/feed daquele anime, nao kind null.
-            """\bquem (terminou|completou|assistiu|esta assistindo|ta assistindo|comecou|dropou)\b""" +
-                """|\bwho (finished|completed|watched|is watching)\b""",
-        ).containsMatchIn(q)
-        val hasNota = containsAny(
-            q, "nota", "avaliacao", "avaliacoes", "avaliado", "avaliaram", "score", "estrelas", "estrela",
-            "pontuacao", "classificacao",
-            "popularidade", "quantas pessoas assistiram", "quantas pessoas favoritaram",
-            // pC: kind favoritaram subiu — contagem de favoritos
-            // e variacao da nota sao nota/estatistica, com o
-            // recorte declarado na entrega (historico nao existe).
-            "favoritaram", "quantos favoritos", "subiu ou caiu",
-            "nota subiu", "nota caiu",
-            "distribuicao", "distribuido", "bem avaliado",
-            // "How is Frieren rated by the community?" é nota.
-            "rated", "rating", "average score", "how many people watched",
-            "how many people favourited", "how many people favorited",
-            "score distribution", "gave it a", "deram nota",
-            // pB: kind media deram nota — media/mean/average e
-            // "deram 9" sao nota sem exigir a palavra nota.
-            "quantas pessoas deram", "how many people gave",
-        ) || Regex(
-            // pD: media fronteira — \bmedia, nunca dentro de comedia.
-            """\b(media (de|do|da)|nota media|qual a media|mean score|average score|average of)\b""",
-        ).containsMatchIn(q) || Regex(
-            """\b(deram|deu|gave|rated)( nota| score)? \d""",
-        ).containsMatchIn(q) || (containsAny(q, "vale a pena", "worth watching") &&
-            containsAny(q, "pessoal", "comunidade", "review", "nota", "falam", "anilist", "community", "people"))
-        val hasHype = containsAny(
-            q, "hypando", "hype", "modinha", "bombando", "o povo",
-            "falando bem", "falando mal", "vale o hype", "galera fala",
-        )
-        val hasGeral = hasHype || containsAny(
-            q, "comunidade", "o que o pessoal acha", "o que acham de", "o que acham do",
-            "o que acham da", "o que acha de", "o que acha do", "o que acha da",
-            "community thinks", "community think", "what does the community",
-            "what do people think", "people think about",
-        )
-        val wantsComments = (containsAny(
-            q, "comentarios", "comentario", "resume esse topico", "resume o topico",
-            "summarize the comments", "summarize it",
-            "summarize the topic", "summarize the thread",
-            "resume ele", "resume esse", "resumo dele", "resume ela",
-            "resumo desse topico", "resumo do topico", "resumir esse topico",
-            // p14: amando comentarios (R3-B #28): resumo + sentimento.
-            "amando ou odiando", "ta amando", "esta amando",
-            "estao amando", "tao amando", "ta odiando", "estao odiando",
-            "gostando ou reclamando", "ta gostando", "esta gostando",
-            "estao gostando", "tao gostando", "pessoal gostou",
-            "galera gostou", "tao reclamando", "esta reclamando",
-            "estao reclamando",
-        ) || (containsAny(q, "resume", "resumo", "resumir") &&
-            containsAny(q, "topico", "topicos")) ||
-            // "resume o segundo" depois da lista de tópicos é o 2º da
-            // leva, mesmo sem repetir a palavra "tópico" (D7).
-            (containsAny(q, "resume", "resumo", "resumir") &&
-                ctx.communityKind in setOf("forum", "episodio", "comentarios") &&
-                Regex(
-                    """\b(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo)\b""",
-                ).containsMatchIn(q))) &&
-            !containsAny(q, "quantos comentarios", "quantos comentario")
-        // Kind negado sai do pedido: "a nota, nao a review" é só nota.
-        // "sem spoiler" e modificador, nunca negacao de kind: sai da
-        // frase antes do negKind, senao "sem spoiler: reviews e forum"
-        // nega as reviews e "reviews sem spoiler e forum" nega o forum.
-        // pD: negkind esquece — "esquece a nota" nega o kind e
-        // "nao nao quero reviews, quero sim" reafirma (7 #13/#14).
-        var qNegKind = q.replace(
-            Regex("""\b(nao quero|nada de|sem|no) (spoiler|spoilers|spoiller)\b"""),
-            " ",
-        )
-        if ("quero sim" in qNegKind) {
-            qNegKind = qNegKind
-                .replace(Regex("""\bnao nao quero\b"""), "quero")
-                .replace(Regex("""\bnao quero nao\b"""), "quero")
-        }
-        fun negKind(vararg words: String): Boolean = words.any { w ->
-            Regex("""(nao quero|nao|nem|sem|nada de|evita|dispensa|esquece|ignora)( [a-z]+){0,2} $w\b""")
-                .containsMatchIn(qNegKind) ||
-                Regex("""\b$w nao\b(?! e\b)""").containsMatchIn(qNegKind)
-        }
-        val negReview = negKind("review", "reviews", "resenha", "resenhas") ||
-            Regex("""\bno reviews?\b""").containsMatchIn(q)
-        val negForum = negKind("forum", "discussao", "discussoes", "topico", "topicos") ||
-            Regex("""\bnot the (forum|discussions?|threads?)\b""").containsMatchIn(q)
-        val negNota = negKind("nota", "avaliacao", "score") ||
-            Regex("""\bno (score|rating)\b""").containsMatchIn(q)
-        val negFeed = negKind("feed", "atividades") ||
-            Regex("""\bnot the feed\b""").containsMatchIn(q)
-        var kind = when {
-            // p15: episodio ordinal dele (D10) — "o segundo episodio
-            // dele" é a discussão do ep. 2 do anime em foco, sem exigir
-            // verbo de fórum; ordinal de card ("o segundo da lista") e
-            // temporada ("segunda temporada dele", episode == null)
-            // não entram aqui.
-            episode != null && !containsAny(q, "da lista") &&
-                (Regex(
-                    """^(e )?(o |a )?(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo) episodio( dele| dela| desse| dessa)?( por favor)?$""",
-                ).matches(q) ||
-                    (containsAny(q, "episodio dele", "episodio dela") &&
-                        q.split(" ").size <= 5)) -> "episodio"
-            // p19: episodio foi bom — "o episodio 5 de frieren foi
-            // bom" pergunta a discussao/opiniao daquele episodio
-            // (treinopro-r4c#9).
-            episode != null && (hasForum || containsAny(
-                q, "falam", "falaram", "comentarios", "gostou",
-                "foi bom", "foi ruim", "foi legal", "foi top", "foi fraco",
-                "ta bom", "esta bom",
-            )) -> "episodio"
-            // pB: episodio final kind — final/penultimo/finale e a
-            // mesma familia do ultimo (declara + recentes), nunca
-            // forum generico em silencio.
-            containsAny(
-                q, "ultimo episodio", "episodio final", "penultimo episodio",
-                "final episode", "episode finale", "last episode",
-            ) &&
-                containsAny(
-                    q, "gostou", "falam", "falaram", "discussao", "forum",
-                    "pessoal", "discussion", "discussions", "threads",
-                ) -> "episodio"
-            containsAny(q, "do episodio", "discussao do episodio", "episodio dele", "episodio dela") &&
-                (hasForum || containsAny(q, "falaram", "falam")) -> "episodio"
-            hasReview && !negReview -> "review"
-            hasForum && !negForum -> "forum"
-            // p20: kind coletivo forum — mesmo se o hasForum nao
-            // casar uma conjugacao nova, sentimento coletivo nunca
-            // devolve kind null e perde o titulo (treinopro-r5a).
-            coletivoSentimento && !negForum -> "forum"
-            hasFeed && !negFeed -> "feed"
-            hasNota && !negNota -> if (hasHype) "geral" else "nota"
-            hasGeral -> "geral"
-            else -> null
-        }
-        val semSpoiler = querSemSpoiler(q)
-        // "Mais reviews/topicos" com a palavra do tipo: próxima leva, sem
-        // repetir a primeira (chip "Mais reviews" incluso).
+        // Quebra anti-VerifyError (A15 Android 16): esta funcao tinha
+        // 900 registradores num metodo so e o ART rejeitava a classe.
+        // Partes locais sequenciais, mesma ordem/comportamento.
+        var abort = false
+        var episode: Int? = null
+        var hasReview = false
+        var hasForum = false
+        var hasFeed = false
+        var hasNota = false
+        var hasGeral = false
+        var wantsComments = false
+        var kind: String? = null
+        var semSpoiler = false
         var shownOffset = 0
         var isMoreBatch = false
-        if (ctx.intent == "community" && ctx.communityKind != null &&
-            Regex("""^(voltando |agora |entao )?(me )?(manda |mostra )?(mais|more|continua|continue|outra|outras|outro|outros|other|others)\b""").containsMatchIn(q)
-        ) {
-            if (wantsComments && ctx.communityKind in setOf("forum", "episodio", "comentarios")) {
-                kind = "comentarios"
-                shownOffset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
-                isMoreBatch = true
-            }
-            when {
-                kind == null || kind == ctx.communityKind -> {
-                    kind = ctx.communityKind
-                    shownOffset = ctx.communityShown
-                    isMoreBatch = true
+        var effectiveEpisode: Int? = null
+        var topicBase = 0
+        var topicIndex = 0
+        var capNote = ""
+        var limit = 3
+        var title: String? = null
+        suspend fun communityParte1(): ReiIaReply? {
+            Regex(
+                """(?:de|do|da|sobre) (.+?) comparado (?:com|a|ao) (.+?)(?: no forum| nas reviews| na nota| no feed)?$""",
+            ).find(q)?.let { cmp ->
+                val titleA = cleanCommunityTitle(cmp.groupValues[1].trim())
+                val titleB = cleanCommunityTitle(
+                    cmp.groupValues[2].trim()
+                        .removeSuffix(" no forum").removeSuffix(" nas reviews")
+                        .removeSuffix(" na nota").removeSuffix(" no feed").trim(),
+                )
+                if (titleA != null && titleB != null &&
+                    titleA.split(" ").size <= 8 && titleB.split(" ").size <= 8
+                ) {
+                    val kindWord = when {
+                        containsAny(q, "review", "resenha") -> "reviews"
+                        containsAny(q, "nota", "score") -> "nota"
+                        containsAny(q, "feed") -> "feed"
+                        else -> "forum"
+                    }
+                    val partA = communityReply("$kindWord de $titleA", session)
+                    val partB = communityReply("$kindWord de $titleB", session)
+                    if (partA != null && partB != null) {
+                        return partB.copy(
+                            text = partA.text + "\n\n" + partB.text,
+                            cards = (partA.cards + partB.cards).distinctBy {
+                                it.aniListId?.toString() ?: it.title
+                            },
+                        )
+                    }
                 }
-                ctx.communityKind == "nota" && kind == "review" -> Unit
             }
-            // "mais/continua/outra/mais 5" depois de nota: próximo passo é
-            // review, não repetir a mesma nota.
-            if (ctx.communityKind in setOf("nota", "geral") &&
-                Regex("""^(voltando |agora |entao )?(me )?(manda |mostra )?(mais|more|continua|continue|outra|outro|outras|outros|other|others)( ai| please| por favor| agora| entao)?( \d+| um| uma| dois| duas| tres| quatro| cinco| seis| sete| oito)?( ai| please| por favor| agora| entao)*$""")
-                    .matches(q)
+            // "Mais romances / mais no AniList" depois de reviews é
+            // continuação de recomendação, não mais reviews (D15).
+            if (Regex("""^(voltando |agora |entao )?(me )?(manda |mostra |quero )?(mais|outros|outras)\b""")
+                    .containsMatchIn(q) &&
+                (genreOf(q) != null || sourceOf(q) != null) &&
+                !containsAny(
+                    q, "review", "forum", "nota", "feed", "topico", "discussao",
+                    "atividade", "comentario",
+                )
+            ) { abort = true; return null }
+            // p15: voltando volta ao assunto anterior (D3) — "voltando,
+            // mais 2" sem objeto de comunidade, logo depois de uma pergunta
+            // de comunidade que interrompeu uma recomendação, é retorno à
+            // recomendação (continuação resolve), não mais reviews/nota do
+            // assunto atual. Com objeto ("voltando, mais reviews", D4) ou
+            // sem recomendação antes da interrupção, nada muda aqui.
+            if (Regex("""^voltando,? (me )?(manda |mostra |quero |separa )?(mais|outros|outras)\b""")
+                    .containsMatchIn(q) &&
+                !containsAny(
+                    q, "review", "forum", "nota", "feed", "topico", "discussao",
+                    "atividade", "comentario", "episodio",
+                )
             ) {
-                kind = "review"
-                shownOffset = 0
-                isMoreBatch = false
+                // p18: voltando pilha de interrupcoes — a recomendacao
+                // interrompida pode estar a 2+ turnos atras (nota +
+                // "quantos animes eu tenho" no meio, treinopro-r4b N1):
+                // procura a ultima recomendacao nas ultimas 8 perguntas,
+                // nao so a penultima. Sem recomendacao no historico
+                // recente, a comunidade continua mandando.
+                val prevQs = userQuestions(session).map { normalizeInformal(it) }
+                val interruptedRecommend = prevQs.takeLast(8).asReversed()
+                    .firstOrNull { prev ->
+                        containsAny(
+                            prev, "recomenda", "indica", "sugere", "manda",
+                            "mostra", "separa", "quero",
+                        ) && (genreOf(prev) != null || sourceOf(prev) != null ||
+                            parseQuantity(prev) != null)
+                    }
+                if (interruptedRecommend != null) { abort = true; return null }
             }
+            // pAV: mais puro com resto — apos
+            // nota/reviews/capacidade o contexto
+            // segue intent=community (capacidade
+            // preserva o contexto inteiro) e este
+            // ramo casava o "mais" final como
+            // mais reviews do titulo em foco,
+            // antes da continuacao: resto misto
+            // preservado nas interrupcoes nunca
+            // executava (cadeia linha 524, fonte
+            // unica). "mais" puro sem objeto de
+            // comunidade, com resto pendente
+            // executavel, volta pra continuacao
+            // (pendingMixed das duas fontes);
+            // "mais reviews"/sem resto, nada muda.
+            val pAVRestoPendente = ctx.pendingRequest
+                ?.let {
+                    it.startsWith("recomenda ") &&
+                        (it.contains("biblioteca") ||
+                            it.contains("anilist"))
+                } == true
+            if ((pAVRestoPendente ||
+                    // pBD: "voltando mais" apos nota
+                    // retoma os pares, nao vira mais
+                    // reviews do foco.
+                    (ctx.lastPairs != null &&
+                        q.startsWith("voltando"))) &&
+                Regex(
+                    """^(voltando |agora |entao )?(me )?""" +
+                        """(manda |mostra |joga |solta |""" +
+                        """lanca |bota |passa |descola |""" +
+                        """separa |arruma |quero )?(mais|""" +
+                        """outros|outras)""" + pBDVocativo +
+                        """$""",
+                ).matches(q) &&
+                !containsAny(
+                    q, "review", "forum", "nota", "feed",
+                    "topico", "discussao", "atividade",
+                    "comentario", "episodio",
+                )
+            ) { abort = true; return null }
+            // Escrita na comunidade: nunca executa, nunca finge. Sujeito importa:
+            // "posso comentar?" é ele; "comenta lá pra mim" sou eu.
+            // Proibicao de escrever ("nao posta nada, so mostra as reviews") e
+            // ordem de LEITURA: remove a clausula proibida antes de detectar
+            // escrita; imperativo afirmativo depois dela continua recusado.
+            val writeQ = q.replace(
+                Regex(
+                    """\b(nao|nunca|nem|sem)( [a-z]+){0,2} (posta|poste|postar|comenta|comente|comentar|publica|publique|publicar|curte|curtir|segue|seguir|marca|marcar|responde|responder|da nota|dar nota|manda|envia|sobe|escreve)\b( nada| isso| ai| (minha|meu) (review|comentario|topico)( para o anilist| no anilist| para mim)?| uma (review|comentario)( minha| meu)?( para o anilist| no anilist)?)?""",
+                ),
+                " ",
+            )
+            // B3-fix: infinitivo de escrita e palavra
+            // inteira — containsAny e substring e
+            // "comentarios" contem "comentar", entao
+            // ler comentarios gerais virava recusa de
+            // escrita. Idem postar/publicar/curtir em
+            // postaram/publicaram/curtiram.
+            val writeVerb = (Regex(
+                """\b(postar|comentar|publicar|curtir)\b""",
+            ).containsMatchIn(writeQ) || containsAny(
+                writeQ, "posta ", "comenta ", "responder no forum",
+                "responde o cara", "responde ele", "responde la", "curte ",
+                "seguir esse", "segue esse", "seguir o usuario", "segue ele",
+                "dar nota", "da nota", "publica ", "escreve uma review",
+                "marca ", "marcar como assistido", "favoritar no anilist",
+                "favorita no anilist",
+                // Escrita em inglês: "post a review for me", "can I comment…".
+                // "forum posts" (leitura) não casa: exige verbo + objeto.
+                "post a ", "post it", "post this", "comment on", "leave a comment",
+                "write a review", "rate it", "give it a score", "follow this user",
+                "follow him", "follow her", "like this post", "reply to him",
+                "reply to her", "mark as watched", "add to my list",
+            )) && !containsAny(
+                writeQ, "quantas pessoas", "o pessoal deu", "nota mais alta",
+                "how many people", "people gave",
+            )
+            val writeObject = containsAny(
+                writeQ, "anilist", "forum", "forun", "comunidade", "review", "topico",
+                "usuario", "pra mim", "para mim", "como assistido", "o cara", "ele falando",
+                "for me", "community", "topic", "user",
+            // pO: comenta opiniao nao escrita — "comenta
+            // romance/frieren" sem forum/anilist/pra mim e
+            // opiniao; escrita exige objeto de comunidade
+            // (QA19 #5).
+            ) || Regex("""^(posta|curte|segue|marca|publica|responde|post|comment|rate|follow|like)\b""")
+                .containsMatchIn(writeQ.trim())
+            // p05: sinonimo de publicar + autoria ("manda uma review minha para
+            // o anilist", "minha review no forum") e escrita, nao leitura.
+            // Calculado sobre writeQ: clausula negada ja saiu, entao "nao posta
+            // nada, so mostra as reviews" continua leitura.
+            val authorship = Regex(
+                """\b(manda|envia|sobe|publica|posta|escreve|coloca)\b.*\b(review|comentario|topico)\b.*\b(minha|meu)\b""",
+            ).containsMatchIn(writeQ) || Regex(
+                """\b(minha|meu) (review|comentario|topico)\b.*\b(anilist|forum|comunidade)\b""",
+            ).containsMatchIn(writeQ) || Regex(
+                """\b(manda|envia|sobe)\b.*\b(review|comentario|topico)\b.*\b(anilist|forum|comunidade)\b""",
+            ).containsMatchIn(writeQ) ||
+                // p16: autoria sem objeto — "review minha de frieren no
+                // anilist" mesmo sem verbo reconhecido (#23) e "sobe la no
+                // anilist o que eu achei de bleach, assina meu nome" sem a
+                // palavra review/comentario (#24) sao escrita recusada.
+                Regex(
+                    """\b(review|comentario|topico) (minha|meu)\b.*\b(anilist|forum|comunidade)\b""",
+                ).containsMatchIn(writeQ) || Regex(
+                    """\b(sobe|manda|envia|coloca|publica|posta)\b.*\b(anilist|forum|comunidade)\b.*\b(o que eu achei|minha opiniao|meu nome|assina)\b""",
+                ).containsMatchIn(writeQ) || Regex(
+                    """\b(o que eu achei|minha opiniao|assina meu nome)\b.*\b(anilist|forum|comunidade)\b""",
+                ).containsMatchIn(writeQ)
+            if ((writeVerb && writeObject) || authorship) {
+                val enWrite = ctx.language == "en"
+                return if (containsAny(
+                        q, "posso ", "eu consigo", "eu posso", "da para eu",
+                        "can i", "could i", "am i able",
+                    )
+                ) {
+                    ReiIaReply(
+                        if (enWrite) {
+                            "You can, directly on AniList with your account. Here I only read " +
+                                "the community and summarize it for you — I do not post, " +
+                                "comment or rate for you."
+                        } else {
+                            "Pode sim, direto no AniList com a sua conta. Eu acesso a comunidade " +
+                                "pra ler e te resumir nota, reviews, fórum e feed — postar, comentar " +
+                                "ou dar nota por você eu não faço; me fala o anime que eu trago o " +
+                                "que o pessoal tá falando."
+                        },
+                        chips = if (enWrite) {
+                            listOf("What is its score?", "What about the reviews?")
+                        } else listOf("Qual a nota dele?", "E as reviews?"),
+                    )
+                } else {
+                    ReiIaReply(
+                        if (enWrite) {
+                            "I do not do that: I only search and read the AniList community " +
+                                "for you, without an account. Posting, commenting or rating " +
+                                "happens directly on AniList."
+                        } else {
+                            "Postar, comentar ou dar nota por você eu não faço — eu acesso a comunidade do AniList sem conta e leio " +
+                                "nota, reviews, fórum e feed pra você. Me fala o anime que eu te " +
+                                "mostro o que o pessoal tá falando."
+                        },
+                        chips = if (enWrite) {
+                            listOf("What about the reviews?", "And in the forum?")
+                        } else listOf("E as reviews?", "E no fórum?"),
+                    )
+                }
+            }
+            if ((Regex(
+                    """\b(me )?(avisa|avisar|alerta|alertar|notifica|notificar) quando\b""",
+                ).containsMatchIn(q) || containsAny(
+                    q, "let me know when", "notify me when", "alert me when",
+                )) &&
+                containsAny(
+                    q, "review", "discussao", "forum", "episodio", "comunidade",
+                    "temporada", "episode", "community", "season", "sair", "lancar",
+                    "novo", "nova",
+                )
+            ) {
+                // #4/N7: o título já dito é extraído — nunca pede o nome
+                // de novo nem oferece ver "o que já tem" genérico.
+                val enAlert = ctx.language == "en"
+                val alertTitle = (extractCommunityTitle(q, "forum")
+                    ?: ctx.communityTitle ?: session.focusTitle)
+                    ?.takeIf {
+                        genreOf(it) == null && !containsAny(
+                            it, "avisa", "alerta", "quando", "sair", "notifica",
+                        )
+                    }
+                val alertKind = if (containsAny(q, "review")) "review" else "forum"
+                return ReiIaReply(
+                    if (enAlert) {
+                        "I cannot notify you — I do not keep monitoring AniList." +
+                            if (alertTitle != null) {
+                                " But I can check what is already there for " +
+                                    "$alertTitle right now — want me to look?"
+                            } else {
+                                " But I can check what is already there right now; tell me the anime."
+                            }
+                    } else {
+                        "Avisar eu não consigo, não fico monitorando o AniList." +
+                            if (alertTitle != null) {
+                                " Mas posso ver agora o que já tem de " +
+                                    "$alertTitle — quer que eu veja?"
+                            } else {
+                                " Mas posso ver agora o que já tem — me fala o anime."
+                            }
+                    },
+                    chips = if (alertTitle != null) {
+                        if (enAlert) {
+                            listOf("Reviews of $alertTitle", "Forum about $alertTitle")
+                        } else {
+                            listOf("Reviews de $alertTitle", "Fórum de $alertTitle")
+                        }
+                    } else communityChips(enAlert),
+                    context = if (alertTitle != null) ctx.copy(
+                        intent = "community", source = "anilist",
+                        communityKind = alertKind, communityTitle = alertTitle,
+                        communityGeneral = false, pendingSlot = null,
+                    ) else ctx,
+                )
+            }
+            // "Minha nota" é detalhe local, não comunidade.
+            if (containsAny(q, "minha nota", "nota que eu dei", "nota que dei", "eu avaliei")) { abort = true; return null }
+            return null
         }
-        // Continuações próprias da comunidade (antes das de recomendação).
-        // Frase só-de-idioma com contexto: re-mostra o mesmo tipo no
-        // novo idioma, do começo ("em inglês" após reviews pt).
-        // pB: idioma frase regex — combinacao natural ("in english
-        // please") re-mostra no novo idioma, nao so o conjunto exato.
-        val languageOnlyPhrase = Regex(
-            """^(em ingles|in english|english|em portugues|in portuguese|portuguese|traduz para ingles|traduz para portugues|translate to english|translate to portuguese|em pt|in pt|em en|in en)( please| por favor)?$""",
-        ).matches(q)
-        if (kind == null && languageOnlyPhrase &&
-            ctx.intent == "community" && ctx.communityKind != null &&
-            !ctx.communityGeneral && ctx.communityTitle != null
-        ) {
-            kind = ctx.communityKind
+        suspend fun communityParte2(): ReiIaReply? {
+            // Recomendação continua recomendação, mesmo citando nota/review.
+            // Mas negação vence a palavra: "não pra recomendar outro" não
+            // expulsa a frase da comunidade.
+            val qSemNegRec = q.replace(Regex("""\b(nao|nunca|sem|nem)( (para|pra|quero|queria|precisa|preciso|vai|me|que|voce|de|so|agora|mais|e|era|foi))* (recomenda\w*|recomendacao|recomendacoes|indica\w*|sugere\w*)\b"""), " ")
+            // p19: galera recomenda comunidade — sujeito coletivo +
+            // recomenda/curtiu e sentimento da comunidade, nunca pedido
+            // de recomendacao generica (treinopro-r4c#14/#28).
+            // p20: coletivo sentimento kind — guarda E kind (abaixo):
+            // presente/passado de sentimento com sujeito coletivo e
+            // comunidade, nunca pedido generico (treinopro-r5a C#14/#28).
+            val coletivoSentimento = Regex(
+                """\b(galera|pessoal|povo|comunidade|gente) (recomenda|recomendam|recomendou|recomendaram|curtiu|curtiram|gostou|gostaram|aprovou|aprovaram|aprovando|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram)\b""",
+            ).containsMatchIn(q)
+            if (!coletivoSentimento &&
+                containsAny(qSemNegRec, "recomenda", "recomendacao", "indica", "sugere", "parecido com")
+            ) { abort = true; return null }
+            // Pedido genérico de anime para assistir é recomendação, mesmo
+            // citando nota/review/bem avaliado (sem título concreto).
+            if (containsAny(
+                    q, "quero um anime", "me mostra animes", "mostra animes",
+                    "o que assistir", "anime para assistir", "animes com nota boa",
+                    "anime bem avaliado",
+                ) && extractCommunityTitle(q, "nota") == null
+            ) { abort = true; return null }
+
+            episode = parseEpisodeNumber(q)
+            // p16: dropei no ep e progresso — "dropei bleach no ep 40, a
+            // galera ta hypando o arco novo?" pergunta o clima (forum), nao
+            // a discussao do episodio 40 (treinopro-r3d#3).
+            if (episode != null && containsAny(
+                    q, "dropei", "pausei", "parei", "maratonei", "terminei",
+                ) && !containsAny(
+                    q, "discussao do episodio", "forum do episodio",
+                    "comentarios do episodio", "o que falaram do episodio",
+                )
+            ) episode = null
+            hasReview = containsAny(
+                q, "review", "revil", "resenha", "criticas de", "critica do pessoal",
+                "o que dizem nas", "opiniao escrita", "opiniao do pessoal", "bem falado",
+                "bem falada",
+            )
+            val hasForumEn = containsAny(
+                q, "discussions about", "discussion about", "what do people say",
+                "people say about", "forum about", "threads about", "forum posts",
+                "people saying", "episode discussion", "discussing",
+                "comments about", "summarize the topic", "summarize the thread",
+                "summarize the comments", "summary of the topic",
+            ) || Regex(
+                // pB: kind threads solto — token de kind en espelha
+                // discussoes/topicos pt; "episode five discussion" tem
+                // o numero entre episode e discussion.
+                """\b(threads|discussions|discussion)\b""" +
+                    """|\bepisode (?:\d+|[a-z]+(?: [a-z]+)?) discussion\b""",
+            ).containsMatchIn(q)
+            // p12: sentimento coletivo por padrao, nao so lista de frases:
+            // "o povo ta comentando de frieren" e forum/comentarios, nunca
+            // kind geral pelo "o povo" do hype (forum precede geral no kind).
+            // p14: amando forum (R3-B #27): "o pessoal ta amando ou
+            // odiando frieren" tambem e sentimento coletivo = forum.
+            // p18: hypando flopando forum — sentimento coletivo tambem e
+            // "a galera ta hypando o arco novo ou ta flopando feio?"
+            // (treinopro-r4b#3), nao kind geral pelo hype.
+            hasForum = hasForumEn || Regex(
+                """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao) )?""" +
+                    // p20: hasForum coletivo passado — o patch do p19
+                    // foi pulado (marcador ja existia no regex coletivo),
+                    // entao curtiu/recomenda nunca viravam forum (r5a).
+                    """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|curtiu|curtiram|recomenda|recomendam|recomendou|recomendaram|gostou|gostaram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham)\b""",
+            ).containsMatchIn(q) || containsAny(
+                q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios", "comentario",
+                "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
+                "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
+                "reclamando de que", "falou do final",
+                // p05: sentimento com sujeito coletivo em qualquer conjugacao
+                // ("o que a galera esta falando de frieren").
+                "galera esta falando", "pessoal esta falando",
+                "povo esta falando", "comunidade esta falando",
+                "galera falando", "pessoal falando", "estao falando de",
+                "galera esta comentando", "pessoal esta comentando",
+                "galera comentando", "galera achando", "pessoal achando",
+                "galera gostando", "galera reclamando", "o que tao falando",
+                // Sentimento do tópico é fórum/comentários, mesmo sem a
+                // palavra fórum: "o pessoal ta gostando ou reclamando?"
+                // p14: frases amando forum (R3-B #27).
+                "amando ou odiando", "ta amando", "esta amando",
+                "estao amando", "tao amando", "ta odiando", "estao odiando",
+                "gostando ou reclamando", "ta gostando", "esta gostando",
+                "estao gostando", "tao gostando", "pessoal gostou",
+                "galera gostou", "tao reclamando", "esta reclamando",
+                "estao reclamando", "resume esse topico", "resume o topico",
+                "resume ele", "resume esse", "resumo dele", "resume ela",
+            )
+            hasFeed = containsAny(
+                q, "feed", "atividades", "atividade recente", "o que ta rolando na comunidade",
+                "o que esta rolando na comunidade", "rolando na comunidade",
+                "acontecendo hoje", "ta acontecendo", "esta acontecendo",
+                "acontecendo na comunidade", "acontecendo no anilist",
+                "novidades da comunidade", "novidades do anilist",
+                "what is happening", "happening in the community", "community feed",
+                "recent activity", "recent activities", "what is going on",
+            ) || Regex(
+                // pB: kind quem terminou feed — quem fez o que no titulo
+                // e atividade/feed daquele anime, nao kind null.
+                """\bquem (terminou|completou|assistiu|esta assistindo|ta assistindo|comecou|dropou)\b""" +
+                    """|\bwho (finished|completed|watched|is watching)\b""",
+            ).containsMatchIn(q)
+            hasNota = containsAny(
+                q, "nota", "avaliacao", "avaliacoes", "avaliado", "avaliaram", "score", "estrelas", "estrela",
+                "pontuacao", "classificacao",
+                "popularidade", "quantas pessoas assistiram", "quantas pessoas favoritaram",
+                // pC: kind favoritaram subiu — contagem de favoritos
+                // e variacao da nota sao nota/estatistica, com o
+                // recorte declarado na entrega (historico nao existe).
+                "favoritaram", "quantos favoritos", "subiu ou caiu",
+                "nota subiu", "nota caiu",
+                "distribuicao", "distribuido", "bem avaliado",
+                // "How is Frieren rated by the community?" é nota.
+                "rated", "rating", "average score", "how many people watched",
+                "how many people favourited", "how many people favorited",
+                "score distribution", "gave it a", "deram nota",
+                // pB: kind media deram nota — media/mean/average e
+                // "deram 9" sao nota sem exigir a palavra nota.
+                "quantas pessoas deram", "how many people gave",
+            ) || Regex(
+                // pD: media fronteira — \bmedia, nunca dentro de comedia.
+                """\b(media (de|do|da)|nota media|qual a media|mean score|average score|average of)\b""",
+            ).containsMatchIn(q) || Regex(
+                """\b(deram|deu|gave|rated)( nota| score)? \d""",
+            ).containsMatchIn(q) || (containsAny(q, "vale a pena", "worth watching") &&
+                containsAny(q, "pessoal", "comunidade", "review", "nota", "falam", "anilist", "community", "people"))
+            val hasHype = containsAny(
+                q, "hypando", "hype", "modinha", "bombando", "o povo",
+                "falando bem", "falando mal", "vale o hype", "galera fala",
+            )
+            hasGeral = hasHype || containsAny(
+                q, "comunidade", "o que o pessoal acha", "o que acham de", "o que acham do",
+                "o que acham da", "o que acha de", "o que acha do", "o que acha da",
+                "community thinks", "community think", "what does the community",
+                "what do people think", "people think about",
+            )
+            wantsComments = (containsAny(
+                q, "comentarios", "comentario", "resume esse topico", "resume o topico",
+                "summarize the comments", "summarize it",
+                "summarize the topic", "summarize the thread",
+                "resume ele", "resume esse", "resumo dele", "resume ela",
+                "resumo desse topico", "resumo do topico", "resumir esse topico",
+                // p14: amando comentarios (R3-B #28): resumo + sentimento.
+                "amando ou odiando", "ta amando", "esta amando",
+                "estao amando", "tao amando", "ta odiando", "estao odiando",
+                "gostando ou reclamando", "ta gostando", "esta gostando",
+                "estao gostando", "tao gostando", "pessoal gostou",
+                "galera gostou", "tao reclamando", "esta reclamando",
+                "estao reclamando",
+            ) || (containsAny(q, "resume", "resumo", "resumir") &&
+                containsAny(q, "topico", "topicos")) ||
+                // "resume o segundo" depois da lista de tópicos é o 2º da
+                // leva, mesmo sem repetir a palavra "tópico" (D7).
+                (containsAny(q, "resume", "resumo", "resumir") &&
+                    ctx.communityKind in setOf("forum", "episodio", "comentarios") &&
+                    Regex(
+                        """\b(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo)\b""",
+                    ).containsMatchIn(q))) &&
+                !containsAny(q, "quantos comentarios", "quantos comentario")
+            // Kind negado sai do pedido: "a nota, nao a review" é só nota.
+            // "sem spoiler" e modificador, nunca negacao de kind: sai da
+            // frase antes do negKind, senao "sem spoiler: reviews e forum"
+            // nega as reviews e "reviews sem spoiler e forum" nega o forum.
+            // pD: negkind esquece — "esquece a nota" nega o kind e
+            // "nao nao quero reviews, quero sim" reafirma (7 #13/#14).
+            var qNegKind = q.replace(
+                Regex("""\b(nao quero|nada de|sem|no) (spoiler|spoilers|spoiller)\b"""),
+                " ",
+            )
+            if ("quero sim" in qNegKind) {
+                qNegKind = qNegKind
+                    .replace(Regex("""\bnao nao quero\b"""), "quero")
+                    .replace(Regex("""\bnao quero nao\b"""), "quero")
+            }
+            fun negKind(vararg words: String): Boolean = words.any { w ->
+                Regex("""(nao quero|nao|nem|sem|nada de|evita|dispensa|esquece|ignora)( [a-z]+){0,2} $w\b""")
+                    .containsMatchIn(qNegKind) ||
+                    Regex("""\b$w nao\b(?! e\b)""").containsMatchIn(qNegKind)
+            }
+            val negReview = negKind("review", "reviews", "resenha", "resenhas") ||
+                Regex("""\bno reviews?\b""").containsMatchIn(q)
+            val negForum = negKind("forum", "discussao", "discussoes", "topico", "topicos") ||
+                Regex("""\bnot the (forum|discussions?|threads?)\b""").containsMatchIn(q)
+            val negNota = negKind("nota", "avaliacao", "score") ||
+                Regex("""\bno (score|rating)\b""").containsMatchIn(q)
+            val negFeed = negKind("feed", "atividades") ||
+                Regex("""\bnot the feed\b""").containsMatchIn(q)
+            kind = when {
+                // p15: episodio ordinal dele (D10) — "o segundo episodio
+                // dele" é a discussão do ep. 2 do anime em foco, sem exigir
+                // verbo de fórum; ordinal de card ("o segundo da lista") e
+                // temporada ("segunda temporada dele", episode == null)
+                // não entram aqui.
+                episode != null && !containsAny(q, "da lista") &&
+                    (Regex(
+                        """^(e )?(o |a )?(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo) episodio( dele| dela| desse| dessa)?( por favor)?$""",
+                    ).matches(q) ||
+                        (containsAny(q, "episodio dele", "episodio dela") &&
+                            q.split(" ").size <= 5)) -> "episodio"
+                // p19: episodio foi bom — "o episodio 5 de frieren foi
+                // bom" pergunta a discussao/opiniao daquele episodio
+                // (treinopro-r4c#9).
+                episode != null && (hasForum || containsAny(
+                    q, "falam", "falaram", "comentarios", "gostou",
+                    "foi bom", "foi ruim", "foi legal", "foi top", "foi fraco",
+                    "ta bom", "esta bom",
+                )) -> "episodio"
+                // pB: episodio final kind — final/penultimo/finale e a
+                // mesma familia do ultimo (declara + recentes), nunca
+                // forum generico em silencio.
+                containsAny(
+                    q, "ultimo episodio", "episodio final", "penultimo episodio",
+                    "final episode", "episode finale", "last episode",
+                ) &&
+                    containsAny(
+                        q, "gostou", "falam", "falaram", "discussao", "forum",
+                        "pessoal", "discussion", "discussions", "threads",
+                    ) -> "episodio"
+                containsAny(q, "do episodio", "discussao do episodio", "episodio dele", "episodio dela") &&
+                    (hasForum || containsAny(q, "falaram", "falam")) -> "episodio"
+                hasReview && !negReview -> "review"
+                hasForum && !negForum -> "forum"
+                // p20: kind coletivo forum — mesmo se o hasForum nao
+                // casar uma conjugacao nova, sentimento coletivo nunca
+                // devolve kind null e perde o titulo (treinopro-r5a).
+                coletivoSentimento && !negForum -> "forum"
+                hasFeed && !negFeed -> "feed"
+                hasNota && !negNota -> if (hasHype) "geral" else "nota"
+                hasGeral -> "geral"
+                else -> null
+            }
+            semSpoiler = querSemSpoiler(q)
+            // "Mais reviews/topicos" com a palavra do tipo: próxima leva, sem
+            // repetir a primeira (chip "Mais reviews" incluso).
             shownOffset = 0
             isMoreBatch = false
-        }
-        if (kind == null && containsAny(q, "pode com spoiler", "com spoiler mesmo", "pode mostrar com spoiler", "mostra com spoiler", "com spoiler pode", "spoiler pode", "aceito spoiler", "quero com spoiler", "spoilers are fine", "spoiler is fine", "spoilers ok") &&
-            ctx.communityTitle != null
-        ) {
-            // B2 juiz25: consentimento executa o
-            // pedido guardado (titulo+kind do
-            // contexto), sempre com aviso na frente.
-            val comAviso = when (ctx.communityKind) {
-                "forum", "episodio" -> communityForumReply(
-                    ctx.communityTitle,
-                    if (ctx.communityKind == "episodio") ctx.communityEpisode else null,
-                    3, "", ctx, 0, false, semSpoiler = false,
-                )
-                "feed" -> communityFeedReply(ctx.communityTitle, 3, "", ctx, 0)
-                else -> communityReviewsReply(
-                    ctx.communityTitle, 3, "", ctx, 0, false, semSpoiler = false,
-                )
-            }
-            return comAviso.copy(
-                text = "Com spoiler, como você " +
-                    "confirmou — cuidado: " +
-                    comAviso.text,
-            )
-        }
-        if (kind == null && ctx.intent == "community" && ctx.communityKind != null) {
-            val isMore = q in setOf(
-                "mais", "mais ai", "outros", "outras", "continua", "continua ai",
-                "outra", "outro", "mais um", "mais uma", "quero mais",
-                "mais reviews", "mais topicos", "mais discussoes", "mais atividades",
-                "more reviews", "more topics", "more discussions", "more",
-                "show me more", "please more", "more please", "other", "others",
-                "outra review", "outras reviews",
-            ) || Regex("""^(voltando |agora |entao )?(me )?(manda |mostra |quero |separa )?(mais|more|continua|continue|outros|outras)( ai| por favor)?( \d+| um| uma| dois| duas| tres| quatro| cinco| seis| sete| oito)?( ai| please| por favor| agora| entao)*$""").matches(q)
-            val bareNum = q.toIntOrNull()
-                ?: Regex("""^manda (\d+)$""").find(q)?.groupValues?.get(1)?.toIntOrNull()
-            // "e o 7" / "proximo episodio" / "episodio anterior" com
-            // kind=episodio andam o episódio (D8); número solto aqui é
-            // episódio, não quantidade de tópicos.
-            val epContinuation: Int? = if (ctx.communityKind != "episodio") null else when {
-                containsAny(q, "proximo episodio", "episodio seguinte", "seguinte episodio") ||
-                    q in setOf("proximo", "seguinte", "o proximo", "e o proximo") ->
-                    (ctx.communityEpisode ?: 0) + 1
-                containsAny(q, "episodio anterior", "anterior episodio") ||
-                    q in setOf("anterior", "o anterior", "e o anterior") ->
-                    ((ctx.communityEpisode ?: 1) - 1).takeIf { it >= 1 }
-                else -> Regex(
-                    """^(e )?(o |a )?(episodio )?(\d+|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)( por favor)?$""",
-                ).find(q)?.groupValues?.get(4)?.let { n ->
-                    n.toIntOrNull() ?: mapOf(
-                        "um" to 1, "dois" to 2, "tres" to 3, "quatro" to 4,
-                        "cinco" to 5, "seis" to 6, "sete" to 7, "oito" to 8,
-                        "nove" to 9, "dez" to 10,
-                    )[n]
-                }
-            }
-            // "agora frieren" / "troca para frieren" / "e de frieren":
-            // troca o anime mantendo o assunto (D6).
-            val swapTitle = if (Regex(
-                    """^(agora|troca para|troca para o|troca para a|muda para|muda para o""" +
-                        """|volta para|volta para o|e de|e do|e da|de|do|da) .+""",
-                ).containsMatchIn(q)
-            ) extractTitleResidual(q) else null
-            val isRetry = containsAny(
-                q, "tenta de novo", "tenta ai", "tenta novamente", "de novo", "denovo",
-                "try again", "retry",
-            ) && q.split(" ").size <= 5
-            when {
-                epContinuation != null -> {
-                    episode = epContinuation
-                    kind = "episodio"
-                    shownOffset = 0
-                    isMoreBatch = false
-                }
-                bareNum != null -> {
-                    kind = if (ctx.communityKind in setOf("nota", "geral")) "review"
-                        else ctx.communityKind
-                    shownOffset = ctx.communityShown
+            if (ctx.intent == "community" && ctx.communityKind != null &&
+                Regex("""^(voltando |agora |entao )?(me )?(manda |mostra )?(mais|more|continua|continue|outra|outras|outro|outros|other|others)\b""").containsMatchIn(q)
+            ) {
+                if (wantsComments && ctx.communityKind in setOf("forum", "episodio", "comentarios")) {
+                    kind = "comentarios"
+                    shownOffset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
                     isMoreBatch = true
                 }
-                isMore && ctx.communityKind in setOf("nota", "geral") -> {
+                when {
+                    kind == null || kind == ctx.communityKind -> {
+                        kind = ctx.communityKind
+                        shownOffset = ctx.communityShown
+                        isMoreBatch = true
+                    }
+                    ctx.communityKind == "nota" && kind == "review" -> Unit
+                }
+                // "mais/continua/outra/mais 5" depois de nota: próximo passo é
+                // review, não repetir a mesma nota.
+                if (ctx.communityKind in setOf("nota", "geral") &&
+                    Regex("""^(voltando |agora |entao )?(me )?(manda |mostra )?(mais|more|continua|continue|outra|outro|outras|outros|other|others)( ai| please| por favor| agora| entao)?( \d+| um| uma| dois| duas| tres| quatro| cinco| seis| sete| oito)?( ai| please| por favor| agora| entao)*$""")
+                        .matches(q)
+                ) {
                     kind = "review"
                     shownOffset = 0
                     isMoreBatch = false
                 }
-                isMore -> {
-                    kind = ctx.communityKind
-                    shownOffset = ctx.communityShown
-                    isMoreBatch = true
-                }
-                isRetry -> {
-                    kind = ctx.communityKind
-                    if (kind == "comentarios") shownOffset = 0
-                }
-                languageOnlyPhrase -> {
-                    kind = ctx.communityKind
-                    shownOffset = 0
-                    isMoreBatch = false
-                }
-                episode != null && q.split(" ").size <= 6 -> kind = "episodio"
-                swapTitle != null -> {
-                    kind = ctx.communityKind
-                    shownOffset = 0
-                    isMoreBatch = false
-                }
-                else -> return null
             }
-        }
-        if (kind == null) return null
-        var effectiveEpisode = when {
-            kind == "comentarios" -> episode ?: ctx.communityEpisode
-            // Resumo/comentários do tópico em foco herda o episódio dele.
-            wantsComments && episode == null &&
-                ctx.communityKind in setOf("episodio", "comentarios") ->
-                ctx.communityEpisode
-            kind != "episodio" -> episode
-            episode != null -> episode
-            // pB: episodio final effective.
-            containsAny(
-                q, "ultimo episodio", "episodio final", "penultimo episodio",
-                "final episode", "episode finale", "last episode",
-            ) -> null
-            else -> ctx.communityEpisode
-        }
-        // "Resume esse/o segundo tópico" resolve pela leva exibida, não
-        // pelo primeiro tópico do pool (D7). Base inferida do estado
-        // empacotado ou, em conversa antiga, dos bullets da última leva.
-        val packedThread = ctx.pendingQuantity?.takeIf { it >= 1000 }?.minus(1000)
-        val lastBatchSize = session.history.asReversed()
-            .firstOrNull { it.text.contains("\n•") }?.text?.lines()
-            ?.count { it.trimStart().startsWith("•") }?.coerceIn(1, 8) ?: 3
-        val topicBase = when {
-            packedThread != null -> packedThread % 32
-            ctx.intent == "community" &&
-                ctx.communityKind in setOf("forum", "episodio") &&
-                ctx.pendingQuantity != null && ctx.pendingQuantity in 0..31 ->
-                ctx.pendingQuantity ?: 0
-            ctx.communityKind in setOf("forum", "episodio") ->
-                (ctx.communityShown - lastBatchSize).coerceAtLeast(0)
-            else -> 0
-        }
-        // p14: nono topico (R3-B #30): ordinal de topico ate
-        // nono/decimo (ninth/tenth), nunca titulo "nono".
-        val topicOrdinal = Regex(
-            """\b(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo) topico\b""",
-        ).find(q)?.groupValues?.get(1)?.let {
-            mapOf(
-                "primeiro" to 0, "segundo" to 1, "terceiro" to 2, "quarto" to 3,
-                "quinto" to 4, "sexto" to 5, "setimo" to 6, "oitavo" to 7,
-                "nono" to 8, "decimo" to 9,
-            )[it]
-        } ?: Regex(
-            """\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) (topic|thread)\b""",
-        ).find(q)?.groupValues?.get(1)?.let {
-            mapOf(
-                "first" to 0, "second" to 1, "third" to 2, "fourth" to 3,
-                "fifth" to 4, "sixth" to 5, "seventh" to 6, "eighth" to 7,
-                "ninth" to 8, "tenth" to 9,
-            )[it]
-        } ?: Regex("""\b(?:topico|topic|thread) (\d+)\b""").find(q)?.groupValues?.get(1)
-            ?.toIntOrNull()?.minus(1)?.takeIf { it >= 0 }
-        // Índice usado de verdade no gateway (caso 18 da re-bateria R2):
-        // ordinal resolve pela base da leva exibida; sem ordinal, tópico
-        // já em foco (empacotado) continua o mesmo em "mais comentários",
-        // "em inglês" e "tenta de novo" — nunca volta pro 1º em silêncio.
-        val wantsTopic = wantsComments || kind == "comentarios"
-        val topicIndex = when {
-            !wantsTopic -> 0
-            topicOrdinal == null && packedThread != null -> packedThread / 32
-            else -> topicBase + (topicOrdinal ?: 0)
-        }
-
-        // Episódio inválido (0 ou absurdo): resposta de domínio, nunca
-        // o erro genérico de biblioteca do require do cliente.
-        if (effectiveEpisode != null && effectiveEpisode !in 1..5000) {
-            val enEp = ctx.language == "en"
-            return ReiIaReply(
-                if (enEp) {
-                    "Episode $effectiveEpisode does not work for me: episode numbers " +
-                        "start at 1. Tell me a valid episode number and I will look " +
-                        "for its discussion in the AniList forum."
-                } else {
-                    "Episódio $effectiveEpisode não dá: número de episódio começa " +
-                        "no 1. Me fala um número válido que eu procuro a discussão " +
-                        "dele no fórum do AniList."
-                },
-                chips = if (enEp) {
-                    listOf("Episode 5 discussion", "What about the reviews?")
-                } else listOf("Discussão do episódio 5", "E as reviews?"),
-                context = ctx.copy(
-                    intent = "community", source = "anilist",
-                    communityKind = "episodio", communityEpisode = null,
-                    pendingSlot = "episode",
-                ),
-            )
-        }
-        // Comunidade é online: pedido offline é respondido honesto, sem
-        // trocar por recomendação da biblioteca.
-        if (containsAny(
-                q, "sem internet", "offline", "sem conexao", "sem wifi", "sem wi fi",
-                "modo aviao", "sem rede", "sem net",
-                "without internet", "no internet", "no connection", "airplane mode",
-            )
-        ) {
-            val enOff = ctx.language == "en"
-            return ReiIaReply(
-                // pB: offline nao frente — sim/nao primeiro tambem
-                // com o qualificador que inverte a resposta.
-                if (enOff) {
-                    "Without internet I can't check scores, reviews or the " +
-                        "forum — I search AniList live for that. Want me to " +
-                        "recommend from your library meanwhile?"
-                } else {
-                    "Sem internet eu não vejo nota, review nem fórum — isso eu " +
-                        "busco no AniList na hora. Quer que eu recomende da sua " +
-                        "biblioteca enquanto isso?"
-                },
-                chips = if (enOff) {
-                    listOf("Recommend an anime from my library")
-                } else listOf("Recomenda um anime da minha biblioteca"),
-                context = run {
-                    val offlineGeneral = containsAny(
-                        q, "feed do anilist", "feed da comunidade",
-                        "rolando na comunidade", "rolando no feed",
-                        "topicos mais movimentados", "forum do anilist hoje",
-                        "discussoes do anilist hoje",
-                    )
-                    ctx.copy(
-                        intent = "community", source = "anilist", communityKind = kind,
-                        communityTitle = if (offlineGeneral) null
-                            else extractCommunityTitle(q, kind) ?: ctx.communityTitle,
-                        communityGeneral = offlineGeneral,
-                        communityEpisode = if (offlineGeneral) null else effectiveEpisode,
-                        communityShown = 0,
-                    )
-                },
-            )
-        }
-
-        val quantity = communityQuantity(q)
-        val capNote = if ((quantity ?: 0) > REI_MAX_CARDS) {
-            if (ctx.language == "en") {
-                "I can show up to $REI_MAX_CARDS at a time, so here are $REI_MAX_CARDS. "
-            } else {
-                "Consigo mostrar até $REI_MAX_CARDS por vez, então aqui vão $REI_MAX_CARDS. "
-            }
-        } else ""
-        val limit = (quantity ?: 3).coerceIn(1, REI_MAX_CARDS)
-
-        // Comparação de nota entre dois títulos.
-        val compare = Regex("""qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|melhor),? (.+?) (?:ou|vs|versus|contra) (.+)$""")
-            .find(q)
-            ?: Regex("""^entre (.+?) e (.+?)(?: qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|mais bem avaliado|melhor))?$""")
-                .find(q)
-            ?: Regex("""^(.+?) (?:ou|vs|versus|contra) (.+?)(?: qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|mais bem avaliado|melhor))?$""")
-                .find(q)
-            ?: Regex("""^(.+?) or (.+?),? which (?:has|is) (?:the )?(?:higher|better) (?:score|rating)""").find(q)
-            ?: Regex("""which (?:has|is) (?:the )?(?:higher|better) (?:score|rating),? (.+?) or (.+)$""").find(q)
-        // p12: "qual e melhor, X ou Y" nao gera kind nota, mas e a mesma
-        // comparacao — executa aqui se a opiniao delegou. So formas
-        // explicitas (prefixo/entre/sufixo), nunca "X ou Y" solto.
-        val compareSemKind = Regex(
-            """^(?:qual (?:e|eh) melhor,? |qual tem (?:a )?nota maior,? |entre )""" +
-                """| (?:qual|quem) (?:e melhor|tem (?:a )?nota maior|nota e maior)$""",
-        ).containsMatchIn(q)
-        if ((kind == "nota" || compareSemKind) && compare != null) {
-            ctx = ctx.copy(communityGeneral = false)
-            val a = cleanCommunityTitle(compare.groupValues[1])
-            val b = cleanCommunityTitle(compare.groupValues[2])
-            if (a != null && b != null &&
-                a.split(" ").size <= 12 && b.split(" ").size <= 12
+            // Continuações próprias da comunidade (antes das de recomendação).
+            // Frase só-de-idioma com contexto: re-mostra o mesmo tipo no
+            // novo idioma, do começo ("em inglês" após reviews pt).
+            // pB: idioma frase regex — combinacao natural ("in english
+            // please") re-mostra no novo idioma, nao so o conjunto exato.
+            val languageOnlyPhrase = Regex(
+                """^(em ingles|in english|english|em portugues|in portuguese|portuguese|traduz para ingles|traduz para portugues|translate to english|translate to portuguese|em pt|in pt|em en|in en)( please| por favor)?$""",
+            ).matches(q)
+            if (kind == null && languageOnlyPhrase &&
+                ctx.intent == "community" && ctx.communityKind != null &&
+                !ctx.communityGeneral && ctx.communityTitle != null
             ) {
-                val enCmp = ctx.language == "en"
-                val ra = gateway.comunidadeNota(a, language = ctx.language ?: "pt")
-                val rb = gateway.comunidadeNota(b, language = ctx.language ?: "pt")
-                if (ra is AiResult.Ok && rb is AiResult.Ok) {
-                    val sa = ra.value.averageScore
-                    val sb = rb.value.averageScore
-                    val text = when {
-                        sa == null || sb == null -> if (enCmp) {
-                            "One of them has no AniList score yet, so I cannot compare them properly."
-                        } else {
-                            "Um dos dois ainda não tem nota no AniList, então não dá pra comparar direito."
-                        }
-                        sa == sb -> if (enCmp) {
-                            "It is a tie: ${ra.value.card.title} and ${rb.value.card.title} " +
-                                "both have ★ ${communityScore(sa, true)} on AniList."
-                        } else {
-                            "Empate: ${ra.value.card.title} e ${rb.value.card.title} estão com " +
-                                "★ ${communityScore(sa)} no AniList."
-                        }
-                        sa > sb -> if (enCmp) {
-                            "${ra.value.card.title} has the higher score: ★ ${communityScore(sa, true)} " +
-                                "against ★ ${communityScore(sb, true)} for ${rb.value.card.title}, on AniList."
-                        } else {
-                            "${ra.value.card.title} tem a nota maior: ★ ${communityScore(sa)} " +
-                                "contra ★ ${communityScore(sb)} de ${rb.value.card.title}, no AniList."
-                        }
-                        else -> if (enCmp) {
-                            "${rb.value.card.title} has the higher score: ★ ${communityScore(sb, true)} " +
-                                "against ★ ${communityScore(sa, true)} for ${ra.value.card.title}, on AniList."
-                        } else {
-                            "${rb.value.card.title} tem a nota maior: ★ ${communityScore(sb)} " +
-                                "contra ★ ${communityScore(sa)} de ${ra.value.card.title}, no AniList."
-                        }
-                    }
-                    return ReiIaReply(
-                        text,
-                        sourceLabel = communitySourceLabel(enCmp),
-                        originLabel = communityOriginLabel(enCmp),
-                        chips = if (enCmp) {
-                            listOf("What about the reviews?", "And in the forum?")
-                        } else listOf("E as reviews?", "E no fórum?"),
-                        clearFocus = true,
-                        context = communityContext(ctx, "nota", rb.value.card, null, 0),
-                    )
-                }
-                val failure = listOf(ra, rb).firstOrNull { it is AiResult.Failure } as? AiResult.Failure
-                val empty = listOf(ra, rb).firstOrNull { it is AiResult.Empty } as? AiResult.Empty
-                return ReiIaReply(
-                    communityGatewayText(
-                        failure?.message ?: empty?.message
-                            ?: if (enCmp) "I could not compare them right now."
-                            else "Não consegui comparar agora.",
-                        enCmp,
-                    ),
-                    chips = communityChips(enCmp),
-                    context = ctx.copy(intent = "community", source = "anilist", communityKind = "nota"),
-                )
-            }
-        }
-
-        // Ordinal resolve pelo card do histórico, nunca busca "segundo".
-        // pAE: ordinal titulo helper — mesma fonte
-        // unica; fora do lote nao inventa card.
-        val pAECards = session.history
-            .lastOrNull { it.cards.isNotEmpty() }
-            ?.cards.orEmpty()
-        val ordinalTitle = pAEOrdinalIndex(
-            q, pAECards.size,
-        )?.let { idx ->
-            pAECards.getOrNull(idx)?.title
-        }
-        // pAF: ordinal tabela morta apagada — a
-        // tabela divergente antiga saiu do arquivo;
-        // titulo/frase leem pAEOrdinalIndex acima.
-        val lastCardTitle = session.history.lastOrNull { it.cards.isNotEmpty() }
-            ?.cards?.firstOrNull()?.title
-        val pronounTitle = containsAny(
-            q, "dele", "dela", "desse", "dessa", "disso", "do outro", "da outra",
-        )
-        // Feed/fórum geral explícito nunca usa título velho do contexto.
-        val explicitGeneral = containsAny(
-            q, "feed do anilist", "feed da comunidade", "rolando na comunidade",
-            "rolando no feed", "topicos mais movimentados", "forum do anilist hoje",
-            "discussoes do anilist hoje", "esta acontecendo", "ta acontecendo",
-            "acontecendo hoje", "acontecendo na comunidade",
-            "acontecendo no anilist", "acessar a comunidade",
-            "comunidade do anilist", "novidades da comunidade",
-            "forum geral", "comentarios gerais",
-            "comentarios do forum geral",
-            "community feed", "what is happening in the community",
-            "happening in the community", "busiest forum topics",
-            "anilist forum today", "community news",
-        )
-        val explicitTitleRaw = quotedTitle?.let { cleanCommunityTitle(normalizeInformal(it), quoted = true) }
-            ?: extractCommunityTitle(q, kind ?: "forum")
-        // B3: "comentarios gerais do forum" extrai
-        // "forum" como titulo — recorte geral nunca
-        // e anime; titulo so de palavras do recorte
-        // vira nulo e o geral executa.
-        val explicitTitle = if (
-            explicitGeneral &&
-            explicitTitleRaw?.split(" ")?.all {
-                it in setOf(
-                    "forum", "geral", "gerais",
-                    "anilist", "comunidade",
-                    "comentarios", "comentario",
-                    "do", "da", "de", "no", "na",
-                    "os", "as", "o", "a", "me",
-                    "mostra", "manda", "quero", "ver",
-                )
-            } == true
-        ) null else explicitTitleRaw
-        if (explicitTitle != null && !explicitGeneral) {
-            // Título na frase vence a marca geral velha.
-            ctx = ctx.copy(communityGeneral = false)
-        }
-        val isRetryPhrase = containsAny(
-            q, "tenta de novo", "tenta ai", "tenta novamente", "de novo", "denovo",
-            "try again", "retry",
-        ) && q.split(" ").size <= 5
-        val generalContinuation = ctx.intent == "community" && ctx.communityGeneral &&
-            explicitTitle == null && !pronounTitle &&
-            // pAF: ordinal generalContinuation
-            // helper — fonte unica decide se ha
-            // ordinal de card na frase.
-            pAEOrdinalIndex(q, 10) == null &&
-            (isMoreBatch || isRetryPhrase || q in setOf("continua", "mais") ||
-                languageOnlyPhrase ||
-                Regex("""^(voltando |agora |entao )?(me )?(manda |mostra )?(mais|more|continua|continue|outra|outras|outro|outros|other|others)\b""").containsMatchIn(q))
-        val otherTitle = if (containsAny(q, "do outro", "da outra")) {
-            session.history.asReversed().flatMap { it.cards }
-                .firstOrNull { it.title != ctx.communityTitle }?.title
-        } else null
-        // "da segunda temporada" não é ordinal de card: título cai no
-        // contexto em vez de zerar e perguntar "de qual anime?".
-        // p14: nona temporada frase (R3-B #12).
-        // pAE: ordinal frase helper — primeiro/
-        // segundo/terceiro da lista valem igual aos
-        // demais, pela MESMA fonte do titulo.
-        val ordinalPhrase = pAEOrdinalIndex(
-            q, maxOf(pAECards.size, 10),
-        ) != null
-        val title = if ((wantsComments && ctx.communityGeneral &&
-                explicitTitle == null) ||
-            (explicitGeneral || generalContinuation) && explicitTitle == null
-        ) null
-            else if (ordinalPhrase && ordinalTitle == null &&
-                extractCommunityTitle(q, kind) == null
-            ) null
-            else if ((ordinalPhrase ||
-                    containsAny(q, "da lista", "do card", "da lista que voce mandou")) &&
-                ordinalTitle != null
-            ) ordinalTitle
-            else otherTitle ?: explicitTitle ?: extractCommunityTitle(q, kind)
-                ?: ordinalTitle
-                // Pronome ("dele") = último escolhido; sem pronome depois
-                // de cards, o card da tela manda (D5).
-                ?: if (pronounTitle) ctx.communityTitle ?: lastCardTitle
-                else if (ctx.intent == "community") {
-                    ctx.communityTitle ?: session.focusTitle ?: lastCardTitle
-                } else lastCardTitle ?: ctx.communityTitle ?: session.focusTitle
-        if (title != null) {
-            // Pedido específico resolvido (explícito, contexto, card,
-            // pronome ou ordinal) limpa a marca geral sempre.
-            val ctxNorm = ctx.communityTitle?.let { AiLibraryGateway.normalize(it) }
-            val titleNorm = AiLibraryGateway.normalize(title)
-            // Mesmo anime: igual ou nome curto no fim do nome completo
-            // (frieren em "sousou no frieren"); franquia não confunde
-            // (naruto em "boruto naruto next generations" não é o fim).
-            val sameAnime = ctxNorm != null &&
-                (ctxNorm == titleNorm || ctxNorm.endsWith(" " + titleNorm))
-            val titleChanged = explicitTitle != null || ordinalTitle != null ||
-                otherTitle != null || pronounTitle || ctx.communityTitle == null
-            if (titleChanged && !sameAnime) {
+                kind = ctx.communityKind
                 shownOffset = 0
                 isMoreBatch = false
-                if (episode == null) effectiveEpisode = null
             }
-            ctx = ctx.copy(communityGeneral = false)
-        }
-        if (title.isNullOrBlank()) {
-            if (kind == "episodio" && effectiveEpisode == null &&
-                !containsAny(q, "ultimo episodio")
+            if (kind == null && containsAny(q, "pode com spoiler", "com spoiler mesmo", "pode mostrar com spoiler", "mostra com spoiler", "com spoiler pode", "spoiler pode", "aceito spoiler", "quero com spoiler", "spoilers are fine", "spoiler is fine", "spoilers ok") &&
+                ctx.communityTitle != null
             ) {
+                // B2 juiz25: consentimento executa o
+                // pedido guardado (titulo+kind do
+                // contexto), sempre com aviso na frente.
+                val comAviso = when (ctx.communityKind) {
+                    "forum", "episodio" -> communityForumReply(
+                        ctx.communityTitle,
+                        if (ctx.communityKind == "episodio") ctx.communityEpisode else null,
+                        3, "", ctx, 0, false, semSpoiler = false,
+                    )
+                    "feed" -> communityFeedReply(ctx.communityTitle, 3, "", ctx, 0)
+                    else -> communityReviewsReply(
+                        ctx.communityTitle, 3, "", ctx, 0, false, semSpoiler = false,
+                    )
+                }
+                return comAviso.copy(
+                    text = "Com spoiler, como você " +
+                        "confirmou — cuidado: " +
+                        comAviso.text,
+                )
+            }
+            if (kind == null && ctx.intent == "community" && ctx.communityKind != null) {
+                val isMore = q in setOf(
+                    "mais", "mais ai", "outros", "outras", "continua", "continua ai",
+                    "outra", "outro", "mais um", "mais uma", "quero mais",
+                    "mais reviews", "mais topicos", "mais discussoes", "mais atividades",
+                    "more reviews", "more topics", "more discussions", "more",
+                    "show me more", "please more", "more please", "other", "others",
+                    "outra review", "outras reviews",
+                ) || Regex("""^(voltando |agora |entao )?(me )?(manda |mostra |quero |separa )?(mais|more|continua|continue|outros|outras)( ai| por favor)?( \d+| um| uma| dois| duas| tres| quatro| cinco| seis| sete| oito)?( ai| please| por favor| agora| entao)*$""").matches(q)
+                val bareNum = q.toIntOrNull()
+                    ?: Regex("""^manda (\d+)$""").find(q)?.groupValues?.get(1)?.toIntOrNull()
+                // "e o 7" / "proximo episodio" / "episodio anterior" com
+                // kind=episodio andam o episódio (D8); número solto aqui é
+                // episódio, não quantidade de tópicos.
+                val epContinuation: Int? = if (ctx.communityKind != "episodio") null else when {
+                    containsAny(q, "proximo episodio", "episodio seguinte", "seguinte episodio") ||
+                        q in setOf("proximo", "seguinte", "o proximo", "e o proximo") ->
+                        (ctx.communityEpisode ?: 0) + 1
+                    containsAny(q, "episodio anterior", "anterior episodio") ||
+                        q in setOf("anterior", "o anterior", "e o anterior") ->
+                        ((ctx.communityEpisode ?: 1) - 1).takeIf { it >= 1 }
+                    else -> Regex(
+                        """^(e )?(o |a )?(episodio )?(\d+|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)( por favor)?$""",
+                    ).find(q)?.groupValues?.get(4)?.let { n ->
+                        n.toIntOrNull() ?: mapOf(
+                            "um" to 1, "dois" to 2, "tres" to 3, "quatro" to 4,
+                            "cinco" to 5, "seis" to 6, "sete" to 7, "oito" to 8,
+                            "nove" to 9, "dez" to 10,
+                        )[n]
+                    }
+                }
+                // "agora frieren" / "troca para frieren" / "e de frieren":
+                // troca o anime mantendo o assunto (D6).
+                val swapTitle = if (Regex(
+                        """^(agora|troca para|troca para o|troca para a|muda para|muda para o""" +
+                            """|volta para|volta para o|e de|e do|e da|de|do|da) .+""",
+                    ).containsMatchIn(q)
+                ) extractTitleResidual(q) else null
+                val isRetry = containsAny(
+                    q, "tenta de novo", "tenta ai", "tenta novamente", "de novo", "denovo",
+                    "try again", "retry",
+                ) && q.split(" ").size <= 5
+                when {
+                    epContinuation != null -> {
+                        episode = epContinuation
+                        kind = "episodio"
+                        shownOffset = 0
+                        isMoreBatch = false
+                    }
+                    bareNum != null -> {
+                        kind = if (ctx.communityKind in setOf("nota", "geral")) "review"
+                            else ctx.communityKind
+                        shownOffset = ctx.communityShown
+                        isMoreBatch = true
+                    }
+                    isMore && ctx.communityKind in setOf("nota", "geral") -> {
+                        kind = "review"
+                        shownOffset = 0
+                        isMoreBatch = false
+                    }
+                    isMore -> {
+                        kind = ctx.communityKind
+                        shownOffset = ctx.communityShown
+                        isMoreBatch = true
+                    }
+                    isRetry -> {
+                        kind = ctx.communityKind
+                        if (kind == "comentarios") shownOffset = 0
+                    }
+                    languageOnlyPhrase -> {
+                        kind = ctx.communityKind
+                        shownOffset = 0
+                        isMoreBatch = false
+                    }
+                    episode != null && q.split(" ").size <= 6 -> kind = "episodio"
+                    swapTitle != null -> {
+                        kind = ctx.communityKind
+                        shownOffset = 0
+                        isMoreBatch = false
+                    }
+                    else -> { abort = true; return null }
+                }
+            }
+            if (kind == null) { abort = true; return null }
+            effectiveEpisode = when {
+                kind == "comentarios" -> episode ?: ctx.communityEpisode
+                // Resumo/comentários do tópico em foco herda o episódio dele.
+                wantsComments && episode == null &&
+                    ctx.communityKind in setOf("episodio", "comentarios") ->
+                    ctx.communityEpisode
+                kind != "episodio" -> episode
+                episode != null -> episode
+                // pB: episodio final effective.
+                containsAny(
+                    q, "ultimo episodio", "episodio final", "penultimo episodio",
+                    "final episode", "episode finale", "last episode",
+                ) -> null
+                else -> ctx.communityEpisode
+            }
+            // "Resume esse/o segundo tópico" resolve pela leva exibida, não
+            // pelo primeiro tópico do pool (D7). Base inferida do estado
+            // empacotado ou, em conversa antiga, dos bullets da última leva.
+            val packedThread = ctx.pendingQuantity?.takeIf { it >= 1000 }?.minus(1000)
+            val lastBatchSize = session.history.asReversed()
+                .firstOrNull { it.text.contains("\n•") }?.text?.lines()
+                ?.count { it.trimStart().startsWith("•") }?.coerceIn(1, 8) ?: 3
+            topicBase = when {
+                packedThread != null -> packedThread % 32
+                ctx.intent == "community" &&
+                    ctx.communityKind in setOf("forum", "episodio") &&
+                    ctx.pendingQuantity != null && ctx.pendingQuantity in 0..31 ->
+                    ctx.pendingQuantity ?: 0
+                ctx.communityKind in setOf("forum", "episodio") ->
+                    (ctx.communityShown - lastBatchSize).coerceAtLeast(0)
+                else -> 0
+            }
+            // p14: nono topico (R3-B #30): ordinal de topico ate
+            // nono/decimo (ninth/tenth), nunca titulo "nono".
+            val topicOrdinal = Regex(
+                """\b(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo) topico\b""",
+            ).find(q)?.groupValues?.get(1)?.let {
+                mapOf(
+                    "primeiro" to 0, "segundo" to 1, "terceiro" to 2, "quarto" to 3,
+                    "quinto" to 4, "sexto" to 5, "setimo" to 6, "oitavo" to 7,
+                    "nono" to 8, "decimo" to 9,
+                )[it]
+            } ?: Regex(
+                """\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) (topic|thread)\b""",
+            ).find(q)?.groupValues?.get(1)?.let {
+                mapOf(
+                    "first" to 0, "second" to 1, "third" to 2, "fourth" to 3,
+                    "fifth" to 4, "sixth" to 5, "seventh" to 6, "eighth" to 7,
+                    "ninth" to 8, "tenth" to 9,
+                )[it]
+            } ?: Regex("""\b(?:topico|topic|thread) (\d+)\b""").find(q)?.groupValues?.get(1)
+                ?.toIntOrNull()?.minus(1)?.takeIf { it >= 0 }
+            // Índice usado de verdade no gateway (caso 18 da re-bateria R2):
+            // ordinal resolve pela base da leva exibida; sem ordinal, tópico
+            // já em foco (empacotado) continua o mesmo em "mais comentários",
+            // "em inglês" e "tenta de novo" — nunca volta pro 1º em silêncio.
+            val wantsTopic = wantsComments || kind == "comentarios"
+            topicIndex = when {
+                !wantsTopic -> 0
+                topicOrdinal == null && packedThread != null -> packedThread / 32
+                else -> topicBase + (topicOrdinal ?: 0)
+            }
+
+            // Episódio inválido (0 ou absurdo): resposta de domínio, nunca
+            // o erro genérico de biblioteca do require do cliente.
+            if (effectiveEpisode != null && effectiveEpisode !in 1..5000) {
+                val enEp = ctx.language == "en"
                 return ReiIaReply(
-                    "De qual anime e qual episódio? Me fala os dois que eu procuro a discussão no fórum do AniList.",
-                    chips = listOf("Discussão do episódio 5 de One Piece"),
+                    if (enEp) {
+                        "Episode $effectiveEpisode does not work for me: episode numbers " +
+                            "start at 1. Tell me a valid episode number and I will look " +
+                            "for its discussion in the AniList forum."
+                    } else {
+                        "Episódio $effectiveEpisode não dá: número de episódio começa " +
+                            "no 1. Me fala um número válido que eu procuro a discussão " +
+                            "dele no fórum do AniList."
+                    },
+                    chips = if (enEp) {
+                        listOf("Episode 5 discussion", "What about the reviews?")
+                    } else listOf("Discussão do episódio 5", "E as reviews?"),
                     context = ctx.copy(
                         intent = "community", source = "anilist",
-                        communityKind = "episodio", pendingSlot = "communityTitle",
+                        communityKind = "episodio", communityEpisode = null,
+                        pendingSlot = "episode",
                     ),
                 )
             }
-            // "Resume esse tópico" depois da lista geral do fórum:
-            // resume o tópico geral em foco, sem perguntar anime.
-            if (wantsComments && ctx.communityGeneral &&
-                ctx.intent == "community"
-            ) {
-                val offset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
-                return communityCommentsGeneralReply(
-                    limit, capNote, ctx, offset, semSpoiler,
-                    topicIndex = topicIndex, topicBase = topicBase,
+            // Comunidade é online: pedido offline é respondido honesto, sem
+            // trocar por recomendação da biblioteca.
+            if (containsAny(
+                    q, "sem internet", "offline", "sem conexao", "sem wifi", "sem wi fi",
+                    "modo aviao", "sem rede", "sem net",
+                    "without internet", "no internet", "no connection", "airplane mode",
                 )
-            }
-            // B3: comentarios gerais pedidos de cara, sem titulo
-            // e sem contexto geral previo, vao pro geral — nunca
-            // perguntam "de qual anime?" nem buscam "gerais".
-            if (wantsComments && explicitGeneral) {
-                return communityCommentsGeneralReply(
-                    limit, capNote, ctx, 0, semSpoiler,
-                    topicIndex = topicIndex, topicBase = topicBase,
-                )
-            }
-            if (generalContinuation && (wantsComments || ctx.communityKind == "comentarios" &&
-                    !containsAny(q, "topicos", "discussoes"))
             ) {
-                val offset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
-                return communityCommentsGeneralReply(
-                    limit, capNote, ctx, offset, semSpoiler,
-                    topicIndex = topicIndex, topicBase = topicBase,
-                )
-            }
-            if (generalContinuation && isRetryPhrase && ctx.communityKind == "feed") {
-                return communityFeedReply(null, limit, capNote, ctx, 0, semSpoiler)
-            }
-            if (generalContinuation && isRetryPhrase && ctx.communityKind == "forum") {
-                return communityForumGeneralReply(limit, capNote, ctx, 0, semSpoiler)
-            }
-            val generalWanted = if ((explicitGeneral || generalContinuation) &&
-                !ordinalPhrase
-            ) buildList {
-                if (hasFeed && !negFeed) add("feed")
-                if (hasForum && !negForum) add("forum")
-            }.sortedBy { k ->
-                val words = if (k == "feed") {
-                    listOf("feed", "rolando", "atividades", "acontecendo")
-                } else listOf("forum", "topicos", "discussoes", "discussao")
-                words.map { q.indexOf(it) }.filter { it >= 0 }.minOrNull()
-                    ?: Int.MAX_VALUE
-            } else emptyList()
-            // pB: multi geral kind faltando — "feed da comunidade e
-            // a nota": a metade sem titulo vira pergunta especifica
-            // no fim (slot armado), nunca silencio.
-            val missingGeneralKind = when {
-                hasNota && !negNota -> "nota"
-                hasReview && !negReview -> "review"
-                else -> null
-            }
-            if (generalWanted.isNotEmpty() &&
-                (generalWanted.size >= 2 || missingGeneralKind != null)
-            ) {
-                val parts = generalWanted.mapIndexed { index, k ->
-                    val note = if (index == 0) capNote else ""
-                    if (k == "feed") {
-                        communityFeedReply(
-                            null, limit, note, ctx, 0, semSpoiler, criterio = q,
-                        )
+                val enOff = ctx.language == "en"
+                return ReiIaReply(
+                    // pB: offline nao frente — sim/nao primeiro tambem
+                    // com o qualificador que inverte a resposta.
+                    if (enOff) {
+                        "Without internet I can't check scores, reviews or the " +
+                            "forum — I search AniList live for that. Want me to " +
+                            "recommend from your library meanwhile?"
                     } else {
-                        communityForumGeneralReply(limit, note, ctx, 0, semSpoiler, criterio = q)
-                    }
-                }
-                val first = parts.first()
-                val enMiss = ctx.language == "en"
-                val missingText = when {
-                    missingGeneralKind == null -> ""
-                    enMiss && missingGeneralKind == "nota" ->
-                        "\n\nAnd the score — of which anime? Tell me its name and I will check."
-                    enMiss ->
-                        "\n\nAnd the reviews — of which anime? Tell me its name and I will check."
-                    missingGeneralKind == "nota" ->
-                        "\n\nE a nota — de qual anime? Me fala o nome que eu vejo."
-                    else ->
-                        "\n\nE as reviews — de qual anime? Me fala o nome que eu vejo."
-                }
-                return first.copy(
-                    text = parts.joinToString("\n\n") { it.text } + missingText,
-                    context = if (missingGeneralKind != null) {
-                        (parts.last().context ?: first.context ?: ctx).copy(
-                            intent = "community", source = "anilist",
-                            communityKind = missingGeneralKind,
-                            communityGeneral = false,
-                            pendingSlot = "communityTitle",
+                        "Sem internet eu não vejo nota, review nem fórum — isso eu " +
+                            "busco no AniList na hora. Quer que eu recomende da sua " +
+                            "biblioteca enquanto isso?"
+                    },
+                    chips = if (enOff) {
+                        listOf("Recommend an anime from my library")
+                    } else listOf("Recomenda um anime da minha biblioteca"),
+                    context = run {
+                        val offlineGeneral = containsAny(
+                            q, "feed do anilist", "feed da comunidade",
+                            "rolando na comunidade", "rolando no feed",
+                            "topicos mais movimentados", "forum do anilist hoje",
+                            "discussoes do anilist hoje",
                         )
-                    } else parts.last().context ?: first.context,
+                        ctx.copy(
+                            intent = "community", source = "anilist", communityKind = kind,
+                            communityTitle = if (offlineGeneral) null
+                                else extractCommunityTitle(q, kind) ?: ctx.communityTitle,
+                            communityGeneral = offlineGeneral,
+                            communityEpisode = if (offlineGeneral) null else effectiveEpisode,
+                            communityShown = 0,
+                        )
+                    },
                 )
             }
-            if (languageOnlyPhrase && ctx.communityGeneral) {
-                return when (ctx.communityKind) {
-                    "comentarios" -> communityCommentsGeneralReply(
+
+            return null
+        }
+        suspend fun communityParte3(): ReiIaReply? {
+            val quantity = communityQuantity(q)
+            capNote = if ((quantity ?: 0) > REI_MAX_CARDS) {
+                if (ctx.language == "en") {
+                    "I can show up to $REI_MAX_CARDS at a time, so here are $REI_MAX_CARDS. "
+                } else {
+                    "Consigo mostrar até $REI_MAX_CARDS por vez, então aqui vão $REI_MAX_CARDS. "
+                }
+            } else ""
+            limit = (quantity ?: 3).coerceIn(1, REI_MAX_CARDS)
+
+            // Comparação de nota entre dois títulos.
+            val compare = Regex("""qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|melhor),? (.+?) (?:ou|vs|versus|contra) (.+)$""")
+                .find(q)
+                ?: Regex("""^entre (.+?) e (.+?)(?: qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|mais bem avaliado|melhor))?$""")
+                    .find(q)
+                ?: Regex("""^(.+?) (?:ou|vs|versus|contra) (.+?)(?: qual (?:tem|e) (?:a )?(?:nota maior|melhor nota|mais bem avaliado|melhor))?$""")
+                    .find(q)
+                ?: Regex("""^(.+?) or (.+?),? which (?:has|is) (?:the )?(?:higher|better) (?:score|rating)""").find(q)
+                ?: Regex("""which (?:has|is) (?:the )?(?:higher|better) (?:score|rating),? (.+?) or (.+)$""").find(q)
+            // p12: "qual e melhor, X ou Y" nao gera kind nota, mas e a mesma
+            // comparacao — executa aqui se a opiniao delegou. So formas
+            // explicitas (prefixo/entre/sufixo), nunca "X ou Y" solto.
+            val compareSemKind = Regex(
+                """^(?:qual (?:e|eh) melhor,? |qual tem (?:a )?nota maior,? |entre )""" +
+                    """| (?:qual|quem) (?:e melhor|tem (?:a )?nota maior|nota e maior)$""",
+            ).containsMatchIn(q)
+            if ((kind == "nota" || compareSemKind) && compare != null) {
+                ctx = ctx.copy(communityGeneral = false)
+                val a = cleanCommunityTitle(compare.groupValues[1])
+                val b = cleanCommunityTitle(compare.groupValues[2])
+                if (a != null && b != null &&
+                    a.split(" ").size <= 12 && b.split(" ").size <= 12
+                ) {
+                    val enCmp = ctx.language == "en"
+                    val ra = gateway.comunidadeNota(a, language = ctx.language ?: "pt")
+                    val rb = gateway.comunidadeNota(b, language = ctx.language ?: "pt")
+                    if (ra is AiResult.Ok && rb is AiResult.Ok) {
+                        val sa = ra.value.averageScore
+                        val sb = rb.value.averageScore
+                        val text = when {
+                            sa == null || sb == null -> if (enCmp) {
+                                "One of them has no AniList score yet, so I cannot compare them properly."
+                            } else {
+                                "Um dos dois ainda não tem nota no AniList, então não dá pra comparar direito."
+                            }
+                            sa == sb -> if (enCmp) {
+                                "It is a tie: ${ra.value.card.title} and ${rb.value.card.title} " +
+                                    "both have ★ ${communityScore(sa, true)} on AniList."
+                            } else {
+                                "Empate: ${ra.value.card.title} e ${rb.value.card.title} estão com " +
+                                    "★ ${communityScore(sa)} no AniList."
+                            }
+                            sa > sb -> if (enCmp) {
+                                "${ra.value.card.title} has the higher score: ★ ${communityScore(sa, true)} " +
+                                    "against ★ ${communityScore(sb, true)} for ${rb.value.card.title}, on AniList."
+                            } else {
+                                "${ra.value.card.title} tem a nota maior: ★ ${communityScore(sa)} " +
+                                    "contra ★ ${communityScore(sb)} de ${rb.value.card.title}, no AniList."
+                            }
+                            else -> if (enCmp) {
+                                "${rb.value.card.title} has the higher score: ★ ${communityScore(sb, true)} " +
+                                    "against ★ ${communityScore(sa, true)} for ${ra.value.card.title}, on AniList."
+                            } else {
+                                "${rb.value.card.title} tem a nota maior: ★ ${communityScore(sb)} " +
+                                    "contra ★ ${communityScore(sa)} de ${ra.value.card.title}, no AniList."
+                            }
+                        }
+                        return ReiIaReply(
+                            text,
+                            sourceLabel = communitySourceLabel(enCmp),
+                            originLabel = communityOriginLabel(enCmp),
+                            chips = if (enCmp) {
+                                listOf("What about the reviews?", "And in the forum?")
+                            } else listOf("E as reviews?", "E no fórum?"),
+                            clearFocus = true,
+                            context = communityContext(ctx, "nota", rb.value.card, null, 0),
+                        )
+                    }
+                    val failure = listOf(ra, rb).firstOrNull { it is AiResult.Failure } as? AiResult.Failure
+                    val empty = listOf(ra, rb).firstOrNull { it is AiResult.Empty } as? AiResult.Empty
+                    return ReiIaReply(
+                        communityGatewayText(
+                            failure?.message ?: empty?.message
+                                ?: if (enCmp) "I could not compare them right now."
+                                else "Não consegui comparar agora.",
+                            enCmp,
+                        ),
+                        chips = communityChips(enCmp),
+                        context = ctx.copy(intent = "community", source = "anilist", communityKind = "nota"),
+                    )
+                }
+            }
+
+            // Ordinal resolve pelo card do histórico, nunca busca "segundo".
+            // pAE: ordinal titulo helper — mesma fonte
+            // unica; fora do lote nao inventa card.
+            val pAECards = session.history
+                .lastOrNull { it.cards.isNotEmpty() }
+                ?.cards.orEmpty()
+            val ordinalTitle = pAEOrdinalIndex(
+                q, pAECards.size,
+            )?.let { idx ->
+                pAECards.getOrNull(idx)?.title
+            }
+            // pAF: ordinal tabela morta apagada — a
+            // tabela divergente antiga saiu do arquivo;
+            // titulo/frase leem pAEOrdinalIndex acima.
+            val lastCardTitle = session.history.lastOrNull { it.cards.isNotEmpty() }
+                ?.cards?.firstOrNull()?.title
+            val pronounTitle = containsAny(
+                q, "dele", "dela", "desse", "dessa", "disso", "do outro", "da outra",
+            )
+            // Feed/fórum geral explícito nunca usa título velho do contexto.
+            val explicitGeneral = containsAny(
+                q, "feed do anilist", "feed da comunidade", "rolando na comunidade",
+                "rolando no feed", "topicos mais movimentados", "forum do anilist hoje",
+                "discussoes do anilist hoje", "esta acontecendo", "ta acontecendo",
+                "acontecendo hoje", "acontecendo na comunidade",
+                "acontecendo no anilist", "acessar a comunidade",
+                "comunidade do anilist", "novidades da comunidade",
+                "forum geral", "comentarios gerais",
+                "comentarios do forum geral",
+                "community feed", "what is happening in the community",
+                "happening in the community", "busiest forum topics",
+                "anilist forum today", "community news",
+            )
+            val explicitTitleRaw = quotedTitle?.let { cleanCommunityTitle(normalizeInformal(it), quoted = true) }
+                ?: extractCommunityTitle(q, kind ?: "forum")
+            // B3: "comentarios gerais do forum" extrai
+            // "forum" como titulo — recorte geral nunca
+            // e anime; titulo so de palavras do recorte
+            // vira nulo e o geral executa.
+            val explicitTitle = if (
+                explicitGeneral &&
+                explicitTitleRaw?.split(" ")?.all {
+                    it in setOf(
+                        "forum", "geral", "gerais",
+                        "anilist", "comunidade",
+                        "comentarios", "comentario",
+                        "do", "da", "de", "no", "na",
+                        "os", "as", "o", "a", "me",
+                        "mostra", "manda", "quero", "ver",
+                    )
+                } == true
+            ) null else explicitTitleRaw
+            if (explicitTitle != null && !explicitGeneral) {
+                // Título na frase vence a marca geral velha.
+                ctx = ctx.copy(communityGeneral = false)
+            }
+            val isRetryPhrase = containsAny(
+                q, "tenta de novo", "tenta ai", "tenta novamente", "de novo", "denovo",
+                "try again", "retry",
+            ) && q.split(" ").size <= 5
+            val generalContinuation = ctx.intent == "community" && ctx.communityGeneral &&
+                explicitTitle == null && !pronounTitle &&
+                // pAF: ordinal generalContinuation
+                // helper — fonte unica decide se ha
+                // ordinal de card na frase.
+                pAEOrdinalIndex(q, 10) == null &&
+                (isMoreBatch || isRetryPhrase || q in setOf("continua", "mais") ||
+                    languageOnlyPhrase ||
+                    Regex("""^(voltando |agora |entao )?(me )?(manda |mostra )?(mais|more|continua|continue|outra|outras|outro|outros|other|others)\b""").containsMatchIn(q))
+            val otherTitle = if (containsAny(q, "do outro", "da outra")) {
+                session.history.asReversed().flatMap { it.cards }
+                    .firstOrNull { it.title != ctx.communityTitle }?.title
+            } else null
+            // "da segunda temporada" não é ordinal de card: título cai no
+            // contexto em vez de zerar e perguntar "de qual anime?".
+            // p14: nona temporada frase (R3-B #12).
+            // pAE: ordinal frase helper — primeiro/
+            // segundo/terceiro da lista valem igual aos
+            // demais, pela MESMA fonte do titulo.
+            val ordinalPhrase = pAEOrdinalIndex(
+                q, maxOf(pAECards.size, 10),
+            ) != null
+            title = if ((wantsComments && ctx.communityGeneral &&
+                    explicitTitle == null) ||
+                (explicitGeneral || generalContinuation) && explicitTitle == null
+            ) null
+                else if (ordinalPhrase && ordinalTitle == null &&
+                    extractCommunityTitle(q, kind) == null
+                ) null
+                else if ((ordinalPhrase ||
+                        containsAny(q, "da lista", "do card", "da lista que voce mandou")) &&
+                    ordinalTitle != null
+                ) ordinalTitle
+                else otherTitle ?: explicitTitle ?: extractCommunityTitle(q, kind)
+                    ?: ordinalTitle
+                    // Pronome ("dele") = último escolhido; sem pronome depois
+                    // de cards, o card da tela manda (D5).
+                    ?: if (pronounTitle) ctx.communityTitle ?: lastCardTitle
+                    else if (ctx.intent == "community") {
+                        ctx.communityTitle ?: session.focusTitle ?: lastCardTitle
+                    } else lastCardTitle ?: ctx.communityTitle ?: session.focusTitle
+            if (title != null) {
+                // Pedido específico resolvido (explícito, contexto, card,
+                // pronome ou ordinal) limpa a marca geral sempre.
+                val ctxNorm = ctx.communityTitle?.let { AiLibraryGateway.normalize(it) }
+                val titleNorm = AiLibraryGateway.normalize(title)
+                // Mesmo anime: igual ou nome curto no fim do nome completo
+                // (frieren em "sousou no frieren"); franquia não confunde
+                // (naruto em "boruto naruto next generations" não é o fim).
+                val sameAnime = ctxNorm != null &&
+                    (ctxNorm == titleNorm || ctxNorm.endsWith(" " + titleNorm))
+                val titleChanged = explicitTitle != null || ordinalTitle != null ||
+                    otherTitle != null || pronounTitle || ctx.communityTitle == null
+                if (titleChanged && !sameAnime) {
+                    shownOffset = 0
+                    isMoreBatch = false
+                    if (episode == null) effectiveEpisode = null
+                }
+                ctx = ctx.copy(communityGeneral = false)
+            }
+            if (title.isNullOrBlank()) {
+                if (kind == "episodio" && effectiveEpisode == null &&
+                    !containsAny(q, "ultimo episodio")
+                ) {
+                    return ReiIaReply(
+                        "De qual anime e qual episódio? Me fala os dois que eu procuro a discussão no fórum do AniList.",
+                        chips = listOf("Discussão do episódio 5 de One Piece"),
+                        context = ctx.copy(
+                            intent = "community", source = "anilist",
+                            communityKind = "episodio", pendingSlot = "communityTitle",
+                        ),
+                    )
+                }
+                // "Resume esse tópico" depois da lista geral do fórum:
+                // resume o tópico geral em foco, sem perguntar anime.
+                if (wantsComments && ctx.communityGeneral &&
+                    ctx.intent == "community"
+                ) {
+                    val offset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
+                    return communityCommentsGeneralReply(
+                        limit, capNote, ctx, offset, semSpoiler,
+                        topicIndex = topicIndex, topicBase = topicBase,
+                    )
+                }
+                // B3: comentarios gerais pedidos de cara, sem titulo
+                // e sem contexto geral previo, vao pro geral — nunca
+                // perguntam "de qual anime?" nem buscam "gerais".
+                if (wantsComments && explicitGeneral) {
+                    return communityCommentsGeneralReply(
                         limit, capNote, ctx, 0, semSpoiler,
                         topicIndex = topicIndex, topicBase = topicBase,
                     )
-                    "forum" -> communityForumGeneralReply(limit, capNote, ctx, 0, semSpoiler, criterio = q)
-                    else -> communityFeedReply(null, limit, capNote, ctx, 0, semSpoiler)
                 }
-            }
-            if (kind == "feed" && !ordinalPhrase) {
-                // pB: feed call geral criterio.
-                return communityFeedReply(
-                    null, limit, capNote, ctx, shownOffset, semSpoiler, criterio = q,
+                if (generalContinuation && (wantsComments || ctx.communityKind == "comentarios" &&
+                        !containsAny(q, "topicos", "discussoes"))
+                ) {
+                    val offset = if (ctx.communityKind == "comentarios") ctx.communityShown else 0
+                    return communityCommentsGeneralReply(
+                        limit, capNote, ctx, offset, semSpoiler,
+                        topicIndex = topicIndex, topicBase = topicBase,
+                    )
+                }
+                if (generalContinuation && isRetryPhrase && ctx.communityKind == "feed") {
+                    return communityFeedReply(null, limit, capNote, ctx, 0, semSpoiler)
+                }
+                if (generalContinuation && isRetryPhrase && ctx.communityKind == "forum") {
+                    return communityForumGeneralReply(limit, capNote, ctx, 0, semSpoiler)
+                }
+                val generalWanted = if ((explicitGeneral || generalContinuation) &&
+                    !ordinalPhrase
+                ) buildList {
+                    if (hasFeed && !negFeed) add("feed")
+                    if (hasForum && !negForum) add("forum")
+                }.sortedBy { k ->
+                    val words = if (k == "feed") {
+                        listOf("feed", "rolando", "atividades", "acontecendo")
+                    } else listOf("forum", "topicos", "discussoes", "discussao")
+                    words.map { q.indexOf(it) }.filter { it >= 0 }.minOrNull()
+                        ?: Int.MAX_VALUE
+                } else emptyList()
+                // pB: multi geral kind faltando — "feed da comunidade e
+                // a nota": a metade sem titulo vira pergunta especifica
+                // no fim (slot armado), nunca silencio.
+                val missingGeneralKind = when {
+                    hasNota && !negNota -> "nota"
+                    hasReview && !negReview -> "review"
+                    else -> null
+                }
+                if (generalWanted.isNotEmpty() &&
+                    (generalWanted.size >= 2 || missingGeneralKind != null)
+                ) {
+                    val parts = generalWanted.mapIndexed { index, k ->
+                        val note = if (index == 0) capNote else ""
+                        if (k == "feed") {
+                            communityFeedReply(
+                                null, limit, note, ctx, 0, semSpoiler, criterio = q,
+                            )
+                        } else {
+                            communityForumGeneralReply(limit, note, ctx, 0, semSpoiler, criterio = q)
+                        }
+                    }
+                    val first = parts.first()
+                    val enMiss = ctx.language == "en"
+                    val missingText = when {
+                        missingGeneralKind == null -> ""
+                        enMiss && missingGeneralKind == "nota" ->
+                            "\n\nAnd the score — of which anime? Tell me its name and I will check."
+                        enMiss ->
+                            "\n\nAnd the reviews — of which anime? Tell me its name and I will check."
+                        missingGeneralKind == "nota" ->
+                            "\n\nE a nota — de qual anime? Me fala o nome que eu vejo."
+                        else ->
+                            "\n\nE as reviews — de qual anime? Me fala o nome que eu vejo."
+                    }
+                    return first.copy(
+                        text = parts.joinToString("\n\n") { it.text } + missingText,
+                        context = if (missingGeneralKind != null) {
+                            (parts.last().context ?: first.context ?: ctx).copy(
+                                intent = "community", source = "anilist",
+                                communityKind = missingGeneralKind,
+                                communityGeneral = false,
+                                pendingSlot = "communityTitle",
+                            )
+                        } else parts.last().context ?: first.context,
+                    )
+                }
+                if (languageOnlyPhrase && ctx.communityGeneral) {
+                    return when (ctx.communityKind) {
+                        "comentarios" -> communityCommentsGeneralReply(
+                            limit, capNote, ctx, 0, semSpoiler,
+                            topicIndex = topicIndex, topicBase = topicBase,
+                        )
+                        "forum" -> communityForumGeneralReply(limit, capNote, ctx, 0, semSpoiler, criterio = q)
+                        else -> communityFeedReply(null, limit, capNote, ctx, 0, semSpoiler)
+                    }
+                }
+                if (kind == "feed" && !ordinalPhrase) {
+                    // pB: feed call geral criterio.
+                    return communityFeedReply(
+                        null, limit, capNote, ctx, shownOffset, semSpoiler, criterio = q,
+                    )
+                }
+                if (kind == "forum" && (explicitGeneral || generalContinuation)) {
+                    val offset = if (ctx.communityKind == "forum") shownOffset else 0
+                    return communityForumGeneralReply(limit, capNote, ctx, offset, semSpoiler, criterio = q)
+                }
+                if (kind == "geral") {
+                    val enGeral = ctx.language == "en"
+                    return ReiIaReply(
+                        if (enGeral) {
+                            "Yes! On AniList people rate anime, write reviews, discuss in the " +
+                                "forum and show up in the activity feed. I read all of that for " +
+                                "you, without an account — tell me an anime and I will check " +
+                                "what people are saying about it."
+                        } else {
+                            "Tem sim — e eu acesso ela pra você: no AniList o pessoal dá nota, " +
+                                "escreve review, discute no fórum e aparece no feed de atividades. " +
+                                "Eu leio tudo isso sem conta e te resumo aqui; me fala um anime " +
+                                "que eu vejo o que estão falando dele."
+                        },
+                        chips = if (enGeral) {
+                            listOf("What is the score of One Piece?", "What about the reviews?")
+                        } else listOf("Qual a nota de One Piece?", "E as reviews?"),
+                        // Pergunta pendente gravada: o próximo nome solto é a
+                        // resposta e age na comunidade (print 2026-12-22).
+                        context = ctx.copy(
+                            intent = "community", source = "anilist",
+                            communityKind = "geral", pendingSlot = "communityTitle",
+                            fallbackStreak = 0,
+                        ),
+                    )
+                }
+                val enAsk = ctx.language == "en"
+                val what = when {
+                    enAsk && kind == "nota" -> "its score"
+                    enAsk && kind == "review" -> "its reviews"
+                    enAsk && kind == "forum" -> "what people say in its forum"
+                    enAsk && kind == "episodio" -> "its episode discussion"
+                    enAsk -> "that"
+                    kind == "nota" -> "a nota"
+                    kind == "review" -> "as reviews"
+                    kind == "forum" -> "o que estão falando no fórum"
+                    kind == "episodio" -> "a discussão do episódio"
+                    else -> "isso"
+                }
+                val capFrame = containsAny(
+                    q, "consegue", "voce pode", "da para", "tem como",
+                    "can you", "could you", "are you able",
                 )
-            }
-            if (kind == "forum" && (explicitGeneral || generalContinuation)) {
-                val offset = if (ctx.communityKind == "forum") shownOffset else 0
-                return communityForumGeneralReply(limit, capNote, ctx, offset, semSpoiler, criterio = q)
-            }
-            if (kind == "geral") {
-                val enGeral = ctx.language == "en"
                 return ReiIaReply(
-                    if (enGeral) {
-                        "Yes! On AniList people rate anime, write reviews, discuss in the " +
-                            "forum and show up in the activity feed. I read all of that for " +
-                            "you, without an account — tell me an anime and I will check " +
-                            "what people are saying about it."
+                    // p18: teto ao perguntar anime — "20 reviews" avisa o
+                    // limite e pede o anime, sem buscar "20" (R4-B N7).
+                    capNote + if (enAsk) {
+                        (if (capFrame) "Yes, I can! " else "") +
+                            "Which anime? Tell me its name and I will check $what on AniList."
                     } else {
-                        "Tem sim — e eu acesso ela pra você: no AniList o pessoal dá nota, " +
-                            "escreve review, discute no fórum e aparece no feed de atividades. " +
-                            "Eu leio tudo isso sem conta e te resumo aqui; me fala um anime " +
-                            "que eu vejo o que estão falando dele."
+                        (if (capFrame) "Consigo sim! " else "") +
+                            "De qual anime? Me fala o nome que eu vejo $what dele no AniList."
                     },
-                    chips = if (enGeral) {
-                        listOf("What is the score of One Piece?", "What about the reviews?")
-                    } else listOf("Qual a nota de One Piece?", "E as reviews?"),
-                    // Pergunta pendente gravada: o próximo nome solto é a
-                    // resposta e age na comunidade (print 2026-12-22).
+                    chips = if (enAsk) {
+                        listOf("What is the score of One Piece?", "Recommend an anime on AniList")
+                    } else listOf("Qual a nota de One Piece?", "Recomenda um anime no AniList"),
                     context = ctx.copy(
-                        intent = "community", source = "anilist",
-                        communityKind = "geral", pendingSlot = "communityTitle",
-                        fallbackStreak = 0,
+                        intent = "community", source = "anilist", communityKind = kind,
+                        communityEpisode = effectiveEpisode, communityShown = 0,
+                        pendingSlot = "communityTitle",
                     ),
                 )
             }
-            val enAsk = ctx.language == "en"
-            val what = when {
-                enAsk && kind == "nota" -> "its score"
-                enAsk && kind == "review" -> "its reviews"
-                enAsk && kind == "forum" -> "what people say in its forum"
-                enAsk && kind == "episodio" -> "its episode discussion"
-                enAsk -> "that"
-                kind == "nota" -> "a nota"
-                kind == "review" -> "as reviews"
-                kind == "forum" -> "o que estão falando no fórum"
-                kind == "episodio" -> "a discussão do episódio"
-                else -> "isso"
-            }
-            val capFrame = containsAny(
-                q, "consegue", "voce pode", "da para", "tem como",
-                "can you", "could you", "are you able",
-            )
-            return ReiIaReply(
-                // p18: teto ao perguntar anime — "20 reviews" avisa o
-                // limite e pede o anime, sem buscar "20" (R4-B N7).
-                capNote + if (enAsk) {
-                    (if (capFrame) "Yes, I can! " else "") +
-                        "Which anime? Tell me its name and I will check $what on AniList."
-                } else {
-                    (if (capFrame) "Consigo sim! " else "") +
-                        "De qual anime? Me fala o nome que eu vejo $what dele no AniList."
-                },
-                chips = if (enAsk) {
-                    listOf("What is the score of One Piece?", "Recommend an anime on AniList")
-                } else listOf("Qual a nota de One Piece?", "Recomenda um anime no AniList"),
-                context = ctx.copy(
-                    intent = "community", source = "anilist", communityKind = kind,
-                    communityEpisode = effectiveEpisode, communityShown = 0,
-                    pendingSlot = "communityTitle",
-                ),
-            )
-        }
 
-        if (kind == "episodio" && effectiveEpisode == null &&
-            // pB: episodio final sem pergunta.
-            !containsAny(
-                q, "ultimo episodio", "episodio final", "penultimo episodio",
-                "final episode", "episode finale", "last episode",
-            )
-        ) {
-            val enEpAsk = ctx.language == "en"
-            return ReiIaReply(
-                if (enEpAsk) {
-                    "Which episode of $title? Tell me the number and I will look for " +
-                        "its discussion in the AniList forum."
-                } else {
-                    "Qual episódio de $title? Me fala o número que eu procuro a discussão no fórum do AniList."
-                },
-                chips = if (enEpAsk) {
-                    listOf("Episode 5 discussion of $title")
-                } else listOf("Discussão do episódio 5 de $title"),
-                context = ctx.copy(
-                    intent = "community", source = "anilist", communityKind = "episodio",
-                    communityTitle = title, communityGeneral = false,
-                    pendingSlot = "episode",
-                ),
-            )
-        }
-        // pB: multi dois alvos — "nota de X e de Y" / "reviews de
-        // X e de Y" sao dois alvos do mesmo kind; o segundo nunca
-        // some dentro do titulo do primeiro.
-        // pE: dois alvos prefixo — kind antes do padrao ("reviews
-        // de X e nota de Y e de Z") compoe na ordem, nunca pula o
-        // ramo e perde o segundo alvo (juiz J4 / agente A5); mesmo
-        // kind repetido ("reviews de X e reviews de Y") idem.
-        val doisAlvos = Regex(
-            """\b(nota|notas|media|reviews?|resenhas?|score|rating) (?:de|do|da|of) ((?:(?!\s+e\s+(?:reviews?|resenhas?|nota|notas|media|forum|feed)\s+(?:de|do|da)\s).)+?) e (?:\1 )?(?:de|do|da) (.+)$""",
-        ).find(q)
-        val doisPrefix = doisAlvos?.let { q.substring(0, it.range.first) } ?: ""
-        if (doisAlvos != null) {
-            val alvoKind = if (doisAlvos.groupValues[1] in setOf(
-                    "review", "reviews", "resenha", "resenhas",
+            if (kind == "episodio" && effectiveEpisode == null &&
+                // pB: episodio final sem pergunta.
+                !containsAny(
+                    q, "ultimo episodio", "episodio final", "penultimo episodio",
+                    "final episode", "episode finale", "last episode",
                 )
-            ) "review" else "nota"
-            // pF: tres alvos — "nota de A e de B e de C" compoe os
-            // tres; o terceiro nao some dentro do titulo (K4).
-            // "qual e maior/menor" no rabo e veredito, nao titulo.
-            val pFStripVerdict = { s: String ->
-                s.replace(
-                    Regex(
-                        """\s+(qual e maior|qual maior|qual tem maior nota|qual e melhor|qual e menor|qual menor|qual tem menor nota|qual e pior)$""",
-                    ), "",
-                ).trim()
-            }
-            // pG: n alvos sufixo — N alvos (sem teto 3), sufixo
-            // nao-comunidade declarado como o prefixo, e terceiro
-            // alvo + extra de comunidade compoem juntos (L4).
-            val pGTail = pFStripVerdict(
-                doisAlvos.groupValues[3].trim(),
-            )
-            val extraMatch = Regex(
-                """^(.+?) e ((?:as |a |o )?(?:reviews?|resenhas?|forum|feed|discussoes|discussao|nota|topicos?) .+)$""",
-            ).find(pGTail)
-            val pGBaseTail = extraMatch?.groupValues?.get(1)
-                ?.trim() ?: pGTail
-            // pH: sufixo depois verbo — "e depois recomenda" e
-            // verbo de entrega vizinho (arruma/passa) sao sufixo
-            // declarado igual ao prefixo, alvo nao polui (M4).
-            // pI: sufixo padrao — conector qualquer (e/em
-            // seguida/logo depois/depois/entao) + moldura +
-            // verbo de pedido qualquer com qty/genero/fonte
-            // ("e solta 3 romances", "e em seguida recomenda")
-            // ou identidade ("e quem e voce") e sufixo, nao
-            // lista fechada; alvo B nao polui (N4).
-            // pJ: sufixo unico — conector qualquer (incl. logo
-            // em seguida) + moldura + verbo qualquer com
-            // quantificador qualquer/genero/fonte ("solta ai
-            // 3", "entrega uns romances") ou identidade
-            // qualquer que identityReply le ("quem voce e",
-            // "qual sua idade"): alvo B nao polui (O4).
-            // pL: sufixo unico — mesmo padrao do P1: verbo de
-            // entrega sem sequestrar gosto (imperativo -a/-e,
-            // familia detest-/ador-/gost- fora), moldura
-            // dativa pra mim/pra gente, quantificador qualquer
-            // (bastante/muito), e identidade qualquer que
-            // identityReply le (voce e quem/qual seu nome
-            // mesmo/quantos anos voce tem mesmo/me diz quem e
-            // voce): alvo B nao polui (P4).
-            // pM: sufixo q4 — MESMA familia do Q1 (venera/
-            // odeia nao sequestram no sufixo), dativo pra
-            // ca/aqui/galera, quantificador vizinho e
-            // identidade qualquer (como e seu nome/seu nome
-            // qual e/quantos anos tem/voce tem quantos anos/
-            // me fala seu nome/diz ai quem e voce) (Q4).
-            val pGSuffixMatch = Regex(
-                """^(.+?)(?:\s+(?:e\s+)?(?:logo em seguida|em seguida|logo depois|depois|entao|ai)| e|,) ((?:logo em seguida |em seguida |logo depois |depois |entao |ai )?(?:me |por favor )?(?:(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para|pro) (?:(?:meu|minha|seu|sua|nosso|nossa|a|o) )?[a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|uns|umas|alguns|algumas|varios|varias|bastante|muito|muita|muitos|muitas|trocentos|trocentas|dezenas|porcao|bocado|montaozinho|montinho|punhadinho|meia duzia|penca)(?: de)? .+|(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para|pro) (?:(?:meu|minha|seu|sua|nosso|nossa|a|o) )?[a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:bastante |muito |muita )?(?:de fora|da biblioteca|romances?|comedias?|terrores?|dramas?|animes?|finalizados|em lancamento)\b.*|(?:me (?:diz|fala|conta) |diz ai )?quem (?:e voce|voce e)|voce e quem|quantos anos (?:voce tem|tem voce|tem)(?: mesmo)?|voce tem quantos anos(?: mesmo)?|qual (?:e )?(?:seu nome|sua idade)(?: mesmo)?|como (?:voce se chama|e seu nome)(?: mesmo)?|seu nome qual e|me (?:fala|diz|conta) seu nome|qual seu nome ai|quem e voce ai|seu nome e qual|diz pra mim quem e voce|me diz pra mim quem e voce|qual e seu nome ai|como voce se chama ai|como te chamam(?: ai| hein)?|como e que te chamam(?: ai| hein)?|como que te chamam(?: ai| hein)?|de que (?:jeito|forma|maneira) te chamam(?: ai| hein)?|como e que chamam voce(?: ai)?|como chamam voce(?: ai)?|quem e voce hein|qual seu nome mesmo ai|diz ai seu nome))$""",
-            ).find(pGBaseTail)
-            val pGSegments = (pGSuffixMatch?.groupValues?.get(1)
-                ?.trim() ?: pGBaseTail)
-                .split(Regex("""\s+e\s+(?:de|do|da)\s+"""))
-                .map { it.trim() }.filter { it.isNotBlank() }
-            val alvoA = cleanCommunityTitle(doisAlvos.groupValues[2])
-            val alvoB = pGSegments.firstOrNull()
-                ?.let { cleanCommunityTitle(it) }
-            val alvosExtras = pGSegments.drop(1).map { raw ->
-                raw to cleanCommunityTitle(raw)
-            }
-            val alvoC = alvosExtras.firstOrNull()?.second
-            val extraClause = extraMatch?.groupValues?.get(2)?.trim()
-            val suffixClause = pGSuffixMatch?.groupValues?.get(2)
-                ?.trim()
-            if (alvoA != null && alvoB != null &&
-                alvoA.split(" ").size <= 8 && alvoB.split(" ").size <= 8
             ) {
-                val parteA = if (alvoKind == "review") {
-                    communityReviewsReply(
-                        alvoA, limit, capNote, ctx, 0, false,
-                        semSpoiler = semSpoiler, criterio = q,
-                    )
-                } else {
-                    communityNotaReply(q, alvoA, "nota", ctx)
-                }
-                val parteB = if (alvoKind == "review") {
-                    communityReviewsReply(
-                        alvoB, limit, "", ctx, 0, false,
-                        semSpoiler = semSpoiler, criterio = q,
-                    )
-                } else {
-                    communityNotaReply(q, alvoB, "nota", ctx)
-                }
-                // pF: parte c tres alvos (K4).
-                // pG: partes extras n alvos — quarto, quinto...
-                // executam tambem; alvo longo/nulo e declarado
-                // um a um, nunca some dentro do anterior (L4).
-                val partesExtras = alvosExtras.map { (raw, alvo) ->
-                    val reply = alvo?.takeIf {
-                        it.split(" ").size <= 8
-                    }?.let { c ->
-                        if (alvoKind == "review") {
-                            communityReviewsReply(
-                                c, limit, "", ctx, 0, false,
-                                semSpoiler = semSpoiler, criterio = q,
-                            )
-                        } else {
-                            communityNotaReply(q, c, "nota", ctx)
-                        }
-                    }
-                    Triple(raw, alvo, reply)
-                }
-                val parteC = partesExtras.firstOrNull()?.third
-                // pD: dois alvos extra — reviews/forum/feed do rabo
-                // executam na mesma resposta, na ordem falada.
-                val parteExtra = extraClause?.let {
-                    communityReply(it, session, quotedTitle)
-                }
-                // pE: dois alvos prefixo parte — a parte antes do
-                // padrao executa primeiro; se nao fechar, declara.
-                val prefixClause = doisPrefix.trim()
-                    .removeSuffix("e").trim()
-                val partePrefix = if (containsAny(
-                        prefixClause, "review", "forum", "feed",
-                        "discussao", "nota", "resenha",
-                    )
-                ) {
-                    communityReply(prefixClause, session, quotedTitle)
-                } else null
-                // pF: prefixo qualquer — prefixo que nao e
-                // comunidade (recomendacao) nao some calado:
-                // declara a metade com chip pra executar (K4).
-                // Veredito "qual e maior" compara as notas (qa #50).
-                // pG: veredito menor — "qual e menor" compara
-                // igual ao maior, com todos os alvos (qa #50/L4).
-                val pGWantMenor = containsAny(
-                    q, "qual e menor", "qual menor",
-                    "qual tem menor nota", "qual e pior",
-                )
-                val pFVerdict = if (
-                    alvoKind == "nota" && (pGWantMenor ||
-                        containsAny(
-                            q, "qual e maior", "qual maior",
-                            "qual tem maior nota", "qual e melhor",
-                        ))
-                ) {
-                    fun pFNum(t: String): Double? = Regex(
-                        """([0-9]+[.,][0-9]+)""",
-                    ).find(t)?.groupValues?.get(1)
-                        ?.replace(",", ".")?.toDoubleOrNull()
-                    val pFNums = listOfNotNull(
-                        pFNum(parteA.text)?.let { alvoA to it },
-                        pFNum(parteB.text)?.let { alvoB to it },
-                    ) + partesExtras.mapNotNull { (_, alvo, reply) ->
-                        if (alvo != null && reply != null) {
-                            pFNum(reply.text)?.let { alvo to it }
-                        } else null
-                    }
-                    if (pFNums.size >= 2) {
-                        val pFWinner = if (pGWantMenor) {
-                            pFNums.minByOrNull { it.second }!!
-                        } else {
-                            pFNums.maxByOrNull { it.second }!!
-                        }
-                        "\n\nA " + (if (pGWantMenor) "menor" else
-                            "maior") + " nota é a de " +
-                            "${pFWinner.first}."
+                val enEpAsk = ctx.language == "en"
+                return ReiIaReply(
+                    if (enEpAsk) {
+                        "Which episode of $title? Tell me the number and I will look for " +
+                            "its discussion in the AniList forum."
                     } else {
-                        "\n\nSem as notas fechadas, não declaro a " +
-                            (if (pGWantMenor) "menor." else "maior.")
-                    }
-                } else ""
-                // pG: retorno n alvos — todos os alvos extras,
-                // extra de comunidade e sufixo declarado com
-                // chip compoem na mesma resposta (L4).
-                // pI: sufixo identidade — identidade no sufixo
-                // executa na mesma resposta, nao vira chip.
-                val pISuffixIdentity = suffixClause
-                    ?.let { identityReply(it) }
-                val pGDeclaredChips = buildList {
-                    if (prefixClause.isNotBlank() &&
-                        partePrefix == null
-                    ) {
-                        add(prefixClause.replaceFirstChar {
-                            it.uppercase()
-                        })
-                    }
-                    if (!suffixClause.isNullOrBlank() &&
-                        pISuffixIdentity == null
-                    ) {
-                        add(suffixClause.replaceFirstChar {
-                            it.uppercase()
-                        })
-                    }
+                        "Qual episódio de $title? Me fala o número que eu procuro a discussão no fórum do AniList."
+                    },
+                    chips = if (enEpAsk) {
+                        listOf("Episode 5 discussion of $title")
+                    } else listOf("Discussão do episódio 5 de $title"),
+                    context = ctx.copy(
+                        intent = "community", source = "anilist", communityKind = "episodio",
+                        communityTitle = title, communityGeneral = false,
+                        pendingSlot = "episode",
+                    ),
+                )
+            }
+            // pB: multi dois alvos — "nota de X e de Y" / "reviews de
+            // X e de Y" sao dois alvos do mesmo kind; o segundo nunca
+            // some dentro do titulo do primeiro.
+            // pE: dois alvos prefixo — kind antes do padrao ("reviews
+            // de X e nota de Y e de Z") compoe na ordem, nunca pula o
+            // ramo e perde o segundo alvo (juiz J4 / agente A5); mesmo
+            // kind repetido ("reviews de X e reviews de Y") idem.
+            return null
+        }
+        suspend fun communityParte4(): ReiIaReply? {
+            val doisAlvos = Regex(
+                """\b(nota|notas|media|reviews?|resenhas?|score|rating) (?:de|do|da|of) ((?:(?!\s+e\s+(?:reviews?|resenhas?|nota|notas|media|forum|feed)\s+(?:de|do|da)\s).)+?) e (?:\1 )?(?:de|do|da) (.+)$""",
+            ).find(q)
+            val doisPrefix = doisAlvos?.let { q.substring(0, it.range.first) } ?: ""
+            if (doisAlvos != null) {
+                val alvoKind = if (doisAlvos.groupValues[1] in setOf(
+                        "review", "reviews", "resenha", "resenhas",
+                    )
+                ) "review" else "nota"
+                // pF: tres alvos — "nota de A e de B e de C" compoe os
+                // tres; o terceiro nao some dentro do titulo (K4).
+                // "qual e maior/menor" no rabo e veredito, nao titulo.
+                val pFStripVerdict = { s: String ->
+                    s.replace(
+                        Regex(
+                            """\s+(qual e maior|qual maior|qual tem maior nota|qual e melhor|qual e menor|qual menor|qual tem menor nota|qual e pior)$""",
+                        ), "",
+                    ).trim()
                 }
-                return parteA.copy(
-                    text = (partePrefix?.let { it.text + "\n\n" } ?: "") +
-                        parteA.text + "\n\n" + parteB.text +
-                        partesExtras.joinToString("") {
-                            (raw, _, reply) ->
-                            if (reply != null) {
-                                "\n\n" + reply.text
+                // pG: n alvos sufixo — N alvos (sem teto 3), sufixo
+                // nao-comunidade declarado como o prefixo, e terceiro
+                // alvo + extra de comunidade compoem juntos (L4).
+                val pGTail = pFStripVerdict(
+                    doisAlvos.groupValues[3].trim(),
+                )
+                val extraMatch = Regex(
+                    """^(.+?) e ((?:as |a |o )?(?:reviews?|resenhas?|forum|feed|discussoes|discussao|nota|topicos?) .+)$""",
+                ).find(pGTail)
+                val pGBaseTail = extraMatch?.groupValues?.get(1)
+                    ?.trim() ?: pGTail
+                // pH: sufixo depois verbo — "e depois recomenda" e
+                // verbo de entrega vizinho (arruma/passa) sao sufixo
+                // declarado igual ao prefixo, alvo nao polui (M4).
+                // pI: sufixo padrao — conector qualquer (e/em
+                // seguida/logo depois/depois/entao) + moldura +
+                // verbo de pedido qualquer com qty/genero/fonte
+                // ("e solta 3 romances", "e em seguida recomenda")
+                // ou identidade ("e quem e voce") e sufixo, nao
+                // lista fechada; alvo B nao polui (N4).
+                // pJ: sufixo unico — conector qualquer (incl. logo
+                // em seguida) + moldura + verbo qualquer com
+                // quantificador qualquer/genero/fonte ("solta ai
+                // 3", "entrega uns romances") ou identidade
+                // qualquer que identityReply le ("quem voce e",
+                // "qual sua idade"): alvo B nao polui (O4).
+                // pL: sufixo unico — mesmo padrao do P1: verbo de
+                // entrega sem sequestrar gosto (imperativo -a/-e,
+                // familia detest-/ador-/gost- fora), moldura
+                // dativa pra mim/pra gente, quantificador qualquer
+                // (bastante/muito), e identidade qualquer que
+                // identityReply le (voce e quem/qual seu nome
+                // mesmo/quantos anos voce tem mesmo/me diz quem e
+                // voce): alvo B nao polui (P4).
+                // pM: sufixo q4 — MESMA familia do Q1 (venera/
+                // odeia nao sequestram no sufixo), dativo pra
+                // ca/aqui/galera, quantificador vizinho e
+                // identidade qualquer (como e seu nome/seu nome
+                // qual e/quantos anos tem/voce tem quantos anos/
+                // me fala seu nome/diz ai quem e voce) (Q4).
+                val pGSuffixMatch = Regex(
+                    """^(.+?)(?:\s+(?:e\s+)?(?:logo em seguida|em seguida|logo depois|depois|entao|ai)| e|,) ((?:logo em seguida |em seguida |logo depois |depois |entao |ai )?(?:me |por favor )?(?:(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para|pro) (?:(?:meu|minha|seu|sua|nosso|nossa|a|o) )?[a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|uns|umas|alguns|algumas|varios|varias|bastante|muito|muita|muitos|muitas|trocentos|trocentas|dezenas|porcao|bocado|montaozinho|montinho|punhadinho|meia duzia|penca)(?: de)? .+|(?:$pODeliveryAlt) (?:ai |aqui |ca )?(?:(?:pra|para|pro) (?:(?:meu|minha|seu|sua|nosso|nossa|a|o) )?[a-z]+(?: toda| todo| todas| todos| inteira| inteiro)? )?(?:ai |aqui )?(?:bastante |muito |muita )?(?:de fora|da biblioteca|romances?|comedias?|terrores?|dramas?|animes?|finalizados|em lancamento)\b.*|(?:me (?:diz|fala|conta) |diz ai )?quem (?:e voce|voce e)|voce e quem|quantos anos (?:voce tem|tem voce|tem)(?: mesmo)?|voce tem quantos anos(?: mesmo)?|qual (?:e )?(?:seu nome|sua idade)(?: mesmo)?|como (?:voce se chama|e seu nome)(?: mesmo)?|seu nome qual e|me (?:fala|diz|conta) seu nome|qual seu nome ai|quem e voce ai|seu nome e qual|diz pra mim quem e voce|me diz pra mim quem e voce|qual e seu nome ai|como voce se chama ai|como te chamam(?: ai| hein)?|como e que te chamam(?: ai| hein)?|como que te chamam(?: ai| hein)?|de que (?:jeito|forma|maneira) te chamam(?: ai| hein)?|como e que chamam voce(?: ai)?|como chamam voce(?: ai)?|quem e voce hein|qual seu nome mesmo ai|diz ai seu nome))$""",
+                ).find(pGBaseTail)
+                val pGSegments = (pGSuffixMatch?.groupValues?.get(1)
+                    ?.trim() ?: pGBaseTail)
+                    .split(Regex("""\s+e\s+(?:de|do|da)\s+"""))
+                    .map { it.trim() }.filter { it.isNotBlank() }
+                val alvoA = cleanCommunityTitle(doisAlvos.groupValues[2])
+                val alvoB = pGSegments.firstOrNull()
+                    ?.let { cleanCommunityTitle(it) }
+                val alvosExtras = pGSegments.drop(1).map { raw ->
+                    raw to cleanCommunityTitle(raw)
+                }
+                val alvoC = alvosExtras.firstOrNull()?.second
+                val extraClause = extraMatch?.groupValues?.get(2)?.trim()
+                val suffixClause = pGSuffixMatch?.groupValues?.get(2)
+                    ?.trim()
+                if (alvoA != null && alvoB != null &&
+                    alvoA.split(" ").size <= 8 && alvoB.split(" ").size <= 8
+                ) {
+                    val parteA = if (alvoKind == "review") {
+                        communityReviewsReply(
+                            alvoA, limit, capNote, ctx, 0, false,
+                            semSpoiler = semSpoiler, criterio = q,
+                        )
+                    } else {
+                        communityNotaReply(q, alvoA, "nota", ctx)
+                    }
+                    val parteB = if (alvoKind == "review") {
+                        communityReviewsReply(
+                            alvoB, limit, "", ctx, 0, false,
+                            semSpoiler = semSpoiler, criterio = q,
+                        )
+                    } else {
+                        communityNotaReply(q, alvoB, "nota", ctx)
+                    }
+                    // pF: parte c tres alvos (K4).
+                    // pG: partes extras n alvos — quarto, quinto...
+                    // executam tambem; alvo longo/nulo e declarado
+                    // um a um, nunca some dentro do anterior (L4).
+                    val partesExtras = alvosExtras.map { (raw, alvo) ->
+                        val reply = alvo?.takeIf {
+                            it.split(" ").size <= 8
+                        }?.let { c ->
+                            if (alvoKind == "review") {
+                                communityReviewsReply(
+                                    c, limit, "", ctx, 0, false,
+                                    semSpoiler = semSpoiler, criterio = q,
+                                )
                             } else {
-                                "\n\nO alvo “$raw” eu não fechei " +
-                                    "sozinho: me fala o nome dele " +
-                                    "de novo."
+                                communityNotaReply(q, c, "nota", ctx)
                             }
-                        } +
-                        (parteExtra?.let { "\n\n" + it.text } ?: "") +
-                        (if (extraClause != null && parteExtra == null) {
-                            "\n\nA outra parte eu não fechei sozinho: " +
-                                "me fala o anime dela que eu vejo na hora."
-                        } else "") +
-                        (if (prefixClause.isNotBlank() &&
+                        }
+                        Triple(raw, alvo, reply)
+                    }
+                    val parteC = partesExtras.firstOrNull()?.third
+                    // pD: dois alvos extra — reviews/forum/feed do rabo
+                    // executam na mesma resposta, na ordem falada.
+                    val parteExtra = extraClause?.let {
+                        communityReply(it, session, quotedTitle)
+                    }
+                    // pE: dois alvos prefixo parte — a parte antes do
+                    // padrao executa primeiro; se nao fechar, declara.
+                    val prefixClause = doisPrefix.trim()
+                        .removeSuffix("e").trim()
+                    val partePrefix = if (containsAny(
+                            prefixClause, "review", "forum", "feed",
+                            "discussao", "nota", "resenha",
+                        )
+                    ) {
+                        communityReply(prefixClause, session, quotedTitle)
+                    } else null
+                    // pF: prefixo qualquer — prefixo que nao e
+                    // comunidade (recomendacao) nao some calado:
+                    // declara a metade com chip pra executar (K4).
+                    // Veredito "qual e maior" compara as notas (qa #50).
+                    // pG: veredito menor — "qual e menor" compara
+                    // igual ao maior, com todos os alvos (qa #50/L4).
+                    val pGWantMenor = containsAny(
+                        q, "qual e menor", "qual menor",
+                        "qual tem menor nota", "qual e pior",
+                    )
+                    val pFVerdict = if (
+                        alvoKind == "nota" && (pGWantMenor ||
+                            containsAny(
+                                q, "qual e maior", "qual maior",
+                                "qual tem maior nota", "qual e melhor",
+                            ))
+                    ) {
+                        fun pFNum(t: String): Double? = Regex(
+                            """([0-9]+[.,][0-9]+)""",
+                        ).find(t)?.groupValues?.get(1)
+                            ?.replace(",", ".")?.toDoubleOrNull()
+                        val pFNums = listOfNotNull(
+                            pFNum(parteA.text)?.let { alvoA to it },
+                            pFNum(parteB.text)?.let { alvoB to it },
+                        ) + partesExtras.mapNotNull { (_, alvo, reply) ->
+                            if (alvo != null && reply != null) {
+                                pFNum(reply.text)?.let { alvo to it }
+                            } else null
+                        }
+                        if (pFNums.size >= 2) {
+                            val pFWinner = if (pGWantMenor) {
+                                pFNums.minByOrNull { it.second }!!
+                            } else {
+                                pFNums.maxByOrNull { it.second }!!
+                            }
+                            "\n\nA " + (if (pGWantMenor) "menor" else
+                                "maior") + " nota é a de " +
+                                "${pFWinner.first}."
+                        } else {
+                            "\n\nSem as notas fechadas, não declaro a " +
+                                (if (pGWantMenor) "menor." else "maior.")
+                        }
+                    } else ""
+                    // pG: retorno n alvos — todos os alvos extras,
+                    // extra de comunidade e sufixo declarado com
+                    // chip compoem na mesma resposta (L4).
+                    // pI: sufixo identidade — identidade no sufixo
+                    // executa na mesma resposta, nao vira chip.
+                    val pISuffixIdentity = suffixClause
+                        ?.let { identityReply(it) }
+                    val pGDeclaredChips = buildList {
+                        if (prefixClause.isNotBlank() &&
                             partePrefix == null
                         ) {
-                            "\n\nA primeira parte (“$prefixClause”) " +
-                                "eu não executei junto — toca no chip " +
-                                "que eu faço ela agora."
-                        } else "") +
-                        // pI: sufixo identidade texto — executa
-                        // junto; resto declarado com chip.
-                        (if (pISuffixIdentity != null) {
-                            "\n\n" + pISuffixIdentity.text
-                        } else if (!suffixClause.isNullOrBlank()) {
-                            "\n\nA última parte (“$suffixClause”) " +
-                                "eu não executei junto — toca no " +
-                                "chip que eu faço ela agora."
-                        } else "") + pFVerdict,
-                    cards = (partePrefix?.cards.orEmpty()) +
-                        parteA.cards + parteB.cards +
-                        partesExtras.flatMap {
-                            it.third?.cards.orEmpty()
-                        } +
-                        (parteExtra?.cards ?: emptyList()),
-                    chips = pGDeclaredChips.ifEmpty { parteA.chips },
-                    context = parteExtra?.context
-                        ?: partesExtras.lastOrNull()?.third?.context
-                        ?: parteB.context ?: parteA.context,
-                )
-            }
-            // pF: alvo longo declara — alvo com mais de 8 palavras
-            // nao cai no multi geral perdendo o segundo (K4).
-            if (doisAlvos != null && (alvoA == null || alvoB == null ||
-                    alvoA.split(" ").size > 8 ||
-                    alvoB.split(" ").size > 8)
-            ) {
-                return ReiIaReply(
-                    "Entendi que são dois animes, mas um dos nomes " +
-                        "veio longo demais pra eu fechar sem errar. " +
-                        "Me fala os dois nomes curtinhos que eu vejo " +
-                        "os dois na hora.",
-                    chips = defaultChips(),
-                )
-            }
-        }
-        // Multi-pedido geral: qualquer combinação (nota+review+fórum+feed),
-        // na ordem falada, sem perder metade em silêncio.
-        // pB: multi papel ordem en — nota colada em comparador
-        // dentro de pedido de review e filtro, nao pedido de nota;
-        // palavras de ordenacao = palavras de gatilho (rating/
-        // discussions/threads/activities ordenam em ingles tambem).
-        val notaEhFiltro = hasReview && Regex(
-            """\b(nota|score|rating) (acima de|abaixo de|maior que|menor que|pelo menos|no maximo|above|below|over|under|at least|at most) \d""",
-        ).containsMatchIn(q)
-        val wantedKinds = buildList {
-            if (hasNota && !negNota && !notaEhFiltro) add("nota")
-            if (hasReview && !negReview) add("review")
-            if (hasForum && !negForum) add(if (kind == "episodio") "episodio" else "forum")
-            if (hasFeed && !negFeed && title != null) add("feed")
-        }.distinct().sortedBy { k ->
-            val words = when (k) {
-                "nota" -> listOf(
-                    "nota", "avaliacao", "score", "rating", "rated",
-                    "media", "mean", "average",
-                )
-                "review" -> listOf("review", "reviews", "resenha", "resenhas")
-                "forum", "episodio" -> listOf(
-                    "forum", "discussao", "discussoes", "topico", "topicos",
-                    "discussions", "discussion", "threads", "thread",
-                    "topics", "episode",
-                )
-                else -> listOf(
-                    "feed", "atividades", "atividade", "activities",
-                    "activity", "quem terminou", "quem completou",
-                )
-            }
-            words.map { q.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
-        }
-        // p15: repeticao literal de comunidade (D12) — repetir o
-        // mesmo pedido ("reviews de frieren" de novo, idêntico ao
-        // turno anterior, mesmo kind/título) traz a PRÓXIMA leva sem
-        // repetir a anterior, como "mais reviews", e avisa. Pedido
-        // novo de verdade (outro título/kind, multi-pedido) não entra.
-        val repeatedCommunityAsk = wantedKinds.size < 2 &&
-            kind in setOf("review", "forum", "feed", "episodio", "comentarios") &&
-            ctx.intent == "community" && ctx.communityKind == kind &&
-            ctx.communityShown > 0 && shownOffset == 0 && !isMoreBatch &&
-            // mesmo anime: titulo curto no fim do completo (frieren em
-            // sousou no frieren), como no sameAnime acima.
-            ctx.communityTitle?.let { AiLibraryGateway.normalize(it) }?.let { ctxNorm ->
-                title?.let { AiLibraryGateway.normalize(it) }?.let { titleNorm ->
-                    ctxNorm == titleNorm || ctxNorm.endsWith(" " + titleNorm) ||
-                        titleNorm.endsWith(" " + ctxNorm)
-                }
-            } == true &&
-            // p18: repeticao ultimo pedido comunidade — "obrigado" (ou
-            // outro turno curto) entre os dois pedidos identicos nao
-            // quebra a repeticao; outra comunidade no meio quebra
-            // (treinopro-r4b N4).
-            run {
-                var repeated = false
-                for (prev in userQuestions(session).takeLast(5).asReversed()) {
-                    val n = normalizeInformal(prev)
-                    if (n == q) {
-                        repeated = true
-                        break
-                    }
-                    if (containsAny(
-                            n, "review", "forum", "nota", "feed",
-                            "discussao", "topico", "comentario", "episodio",
-                        )
-                    ) break
-                }
-                repeated
-            }
-        if (repeatedCommunityAsk) {
-            shownOffset = ctx.communityShown
-            isMoreBatch = true
-        }
-        if (wantedKinds.size >= 2) {
-            val parts = mutableListOf<ReiIaReply>()
-            for ((index, k) in wantedKinds.withIndex()) {
-                // Quantidade por kind (09#10): "2 reviews e 5 topicos"
-                // é 2 de um e 5 do outro, não o primeiro número pros
-                // dois. Sem número colado no kind, vale o limite geral.
-                val kindQty = communityQuantityFor(q, k)
-                val kindLimit = (kindQty ?: limit).coerceIn(1, REI_MAX_CARDS)
-                val note = when {
-                    index == 0 -> capNote
-                    (kindQty ?: 0) > REI_MAX_CARDS ->
-                        if (ctx.language == "en") {
-                            "I can show up to $REI_MAX_CARDS at a time, so here are $REI_MAX_CARDS. "
-                        } else {
-                            "Consigo mostrar até $REI_MAX_CARDS por vez, então aqui vão $REI_MAX_CARDS. "
+                            add(prefixClause.replaceFirstChar {
+                                it.uppercase()
+                            })
                         }
-                    else -> ""
+                        if (!suffixClause.isNullOrBlank() &&
+                            pISuffixIdentity == null
+                        ) {
+                            add(suffixClause.replaceFirstChar {
+                                it.uppercase()
+                            })
+                        }
+                    }
+                    return parteA.copy(
+                        text = (partePrefix?.let { it.text + "\n\n" } ?: "") +
+                            parteA.text + "\n\n" + parteB.text +
+                            partesExtras.joinToString("") {
+                                (raw, _, reply) ->
+                                if (reply != null) {
+                                    "\n\n" + reply.text
+                                } else {
+                                    "\n\nO alvo “$raw” eu não fechei " +
+                                        "sozinho: me fala o nome dele " +
+                                        "de novo."
+                                }
+                            } +
+                            (parteExtra?.let { "\n\n" + it.text } ?: "") +
+                            (if (extraClause != null && parteExtra == null) {
+                                "\n\nA outra parte eu não fechei sozinho: " +
+                                    "me fala o anime dela que eu vejo na hora."
+                            } else "") +
+                            (if (prefixClause.isNotBlank() &&
+                                partePrefix == null
+                            ) {
+                                "\n\nA primeira parte (“$prefixClause”) " +
+                                    "eu não executei junto — toca no chip " +
+                                    "que eu faço ela agora."
+                            } else "") +
+                            // pI: sufixo identidade texto — executa
+                            // junto; resto declarado com chip.
+                            (if (pISuffixIdentity != null) {
+                                "\n\n" + pISuffixIdentity.text
+                            } else if (!suffixClause.isNullOrBlank()) {
+                                "\n\nA última parte (“$suffixClause”) " +
+                                    "eu não executei junto — toca no " +
+                                    "chip que eu faço ela agora."
+                            } else "") + pFVerdict,
+                        cards = (partePrefix?.cards.orEmpty()) +
+                            parteA.cards + parteB.cards +
+                            partesExtras.flatMap {
+                                it.third?.cards.orEmpty()
+                            } +
+                            (parteExtra?.cards ?: emptyList()),
+                        chips = pGDeclaredChips.ifEmpty { parteA.chips },
+                        context = parteExtra?.context
+                            ?: partesExtras.lastOrNull()?.third?.context
+                            ?: parteB.context ?: parteA.context,
+                    )
                 }
-                parts += when (k) {
-                    "nota" -> communityNotaReply(
-                        q, title, "nota", ctx,
-                        temporadaPedida = containsAny(q, "temporada", "season"),
-                    )
-                    "review" -> communityReviewsReply(
-                        title, kindLimit, note, ctx, 0, false,
-                        semSpoiler = semSpoiler,
-                        temporadaPedida = containsAny(q, "temporada", "season"),
-                        criterio = q,
-                    )
-                    "forum", "episodio" -> communityForumReply(
-                        title, if (k == "episodio") effectiveEpisode else null,
-                        kindLimit, note, ctx, 0, false, semSpoiler = semSpoiler)
-                    // pB: feed call multi criterio.
-                    else -> communityFeedReply(
-                        title, kindLimit, note, ctx, 0, semSpoiler, criterio = q,
+                // pF: alvo longo declara — alvo com mais de 8 palavras
+                // nao cai no multi geral perdendo o segundo (K4).
+                if (doisAlvos != null && (alvoA == null || alvoB == null ||
+                        alvoA.split(" ").size > 8 ||
+                        alvoB.split(" ").size > 8)
+                ) {
+                    return ReiIaReply(
+                        "Entendi que são dois animes, mas um dos nomes " +
+                            "veio longo demais pra eu fechar sem errar. " +
+                            "Me fala os dois nomes curtinhos que eu vejo " +
+                            "os dois na hora.",
+                        chips = defaultChips(),
                     )
                 }
-                // Pausa longa do AniList: não espera cooldown nos próximos;
-                // o pedido inteiro fica pendente pro "tenta de novo".
-                if (parts.last().text.contains("pediu uma pausa")) break
             }
-            val first = parts.first()
-            return first.copy(
-                text = parts.joinToString("\n\n") { it.text },
-                cards = parts.firstNotNullOfOrNull { it.cards.takeIf { c -> c.isNotEmpty() } }
-                    ?: emptyList(),
-                context = parts.last().context ?: first.context,
-            )
-        }
-        // p15: aviso repeticao comunidade — resultado guardado p/ prefixo abaixo.
-        val communityResult = when (kind) {
-            "nota", "geral" -> communityNotaReply(
-                q, title, kind, ctx,
-                temporadaPedida = containsAny(q, "temporada") ||
-                    Regex(
-                        """\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) season\b|\bs\d{1,2}\b""",
-                    ).containsMatchIn(q),
-            )
-            "review" -> communityReviewsReply(
-                title, limit, capNote, ctx, shownOffset, isMoreBatch,
-                semSpoiler = semSpoiler,
-                temporadaPedida = containsAny(q, "temporada", "season"),
-                criterio = q,
-            )
-            "forum", "episodio" -> if (wantsComments) {
-                communityCommentsReply(
+            // Multi-pedido geral: qualquer combinação (nota+review+fórum+feed),
+            // na ordem falada, sem perder metade em silêncio.
+            // pB: multi papel ordem en — nota colada em comparador
+            // dentro de pedido de review e filtro, nao pedido de nota;
+            // palavras de ordenacao = palavras de gatilho (rating/
+            // discussions/threads/activities ordenam em ingles tambem).
+            val notaEhFiltro = hasReview && Regex(
+                """\b(nota|score|rating) (acima de|abaixo de|maior que|menor que|pelo menos|no maximo|above|below|over|under|at least|at most) \d""",
+            ).containsMatchIn(q)
+            val wantedKinds = buildList {
+                if (hasNota && !negNota && !notaEhFiltro) add("nota")
+                if (hasReview && !negReview) add("review")
+                if (hasForum && !negForum) add(if (kind == "episodio") "episodio" else "forum")
+                if (hasFeed && !negFeed && title != null) add("feed")
+            }.distinct().sortedBy { k ->
+                val words = when (k) {
+                    "nota" -> listOf(
+                        "nota", "avaliacao", "score", "rating", "rated",
+                        "media", "mean", "average",
+                    )
+                    "review" -> listOf("review", "reviews", "resenha", "resenhas")
+                    "forum", "episodio" -> listOf(
+                        "forum", "discussao", "discussoes", "topico", "topicos",
+                        "discussions", "discussion", "threads", "thread",
+                        "topics", "episode",
+                    )
+                    else -> listOf(
+                        "feed", "atividades", "atividade", "activities",
+                        "activity", "quem terminou", "quem completou",
+                    )
+                }
+                words.map { q.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
+            }
+            // p15: repeticao literal de comunidade (D12) — repetir o
+            // mesmo pedido ("reviews de frieren" de novo, idêntico ao
+            // turno anterior, mesmo kind/título) traz a PRÓXIMA leva sem
+            // repetir a anterior, como "mais reviews", e avisa. Pedido
+            // novo de verdade (outro título/kind, multi-pedido) não entra.
+            val repeatedCommunityAsk = wantedKinds.size < 2 &&
+                kind in setOf("review", "forum", "feed", "episodio", "comentarios") &&
+                ctx.intent == "community" && ctx.communityKind == kind &&
+                ctx.communityShown > 0 && shownOffset == 0 && !isMoreBatch &&
+                // mesmo anime: titulo curto no fim do completo (frieren em
+                // sousou no frieren), como no sameAnime acima.
+                ctx.communityTitle?.let { AiLibraryGateway.normalize(it) }?.let { ctxNorm ->
+                    title?.let { AiLibraryGateway.normalize(it) }?.let { titleNorm ->
+                        ctxNorm == titleNorm || ctxNorm.endsWith(" " + titleNorm) ||
+                            titleNorm.endsWith(" " + ctxNorm)
+                    }
+                } == true &&
+                // p18: repeticao ultimo pedido comunidade — "obrigado" (ou
+                // outro turno curto) entre os dois pedidos identicos nao
+                // quebra a repeticao; outra comunidade no meio quebra
+                // (treinopro-r4b N4).
+                run {
+                    var repeated = false
+                    for (prev in userQuestions(session).takeLast(5).asReversed()) {
+                        val n = normalizeInformal(prev)
+                        if (n == q) {
+                            repeated = true
+                            break
+                        }
+                        if (containsAny(
+                                n, "review", "forum", "nota", "feed",
+                                "discussao", "topico", "comentario", "episodio",
+                            )
+                        ) break
+                    }
+                    repeated
+                }
+            if (repeatedCommunityAsk) {
+                shownOffset = ctx.communityShown
+                isMoreBatch = true
+            }
+            if (wantedKinds.size >= 2) {
+                val parts = mutableListOf<ReiIaReply>()
+                for ((index, k) in wantedKinds.withIndex()) {
+                    // Quantidade por kind (09#10): "2 reviews e 5 topicos"
+                    // é 2 de um e 5 do outro, não o primeiro número pros
+                    // dois. Sem número colado no kind, vale o limite geral.
+                    val kindQty = communityQuantityFor(q, k)
+                    val kindLimit = (kindQty ?: limit).coerceIn(1, REI_MAX_CARDS)
+                    val note = when {
+                        index == 0 -> capNote
+                        (kindQty ?: 0) > REI_MAX_CARDS ->
+                            if (ctx.language == "en") {
+                                "I can show up to $REI_MAX_CARDS at a time, so here are $REI_MAX_CARDS. "
+                            } else {
+                                "Consigo mostrar até $REI_MAX_CARDS por vez, então aqui vão $REI_MAX_CARDS. "
+                            }
+                        else -> ""
+                    }
+                    parts += when (k) {
+                        "nota" -> communityNotaReply(
+                            q, title, "nota", ctx,
+                            temporadaPedida = containsAny(q, "temporada", "season"),
+                        )
+                        "review" -> communityReviewsReply(
+                            title, kindLimit, note, ctx, 0, false,
+                            semSpoiler = semSpoiler,
+                            temporadaPedida = containsAny(q, "temporada", "season"),
+                            criterio = q,
+                        )
+                        "forum", "episodio" -> communityForumReply(
+                            title, if (k == "episodio") effectiveEpisode else null,
+                            kindLimit, note, ctx, 0, false, semSpoiler = semSpoiler)
+                        // pB: feed call multi criterio.
+                        else -> communityFeedReply(
+                            title, kindLimit, note, ctx, 0, semSpoiler, criterio = q,
+                        )
+                    }
+                    // Pausa longa do AniList: não espera cooldown nos próximos;
+                    // o pedido inteiro fica pendente pro "tenta de novo".
+                    if (parts.last().text.contains("pediu uma pausa")) break
+                }
+                val first = parts.first()
+                return first.copy(
+                    text = parts.joinToString("\n\n") { it.text },
+                    cards = parts.firstNotNullOfOrNull { it.cards.takeIf { c -> c.isNotEmpty() } }
+                        ?: emptyList(),
+                    context = parts.last().context ?: first.context,
+                )
+            }
+            // p15: aviso repeticao comunidade — resultado guardado p/ prefixo abaixo.
+            val communityResult = when (kind) {
+                "nota", "geral" -> communityNotaReply(
+                    q, title, kind, ctx,
+                    temporadaPedida = containsAny(q, "temporada") ||
+                        Regex(
+                            """\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) season\b|\bs\d{1,2}\b""",
+                        ).containsMatchIn(q),
+                )
+                "review" -> communityReviewsReply(
+                    title, limit, capNote, ctx, shownOffset, isMoreBatch,
+                    semSpoiler = semSpoiler,
+                    temporadaPedida = containsAny(q, "temporada", "season"),
+                    criterio = q,
+                )
+                "forum", "episodio" -> if (wantsComments) {
+                    communityCommentsReply(
+                        title, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
+                        topicIndex = topicIndex, topicBase = topicBase,
+                    )
+                } else communityForumReply(
+                    title, if (kind == "episodio") effectiveEpisode else null,
+                    limit, capNote, ctx, shownOffset, isMoreBatch,
+                    // pB: episodio final ultimo flag.
+                    ultimo = kind == "episodio" && containsAny(
+                        q, "ultimo episodio", "episodio final",
+                        "penultimo episodio", "final episode",
+                        "episode finale", "last episode",
+                    ),
+                    semSpoiler = semSpoiler,
+                )
+                // pB: feed call single criterio.
+                "feed" -> communityFeedReply(
+                    title, limit, capNote, ctx, shownOffset, semSpoiler, criterio = q,
+                )
+                "comentarios" -> communityCommentsReply(
                     title, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
                     topicIndex = topicIndex, topicBase = topicBase,
                 )
-            } else communityForumReply(
-                title, if (kind == "episodio") effectiveEpisode else null,
-                limit, capNote, ctx, shownOffset, isMoreBatch,
-                // pB: episodio final ultimo flag.
-                ultimo = kind == "episodio" && containsAny(
-                    q, "ultimo episodio", "episodio final",
-                    "penultimo episodio", "final episode",
-                    "episode finale", "last episode",
-                ),
-                semSpoiler = semSpoiler,
-            )
-            // pB: feed call single criterio.
-            "feed" -> communityFeedReply(
-                title, limit, capNote, ctx, shownOffset, semSpoiler, criterio = q,
-            )
-            "comentarios" -> communityCommentsReply(
-                title, effectiveEpisode, limit, capNote, ctx, shownOffset, semSpoiler,
-                topicIndex = topicIndex, topicBase = topicBase,
-            )
-            else -> null
-        }
-        // p15: fecha repeticao comunidade (D12) — prefixo honesto só
-        // quando a leva seguinte veio de verdade (pausa/falha não ganha
-        // aviso de sucesso).
-        return if (repeatedCommunityAsk && communityResult != null &&
-            !containsAny(communityResult.text, "pediu uma pausa", "pausa")
-        ) {
-            val prefix = if (ctx.language == "en") {
-                "You asked again, so here are the next ones, without " +
-                    "repeating the previous batch. "
-            } else {
-                "Você pediu de novo, então trouxe as próximas, sem " +
-                    "repetir as de antes. "
+                else -> null
             }
-            communityResult.copy(text = prefix + communityResult.text)
-        } else communityResult
+            // p15: fecha repeticao comunidade (D12) — prefixo honesto só
+            // quando a leva seguinte veio de verdade (pausa/falha não ganha
+            // aviso de sucesso).
+            return if (repeatedCommunityAsk && communityResult != null &&
+                !containsAny(communityResult.text, "pediu uma pausa", "pausa")
+            ) {
+                val prefix = if (ctx.language == "en") {
+                    "You asked again, so here are the next ones, without " +
+                        "repeating the previous batch. "
+                } else {
+                    "Você pediu de novo, então trouxe as próximas, sem " +
+                        "repetir as de antes. "
+                }
+                communityResult.copy(text = prefix + communityResult.text)
+            } else communityResult
+        }
+        communityParte1()?.let { return it }
+        if (abort) return null
+        communityParte2()?.let { return it }
+        if (abort) return null
+        communityParte3()?.let { return it }
+        if (abort) return null
+        return communityParte4()
     }
 
     private fun communityContext(

@@ -100,7 +100,7 @@ object ReiIntentClassifier {
 
     /** Exemplos embutidos por intenção (frases já sem acento, como o
      * Brain normaliza; [classify] também normaliza entrada crua). */
-    private val EXAMPLES: Map<ReiIntent, List<String>> = mapOf(
+    private val EXAMPLES: Map<ReiIntent, List<String>> by lazy { mapOf(
         ReiIntent.RECOMENDACAO to listOf(
             "me recomenda um anime",
             "recomenda um romance pra mim",
@@ -694,6 +694,7 @@ object ReiIntentClassifier {
             "previsao do tempo pra hoje",
         ),
     )
+    }
 
 
     /** pBA rodada7: expansao das baterias
@@ -703,7 +704,7 @@ object ReiIntentClassifier {
      * ficou fora do treino e subiu de 52 pra
      * 62/69 no espelho de calibracao). */
     private val BATTERY_EXAMPLES:
-        Map<ReiIntent, List<String>> = mapOf(
+        Map<ReiIntent, List<String>> by lazy { mapOf(
         ReiIntent.RECOMENDACAO to listOf(
             "me da 3 de ficcao de fora",
             "quero 8 comedias que eu nao tenho",
@@ -877,11 +878,12 @@ object ReiIntentClassifier {
             "sim guarda",
         ),
     )
+    }
 
     /** Rodada24: consulta pessoal (memoria) x fato da obra,
      * exemplos novos, sem frase de bateria held-out. */
     private val RODADA24_EXAMPLES:
-        Map<ReiIntent, List<String>> = mapOf(
+        Map<ReiIntent, List<String>> by lazy { mapOf(
         ReiIntent.RECOMENDACAO to listOf(
             "separa um suspense curto pro meu domingo",
             "quero uma comedia romantica fora do radar",
@@ -943,10 +945,11 @@ object ReiIntentClassifier {
             "do que eu mais fujo quando escolho anime",
         ),
     )
+    }
 
     // Rodada25: capacidade forma x tema + contraste sem modal.
     private val RODADA25_EXAMPLES:
-        Map<ReiIntent, List<String>> = mapOf(
+        Map<ReiIntent, List<String>> by lazy { mapOf(
         ReiIntent.CAPACIDADE to listOf(
             "voce consegue guardar meu genero favorito pra depois",
             "vc pode lembrar que eu prefiro legenda sempre",
@@ -1024,6 +1027,7 @@ object ReiIntentClassifier {
             "onde troco a legenda do episodio",
         ),
     )
+    }
 
     private val SLANG = mapOf(
         "vc" to "voce", "vcs" to "voces", "pra" to "para",
