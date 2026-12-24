@@ -7078,6 +7078,27 @@ class ReiIaBrainHarnessTest {
                         it.contains("frieren", true)
                     })
         }
+        gw.calls.clear()
+        val (r5, s5) = turn(gw, "Loid of Mysteries!", session)
+        session = s5
+        assertTrue("loid vira lord: ${r5.text} ${gw.calls}",
+            r5.text.contains("Lord of Mysteries", true) ||
+                r5.cards.any { it.title.contains("Lord", true) })
+        assertFalse("buscou loid: ${gw.calls}",
+            gw.calls.any { it.contains("loid", true) })
+        gw.calls.clear()
+        val (r6, s6) = turn(gw,
+            "falei Lord of Mysteries nao Loid of Mysteries", session)
+        session = s6
+        assertTrue("desculpa: ${r6.text}", r6.text.contains("Foi mal"))
+        assertTrue("correcao lord: ${r6.text}",
+            r6.text.contains("Lord of Mysteries", true) ||
+                r6.cards.any { it.title.contains("Lord", true) })
+        assertFalse("recomendacao nada ver: ${r6.cards}",
+            r6.cards.any {
+                it.title.contains("Frieren", true) ||
+                    it.title.contains("Gintama", true)
+            })
         println("HARNESS titulo-novo-vence PASS")
     }
 }
