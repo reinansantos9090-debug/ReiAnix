@@ -20415,6 +20415,9 @@ class ReiIaBrain(
         val q = if (bareTerm != null) q0
             else ReiIaFuzzy.correctIntentTokens(q0, protectedTokens).corrected
         val ctx = session.context
+        if (q in setOf("porque", "por que")) {
+            socialReply(q, session)?.let { return it }
+        }
         if (ReiIaStore.looksSensitive(rawQuestion)) {
             return replyInternal(rawQuestion, personality, session, memories, memoryEnabled, q)
         }

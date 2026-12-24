@@ -5528,9 +5528,6 @@ class ReiIaBrainHarnessTest {
                 r.text.contains("Gorilla", true) ||
                     r.text.contains(
                         "12 episódios", true) ||
-                    r.text.contains("nota", true) ||
-                    r.text.contains("review", true) ||
-                    r.text.contains("★") ||
                     r.text.contains("pacing", true) ||
                     r.chips.any {
                         it.contains("nota", true) ||
