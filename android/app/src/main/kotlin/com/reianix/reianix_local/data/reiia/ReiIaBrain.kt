@@ -21805,6 +21805,22 @@ class ReiIaBrain(
             // (slot filling). Print 2026-12-22: "me fala um anime" →
             // "dragon ball berus" tem que agir, nunca genérico.
             pendingSlotReply(q, personality, session, memories, memoryEnabled)?.let { return it }
+            // Correcao do usuario ("falei X nao Y"): reconhece,
+            // desculpa breve e busca X — nunca recomendacao
+            // generica nem o titulo errado Y (print 10595).
+            run {
+                val corr = Regex(
+                    """^(?:eu )?(?:falei|disse|quis dizer|era|e) (.+?) (?:nao|nunca) (.+)$""",
+                ).find(q)
+                val corrigido = corr?.groupValues?.get(1)?.trim()
+                    ?.takeIf { it.split(" ").size in 1..8 }
+                if (corrigido != null) {
+                    val inner = bareTitleReply(corrigido, session)
+                    return inner.copy(
+                        text = "Foi mal, entendi errado. " + inner.text,
+                    )
+                }
+            }
             // Titulo novo + "fala a respeito dele": o titulo da
             // frase vence o contexto (print build 10595, Lord
             // apos Oshi respondia Oshi). Sem titulo, pronome
