@@ -864,166 +864,19 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         LocalTextStyle provides TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
     ) {
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        // Cabeçalho à esquerda, estilo CloudStream organizado (mockup do
-        // Reinan): voltar, foto redonda do Rei, nome + subtítulo ao lado,
-        // ⋮ à direita e divisória fina embaixo. Sem barra colorida.
-        Row(
-            Modifier.fillMaxWidth()
-                // safeDrawing inclui o recorte da câmera (furo no topo do
-                // Galaxy A15); statusBarsPadding sozinho deixava o topo
-                // por cima da câmera.
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(
-                    start = ReiAnixTokens.Spacing.xs,
-                    end = ReiAnixTokens.Spacing.xs,
-                    top = ReiAnixTokens.Spacing.sm,
-                    bottom = ReiAnixTokens.Spacing.sm,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = {
-                if (navController.currentDestination?.route ==
-                    com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
-                ) navController.popBackStack()
-            }) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.ui_back),
-                )
-            }
-            // Mesmo círculo de 46dp do mockup; a foto vira animação por
-            // estado (parado/pensando/procurando/feliz), com a foto de
-            // fallback e respeito a reduzir movimento do sistema.
-            ReiAnimatedAvatar(
-                state = reiAvatarState(
-                    busy = busy,
-                    searching = searchShown,
-                    celebrating = celebrating,
-                ),
-                animate = com.reianix.reianix_local.ui.motion
-                    .ReiAnixMotionPolicy.systemAnimationsEnabled(),
-                modifier = Modifier.size(46.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                Text(
-                    stringResource(R.string.reiia_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 17.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    // Marcador discreto de build (run do CI =
-                    // versionCode): prova qual APK foi testado.
-                    (if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
-                    else if (busy) stringResource(R.string.reiia_consulting)
-                    else stringResource(R.string.reiia_subtitle)) +
-                        " · build " + BuildConfig.VERSION_CODE,
-                    style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box {
-                IconButton(
-                    onClick = { showMenu = true },
-                    modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget),
-                ) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
-                }
-                // Menu flutuante arredondado no canto superior direito,
-                // na cor do menu do player de vídeo, ícone + texto,
-                // apagar em vermelho no fim (prints do Reinan).
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    shape = ReiPanelShape,
-                    containerColor = ReiPanelColor,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 12.dp,
-                    modifier = Modifier.widthIn(min = 260.dp),
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.reiia_new_conversation),
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 16.sp,
-                                color = ReiPanelTextColor,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Add, contentDescription = null, tint = ReiPanelTextColor)
-                        },
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                        onClick = { showMenu = false; newConversation() },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.reiia_conversation_history),
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 16.sp,
-                                color = ReiPanelTextColor,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Filled.History, contentDescription = null, tint = ReiPanelTextColor)
-                        },
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                        onClick = { showMenu = false; showHistory = true },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
-                        color = ReiPanelTextColor.copy(alpha = 0.14f),
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.reiia_delete_conversation),
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 16.sp,
-                                color = ReiPanelDeleteColor,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = null,
-                                tint = ReiPanelDeleteColor,
-                            )
-                        },
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                        onClick = { showMenu = false; confirmDeleteConversation = true },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.reiia_delete_memory),
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 16.sp,
-                                color = ReiPanelDeleteColor,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.DeleteSweep,
-                                contentDescription = null,
-                                tint = ReiPanelDeleteColor,
-                            )
-                        },
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                        onClick = { showMenu = false; confirmClearMemories = true },
-                    )
-                }
-            }
-        }
+        ReiIaHeader(
+            navController = navController,
+            busy = busy,
+            thinkingLong = thinkingLong,
+            searchShown = searchShown,
+            celebrating = celebrating,
+            showMenu = showMenu,
+            onShowMenuChange = { showMenu = it },
+            onNewConversation = { newConversation() },
+            onShowHistory = { showHistory = true },
+            onConfirmDeleteConversation = { confirmDeleteConversation = true },
+            onConfirmClearMemories = { confirmClearMemories = true },
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
 
         if (state == null) {
@@ -1034,590 +887,54 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         }
         val current = state!!
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(
-                horizontal = ReiAnixTokens.Spacing.screen,
-                vertical = ReiAnixTokens.Spacing.md,
-            ),
-            verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
-        ) {
-            if (messages.isEmpty()) {
-                // Abertura do mockup: avatarzinho do Rei à esquerda do
-                // balão cinza, rodapé "Rei · agora" dentro do balão.
-                // Sugestões ficam acima do campo, só neste começo.
-                item {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                    ) {
-                        Surface(
-                            color = androidx.compose.ui.graphics.Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column(
-                                Modifier.padding(
-                                    horizontal = 14.dp,
-                                    vertical = ReiAnixTokens.Spacing.md,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    stringResource(R.string.reiia_empty_body),
-                                    style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
-                                )
-                                Text(
-                                    stringResource(R.string.reiia_now),
-                                    style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (window.hiddenCount > 0) {
-                item(key = "rei-ver-anteriores") {
-                    Box(
-                        Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        TextButton(onClick = {
-                            windowState =
-                                activeConversationId to
-                                    ReiIaHistoryWindow.expanded(
-                                        visibleCount,
-                                        window.totalDistinct,
-                                    )
-                        }) {
-                            Text(
-                                stringResource(
-                                    R.string
-                                        .reiia_earlier_messages,
-                                    window.hiddenCount,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-            items(window.messages, key = { it.id }) { message ->
-                MessageBubble(
-                    message = message,
-                    // So a ultima bolha do Rei anima (1 video extra,
-                    // sem pesar/bateria); as outras ficam na foto.
-                    animateAvatar = message.id ==
-                        messages.lastOrNull { !it.fromUser }?.id,
-                    avatarState = reiAvatarState(
-                        busy = busy,
-                        searching = searchShown,
-                        celebrating = celebrating,
-                    ),
-                    onConfirmMemory = { fact ->
-                        if (busy) return@MessageBubble
-                        val base = state ?: return@MessageBubble
-                        // Confirmação visível na conversa: apertar Guardar
-                        // nunca é silencioso. Interruptor desligado = não
-                        // guarda (nunca religa sozinho) e avisa.
-                        val confirmation = ReiIaMessage(
-                            id = UUID.randomUUID().toString(),
-                            fromUser = false,
-                            text = "Guardei! Vou lembrar: “$fact”. " +
-                                "Pra ver tudo que guardei, pergunta “o que você lembra de mim?”.",
+        ReiIaMessageList(
+            navController = navController,
+            state = state,
+            messages = messages,
+            window = window,
+            listState = listState,
+            busy = busy,
+            thinkingLong = thinkingLong,
+            searchShown = searchShown,
+            celebrating = celebrating,
+            onExpandWindow = {
+                windowState =
+                    activeConversationId to
+                        ReiIaHistoryWindow.expanded(
+                            visibleCount,
+                            window.totalDistinct,
                         )
-                        persist(
-                            base.copy(
-                                memories = (base.memories + fact).distinct()
-                                    .takeLast(ReiIaStore.MAX_MEMORIES),
-                                // pA: screen guardar todas
-                                messages = (base.messages.map {
-                                    it.copy(memoryProposal = null)
-                                } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
-                            ),
-                        )
-                    },
-                    onDismissMemory = {
-                        if (busy) return@MessageBubble
-                        val base = state ?: return@MessageBubble
-                        val confirmation = ReiIaMessage(
-                            id = UUID.randomUUID().toString(),
-                            fromUser = false,
-                            text = "Beleza, não guardei nada.",
-                        )
-                        persist(
-                            base.copy(
-                                // pA: screen recusar todas
-                                messages = (base.messages.map {
-                                    it.copy(memoryProposal = null)
-                                } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
-                            ),
-                        )
-                    },
-                    onOpenCard = { card ->
-                        if (navController.currentDestination?.route !=
-                            com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
-                        ) return@MessageBubble
-                        when {
-                            card.aniListId != null && card.aniListId > 0 ->
-                                navController.navigate(
-                                    com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
-                                        .aniListDetails(card.aniListId, com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
-                                )
-                            card.animeId > 0 && !card.gone ->
-                                navController.navigate(
-                                    com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
-                                        .details(card.animeId.toString(), com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
-                                )
-                        }
-                    },
-                )
-            }
-            if (busy) {
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-                    ) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text(
-                            if (thinkingLong) {
-                                stringResource(R.string.reiia_thinking_more)
-                            } else {
-                                stringResource(R.string.reiia_consulting)
-                            },
-                            style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            // Chips de sugestão só no começo da conversa (conversa vazia,
-            // acima): depois que a conversa anda, somem — pedido do Reinan.
-            item { Spacer(Modifier.height(ReiAnixTokens.Spacing.sm)) }
-        }
+            },
+            onPersist = { persist(it) },
+        )
 
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(ReiAnixTokens.Spacing.md),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
-            ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it.take(1000) },
-                    modifier = Modifier.weight(1f).heightIn(max = 140.dp),
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.reiia_placeholder),
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 16.sp,
-                        )
-                    },
-                    textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
-                    maxLines = 5,
-                    shape = RoundedCornerShape(26.dp),
-                )
-                IconButton(
-                    onClick = {
-                        if (busy) job?.cancel() else send(draft)
-                    },
-                    enabled = busy || draft.isNotBlank(),
-                    modifier = Modifier
-                        .size(ReiAnixTokens.Dimensions.touchTarget)
-                        .clip(CircleShape)
-                        .background(
-                            if (busy || draft.isNotBlank()) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                        ),
-                ) {
-                    Icon(
-                        if (busy) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-                        contentDescription = stringResource(
-                            if (busy) R.string.reiia_stop else R.string.reiia_send,
-                        ),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-            }
-        }
-    }
-
-    if (showHistory) {
-        val current = state
-        if (current != null) {
-            val all = (if (current.messages.isEmpty()) current.conversations else archived(current))
-                .sortedByDescending { it.updatedAtMs }
-            val todayLabel = stringResource(R.string.reiia_history_today)
-            val yesterdayLabel = stringResource(R.string.reiia_history_yesterday)
-            val earlierLabel = stringResource(R.string.reiia_history_earlier)
-            val untitled = stringResource(R.string.reiia_untitled_conversation)
-            val linkLabel = stringResource(R.string.reiia_shared_link)
-            val query = historyQuery.trim()
-            val filtered = if (query.isBlank()) all else all.filter { conversation ->
-                val title = reiConversationTitle(
-                    conversation.messages.firstOrNull { it.fromUser }?.text, untitled, linkLabel,
-                )
-                val preview = reiConversationPreview(conversation.messages.lastOrNull()?.text)
-                title.contains(query, ignoreCase = true) ||
-                    preview.contains(query, ignoreCase = true)
-            }
-            // Histórico estilo ChatGPT: painel limpo lá em cima, à direita,
-            // como uma extensão interativa do menu ⋮ — busca, nova conversa
-            // e lista simples agrupada (Hoje/Ontem/Anteriores), na cor do
-            // menu do player de vídeo.
-            Dialog(
-                onDismissRequest = { showHistory = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .clickable { showHistory = false }
-                        .padding(horizontal = 12.dp)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                        .padding(top = 64.dp, bottom = 24.dp),
-                    contentAlignment = Alignment.TopEnd,
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().widthIn(max = 380.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {},
-                        shape = ReiHistoryShape,
-                        color = ReiPanelColor,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 16.dp,
-                    ) {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    stringResource(R.string.reiia_conversation_history),
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = ReiPanelTextColor,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(
-                                    onClick = {
-                                        showHistory = false
-                                        newConversation()
-                                    },
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Add,
-                                        contentDescription = stringResource(
-                                            R.string.reiia_new_conversation,
-                                        ),
-                                        tint = ReiPanelTextColor,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showHistory = false },
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.reiia_close),
-                                        tint = ReiPanelSecondaryColor,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = historyQuery,
-                                onValueChange = { historyQuery = it },
-                                singleLine = true,
-                                placeholder = {
-                                    Text(
-                                        stringResource(R.string.reiia_history_search),
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontSize = 14.sp,
-                                        color = ReiPanelSecondaryColor,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Filled.Search,
-                                        contentDescription = null,
-                                        tint = ReiPanelSecondaryColor,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                },
-                                textStyle = TextStyle(
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 15.sp,
-                                    color = ReiPanelTextColor,
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = ReiHistoryCardColor,
-                                    unfocusedContainerColor = ReiHistoryCardColor,
-                                    focusedBorderColor = ReiPanelTextColor.copy(alpha = 0.25f),
-                                    unfocusedBorderColor = Color.Transparent,
-                                    cursorColor = ReiPanelTextColor,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            if (filtered.isEmpty()) {
-                                Text(
-                                    stringResource(
-                                        if (all.isEmpty()) R.string.reiia_no_conversations
-                                        else R.string.reiia_history_no_results,
-                                    ),
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 14.sp,
-                                    color = ReiPanelSecondaryColor,
-                                    modifier = Modifier.padding(vertical = 18.dp),
-                                )
-                            } else {
-                                LazyColumn(
-                                    Modifier.heightIn(max = 440.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    var lastGroup = -1
-                                    filtered.forEach { conversation ->
-                                        val group = reiHistoryGroup(conversation.updatedAtMs)
-                                        if (group != lastGroup) {
-                                            lastGroup = group
-                                            item(key = "group-$group") {
-                                                Text(
-                                                    when (group) {
-                                                        0 -> todayLabel
-                                                        1 -> yesterdayLabel
-                                                        else -> earlierLabel
-                                                    },
-                                                    fontFamily = FontFamily.SansSerif,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = ReiPanelSecondaryColor,
-                                                    modifier = Modifier.padding(
-                                                        top = 12.dp, bottom = 4.dp, start = 10.dp,
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                        item(key = conversation.id) {
-                                            val isCurrent =
-                                                conversation.id == current.activeConversationId
-                                            val title = reiConversationTitle(
-                                                conversation.messages
-                                                    .firstOrNull { it.fromUser }?.text,
-                                                untitled, linkLabel,
-                                            )
-                                            val preview = reiConversationPreview(
-                                                conversation.messages.lastOrNull()?.text,
-                                            )
-                                            val dateLabel = reiHistoryDateLabel(
-                                                conversation.updatedAtMs,
-                                                todayLabel.lowercase(),
-                                                yesterdayLabel.lowercase(),
-                                            )
-                                            Row(
-                                                Modifier.fillMaxWidth()
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(
-                                                        if (isCurrent)
-                                                            ReiPanelAccentColor.copy(alpha = 0.16f)
-                                                        else Color.Transparent,
-                                                    )
-                                                    .clickable {
-                                                        showHistory = false
-                                                        openConversation(conversation)
-                                                    }
-                                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Column(
-                                                    Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment =
-                                                            Alignment.CenterVertically,
-                                                        horizontalArrangement =
-                                                            Arrangement.spacedBy(8.dp),
-                                                    ) {
-                                                        Text(
-                                                            title,
-                                                            fontFamily = FontFamily.SansSerif,
-                                                            fontSize = 15.sp,
-                                                            fontWeight = if (isCurrent)
-                                                                FontWeight.SemiBold
-                                                            else FontWeight.Normal,
-                                                            color = ReiPanelTextColor,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f, fill = false),
-                                                        )
-                                                        if (isCurrent) {
-                                                            Text(
-                                                                stringResource(
-                                                                    R.string.reiia_history_current,
-                                                                ),
-                                                                fontFamily = FontFamily.SansSerif,
-                                                                fontSize = 11.sp,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = ReiPanelAccentColor,
-                                                                modifier = Modifier
-                                                                    .clip(RoundedCornerShape(50))
-                                                                    .background(
-                                                                        ReiPanelAccentColor
-                                                                            .copy(alpha = 0.20f),
-                                                                    )
-                                                                    .padding(
-                                                                        horizontal = 8.dp,
-                                                                        vertical = 2.dp,
-                                                                    ),
-                                                            )
-                                                        }
-                                                    }
-                                                    Text(
-                                                        listOf(
-                                                            preview.takeIf { it != title }.orEmpty(),
-                                                            dateLabel,
-                                                            stringResource(
-                                                                R.string.reiia_history_messages,
-                                                                conversation.effectiveMessageCount,
-                                                            ),
-                                                        ).filter { it.isNotBlank() }
-                                                            .joinToString(" · "),
-                                                        fontFamily = FontFamily.SansSerif,
-                                                        fontSize = 12.sp,
-                                                        color = ReiPanelSecondaryColor,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                                IconButton(
-                                                    onClick = { historyDeleteTarget = conversation },
-                                                    modifier = Modifier.size(38.dp),
-                                                ) {
-                                                    Icon(
-                                                        Icons.Filled.Delete,
-                                                        contentDescription = stringResource(
-                                                            R.string.reiia_delete_conversation,
-                                                        ),
-                                                        tint = ReiPanelSecondaryColor,
-                                                        modifier = Modifier.size(19.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    historyDeleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { historyDeleteTarget = null },
-            shape = ReiHistoryShape,
-            containerColor = ReiPanelColor,
-            tonalElevation = 0.dp,
-            title = {
-                Text(
-                    stringResource(R.string.reiia_delete_conversation),
-                    fontFamily = FontFamily.SansSerif,
-                    color = ReiPanelTextColor,
-                )
-            },
-            text = {
-                Text(
-                    stringResource(R.string.reiia_delete_conversation_body),
-                    fontFamily = FontFamily.SansSerif,
-                    color = ReiPanelSecondaryColor,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    historyDeleteTarget = null
-                    deleteHistoryConversation(target)
-                }) {
-                    Text(
-                        stringResource(R.string.reiia_clear),
-                        fontFamily = FontFamily.SansSerif,
-                        color = ReiPanelDeleteColor,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { historyDeleteTarget = null }) {
-                    Text(
-                        stringResource(R.string.reiia_cancel),
-                        fontFamily = FontFamily.SansSerif,
-                        color = ReiPanelTextColor,
-                    )
-                }
-            },
+        ReiIaInputBar(
+            draft = draft,
+            busy = busy,
+            onDraftChange = { draft = it },
+            onCancel = { job?.cancel() },
+            onSend = { send(draft) },
         )
     }
 
-    if (confirmDeleteConversation) {
-        AlertDialog(
-            onDismissRequest = { confirmDeleteConversation = false },
-            title = { Text(stringResource(R.string.reiia_delete_conversation)) },
-            text = { Text(stringResource(R.string.reiia_delete_conversation_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDeleteConversation = false
-                    deleteConversation()
-                }) { Text(stringResource(R.string.reiia_clear)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteConversation = false }) {
-                    Text(stringResource(R.string.reiia_cancel))
-                }
-            },
-        )
-    }
-
-    if (confirmClearMemories) {
-        AlertDialog(
-            onDismissRequest = { confirmClearMemories = false },
-            title = { Text(stringResource(R.string.reiia_delete_memory)) },
-            text = { Text(stringResource(R.string.reiia_delete_memories_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClearMemories = false
-                    state?.let {
-                        persist(
-                            it.copy(
-                                memories = emptyList(),
-                                messages = it.messages.map { m -> m.copy(memoryProposal = null) },
-                                // Proposta antiga em conversa arquivada não
-                                // ressuscita o fato pelo botão Guardar.
-                                conversations = it.conversations.map { c ->
-                                    c.copy(messages = c.messages.map { m ->
-                                        m.copy(memoryProposal = null)
-                                    })
-                                },
-                            ),
-                        )
-                    }
-                }) { Text(stringResource(R.string.reiia_clear)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClearMemories = false }) {
-                    Text(stringResource(R.string.reiia_cancel))
-                }
-            },
-        )
-    }
+    ReiIaHistoryAndDialogs(
+        showHistory = showHistory,
+        state = state,
+        archived = { archived(it) },
+        historyQuery = historyQuery,
+        onHistoryQueryChange = { historyQuery = it },
+        historyDeleteTarget = historyDeleteTarget,
+        onHistoryDeleteTargetChange = { historyDeleteTarget = it },
+        confirmDeleteConversation = confirmDeleteConversation,
+        onConfirmDeleteConversationChange = { confirmDeleteConversation = it },
+        confirmClearMemories = confirmClearMemories,
+        onConfirmClearMemoriesChange = { confirmClearMemories = it },
+        onCloseHistory = { showHistory = false },
+        onNewConversation = { newConversation() },
+        onOpenConversation = { openConversation(it) },
+        onDeleteHistoryConversation = { deleteHistoryConversation(it) },
+        onPersist = { persist(it) },
+    )
     }
 }
 
@@ -1931,5 +1248,810 @@ private fun boldText(raw: String): AnnotatedString = buildAnnotatedString {
             append(raw.substring(start + 2, end))
         }
         index = end + 2
+    }
+}
+
+// --- Quebra anti-VerifyError (bugreport A15 2026-12-24) ---
+// ReiIaRoute era um composable de ~1400 linhas; o R8 inlineava
+// tudo num metodo so (>255 registradores, v306) e o ART do
+// Android 16 rejeitava a classe ao abrir o Rei (VerifyError).
+// Cabecalho, entrada, historico e dialogos vivem em composables
+// proprios e a regra keep em proguard-native-player.pro impede
+// o R8 de fundir tudo de volta. Interface identica.
+
+@Composable
+private fun ReiIaHeader(
+    navController: NavHostController,
+    busy: Boolean,
+    thinkingLong: Boolean,
+    searchShown: Boolean,
+    celebrating: Boolean,
+    showMenu: Boolean,
+    onShowMenuChange: (Boolean) -> Unit,
+    onNewConversation: () -> Unit,
+    onShowHistory: () -> Unit,
+    onConfirmDeleteConversation: () -> Unit,
+    onConfirmClearMemories: () -> Unit,
+) {
+    // Cabeçalho à esquerda, estilo CloudStream organizado (mockup do
+    // Reinan): voltar, foto redonda do Rei, nome + subtítulo ao lado,
+    // ⋮ à direita e divisória fina embaixo. Sem barra colorida.
+    Row(
+        Modifier.fillMaxWidth()
+            // safeDrawing inclui o recorte da câmera (furo no topo do
+            // Galaxy A15); statusBarsPadding sozinho deixava o topo
+            // por cima da câmera.
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            .padding(
+                start = ReiAnixTokens.Spacing.xs,
+                end = ReiAnixTokens.Spacing.xs,
+                top = ReiAnixTokens.Spacing.sm,
+                bottom = ReiAnixTokens.Spacing.sm,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = {
+            if (navController.currentDestination?.route ==
+                com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+            ) navController.popBackStack()
+        }) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.ui_back),
+            )
+        }
+        // Mesmo círculo de 46dp do mockup; a foto vira animação por
+        // estado (parado/pensando/procurando/feliz), com a foto de
+        // fallback e respeito a reduzir movimento do sistema.
+        ReiAnimatedAvatar(
+            state = reiAvatarState(
+                busy = busy,
+                searching = searchShown,
+                celebrating = celebrating,
+            ),
+            animate = com.reianix.reianix_local.ui.motion
+                .ReiAnixMotionPolicy.systemAnimationsEnabled(),
+            modifier = Modifier.size(46.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                stringResource(R.string.reiia_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 17.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                // Marcador discreto de build (run do CI =
+                // versionCode): prova qual APK foi testado.
+                (if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
+                else if (busy) stringResource(R.string.reiia_consulting)
+                else stringResource(R.string.reiia_subtitle)) +
+                    " · build " + BuildConfig.VERSION_CODE,
+                style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box {
+            IconButton(
+                onClick = { onShowMenuChange(true) },
+                modifier = Modifier.size(ReiAnixTokens.Dimensions.touchTarget),
+            ) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.reiia_options))
+            }
+            // Menu flutuante arredondado no canto superior direito,
+            // na cor do menu do player de vídeo, ícone + texto,
+            // apagar em vermelho no fim (prints do Reinan).
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { onShowMenuChange(false) },
+                shape = ReiPanelShape,
+                containerColor = ReiPanelColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier.widthIn(min = 260.dp),
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(R.string.reiia_new_conversation),
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 16.sp,
+                            color = ReiPanelTextColor,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = ReiPanelTextColor)
+                    },
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                    onClick = { onShowMenuChange(false); onNewConversation() },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(R.string.reiia_conversation_history),
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 16.sp,
+                            color = ReiPanelTextColor,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.History, contentDescription = null, tint = ReiPanelTextColor)
+                    },
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                    onClick = { onShowMenuChange(false); onShowHistory() },
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                    color = ReiPanelTextColor.copy(alpha = 0.14f),
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(R.string.reiia_delete_conversation),
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 16.sp,
+                            color = ReiPanelDeleteColor,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = ReiPanelDeleteColor,
+                        )
+                    },
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                    onClick = { onShowMenuChange(false); onConfirmDeleteConversation() },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(R.string.reiia_delete_memory),
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 16.sp,
+                            color = ReiPanelDeleteColor,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.DeleteSweep,
+                            contentDescription = null,
+                            tint = ReiPanelDeleteColor,
+                        )
+                    },
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                    onClick = { onShowMenuChange(false); onConfirmClearMemories() },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReiIaInputBar(
+    draft: String,
+    busy: Boolean,
+    onDraftChange: (String) -> Unit,
+    onCancel: () -> Unit,
+    onSend: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(ReiAnixTokens.Spacing.md),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { onDraftChange(it.take(1000)) },
+                modifier = Modifier.weight(1f).heightIn(max = 140.dp),
+                placeholder = {
+                    Text(
+                        stringResource(R.string.reiia_placeholder),
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 16.sp,
+                    )
+                },
+                textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
+                maxLines = 5,
+                shape = RoundedCornerShape(26.dp),
+            )
+            IconButton(
+                onClick = {
+                    if (busy) onCancel() else onSend()
+                },
+                enabled = busy || draft.isNotBlank(),
+                modifier = Modifier
+                    .size(ReiAnixTokens.Dimensions.touchTarget)
+                    .clip(CircleShape)
+                    .background(
+                        if (busy || draft.isNotBlank()) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+            ) {
+                Icon(
+                    if (busy) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
+                    contentDescription = stringResource(
+                        if (busy) R.string.reiia_stop else R.string.reiia_send,
+                    ),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReiIaHistoryAndDialogs(
+    showHistory: Boolean,
+    state: ReiIaState?,
+    archived: (ReiIaState) -> List<ReiConversation>,
+    historyQuery: String,
+    onHistoryQueryChange: (String) -> Unit,
+    historyDeleteTarget: ReiConversation?,
+    onHistoryDeleteTargetChange: (ReiConversation?) -> Unit,
+    confirmDeleteConversation: Boolean,
+    onConfirmDeleteConversationChange: (Boolean) -> Unit,
+    confirmClearMemories: Boolean,
+    onConfirmClearMemoriesChange: (Boolean) -> Unit,
+    onCloseHistory: () -> Unit,
+    onNewConversation: () -> Unit,
+    onOpenConversation: (ReiConversation) -> Unit,
+    onDeleteHistoryConversation: (ReiConversation) -> Unit,
+    onPersist: (ReiIaState) -> Unit,
+) {
+if (showHistory) {
+    val current = state
+    if (current != null) {
+        val all = (if (current.messages.isEmpty()) current.conversations else archived(current))
+            .sortedByDescending { it.updatedAtMs }
+        val todayLabel = stringResource(R.string.reiia_history_today)
+        val yesterdayLabel = stringResource(R.string.reiia_history_yesterday)
+        val earlierLabel = stringResource(R.string.reiia_history_earlier)
+        val untitled = stringResource(R.string.reiia_untitled_conversation)
+        val linkLabel = stringResource(R.string.reiia_shared_link)
+        val query = historyQuery.trim()
+        val filtered = if (query.isBlank()) all else all.filter { conversation ->
+            val title = reiConversationTitle(
+                conversation.messages.firstOrNull { it.fromUser }?.text, untitled, linkLabel,
+            )
+            val preview = reiConversationPreview(conversation.messages.lastOrNull()?.text)
+            title.contains(query, ignoreCase = true) ||
+                preview.contains(query, ignoreCase = true)
+        }
+        // Histórico estilo ChatGPT: painel limpo lá em cima, à direita,
+        // como uma extensão interativa do menu ⋮ — busca, nova conversa
+        // e lista simples agrupada (Hoje/Ontem/Anteriores), na cor do
+        // menu do player de vídeo.
+        Dialog(
+            onDismissRequest = { onCloseHistory() },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .clickable { onCloseHistory() }
+                    .padding(horizontal = 12.dp)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .padding(top = 64.dp, bottom = 24.dp),
+                contentAlignment = Alignment.TopEnd,
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 380.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {},
+                    shape = ReiHistoryShape,
+                    color = ReiPanelColor,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 16.dp,
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.reiia_conversation_history),
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ReiPanelTextColor,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = {
+                                    onCloseHistory()
+                                    onNewConversation()
+                                },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = stringResource(
+                                        R.string.reiia_new_conversation,
+                                    ),
+                                    tint = ReiPanelTextColor,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onCloseHistory() },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.reiia_close),
+                                    tint = ReiPanelSecondaryColor,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = historyQuery,
+                            onValueChange = { onHistoryQueryChange(it) },
+                            singleLine = true,
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.reiia_history_search),
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 14.sp,
+                                    color = ReiPanelSecondaryColor,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = ReiPanelSecondaryColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            textStyle = TextStyle(
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 15.sp,
+                                color = ReiPanelTextColor,
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ReiHistoryCardColor,
+                                unfocusedContainerColor = ReiHistoryCardColor,
+                                focusedBorderColor = ReiPanelTextColor.copy(alpha = 0.25f),
+                                unfocusedBorderColor = Color.Transparent,
+                                cursorColor = ReiPanelTextColor,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (filtered.isEmpty()) {
+                            Text(
+                                stringResource(
+                                    if (all.isEmpty()) R.string.reiia_no_conversations
+                                    else R.string.reiia_history_no_results,
+                                ),
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 14.sp,
+                                color = ReiPanelSecondaryColor,
+                                modifier = Modifier.padding(vertical = 18.dp),
+                            )
+                        } else {
+                            LazyColumn(
+                                Modifier.heightIn(max = 440.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                var lastGroup = -1
+                                filtered.forEach { conversation ->
+                                    val group = reiHistoryGroup(conversation.updatedAtMs)
+                                    if (group != lastGroup) {
+                                        lastGroup = group
+                                        item(key = "group-$group") {
+                                            Text(
+                                                when (group) {
+                                                    0 -> todayLabel
+                                                    1 -> yesterdayLabel
+                                                    else -> earlierLabel
+                                                },
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = ReiPanelSecondaryColor,
+                                                modifier = Modifier.padding(
+                                                    top = 12.dp, bottom = 4.dp, start = 10.dp,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    item(key = conversation.id) {
+                                        val isCurrent =
+                                            conversation.id == current.activeConversationId
+                                        val title = reiConversationTitle(
+                                            conversation.messages
+                                                .firstOrNull { it.fromUser }?.text,
+                                            untitled, linkLabel,
+                                        )
+                                        val preview = reiConversationPreview(
+                                            conversation.messages.lastOrNull()?.text,
+                                        )
+                                        val dateLabel = reiHistoryDateLabel(
+                                            conversation.updatedAtMs,
+                                            todayLabel.lowercase(),
+                                            yesterdayLabel.lowercase(),
+                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    if (isCurrent)
+                                                        ReiPanelAccentColor.copy(alpha = 0.16f)
+                                                    else Color.Transparent,
+                                                )
+                                                .clickable {
+                                                    onCloseHistory()
+                                                    onOpenConversation(conversation)
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(
+                                                Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                                            ) {
+                                                Row(
+                                                    verticalAlignment =
+                                                        Alignment.CenterVertically,
+                                                    horizontalArrangement =
+                                                        Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    Text(
+                                                        title,
+                                                        fontFamily = FontFamily.SansSerif,
+                                                        fontSize = 15.sp,
+                                                        fontWeight = if (isCurrent)
+                                                            FontWeight.SemiBold
+                                                        else FontWeight.Normal,
+                                                        color = ReiPanelTextColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                    if (isCurrent) {
+                                                        Text(
+                                                            stringResource(
+                                                                R.string.reiia_history_current,
+                                                            ),
+                                                            fontFamily = FontFamily.SansSerif,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = ReiPanelAccentColor,
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(50))
+                                                                .background(
+                                                                    ReiPanelAccentColor
+                                                                        .copy(alpha = 0.20f),
+                                                                )
+                                                                .padding(
+                                                                    horizontal = 8.dp,
+                                                                    vertical = 2.dp,
+                                                                ),
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    listOf(
+                                                        preview.takeIf { it != title }.orEmpty(),
+                                                        dateLabel,
+                                                        stringResource(
+                                                            R.string.reiia_history_messages,
+                                                            conversation.effectiveMessageCount,
+                                                        ),
+                                                    ).filter { it.isNotBlank() }
+                                                        .joinToString(" · "),
+                                                    fontFamily = FontFamily.SansSerif,
+                                                    fontSize = 12.sp,
+                                                    color = ReiPanelSecondaryColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onHistoryDeleteTargetChange(conversation) },
+                                                modifier = Modifier.size(38.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Delete,
+                                                    contentDescription = stringResource(
+                                                        R.string.reiia_delete_conversation,
+                                                    ),
+                                                    tint = ReiPanelSecondaryColor,
+                                                    modifier = Modifier.size(19.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+historyDeleteTarget?.let { target ->
+    AlertDialog(
+        onDismissRequest = { onHistoryDeleteTargetChange(null) },
+        shape = ReiHistoryShape,
+        containerColor = ReiPanelColor,
+        tonalElevation = 0.dp,
+        title = {
+            Text(
+                stringResource(R.string.reiia_delete_conversation),
+                fontFamily = FontFamily.SansSerif,
+                color = ReiPanelTextColor,
+            )
+        },
+        text = {
+            Text(
+                stringResource(R.string.reiia_delete_conversation_body),
+                fontFamily = FontFamily.SansSerif,
+                color = ReiPanelSecondaryColor,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onHistoryDeleteTargetChange(null)
+                onDeleteHistoryConversation(target)
+            }) {
+                Text(
+                    stringResource(R.string.reiia_clear),
+                    fontFamily = FontFamily.SansSerif,
+                    color = ReiPanelDeleteColor,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onHistoryDeleteTargetChange(null) }) {
+                Text(
+                    stringResource(R.string.reiia_cancel),
+                    fontFamily = FontFamily.SansSerif,
+                    color = ReiPanelTextColor,
+                )
+            }
+        },
+    )
+}
+
+if (confirmDeleteConversation) {
+    AlertDialog(
+        onDismissRequest = { onConfirmDeleteConversationChange(false) },
+        title = { Text(stringResource(R.string.reiia_delete_conversation)) },
+        text = { Text(stringResource(R.string.reiia_delete_conversation_body)) },
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirmDeleteConversationChange(false)
+                deleteConversation()
+            }) { Text(stringResource(R.string.reiia_clear)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { onConfirmDeleteConversationChange(false) }) {
+                Text(stringResource(R.string.reiia_cancel))
+            }
+        },
+    )
+}
+
+if (confirmClearMemories) {
+    AlertDialog(
+        onDismissRequest = { onConfirmClearMemoriesChange(false) },
+        title = { Text(stringResource(R.string.reiia_delete_memory)) },
+        text = { Text(stringResource(R.string.reiia_delete_memories_body)) },
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirmClearMemoriesChange(false)
+                state?.let {
+                    onPersist(
+                        it.copy(
+                            memories = emptyList(),
+                            messages = it.messages.map { m -> m.copy(memoryProposal = null) },
+                            // Proposta antiga em conversa arquivada não
+                            // ressuscita o fato pelo botão Guardar.
+                            conversations = it.conversations.map { c ->
+                                c.copy(messages = c.messages.map { m ->
+                                    m.copy(memoryProposal = null)
+                                })
+                            },
+                        ),
+                    )
+                }
+            }) { Text(stringResource(R.string.reiia_clear)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { onConfirmClearMemoriesChange(false) }) {
+                Text(stringResource(R.string.reiia_cancel))
+            }
+        },
+    )
+}
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
+    navController: NavHostController,
+    state: ReiIaState?,
+    messages: List<ReiIaMessage>,
+    window: ReiIaHistoryWindow.Window,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    busy: Boolean,
+    thinkingLong: Boolean,
+    searchShown: Boolean,
+    celebrating: Boolean,
+    onExpandWindow: () -> Unit,
+    onPersist: (ReiIaState) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(
+            horizontal = ReiAnixTokens.Spacing.screen,
+            vertical = ReiAnixTokens.Spacing.md,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
+    ) {
+        if (messages.isEmpty()) {
+            // Abertura do mockup: avatarzinho do Rei à esquerda do
+            // balão cinza, rodapé "Rei · agora" dentro do balão.
+            // Sugestões ficam acima do campo, só neste começo.
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    Surface(
+                        color = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(
+                            Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = ReiAnixTokens.Spacing.md,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.reiia_empty_body),
+                                style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
+                            )
+                            Text(
+                                stringResource(R.string.reiia_now),
+                                style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (window.hiddenCount > 0) {
+            item(key = "rei-ver-anteriores") {
+                Box(
+                    Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TextButton(onClick = { onExpandWindow() }) {
+                        Text(
+                            stringResource(
+                                R.string
+                                    .reiia_earlier_messages,
+                                window.hiddenCount,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        items(window.messages, key = { it.id }) { message ->
+            MessageBubble(
+                message = message,
+                // So a ultima bolha do Rei anima (1 video extra,
+                // sem pesar/bateria); as outras ficam na foto.
+                animateAvatar = message.id ==
+                    messages.lastOrNull { !it.fromUser }?.id,
+                avatarState = reiAvatarState(
+                    busy = busy,
+                    searching = searchShown,
+                    celebrating = celebrating,
+                ),
+                onConfirmMemory = { fact ->
+                    if (busy) return@MessageBubble
+                    val base = state ?: return@MessageBubble
+                    // Confirmação visível na conversa: apertar Guardar
+                    // nunca é silencioso. Interruptor desligado = não
+                    // guarda (nunca religa sozinho) e avisa.
+                    val confirmation = ReiIaMessage(
+                        id = UUID.randomUUID().toString(),
+                        fromUser = false,
+                        text = "Guardei! Vou lembrar: “$fact”. " +
+                            "Pra ver tudo que guardei, pergunta “o que você lembra de mim?”.",
+                    )
+                    onPersist(
+                        base.copy(
+                            memories = (base.memories + fact).distinct()
+                                .takeLast(ReiIaStore.MAX_MEMORIES),
+                            // pA: screen guardar todas
+                            messages = (base.messages.map {
+                                it.copy(memoryProposal = null)
+                            } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
+                        ),
+                    )
+                },
+                onDismissMemory = {
+                    if (busy) return@MessageBubble
+                    val base = state ?: return@MessageBubble
+                    val confirmation = ReiIaMessage(
+                        id = UUID.randomUUID().toString(),
+                        fromUser = false,
+                        text = "Beleza, não guardei nada.",
+                    )
+                    onPersist(
+                        base.copy(
+                            // pA: screen recusar todas
+                            messages = (base.messages.map {
+                                it.copy(memoryProposal = null)
+                            } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
+                        ),
+                    )
+                },
+                onOpenCard = { card ->
+                    if (navController.currentDestination?.route !=
+                        com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+                    ) return@MessageBubble
+                    when {
+                        card.aniListId != null && card.aniListId > 0 ->
+                            navController.navigate(
+                                com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
+                                    .aniListDetails(card.aniListId, com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
+                            )
+                        card.animeId > 0 && !card.gone ->
+                            navController.navigate(
+                                com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
+                                    .details(card.animeId.toString(), com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
+                            )
+                    }
+                },
+            )
+        }
+        if (busy) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        if (thinkingLong) {
+                            stringResource(R.string.reiia_thinking_more)
+                        } else {
+                            stringResource(R.string.reiia_consulting)
+                        },
+                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        // Chips de sugestão só no começo da conversa (conversa vazia,
+        // acima): depois que a conversa anda, somem — pedido do Reinan.
+        item { Spacer(Modifier.height(ReiAnixTokens.Spacing.sm)) }
     }
 }

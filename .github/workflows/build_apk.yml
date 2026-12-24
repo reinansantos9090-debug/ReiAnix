@@ -549,6 +549,9 @@ jobs:
           test "$profile_bytes" -gt 0
           test "$profile_bytes" -lt 1572864
           test -s android/app/build/outputs/mapping/release/mapping.txt
+          # VerifyError A15/Android 16: metodo R8 >255 registradores
+          # rejeitado pelo ART. Gate no APK minificado real.
+          python3 scripts/check_dex_registers.py "$apk" 240
           printf 'BASELINE_PROFILE_BYTES=%s\nAPK_BYTES=%s\n' "$profile_bytes" "$(stat -c '%s' "$apk")"
           echo "Packaged native library sizes (bytes, before and after compression):"
           unzip -lv "$apk" | awk '
@@ -707,7 +710,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload R8 mapping for this Play build
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle) || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-R8-mapping-${{ github.run_number }}
