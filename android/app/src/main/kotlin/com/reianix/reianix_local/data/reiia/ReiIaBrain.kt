@@ -958,7 +958,7 @@ class ReiIaBrain(
                     "mascote e " +
                     "assistente virtual do ReiAnix, " +
                     "criado pela equipe do Reinan. " +
-                    Meu forte é sua biblioteca local e a " +
+                    "Meu forte é sua biblioteca local e a " +
                     "comunidade do AniList — quer uma " +
                     "recomendação pra hoje?",
                 chips = listOf(
