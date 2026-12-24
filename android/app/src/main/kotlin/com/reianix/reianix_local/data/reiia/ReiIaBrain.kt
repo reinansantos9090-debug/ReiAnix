@@ -21825,7 +21825,7 @@ class ReiIaBrain(
             // frase vence o contexto (print build 10595, Lord
             // apos Oshi respondia Oshi). Sem titulo, pronome
             // segue no contexto pelos caminhos de sempre.
-            if (containsAny(q, "fala a respeito", "o que fala")) {
+            if (Regex("""\b(fala a respeito|o que fala)\b""").containsMatchIn(q)) {
                 val tituloNovo = extractTitleResidual(q)
                     ?.takeIf { titulo ->
                         val ctxTitulo = ctx.communityTitle
@@ -25778,7 +25778,7 @@ class ReiIaBrain(
                 "falando bem", "falando mal", "vale o hype", "galera fala",
             )
             hasGeral = hasHype || containsAny(
-                q, "fala a respeito", "o que fala", "me fala dele", "me fala dela",
+                q, "fala a respeito", "me fala dele", "me fala dela",
                 "comunidade", "o que o pessoal acha", "o que acham de", "o que acham do",
                 "o que acham da", "o que acha de", "o que acha do", "o que acha da",
                 "community thinks", "community think", "what does the community",
