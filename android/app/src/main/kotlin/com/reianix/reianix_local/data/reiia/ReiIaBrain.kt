@@ -3180,421 +3180,14 @@ class ReiIaBrain(
                         !ordinalTemporada
                 }
             }
-            // R10 B03/B10: temporada solta apos nota e
-            // correcao de temporada do MESMO titulo —
-            // executa a nota daquela temporada, nunca
-            // cai no menu nem busca "segunda temporada"
-            // como titulo.
-            val temporadaSolta = Regex(
-                """^(?:e\s+)?(?:nao,?\s*)?(?:a\s+)?""" +
-                    """(primeira|segunda|terceira|quarta|""" +
-                    """quinta|sexta)\s+temporada$""",
-            ).find(q)
-            if (temporadaSolta != null &&
-                ctx.communityTitle != null
-            ) {
-                val n = when (temporadaSolta.groupValues[1]) {
-                    "primeira" -> 1; "segunda" -> 2
-                    "terceira" -> 3; "quarta" -> 4
-                    "quinta" -> 5; else -> 6
-                }
-                val base = ctx.communityTitle.replace(
-                    Regex("""\s+\d+$"""), "",
-                )
-                return communityNotaReply(
-                    q, "$base $n", "nota",
-                    ctx.copy(
-                        communityTitle = null,
-                        communityAniListId = null,
-                    ),
-                    temporadaPedida = true,
-                )
-            }
-            // R10 B03: "o povo gostou mais de qual" apos
-            // temporadas do mesmo titulo compara a nota
-            // das duas de verdade, sem inventar vencedor.
-            if (containsAny(
-                    q, "gostou mais de qual",
-                    "qual gostaram mais",
-                    "qual temporada e melhor",
-                    "qual e melhor das temporadas",
-                ) && ctx.communityTitle != null &&
-                !tituloNovoComunidade() &&
-                !containsAny(q, " ou ")
-            ) {
-                val base = ctx.communityTitle.replace(
-                    Regex("""\s+\d+$"""), "",
-                )
-                val nAtual = Regex("""\s+(\d+)$""")
-                    .find(ctx.communityTitle)
-                    ?.groupValues?.get(1)?.toIntOrNull()
-                    ?: 2
-                val notaBase = gateway.comunidadeNota(
-                    base, knownId = null,
-                    language = ctx.language ?: "pt",
-                )
-                val notaTemp = gateway.comunidadeNota(
-                    "$base $nAtual", knownId = null,
-                    language = ctx.language ?: "pt",
-                )
-                val sBase = (notaBase as? AiResult.Ok)
-                    ?.value?.averageScore
-                val sTemp = (notaTemp as? AiResult.Ok)
-                    ?.value?.averageScore
-                if (sBase != null && sTemp != null) {
-                    val ordNome = listOf(
-                        "primeira", "segunda", "terceira",
-                        "quarta", "quinta", "sexta",
-                    ).getOrElse(nAtual - 1) { "${nAtual}a" }
-                    val veredito = when {
-                        sTemp > sBase ->
-                            "o povo gostou mais da " +
-                                "$ordNome temporada"
-                        sBase > sTemp ->
-                            "o povo gostou mais da " +
-                                "primeira temporada"
-                        else -> "as duas temporadas " +
-                            "tão empatadas na nota"
-                    }
-                    return ReiIaReply(
-                        "Comparando a nota da " +
-                            "comunidade de $base: " +
-                            "$veredito — primeira " +
-                            "temporada com ★ " +
-                            String.format(
-                                Locale("pt", "BR"),
-                                "%.1f", sBase / 10.0,
-                            ) + " e a $ordNome com ★ " +
-                            String.format(
-                                Locale("pt", "BR"),
-                                "%.1f", sTemp / 10.0,
-                            ) + ".",
-                        chips = defaultChips(),
-                        context = ctx,
-                    )
-                }
-            }
-            // R10 B10: "se ainda nao saiu, fala logo"
-            // apos temporada responde daquela temporada
-            // com a nota que existe, sem enrolar.
-            if (containsAny(
-                    q, "ainda nao saiu", "nao saiu ainda",
-                    "ja saiu",
-                ) && ctx.communityTitle != null &&
-                q.split(" ").size <= 8 &&
-                !tituloNovoComunidade()
-            ) {
-                return communityNotaReply(
-                    q, ctx.communityTitle, "nota", ctx,
-                    temporadaPedida = true,
-                )
-            }
-            // R10 R8: retry curto apos consulta de
-            // comunidade re-executa a MESMA consulta
-            // (kind+titulo do contexto), nao vira menu
-            // nem lote. Pendencia de verdade (pausa)
-            // segue o caminho antigo de retry.
-            val retryCurto = q in setOf(
-                "tenta de novo", "tenta de novo ai",
-                "tentar de novo", "de novo",
-                "repete ai", "repete", "vai de novo",
-                // R11 B11: outra vez/novamente e o
-                // mesmo retry, nao titulo novo.
-                "tenta outra vez", "outra vez",
-                "tenta novamente", "novamente",
-                "vai outra vez",
-            ) || Regex(
-                """^(?:vai|tenta|tentar)\s+""" +
-                    """(?:de novo|outra vez|""" +
-                    """novamente)(?:,?\s+mas\s+""" +
-                    """(?:e|eh)\s+(?:a|o)\s+""" +
-                    """(?:nota|reviews?|forum|feed)""" +
-                    """(?:\s+mesmo)?)?$""",
-            ).containsMatchIn(q)
-            if (retryCurto &&
-                ctx.pendingRequest == null &&
-                ctx.suspendedRequest == null &&
-                ctx.communityTitle != null
-            ) {
-                val titulo = ctx.communityTitle
-                // R11 A12: kind nomeado no retry e
-                // ordem ("mas e a nota mesmo").
-                val kindRetry = when {
-                    containsAny(q, "nota") -> "nota"
-                    containsAny(q, "review") -> "review"
-                    containsAny(q, "forum") -> "forum"
-                    containsAny(q, "feed") -> "feed"
-                    else -> ctx.communityKind
-                }
-                return when (kindRetry) {
-                    "review", "reviews" ->
-                        communityReviewsReply(
-                            titulo, 2, "", ctx, 0, false,
-                        )
-                    "forum" -> communityForumReply(
-                        titulo, ctx.communityEpisode,
-                        2, "", ctx, 0, false,
-                    )
-                    "feed" -> communityFeedReply(
-                        titulo, 2, "", ctx, 0,
-                    )
-                    else -> communityNotaReply(
-                        q, titulo, "nota", ctx,
-                    )
-                }
-            }
-            // R10 A08: "voce recomenda <titulo>?" e
-            // opiniao sobre o titulo nomeado, nao pedido
-            // de lista — responde sim/nao pela nota da
-            // comunidade, curto. Genero/qty/fonte na
-            // frase derrubam pro dispatch de lista.
-            val opiniaoTitulo = Regex(
-                """^(?:voce\s+)?(?:recomenda|indica)\s+""" +
-                    """(.+?)(?:\s+fala ai|\s+sem enrolar|""" +
-                    """\s+vale a pena)?$""",
-            ).find(q) ?: Regex(
-                // R11 D11: "presta esse X ou e perda
-                // de tempo" e opiniao do titulo, sem
-                // precisar da palavra recomenda.
-                """^(?:presta|vale a pena(?:\s+ver)?)""" +
-                    """\s+(?:esse\s+|essa\s+|o\s+|a\s+)?""" +
-                    """(.+?)(?:\s+ou\s+(?:e|eh)\s+""" +
-                    """(?:perda|perca) de tempo)?$""",
-            ).find(q)
-            if (opiniaoTitulo != null &&
-                !negacaoVerboRaw &&
-                genreOf(q) == null &&
-                parseQuantity(q) == null &&
-                sourceOf(q) == null &&
-                !containsAny(
-                    q, "nota", "review", "forum", "feed",
-                    "temporada", "episodio", "biblioteca",
-                    "anilist", "outro", "outra", "mais",
-                )
-            ) {
-                val titulo = opiniaoTitulo.groupValues[1]
-                    .trim()
-                    .takeIf {
-                        it.isNotBlank() &&
-                            it !in setOf(
-                                "um anime", "anime", "algo",
-                                "algum", "alguma coisa",
-                                "esse", "essa", "ele", "ela",
-                                "primeiro", "segundo",
-                                "terceiro", "ultimo",
-                            ) && !it.startsWith("um ") &&
-                            !it.startsWith("uma ") &&
-                            // R16: "indica filme pra ver
-                            // com meu namorado hj" e
-                            // pedido de filme, nao opiniao
-                            // sobre titulo "filme".
-                            it != "filme" &&
-                            !it.startsWith("filme ") &&
-                            it != "anime" &&
-                            !it.startsWith("anime ") &&
-                            batch.none { c ->
-                                normalizeInformal(c.title) ==
-                                    it
-                            }
-                    }
-                    ?.let { cleanCommunityTitle(it) ?: it }
-                if (titulo != null) {
-                    val nota = communityNotaReply(
-                        q, titulo, "nota", ctx,
-                    )
-                    // R11 juiz10-3: veredito so com
-                    // nota real e limiar declarado —
-                    // falha/vazio/sem nota nao vira
-                    // "recomendo sim" inventado.
-                    val notaReal = Regex(
-                        """★\s*(\d+)[.,](\d)""",
-                    ).find(nota.text)?.let {
-                        it.groupValues[1].toDouble() +
-                            it.groupValues[2].toDouble() /
-                            10.0
-                    }
-                    // Opiniao presta curta: veredito
-                    // so, sem nota/review nao pedida
-                    // (nota interna so decide o sim/nao).
-                    val nomeOpiniao =
-                        nota.cards.firstOrNull()?.title
-                            ?: titulo
-                    // Print 2026-12-24: sem nota, o motivo
-                    // exato da consulta (nao achei/pausa/
-                    // offline/sem nota) vai na resposta,
-                    // nunca "nao consigo confirmar" seco.
-                    val veredito = when {
-                        notaReal == null -> nota.text
-                        notaReal >= 7.5 ->
-                            "Vale a pena sim — " +
-                                "$nomeOpiniao é bom."
-                        notaReal >= 6.0 ->
-                            "Vale a pena dar uma olhada, " +
-                                "mas sem esperar muito — " +
-                                "$nomeOpiniao é mediano."
-                        else ->
-                            "Eu passaria esse — " +
-                                "$nomeOpiniao não " +
-                                "empolga tanto."
-                    }
-                    return nota.copy(
-                        text = if (notaReal == null) veredito else
-                            veredito +
-                                (if (notaReal >= 6.0)
-                                    opiniaoMotivo(nota.cards.firstOrNull())
-                                else "") +
-                                " Tá com ★ " +
-                                String.format(
-                                    java.util.Locale("pt", "BR"),
-                                    "%.1f", notaReal,
-                                ).replace(".", ",") +
-                                " no AniList.",
-                        chips = defaultChips(),
-                    )
-                }
-            }
-            // R10 D03: instrucao de idioma no fim nao
-            // sequestra o pedido — "me fala de X
-            // respondendo em portugues" executa o
-            // pedido sem a instrucao, em portugues.
-            val semIdioma = q.replace(
-                Regex(
-                    """\s+(respondendo em portugues|""" +
-                        """respondendo em ingles|""" +
-                        """em portugues|in english|""" +
-                        """responde em portugues)$""",
-                ), "",
-            ).trim()
-            if (semIdioma != q &&
-                !containsAny(
-                    q, "nao me fala", "nao fala de",
-                    "nao me conta", "nao conta de",
-                ) && Regex(
-                    """^(me fala de|me conta de|""" +
-                        """fala de|conta de|sobre)\s+\S""",
-                ).containsMatchIn(semIdioma)
-            ) {
-                // R10 D03: titulo japones conhecido
-                // resolve pro nome que a comunidade
-                // conhece, sem perder o pedido.
-                val canonico = semIdioma.replace(
-                    "shingeki no kyojin",
-                    "attack on titan",
-                )
-                val tentativa = replyDispatch(
-                    canonico, personality, session,
-                    memories, memoryEnabled,
-                )
-                val titulo = Regex(
-                    """^(?:me fala de|me conta de|""" +
-                        """fala de|conta de|sobre)\s+(.+)$""",
-                ).find(canonico)?.groupValues?.get(1)
-                    ?.trim()
-                    ?.let { cleanCommunityTitle(it) ?: it }
-                if (titulo == null ||
-                    tentativa.cards.isNotEmpty() ||
-                    tentativa.text.contains(titulo, true) &&
-                    !containsAny(
-                        tentativa.text,
-                        "não fechei", "nao fechei",
-                    )
-                ) return tentativa
-                return communityNotaReply(
-                    canonico, titulo, "nota", ctx,
-                )
-            }
-            // Juiz9-1/R11: negacaoVerbo/kindNovo/
-            // loteBloqueado definidos no topo do
-            // pBC (guarda comum das familias novas).
-            // R10 E09: "deixa um anime pra eu ver
-            // amanha" e pedido de 1 card, nao social.
-            if (containsAny(
-                    q, "deixa um anime", "separa um anime",
-                    "deixa um pra", "guarda um anime",
-                ) && containsAny(
-                    q, "amanha", "depois", "mais tarde",
-                ) && !negacaoVerboRaw &&
-                !containsAny(
-                    q, "nao deixa", "nao guarda",
-                    "nao separa",
-                )
-            ) {
-                val novo = synthesizeRecommend(
-                    personality, session, memories,
-                    memoryEnabled, quantity = 1,
-                    // R11 juiz10-3: explicito manda;
-                    // ctx depois; default so no fim.
-                    genre = genreOf(q) ?: ctx.genre
-                        ?: "Romance",
-                    source = sourceOf(q) ?: ctx.source
-                        ?: "anilist",
-                    seedTitle = null, shortOnly = false,
-                    longOnly = false, trending = false,
-                    excludeShown = true,
-                )
-                if (novo.cards.isNotEmpty()) {
-                    return novo.copy(
-                        text = "Deixei um pra você ver " +
-                            "amanhã: " + novo.text,
-                    )
-                }
-            }
-            // R10 B06: "pausa: nota de X" e interrupcao
-            // com pedido novo — executa o pedido apos
-            // a pausa, sem perder o assunto anterior
-            // do historico pra volta seguinte.
-            if (q.startsWith("pausa ") &&
-                containsAny(
-                    q, "nota", "review", "forum", "feed",
-                )
-            ) {
-                val pedido = q.removePrefix("pausa ")
-                    .trim()
-                val tituloNota = Regex(
-                    """nota (?:de|do|da) (.+)$""",
-                ).find(pedido)?.groupValues?.get(1)
-                    ?.trim()
-                    ?.let { cleanCommunityTitle(it) ?: it }
-                if (tituloNota != null) {
-                    return communityNotaReply(
-                        pedido, tituloNota, "nota", ctx,
-                    )
-                }
-                return replyDispatch(
-                    pedido, personality, session,
-                    memories, memoryEnabled,
-                )
-            }
-            // R10 B05: "esse que voce mandou tem?"
-            // apos restricao de violencia responde do
-            // atributo pedido, sem inventar dado.
-            if (Regex(
-                    """^esse(?: que voce mandou)? tem$""",
-                ).containsMatchIn(q) &&
-                session.history.any {
-                    it.fromUser &&
-                        normalizeInformal(it.text)
-                            .contains("violencia")
-                }
-            ) {
-                val foco = session.focusTitle
-                    ?: ctx.focusTitle
-                    ?: batch.firstOrNull()?.title
-                return ReiIaReply(
-                    "Violência nesse" +
-                        (foco?.let { " ($it)" } ?: "") +
-                        " eu não consigo confirmar " +
-                        "pelo card — não tenho esse " +
-                        "dado aqui, então confere a " +
-                        "classificação antes de ver " +
-                        "com ele.",
-                    chips = defaultChips(),
-                    context = ctx.copy(
-                        pendingOffer = null,
-                        pendingRequest = null,
-                    ),
-                )
-            }
+            // Inicio em funcao membro (anti-DEX):
+            // retorno nao-nulo encerra igual ao return
+            // direto que havia aqui.
+            pBCFamiliasInicio(
+                q, session, personality, memories,
+                memoryEnabled, negacaoVerboRaw,
+                { tituloNovoComunidade() },
+            )?.let { return it }
             // R10 B05: filme pra ver com pai/familia
             // entrega 1 card declarando o filtro de
             // classificacao que nao existe aqui.
@@ -5025,135 +4618,600 @@ class ReiIaBrain(
                     ),
                 )
             }
-            // R10 C06: "mais nada" e fecho, nao "mais"
-            // de lote — tira o fecho e executa o
-            // pedido de comunidade que veio antes.
-            if (containsAny(q, "mais nada", "so isso") &&
-                containsAny(
-                    q, "nota", "review", "forum", "feed",
-                )
-            ) {
-                val limpa = q.replace(
-                    Regex(
-                        """\s+(mais nada|so isso)$""",
-                    ), "",
-                ).replace(
-                    Regex("""^so a nota"""), "qual a nota",
-                ).replace(
-                    Regex("""^a nota"""), "qual a nota",
-                ).trim()
-                val tituloNota = Regex(
-                    """nota (?:de|do|da) (.+)$""",
-                ).find(limpa)?.groupValues?.get(1)
-                    ?.trim()
-                    ?.let { cleanCommunityTitle(it) ?: it }
-                if (tituloNota != null &&
-                    containsAny(limpa, "nota")
-                ) {
-                    return communityNotaReply(
-                        limpa, tituloNota, "nota", ctx,
-                    )
-                }
-                if (limpa != q) {
-                    return replyDispatch(
-                        limpa, personality, session,
-                        memories, memoryEnabled,
-                    )
-                }
+            // Cauda em funcao membro (anti-DEX).
+            return pBCFamiliasCauda(
+                q, q0, session, personality, memories,
+                memoryEnabled, verbosPedido,
+                { verboNegado(it) },
+                { verboPositivoPedido(it) },
+                { clausulaApos(it) },
+                negacaoVerbo, loteBloqueado,
+                novosEliptico, velhosEliptico,
+                correcao.changed,
+            )
+        }
+        return pBCParteFinal()
+    }
+
+    // Quebra anti-DEX (limite de registradores): trecho
+    // inicial do pBCFamiliasReply em funcao membro, sem
+    // mudar comportamento; a funcao local era re-inlinada
+    // pelo R8 e o metodo estourava o gate do DEX.
+    private suspend fun pBCFamiliasInicio(
+        q: String,
+        session: ReiIaSession,
+        personality: ReiIaPersonality,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        negacaoVerboRaw: Boolean,
+        tituloNovoComunidade: () -> Boolean,
+    ): ReiIaReply? {
+        val ctx = session.context
+        val batch = session.history
+            .lastOrNull { it.cards.size > 1 }
+            ?.cards.orEmpty()
+        // R10 B03/B10: temporada solta apos nota e
+        // correcao de temporada do MESMO titulo —
+        // executa a nota daquela temporada, nunca
+        // cai no menu nem busca "segunda temporada"
+        // como titulo.
+        val temporadaSolta = Regex(
+            """^(?:e\s+)?(?:nao,?\s*)?(?:a\s+)?""" +
+                """(primeira|segunda|terceira|quarta|""" +
+                """quinta|sexta)\s+temporada$""",
+        ).find(q)
+        if (temporadaSolta != null &&
+            ctx.communityTitle != null
+        ) {
+            val n = when (temporadaSolta.groupValues[1]) {
+                "primeira" -> 1; "segunda" -> 2
+                "terceira" -> 3; "quarta" -> 4
+                "quinta" -> 5; else -> 6
             }
-            // R10 R8: "volta pra lista anterior" sem
-            // ordinal devolve a lista anterior inteira
-            // da pilha, nao busca o titulo da frase.
-            if (q in setOf(
-                    "volta pra lista anterior",
-                    "volta para lista anterior",
-                    "volta pra lista antiga",
-                    "volta a lista anterior",
-                    "lista anterior", "a lista anterior",
-                )
-            ) {
-                val pilha = ctx.listStack
-                    ?.split("\u0001")
-                    ?.filter { it.isNotBlank() }
-                    .orEmpty()
-                // R11 juiz10: pilha de 1 nao tem
-                // anterior — declara, nao chama a
-                // atual de anterior.
-                if (pilha.size == 1) {
-                    return ReiIaReply(
-                        "Aqui só tem essa lista mesmo, " +
-                            "não tem uma anterior pra " +
-                            "voltar.",
-                        cards = batch,
-                        chips = defaultChips(),
-                        context = ctx,
-                    )
+            val base = ctx.communityTitle.replace(
+                Regex("""\s+\d+$"""), "",
+            )
+            return communityNotaReply(
+                q, "$base $n", "nota",
+                ctx.copy(
+                    communityTitle = null,
+                    communityAniListId = null,
+                ),
+                temporadaPedida = true,
+            )
+        }
+        // R10 B03: "o povo gostou mais de qual" apos
+        // temporadas do mesmo titulo compara a nota
+        // das duas de verdade, sem inventar vencedor.
+        if (containsAny(
+                q, "gostou mais de qual",
+                "qual gostaram mais",
+                "qual temporada e melhor",
+                "qual e melhor das temporadas",
+            ) && ctx.communityTitle != null &&
+            !tituloNovoComunidade() &&
+            !containsAny(q, " ou ")
+        ) {
+            val base = ctx.communityTitle.replace(
+                Regex("""\s+\d+$"""), "",
+            )
+            val nAtual = Regex("""\s+(\d+)$""")
+                .find(ctx.communityTitle)
+                ?.groupValues?.get(1)?.toIntOrNull()
+                ?: 2
+            val notaBase = gateway.comunidadeNota(
+                base, knownId = null,
+                language = ctx.language ?: "pt",
+            )
+            val notaTemp = gateway.comunidadeNota(
+                "$base $nAtual", knownId = null,
+                language = ctx.language ?: "pt",
+            )
+            val sBase = (notaBase as? AiResult.Ok)
+                ?.value?.averageScore
+            val sTemp = (notaTemp as? AiResult.Ok)
+                ?.value?.averageScore
+            if (sBase != null && sTemp != null) {
+                val ordNome = listOf(
+                    "primeira", "segunda", "terceira",
+                    "quarta", "quinta", "sexta",
+                ).getOrElse(nAtual - 1) { "${nAtual}a" }
+                val veredito = when {
+                    sTemp > sBase ->
+                        "o povo gostou mais da " +
+                            "$ordNome temporada"
+                    sBase > sTemp ->
+                        "o povo gostou mais da " +
+                            "primeira temporada"
+                    else -> "as duas temporadas " +
+                        "tão empatadas na nota"
                 }
-                val alvo = pilha.getOrNull(1)
-                if (alvo != null) {
-                    val itens = alvo.split("\n")
-                        .mapNotNull { linha ->
-                            linha.split("|")
-                                .takeIf { it.size >= 4 }
+                return ReiIaReply(
+                    "Comparando a nota da " +
+                        "comunidade de $base: " +
+                        "$veredito — primeira " +
+                        "temporada com ★ " +
+                        String.format(
+                            Locale("pt", "BR"),
+                            "%.1f", sBase / 10.0,
+                        ) + " e a $ordNome com ★ " +
+                        String.format(
+                            Locale("pt", "BR"),
+                            "%.1f", sTemp / 10.0,
+                        ) + ".",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+        }
+        // R10 B10: "se ainda nao saiu, fala logo"
+        // apos temporada responde daquela temporada
+        // com a nota que existe, sem enrolar.
+        if (containsAny(
+                q, "ainda nao saiu", "nao saiu ainda",
+                "ja saiu",
+            ) && ctx.communityTitle != null &&
+            q.split(" ").size <= 8 &&
+            !tituloNovoComunidade()
+        ) {
+            return communityNotaReply(
+                q, ctx.communityTitle, "nota", ctx,
+                temporadaPedida = true,
+            )
+        }
+        // R10 R8: retry curto apos consulta de
+        // comunidade re-executa a MESMA consulta
+        // (kind+titulo do contexto), nao vira menu
+        // nem lote. Pendencia de verdade (pausa)
+        // segue o caminho antigo de retry.
+        val retryCurto = q in setOf(
+            "tenta de novo", "tenta de novo ai",
+            "tentar de novo", "de novo",
+            "repete ai", "repete", "vai de novo",
+            // R11 B11: outra vez/novamente e o
+            // mesmo retry, nao titulo novo.
+            "tenta outra vez", "outra vez",
+            "tenta novamente", "novamente",
+            "vai outra vez",
+        ) || Regex(
+            """^(?:vai|tenta|tentar)\s+""" +
+                """(?:de novo|outra vez|""" +
+                """novamente)(?:,?\s+mas\s+""" +
+                """(?:e|eh)\s+(?:a|o)\s+""" +
+                """(?:nota|reviews?|forum|feed)""" +
+                """(?:\s+mesmo)?)?$""",
+        ).containsMatchIn(q)
+        if (retryCurto &&
+            ctx.pendingRequest == null &&
+            ctx.suspendedRequest == null &&
+            ctx.communityTitle != null
+        ) {
+            val titulo = ctx.communityTitle
+            // R11 A12: kind nomeado no retry e
+            // ordem ("mas e a nota mesmo").
+            val kindRetry = when {
+                containsAny(q, "nota") -> "nota"
+                containsAny(q, "review") -> "review"
+                containsAny(q, "forum") -> "forum"
+                containsAny(q, "feed") -> "feed"
+                else -> ctx.communityKind
+            }
+            return when (kindRetry) {
+                "review", "reviews" ->
+                    communityReviewsReply(
+                        titulo, 2, "", ctx, 0, false,
+                    )
+                "forum" -> communityForumReply(
+                    titulo, ctx.communityEpisode,
+                    2, "", ctx, 0, false,
+                )
+                "feed" -> communityFeedReply(
+                    titulo, 2, "", ctx, 0,
+                )
+                else -> communityNotaReply(
+                    q, titulo, "nota", ctx,
+                )
+            }
+        }
+        // R10 A08: "voce recomenda <titulo>?" e
+        // opiniao sobre o titulo nomeado, nao pedido
+        // de lista — responde sim/nao pela nota da
+        // comunidade, curto. Genero/qty/fonte na
+        // frase derrubam pro dispatch de lista.
+        val opiniaoTitulo = Regex(
+            """^(?:voce\s+)?(?:recomenda|indica)\s+""" +
+                """(.+?)(?:\s+fala ai|\s+sem enrolar|""" +
+                """\s+vale a pena)?$""",
+        ).find(q) ?: Regex(
+            // R11 D11: "presta esse X ou e perda
+            // de tempo" e opiniao do titulo, sem
+            // precisar da palavra recomenda.
+            """^(?:presta|vale a pena(?:\s+ver)?)""" +
+                """\s+(?:esse\s+|essa\s+|o\s+|a\s+)?""" +
+                """(.+?)(?:\s+ou\s+(?:e|eh)\s+""" +
+                """(?:perda|perca) de tempo)?$""",
+        ).find(q)
+        if (opiniaoTitulo != null &&
+            !negacaoVerboRaw &&
+            genreOf(q) == null &&
+            parseQuantity(q) == null &&
+            sourceOf(q) == null &&
+            !containsAny(
+                q, "nota", "review", "forum", "feed",
+                "temporada", "episodio", "biblioteca",
+                "anilist", "outro", "outra", "mais",
+            )
+        ) {
+            val titulo = opiniaoTitulo.groupValues[1]
+                .trim()
+                .takeIf {
+                    it.isNotBlank() &&
+                        it !in setOf(
+                            "um anime", "anime", "algo",
+                            "algum", "alguma coisa",
+                            "esse", "essa", "ele", "ela",
+                            "primeiro", "segundo",
+                            "terceiro", "ultimo",
+                        ) && !it.startsWith("um ") &&
+                        !it.startsWith("uma ") &&
+                        // R16: "indica filme pra ver
+                        // com meu namorado hj" e
+                        // pedido de filme, nao opiniao
+                        // sobre titulo "filme".
+                        it != "filme" &&
+                        !it.startsWith("filme ") &&
+                        it != "anime" &&
+                        !it.startsWith("anime ") &&
+                        batch.none { c ->
+                            normalizeInformal(c.title) ==
+                                it
                         }
-                    if (itens.isNotEmpty()) {
-                        val cards = itens.map { item ->
-                            AiAnimeCard(
-                                item[1].toLongOrNull() ?: 0,
-                                item[3],
-                                aniListId = item[2]
-                                    .toIntOrNull()
-                                    ?.takeIf { it > 0 },
-                            )
-                        }
-                        return ReiIaReply(
-                            "Voltei pra lista anterior: " +
-                                cards.joinToString(", ") {
-                                    it.title
-                                } + ".",
-                            cards = cards,
-                            chips = defaultChips(),
-                            context = ctxLimpo(
-                                cards, cards.firstOrNull(),
-                            ),
+                }
+                ?.let { cleanCommunityTitle(it) ?: it }
+            if (titulo != null) {
+                val nota = communityNotaReply(
+                    q, titulo, "nota", ctx,
+                )
+                // R11 juiz10-3: veredito so com
+                // nota real e limiar declarado —
+                // falha/vazio/sem nota nao vira
+                // "recomendo sim" inventado.
+                val notaReal = Regex(
+                    """★\s*(\d+)[.,](\d)""",
+                ).find(nota.text)?.let {
+                    it.groupValues[1].toDouble() +
+                        it.groupValues[2].toDouble() /
+                        10.0
+                }
+                // Opiniao presta curta: veredito
+                // so, sem nota/review nao pedida
+                // (nota interna so decide o sim/nao).
+                val nomeOpiniao =
+                    nota.cards.firstOrNull()?.title
+                        ?: titulo
+                // Print 2026-12-24: sem nota, o motivo
+                // exato da consulta (nao achei/pausa/
+                // offline/sem nota) vai na resposta,
+                // nunca "nao consigo confirmar" seco.
+                val veredito = when {
+                    notaReal == null -> nota.text
+                    notaReal >= 7.5 ->
+                        "Vale a pena sim — " +
+                            "$nomeOpiniao é bom."
+                    notaReal >= 6.0 ->
+                        "Vale a pena dar uma olhada, " +
+                            "mas sem esperar muito — " +
+                            "$nomeOpiniao é mediano."
+                    else ->
+                        "Eu passaria esse — " +
+                            "$nomeOpiniao não " +
+                            "empolga tanto."
+                }
+                return nota.copy(
+                    text = if (notaReal == null) veredito else
+                        veredito +
+                            (if (notaReal >= 6.0)
+                                opiniaoMotivo(nota.cards.firstOrNull())
+                            else "") +
+                            " Tá com ★ " +
+                            String.format(
+                                java.util.Locale("pt", "BR"),
+                                "%.1f", notaReal,
+                            ).replace(".", ",") +
+                            " no AniList.",
+                    chips = defaultChips(),
+                )
+            }
+        }
+        // R10 D03: instrucao de idioma no fim nao
+        // sequestra o pedido — "me fala de X
+        // respondendo em portugues" executa o
+        // pedido sem a instrucao, em portugues.
+        val semIdioma = q.replace(
+            Regex(
+                """\s+(respondendo em portugues|""" +
+                    """respondendo em ingles|""" +
+                    """em portugues|in english|""" +
+                    """responde em portugues)$""",
+            ), "",
+        ).trim()
+        if (semIdioma != q &&
+            !containsAny(
+                q, "nao me fala", "nao fala de",
+                "nao me conta", "nao conta de",
+            ) && Regex(
+                """^(me fala de|me conta de|""" +
+                    """fala de|conta de|sobre)\s+\S""",
+            ).containsMatchIn(semIdioma)
+        ) {
+            // R10 D03: titulo japones conhecido
+            // resolve pro nome que a comunidade
+            // conhece, sem perder o pedido.
+            val canonico = semIdioma.replace(
+                "shingeki no kyojin",
+                "attack on titan",
+            )
+            val tentativa = replyDispatch(
+                canonico, personality, session,
+                memories, memoryEnabled,
+            )
+            val titulo = Regex(
+                """^(?:me fala de|me conta de|""" +
+                    """fala de|conta de|sobre)\s+(.+)$""",
+            ).find(canonico)?.groupValues?.get(1)
+                ?.trim()
+                ?.let { cleanCommunityTitle(it) ?: it }
+            if (titulo == null ||
+                tentativa.cards.isNotEmpty() ||
+                tentativa.text.contains(titulo, true) &&
+                !containsAny(
+                    tentativa.text,
+                    "não fechei", "nao fechei",
+                )
+            ) return tentativa
+            return communityNotaReply(
+                canonico, titulo, "nota", ctx,
+            )
+        }
+        // Juiz9-1/R11: negacaoVerbo/kindNovo/
+        // loteBloqueado definidos no topo do
+        // pBC (guarda comum das familias novas).
+        // R10 E09: "deixa um anime pra eu ver
+        // amanha" e pedido de 1 card, nao social.
+        if (containsAny(
+                q, "deixa um anime", "separa um anime",
+                "deixa um pra", "guarda um anime",
+            ) && containsAny(
+                q, "amanha", "depois", "mais tarde",
+            ) && !negacaoVerboRaw &&
+            !containsAny(
+                q, "nao deixa", "nao guarda",
+                "nao separa",
+            )
+        ) {
+            val novo = synthesizeRecommend(
+                personality, session, memories,
+                memoryEnabled, quantity = 1,
+                // R11 juiz10-3: explicito manda;
+                // ctx depois; default so no fim.
+                genre = genreOf(q) ?: ctx.genre
+                    ?: "Romance",
+                source = sourceOf(q) ?: ctx.source
+                    ?: "anilist",
+                seedTitle = null, shortOnly = false,
+                longOnly = false, trending = false,
+                excludeShown = true,
+            )
+            if (novo.cards.isNotEmpty()) {
+                return novo.copy(
+                    text = "Deixei um pra você ver " +
+                        "amanhã: " + novo.text,
+                )
+            }
+        }
+        // R10 B06: "pausa: nota de X" e interrupcao
+        // com pedido novo — executa o pedido apos
+        // a pausa, sem perder o assunto anterior
+        // do historico pra volta seguinte.
+        if (q.startsWith("pausa ") &&
+            containsAny(
+                q, "nota", "review", "forum", "feed",
+            )
+        ) {
+            val pedido = q.removePrefix("pausa ")
+                .trim()
+            val tituloNota = Regex(
+                """nota (?:de|do|da) (.+)$""",
+            ).find(pedido)?.groupValues?.get(1)
+                ?.trim()
+                ?.let { cleanCommunityTitle(it) ?: it }
+            if (tituloNota != null) {
+                return communityNotaReply(
+                    pedido, tituloNota, "nota", ctx,
+                )
+            }
+            return replyDispatch(
+                pedido, personality, session,
+                memories, memoryEnabled,
+            )
+        }
+        // R10 B05: "esse que voce mandou tem?"
+        // apos restricao de violencia responde do
+        // atributo pedido, sem inventar dado.
+        if (Regex(
+                """^esse(?: que voce mandou)? tem$""",
+            ).containsMatchIn(q) &&
+            session.history.any {
+                it.fromUser &&
+                    normalizeInformal(it.text)
+                        .contains("violencia")
+            }
+        ) {
+            val foco = session.focusTitle
+                ?: ctx.focusTitle
+                ?: batch.firstOrNull()?.title
+            return ReiIaReply(
+                "Violência nesse" +
+                    (foco?.let { " ($it)" } ?: "") +
+                    " eu não consigo confirmar " +
+                    "pelo card — não tenho esse " +
+                    "dado aqui, então confere a " +
+                    "classificação antes de ver " +
+                    "com ele.",
+                chips = defaultChips(),
+                context = ctx.copy(
+                    pendingOffer = null,
+                    pendingRequest = null,
+                ),
+            )
+        }
+        return null
+    }
+
+    // Quebra anti-DEX (limite de registradores): cauda do
+    // pBCFamiliasReply em funcao membro, sem mudar
+    // comportamento (mesma razao do pBCFamiliasInicio).
+    private suspend fun pBCFamiliasCauda(
+        q: String,
+        q0: String,
+        session: ReiIaSession,
+        personality: ReiIaPersonality,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        verbosPedido: List<MatchResult>,
+        verboNegado: (MatchResult) -> Boolean,
+        verboPositivoPedido: (MatchResult) -> Boolean,
+        clausulaApos: (MatchResult) -> String,
+        negacaoVerbo: Boolean,
+        loteBloqueado: Boolean,
+        novosEliptico: Boolean,
+        velhosEliptico: Boolean,
+        correcaoChanged: Boolean,
+    ): ReiIaReply? {
+        val ctx = session.context
+        val batch = session.history
+            .lastOrNull { it.cards.size > 1 }
+            ?.cards.orEmpty()
+        fun ordIdx(w: String, size: Int): Int? =
+            when (w) {
+                "primeiro", "primeira" -> 0
+                "segundo", "segunda" -> 1
+                "terceiro", "terceira" -> 2
+                "quarto", "quarta" -> 3
+                "quinto", "quinta" -> 4
+                "sexto", "sexta" -> 5
+                "setimo", "setima" -> 6
+                "oitavo", "oitava" -> 7
+                "penultimo", "penultima" -> size - 2
+                "ultimo", "ultima" -> size - 1
+                else -> null
+            }?.takeIf { it in 0 until size }
+        val ordAlt = "primeiro|primeira|segundo|" +
+            "segunda|terceiro|terceira|quarto|" +
+            "quarta|quinto|quinta|sexto|sexta|" +
+            "setimo|setima|oitavo|oitava|" +
+            "penultimo|penultima|ultimo|ultima"
+        fun ctxLimpo(
+            cards: List<AiAnimeCard>,
+            focus: AiAnimeCard?,
+        ) = ctx.copy(
+            pendingOffer = null,
+            pendingOfferQty = null,
+            pendingRequest = null,
+            pendingListChoice = null,
+            focusTitle = focus?.title,
+            focusAnimeId = focus?.animeId
+                ?.takeIf { it > 0 },
+            shownAniListIds = cards
+                .mapNotNull { it.aniListId },
+            shownLocalIds = cards
+                .map { it.animeId }
+                .filter { it > 0 },
+            excludeShownNext = true,
+        )
+        // R10 C06: "mais nada" e fecho, nao "mais"
+        // de lote — tira o fecho e executa o
+        // pedido de comunidade que veio antes.
+        if (containsAny(q, "mais nada", "so isso") &&
+            containsAny(
+                q, "nota", "review", "forum", "feed",
+            )
+        ) {
+            val limpa = q.replace(
+                Regex(
+                    """\s+(mais nada|so isso)$""",
+                ), "",
+            ).replace(
+                Regex("""^so a nota"""), "qual a nota",
+            ).replace(
+                Regex("""^a nota"""), "qual a nota",
+            ).trim()
+            val tituloNota = Regex(
+                """nota (?:de|do|da) (.+)$""",
+            ).find(limpa)?.groupValues?.get(1)
+                ?.trim()
+                ?.let { cleanCommunityTitle(it) ?: it }
+            if (tituloNota != null &&
+                containsAny(limpa, "nota")
+            ) {
+                return communityNotaReply(
+                    limpa, tituloNota, "nota", ctx,
+                )
+            }
+            if (limpa != q) {
+                return replyDispatch(
+                    limpa, personality, session,
+                    memories, memoryEnabled,
+                )
+            }
+        }
+        // R10 R8: "volta pra lista anterior" sem
+        // ordinal devolve a lista anterior inteira
+        // da pilha, nao busca o titulo da frase.
+        if (q in setOf(
+                "volta pra lista anterior",
+                "volta para lista anterior",
+                "volta pra lista antiga",
+                "volta a lista anterior",
+                "lista anterior", "a lista anterior",
+            )
+        ) {
+            val pilha = ctx.listStack
+                ?.split("\u0001")
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            // R11 juiz10: pilha de 1 nao tem
+            // anterior — declara, nao chama a
+            // atual de anterior.
+            if (pilha.size == 1) {
+                return ReiIaReply(
+                    "Aqui só tem essa lista mesmo, " +
+                        "não tem uma anterior pra " +
+                        "voltar.",
+                    cards = batch,
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+            val alvo = pilha.getOrNull(1)
+            if (alvo != null) {
+                val itens = alvo.split("\n")
+                    .mapNotNull { linha ->
+                        linha.split("|")
+                            .takeIf { it.size >= 4 }
+                    }
+                if (itens.isNotEmpty()) {
+                    val cards = itens.map { item ->
+                        AiAnimeCard(
+                            item[1].toLongOrNull() ?: 0,
+                            item[3],
+                            aniListId = item[2]
+                                .toIntOrNull()
+                                ?.takeIf { it > 0 },
                         )
                     }
-                }
-            }
-            // R10 B04: correcao de quantidade apos lote
-            // ("melhor 4") ajusta o total — completa
-            // com novos sem repetir ou corta o lote,
-            // nunca busca "melhor 4" como titulo.
-            val correcaoQty = Regex(
-                """^(?:melhor|quero|manda|faz|deixa)?\s*""" +
-                    """(\d{1,2})$""",
-            ).find(q)?.groupValues?.get(1)?.toIntOrNull()
-                // R11 A10: "completa pra voltar a
-                // ser 3" e a mesma correcao de total.
-                // R12 juiz11-1: completa negado nao
-                // completa ("nao completa pra voltar
-                // a ser 3" vira ack antes); com
-                // positivo depois, vale o positivo.
-                ?: Regex(
-                    """\b(completar|completa|""" +
-                        """complete)\b""" +
-                        """.{0,24}?\bser\s+(\d{1,2})\b""",
-                ).findAll(q).firstOrNull { m ->
-                    verbosPedido.any { v ->
-                        v.range.first ==
-                            m.range.first &&
-                            !verboNegado(v)
-                    }
-                }?.groupValues?.get(2)?.toIntOrNull()
-            if (correcaoQty != null && batch.size >= 2 &&
-                ctx.intent == "recommend" &&
-                correcaoQty in 1..8
-            ) {
-                if (correcaoQty <= batch.size) {
-                    val cards = batch.take(correcaoQty)
                     return ReiIaReply(
-                        "Fechado, deixo só " +
-                            "$correcaoQty: " +
+                        "Voltei pra lista anterior: " +
                             cards.joinToString(", ") {
                                 it.title
                             } + ".",
@@ -5164,934 +5222,978 @@ class ReiIaBrain(
                         ),
                     )
                 }
-                val sessaoNova = session.copy(
-                    context = ctx.copy(
-                        // R11 A10: removido continua
-                        // excluido no complemento.
-                        shownAniListIds =
-                            (ctx.shownAniListIds + batch
-                                .mapNotNull {
-                                    it.aniListId
-                                }).distinct(),
-                        shownLocalIds =
-                            (ctx.shownLocalIds + batch
-                                .map { it.animeId }
-                                .filter { it > 0 })
-                                .distinct(),
-                        excludeShownNext = true,
-                        pendingOffer = null,
-                        pendingRequest = null,
-                    ),
-                )
-                val novo = synthesizeRecommend(
-                    personality, sessaoNova, memories,
-                    memoryEnabled,
-                    quantity = correcaoQty - batch.size,
-                    genre = ctx.genre, source = ctx.source,
-                    seedTitle = null,
-                    shortOnly = ctx.shortOnly,
-                    longOnly = false, trending = false,
-                    excludeShown = true,
-                )
-                val cards = novo.cards.filter { c ->
-                    batch.none { it.title == c.title }
-                }
-                // R11 juiz10: complemento vazio/
-                // parcial declarado — nao promete
-                // total que nao entregou nem cai
-                // no dispatch buscando a frase.
-                val faltam = correcaoQty -
-                    batch.size - cards.size
-                return novo.copy(
-                    text = if (cards.isEmpty()) {
-                        "Não achei mais nenhum pra " +
-                            "completar sem repetir — " +
-                            "ficam os ${batch.size} " +
-                            "que já estavam: " +
-                            batch.joinToString(", ") {
-                                it.title
-                            } + "."
-                    } else if (faltam > 0) {
-                        "Separei mais ${cards.size}: " +
-                            cards.joinToString(", ") {
-                                it.title
-                            } + ". Faltou $faltam pra " +
-                            "fechar $correcaoQty sem " +
-                            "repetir, então o total " +
-                            "ficou ${batch.size + cards.size}."
-                    } else {
-                        "Pra fechar " +
-                            "$correcaoQty no total, " +
-                            "separei mais " +
-                            "${cards.size}: " +
-                            cards.joinToString(", ") {
-                                it.title
-                            } + "."
-                    },
-                    cards = batch + cards,
-                )
             }
-            // R10 B04: "me fala só dos novos" nomeia o
-            // lote mais recente exibido.
-            // R11 juiz10-2: "novos" so com ancora
-            // de lote e sem verbo/qty/genero/fonte
-            // de pedido novo — "manda 3 animes
-            // novos" executa o pedido, nao nomeia
-            // o lote velho.
-            // R12 juiz11-1 + R6 B04: qty colada nos
-            // novos e subconjunto do lote ("me fala
-            // so dos 2 novos" = ultimos 2), nao
-            // pedido novo — pedido novo tem verbo
-            // (manda/quero) ou genero/fonte. Fala
-            // negada bloqueia; positivo que libera
-            // tem que falar dos novos de novo.
-            // Qty lida da ancora, nao parseQuantity:
-            // "so dos novos" nao e qty 2 (dos de
-            // espanhol na tabela de quantidade).
-            val qtyNovos = Regex(
-                """\b(?:dos|das|os|as|esses|essas)""" +
-                    """\s+(\d+|dois|duas|tres|""" +
-                    """quatro|cinco|seis|sete|oito)""" +
-                    """\s+(?:novos|novas)\b""",
-            ).find(q)?.groupValues?.get(1)?.let { n ->
-                n.toIntOrNull() ?: mapOf(
-                    "dois" to 2, "duas" to 2,
-                    "tres" to 3, "quatro" to 4,
-                    "cinco" to 5, "seis" to 6,
-                    "sete" to 7, "oito" to 8,
-                )[n]
-            }
-            // R13 juiz12-1: novos/velhos por
-            // clausula+objeto — positivo so libera
-            // o objeto da clausula dele e depois da
-            // negacao desse objeto ("nao fala so
-            // dos novos, fala dos velhos" nomeia os
-            // velhos; "fala dos velhos, nao fala
-            // dos novos" idem).
-            fun clausulaTem(
-                m: MatchResult, padrao: String,
-            ): Boolean = Regex(padrao)
-                .containsMatchIn(clausulaApos(m))
-            val negNovosPos = verbosPedido.filter { m ->
-                verboNegado(m) && clausulaTem(
-                    m, """\b(?:novos|novas)\b""",
-                )
-            }.maxOfOrNull { it.range.first } ?: -1
-            val novosPositivo = novosEliptico ||
-                verbosPedido.any { m ->
-                m.value in setOf(
-                    "fala", "fale", "falar",
-                ) &&
-                    verboPositivoPedido(m) &&
-                    m.range.first > negNovosPos &&
-                    clausulaTem(
-                        m, """\b(?:novos|novas)\b""",
-                    )
-                }
-            val falaVelhosPositivo = velhosEliptico ||
-                verbosPedido.any { m ->
-                    m.value in setOf(
-                        "fala", "fale", "falar",
-                    ) && verboPositivoPedido(m) &&
-                        clausulaTem(
-                            m,
-                            """\b(?:velhos|velhas|""" +
-                                """antigos|antigas)\b""",
-                        ) && verbosPedido.none { n ->
-                            verboNegado(n) &&
-                                n.range.first >
-                                m.range.first &&
-                                clausulaTem(
-                                    n,
-                                    """\b(?:velhos|""" +
-                                        """velhas|""" +
-                                        """antigos|""" +
-                                        """antigas)\b""",
-                                )
-                        }
-                }
-            if (falaVelhosPositivo &&
-                batch.size >= 2 &&
-                q.split(" ").size <= 14
-            ) {
-                // Velhos = lote anterior: subconjunto
-                // que ja estava antes dos novos
-                // entrarem, ou o lote anterior
-                // inteiro quando trocou de lote.
-                val lotes = session.history
-                    .filter { it.cards.size > 1 }
-                    .map { it.cards }
-                val anterior = lotes.dropLast(1)
-                    .lastOrNull()
-                val velhos = when {
-                    anterior == null -> emptyList()
-                    anterior.all { a ->
-                        batch.any {
-                            it.title == a.title
-                        }
-                    } && anterior.size < batch.size ->
-                        anterior
-                    anterior.none { a ->
-                        batch.any {
-                            it.title == a.title
-                        }
-                    } -> anterior
-                    else -> anterior.filter { a ->
-                        batch.any {
-                            it.title == a.title
-                        }
-                    }
-                }
-                if (velhos.isNotEmpty()) {
-                    return ReiIaReply(
-                        "Os velhos são " +
-                            velhos.joinToString(" e ") {
-                                it.title
-                            } +
-                            " — deixei aqui embaixo.",
-                        cards = velhos,
-                        chips = defaultChips(),
-                        context = ctxLimpo(
-                            velhos,
-                            velhos.firstOrNull(),
-                        ),
-                    )
-                }
-            }
-            if (Regex(
-                    """\b(?:os|esses|essas|dos|das|""" +
-                        """so os|so esses)\s+""" +
-                        """(?:(?:\d+|dois|duas|tres|""" +
-                        """quatro|cinco|seis|sete|""" +
-                        """oito)\s+)?""" +
-                        """(?:novos|novas)\b""",
-                ).containsMatchIn(q) &&
-                batch.size >= 2 &&
-                q.split(" ").size <=
-                (if (novosPositivo) 14 else 8) &&
-                (novosPositivo || negNovosPos < 0) &&
-                (qtyNovos == null ||
-                    qtyNovos in 1..batch.size) &&
-                genreOf(q) == null &&
-                sourceOf(q) == null &&
-                !containsAny(
-                    q, "manda", "quero", "indica",
-                    "recomenda", "passa", "separa",
-                    "arruma", "traz",
-                )
-            ) {
-                val exibidosNovos = qtyNovos
-                    ?.let { batch.takeLast(it) }
-                    ?: batch
-                return ReiIaReply(
-                    "Os novos são " +
-                        exibidosNovos
-                            .joinToString(" e ") {
-                                it.title
-                            } +
-                        " — deixei aqui embaixo.",
-                    cards = exibidosNovos,
-                    chips = defaultChips(),
-                    context = ctxLimpo(
-                        exibidosNovos,
-                        exibidosNovos.firstOrNull(),
-                    ),
-                )
-            }
-            // R11 A13: "qual era o que eu mandei
-            // guardar?" resolve pelo historico —
-            // referente suspenso entre lotes, sem
-            // afirmar que salvou no app.
-            if (containsAny(
-                    q, "mandei guardar", "que eu guardei",
-                    "que voce guardou", "que separei",
-                ) && containsAny(
-                    q, "qual era", "qual e", "qual foi",
-                    "cade", "lembra",
-                )
-            ) {
-                val hist = session.history
-                var guardado: AiAnimeCard? = null
-                for (i in hist.indices.reversed()) {
-                    val msg = hist[i]
-                    if (!msg.fromUser) continue
-                    val n = normalizeInformal(msg.text)
-                    if (!containsAny(
-                            n, "guarda", "separa",
-                            "deixa",
-                        )
-                    ) continue
-                    val ordM = Regex(
-                        """\b($ordAlt)\b""",
-                    ).find(n)?.groupValues?.get(1)
-                    val loteAntes = hist.take(i)
-                        .lastOrNull { it.cards.size > 1 }
-                        ?.cards.orEmpty()
-                    val idx = when {
-                        containsAny(n, "do meio") ->
-                            loteAntes.size / 2
-                        ordM != null ->
-                            ordIdx(ordM, loteAntes.size)
-                        else -> null
-                    }
-                    if (idx != null) {
-                        guardado = loteAntes.getOrNull(idx)
-                        break
-                    }
-                }
-                if (guardado != null) {
-                    return ReiIaReply(
-                        "Era ${guardado.title} — o que " +
-                            "você mandou guardar. Eu só " +
-                            "lembrei dele aqui na " +
-                            "conversa, não salvei nada " +
-                            "no app.",
-                        cards = listOf(guardado),
-                        chips = defaultChips(),
-                        focusTitle = guardado.title,
-                        context = ctx.copy(
-                            focusTitle = guardado.title,
-                            pendingOffer = null,
-                            pendingRequest = null,
-                        ),
-                    )
-                }
-            }
-            // R11 A13: "guarda o segundo pra depois"
-            // nomeia o alvo e declara que e so na
-            // conversa, sem fingir favorito salvo.
-            // R12 juiz11-1: ordinal vale o do match
-            // positivo ("nao guarda o primeiro,
-            // guarda o segundo" guarda o segundo;
-            // "nao quero que guarda o segundo" nao
-            // guarda nada — ack antes).
-            val guardaOrd = Regex(
-                """\b(guardar|guarda|guarde|separa|""" +
-                    """separe|deixa|deixe)\s+""" +
-                    """(?:o\s+|a\s+)?($ordAlt)\b""",
+        }
+        // R10 B04: correcao de quantidade apos lote
+        // ("melhor 4") ajusta o total — completa
+        // com novos sem repetir ou corta o lote,
+        // nunca busca "melhor 4" como titulo.
+        val correcaoQty = Regex(
+            """^(?:melhor|quero|manda|faz|deixa)?\s*""" +
+                """(\d{1,2})$""",
+        ).find(q)?.groupValues?.get(1)?.toIntOrNull()
+            // R11 A10: "completa pra voltar a
+            // ser 3" e a mesma correcao de total.
+            // R12 juiz11-1: completa negado nao
+            // completa ("nao completa pra voltar
+            // a ser 3" vira ack antes); com
+            // positivo depois, vale o positivo.
+            ?: Regex(
+                """\b(completar|completa|""" +
+                    """complete)\b""" +
+                    """.{0,24}?\bser\s+(\d{1,2})\b""",
             ).findAll(q).firstOrNull { m ->
                 verbosPedido.any { v ->
-                    v.range.first == m.range.first &&
+                    v.range.first ==
+                        m.range.first &&
                         !verboNegado(v)
                 }
-            }
-            if (guardaOrd != null && batch.size >= 2) {
-                val idx = ordIdx(
-                    guardaOrd.groupValues[2], batch.size,
+            }?.groupValues?.get(2)?.toIntOrNull()
+        if (correcaoQty != null && batch.size >= 2 &&
+            ctx.intent == "recommend" &&
+            correcaoQty in 1..8
+        ) {
+            if (correcaoQty <= batch.size) {
+                val cards = batch.take(correcaoQty)
+                return ReiIaReply(
+                    "Fechado, deixo só " +
+                        "$correcaoQty: " +
+                        cards.joinToString(", ") {
+                            it.title
+                        } + ".",
+                    cards = cards,
+                    chips = defaultChips(),
+                    context = ctxLimpo(
+                        cards, cards.firstOrNull(),
+                    ),
                 )
-                if (idx != null) {
-                    val card = batch[idx]
-                    return ReiIaReply(
-                        "Guardei aqui na conversa: " +
-                            "${card.title} " +
-                            "(não favoritei no app).",
-                        cards = listOf(card),
-                        chips = defaultChips(),
-                        focusTitle = card.title,
-                        context = ctxLimpo(batch, card),
-                    )
-                }
             }
-            // R11 A10: "o do meio eu ja vi, tira ele"
-            // remove o alvo do lote e declara quem
-            // ficou; completar depois e correcaoQty.
-            // R12 juiz11-1: alvo vale o da clausula
-            // positiva ("nao tira o primeiro, tira
-            // o segundo"); negado sozinho vira ack.
-            val tiraPos = verbosPedido.firstOrNull { m ->
+            val sessaoNova = session.copy(
+                context = ctx.copy(
+                    // R11 A10: removido continua
+                    // excluido no complemento.
+                    shownAniListIds =
+                        (ctx.shownAniListIds + batch
+                            .mapNotNull {
+                                it.aniListId
+                            }).distinct(),
+                    shownLocalIds =
+                        (ctx.shownLocalIds + batch
+                            .map { it.animeId }
+                            .filter { it > 0 })
+                            .distinct(),
+                    excludeShownNext = true,
+                    pendingOffer = null,
+                    pendingRequest = null,
+                ),
+            )
+            val novo = synthesizeRecommend(
+                personality, sessaoNova, memories,
+                memoryEnabled,
+                quantity = correcaoQty - batch.size,
+                genre = ctx.genre, source = ctx.source,
+                seedTitle = null,
+                shortOnly = ctx.shortOnly,
+                longOnly = false, trending = false,
+                excludeShown = true,
+            )
+            val cards = novo.cards.filter { c ->
+                batch.none { it.title == c.title }
+            }
+            // R11 juiz10: complemento vazio/
+            // parcial declarado — nao promete
+            // total que nao entregou nem cai
+            // no dispatch buscando a frase.
+            val faltam = correcaoQty -
+                batch.size - cards.size
+            return novo.copy(
+                text = if (cards.isEmpty()) {
+                    "Não achei mais nenhum pra " +
+                        "completar sem repetir — " +
+                        "ficam os ${batch.size} " +
+                        "que já estavam: " +
+                        batch.joinToString(", ") {
+                            it.title
+                        } + "."
+                } else if (faltam > 0) {
+                    "Separei mais ${cards.size}: " +
+                        cards.joinToString(", ") {
+                            it.title
+                        } + ". Faltou $faltam pra " +
+                        "fechar $correcaoQty sem " +
+                        "repetir, então o total " +
+                        "ficou ${batch.size + cards.size}."
+                } else {
+                    "Pra fechar " +
+                        "$correcaoQty no total, " +
+                        "separei mais " +
+                        "${cards.size}: " +
+                        cards.joinToString(", ") {
+                            it.title
+                        } + "."
+                },
+                cards = batch + cards,
+            )
+        }
+        // R10 B04: "me fala só dos novos" nomeia o
+        // lote mais recente exibido.
+        // R11 juiz10-2: "novos" so com ancora
+        // de lote e sem verbo/qty/genero/fonte
+        // de pedido novo — "manda 3 animes
+        // novos" executa o pedido, nao nomeia
+        // o lote velho.
+        // R12 juiz11-1 + R6 B04: qty colada nos
+        // novos e subconjunto do lote ("me fala
+        // so dos 2 novos" = ultimos 2), nao
+        // pedido novo — pedido novo tem verbo
+        // (manda/quero) ou genero/fonte. Fala
+        // negada bloqueia; positivo que libera
+        // tem que falar dos novos de novo.
+        // Qty lida da ancora, nao parseQuantity:
+        // "so dos novos" nao e qty 2 (dos de
+        // espanhol na tabela de quantidade).
+        val qtyNovos = Regex(
+            """\b(?:dos|das|os|as|esses|essas)""" +
+                """\s+(\d+|dois|duas|tres|""" +
+                """quatro|cinco|seis|sete|oito)""" +
+                """\s+(?:novos|novas)\b""",
+        ).find(q)?.groupValues?.get(1)?.let { n ->
+            n.toIntOrNull() ?: mapOf(
+                "dois" to 2, "duas" to 2,
+                "tres" to 3, "quatro" to 4,
+                "cinco" to 5, "seis" to 6,
+                "sete" to 7, "oito" to 8,
+            )[n]
+        }
+        // R13 juiz12-1: novos/velhos por
+        // clausula+objeto — positivo so libera
+        // o objeto da clausula dele e depois da
+        // negacao desse objeto ("nao fala so
+        // dos novos, fala dos velhos" nomeia os
+        // velhos; "fala dos velhos, nao fala
+        // dos novos" idem).
+        fun clausulaTem(
+            m: MatchResult, padrao: String,
+        ): Boolean = Regex(padrao)
+            .containsMatchIn(clausulaApos(m))
+        val negNovosPos = verbosPedido.filter { m ->
+            verboNegado(m) && clausulaTem(
+                m, """\b(?:novos|novas)\b""",
+            )
+        }.maxOfOrNull { it.range.first } ?: -1
+        val novosPositivo = novosEliptico ||
+            verbosPedido.any { m ->
+            m.value in setOf(
+                "fala", "fale", "falar",
+            ) &&
+                verboPositivoPedido(m) &&
+                m.range.first > negNovosPos &&
+                clausulaTem(
+                    m, """\b(?:novos|novas)\b""",
+                )
+            }
+        val falaVelhosPositivo = velhosEliptico ||
+            verbosPedido.any { m ->
                 m.value in setOf(
-                    "tira", "tire", "tirar", "remove",
-                    "remova", "retira", "exclui",
-                    "exclua",
-                ) && !verboNegado(m)
+                    "fala", "fale", "falar",
+                ) && verboPositivoPedido(m) &&
+                    clausulaTem(
+                        m,
+                        """\b(?:velhos|velhas|""" +
+                            """antigos|antigas)\b""",
+                    ) && verbosPedido.none { n ->
+                        verboNegado(n) &&
+                            n.range.first >
+                            m.range.first &&
+                            clausulaTem(
+                                n,
+                                """\b(?:velhos|""" +
+                                    """velhas|""" +
+                                    """antigos|""" +
+                                    """antigas)\b""",
+                            )
+                    }
             }
-            if (batch.size >= 2 && tiraPos != null) {
-                val restoTira =
-                    q.substring(tiraPos.range.first)
-                val ordM = Regex("""\b($ordAlt)\b""")
-                    .find(restoTira)?.groupValues?.get(1)
-                val focoIdx = batch.indexOfFirst {
-                    it.title == session.focusTitle ||
-                        it.title == ctx.focusTitle
+        if (falaVelhosPositivo &&
+            batch.size >= 2 &&
+            q.split(" ").size <= 14
+        ) {
+            // Velhos = lote anterior: subconjunto
+            // que ja estava antes dos novos
+            // entrarem, ou o lote anterior
+            // inteiro quando trocou de lote.
+            val lotes = session.history
+                .filter { it.cards.size > 1 }
+                .map { it.cards }
+            val anterior = lotes.dropLast(1)
+                .lastOrNull()
+            val velhos = when {
+                anterior == null -> emptyList()
+                anterior.all { a ->
+                    batch.any {
+                        it.title == a.title
+                    }
+                } && anterior.size < batch.size ->
+                    anterior
+                anterior.none { a ->
+                    batch.any {
+                        it.title == a.title
+                    }
+                } -> anterior
+                else -> anterior.filter { a ->
+                    batch.any {
+                        it.title == a.title
+                    }
                 }
-                val alvo = when {
+            }
+            if (velhos.isNotEmpty()) {
+                return ReiIaReply(
+                    "Os velhos são " +
+                        velhos.joinToString(" e ") {
+                            it.title
+                        } +
+                        " — deixei aqui embaixo.",
+                    cards = velhos,
+                    chips = defaultChips(),
+                    context = ctxLimpo(
+                        velhos,
+                        velhos.firstOrNull(),
+                    ),
+                )
+            }
+        }
+        if (Regex(
+                """\b(?:os|esses|essas|dos|das|""" +
+                    """so os|so esses)\s+""" +
+                    """(?:(?:\d+|dois|duas|tres|""" +
+                    """quatro|cinco|seis|sete|""" +
+                    """oito)\s+)?""" +
+                    """(?:novos|novas)\b""",
+            ).containsMatchIn(q) &&
+            batch.size >= 2 &&
+            q.split(" ").size <=
+            (if (novosPositivo) 14 else 8) &&
+            (novosPositivo || negNovosPos < 0) &&
+            (qtyNovos == null ||
+                qtyNovos in 1..batch.size) &&
+            genreOf(q) == null &&
+            sourceOf(q) == null &&
+            !containsAny(
+                q, "manda", "quero", "indica",
+                "recomenda", "passa", "separa",
+                "arruma", "traz",
+            )
+        ) {
+            val exibidosNovos = qtyNovos
+                ?.let { batch.takeLast(it) }
+                ?: batch
+            return ReiIaReply(
+                "Os novos são " +
+                    exibidosNovos
+                        .joinToString(" e ") {
+                            it.title
+                        } +
+                    " — deixei aqui embaixo.",
+                cards = exibidosNovos,
+                chips = defaultChips(),
+                context = ctxLimpo(
+                    exibidosNovos,
+                    exibidosNovos.firstOrNull(),
+                ),
+            )
+        }
+        // R11 A13: "qual era o que eu mandei
+        // guardar?" resolve pelo historico —
+        // referente suspenso entre lotes, sem
+        // afirmar que salvou no app.
+        if (containsAny(
+                q, "mandei guardar", "que eu guardei",
+                "que voce guardou", "que separei",
+            ) && containsAny(
+                q, "qual era", "qual e", "qual foi",
+                "cade", "lembra",
+            )
+        ) {
+            val hist = session.history
+            var guardado: AiAnimeCard? = null
+            for (i in hist.indices.reversed()) {
+                val msg = hist[i]
+                if (!msg.fromUser) continue
+                val n = normalizeInformal(msg.text)
+                if (!containsAny(
+                        n, "guarda", "separa",
+                        "deixa",
+                    )
+                ) continue
+                val ordM = Regex(
+                    """\b($ordAlt)\b""",
+                ).find(n)?.groupValues?.get(1)
+                val loteAntes = hist.take(i)
+                    .lastOrNull { it.cards.size > 1 }
+                    ?.cards.orEmpty()
+                val idx = when {
+                    containsAny(n, "do meio") ->
+                        loteAntes.size / 2
                     ordM != null ->
-                        ordIdx(ordM, batch.size)
-                    // "o do meio eu ja vi, tira ele":
-                    // alvo nomeado antes do verbo.
-                    containsAny(q, "do meio") ->
-                        batch.size / 2
-                    containsAny(
-                        restoTira, "esse", "essa",
-                        "ele", "ela",
-                    ) -> focoIdx.takeIf { it >= 0 }
+                        ordIdx(ordM, loteAntes.size)
                     else -> null
                 }
-                if (alvo != null) {
-                    val restantes = batch
-                        .filterIndexed { i, _ ->
-                            i != alvo
-                        }
-                    return ReiIaReply(
-                        "Tirei ${batch[alvo].title}. " +
-                            "Ficaram ${restantes.size}: " +
-                            restantes.joinToString(", ") {
-                                it.title
-                            } + ".",
-                        cards = restantes,
-                        chips = defaultChips(),
-                        context = ctxLimpo(
-                            restantes,
-                            restantes.firstOrNull(),
-                        ).copy(
-                            shownAniListIds = batch
-                                .mapNotNull {
-                                    it.aniListId
-                                },
-                            shownLocalIds = batch
-                                .map { it.animeId }
-                                .filter { it > 0 },
-                        ),
-                    )
+                if (idx != null) {
+                    guardado = loteAntes.getOrNull(idx)
+                    break
                 }
             }
-            // R11 A06: troca sem lote nem alvo claro
-            // pergunta qual — nunca escolhe o
-            // ultimo calado nem inventa lote.
-            if (batch.size < 2 &&
-                verbosPedido.any {
-                    it.value in setOf(
-                        "troca", "substitui",
-                    ) && verboPositivoPedido(it)
-                } &&
-                Regex(
-                    """\b(?:troca|substitui)\s+""" +
-                        """(?:so\s+)?(?:ele|ela|esse|""" +
-                        """essa)\b""",
-                ).containsMatchIn(q) &&
-                (session.history.lastOrNull {
-                    it.cards.isNotEmpty()
-                }?.cards?.size != 1 ||
-                    ctx.intent == "community")
-            ) {
+            if (guardado != null) {
                 return ReiIaReply(
-                    "Qual deles você quer que eu " +
-                        "troque? Me fala o nome ou " +
-                        "pede uma lista que eu troco " +
-                        "o certo.",
+                    "Era ${guardado.title} — o que " +
+                        "você mandou guardar. Eu só " +
+                        "lembrei dele aqui na " +
+                        "conversa, não salvei nada " +
+                        "no app.",
+                    cards = listOf(guardado),
                     chips = defaultChips(),
+                    focusTitle = guardado.title,
                     context = ctx.copy(
+                        focusTitle = guardado.title,
                         pendingOffer = null,
                         pendingRequest = null,
                     ),
                 )
             }
-            // C02: par boa+ruim e UM pedido, nao dois —
-            // direto no handler de reviews com o
-            // criterio inteiro (splitter nao parte).
-            if (containsAny(q, "review", "resenha") &&
-                containsAny(
-                    q, "boa", "positiva", "good",
-                    "positive",
-                ) && containsAny(
-                    q, "ruim", "negativa", "bad",
-                    "negative",
-                )
-            ) {
-                // Juiz9: ordem invertida (ruim e boa de X)
-                // casa igual; sem "de <titulo>", o foco
-                // de comunidade e o titulo do par.
-                val titulo = Regex(
-                    "(?:boa|ruim|positiva|negativa|" +
-                        "good|bad|positive|negative)" +
-                        "(?:\\s+reviews?)?\\s+" +
-                        "(?:de|do|da|of)\\s+(.+)$",
-                ).find(q)?.groupValues?.get(1)
-                    ?.replace(
-                        Regex(
-                            "\\s+(sem spoiler|em portugues|" +
-                                "in english).*$",
-                        ), "",
-                    )?.trim()
-                    ?.let { cleanCommunityTitle(it) ?: it }
-                    ?.takeIf { it.isNotBlank() }
-                    ?: ctx.communityTitle
-                if (titulo != null) {
-                    return communityReviewsReply(
-                        titulo, 2, "",
-                        ctx.copy(
-                            language = detectUserLanguage(
-                                q, ctx,
-                            ),
-                        ),
-                        0, false, criterio = q,
-                    )
-                }
+        }
+        // R11 A13: "guarda o segundo pra depois"
+        // nomeia o alvo e declara que e so na
+        // conversa, sem fingir favorito salvo.
+        // R12 juiz11-1: ordinal vale o do match
+        // positivo ("nao guarda o primeiro,
+        // guarda o segundo" guarda o segundo;
+        // "nao quero que guarda o segundo" nao
+        // guarda nada — ack antes).
+        val guardaOrd = Regex(
+            """\b(guardar|guarda|guarde|separa|""" +
+                """separe|deixa|deixe)\s+""" +
+                """(?:o\s+|a\s+)?($ordAlt)\b""",
+        ).findAll(q).firstOrNull { m ->
+            verbosPedido.any { v ->
+                v.range.first == m.range.first &&
+                    !verboNegado(v)
             }
-            // D01: compara duracao do lote exibido
-            // pelos episodios do card, no idioma da
-            // pergunta, sem lista nova.
-            // R10: q0 tambem — fuzzy nao pode apagar o
-            // "mais curto" da pergunta (curto -> curte).
-            val querCurto = containsAny(
-                q, "shorter", "mais curto", "mais curta",
-                "menor duracao", "dura menos",
-                // R11 C03: fewer episodes e o mesmo
-                // compara curto em ingles.
-                "fewer episodes", "fewest episodes",
-                "less episodes", "acaba mais rapido",
-                "termina mais rapido",
-            ) || containsAny(
-                q0, "mais curto", "mais curta",
+        }
+        if (guardaOrd != null && batch.size >= 2) {
+            val idx = ordIdx(
+                guardaOrd.groupValues[2], batch.size,
             )
-            val querLongo = containsAny(
-                q, "longer", "mais longo", "mais longa",
-                "maior duracao", "dura mais",
-            ) || containsAny(
-                q0, "mais longo", "mais longa",
-            )
-            // Juiz9-1: compara so com ancora de lote
-            // ("dos dois"/"desses"/which one) ou frase
-            // curta sem titulo nomeado — "frieren ou
-            // naruto" e compara de titulos, nao do lote.
-            val ancoraExplicita = containsAny(
-                q, "dos dois", "das duas", "desses",
-                "dessas", "deles", "delas", "which one",
-                "qual deles", "qual delas",
-            )
-            // R11 juiz10: frase curta com titulo
-            // unico nomeado nao ancora no lote.
-            val semTituloNomeado = q.split(" ").all {
-                it in setOf(
-                    "qual", "e", "eh", "mais", "curto",
-                    "curta", "longo", "longa", "quem",
-                    "o", "a", "which", "one", "is",
-                    "the", "shorter", "longer", "has",
-                    "fewer", "episodes", "acaba",
-                    "rapido", "desses", "dois",
+            if (idx != null) {
+                val card = batch[idx]
+                return ReiIaReply(
+                    "Guardei aqui na conversa: " +
+                        "${card.title} " +
+                        "(não favoritei no app).",
+                    cards = listOf(card),
+                    chips = defaultChips(),
+                    focusTitle = card.title,
+                    context = ctxLimpo(batch, card),
                 )
             }
-            val ancoraLote = ancoraExplicita ||
-                (q.split(" ").size <= 6 &&
-                    !containsAny(q, " ou ") &&
-                    semTituloNomeado)
-            if (batch.size >= 2 && !negacaoVerbo &&
-                (querCurto || querLongo) && ancoraLote &&
-                containsAny(q, "which", "qual", "quem")
-            ) {
-                val comEps = batch.mapNotNull { c ->
-                    c.detail?.let {
-                        Regex("""(\d+)\s+epis""")
-                            .find(it)?.groupValues?.get(1)
-                            ?.toIntOrNull()
-                    }?.let { c to it }
-                }
-                if (comEps.size >= 2) {
-                    val escolhido = if (querCurto) {
-                        comEps.minByOrNull { it.second }
-                    } else comEps.maxByOrNull { it.second }
-                    // Juiz9-1: o outro comparado e o
-                    // extremo oposto, nao o 1o diferente.
-                    val outro = if (querCurto) {
-                        comEps.maxByOrNull { it.second }
-                    } else {
-                        comEps.minByOrNull { it.second }
-                    }
-                    if (escolhido != null && outro != null) {
-                        // So portugues: pedido em ingles
-                        // ("which one is shorter") responde pt.
-                        val texto = run {
-                            "O mais " +
-                                (if (querCurto) {
-                                    "curto"
-                                } else "longo") +
-                                " é ${escolhido.first.title}: " +
-                                "${escolhido.second} " +
-                                "episódios, contra " +
-                                "${outro.second} de " +
-                                "${outro.first.title}."
-                        }
-                        return ReiIaReply(
-                            texto,
-                            cards = listOf(escolhido.first),
-                            chips = defaultChips(),
-                            focusTitle =
-                                escolhido.first.title,
-                            context = ctxLimpo(
-                                batch, escolhido.first,
-                            ),
-                        )
-                    }
-                }
+        }
+        // R11 A10: "o do meio eu ja vi, tira ele"
+        // remove o alvo do lote e declara quem
+        // ficou; completar depois e correcaoQty.
+        // R12 juiz11-1: alvo vale o da clausula
+        // positiva ("nao tira o primeiro, tira
+        // o segundo"); negado sozinho vira ack.
+        val tiraPos = verbosPedido.firstOrNull { m ->
+            m.value in setOf(
+                "tira", "tire", "tirar", "remove",
+                "remova", "retira", "exclui",
+                "exclua",
+            ) && !verboNegado(m)
+        }
+        if (batch.size >= 2 && tiraPos != null) {
+            val restoTira =
+                q.substring(tiraPos.range.first)
+            val ordM = Regex("""\b($ordAlt)\b""")
+                .find(restoTira)?.groupValues?.get(1)
+            val focoIdx = batch.indexOfFirst {
+                it.title == session.focusTitle ||
+                    it.title == ctx.focusTitle
             }
-            // B01 troca: mantem o resto do lote, troca
-            // so o alvo (ordinal/foco/ultimo) por um
-            // novo fora dos exibidos.
-            if (!loteBloqueado && batch.size >= 2 &&
-                (Regex(
-                    """\b(troca|substitui|trocar)\b""",
-                ).containsMatchIn(q) &&
+            val alvo = when {
+                ordM != null ->
+                    ordIdx(ordM, batch.size)
+                // "o do meio eu ja vi, tira ele":
+                // alvo nomeado antes do verbo.
+                containsAny(q, "do meio") ->
+                    batch.size / 2
                 containsAny(
-                    q, "so ele", "so ela", "so esse",
-                    "so essa", "ele por", "ela por",
-                ) || Regex(
-                    """\b(troca|substitui)\s+(?:so\s+)?(?:o\s+|a\s+)?(?:$ordAlt)\b""",
-                ).containsMatchIn(q))
-            ) {
-                // R11: ordinal vale o da clausula
-                // positiva ("nao troca o primeiro,
-                // troca o segundo" troca o segundo).
-                val trocaPos = verbosPedido
-                    .lastOrNull {
-                        it.value in setOf(
-                            "troca", "substitui",
-                        ) && !verboNegado(it)
-                    }?.range?.first ?: 0
-                val ord = Regex("""\b($ordAlt)\b""")
-                    .find(q.substring(trocaPos))
-                    ?.groupValues?.get(1)
-                    ?.let { ordIdx(it, batch.size) }
-                val focoIdx = batch.indexOfFirst {
-                    it.title == session.focusTitle ||
-                        it.title == ctx.focusTitle
-                }
-                // Juiz9-3: sem ordinal nem foco no lote,
-                // re-pergunta qual — nunca troca o
-                // ultimo calado.
-                val alvo = ord ?: focoIdx.takeIf { it >= 0 }
-                if (alvo == null) {
-                    val opcoes = batch.mapIndexed { i, c ->
-                        val nome = listOf(
-                            "primeiro", "segundo",
-                            "terceiro", "quarto", "quinto",
-                            "sexto", "setimo", "oitavo",
-                        ).getOrElse(i) { "${i + 1}o" }
-                        "o $nome (${c.title})"
-                    }.joinToString(", ")
-                    return ReiIaReply(
-                        "Qual deles você quer que eu " +
-                            "troque? Na lista tem " +
-                            "$opcoes.",
-                        chips = listOf(
-                            "Troca o primeiro",
-                            "Troca o último",
-                        ),
-                        context = ctxLimpo(batch, null),
-                    )
-                }
-                val mantidos = batch.filterIndexed {
-                    i, _ -> i != alvo
-                }
-                val sessaoNova = session.copy(
-                    context = ctx.copy(
+                    restoTira, "esse", "essa",
+                    "ele", "ela",
+                ) -> focoIdx.takeIf { it >= 0 }
+                else -> null
+            }
+            if (alvo != null) {
+                val restantes = batch
+                    .filterIndexed { i, _ ->
+                        i != alvo
+                    }
+                return ReiIaReply(
+                    "Tirei ${batch[alvo].title}. " +
+                        "Ficaram ${restantes.size}: " +
+                        restantes.joinToString(", ") {
+                            it.title
+                        } + ".",
+                    cards = restantes,
+                    chips = defaultChips(),
+                    context = ctxLimpo(
+                        restantes,
+                        restantes.firstOrNull(),
+                    ).copy(
                         shownAniListIds = batch
-                            .mapNotNull { it.aniListId },
+                            .mapNotNull {
+                                it.aniListId
+                            },
                         shownLocalIds = batch
                             .map { it.animeId }
                             .filter { it > 0 },
-                        excludeShownNext = true,
-                        pendingOffer = null,
-                        pendingRequest = null,
                     ),
                 )
-                // Juiz9-2: fonte/genero explicitos na
-                // frase da troca sao ordem, nao o ctx.
-                val novo = synthesizeRecommend(
-                    personality, sessaoNova, memories,
-                    memoryEnabled, quantity = 1,
-                    genre = genreOf(q) ?: ctx.genre,
-                    source = sourceOf(q) ?: ctx.source,
-                    seedTitle = null,
-                    shortOnly = ctx.shortOnly,
-                    longOnly = false, trending = false,
-                    excludeShown = true,
-                )
-                val substituto = novo.cards.firstOrNull {
-                    c -> batch.none { it.title == c.title }
-                }
-                val cards = mantidos +
-                    listOfNotNull(substituto)
-                val nomes = mantidos
-                    .joinToString(" e ") { it.title }
-                val texto = "Troquei só " +
-                    "${batch[alvo].title}: mantive " +
-                    nomes + if (substituto != null) {
-                        " e no lugar dele separei " +
-                            "${substituto.title}."
-                    } else {
-                        ". Outro pra por no lugar eu " +
-                            "não achei agora sem repetir."
-                    } + if (containsAny(
-                        q, "final feliz",
-                    )) {
-                        " Final feliz eu não consigo " +
-                            "confirmar pelo card, então " +
-                            "confere antes de fechar nele."
-                    } else ""
-                return ReiIaReply(
-                    texto, cards = cards,
-                    chips = defaultChips(),
-                    focusTitle = substituto?.title,
-                    context = ctxLimpo(cards, substituto),
+            }
+        }
+        // R11 A06: troca sem lote nem alvo claro
+        // pergunta qual — nunca escolhe o
+        // ultimo calado nem inventa lote.
+        if (batch.size < 2 &&
+            verbosPedido.any {
+                it.value in setOf(
+                    "troca", "substitui",
+                ) && verboPositivoPedido(it)
+            } &&
+            Regex(
+                """\b(?:troca|substitui)\s+""" +
+                    """(?:so\s+)?(?:ele|ela|esse|""" +
+                    """essa)\b""",
+            ).containsMatchIn(q) &&
+            (session.history.lastOrNull {
+                it.cards.isNotEmpty()
+            }?.cards?.size != 1 ||
+                ctx.intent == "community")
+        ) {
+            return ReiIaReply(
+                "Qual deles você quer que eu " +
+                    "troque? Me fala o nome ou " +
+                    "pede uma lista que eu troco " +
+                    "o certo.",
+                chips = defaultChips(),
+                context = ctx.copy(
+                    pendingOffer = null,
+                    pendingRequest = null,
+                ),
+            )
+        }
+        // C02: par boa+ruim e UM pedido, nao dois —
+        // direto no handler de reviews com o
+        // criterio inteiro (splitter nao parte).
+        if (containsAny(q, "review", "resenha") &&
+            containsAny(
+                q, "boa", "positiva", "good",
+                "positive",
+            ) && containsAny(
+                q, "ruim", "negativa", "bad",
+                "negative",
+            )
+        ) {
+            // Juiz9: ordem invertida (ruim e boa de X)
+            // casa igual; sem "de <titulo>", o foco
+            // de comunidade e o titulo do par.
+            val titulo = Regex(
+                "(?:boa|ruim|positiva|negativa|" +
+                    "good|bad|positive|negative)" +
+                    "(?:\\s+reviews?)?\\s+" +
+                    "(?:de|do|da|of)\\s+(.+)$",
+            ).find(q)?.groupValues?.get(1)
+                ?.replace(
+                    Regex(
+                        "\\s+(sem spoiler|em portugues|" +
+                            "in english).*$",
+                    ), "",
+                )?.trim()
+                ?.let { cleanCommunityTitle(it) ?: it }
+                ?.takeIf { it.isNotBlank() }
+                ?: ctx.communityTitle
+            if (titulo != null) {
+                return communityReviewsReply(
+                    titulo, 2, "",
+                    ctx.copy(
+                        language = detectUserLanguage(
+                            q, ctx,
+                        ),
+                    ),
+                    0, false, criterio = q,
                 )
             }
-            // A03: "e o que vem depois dele" resolve
-            // pelo foco dentro do lote exibido.
-            if (batch.size >= 2 && containsAny(
-                    q, "depois dele", "depois dela",
-                    "vem depois", "proximo dele",
-                    "seguinte dele",
-                )
-            ) {
-                val focoIdx = batch.indexOfFirst {
-                    it.title == session.focusTitle ||
-                        it.title == ctx.focusTitle
-                }
-                val prox = batch.getOrNull(focoIdx + 1)
-                    .takeIf { focoIdx >= 0 }
-                if (prox != null) {
-                    return ReiIaReply(
-                        "Depois de ${batch[focoIdx].title} " +
-                            "vem ${prox.title}. Tá aqui " +
-                            "o card dele.",
-                        cards = listOf(prox),
-                        chips = defaultChips(),
-                        focusTitle = prox.title,
-                        focusAnimeId = prox.animeId
-                            .takeIf { it > 0 },
-                        context = ctxLimpo(batch, prox),
-                    )
-                }
+        }
+        // D01: compara duracao do lote exibido
+        // pelos episodios do card, no idioma da
+        // pergunta, sem lista nova.
+        // R10: q0 tambem — fuzzy nao pode apagar o
+        // "mais curto" da pergunta (curto -> curte).
+        val querCurto = containsAny(
+            q, "shorter", "mais curto", "mais curta",
+            "menor duracao", "dura menos",
+            // R11 C03: fewer episodes e o mesmo
+            // compara curto em ingles.
+            "fewer episodes", "fewest episodes",
+            "less episodes", "acaba mais rapido",
+            "termina mais rapido",
+        ) || containsAny(
+            q0, "mais curto", "mais curta",
+        )
+        val querLongo = containsAny(
+            q, "longer", "mais longo", "mais longa",
+            "maior duracao", "dura mais",
+        ) || containsAny(
+            q0, "mais longo", "mais longa",
+        )
+        // Juiz9-1: compara so com ancora de lote
+        // ("dos dois"/"desses"/which one) ou frase
+        // curta sem titulo nomeado — "frieren ou
+        // naruto" e compara de titulos, nao do lote.
+        val ancoraExplicita = containsAny(
+            q, "dos dois", "das duas", "desses",
+            "dessas", "deles", "delas", "which one",
+            "qual deles", "qual delas",
+        )
+        // R11 juiz10: frase curta com titulo
+        // unico nomeado nao ancora no lote.
+        val semTituloNomeado = q.split(" ").all {
+            it in setOf(
+                "qual", "e", "eh", "mais", "curto",
+                "curta", "longo", "longa", "quem",
+                "o", "a", "which", "one", "is",
+                "the", "shorter", "longer", "has",
+                "fewer", "episodes", "acaba",
+                "rapido", "desses", "dois",
+            )
+        }
+        val ancoraLote = ancoraExplicita ||
+            (q.split(" ").size <= 6 &&
+                !containsAny(q, " ou ") &&
+                semTituloNomeado)
+        if (batch.size >= 2 && !negacaoVerbo &&
+            (querCurto || querLongo) && ancoraLote &&
+            containsAny(q, "which", "qual", "quem")
+        ) {
+            val comEps = batch.mapNotNull { c ->
+                c.detail?.let {
+                    Regex("""(\d+)\s+epis""")
+                        .find(it)?.groupValues?.get(1)
+                        ?.toIntOrNull()
+                }?.let { c to it }
             }
-            // B01/A03: ordinal + atributo/opiniao do
-            // lote exibido nomeia o card e responde o
-            // atributo sem inventar dado fora do card.
-            val ordPergunta = Regex(
-                """^(?:e\s+)?(?:o|a)\s+($ordAlt)""" +
-                    """(?:\s+ai)?\b(.*)$""",
-            ).find(q)
-            if (ordPergunta != null && batch.size >= 2 &&
-                !containsAny(
-                    q, "nota", "review", "forum",
-                    "temporada", "episodio", "feed",
-                )
-            ) {
-                val resto = ordPergunta.groupValues[2]
-                val atributo = containsAny(
-                    resto, "triste", "pesado", "leve",
-                    "presta", "vale", "bom", "boa",
-                    "chato", "agitado", "final",
-                    "curto", "longo",
-                )
-                val idx = ordIdx(
-                    ordPergunta.groupValues[1],
-                    batch.size,
-                )
-                if (atributo && idx != null) {
-                    val card = batch[idx]
-                    val nomeOrd =
-                        ordPergunta.groupValues[1]
-                    val texto = when {
-                        containsAny(
-                            resto, "triste", "pesado",
-                        ) -> "O $nomeOrd é ${card.title}. " +
-                            "Se ele é muito triste eu " +
-                            "não tenho esse dado " +
-                            "confirmado no card — ele " +
-                            "entrou nessa leva" +
-                            (ctx.genre?.let {
-                                " de ${genrePt(it)}"
-                            } ?: "") +
-                            ". Quer que eu veja o que " +
-                            "as reviews falam do tom " +
-                            "dele?"
-                        containsAny(
-                            resto, "presta", "vale",
-                            "bom", "boa",
-                        ) -> {
-                            // Opiniao presta curta, sem
-                            // nota/review nao pedida.
-                            val notaCard = card.scoreLabel
-                                ?.let {
-                                    Regex(
-                                        """([0-9]+(?:[.,][0-9]+)?)""",
-                                    ).find(it)
-                                }?.groupValues?.get(1)
-                                ?.replace(",", ".")
-                                ?.toDoubleOrNull()
-                            when {
-                                notaCard == null ->
-                                    "O $nomeOrd é " +
-                                        "${card.title}. " +
-                                        "Se é bom, não " +
-                                        "consigo confirmar " +
-                                        "só pelo card."
-                                notaCard >= 7.5 ->
-                                    "O $nomeOrd é " +
-                                        "${card.title} " +
-                                        "e é bom sim."
-                                notaCard >= 6.0 ->
-                                    "O $nomeOrd é " +
-                                        "${card.title}, " +
-                                        "mas é mediano."
-                                else ->
-                                    "O $nomeOrd é " +
-                                        "${card.title}, " +
-                                        "mas não empolga " +
-                                        "tanto."
-                            }
-                        }
-                        else -> "O $nomeOrd é " +
-                            "${card.title}. Esse detalhe " +
-                            "eu não tenho confirmado no " +
-                            "card dele, então não vou " +
-                            "inventar — quer que eu veja " +
-                            "nas reviews?"
+            if (comEps.size >= 2) {
+                val escolhido = if (querCurto) {
+                    comEps.minByOrNull { it.second }
+                } else comEps.maxByOrNull { it.second }
+                // Juiz9-1: o outro comparado e o
+                // extremo oposto, nao o 1o diferente.
+                val outro = if (querCurto) {
+                    comEps.maxByOrNull { it.second }
+                } else {
+                    comEps.minByOrNull { it.second }
+                }
+                if (escolhido != null && outro != null) {
+                    // So portugues: pedido em ingles
+                    // ("which one is shorter") responde pt.
+                    val texto = run {
+                        "O mais " +
+                            (if (querCurto) {
+                                "curto"
+                            } else "longo") +
+                            " é ${escolhido.first.title}: " +
+                            "${escolhido.second} " +
+                            "episódios, contra " +
+                            "${outro.second} de " +
+                            "${outro.first.title}."
                     }
                     return ReiIaReply(
-                        texto, cards = listOf(card),
+                        texto,
+                        cards = listOf(escolhido.first),
                         chips = defaultChips(),
-                        focusTitle = card.title,
-                        focusAnimeId = card.animeId
-                            .takeIf { it > 0 },
-                        context = ctxLimpo(batch, card),
+                        focusTitle =
+                            escolhido.first.title,
+                        context = ctxLimpo(
+                            batch, escolhido.first,
+                        ),
                     )
                 }
             }
-            // E03: "manda outro mais agitado" entrega
-            // outro de verdade, fora dos exibidos/
-            // rejeitados, com o qualificador virando
-            // genero quando ele e claro.
-            // R11: "outro" da clausula negada nao
-            // dispara; vale o match nao negado.
-            val outroPositivo = Regex(
-                """\b(?:manda|quero|passa|indica|""" +
-                    """separa|arruma)\s+""" +
-                    """(?:um\s+|uma\s+)?outr[oa]\b""",
-            ).findAll(q).any { m ->
-                verbosPedido.any { v ->
-                    v.range.first == m.range.first &&
-                        verboPositivoPedido(v)
-                }
-            }
-            if (!loteBloqueado && (outroPositivo ||
-                Regex("""^outr[oa]\s+mais\b""")
-                    .containsMatchIn(q))
-            ) {
-                val exibidos = session.history
-                    .flatMap { it.cards }
-                // Juiz9-2: genero explicito manda;
-                // qualificador de tom so sem genero.
-                val genero = genreOf(q) ?: when {
-                    containsAny(
-                        q, "agitado", "animado",
-                        "movimentado",
-                    ) -> "Action"
-                    containsAny(
-                        q, "leve", "calmo", "tranquilo",
-                    ) -> "Comedy"
-                    containsAny(q, "triste") -> "Drama"
-                    else -> ctx.genre
-                }
-                val sessaoNova = session.copy(
-                    context = ctx.copy(
-                        shownAniListIds = exibidos
-                            .mapNotNull { it.aniListId },
-                        shownLocalIds = exibidos
-                            .map { it.animeId }
-                            .filter { it > 0 },
-                        excludeShownNext = true,
-                        pendingOffer = null,
-                        pendingRequest = null,
-                    ),
-                )
-                val novo = synthesizeRecommend(
-                    personality, sessaoNova, memories,
-                    memoryEnabled,
-                    quantity = parseQuantity(q) ?: 1,
-                    genre = genero,
-                    // Juiz9-2: fonte explicita e ordem
-                    // nos dois sentidos.
-                    source = sourceOf(q) ?: ctx.source
-                        ?: if (
-                            exibidos.any {
-                                it.aniListId != null
-                            }
-                        ) "anilist" else null,
-                    seedTitle = null,
-                    shortOnly = ctx.shortOnly,
-                    longOnly = false, trending = false,
-                    excludeShown = true,
-                )
-                val cards = novo.cards.filter { c ->
-                    exibidos.none { it.title == c.title }
-                }
-                if (cards.isNotEmpty()) {
-                    return novo.copy(
-                        text = "Separei outro pra você. " +
-                            novo.text,
-                        cards = cards,
-                    )
-                }
-            }
-            // A01/A09: pedido explicito qty+genero+
-            // fonte com typo corrigido ou constraint
-            // dublado canoniza — qty/fonte sao ordem,
-            // dublagem declarada sem confirmar.
-            val qtyPedido = parseQuantity(q)
-            val generoPedido = genreOf(q)
-            val fontePedido = sourceOf(q)
-            if ((correcao.changed ||
-                    containsAny(
-                        q, "dublado", "dublada",
-                        "curtinho", "curtinha",
-                    )
-                ) && !negacaoVerbo &&
-                qtyPedido != null &&
-                generoPedido != null &&
-                fontePedido != null &&
-                containsAny(
-                    q, "quero", "manda", "indica",
-                    "recomenda", "passa", "separa",
-                    "sugere",
-                ) && !containsAny(
-                    q, "nota", "review", "forum",
-                    "temporada", "episodio", "mais",
-                ) && q.split(" ").size <= 14
-            ) {
-                val canonico = buildString {
-                    append("recomenda $qtyPedido de ")
-                    append(genrePt(generoPedido))
-                    append(
-                        if (fontePedido == "library") {
-                            " da minha biblioteca"
-                        } else " de fora",
-                    )
-                    if (containsAny(
-                            q, "curtinho", "curtinha",
-                        )
-                    ) append(" curtinho")
-                }
-                val r = replyDispatch(
-                    canonico, personality, session,
-                    memories, memoryEnabled,
-                )
-                return if (containsAny(
-                        q, "dublado", "dublada",
-                    ) && r.cards.isNotEmpty()
-                ) {
-                    r.copy(
-                        text = r.text +
-                            " Dublagem eu não consigo " +
-                            "confirmar pelo card, então " +
-                            "confere se tá dublado " +
-                            "antes de fechar nele.",
-                    )
-                } else r
-            }
-            return null
         }
-        return pBCParteFinal()
+        // B01 troca: mantem o resto do lote, troca
+        // so o alvo (ordinal/foco/ultimo) por um
+        // novo fora dos exibidos.
+        if (!loteBloqueado && batch.size >= 2 &&
+            (Regex(
+                """\b(troca|substitui|trocar)\b""",
+            ).containsMatchIn(q) &&
+            containsAny(
+                q, "so ele", "so ela", "so esse",
+                "so essa", "ele por", "ela por",
+            ) || Regex(
+                """\b(troca|substitui)\s+(?:so\s+)?(?:o\s+|a\s+)?(?:$ordAlt)\b""",
+            ).containsMatchIn(q))
+        ) {
+            // R11: ordinal vale o da clausula
+            // positiva ("nao troca o primeiro,
+            // troca o segundo" troca o segundo).
+            val trocaPos = verbosPedido
+                .lastOrNull {
+                    it.value in setOf(
+                        "troca", "substitui",
+                    ) && !verboNegado(it)
+                }?.range?.first ?: 0
+            val ord = Regex("""\b($ordAlt)\b""")
+                .find(q.substring(trocaPos))
+                ?.groupValues?.get(1)
+                ?.let { ordIdx(it, batch.size) }
+            val focoIdx = batch.indexOfFirst {
+                it.title == session.focusTitle ||
+                    it.title == ctx.focusTitle
+            }
+            // Juiz9-3: sem ordinal nem foco no lote,
+            // re-pergunta qual — nunca troca o
+            // ultimo calado.
+            val alvo = ord ?: focoIdx.takeIf { it >= 0 }
+            if (alvo == null) {
+                val opcoes = batch.mapIndexed { i, c ->
+                    val nome = listOf(
+                        "primeiro", "segundo",
+                        "terceiro", "quarto", "quinto",
+                        "sexto", "setimo", "oitavo",
+                    ).getOrElse(i) { "${i + 1}o" }
+                    "o $nome (${c.title})"
+                }.joinToString(", ")
+                return ReiIaReply(
+                    "Qual deles você quer que eu " +
+                        "troque? Na lista tem " +
+                        "$opcoes.",
+                    chips = listOf(
+                        "Troca o primeiro",
+                        "Troca o último",
+                    ),
+                    context = ctxLimpo(batch, null),
+                )
+            }
+            val mantidos = batch.filterIndexed {
+                i, _ -> i != alvo
+            }
+            val sessaoNova = session.copy(
+                context = ctx.copy(
+                    shownAniListIds = batch
+                        .mapNotNull { it.aniListId },
+                    shownLocalIds = batch
+                        .map { it.animeId }
+                        .filter { it > 0 },
+                    excludeShownNext = true,
+                    pendingOffer = null,
+                    pendingRequest = null,
+                ),
+            )
+            // Juiz9-2: fonte/genero explicitos na
+            // frase da troca sao ordem, nao o ctx.
+            val novo = synthesizeRecommend(
+                personality, sessaoNova, memories,
+                memoryEnabled, quantity = 1,
+                genre = genreOf(q) ?: ctx.genre,
+                source = sourceOf(q) ?: ctx.source,
+                seedTitle = null,
+                shortOnly = ctx.shortOnly,
+                longOnly = false, trending = false,
+                excludeShown = true,
+            )
+            val substituto = novo.cards.firstOrNull {
+                c -> batch.none { it.title == c.title }
+            }
+            val cards = mantidos +
+                listOfNotNull(substituto)
+            val nomes = mantidos
+                .joinToString(" e ") { it.title }
+            val texto = "Troquei só " +
+                "${batch[alvo].title}: mantive " +
+                nomes + if (substituto != null) {
+                    " e no lugar dele separei " +
+                        "${substituto.title}."
+                } else {
+                    ". Outro pra por no lugar eu " +
+                        "não achei agora sem repetir."
+                } + if (containsAny(
+                    q, "final feliz",
+                )) {
+                    " Final feliz eu não consigo " +
+                        "confirmar pelo card, então " +
+                        "confere antes de fechar nele."
+                } else ""
+            return ReiIaReply(
+                texto, cards = cards,
+                chips = defaultChips(),
+                focusTitle = substituto?.title,
+                context = ctxLimpo(cards, substituto),
+            )
+        }
+        // A03: "e o que vem depois dele" resolve
+        // pelo foco dentro do lote exibido.
+        if (batch.size >= 2 && containsAny(
+                q, "depois dele", "depois dela",
+                "vem depois", "proximo dele",
+                "seguinte dele",
+            )
+        ) {
+            val focoIdx = batch.indexOfFirst {
+                it.title == session.focusTitle ||
+                    it.title == ctx.focusTitle
+            }
+            val prox = batch.getOrNull(focoIdx + 1)
+                .takeIf { focoIdx >= 0 }
+            if (prox != null) {
+                return ReiIaReply(
+                    "Depois de ${batch[focoIdx].title} " +
+                        "vem ${prox.title}. Tá aqui " +
+                        "o card dele.",
+                    cards = listOf(prox),
+                    chips = defaultChips(),
+                    focusTitle = prox.title,
+                    focusAnimeId = prox.animeId
+                        .takeIf { it > 0 },
+                    context = ctxLimpo(batch, prox),
+                )
+            }
+        }
+        // B01/A03: ordinal + atributo/opiniao do
+        // lote exibido nomeia o card e responde o
+        // atributo sem inventar dado fora do card.
+        val ordPergunta = Regex(
+            """^(?:e\s+)?(?:o|a)\s+($ordAlt)""" +
+                """(?:\s+ai)?\b(.*)$""",
+        ).find(q)
+        if (ordPergunta != null && batch.size >= 2 &&
+            !containsAny(
+                q, "nota", "review", "forum",
+                "temporada", "episodio", "feed",
+            )
+        ) {
+            val resto = ordPergunta.groupValues[2]
+            val atributo = containsAny(
+                resto, "triste", "pesado", "leve",
+                "presta", "vale", "bom", "boa",
+                "chato", "agitado", "final",
+                "curto", "longo",
+            )
+            val idx = ordIdx(
+                ordPergunta.groupValues[1],
+                batch.size,
+            )
+            if (atributo && idx != null) {
+                val card = batch[idx]
+                val nomeOrd =
+                    ordPergunta.groupValues[1]
+                val texto = when {
+                    containsAny(
+                        resto, "triste", "pesado",
+                    ) -> "O $nomeOrd é ${card.title}. " +
+                        "Se ele é muito triste eu " +
+                        "não tenho esse dado " +
+                        "confirmado no card — ele " +
+                        "entrou nessa leva" +
+                        (ctx.genre?.let {
+                            " de ${genrePt(it)}"
+                        } ?: "") +
+                        ". Quer que eu veja o que " +
+                        "as reviews falam do tom " +
+                        "dele?"
+                    containsAny(
+                        resto, "presta", "vale",
+                        "bom", "boa",
+                    ) -> {
+                        // Opiniao presta curta, sem
+                        // nota/review nao pedida.
+                        val notaCard = card.scoreLabel
+                            ?.let {
+                                Regex(
+                                    """([0-9]+(?:[.,][0-9]+)?)""",
+                                ).find(it)
+                            }?.groupValues?.get(1)
+                            ?.replace(",", ".")
+                            ?.toDoubleOrNull()
+                        when {
+                            notaCard == null ->
+                                "O $nomeOrd é " +
+                                    "${card.title}. " +
+                                    "Se é bom, não " +
+                                    "consigo confirmar " +
+                                    "só pelo card."
+                            notaCard >= 7.5 ->
+                                "O $nomeOrd é " +
+                                    "${card.title} " +
+                                    "e é bom sim."
+                            notaCard >= 6.0 ->
+                                "O $nomeOrd é " +
+                                    "${card.title}, " +
+                                    "mas é mediano."
+                            else ->
+                                "O $nomeOrd é " +
+                                    "${card.title}, " +
+                                    "mas não empolga " +
+                                    "tanto."
+                        }
+                    }
+                    else -> "O $nomeOrd é " +
+                        "${card.title}. Esse detalhe " +
+                        "eu não tenho confirmado no " +
+                        "card dele, então não vou " +
+                        "inventar — quer que eu veja " +
+                        "nas reviews?"
+                }
+                return ReiIaReply(
+                    texto, cards = listOf(card),
+                    chips = defaultChips(),
+                    focusTitle = card.title,
+                    focusAnimeId = card.animeId
+                        .takeIf { it > 0 },
+                    context = ctxLimpo(batch, card),
+                )
+            }
+        }
+        // E03: "manda outro mais agitado" entrega
+        // outro de verdade, fora dos exibidos/
+        // rejeitados, com o qualificador virando
+        // genero quando ele e claro.
+        // R11: "outro" da clausula negada nao
+        // dispara; vale o match nao negado.
+        val outroPositivo = Regex(
+            """\b(?:manda|quero|passa|indica|""" +
+                """separa|arruma)\s+""" +
+                """(?:um\s+|uma\s+)?outr[oa]\b""",
+        ).findAll(q).any { m ->
+            verbosPedido.any { v ->
+                v.range.first == m.range.first &&
+                    verboPositivoPedido(v)
+            }
+        }
+        if (!loteBloqueado && (outroPositivo ||
+            Regex("""^outr[oa]\s+mais\b""")
+                .containsMatchIn(q))
+        ) {
+            val exibidos = session.history
+                .flatMap { it.cards }
+            // Juiz9-2: genero explicito manda;
+            // qualificador de tom so sem genero.
+            val genero = genreOf(q) ?: when {
+                containsAny(
+                    q, "agitado", "animado",
+                    "movimentado",
+                ) -> "Action"
+                containsAny(
+                    q, "leve", "calmo", "tranquilo",
+                ) -> "Comedy"
+                containsAny(q, "triste") -> "Drama"
+                else -> ctx.genre
+            }
+            val sessaoNova = session.copy(
+                context = ctx.copy(
+                    shownAniListIds = exibidos
+                        .mapNotNull { it.aniListId },
+                    shownLocalIds = exibidos
+                        .map { it.animeId }
+                        .filter { it > 0 },
+                    excludeShownNext = true,
+                    pendingOffer = null,
+                    pendingRequest = null,
+                ),
+            )
+            val novo = synthesizeRecommend(
+                personality, sessaoNova, memories,
+                memoryEnabled,
+                quantity = parseQuantity(q) ?: 1,
+                genre = genero,
+                // Juiz9-2: fonte explicita e ordem
+                // nos dois sentidos.
+                source = sourceOf(q) ?: ctx.source
+                    ?: if (
+                        exibidos.any {
+                            it.aniListId != null
+                        }
+                    ) "anilist" else null,
+                seedTitle = null,
+                shortOnly = ctx.shortOnly,
+                longOnly = false, trending = false,
+                excludeShown = true,
+            )
+            val cards = novo.cards.filter { c ->
+                exibidos.none { it.title == c.title }
+            }
+            if (cards.isNotEmpty()) {
+                return novo.copy(
+                    text = "Separei outro pra você. " +
+                        novo.text,
+                    cards = cards,
+                )
+            }
+        }
+        // A01/A09: pedido explicito qty+genero+
+        // fonte com typo corrigido ou constraint
+        // dublado canoniza — qty/fonte sao ordem,
+        // dublagem declarada sem confirmar.
+        val qtyPedido = parseQuantity(q)
+        val generoPedido = genreOf(q)
+        val fontePedido = sourceOf(q)
+        if ((correcaoChanged ||
+                containsAny(
+                    q, "dublado", "dublada",
+                    "curtinho", "curtinha",
+                )
+            ) && !negacaoVerbo &&
+            qtyPedido != null &&
+            generoPedido != null &&
+            fontePedido != null &&
+            containsAny(
+                q, "quero", "manda", "indica",
+                "recomenda", "passa", "separa",
+                "sugere",
+            ) && !containsAny(
+                q, "nota", "review", "forum",
+                "temporada", "episodio", "mais",
+            ) && q.split(" ").size <= 14
+        ) {
+            val canonico = buildString {
+                append("recomenda $qtyPedido de ")
+                append(genrePt(generoPedido))
+                append(
+                    if (fontePedido == "library") {
+                        " da minha biblioteca"
+                    } else " de fora",
+                )
+                if (containsAny(
+                        q, "curtinho", "curtinha",
+                    )
+                ) append(" curtinho")
+            }
+            val r = replyDispatch(
+                canonico, personality, session,
+                memories, memoryEnabled,
+            )
+            return if (containsAny(
+                    q, "dublado", "dublada",
+                ) && r.cards.isNotEmpty()
+            ) {
+                r.copy(
+                    text = r.text +
+                        " Dublagem eu não consigo " +
+                        "confirmar pelo card, então " +
+                        "confere se tá dublado " +
+                        "antes de fechar nele.",
+                )
+            } else r
+        }
+        return null
     }
 
     // pAJ: pendencia executavel — correcao/meta/
