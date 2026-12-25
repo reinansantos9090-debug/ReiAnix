@@ -206,9 +206,18 @@ class ReiAbQaTest {
             )
         }
         val tela = fonte("ui/reiia", "ReiIaScreen.kt")
+        // Registro so do turno automatizado: dentro de
+        // if (teste != null) o smart cast dispensa o ?. e
+        // a sessao do deep link vai como session_id E
+        // teste_session (pareamento A/B). Literal exato:
+        // nao afrouxar p/ aceitar sessao de outra origem.
         assertTrue(
-            "tela nao passa teste?.session ao registro",
-            "testeSession = teste?.session" in tela,
+            "tela nao passa teste.session ao registro",
+            "testeSession = teste.session" in tela,
+        )
+        assertTrue(
+            "session_id nao e a sessao do teste",
+            "sessionId = teste.session" in tela,
         )
     }
 

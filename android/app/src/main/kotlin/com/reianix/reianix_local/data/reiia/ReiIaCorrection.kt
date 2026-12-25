@@ -444,10 +444,14 @@ object ReiIaCorrection {
         if (rejectedGenre != null &&
             candidate.cards.any { rejectedGenre in it.genres }
         ) return false
+        val firstFocus = first.focusTitle ?: first.context?.communityTitle
         val sameAsFirst = candidate.text.trim() == first.text.trim() &&
             ctx?.communityKind == first.context?.communityKind &&
             ctx?.source == first.context?.source &&
-            sameTitle(focus, first.focusTitle ?: first.context?.communityTitle)
+            // Sem foco dos dois lados tambem e "igual a primeira":
+            // sameTitle(null, null) e false (nao prova titulo), e
+            // isso deixava a 2a passada identica ser aceita.
+            (focus == firstFocus || sameTitle(focus, firstFocus))
         return !sameAsFirst
     }
 

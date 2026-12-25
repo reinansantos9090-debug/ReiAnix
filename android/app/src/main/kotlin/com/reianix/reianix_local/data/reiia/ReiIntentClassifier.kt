@@ -1534,9 +1534,23 @@ object ReiIntentClassifier {
             ) formaCap = true
         }
         if (formaCap) {
-            return listOf(
-                "__forma_capacidade__", "__forma_capacidade__",
-            )
+            // Forma capacidade x tema comunidade e ambiguo
+            // ("consegue ver as reviews"): a forma segue
+            // vencendo o argmax, mas a marca tematica entra
+            // junto pra margem nao virar confianca indevida
+            // e a regra atual decidir (classifyOrNull null).
+            return if (s.any { it in COMUNIDADE_MARCA }) {
+                listOf(
+                    "__forma_capacidade__",
+                    "__forma_capacidade__",
+                    "__marca_comunidade__",
+                )
+            } else {
+                listOf(
+                    "__forma_capacidade__",
+                    "__forma_capacidade__",
+                )
+            }
         }
         val pessoal = s.any { it in PESSOAL }
         if (pessoal && s.any { it in HISTORICO }) {
@@ -1556,10 +1570,40 @@ object ReiIntentClassifier {
         if (!pessoal && s.any { it in OBRA }) {
             out += "__fato_da_obra__"
         }
-        if (("voce" in s && "acha" in s) || "opiniao" in s ||
+        // "mais ou menos" avaliativo e opiniao ("esse
+        // anime e mais ou menos"); aproximacao de
+        // quantidade ("quantos episodios, mais ou menos")
+        // nao e, dai a guarda quant*/obra.
+        var hedgeAvaliativo = false
+        for (i in 0 until tokens.size - 2) {
+            if (tokens[i] == "mais" &&
+                tokens[i + 1] == "ou" &&
+                tokens[i + 2] == "menos"
+            ) {
+                hedgeAvaliativo = true
+                break
+            }
+        }
+        if (hedgeAvaliativo &&
+            tokens.none { it.startsWith("quant") } &&
+            s.none { it in OBRA }
+        ) {
+            out += "__marca_opiniao__"
+        } else if (("voce" in s && "acha" in s) ||
+            "opiniao" in s ||
             ("vale" in s && "pena" in s)
         ) {
             out += "__marca_opiniao__"
+        }
+        // "onde eu acho/vejo/encontro ..." e navegacao
+        // no app, nao historico pessoal: sem a marca, o
+        // __pessoal_historico__ de "que ja vi" puxava pra
+        // memoria. "eu ja vi esse" (sem onde) segue memoria.
+        if (tokens.firstOrNull() == "onde" &&
+            tokens.drop(1).take(3)
+                .any { it in NAVEGACAO_APP }
+        ) {
+            out += "__marca_ajuda_app__"
         }
         return out
     }
@@ -1594,6 +1638,9 @@ object ReiIntentClassifier {
         "episodios", "temporadas", "capitulos", "volumes",
         "autor", "estudio", "sinopse", "ano", "estreou",
         "lancou", "dublagem", "abertura",
+    )
+    private val NAVEGACAO_APP = setOf(
+        "acho", "vejo", "encontro",
     )
 
     /** Normalização leve: caixa, acento, pontuação, alongamento

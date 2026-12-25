@@ -14,15 +14,21 @@ import org.junit.Test
  * Sem ui-test no unit test (so androidTest), o contrato de
  * tela e verificado na fonte de ReiIaScreen.kt, tolerante a
  * implementacao: nao exige nome de composable novo, exige o
- * comportamento — chip da mensagem RENDERIZADO (hoje ele so e
- * guardado em chips = reply.chips e nunca aparece), chip
+ * comportamento — chip da mensagem RENDERIZADO (bug real
+ * 10634: ele so era guardado em chips = reply.chips e nunca
+ * aparecia; corrigido na tela, nao neste contrato), chip
  * PEQUENO (altura <= 40dp ou chip do Material, fonte <= 14sp),
- * navegacao SO a pedido (clique no card; nunca automatica ao
- * responder), toque no chip envia o texto do chip, destino
- * interno (nada de sair pro AniList/navegador) e entrada do
- * modo de teste injetando pergunta pelo send() normal,
- * protegida por flag. Comportamento do Brain fica em
- * ReiCaixinhaQaHarnessTest.
+ * navegacao SO a pedido (clique no card/caixinha; nunca
+ * automatica ao responder), toque no chip envia o texto do
+ * chip pelo mesmo send(), destino interno primeiro (AniList
+ * so fallback EXTERNAL honesto, frente4 F6) e entrada do modo
+ * de teste (ReiTesteSender/ReiTesteBus) injetando pergunta
+ * pelo send() normal. Contrato velho corrigido em
+ * 2026-12-25 (CI bd960a5, 6 falhas): onOpenLinkBox e clique
+ * legitimo, ACTION_VIEW de fallback nao e saida automatica e
+ * o modo teste nao se chama modoTeste/testMode — cada troca
+ * abaixo exige a prova do comportamento real, nao afrouxa.
+ * Comportamento do Brain fica em ReiCaixinhaQaHarnessTest.
  */
 class ReiCaixinhaUiContractTest {
 
@@ -115,10 +121,21 @@ class ReiCaixinhaUiContractTest {
     fun `toque no chip envia o texto do chip`() {
         val fonte = tela()
         val bloco = janela(fonte, "message.chips")
+        // Toque chama o callback com o texto do chip...
         assertTrue(
             "chip sem acao de enviar: toque tem que " +
-                "chamar send(<texto do chip>)",
-            Regex("send\\s*\\(").containsMatchIn(bloco))
+                "chamar onSendChip(chip)",
+            bloco.contains("onSendChip(chip)"))
+        // ...e a fiacao da lista entrega esse texto ao
+        // mesmo send() da pergunta digitada (onSend do
+        // campo) e do modo teste, sem caminho paralelo.
+        assertTrue(
+            "onSendChip nao ligado ao send() normal",
+            fonte.contains(
+                "onSendChip = { chip -> send(chip) }"))
+        assertTrue(
+            "send() do campo sumiu: chip nao e o mesmo caminho",
+            fonte.contains("onSend = { send(draft) }"))
         println("QA6-UI chip-envia PASS")
     }
 
@@ -138,7 +155,9 @@ class ReiCaixinhaUiContractTest {
             idx = fonte.indexOf("LaunchedEffect", idx + 1)
         }
         // Toda navegacao nasce de clique/pedido: janela
-        // anterior contem onOpenCard/clickable/onClick.
+        // anterior contem onOpenCard/onOpenLinkBox (clique
+        // na caixinha, callback novo da aba interna)/
+        // clickable/onClick.
         var nav = fonte.indexOf(".navigate(")
         assertTrue("sem navegacao de card na tela", nav >= 0)
         while (nav >= 0) {
@@ -149,6 +168,7 @@ class ReiCaixinhaUiContractTest {
                     fonte.substring(nav, minOf(
                         fonte.length, nav + 120)),
                 antes.contains("onOpenCard") ||
+                    antes.contains("onOpenLinkBox") ||
                     antes.contains("clickable") ||
                     antes.contains("onClick"))
             nav = fonte.indexOf(".navigate(", nav + 1)
@@ -159,9 +179,6 @@ class ReiCaixinhaUiContractTest {
     @Test
     fun `caixinha abre destino interno nao sai do app`() {
         val fonte = tela()
-        assertFalse("saiu pro navegador/AniList direto",
-            fonte.contains("ACTION_VIEW") ||
-                fonte.contains("anilist.co"))
         val bloco = janela(fonte, "onOpenCard = {",
             antes = 0, depois = 900)
         assertTrue(
@@ -171,32 +188,61 @@ class ReiCaixinhaUiContractTest {
                     "interna|internal",
                 RegexOption.IGNORE_CASE,
             ).containsMatchIn(bloco))
+        // Caixinha: rota interna PRIMEIRO; sair pro AniList
+        // e so o fallback EXTERNAL honesto (frente4 F6:
+        // sem id/URL fora do padrao, nunca rota inventada),
+        // nunca o caminho de quem tem identidade interna.
+        val caixa = janela(fonte, "onOpenLinkBox = {",
+            antes = 0, depois = 1400)
+        val rota = caixa.indexOf("reiCommunity(box)")
+        val navega = caixa.indexOf(".navigate(route)")
+        val fallback = caixa.indexOf("ACTION_VIEW")
+        assertTrue(
+            "caixinha sem rota interna reiCommunity: $caixa",
+            rota >= 0 && navega > rota)
+        assertTrue(
+            "fallback externo antes/sem rota interna: $caixa",
+            fallback > navega &&
+                caixa.contains(
+                    "else if (box.url.startsWith(" +
+                        "\"https://anilist.co/\"))"))
+        // Um unico ACTION_VIEW na tela: o fallback acima.
+        // Outro seria saida nova sem contrato.
+        assertTrue(
+            "ACTION_VIEW fora do fallback da caixinha",
+            fonte.split("ACTION_VIEW").size - 1 == 1)
         println("QA6-UI destino-interno PASS")
     }
 
     @Test
     fun `modo teste entra pergunta pelo send normal`() {
         val fontes = fonteReiIa()
-        val tudo = fontes.values.joinToString("\n")
-        val flag = Regex(
-            "modoTeste|testMode|autoTeste|" +
-                "testeAutomatizado|modoDeTeste",
-            RegexOption.IGNORE_CASE)
+        val fonte = tela()
+        // O modo teste real nao e flag modoTeste/testMode:
+        // e a fila ReiTesteBus (pedido assinado, so build
+        // reiTest) consumida por ReiTesteSender em
+        // ReiTesteUi.kt, um por vez e so com Rei livre.
+        val testeUi = fontes["ReiTesteUi.kt"]
+            ?: fail("ReiTesteUi.kt nao encontrado: " +
+                fontes.keys).let { "" }
         assertTrue(
-            "modo de teste nao existe na tela do Rei: " +
-                "falta flag/entrada (modoTeste/testMode/...)",
-            flag.containsMatchIn(tudo))
+            "ReiTesteSender nao consome a fila ReiTesteBus",
+            testeUi.contains("ReiTesteBus.queue") &&
+                testeUi.contains("ReiTesteBus.consume") &&
+                testeUi.contains("onAsk(head, newSession)"))
         // A pergunta da bateria entra pelo mesmo send() da
         // digitada (mesmo Brain/historico), nao por caminho
-        // paralelo que nao e o Rei de verdade.
-        val m = flag.find(tudo)!!
-        val bloco = tudo.substring(
-            maxOf(0, m.range.first - 400),
-            minOf(tudo.length, m.range.first + 3000))
+        // paralelo que nao e o Rei de verdade: call site
+        // do ReiTesteSender na tela chama send(head...).
+        val bloco = janela(fonte, "ReiTesteSender(",
+            antes = 0, depois = 700)
         assertTrue(
             "modo teste nao injeta pergunta via send(): " +
                 bloco.take(300),
-            Regex("send\\s*\\(").containsMatchIn(bloco))
+            bloco.contains("send(head.question, head)"))
+        assertTrue(
+            "send() do campo sumiu: teste nao e o mesmo caminho",
+            fonte.contains("onSend = { send(draft) }"))
         println("QA6-UI modo-teste-entra PASS")
     }
 

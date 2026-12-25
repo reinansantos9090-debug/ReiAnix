@@ -106,14 +106,34 @@ object ReiIaHistoryWindow {
         val inferred = inferLinkIdentity(box.url)
         val kind: ReiLinkKind
         val itemId: Int?
-        if (box.kind != ReiLinkKind.EXTERNAL &&
-            (box.itemId ?: 0) > 0
-        ) {
-            kind = box.kind
-            itemId = box.itemId
-        } else {
-            kind = inferred.first
-            itemId = inferred.second
+        when {
+            box.kind != ReiLinkKind.EXTERNAL &&
+                (box.itemId ?: 0) > 0 -> {
+                kind = box.kind
+                itemId = box.itemId
+            }
+            // Id presente mas invalido (0/negativo): a
+            // identidade foi negada, nao ressuscita da URL
+            // (rotaInterna: sem id valido, sem rota interna
+            // inventada). Kind fica, itemId vira null.
+            box.itemId != null -> {
+                kind = box.kind
+                itemId = null
+            }
+            // Caixinha de formato novo (mediaId so existe
+            // nela) marcada EXTERNAL sem itemId: externa de
+            // proposito, nao infere rota da URL. So a antiga
+            // (sem mediaId, so t/s/u e exibicao) infere
+            // kind/id da URL, como no historico legado.
+            box.kind == ReiLinkKind.EXTERNAL &&
+                box.mediaId != null -> {
+                kind = ReiLinkKind.EXTERNAL
+                itemId = null
+            }
+            else -> {
+                kind = inferred.first
+                itemId = inferred.second
+            }
         }
         box.copy(
             title = box.title.take(MAX_LINK_TITLE),

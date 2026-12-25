@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +58,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1022,6 +1024,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         )
             },
             onPersist = { persist(it) },
+            // Chip de sugestao tocado entra como pergunta
+            // digitada: mesmo send() do campo e do modo teste.
+            onSendChip = { chip -> send(chip) },
         )
 
         ReiIaInputBar(
@@ -1066,6 +1071,7 @@ private fun ReiAvatar(size: androidx.compose.ui.unit.Dp) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MessageBubble(
     message: ReiIaMessage,
@@ -1075,6 +1081,10 @@ private fun MessageBubble(
     onDismissMemory: () -> Unit,
     onOpenCard: (AiAnimeCard) -> Unit = {},
     onOpenLinkBox: (ReiLinkBox) -> Unit = {},
+    // Chips so na ultima resposta do Rei e com ele livre:
+    // chip antigo nao reenvia pedido fora de contexto.
+    showChips: Boolean = false,
+    onSendChip: (String) -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -1131,6 +1141,45 @@ private fun MessageBubble(
                         ).forEach { box ->
                             ReiLinkBoxCard(box) { onOpenLinkBox(it) }
                         }
+                    }
+                }
+                if (showChips && message.chips.isNotEmpty()) {
+                    // Chips de sugestao da resposta (bug real
+                    // 10634: eram guardados em chips =
+                    // reply.chips e nunca desenhados). Pequenos
+                    // estilo Nyx; tocar envia o texto do chip
+                    // pelo mesmo send() da pergunta digitada,
+                    // nada executa sozinho ao responder.
+                    FlowRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(8.dp),
+                        verticalArrangement =
+                            Arrangement.spacedBy(8.dp),
+                    ) {
+                        message.chips
+                            .take(ReiIaHistoryWindow.MAX_CHIPS)
+                            .forEach { chip ->
+                                SuggestionChip(
+                                    onClick = {
+                                        onSendChip(chip)
+                                    },
+                                    label = {
+                                        Text(
+                                            chip,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow =
+                                                TextOverflow
+                                                    .Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(
+                                            min = 32.dp,
+                                            max = 40.dp,
+                                        ),
+                                )
+                            }
                     }
                 }
                 message.memoryProposal?.let { fact ->
@@ -1861,6 +1910,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
     celebrating: Boolean,
     onExpandWindow: () -> Unit,
     onPersist: (ReiIaState) -> Unit,
+    onSendChip: (String) -> Unit,
 ) {
     val linkBoxContext = LocalContext.current
     LazyColumn(
@@ -1939,6 +1989,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                     searching = searchShown,
                     celebrating = celebrating,
                 ),
+                showChips = !busy && !message.fromUser &&
+                    message.id == messages.lastOrNull()?.id,
+                onSendChip = onSendChip,
                 onConfirmMemory = { fact ->
                     if (busy) return@MessageBubble
                     val base = state ?: return@MessageBubble

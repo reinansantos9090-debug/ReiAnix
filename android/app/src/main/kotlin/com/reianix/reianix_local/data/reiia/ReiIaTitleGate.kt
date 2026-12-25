@@ -54,7 +54,11 @@ object ReiIaTitleGate {
     fun normalize(s: String): String =
         Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("[^a-z0-9:;x ]"), " ")
+            // ";" / ":" de titulo (Steins;Gate, Re:Zero) viram espaco,
+            // igual ao normalizeInformal do Brain (R6): manter colava
+            // "steins;gate" num token so e o fuzzy nunca casava
+            // "stains gate" com o candidato real.
+            .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
 
     /** Fonetica leve pt-BR + letra dobrada colapsada, so p/ comparar. */
@@ -140,7 +144,14 @@ object ReiIaTitleGate {
         }
         if (r.isEmpty() || r in NOT_TITLE) return null
         val ts = r.split(" ")
-        if (ts.all { it in NOT_TITLE || it.all { c -> c.isDigit() } }) return null
+        // Residual so de kind/pronome/artigo ("as reviews dele") e
+        // continuacao do foco, nunca titulo novo: o marcador "e ..."
+        // capturava isso como titulo e matava o contexto.
+        if (ts.all {
+                it in NOT_TITLE || it in KIND_WORDS ||
+                    it.all { c -> c.isDigit() }
+            }
+        ) return null
         if (ts.size > 8) return null
         return r
     }
@@ -434,7 +445,15 @@ object ReiIaTitleGate {
 
     private fun tokenMatch(query: String, cand: String, anchored: Boolean): Double? {
         val a = phonetic(query); val b = phonetic(cand)
-        if (a == b) return 1.0
+        if (a == b) {
+            // Igual so na fonetica (letra dobrada colapsada, y->i,
+            // ph->f) nao e exato: "bal" nao pode valer 1.0 contra
+            // "ball" e vencer "balx" sem margem — perto e pergunta.
+            // Penaliza como 1 edicao, igual ao caminho de typo.
+            val nq = normalize(query); val nc = normalize(cand)
+            if (nq == nc) return 1.0
+            return 1.0 - 1.0 / max(nq.length, nc.length)
+        }
         val len = max(a.length, b.length)
         val edits = ReiIaFuzzy.damerauLevenshtein(a, b, 3)
         val sim = 1.0 - edits.toDouble() / len
