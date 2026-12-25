@@ -23405,7 +23405,7 @@ class ReiIaBrain(
                 "personagem", "personagens", "protagonista", "autor",
                 "autora", "estudio", "diretor", "dublador", "lancou",
                 "estreou", "acabou", "terminou", "quantos episodios",
-                "reianix", "ajustes", "configuracoes", "wallpaper",
+                "reianix", "ajustes", "configuracoes", "wallpaper", "papel de parede",
                 "pastas", "pasta", "player", "favorito", "favoritos",
                 "historico", "app", "voce", "seu nome", "sua idade",
                 "memoria", "lembra que", "guarda que",
@@ -38476,7 +38476,7 @@ class ReiIaBrain(
         if (containsAny(q, "minha biblioteca", "da biblioteca", "na biblioteca")) return false
         val m = Regex(
             """^(?:qual|quais)(?: e| sao)? (?:o|a|os|as) """ +
-                """(?:\\d+ |um |uma |dois |duas |tres |quatro |cinco |seis |sete |oito )?""" +
+                """(?:\d+ |um |uma |dois |duas |tres |quatro |cinco |seis |sete |oito )?""" +
                 """(.+? )?(?:mais bem|melhor) avaliad[oa]s?""" +
                 """(?: do anilist| no anilist| de fora)?(?: ai| por favor)?$""",
         ).matchEntire(q) ?: return false
@@ -39947,11 +39947,11 @@ class ReiIaBrain(
             if (containsAny(
                     q, "como funciona", "o que e o", "o que e a", "para que serve",
                     "pra que serve", "onde fica", "onde encontro", "onde esta o botao",
-                    "como uso", "como eu uso",
+                    "como uso", "como eu uso", "como mudo", "como troco", "como muda", "como troca",
                 ) && containsAny(
                     q, "continuar assistindo", "minha lista", "favoritos", "colecoes",
                     "atualizar biblioteca", "biblioteca", "colecionador", "conquistas",
-                    "wallpaper", "pastas",
+                    "wallpaper", "papel de parede", "pastas",
                 )
             ) {
                 val entry = knowledge.bestFor(q)
@@ -40843,7 +40843,7 @@ class ReiIaBrain(
                 }.map { it.third }.distinct()
                     .filter { it !in avoidedGenres(q) }
             val extraGenre: String? = when {
-                containsAny(q, "comedia romantica", "comedia romantico") &&
+                containsAny(q, "comedia romantica", "comedia romantico", "comedias romanticas", "comedia romanticas", "comedias romantica") &&
                     !containsAny(q, "sem comedia", "sem romance", "nada de comedia", "nada de romance") ->
                     if (genre == "Comedy") "Romance" else "Comedy"
                 containsAny(q, "romance comedia", "romantica comedia", "romantico comedia") &&
