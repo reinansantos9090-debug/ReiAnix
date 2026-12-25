@@ -61,6 +61,66 @@ sealed interface ReiProfessorResposta {
 }
 
 object ReiProfessorGemini {
+    /**
+     * Modelos validos conferidos na doc oficial Google AI em
+     * 2026-12-25: gemini-2.0-flash esta DESLIGADO (shut down)
+     * e respondia 404 no aparelho do Reinan. Primario estavel
+     * com faixa gratis; fallbacks estaveis se um der 404.
+     * Fonte: ai.google.dev/gemini-api/docs/models
+     */
+    val MODELOS: List<String> = listOf(
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite",
+    )
+
+    fun urlModelo(modelo: String): String =
+        "https://generativelanguage.googleapis.com" +
+            "/v1beta/models/" + modelo + ":generateContent"
+
+    fun motivoErro(
+        code: Int,
+        modelo: String,
+        detalhe: String = "",
+    ): String {
+        val extra = detalhe.trim().take(160)
+            .takeIf { it.isNotBlank() }
+            ?.let { " Detalhe do Google: $it" }.orEmpty()
+        return when (code) {
+            404 -> "modelo $modelo não existe ou foi " +
+                "desligado pelo Google (erro 404); não é " +
+                "problema da sua chave.$extra"
+            400, 403 -> "o Google recusou a chave ou o " +
+                "pedido (erro $code) no modelo $modelo.$extra"
+            429 -> "cota do Gemini acabou por hoje " +
+                "(erro 429, modelo $modelo).$extra"
+            else -> "Gemini respondeu erro $code no " +
+                "modelo $modelo.$extra"
+        }
+    }
+
+    /** Escolhe modelo flash de texto da lista oficial. */
+    fun escolherModeloDaLista(json: String): String? {
+        val nomes = Regex(
+            "\"name\"\s*:\s*\"models/([^\"]+)\"",
+        ).findAll(json).map { it.groupValues[1] }.toList()
+        val metodos = Regex(
+            "\"supportedGenerationMethods\"\s*:\s*\[([^]]*)]",
+        ).findAll(json).map { it.groupValues[1] }.toList()
+        val candidatos = nomes.filterIndexed { i, nome ->
+            "flash" in nome &&
+                listOf(
+                    "image", "tts", "live", "audio",
+                    "embedding", "preview",
+                ).none { it in nome } &&
+                (metodos.getOrNull(i)
+                    ?.contains("generateContent") ?: true)
+        }
+        return MODELOS.firstOrNull { it in candidatos }
+            ?: candidatos.firstOrNull()
+    }
+
     /** Baixa confianca = resposta generica/recusa do local. */
     fun baixaConfianca(textoResposta: String): Boolean {
         val t = textoResposta.lowercase()
@@ -184,6 +244,100 @@ object ReiProfessorGemini {
             "\",\"pergunta_canonica\":\"" +
             esc(i.perguntaCanonica) + "\"}"
 
+    private data class Tentativa(
+        val code: Int,
+        val resultado: ReiProfessorResposta,
+    )
+
+    private fun gerarNoModelo(
+        promptTexto: String,
+        chave: String,
+        modelo: String,
+    ): Tentativa {
+        val conn = URL(urlModelo(modelo))
+            .openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 30000
+        conn.doOutput = true
+        conn.setRequestProperty(
+            "Content-Type", "application/json",
+        )
+        // Chave so no cabecalho, nunca na URL/log.
+        conn.setRequestProperty("x-goog-api-key", chave)
+        val body = JSONObject().put(
+            "contents",
+            org.json.JSONArray().put(
+                JSONObject().put(
+                    "parts",
+                    org.json.JSONArray().put(
+                        JSONObject().put(
+                            "text", promptTexto,
+                        ),
+                    ),
+                ),
+            ),
+        ).toString()
+        conn.outputStream.use {
+            it.write(body.toByteArray(Charsets.UTF_8))
+        }
+        val code = conn.responseCode
+        val texto = (if (code in 200..299) {
+            conn.inputStream
+        } else conn.errorStream)
+            ?.bufferedReader()?.readText().orEmpty()
+        if (code !in 200..299) {
+            val detalhe = runCatching {
+                JSONObject(texto)
+                    .optJSONObject("error")
+                    ?.optString("message").orEmpty()
+            }.getOrDefault("")
+            return Tentativa(
+                code,
+                ReiProfessorResposta.Falha(
+                    motivoErro(code, modelo, detalhe),
+                ),
+            )
+        }
+        val resposta = JSONObject(texto)
+            .optJSONArray("candidates")
+            ?.optJSONObject(0)
+            ?.optJSONObject("content")
+            ?.optJSONArray("parts")
+            ?.optJSONObject(0)
+            ?.optString("text").orEmpty()
+        return Tentativa(
+            code,
+            if (resposta.isBlank()) {
+                ReiProfessorResposta.Falha(
+                    "professor não devolveu resposta " +
+                        "(modelo $modelo)",
+                )
+            } else ReiProfessorResposta.Ok(resposta),
+        )
+    }
+
+    private fun listarModeloDisponivel(
+        chave: String,
+    ): String? = runCatching {
+        val conn = URL(
+            "https://generativelanguage.googleapis.com" +
+                "/v1beta/models",
+        ).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 30000
+        conn.setRequestProperty("x-goog-api-key", chave)
+        if (conn.responseCode !in 200..299) {
+            null
+        } else {
+            escolherModeloDaLista(
+                conn.inputStream.bufferedReader()
+                    .readText(),
+            )
+        }
+    }.getOrNull()
+
     private suspend fun gerar(
         promptTexto: String,
         chave: String,
@@ -194,64 +348,30 @@ object ReiProfessorGemini {
             )
         }
         runCatching {
-            val url = URL(
-                "https://generativelanguage.googleapis.com" +
-                    "/v1beta/models/gemini-2.0-flash" +
-                    ":generateContent",
-            )
-            val conn = url.openConnection() as HttpURLConnection
-            conn.requestMethod = "POST"
-            conn.connectTimeout = 15000
-            conn.readTimeout = 30000
-            conn.doOutput = true
-            conn.setRequestProperty(
-                "Content-Type", "application/json",
-            )
-            conn.setRequestProperty("x-goog-api-key", chave)
-            val body = JSONObject().put(
-                "contents",
-                org.json.JSONArray().put(
-                    JSONObject().put(
-                        "parts",
-                        org.json.JSONArray().put(
-                            JSONObject().put(
-                                "text", promptTexto,
-                            ),
-                        ),
-                    ),
-                ),
-            ).toString()
-            conn.outputStream.use {
-                it.write(body.toByteArray(Charsets.UTF_8))
-            }
-            val code = conn.responseCode
-            val texto = (if (code in 200..299) {
-                conn.inputStream
-            } else conn.errorStream)
-                ?.bufferedReader()?.readText().orEmpty()
-            when {
-                code == 429 -> ReiProfessorResposta.Falha(
-                    "cota do Gemini acabou por hoje",
+            var ultima: ReiProfessorResposta =
+                ReiProfessorResposta.Falha(
+                    "professor não respondeu",
                 )
-                code !in 200..299 ->
-                    ReiProfessorResposta.Falha(
-                        "Gemini respondeu erro $code",
-                    )
-                else -> {
-                    val resposta = JSONObject(texto)
-                        .optJSONArray("candidates")
-                        ?.optJSONObject(0)
-                        ?.optJSONObject("content")
-                        ?.optJSONArray("parts")
-                        ?.optJSONObject(0)
-                        ?.optString("text").orEmpty()
-                    if (resposta.isBlank()) {
-                        ReiProfessorResposta.Falha(
-                            "professor não devolveu resposta",
-                        )
-                    } else ReiProfessorResposta.Ok(resposta)
+            // 404 = modelo desligado/inexistente: tenta o
+            // proximo modelo valido, sem culpar a chave.
+            for (modelo in MODELOS) {
+                val t = gerarNoModelo(
+                    promptTexto, chave, modelo,
+                )
+                if (t.code != 404) {
+                    return@runCatching t.resultado
                 }
+                ultima = t.resultado
             }
+            // Todos conhecidos deram 404: pergunta ao Google
+            // quais modelos existem pra esta chave.
+            val daLista = listarModeloDisponivel(chave)
+            if (daLista != null && daLista !in MODELOS) {
+                return@runCatching gerarNoModelo(
+                    promptTexto, chave, daLista,
+                ).resultado
+            }
+            ultima
         }.getOrElse {
             ReiProfessorResposta.Falha(
                 "sem internet ou professor não respondeu",

@@ -66,6 +66,47 @@ class ReiProfessorGeminiTest {
         assertFalse("chave" in licao)
     }
 
+    @Test fun modeloValidoNaoDesligado() {
+        // Regressao 10702: gemini-2.0-flash desligado = 404
+        // no A15 do Reinan. Primario tem que ser modelo vivo.
+        assertFalse(
+            ReiProfessorGemini.MODELOS.any {
+                it.startsWith("gemini-2.0")
+            },
+        )
+        assertEquals(
+            "gemini-3.8-flash",
+            ReiProfessorGemini.MODELOS.first(),
+        )
+        assertEquals(
+            "https://generativelanguage.googleapis.com" +
+                "/v1beta/models/gemini-3.8-flash" +
+                ":generateContent",
+            ReiProfessorGemini.urlModelo(
+                ReiProfessorGemini.MODELOS.first(),
+            ),
+        )
+        val motivo = ReiProfessorGemini.motivoErro(
+            404, "gemini-2.0-flash",
+        )
+        assertTrue("desligado" in motivo)
+        assertTrue("não é problema da sua chave" in motivo)
+        val lista = "{\"models\":[" +
+            "{\"name\":\"models/gemini-2.0-flash\"," +
+            "\"supportedGenerationMethods\":" +
+            "[\"generateContent\"]}," +
+            "{\"name\":\"models/gemini-3.1-flash-lite\"," +
+            "\"supportedGenerationMethods\":" +
+            "[\"generateContent\"]}," +
+            "{\"name\":\"models/gemini-3.8-flash-image\"," +
+            "\"supportedGenerationMethods\":" +
+            "[\"generateContent\"]}]}"
+        assertEquals(
+            "gemini-3.1-flash-lite",
+            ReiProfessorGemini.escolherModeloDaLista(lista),
+        )
+    }
+
     @Test fun parseInterpretacaoELicaoSemChave() {
         val i = ReiProfessorGemini.parse(
             "```json {\"intencao\":\"recomendar\"," +
