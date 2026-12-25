@@ -995,6 +995,15 @@ class ReiIaBrain(
                 "voce e uma ia", "voce e ia",
                 "voce e um robo", "voce e robo",
                 "quem te criou", "quem criou voce",
+                "quem e que criou voce",
+                "quem foi que criou voce",
+                "quem e que te criou", "quem foi que te criou",
+                "quem te fez", "quem fez voce",
+                "quem e que fez voce", "quem e seu criador",
+                "seu criador", "quem te desenvolveu",
+                "quem desenvolveu voce",
+                "voce foi criado por quem",
+                "foi criado por quem",
             )
         ) {
             // Identidade canonica (IDENTIDADE_REI):
@@ -8222,7 +8231,15 @@ class ReiIaBrain(
                 """^(?:quem e voce|voce e quem|""" +
                     """qual (?:e )?seu nome|""" +
                     """como voce se chama|o que voce e|""" +
-                    """se apresenta|se apresente)$""",
+                    """se apresenta|se apresente|""" +
+                    // criador ancorado: "quem e que
+                    // criou voce" apos comunidade nao
+                    // vira continuacao do titulo (A15).
+                    """quem (?:(?:e|foi) que )?(?:te )?""" +
+                    """(?:criou|fez|desenvolveu|""" +
+                    """programou)(?: voce| o rei)?|""" +
+                    """quem e seu criador|seu criador|""" +
+                    """(?:voce )?foi criado por quem)$""",
             ).containsMatchIn(pAPSimples) -> "ident"
             Regex(
                 """^(?:ajuda|me ajuda|""" +
@@ -27079,6 +27096,12 @@ class ReiIaBrain(
                 "sim", "nao", "mais", "dnv", "de novo", "hello",
                 "hi", "hey", "hola", "thank you", "thanks",
                 "se apresenta", "quem e voce", "ainda", "pow",
+                "quem te criou", "quem criou voce",
+                "quem e que criou voce",
+                "quem foi que criou voce",
+                "quem e que te criou", "quem foi que te criou",
+                "quem te fez", "quem fez voce",
+                "quem e seu criador", "seu criador",
                 "tenta de novo", "tenta ai", "de novo pow",
             ) || Regex(
                 """^(sim|mais|dnv|hello|hi|hey|hola|obrigado|obrigada|valeu|tchau|oi|ola|eai|opa)( .*)?$""",

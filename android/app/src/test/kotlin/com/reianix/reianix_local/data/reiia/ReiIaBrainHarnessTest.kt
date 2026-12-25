@@ -523,6 +523,44 @@ class ReiIaBrainHarnessTest {
         println("HARNESS estilo-identidade PASS")
     }
 
+    // A15 manual apos comunidade Attack: "quem e
+    // que criou voce?" virava "mesmo Attack, quer
+    // nota/reviews?" Identidade/criador ancorado
+    // vence contexto; familia de variantes.
+    @Test
+    fun `identidade criador vence contexto comunidade`() {
+        val sessao = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "community", source = "anilist",
+                communityKind = "forum",
+                communityTitle = "Attack on Titan",
+                language = "pt",
+            ),
+        )
+        for (q in listOf(
+            "quem é que criou voce?",
+            "quem foi que te criou?",
+            "quem te fez?",
+            "quem é seu criador?",
+            "voce foi criado por quem?",
+        )) {
+            val r = ask(FakeGateway(), q, sessao)
+            assertSemTravei(q, r)
+            assertTrue("$q -> ${r.text}",
+                r.text.contains("equipe do Reinan") &&
+                    r.text.contains(
+                        "mascote e assistente virtual " +
+                            "do ReiAnix"))
+            assertFalse("$q sequestrado: ${r.text}",
+                r.text.contains("Attack", true) ||
+                    r.text.contains("nota", true) &&
+                    r.text.contains("reviews", true))
+            assertTrue("$q cards: ${r.cards}",
+                r.cards.isEmpty() && r.linkBoxes.isEmpty())
+        }
+        println("HARNESS identidade-contexto PASS")
+    }
+
     @Test
     fun `estilo limite 8 vira convite`() {
         val r = ask(FakeGateway(),
