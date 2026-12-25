@@ -30639,11 +30639,20 @@ class ReiIaBrain(
     ) = reviews.mapNotNull { review ->
         val id = review.id?.takeIf { it > 0 } ?: return@mapNotNull null
         ReiLinkBox(
+            // Caixinha pequena Nyx: review em ingles
+            // resumida em pt-BR tem o resumo no TEXTO
+            // (bullet "Resumindo em portugues: ...");
+            // o titulo da caixinha e o generico curto
+            // do tipo, nunca o resumo inteiro. Titulo
+            // igual ao bullet fazia semRepetirCaixinhas
+            // apagar o bullet como repeticao da
+            // caixinha e o resumo sumia da resposta
+            // (harness B1-B5 e reclamacao Death Note).
             title = (if (!en && reviewEmIngles(
                     review.summary, review.translated,
                 )
             ) {
-                resumoReviewPt(review.summary, review.score)
+                "Review da comunidade do AniList"
             } else {
                 pAWCleanMarkup(review.summary)
             }).take(120),
