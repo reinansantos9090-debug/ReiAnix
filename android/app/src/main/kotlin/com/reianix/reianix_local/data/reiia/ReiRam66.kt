@@ -63,9 +63,13 @@ object ReiRam66 {
                 "mais pesados que o shounen. É o público-alvo da " +
                 "obra, não um gênero nem garantia de violência.",
         )
-        if (has("anime curto pra hoje", "anime curto para hoje",
-                "indica um anime curto", "recomenda um anime curto") &&
-            !has("muitas temporadas", "contradicao")
+        // Curto vago sem fonte/genero: clarifica em vez de
+        // entregar filme/sequencia. Com fonte pedida
+        // ("fora da biblioteca"), o fluxo de recomendacao
+        // com filtro curto manda (harness a15 seq6).
+        if (has("anime curto pra hoje", "anime curto para hoje") &&
+            !has("muitas temporadas", "contradicao",
+                "biblioteca", "anilist")
         ) return Resposta(
             "Curto pra hoje eu entendo como série fechada de " +
                 "uns 12 episódios — não filme solto nem parte " +

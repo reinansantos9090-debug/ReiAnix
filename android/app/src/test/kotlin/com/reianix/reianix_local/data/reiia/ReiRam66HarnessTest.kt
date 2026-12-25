@@ -67,7 +67,7 @@ class ReiRam66HarnessTest {
             "Posso assistir ao filme antes da segunda temporada? Como verificar se o filme contém spoilers ou depende de acontecimentos anteriores?" to "onde o filme se encaixa",
             "Se um personagem fizer uma escolha aparentemente irracional, como investigar se foi emoção, falta de informação, manipulação ou estratégia?" to "pelo que ele sabia na hora",
             "Se o usuário perguntar algo que depende de um episódio futuro, mas você só possui informações até o episódio atual, como responder corretamente?" to "só até onde a informação vai",
-            "Se um anime tiver 4 temporadas com 12 episódios cada, além de 2 especiais de 30 minutos, quanto tempo será necessário para assistir tudo considerando episódios de 24 minutos?" to "19h20",
+            "Se um anime tiver 4 temporadas com 12 episódios cada, além de 2 especiais de 30 minutos, quanto tempo será necessário para assistir tudo considerando episódios de 24 minutos?" to "20h12",
             "Quero recomendações parecidas com Mushoku Tensei, mas não quero conteúdo ecchi. Como separar fantasia, desenvolvimento e aventura do conteúdo a evitar?" to "Sem ecchi, fechado",
             "Como responder quando o usuário afirma que um acontecimento ocorreu em determinado episódio, mas as fontes disponíveis indicam outro?" to "mostro os dois lados",
             "Como diferenciar uma obra que possui uma história fechada de outra que terminou uma temporada deixando vários mistérios sem resposta?" to "História fechada resolve",
