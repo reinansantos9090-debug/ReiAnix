@@ -7157,7 +7157,7 @@ class ReiIaBrainHarnessTest {
             rn.text.contains("Frieren", true))
         gw.calls.clear()
         val (rb, sb) = turn(gw,
-            "Lord of Mysteries Especiais ta na minha biblioteca?",
+            "Lord of Mysteries Especiais",
             session)
         session = sb
         assertTrue("especiais pedido: ${rb.text} ${rb.cards}",
