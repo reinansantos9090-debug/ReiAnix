@@ -7235,7 +7235,10 @@ class ReiIaBrain(
         ) {
             val canonico = buildString {
                 append("recomenda $qtyPedido de ")
-                append(genrePt(generoPedido))
+                // seq42: canonico nao apaga o tema-tag
+                // ("3 isekai" nao vira so "fantasia").
+                append(tagLabelOf(q, generoPedido)
+                    ?: genrePt(generoPedido))
                 append(
                     if (fontePedido == "library") {
                         " da minha biblioteca"
@@ -23402,7 +23405,7 @@ class ReiIaBrain(
                 "personagem", "personagens", "protagonista", "autor",
                 "autora", "estudio", "diretor", "dublador", "lancou",
                 "estreou", "acabou", "terminou", "quantos episodios",
-                "reianix", "ajustes", "configuracoes", "wallpaper", "papel de parede",
+                "reianix", "ajustes", "configuracoes", "wallpaper",
                 "pastas", "pasta", "player", "favorito", "favoritos",
                 "historico", "app", "voce", "seu nome", "sua idade",
                 "memoria", "lembra que", "guarda que",
@@ -23584,14 +23587,18 @@ class ReiIaBrain(
                     if (pairEnEs.size >= 2) {
                         append("recomenda ")
                         append(pairEnEs.joinToString(" e ") { (n, g) ->
-                            "$n de ${genrePt(g)}"
+                            // seq42: par com tema-tag mantem
+                            // o tema, nao so o genero proximo.
+                            "$n de ${tagLabelOf(q, g) ?: genrePt(g)}"
                         })
                     } else if (seedEnEs != null) {
                         append("recomenda ").append(qtyEnEs)
                             .append(" animes parecido com ").append(seedEnEs)
                     } else {
                         append("recomenda ").append(qtyEnEs).append(" animes")
-                        if (gEnEs != null) append(" de ").append(genrePt(gEnEs))
+                        if (gEnEs != null) append(" de ")
+                            .append(tagLabelOf(q, gEnEs)
+                                ?: genrePt(gEnEs))
                     }
                     append(if (srcEnEs == "library") " da minha biblioteca" else " no anilist")
                     avoidedGenres(q).filter { it != gEnEs }
@@ -37485,8 +37492,11 @@ class ReiIaBrain(
         avoidGenres: Set<String> = emptySet(),
         bemAvaliado: Boolean = false,
         extraConstraints: String = "",
+        // seq42: tema-tag ("isekai") na frase canonica;
+        // sem ele a reserva perdia a tag e voltava generico.
+        tema: String? = null,
     ): ReiIaReply {
-        val genrePtName = genre?.let { genrePt(it) }
+        val genrePtName = tema ?: genre?.let { genrePt(it) }
         val request = buildString {
             // fix14: quantidade zero (lote anterior vazio)
             // nunca monta pedido de 0 cards.
@@ -38466,7 +38476,7 @@ class ReiIaBrain(
         if (containsAny(q, "minha biblioteca", "da biblioteca", "na biblioteca")) return false
         val m = Regex(
             """^(?:qual|quais)(?: e| sao)? (?:o|a|os|as) """ +
-                """(?:\d+ |um |uma |dois |duas |tres |quatro |cinco |seis |sete |oito )?""" +
+                """(?:\\d+ |um |uma |dois |duas |tres |quatro |cinco |seis |sete |oito )?""" +
                 """(.+? )?(?:mais bem|melhor) avaliad[oa]s?""" +
                 """(?: do anilist| no anilist| de fora)?(?: ai| por favor)?$""",
         ).matchEntire(q) ?: return false
@@ -39937,11 +39947,11 @@ class ReiIaBrain(
             if (containsAny(
                     q, "como funciona", "o que e o", "o que e a", "para que serve",
                     "pra que serve", "onde fica", "onde encontro", "onde esta o botao",
-                    "como uso", "como eu uso", "como mudo", "como troco", "como muda", "como troca",
+                    "como uso", "como eu uso",
                 ) && containsAny(
                     q, "continuar assistindo", "minha lista", "favoritos", "colecoes",
                     "atualizar biblioteca", "biblioteca", "colecionador", "conquistas",
-                    "wallpaper", "papel de parede", "pastas",
+                    "wallpaper", "pastas",
                 )
             ) {
                 val entry = knowledge.bestFor(q)
@@ -40833,7 +40843,7 @@ class ReiIaBrain(
                 }.map { it.third }.distinct()
                     .filter { it !in avoidedGenres(q) }
             val extraGenre: String? = when {
-                containsAny(q, "comedia romantica", "comedia romantico", "comedias romanticas", "comedia romanticas", "comedias romantica") &&
+                containsAny(q, "comedia romantica", "comedia romantico") &&
                     !containsAny(q, "sem comedia", "sem romance", "nada de comedia", "nada de romance") ->
                     if (genre == "Comedy") "Romance" else "Comedy"
                 containsAny(q, "romance comedia", "romantica comedia", "romantico comedia") &&
@@ -42012,6 +42022,7 @@ class ReiIaBrain(
                     longOnly = longOnly, trending = trending,
                     excludeShown = false, avoidGenres = recAvoidGenres,
                     extraConstraints = constraintText(q),
+                    tema = tagLabelOf(q, genre),
                 )
                 alt.copy(text = "No AniList não achei, então fui na reserva que você liberou, sua biblioteca: " + alt.text)
             } else ReiIaReply(
