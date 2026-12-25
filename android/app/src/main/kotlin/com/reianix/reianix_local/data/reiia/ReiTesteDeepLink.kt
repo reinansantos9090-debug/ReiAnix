@@ -48,12 +48,31 @@ object ReiTesteBus {
     /** Gancho da frente de captura de resultado: ultimo turno de teste encerrado. */
     val lastCompletion: StateFlow<ReiTesteCompletion?> = _lastCompletion.asStateFlow()
 
-    /** Sempre aceita: fila do modo teste nao tem teto. */
+    // Dedup reenvio: mesma sessao + mesma pergunta
+    // normalizada ja na fila ou concluida recente nao
+    // entra de novo (10708 repetiu a mesma 3x). Sem teto
+    // de fila pra perguntas distintas.
+    private val concluidas = ArrayDeque<String>()
+    private fun chaveDedup(session: String, q: String) =
+        session + "|" + q.trim().lowercase()
+            .replace(Regex("\\s+"), " ")
     fun enqueue(session: String, question: String, nonce: String?): Boolean {
+        val chave = chaveDedup(session, question)
+        var aceito = false
         _queue.update { current ->
-            current + ReiTesteRequest(nextId.getAndIncrement(), session, question, nonce)
+            val duplicada = chave in concluidas ||
+                current.any {
+                    chaveDedup(it.session, it.question) == chave
+                }
+            if (duplicada) current else {
+                aceito = true
+                current + ReiTesteRequest(
+                    nextId.getAndIncrement(), session,
+                    question, nonce,
+                )
+            }
         }
-        return true
+        return aceito
     }
 
     fun consume(id: Long) {
@@ -61,6 +80,10 @@ object ReiTesteBus {
     }
 
     fun markCompleted(request: ReiTesteRequest, ok: Boolean) {
+        concluidas.addLast(
+            chaveDedup(request.session, request.question),
+        )
+        while (concluidas.size > 500) concluidas.removeFirst()
         _lastCompletion.value = ReiTesteCompletion(
             requestId = request.id,
             session = request.session,

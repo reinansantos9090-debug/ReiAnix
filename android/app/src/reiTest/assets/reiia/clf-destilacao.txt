@@ -2324,3 +2324,11 @@ outro|rapidinho traduz isso pra ingles?
 outro|rapidinho traduz isso pra ingles por favor
 outro|rapidinho traduz isso pra ingles ai
 outro|rapidinho traduz isso pra ingles pra mim
+recomendacao|me indica um anime de romance pra ver com minha irma
+recomendacao|anime de romance seguro pra ver em familia
+recomendacao|romance pra assistir com minha irma sem cena pesada
+recomendacao|me recomenda um anime curto pra hoje
+recomendacao|anime curtinho pra ver hoje a noite
+recomendacao|oi rei voce voltou me recomenda um anime curto
+factual|quantos episodios tem sonny boy
+factual|sonny boy tem quantos episodios

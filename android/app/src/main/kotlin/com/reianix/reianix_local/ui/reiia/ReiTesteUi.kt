@@ -338,9 +338,14 @@ private fun ReiProfessorGeminiBar() {
         )
         ReiProfessorGeminiToggle.chave =
             prefs.getString("chave", "").orEmpty()
-        ReiProfessorGeminiToggle.licoes =
-            prefs.getString("licoes", "").orEmpty()
-                .lines().filter { it.isNotBlank() }
+        ReiProfessorGeminiToggle.persistirLicoes = { lista ->
+            prefs.edit().putString(
+                "licoes", lista.joinToString("\n"),
+            ).apply()
+        }
+        ReiProfessorGeminiToggle.carregarLicoes(
+            prefs.getString("licoes", "").orEmpty().lines(),
+        )
     }
     Row(
         Modifier.fillMaxWidth()
@@ -402,12 +407,11 @@ private fun ReiProfessorGeminiBar() {
         }
         Button(
             onClick = {
+                // Exporta TODAS as licoes acumuladas
+                // (dedup) + diagnosticos; prefs guardam so
+                // licoes, gravadas a cada registro.
                 val licoes =
                     ReiProfessorGeminiToggle.exportarLicoes()
-                context.getSharedPreferences(
-                    "rei_professor_teste",
-                    android.content.Context.MODE_PRIVATE,
-                ).edit().putString("licoes", licoes).apply()
                 val intent = android.content.Intent(
                     android.content.Intent.ACTION_SEND,
                 ).setType("text/plain").putExtra(

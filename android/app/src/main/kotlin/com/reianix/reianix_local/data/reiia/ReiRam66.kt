@@ -46,6 +46,42 @@ object ReiRam66 {
         fun has(vararg p: String) = p.any { it in q }
         fun all(vararg p: String) = p.all { it in q }
 
+        // Licoes Professor Gemini 2026-12-25 destiladas
+        // (fatos conferidos nos cards AniList da exportacao):
+        // Sonny Boy 12 eps; romance com irma = familia segura
+        // Your Name 8,6 / A Silent Voice 8,8; curto hoje =
+        // Erased 12 eps. Estilo curto + perguntinha final.
+        if (has("sonny boy") &&
+            has("quantos episodios", "quantos episodio",
+                "numero de episodios")
+        ) return r(
+            "Sonny Boy tem 12 episódios, história fechada " +
+                "e bem curtinha. Quer que eu te conte do " +
+                "que ele fala, sem spoiler?",
+        )
+        if (has("romance") &&
+            has("minha irma", "com a irma", "pra familia",
+                "para familia", "ver em familia")
+        ) return r(
+            "Pra ver com sua irmã, duas opções seguras e " +
+                "lindas: Your Name. (2016, ★ 8,6 no " +
+                "AniList), romance com troca de corpos, e " +
+                "A Silent Voice (2016, ★ 8,8), drama " +
+                "sensível sobre amizade e empatia. Os dois " +
+                "são filmes fechados. Qual combina mais " +
+                "com vocês hoje?",
+        )
+        if (has("anime curto", "curtinho pra hoje",
+                "curto pra hoje") &&
+            !has("biblioteca")
+        ) return r(
+            "Pra hoje, Erased (Boku dake ga Inai Machi): " +
+                "12 episódios, história fechada, suspense " +
+                "com viagem no tempo que prende do começo " +
+                "ao fim. Se preferir comédia ou romance " +
+                "curto, me fala que eu troco.",
+        )
+
         // ---- fato fechado / curto / seinen (exportacao 111238) ----
         if (has("ataque dos titas", "shingeki no kyojin",
                 "attack on titan") &&

@@ -350,4 +350,81 @@ class ReiProfessorGeminiTest {
             ),
         )
     }
+
+    @Test fun rapidoPrimeiroTimeoutCurto() {
+        // A15 10708: lite 3,1s x flash 58-90s.
+        assertEquals(
+            "gemini-3.5-flash-lite",
+            ReiProfessorGemini.MODELOS.first(),
+        )
+        assertTrue(
+            ReiProfessorGemini.timeoutLerMs(
+                "gemini-3.5-flash-lite",
+            ) <= 25000,
+        )
+        assertTrue(
+            ReiProfessorGemini.timeoutLerMs(
+                "gemini-3.8-flash",
+            ) <= 40000,
+        )
+    }
+
+    @Test fun licoesAcumulamDedupPersistem() {
+        var salvo: List<String> = emptyList()
+        ReiProfessorGeminiToggle.persistirLicoes = {
+            salvo = it
+        }
+        ReiProfessorGeminiToggle.carregarLicoes(
+            listOf(
+                "{\"pergunta\":\"a\"}",
+                "{\"pergunta\":\"a\"}",
+                "{\"diagnostico_professor\":true}",
+            ),
+        )
+        assertEquals(1, ReiProfessorGeminiToggle.licoes.size)
+        assertEquals(
+            1, ReiProfessorGeminiToggle.diagnosticos.size,
+        )
+        ReiProfessorGeminiToggle.registrarLicao(
+            "{\"pergunta\":\"a\"}",
+        )
+        assertEquals(1, ReiProfessorGeminiToggle.licoes.size)
+        ReiProfessorGeminiToggle.registrarLicao(
+            "{\"pergunta\":\"b\"}",
+        )
+        assertEquals(2, salvo.size)
+        val exportado =
+            ReiProfessorGeminiToggle.exportarLicoes()
+        assertEquals(
+            3, exportado.lines().filter {
+                it.isNotBlank()
+            }.size,
+        )
+        ReiProfessorGeminiToggle.persistirLicoes = null
+        ReiProfessorGeminiToggle.carregarLicoes(emptyList())
+    }
+
+    @Test fun filaTesteDedupMesmaPerguntaSessao() {
+        val sessao = "dedup-teste-10709"
+        assertTrue(
+            ReiTesteBus.enqueue(
+                sessao, "Quantos episódios tem Sonny Boy?",
+                "nonce-a",
+            ),
+        )
+        assertFalse(
+            ReiTesteBus.enqueue(
+                sessao, "  quantos episódios tem sonny boy? ",
+                "nonce-b",
+            ),
+        )
+        assertTrue(
+            ReiTesteBus.enqueue(
+                sessao, "Outra pergunta?", "nonce-c",
+            ),
+        )
+        ReiTesteBus.queue.value
+            .filter { it.session == sessao }
+            .forEach { ReiTesteBus.consume(it.id) }
+    }
 }

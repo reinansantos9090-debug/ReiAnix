@@ -38,18 +38,42 @@ object ReiProfessorGeminiToggle {
     @Volatile var chave: String = ""
     @Volatile var licoes: List<String> = emptyList()
     @Volatile var diagnosticos: List<String> = emptyList()
+    /** Persistencia imediata (prefs privadas, so licoes,
+     * nunca chave/diagnostico). Registrado pela UI reiTest;
+     * sem ele, memoria apenas. 10708 perdia licao se o app
+     * fechasse antes de Exportar. */
+    @Volatile var persistirLicoes: ((List<String>) -> Unit)? =
+        null
     fun definir(valor: Boolean) { _ligado.value = valor }
     fun definirStatus(valor: String) { _status.value = valor }
     fun ativo(buildType: String = BuildConfig.BUILD_TYPE): Boolean =
         buildType == "reiTest" && _ligado.value && chave.isNotBlank()
     fun registrarLicao(licao: String) {
-        licoes = (licoes + licao).takeLast(500)
+        val limpa = licao.trim()
+        if (limpa.isBlank() || limpa in licoes) return
+        licoes = (licoes + limpa).takeLast(2000)
+        runCatching { persistirLicoes?.invoke(licoes) }
+    }
+    /** Recarrega do aparelho: dedup exata e separa
+     * diagnosticos que a versao antiga misturava nas
+     * licoes ao exportar. Acumula todas, nao so a conversa
+     * atual. */
+    fun carregarLicoes(linhas: List<String>) {
+        val unicas = linhas.map { it.trim() }
+            .filter { it.isNotBlank() }.distinct()
+        licoes = unicas.filterNot {
+            "\"diagnostico_professor\"" in it
+        }.takeLast(2000)
+        diagnosticos = unicas.filter {
+            "\"diagnostico_professor\"" in it
+        }.takeLast(100)
     }
     fun registrarDiagnostico(diag: String) {
         diagnosticos = (diagnosticos + diag).takeLast(100)
     }
     fun exportarLicoes(): String =
-        (licoes + diagnosticos).joinToString("\n")
+        (licoes.distinct() + diagnosticos.distinct())
+            .joinToString("\n")
 }
 
 data class ReiInterpretacao(
@@ -80,16 +104,18 @@ object ReiProfessorGemini {
      * com faixa gratis; fallbacks estaveis se um der 404.
      * Fonte: ai.google.dev/gemini-api/docs/models
      */
+    // 10708 no A15: 3.8-flash levou 58-63s e timeout de
+    // 90s; 3.5-flash-lite respondeu em 3,1s. Rapido
+    // primeiro, forte so de reserva com teto curto.
     val MODELOS: List<String> = listOf(
-        "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
     )
 
-    // 10706: readTimeout 30s + thinking padrao medium do
-    // 3.8 = excecao generica no A15. Agora thinking low e
-    // espera generosa; status mostra Gemini pensando.
-    const val TIMEOUT_CONECTAR_MS = 15000
-    const val TIMEOUT_LER_MS = 90000
+    const val TIMEOUT_CONECTAR_MS = 10000
+    const val TIMEOUT_LER_MS = 25000
+    fun timeoutLerMs(modelo: String): Int =
+        if ("lite" in modelo) 25000 else 40000
 
     fun urlModelo(modelo: String): String =
         "https://generativelanguage.googleapis.com" +
@@ -229,7 +255,7 @@ object ReiProfessorGemini {
             .put(
                 "generationConfig",
                 JSONObject()
-                    .put("maxOutputTokens", 4096)
+                    .put("maxOutputTokens", 1024)
                     .put(
                         "thinkingConfig",
                         JSONObject().put(
@@ -331,7 +357,9 @@ object ReiProfessorGemini {
             "entendeu ou estiver errada, corrija e responda " +
             "você mesmo. Nunca invente nota, episódio ou dado " +
             "da biblioteca que não esteja nos dados abaixo; " +
-            "sem o dado, diga exatamente o que falta."
+            "sem o dado, diga exatamente o que falta. " +
+            "Quando couber, termine com uma perguntinha " +
+            "curta oferecendo o proximo passo."
 
     fun contextoControle(
         pergunta: String,
@@ -450,7 +478,7 @@ object ReiProfessorGemini {
                 .openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
             conn.connectTimeout = TIMEOUT_CONECTAR_MS
-            conn.readTimeout = TIMEOUT_LER_MS
+            conn.readTimeout = timeoutLerMs(modelo)
             conn.doOutput = true
             conn.setRequestProperty(
                 "Content-Type",
