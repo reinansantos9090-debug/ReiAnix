@@ -1750,17 +1750,43 @@ class ReiIaBrain(
             "feed" -> "feed"
             else -> return result
         }
-        if (result.context?.communityKind == esperado) {
+        val ctx = session.context
+        val rCtx = result.context
+        // fix13: pergunta de nome NAO e kind executado — a
+        // rota sem titulo grava communityKind=esperado +
+        // pendingSlot=communityTitle ("De qual anime? Me
+        // fala o nome...") e a guarda antiga desistia sem
+        // chamar nota:/reviews:/forum:. So fecha sem
+        // pendencia de titulo e sem pergunta de nome.
+        val perguntaNome =
+            rCtx?.pendingSlot == "communityTitle" ||
+                (result.cards.isEmpty() && containsAny(
+                    normalizeInformal(result.text),
+                    "de qual anime", "me fala o nome",
+                    "qual anime",
+                ))
+        if (rCtx?.communityKind == esperado &&
+            !perguntaNome
+        ) {
             return result
         }
-        val ctx = session.context
         val foco = ctx.communityTitle ?: ctx.focusTitle
             ?: session.focusTitle ?: ctx.seedTitle
+            ?: rCtx?.communityTitle ?: rCtx?.focusTitle
+            ?: result.focusTitle ?: rCtx?.seedTitle
             ?: session.history.lastOrNull {
                 it.cards.isNotEmpty()
             }?.cards?.firstOrNull()?.title
             ?: result.cards.firstOrNull()?.title
-            ?: result.focusTitle
+            ?: result.pendingCandidates
+                .firstOrNull()?.title
+            ?: session.pendingCandidates
+                .firstOrNull()?.title
+            ?: ctx.pendingCandidates
+                .firstOrNull()?.title
+            ?: rCtx?.pendingCandidates
+                ?.firstOrNull()?.title
+            ?: ctx.previousFocusTitles.firstOrNull()
         if (foco.isNullOrBlank()) return result
         val canonico = when (esperado) {
             "nota" -> "qual a nota de $foco no anilist"
@@ -8926,16 +8952,43 @@ class ReiIaBrain(
                 "feed" -> "feed"
                 else -> null
             }
+            // fix13: idem borda — communityKind certo com
+            // pendingSlot/pergunta de nome e pedido NAO
+            // executado, nao fechamento do kind.
+            val perguntaNomeKind =
+                result.context?.pendingSlot ==
+                    "communityTitle" ||
+                    (result.cards.isEmpty() && containsAny(
+                        normalizeInformal(result.text),
+                        "de qual anime", "me fala o nome",
+                        "qual anime",
+                    ))
             if (esperado != null &&
-                result.context?.communityKind != esperado
+                (result.context?.communityKind != esperado ||
+                    perguntaNomeKind)
             ) {
                 val foco = session.context.communityTitle
                     ?: session.context.focusTitle
                     ?: session.focusTitle
                     ?: session.context.seedTitle
+                    ?: result.context?.communityTitle
+                    ?: result.context?.focusTitle
+                    ?: result.focusTitle
+                    ?: result.context?.seedTitle
                     ?: session.history.lastOrNull {
                         it.cards.isNotEmpty()
                     }?.cards?.firstOrNull()?.title
+                    ?: result.cards.firstOrNull()?.title
+                    ?: result.pendingCandidates
+                        .firstOrNull()?.title
+                    ?: session.pendingCandidates
+                        .firstOrNull()?.title
+                    ?: session.context.pendingCandidates
+                        .firstOrNull()?.title
+                    ?: result.context?.pendingCandidates
+                        ?.firstOrNull()?.title
+                    ?: session.context.previousFocusTitles
+                        .firstOrNull()
                 if (!foco.isNullOrBlank()) {
                     val canonico = when (esperado) {
                         "nota" -> "qual a nota de $foco no anilist"
@@ -36669,10 +36722,15 @@ class ReiIaBrain(
                 ),
             )
         }
-        val focus = ctx.communityTitle ?: session.focusTitle
-            ?: ctx.seedTitle
+        val focus = ctx.communityTitle ?: ctx.focusTitle
+            ?: session.focusTitle ?: ctx.seedTitle
             ?: session.history.lastOrNull { it.cards.isNotEmpty() }
                 ?.cards?.firstOrNull()?.title
+            ?: session.pendingCandidates
+                .firstOrNull()?.title
+            ?: ctx.pendingCandidates
+                .firstOrNull()?.title
+            ?: ctx.previousFocusTitles.firstOrNull()
         fun sourcePhrase(source: String?): String = when (source) {
             "library" -> " da minha biblioteca"
             "anilist" -> " de fora da biblioteca"
@@ -41337,6 +41395,33 @@ class ReiIaBrain(
         if (t.origin == ReiIaTitleGate.Origin.SEED_LIKE ||
             t.origin == ReiIaTitleGate.Origin.COMPARISON
         ) return null
+        // fix13: multi clausulas com titulos DISTINTOS e do
+        // portao de clausula (proximo no dispatch), que
+        // executa clausula a clausula na ordem pedida. Aqui
+        // o TitleGate so enxerga UM titulo (o do ultimo
+        // marcador, ex. "fala de lord of mysteries") e
+        // mandava a frase inteira pra comunidade, que
+        // compunha multi-kind no PRIMEIRO titulo:
+        // "nota de frieren e o que o pessoal fala de lord"
+        // virava [nota:frieren, forum:frieren]. Veredito
+        // EXECUTE com 2+ titulos = devolver null e deixar
+        // o clauseGateReply fechar cada clausula no seu
+        // titulo. Titulo unico/multi-kind mesmo titulo e
+        // aspas seguem neste portao, intactos.
+        if (quotedTitle.isNullOrBlank()) {
+            val veredito = ReiClauseSlots.sourceVerdict(
+                q,
+                !(ctx.communityTitle ?: ctx.focusTitle
+                    ?: session.focusTitle).isNullOrBlank(),
+                quotedTitle,
+            )
+            if (veredito.action ==
+                ClauseSourceAction.EXECUTE_COMMUNITY &&
+                veredito.clauses
+                    .mapNotNull { it.titleRaw }
+                    .distinct().size > 1
+            ) return null
+        }
         // Donos atuais: recomendacao/multi, escrita (fase 1 recusa
         // onde ja esta), biblioteca pedida, factual.
         if (containsAny(
