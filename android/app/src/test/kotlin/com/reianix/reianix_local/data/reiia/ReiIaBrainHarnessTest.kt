@@ -558,8 +558,8 @@ class ReiIaBrainHarnessTest {
                             "do ReiAnix"))
             assertFalse("$q sequestrado: ${r.text}",
                 r.text.contains("Attack", true) ||
-                    r.text.contains("nota", true) &&
-                    r.text.contains("reviews", true))
+                    r.text.contains("mesmo", true) &&
+                    r.text.contains("quer", true))
             assertTrue("$q cards: ${r.cards}",
                 r.cards.isEmpty() && r.linkBoxes.isEmpty())
         }
