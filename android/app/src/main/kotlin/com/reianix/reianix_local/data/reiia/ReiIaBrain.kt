@@ -5737,7 +5737,7 @@ class ReiIaBrain(
                     context = ctx.copy(communityTitle = base, communityKind = "nota"),
                 )
             }
-            if (tituloMelhor != null && notas.size == 1) return ReiIaReply(
+            if (notas.size == 1) return ReiIaReply(
                 "S\u00f3 achei cadastro com nota de uma temporada de $base no AniList, " +
                     "ent\u00e3o n\u00e3o vou inventar vencedora entre temporadas.",
                 chips = defaultChips(),
@@ -22779,7 +22779,17 @@ class ReiIaBrain(
             explicitTitles.firstOrNull()
                 ?.takeIf { it.confidence >= 0.8 },
             ReiIaFuzzy.knownVocabForTitleGate() + genreAliases.keys,
-        )
+        ).filter { idx ->
+            // protecao heuristica do gate nao protege typo de
+            // intencao (protagonsita/personagen/prinsipal);
+            // span citado conf>=0.8 continua protegido.
+            val span = explicitTitles.firstOrNull()
+                ?.takeIf { it.confidence >= 0.8 }?.spanTokens
+            val tok = q0.split(" ")
+                .filter { it.isNotEmpty() }.getOrNull(idx)
+            tok == null || (span != null && idx in span) ||
+                ReiIaFuzzy.intentTypoOf(tok) == null
+        }.toSet()
         val bareTerm = ReiIaFuzzy.bareTitleTerm(q0)
         val q = ReiIaFuzzy.correctIntentTokens(
             q0, protectedTokens, gateProtected,
@@ -27168,6 +27178,9 @@ class ReiIaBrain(
                 genreCorrecao(it)
             } != null
         ) return false
+        // seq19: superlativo de nota e discover ordenado,
+        // passa pros Partes/rec, nunca clarifica no slotGate.
+        if (superlativoNota(q)) return true
         // Pendencia viva (template/resto/oferta/suspensa):
         // quem resolve e slot/retry/mais das Partes; gate
         // cedo devolvia context=null e matava o template.
@@ -31935,7 +31948,7 @@ class ReiIaBrain(
             "aprovou", "aprovaram", "odiou", "odiaram", "amou", "amaram",
             "elogiou", "elogiaram", "criticou", "criticaram", "reprovou",
             "reprovaram", "adorou", "adoraram", "detestou", "detestaram",
-            "foto", "fotos", "imagem", "imagens", "wallpaper",
+            "foto", "fotos", "imagem", "imagens", "wallpaper", "capa", "capas",
             // pB: residuo media completou — kind/criterio/factual
             // invertido nunca viram titulo no residuo.
             "media", "mean", "average", "completou", "completaram",
@@ -38459,16 +38472,41 @@ class ReiIaBrain(
     )
 
     // seq18: todos os generos pedidos, na ordem falada, sem negados.
-    private fun genrePhraseRethink(q: String): String =
-        genreAliases.entries
+    // seq42: tema-tag mantem a palavra (isekai/mecha), nao vira
+    // genero proximo perdendo a tag; tag negada volta "sem X".
+    private fun genrePhraseRethink(q: String): String {
+        val positivos = genreAliases.entries
             .mapNotNull { (k, v) ->
-                Regex("\\\\b" + Regex.escape(k) + "\\\\b")
-                    .find(q)?.range?.first?.let { it to v }
+                Regex("\\b" + Regex.escape(k) + "\\b")
+                    .find(q)?.range?.first?.let { it to (k to v) }
             }
-            .sortedBy { it.first }.map { it.second }.distinct()
-            .filter { it !in avoidedGenres(q) }
-            .joinToString(" ") { genrePt(it).lowercase() }
-            .ifBlank { genreOfSemHumor(q)?.let { genrePt(it).lowercase() } ?: "" }
+            .sortedBy { it.first }
+            .filter { (idx, kv) ->
+                kv.second !in avoidedGenres(q) &&
+                    !(kv.first in tagAliases &&
+                        negatedBefore(q, idx))
+            }
+            .distinctBy { (_, kv) ->
+                tagAliases[kv.first]?.second ?: kv.second
+            }
+            .joinToString(" ") { (_, kv) ->
+                if (kv.first in tagAliases) kv.first
+                else genrePt(kv.second).lowercase()
+            }
+            .ifBlank {
+                genreOfSemHumor(q)
+                    ?.let { genrePt(it).lowercase() } ?: ""
+            }
+        if (positivos.isBlank()) return positivos
+        val semTags = tagAliases.keys
+            .filter { alias ->
+                tagHit(q, alias).let {
+                    it >= 0 && negatedBefore(q, it)
+                }
+            }.distinctBy { tagAliases[it]?.second }
+        return positivos +
+            semTags.joinToString("") { " sem $it" }
+    }
 
     // seq19: "qual o anime mais bem avaliado do anilist" e discover
     // ordenado por nota, nunca busca do titulo "avaliado".
@@ -43089,7 +43127,11 @@ class ReiIaBrain(
                         left, "voce", "acha", "qual", "como", "quem", "anime bom",
                         "um anime", "opiniao", "sincera",
                     ) &&
-                    left !in setOf("anime", "ele", "ela", "esse", "essa", "isso")
+                    left !in setOf(
+                        "anime", "ele", "ela", "esse", "essa", "isso",
+                        "ainda", "ainda hoje", "hoje", "hoje em dia",
+                        "atualmente", "nos dias de hoje",
+                    )
             }?.let { cleanCommunityTitle(it) }
         val title = quotedTitle?.takeIf {
             containsAny(

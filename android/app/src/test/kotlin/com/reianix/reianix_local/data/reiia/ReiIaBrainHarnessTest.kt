@@ -9485,7 +9485,7 @@ class ReiIaBrainHarnessTest {
         assertEquals("seq23 3 cards: ${r23.text} ${gw.calls}",
             3, r23.cards.size)
         assertTrue("seq23 bom nota: ${gw.calls}",
-            gw.calls.contains("scoreAni"))
+            gw.calls.contains("scoreSortAni"))
         assertFalse("seq23 sem Attack: ${r23.cards}",
             r23.cards.any { it.title == "Attack on Titan" })
         assertEquals("seq23 so um", 1,
