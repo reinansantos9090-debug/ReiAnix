@@ -262,6 +262,7 @@ class ReiIaBrainHarnessTest {
     override suspend fun personagensAniList(
         aniListId: Int,
         limit: Int,
+        tituloFallback: String?,
     ): AiResult<List<AiPersonagem>> = run {
         calls += "personagens:$aniListId"
         if (failPersonagens) AiResult.Failure("harness personagens fora")

@@ -45119,7 +45119,7 @@ class ReiIaBrain(
                         "chutar o protagonista."
                     val id = card.aniListId ?: return semDado
                     val principais = when (
-                        val r = gateway.personagensAniList(id)
+                        val r = gateway.personagensAniList(id, tituloFallback = card.title)
                     ) {
                         is AiResult.Ok -> r.value.filter {
                             it.role == "Principal"
@@ -45129,12 +45129,12 @@ class ReiIaBrain(
                     if (principais.isEmpty()) return semDado
                     return if (protagonistaPlural || personagensNu) {
                         "Os personagens principais de ${card.title}, " +
-                            "pelo AniList, são " +
+                            "pelo ${principais.first().fonte}, são " +
                             principais.take(5)
                                 .joinToString(", ") { it.name } + "."
                     } else {
                         "Quem protagoniza ${card.title} é " +
-                            "${principais.first().name}, pelo AniList." +
+                            "${principais.first().name}, pelo ${principais.first().fonte}." +
                             if (principais.size > 1) {
                                 " No elenco principal também estão " +
                                     principais.drop(1).take(3)

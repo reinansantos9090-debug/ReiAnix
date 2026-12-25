@@ -8,6 +8,8 @@ import com.reianix.reianix_local.data.anilist.AniListResult
 import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
 import com.reianix.reianix_local.data.artwork.reiCardCoverChain
 import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
+import com.reianix.reianix_local.data.catalog.ReiAnixCatalogResult
+import com.reianix.reianix_local.data.catalog.ReiAnixKitsuCatalogProvider
 import com.reianix.reianix_local.data.sqlite.ReiAnixAnimeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixEpisodeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryQueryResult
@@ -101,7 +103,7 @@ data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommun
 /** Personagem AniList p/ factual (frente1 protagonista seq10):
  * role ja vem pt do client ("Principal"/"Secundário"/"Figurante",
  * de MAIN/SUPPORTING/BACKGROUND, sort ROLE+FAVOURITES_DESC). */
-data class AiPersonagem(val name: String, val role: String)
+data class AiPersonagem(val name: String, val role: String, val fonte: String = "AniList")
 
 /**
  * As 7 consultas internas somente leitura da fase 1 (juiz §6), mais a
@@ -287,6 +289,7 @@ interface ReiIaGateway {
     suspend fun personagensAniList(
         aniListId: Int,
         limit: Int = 8,
+        tituloFallback: String? = null,
     ): AiResult<List<AiPersonagem>> = AiResult.Failure(
         "Não consegui consultar os personagens agora. Tenta de novo em instantes.",
     )
@@ -379,6 +382,8 @@ class AiLibraryGateway(
     override suspend fun sinopsePtBr(card: AiAnimeCard): String? {
         val raw = card.detail.orEmpty().substringAfter("Sinopse do AniList (em inglês): ", "")
             .ifBlank { card.detail.orEmpty().substringAfter("AniList synopsis (in English): ", "") }
+            .ifBlank { card.detail.orEmpty().substringAfter("Sinopse do Kitsu (em inglês): ", "") }
+            .ifBlank { card.detail.orEmpty().substringAfter("Kitsu synopsis (in English): ", "") }
         if (raw.isBlank()) return null
         val clean = cleanCommunityText(raw, 320)
         if (clean.isBlank()) return null
@@ -717,11 +722,41 @@ class AiLibraryGateway(
                 }
                 is AniListResult.Failure -> {
                     lastFailure = aniListErrorMessage(r.error)
+                    // Kitsu segunda fonte: AniList falhou, tenta
+                    // Kitsu antes de devolver o erro (fonte no card).
+                    buscarKitsuFallback(clean, cap, language)?.let {
+                        return@guard it
+                    }
                     return@guard AiResult.Failure(lastFailure)
                 }
             }
         }
-        AiResult.Empty("Não achei “$term” no AniList, mesmo procurando por nomes parecidos.")
+        buscarKitsuFallback(clean, cap, language)?.let { return@guard it }
+        AiResult.Empty(
+            "Não achei “$term” no AniList" +
+                (if (ReiKitsuToggle.ativo()) " nem no Kitsu" else "") +
+                ", mesmo procurando por nomes parecidos.",
+        )
+    }
+
+    /** Kitsu fallback (toggle reiTest): so AniList vazio/falho,
+     * nunca sobrescreve AniList, fonte declarada no card. */
+    private suspend fun buscarKitsuFallback(
+        term: String,
+        cap: Int,
+        language: String,
+    ): AiResult<List<AiAnimeCard>>? {
+        if (!ReiKitsuFallback.deveConsultarKitsu(
+                aniListTemResultado = false,
+                toggleAtivo = ReiKitsuToggle.ativo(),
+            )
+        ) return null
+        val r = runCatching {
+            ReiAnixKitsuCatalogProvider().searchAnime(term, cap.coerceIn(1, 20))
+        }.getOrNull() ?: return null
+        if (r !is ReiAnixCatalogResult.Success) return null
+        val cards = r.value.take(cap).map { ReiKitsuFallback.card(it, language) }
+        return cards.takeIf { it.isNotEmpty() }?.let { AiResult.Ok(it) }
     }
 
     // 8b) AniList: personagens do anime (somente leitura).
@@ -730,16 +765,49 @@ class AiLibraryGateway(
     override suspend fun personagensAniList(
         aniListId: Int,
         limit: Int,
+        tituloFallback: String?,
     ): AiResult<List<AiPersonagem>> = guard {
         if (aniListId <= 0) return@guard AiResult.Failure(UNAVAILABLE)
         when (val r = deps.characterCache.load(aniListId)) {
-            is AniListResult.Success -> AiResult.Ok(
-                r.value.take(limit.coerceIn(1, 18))
-                    .map { AiPersonagem(it.name, it.role) },
-            )
+            is AniListResult.Success -> {
+                if (r.value.isNotEmpty()) {
+                    AiResult.Ok(
+                        r.value.take(limit.coerceIn(1, 18))
+                            .map { AiPersonagem(it.name, it.role) },
+                    )
+                } else {
+                    personagensKitsuFallback(tituloFallback, limit)
+                        ?: AiResult.Ok(emptyList())
+                }
+            }
             is AniListResult.Failure ->
-                AiResult.Failure(aniListErrorMessage(r.error))
+                personagensKitsuFallback(tituloFallback, limit)
+                    ?: AiResult.Failure(aniListErrorMessage(r.error))
         }
+    }
+
+    /** Personagens via Kitsu quando AniList falha/vazio. */
+    private suspend fun personagensKitsuFallback(
+        titulo: String?,
+        limit: Int,
+    ): AiResult<List<AiPersonagem>>? {
+        if (!ReiKitsuToggle.ativo() || titulo.isNullOrBlank()) return null
+        val provider = ReiAnixKitsuCatalogProvider()
+        val busca = runCatching { provider.searchAnime(titulo, 4) }
+            .getOrNull() as? ReiAnixCatalogResult.Success ?: return null
+        val anime = busca.value.firstOrNull() ?: return null
+        val kitsuId = anime.ids.kitsuId ?: return null
+        val chars = runCatching {
+            provider.charactersForAnime(kitsuId, limit.coerceIn(1, 18))
+        }.getOrNull() as? ReiAnixCatalogResult.Success ?: return null
+        val out = chars.value.map { (name, role) ->
+            AiPersonagem(
+                name,
+                if (role == "main") "Principal" else "Secundário",
+                fonte = "Kitsu",
+            )
+        }
+        return out.takeIf { it.isNotEmpty() }?.let { AiResult.Ok(it) }
     }
 
     // 9) AniList: recomendação por gênero/popularidade (somente leitura).

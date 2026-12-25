@@ -29,6 +29,7 @@ import com.reianix.reianix_local.data.reiia.ReiClfV2Toggle
 import com.reianix.reianix_local.data.reiia.ReiDestilacaoStatus
 import com.reianix.reianix_local.data.reiia.ReiDestilacaoToggle
 import com.reianix.reianix_local.data.reiia.ReiExperimentosToggle
+import com.reianix.reianix_local.data.reiia.ReiKitsuToggle
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
@@ -200,6 +201,29 @@ fun ReiMisturaToggleBar() {
             onCheckedChange = {
                 ReiExperimentosToggle.definir(it)
             },
+        )
+    }
+    val kitsu by ReiKitsuToggle.ligado
+        .collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (kitsu) {
+                "Kitsu (teste): ligado — segunda fonte " +
+                    "quando AniList falhar/vazio"
+            } else {
+                "Kitsu (teste): desligado — só AniList"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = kitsu,
+            onCheckedChange = { ReiKitsuToggle.definir(it) },
         )
     }
     val clfV2 by ReiClfV2Toggle.ligado
