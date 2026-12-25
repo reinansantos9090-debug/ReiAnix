@@ -1728,6 +1728,131 @@ class ReiIaBrain(
         return antiga xor recente
     }
 
+    // fix14: pergunta de nome NAO e kind executado, mesmo
+    // com communityKind certo e cards anexados (lote velho
+    // na resposta) — a guarda do fix13 exigia cards vazios
+    // e frases exatas, entao "qual deles...?" com lote
+    // passava como fechado e nota: nunca era chamada.
+    // Slot/template de titulo pendente tambem e pedido
+    // aberto, nunca execucao.
+    private fun perguntaNomeKind(r: ReiIaReply): Boolean {
+        if (r.context?.pendingSlot == "communityTitle") {
+            return true
+        }
+        if (r.context?.pendingSlotRequest
+                ?.contains("__titulo__") == true
+        ) {
+            return true
+        }
+        val t = normalizeInformal(r.text)
+        if (!containsAny(
+                t, "de qual anime", "qual anime",
+                "me fala o nome", "fala o nome",
+                "qual deles", "qual delas",
+                "de qual deles", "de qual delas",
+                "nome do anime", "de qual voce quer",
+                "qual voce quer que eu veja",
+            )
+        ) {
+            return false
+        }
+        // Executado de verdade nao pede o nome; metade
+        // faltando ("e a nota — de qual anime? me fala o
+        // nome") continua aberta mesmo com cards da outra
+        // metade. So texto de execucao sem pedido de nome
+        // fecha — ele nem casa nas frases acima.
+        return true
+    }
+
+    // fix14: antecedentes do kind corrigido em ordem de
+    // confianca, nao um foco unico: foco/semente podres
+    // (genero, fonte, kind gravados como titulo apos a
+    // correcao de fonte) nao podem sombrear o lote real
+    // exibido. Genero/fonte/kind/pronome nunca sao titulo;
+    // pilha de listas (listStack) entra como antecedente
+    // quando o historico nao carrega cards.
+    private fun candidatosFocoKind(
+        session: ReiIaSession,
+        result: ReiIaReply?,
+    ): List<String> {
+        val ctx = session.context
+        val rCtx = result?.context
+        fun titulosPilha(pilha: String?): List<String> =
+            pilha.orEmpty().split("\u0001")
+                .filter { it.isNotBlank() }
+                .flatMap { lista ->
+                    lista.split("\n").mapNotNull { linha ->
+                        linha.split("|").getOrNull(3)
+                    }
+                }
+        val brutos = listOfNotNull(
+            ctx.communityTitle, ctx.focusTitle,
+            session.focusTitle,
+            rCtx?.communityTitle, rCtx?.focusTitle,
+            result?.focusTitle,
+            ctx.seedTitle, rCtx?.seedTitle,
+        ) + session.history.lastOrNull {
+            it.cards.isNotEmpty()
+        }?.cards?.map { it.title }.orEmpty() +
+            result?.cards?.map { it.title }.orEmpty() +
+            result?.pendingCandidates
+                ?.map { it.title }.orEmpty() +
+            session.pendingCandidates.map { it.title } +
+            ctx.pendingCandidates.map { it.title } +
+            rCtx?.pendingCandidates
+                ?.map { it.title }.orEmpty() +
+            titulosPilha(ctx.listStack) +
+            titulosPilha(rCtx?.listStack) +
+            ctx.previousFocusTitles
+        val podres = setOf(
+            "comunidade", "anilist", "biblioteca",
+            "recomendacao", "recomendacoes", "nota",
+            "review", "reviews", "forum", "feed",
+            "ele", "ela", "dele", "dela", "esse", "essa",
+            "desse", "dessa", "isso", "anime", "animes",
+        )
+        return brutos
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .filter {
+                normalizeInformal(it) !in podres &&
+                    genreCorrecao(it) == null
+            }
+            .distinctBy { normalizeInformal(it) }
+    }
+
+    // fix14: executa o kind corrigido tentando os
+    // antecedentes em ordem ate um fechar de verdade
+    // (resposta que nao pergunta o nome). Titulo vai
+    // normalizado na frase canonica, igual as clausulas
+    // do pAW — communityReply espera frase normalizada e
+    // caixa/acento do card nao podem quebrar a extracao.
+    // Pergunta de nome nao chama gateway, entao tentar o
+    // proximo candidato nao duplica chamada; sem nenhum
+    // fechar, null e a resposta original fica (nao chuta).
+    private suspend fun executarKindCorrecao(
+        esperado: String,
+        session: ReiIaSession,
+        result: ReiIaReply?,
+    ): ReiIaReply? {
+        for (foco in candidatosFocoKind(session, result)) {
+            val titulo = normalizeInformal(foco)
+            val canonico = when (esperado) {
+                "nota" -> "qual a nota de $titulo no anilist"
+                "review" -> "reviews de $titulo"
+                "forum" -> "forum de $titulo"
+                else -> "feed de $titulo"
+            }
+            val executado = communityReply(
+                canonico, session, null,
+            ) ?: continue
+            if (!perguntaNomeKind(executado)) {
+                return executado
+            }
+        }
+        return null
+    }
+
     // fix12: correcao de kind ("nao recomendacao, quero
     // a nota") executa o kind corrigido na rota canonica
     // quando a resposta do turno nao fechou nele
@@ -1750,52 +1875,18 @@ class ReiIaBrain(
             "feed" -> "feed"
             else -> return result
         }
-        val ctx = session.context
         val rCtx = result.context
-        // fix13: pergunta de nome NAO e kind executado — a
-        // rota sem titulo grava communityKind=esperado +
-        // pendingSlot=communityTitle ("De qual anime? Me
-        // fala o nome...") e a guarda antiga desistia sem
-        // chamar nota:/reviews:/forum:. So fecha sem
-        // pendencia de titulo e sem pergunta de nome.
-        val perguntaNome =
-            rCtx?.pendingSlot == "communityTitle" ||
-                (result.cards.isEmpty() && containsAny(
-                    normalizeInformal(result.text),
-                    "de qual anime", "me fala o nome",
-                    "qual anime",
-                ))
+        // fix13/fix14: pergunta de nome NAO e kind
+        // executado — a rota sem titulo grava
+        // communityKind=esperado e pergunta o nome; so
+        // fecha sem pendencia de titulo e sem pergunta.
         if (rCtx?.communityKind == esperado &&
-            !perguntaNome
+            !perguntaNomeKind(result)
         ) {
             return result
         }
-        val foco = ctx.communityTitle ?: ctx.focusTitle
-            ?: session.focusTitle ?: ctx.seedTitle
-            ?: rCtx?.communityTitle ?: rCtx?.focusTitle
-            ?: result.focusTitle ?: rCtx?.seedTitle
-            ?: session.history.lastOrNull {
-                it.cards.isNotEmpty()
-            }?.cards?.firstOrNull()?.title
-            ?: result.cards.firstOrNull()?.title
-            ?: result.pendingCandidates
-                .firstOrNull()?.title
-            ?: session.pendingCandidates
-                .firstOrNull()?.title
-            ?: ctx.pendingCandidates
-                .firstOrNull()?.title
-            ?: rCtx?.pendingCandidates
-                ?.firstOrNull()?.title
-            ?: ctx.previousFocusTitles.firstOrNull()
-        if (foco.isNullOrBlank()) return result
-        val canonico = when (esperado) {
-            "nota" -> "qual a nota de $foco no anilist"
-            "review" -> "reviews de $foco"
-            "forum" -> "forum de $foco"
-            else -> "feed de $foco"
-        }
-        val executado = communityReply(
-            canonico, session, null,
+        val executado = executarKindCorrecao(
+            esperado, session, result,
         ) ?: return result
         val jaAbriu = executado.text.startsWith("Foi mal") ||
             executado.text.startsWith("Verdade,") ||
@@ -8952,54 +9043,18 @@ class ReiIaBrain(
                 "feed" -> "feed"
                 else -> null
             }
-            // fix13: idem borda — communityKind certo com
-            // pendingSlot/pergunta de nome e pedido NAO
-            // executado, nao fechamento do kind.
-            val perguntaNomeKind =
-                result.context?.pendingSlot ==
-                    "communityTitle" ||
-                    (result.cards.isEmpty() && containsAny(
-                        normalizeInformal(result.text),
-                        "de qual anime", "me fala o nome",
-                        "qual anime",
-                    ))
+            // fix13/fix14: idem borda — communityKind
+            // certo com pergunta de nome e pedido NAO
+            // executado; tenta os antecedentes em ordem
+            // ate um fechar, sem trocar a resposta por
+            // outra pergunta de nome.
             if (esperado != null &&
                 (result.context?.communityKind != esperado ||
-                    perguntaNomeKind)
+                    perguntaNomeKind(result))
             ) {
-                val foco = session.context.communityTitle
-                    ?: session.context.focusTitle
-                    ?: session.focusTitle
-                    ?: session.context.seedTitle
-                    ?: result.context?.communityTitle
-                    ?: result.context?.focusTitle
-                    ?: result.focusTitle
-                    ?: result.context?.seedTitle
-                    ?: session.history.lastOrNull {
-                        it.cards.isNotEmpty()
-                    }?.cards?.firstOrNull()?.title
-                    ?: result.cards.firstOrNull()?.title
-                    ?: result.pendingCandidates
-                        .firstOrNull()?.title
-                    ?: session.pendingCandidates
-                        .firstOrNull()?.title
-                    ?: session.context.pendingCandidates
-                        .firstOrNull()?.title
-                    ?: result.context?.pendingCandidates
-                        ?.firstOrNull()?.title
-                    ?: session.context.previousFocusTitles
-                        .firstOrNull()
-                if (!foco.isNullOrBlank()) {
-                    val canonico = when (esperado) {
-                        "nota" -> "qual a nota de $foco no anilist"
-                        "review" -> "reviews de $foco"
-                        "forum" -> "forum de $foco"
-                        else -> "feed de $foco"
-                    }
-                    communityReply(
-                        canonico, session, null,
-                    )?.let { result = it }
-                }
+                executarKindCorrecao(
+                    esperado, session, result,
+                )?.let { result = it }
             }
         }
         // fix6: resumo/sinopse nunca sai com card sem capa
@@ -36633,7 +36688,11 @@ class ReiIaBrain(
     ): ReiIaReply {
         val genrePtName = genre?.let { genrePt(it) }
         val request = buildString {
-            append("recomenda ").append(quantity).append(" animes")
+            // fix14: quantidade zero (lote anterior vazio)
+            // nunca monta pedido de 0 cards.
+            append("recomenda ")
+                .append(quantity.coerceAtLeast(1))
+                .append(" animes")
             if (seedTitle != null) append(" parecido com ").append(seedTitle)
             else if (genrePtName != null) append(" de ").append(genrePtName)
             if (trending) append(" em alta")
@@ -36722,15 +36781,10 @@ class ReiIaBrain(
                 ),
             )
         }
-        val focus = ctx.communityTitle ?: ctx.focusTitle
-            ?: session.focusTitle ?: ctx.seedTitle
-            ?: session.history.lastOrNull { it.cards.isNotEmpty() }
-                ?.cards?.firstOrNull()?.title
-            ?: session.pendingCandidates
-                .firstOrNull()?.title
-            ?: ctx.pendingCandidates
-                .firstOrNull()?.title
-            ?: ctx.previousFocusTitles.firstOrNull()
+        // fix14: mesmo antecedente da borda — foco podre
+        // (genero/fonte) nao sombreia lote/pilha reais.
+        val focus = candidatosFocoKind(session, null)
+            .firstOrNull()
         fun sourcePhrase(source: String?): String = when (source) {
             "library" -> " da minha biblioteca"
             "anilist" -> " de fora da biblioteca"
@@ -36747,7 +36801,13 @@ class ReiIaBrain(
                     "o que estao falando no forum de $title"
                 else -> "o que o pessoal fala de $title"
             }
-        val qty = ctx.lastQuantity ?: ctx.preferredQuantity
+        // fix14: lote anterior vazio grava lastQuantity=0;
+        // zero nao e quantidade pedida e nao pode montar
+        // "recomenda 0 ..." na correcao de fonte/genero —
+        // sem lote, a reexecucao nao entrega cards e a
+        // correcao de kind seguinte fica sem antecedente.
+        val qty = ctx.lastQuantity?.takeIf { it > 0 }
+            ?: ctx.preferredQuantity?.takeIf { it > 0 }
             ?: REI_DEFAULT_CARDS
         val wantedTitle = when {
             frame.slot != CorrectedSlot.TITLE &&
