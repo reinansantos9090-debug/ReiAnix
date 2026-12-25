@@ -130,6 +130,17 @@ class ReiIaBrain(
         // social/conhecimento/biblioteca/memoria (depois
         // da B pra "nada triste" nao perder a negacao).
         if (pR6Outer) {
+            // Ram66: meta/raciocinio/conta/negacao ecchi
+            // antes de pacoteC/expB/classificador — nunca
+            // generico, XP, memoria lixo ou player.
+            ReiRam66.responder(rawQuestion)?.let { ram66 ->
+                return bordaFinal(
+                    ReiIaReply(
+                        ram66.texto, chips = ram66.chips,
+                        context = sessionPt.context,
+                    ),
+                )
+            }
             // Pacote C ligado vence o intercepto de negacao:
             // slots fecham genero positivo + avoid juntos.
             pacoteCReply(
