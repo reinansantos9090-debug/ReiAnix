@@ -49,6 +49,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+          # PR runs: setup-gradle defaults to read-only cache off the default
+          # branch, so build-cache entries were never saved and every head
+          # recompiled from an old cache. Save state for the next head.
+          cache-read-only: false
 
       - name: Validate canonical SQLite v29 runtime contract
         shell: bash
