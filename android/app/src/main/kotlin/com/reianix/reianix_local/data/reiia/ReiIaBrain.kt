@@ -22968,6 +22968,16 @@ class ReiIaBrain(
             communityReply(q, session, quotedTitle)
                 ?.let { return it }
         }
+        // seq18/19: genero composto e superlativo de nota
+        // executam direto na recomendacao (extraGenre/
+        // scoreSort), antes de gate/Partes achatarem pra
+        // um genero so ou clarificarem a nota sem titulo.
+        if (superlativoNota(q) || compostoGeneroEntrega(q)) {
+            replyInternalRecomendacao(
+                q, rawQuestion, personality, session,
+                memories, memoryEnabled,
+            )?.let { return it }
+        }
         // p04 peca A (frente1): correcao do usuario ANTES das
         // Partes Q/P/O/N/M/K1/K2 (depois de slot/retry/oferta/
         // identidade/b2/b3, que ja mandaram acima). Frame
@@ -38520,6 +38530,72 @@ class ReiIaBrain(
         ).matchEntire(q) ?: return false
         val meio = m.groupValues[1].trim()
         return meio.isEmpty() || meio in setOf("anime", "animes") || genreOf(meio) != null
+    }
+
+    // seq18: entrega com generos coordenados vizinhos
+    // (comedia romantica, terror e drama) e pedido
+    // composto: todos filtram juntos no gateway, nunca
+    // so o ultimo genero falado. Pares com quantidade
+    // propria, metade, semente e kind de comunidade
+    // seguem os donos atuais.
+    private fun compostoGeneroEntrega(q: String): Boolean {
+        if (containsAny(
+                q, "nota", "review", "reviews", "forum",
+                "feed", "discussao", "parecido", "parecida",
+                "metade", "nao era", "troca ", "falei ",
+                "quis dizer",
+            )
+        ) return false
+        if (Regex(
+                """\b(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito)\s+(?:de\s+)?[a-z]+\s+e\s+(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito)\b""",
+            ).containsMatchIn(q)
+        ) return false
+        val entrega = Regex(
+            """\b(recomenda|recomendar|manda|mostra|indica|sugere|separa|quero|queria|arruma|desenrola)\b""",
+        ).containsMatchIn(q)
+        if (!entrega ||
+            (parseQuantity(q) == null && sourceOf(q) == null)
+        ) return false
+        val hits = genreAliases.entries
+            .filter { " " !in it.key }
+            .mapNotNull { (k, v) ->
+                Regex("\\b" + Regex.escape(k) + "\\b")
+                    .find(q)?.range
+                    ?.let { Triple(it.first, it.last, v) }
+            }
+            .filter { it.third !in avoidedGenres(q) }
+            .sortedBy { it.first }
+        val stop = setOf(
+            "manda", "mostra", "separa", "recomenda",
+            "indica", "sugere", "solta", "quero", "nao",
+            "nunca", "jamais", "sem", "biblioteca",
+            "anilist", "fora", "dentro", "quando",
+            "porque", "mas", "nota", "review", "reviews",
+            "forum", "feed", "episodio", "temporada",
+            "lista", "anime", "animes", "parecido",
+            "parecidos", "parecida", "parecidas",
+            "estilo", "tipo", "qual", "consegue",
+            "responder", "um", "uma", "dois", "duas",
+            "tres", "quatro", "cinco", "seis", "sete",
+            "oito", "nove", "dez", "meia", "meio",
+            "duzia",
+        )
+        return hits.zipWithNext().any { (a, b) ->
+            if (a.third == b.third || b.first <= a.second) {
+                false
+            } else {
+                val gap = q.substring(a.second + 1, b.first)
+                    .trim().trim(',', ';').trim()
+                gap.isEmpty() || gap.split(" ")
+                    .filter { it.isNotBlank() }
+                    .let { ws ->
+                        ws.size <= 3 && ws.none {
+                            it in stop ||
+                                it.any { c -> c.isDigit() }
+                        }
+                    }
+            }
+        }
     }
 
     private fun bemAvaliadoOf(q: String): Boolean =

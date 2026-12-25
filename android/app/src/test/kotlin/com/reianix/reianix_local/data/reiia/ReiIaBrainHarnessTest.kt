@@ -192,7 +192,7 @@ class ReiIaBrainHarnessTest {
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
         tags: List<String>, avoidTags: List<String>, // seq42
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { it.statusLabel != "NOT_YET_RELEASED" && (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { it.statusLabel != "NOT_YET_RELEASED" && (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -9403,7 +9403,23 @@ class ReiIaBrainHarnessTest {
         assertEquals("seq18 cards: ${r.text}", 3, r.cards.size)
         assertTrue("seq18 extra comedy: ${gw.calls}",
             gw.calls.contains("extraAni:Comedy") ||
-                gw.calls.contains("generoAni:Comedy"))
+                gw.calls.contains("generoAni:Comedy") ||
+                gw.calls.any {
+                    it.startsWith("extraAniList:") &&
+                        "Comedy" in it
+                })
+        val gwInv = FakeGateway()
+        val rInv = ask(gwInv,
+            "me recomenda 3 romanticas comedias fora da biblioteca")
+        assertEquals("seq18 invertido cards: ${rInv.text}",
+            3, rInv.cards.size)
+        assertTrue("seq18 invertido romance: ${gwInv.calls}",
+            gwInv.calls.contains("extraAni:Romance") ||
+                gwInv.calls.contains("generoAni:Romance") ||
+                gwInv.calls.any {
+                    it.startsWith("extraAniList:") &&
+                        "Romance" in it
+                })
         println("HARNESS a15-seq18 PASS")
     }
 
@@ -9423,6 +9439,14 @@ class ReiIaBrainHarnessTest {
         assertTrue("seq19 qty5: ${gw5.calls}",
             gw5.calls.contains("recomendarAniList:5") &&
                 gw5.calls.contains("scoreSortAni"))
+        val gwG = FakeGateway()
+        val rG = ask(gwG,
+            "qual o romance mais bem avaliado do anilist")
+        assertEquals("seq19 genero 1 card: ${rG.text}",
+            1, rG.cards.size)
+        assertTrue("seq19 genero romance nota: ${gwG.calls}",
+            gwG.calls.contains("generoAni:Romance") &&
+                gwG.calls.contains("scoreSortAni"))
         println("HARNESS a15-seq19 PASS")
     }
 
