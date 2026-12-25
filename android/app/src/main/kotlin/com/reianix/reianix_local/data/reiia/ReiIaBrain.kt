@@ -8493,7 +8493,9 @@ class ReiIaBrain(
                             "um gênero ou um nome que " +
                             "eu já começo."
                 },
-                chips = defaultChips(),
+                chips = if (pAPMeta == "criador") listOf(
+                    "Recomenda um anime pra hoje",
+                ) else defaultChips(),
                 context = session.context.copy(
                     // pAP: meta preserva — pergunta
                     // meta nao apaga resto pendente
