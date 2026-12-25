@@ -118,6 +118,17 @@ class ReiIaFuzzyTest {
     }
 
     @Test
+    fun `biblioteca fuzzy transposicao e colado`() {
+        // Auditoria 2026-12-25: motor da biblioteca dava 0
+        // nesses dois; limiar de candidato e 45.
+        assertTrue(AiLibraryGateway.titleScore("nrauto", "naruto") >= 45)
+        assertTrue(
+            AiLibraryGateway.titleScore("dragonball", "dragon ball") >= 45,
+        )
+        assertTrue(AiLibraryGateway.titleScore("naruto", "boruto") < 45)
+    }
+
+    @Test
     fun `palavra colada conhecida tenta separado`() {
         assertTrue("dragon ball" in ReiIaFuzzy.searchTermVariants("dragonball"))
         assertTrue("death note" in ReiIaFuzzy.searchTermVariants("deathnote"))

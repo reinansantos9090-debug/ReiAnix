@@ -2275,6 +2275,7 @@ class AiLibraryGateway(
     private suspend fun fuzzy(term: String, limit: Int): AiResult<List<AiAnimeCard>> {
         val needle = normalize(term)
         val scored = mutableListOf<Pair<Int, ReiAnixAnimeRecord>>()
+        val todos = mutableListOf<ReiAnixAnimeRecord>()
         var offset = 0
         while (offset < 600) {
             val page = when (val r = deps.libraryQueryService.animePage(100, offset)) {
@@ -2282,13 +2283,31 @@ class AiLibraryGateway(
                 else -> break
             }
             if (page.isEmpty()) break
-            for (rec in page) {
-                val titles = listOfNotNull(rec.title, rec.romaji, rec.english)
-                val best = titles.maxOfOrNull { titleScore(needle, normalize(it)) } ?: 0
-                if (best >= 45) scored += best to rec
-            }
+            todos += page
             offset += page.size
             if (page.size < 100) break
+        }
+        // Experimentos (reiTest): FTS5 trigram traz candidatos
+        // que a varredura perderia; fuzzy forte pontua todos.
+        val ftsIds = if (ReiExperimentosToggle.ativo()) {
+            ReiFts5Busca.idsQueCasam(
+                todos.associate { rec ->
+                    rec.id to listOfNotNull(
+                        rec.title, rec.romaji, rec.english,
+                    ).map { normalize(it) }
+                },
+                needle,
+            )
+        } else {
+            emptySet()
+        }
+        for (rec in todos) {
+            val titles = listOfNotNull(rec.title, rec.romaji, rec.english)
+            var best = titles.maxOfOrNull {
+                titleScore(needle, normalize(it))
+            } ?: 0
+            if (rec.id in ftsIds) best = maxOf(best, 50)
+            if (best >= 45) scored += best to rec
         }
         val cards = scored.sortedByDescending { it.first }.take(limit.coerceIn(1, 10))
             .map { card(it.second) }
@@ -2470,7 +2489,13 @@ class AiLibraryGateway(
             return p / d >= 0.90
         }
 
-        private fun titleScore(needle: String, title: String): Int {
+        // Auditoria ferramentas 2026-12-25: a biblioteca tinha
+        // motor fuzzy proprio mais fraco (Levenshtein puro, teto
+        // fixo 1: transposicao "nrauto" e colado "dragonball"
+        // davam 0). Reusa o ReiIaFuzzy (Damerau+trigrama+token)
+        // como piso aditivo, sem mudar a escala/limiar 45 de
+        // quem ja entrava: max(legado, fuzzy*100).
+        internal fun titleScore(needle: String, title: String): Int {
             if (needle.isBlank() || title.isBlank()) return 0
             if (title.contains(needle)) return 100
             val needleTokens = needle.split(" ").filter { it.length >= 3 }
@@ -2480,7 +2505,12 @@ class AiLibraryGateway(
             for (token in needleTokens) {
                 if (titleTokens.any { it == token || it.startsWith(token) || levenshtein(it, token) <= 1 }) hits++
             }
-            return hits * 100 / needleTokens.size
+            val legado = hits * 100 / needleTokens.size
+            // Piso 60: abaixo disso e "quase outro" (naruto x
+            // boruto = 53) e nao vira candidato da biblioteca.
+            val fuzzy = (ReiIaFuzzy.titleScore(needle, title) * 100)
+                .roundToInt().takeIf { it >= 60 } ?: 0
+            return maxOf(legado, fuzzy)
         }
 
         private fun levenshtein(a: String, b: String): Int {

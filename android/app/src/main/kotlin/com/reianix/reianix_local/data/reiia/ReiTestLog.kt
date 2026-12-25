@@ -171,6 +171,39 @@ object ReiTestLog {
                         .put("kind", b.kind.name)
                         .put("url", b.url)
                 }))
+            // Diagnostico (auditoria 2026-12-25): intencao do
+            // classificador + top3, so neste log de teste
+            // automatizado (registrar so e chamado nele).
+            // Regra/handler exato nao existe como sinal unico
+            // no Brain; fonte/cards/duracao ja vao acima.
+            .put("diagnostico", runCatching {
+                if (perguntaSegura != pergunta) {
+                    JSONObject().put("intencao", JSONObject.NULL)
+                } else {
+                    val r = ReiIntentClassifier.classify(pergunta)
+                    JSONObject()
+                        .put("intencao", r.intent.id)
+                        .put("confianca", r.confidence)
+                        .put("margem", r.margin)
+                        .put("cobertura", r.coverage)
+                        .put("confiante", r.isConfident)
+                        .put("via_encoder", r.viaEncoder)
+                        .put("top3", JSONArray(
+                            r.scores.entries
+                                .sortedByDescending { it.value }
+                                .take(3).map { e ->
+                                    JSONObject()
+                                        .put("intencao", e.key.id)
+                                        .put("score", e.value)
+                                },
+                        ))
+                        .put("cards_n", resposta.cards.size)
+                        .put("link_boxes_n",
+                            resposta.linkBoxes.size)
+                }
+            }.getOrElse {
+                JSONObject().put("erro", it.javaClass.simpleName)
+            })
             .put("fila", JSONObject()
                 .put("proxima_pergunta",
                     fila.firstOrNull() ?: JSONObject.NULL)

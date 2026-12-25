@@ -85,8 +85,12 @@ data class ReiIntentResult(
 ) {
     /** Portão de uso como sinal auxiliar; abaixo dele, regras atuais. */
     val isConfident: Boolean
-        get() = confidence >= ReiIntentClassifier.CONFIDENCE_THRESHOLD &&
-            margin >= ReiIntentClassifier.MARGIN_THRESHOLD &&
+        get() = confidence >=
+            (if (ReiExperimentosToggle.ativo()) 0.35
+             else ReiIntentClassifier.CONFIDENCE_THRESHOLD) &&
+            margin >=
+            (if (ReiExperimentosToggle.ativo()) 0.08
+             else ReiIntentClassifier.MARGIN_THRESHOLD) &&
             (viaEncoder ||
                 coverage >= ReiIntentClassifier.COVERAGE_THRESHOLD)
 }

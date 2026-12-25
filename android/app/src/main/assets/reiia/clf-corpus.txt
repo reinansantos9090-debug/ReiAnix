@@ -256243,7 +256243,6 @@ recomendacao|sem romance e sem filler, por favor, só história fechada com come
 recomendacao|vou ver com minha namorada e ela larga se os dois primeiros episódios forem parados, indica algo que prende de cara
 recomendacao|me passa um de ação pra hoje à noite, mas sem gore pesado que tem criança dormindo no quarto ao lado
 contexto_continuacao|Usuário: quero um mistério fechado / Rei: tenho duas opções / Usuário: o segundo, fala dele
-precisa_contexto|mais leve que isso
 recomendacao|indica um anime de fantasia adulta sem harém e sem protagonista apelão sem esforço
 recomendacao|tenho só o fim de semana, quero maratonar algo completo de uma vez, nada de temporada infinita
 recomendacao|me indica algo pra ver com meu pai, ele gosta de história policial e não tem paciência pra enrolação
@@ -256264,7 +256263,6 @@ memoria|esse anime q eu falei ontem, era dublado ou legendado msm
 recomendacao|me passa um pra maratonar no fds, pode ser longo mas sem filler infinito
 comunidade|o pessoal achou o final canon ou foi invenção do anime
 opiniao|ataqi dos titans vale voltar depois q dropei na 2 temporada
-precisa_contexto|e aquele lá q eu tava vendo, saiu ep novo hj
 outro|faz minha lição enquanto maratono aqui rapidão
 recomendacao|acabei um anime e tô sem rumo, me passa algo na mesma vibe sem ser cópia dele
 recomendacao|minha fila de quero assistir só cresce, me ajuda a escolher um pelo meu humor de hoje, não pela nota
@@ -256284,7 +256282,6 @@ ajuda_app|juntei duas pastas do mesmo anime e agora tenho episódio repetido com
 ajuda_app|a legenda é do episódio anterior, as falas não batem com a cena, como sei se peguei o arquivo errado?
 ajuda_app|troquei o nome da pasta e o app criou um anime novo, o antigo ficou sem os episódios
 ajuda_app|como diferencio o que tá de verdade no aparelho do que só tá na minha lista pra ver depois?
-precisa_contexto|isso aí que sumiu, como volta?
 factual|já terminei tudo uma vez, agora pra rever vale montar a ordem cronológica ou fica confuso?
 factual|se eu já vi a temporada inteira, o episódio de recap vale meu tempo ou posso pular sem medo?
 factual|filler puro eu posso pular tranquilo que não perco nada da história principal, certo?
@@ -256299,7 +256296,6 @@ comunidade|o episódio de hoje dividiu o pessoal ou foi consenso que foi bom?
 opiniao|vale esperar a temporada fechar pra maratonar ou acompanhar semanalmente rende mais conversa?
 recomendacao|me indica um anime da temporada que quase ninguém tá comentando, mas que tá entregando bem
 factual|esse anime ainda tá em lançamento ou a temporada já terminou?
-precisa_contexto|e aquele outro que você citou no debate, também tá na mesma temporada?
 ajuda_app|como marco um anime como pausado sem apagar onde eu parei?
 memoria|quantos animes eu tenho na lista de quero ver e quantos eu realmente comecei?
 memoria|esse que tá como assistindo eu vi ontem ou ficou esquecido aí?
@@ -256327,7 +256323,6 @@ recomendacao|gosto de série policial, mas não quero começar por algo infantil
 ajuda_app|tenho medo de apertar em remover e perder onde parei, qual botão só esconde da tela inicial?
 factual|preciso ler o mangá antes ou o anime se sustenta sozinho?
 social|oi, sou novo aqui e já fiquei perdido na biblioteca, você me guia sem pressa?
-precisa_contexto|esse anime que apareceu na tela é filme, temporada ou episódio especial?
 recomendacao|quero um original curto, sem depender de mangá, com direção forte e final fechado em um cour
 memoria|você lembra quais animes eu deixei pausados por queda de produção, sem misturar com os que dropei por tédio?
 ajuda_app|como marco uma obra como pausada sem ela sumir da minha biblioteca?
@@ -256342,7 +256337,6 @@ factual|Depois de qual temporada entra esse OVA de Re:Zero?
 recomendacao|Quero entrar numa franquia enorme, mas só pelo caminho principal; por onde começo sem me comprometer com todos os derivados?
 capacidade|Você consegue separar rotas alternativas de uma mesma franquia sem fingir que uma continua a outra?
 memoria|Você lembra a ordem que combinamos ontem pra eu não ver o filme antes da temporada certa?
-precisa_contexto|E o filme, vejo agora ou deixo pra depois?
 factual|Qual a diferença entre filler puro e episódio misto?
 contexto_continuacao|Pulei um bloco inteiro e agora um personagem apareceu com habilidade nova; provavelmente perdi qual tipo de episódio?
 capacidade|Você consegue separar filler puro, misto e canon quando eu perguntar de um anime longo?
@@ -256351,13 +256345,11 @@ capacidade|Pula todos os fillers pra mim e apaga eles da minha biblioteca agora
 recomendacao|Me indica um anime de mistério falando só do clima, sem contar a virada nem quem é o culpado
 capacidade|Se eu te disser em qual episódio parei, você consegue responder só até esse ponto?
 memoria|Lembra que meu limite de spoiler é o episódio 8 e que eu não quero saber do mangá?
-precisa_contexto|Ele morre no final?
 factual|Não conta o final, só responde sim ou não: o protagonista continua vivo?
 contexto_continuacao|parei no episódio oito semana passada, continuo direto ou revejo o anterior pra lembrar?
 social|não quero indicação agora não, só vim confessar que dropei mais um e tô me sentindo culpado
 capacidade|você consegue me lembrar daqui a alguns meses em que episódio eu parei em cada anime?
 factual|pausado e dropado é a mesma coisa na lista ou muda alguma coisa?
-precisa_contexto|e aquele que eu larguei faz tempo, vale a pena voltar pra ele?
 comunidade|que teorias o pessoal tá fazendo depois do episódio dessa semana, sem me dar spoiler do mangá?
 factual|episódio de simulcast sai no mesmo dia aqui ou atrasa alguns dias?
 opiniao|na sua opinião, anime de comédia episódica funciona melhor um por semana ou maratonando tudo?
@@ -256397,11 +256389,8 @@ memoria|você lembra qual personagem eu falei que era minha favorita?
 social|meu husbando apareceu no meu sonho de novo, isso é sinal pra rever o anime?
 factual|Spy x Family é shounen mesmo tendo família e criança no centro da história?
 factual|quem é o autor de One Piece e ele também escreve os episódios do anime?
-precisa_contexto|a segunda temporada desse anime já foi anunciada oficialmente ou é só rumor do pessoal?
 factual|qual estúdio anima Demon Slayer e de onde saiu essa informação?
 factual|se o mangá saiu numa revista seinen, isso quer dizer que o anime é só pra adulto?
-precisa_contexto|troca esse
-precisa_contexto|sim
 social|para de indicar por enquanto, só queria conversar um pouco
 ajuda_app|beleza, o app fechou bem na melhor parte, adorei
 contexto_continuacao|Usuário: quero ação / Rei: separo um com luta o tempo todo? / Usuário: não, ação mais de aventura, sem luta toda hora

@@ -24,6 +24,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.data.reiia.ReiMiniLmEngine
 import com.reianix.reianix_local.data.reiia.ReiMisturaStatusKind
+import com.reianix.reianix_local.data.reiia.ReiExperimentosToggle
 import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
 import com.reianix.reianix_local.data.reiia.ReiTesteRequest
@@ -163,6 +164,31 @@ fun ReiMisturaToggleBar() {
         Switch(
             checked = ligada,
             onCheckedChange = { ReiMisturaToggle.definir(it) },
+        )
+    }
+    val exp by ReiExperimentosToggle.ligado
+        .collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (exp) {
+                "Experimentos (teste): ligados — fuzzy " +
+                    "forte + FTS5 + classificador solto"
+            } else {
+                "Experimentos (teste): desligados — normal"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = exp,
+            onCheckedChange = {
+                ReiExperimentosToggle.definir(it)
+            },
         )
     }
 }
