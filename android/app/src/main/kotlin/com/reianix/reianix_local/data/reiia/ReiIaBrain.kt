@@ -22289,12 +22289,14 @@ class ReiIaBrain(
                 "relaxar" -> "Slice of Life"
                 else -> "Drama"
             }
-            val qty = (parseQuantity(q) ?: REI_DEFAULT_CARDS)
+            // item4: finalidade herda qty/fonte do contexto.
+            val qty = (parseQuantity(q)
+                ?: ctx.lastQuantity?.takeIf { it > 0 }
+                ?: ctx.preferredQuantity ?: REI_DEFAULT_CARDS)
                 .coerceIn(1, REI_MAX_CARDS)
-            val src = when {
-                containsAny(q, "de fora", "fora da biblioteca", "anilist") ->
-                    " no anilist"
-                "biblioteca" in q -> " da minha biblioteca"
+            val src = when (sourceOf(q) ?: ctx.source) {
+                "anilist" -> " no anilist"
+                "library" -> " da minha biblioteca"
                 else -> ""
             }
             val avoid = Regex("""\bsem ([a-z]+)""").find(q)
@@ -34578,29 +34580,61 @@ class ReiIaBrain(
         // continua ajuda (guarda de como abaixo/antes).
         // pB: baixar capa card — baixar capa e objeto capa, nunca
         // baixar episodio.
-        if (!q.startsWith("como ") && Regex(
-                """\b(manda|mostra|envia|passa|quero|tem|procura|acha|baixar|baixa|descarregar) (uma |a |o )?(foto|imagem|capa|wallpaper)\b""",
+        // item3: capa com pronome/verbo mostrar resolve no
+        // titulo em contexto, nunca busca o pronome.
+        if (!q.startsWith("como ") && (Regex(
+                """\b(manda|mostra|mostrar|mostre|exibe|exibir|envia|passa|quero|ver|tem|procura|acha|cade|baixar|baixa|descarregar) (uma |a |o )?(foto|imagem|capa|wallpaper)\b""",
             ).containsMatchIn(q) ||
             Regex("""^(foto|imagem|capa|wallpaper) (de|do|da) .+""")
-                .containsMatchIn(q)
+                .containsMatchIn(q) ||
+            Regex("""^(e )?(a )?capa( (dele|dela|deles|delas|desse|dessa|deste|desta|disso)( anime| obra)?( ai)?)?$""")
+                .containsMatchIn(q))
         ) {
-            val mediaTitle = Regex(
+            val rawMedia = Regex(
                 """\b(?:foto|imagem|capa|wallpaper)(?: (?:de|do|da|dos|das))? (.+)$""",
-            ).find(q)?.groupValues?.get(1)
-                ?.let { cleanCommunityTitle(it) }
-                ?.takeIf { it.split(" ").size <= 8 && genreOf(it) == null }
-            // pB: recusa capa objeto.
-            val refusal = if ("capa" in q) {
-                "Baixar a capa eu não faço por aqui — mas te mostro o anime com a capa dele: "
+            ).find(q)?.groupValues?.get(1)?.trim()
+            val pronounRef = rawMedia == null || Regex(
+                """^(dele|dela|deles|delas|desse|dessa|desses|dessas|deste|desta|disso|esse|essa|este|esta|ele|ela|anime|obra|ai|agora|por favor)( anime| obra)?( ai| agora| por favor)?$""",
+            ).matches(rawMedia)
+            val mediaTitle = if (pronounRef) {
+                session.context.communityTitle
+                    ?: session.focusTitle
+                    ?: session.context.focusTitle
             } else {
-                "Foto eu não mando por aqui — mas te mostro o anime: "
+                cleanCommunityTitle(rawMedia!!)
+                    ?.takeIf {
+                        it.split(" ").size <= 8 &&
+                            genreOf(it) == null
+                    }
+            }
+            val baixar = Regex(
+                """\b(baixar|baixa|descarregar|download)\b""",
+            ).containsMatchIn(q)
+            val refusal = when {
+                "capa" in q && baixar ->
+                    "Baixar a capa eu não faço por aqui — mas te mostro o anime com a capa dele: "
+                "capa" in q -> "Aqui ó, a capa dele no card: "
+                else ->
+                    "Foto eu não mando por aqui — mas te mostro o anime: "
             }
             if (mediaTitle != null) {
-                val found = bareTitleReply(mediaTitle, session)
+                val found = bareTitleReply(
+                    mediaTitle,
+                    session.copy(
+                        context = session.context.copy(
+                            intent = null,
+                            communityKind = null,
+                        ),
+                    ),
+                )
                 return found.copy(text = refusal + found.text)
             }
             return ReiIaReply(
-                "Foto eu não mando por aqui. Me fala o nome do anime que eu te mostro o card dele.",
+                if ("capa" in q) {
+                    "De qual anime? Me fala o nome que eu te mostro a capa dele no card."
+                } else {
+                    "Foto eu não mando por aqui. Me fala o nome do anime que eu te mostro o card dele."
+                },
                 chips = defaultChips(),
             )
         }
@@ -43456,7 +43490,9 @@ class ReiIaBrain(
         ) {
             return synthesizeRecommend(
                 personality, session, memories, memoryEnabled,
-                quantity = parseQuantity(q) ?: session.context.preferredQuantity
+                quantity = parseQuantity(q)
+                    ?: session.context.lastQuantity?.takeIf { it > 0 }
+                    ?: session.context.preferredQuantity
                     ?: REI_DEFAULT_CARDS,
                 genre = null, source = source, seedTitle = null,
                 shortOnly = containsAny(q, "curto", "curtinho", "curtinhos") &&
@@ -43478,7 +43514,9 @@ class ReiIaBrain(
             replyInternal(q, personality, session, memories, memoryEnabled, q)
         } else synthesizeRecommend(
             personality, session, memories, memoryEnabled,
-            quantity = parseQuantity(q) ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS,
+            quantity = parseQuantity(q)
+                ?: session.context.lastQuantity?.takeIf { it > 0 }
+                ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS,
             genre = explicitGenre ?: moodGenre, source = source, seedTitle = null,
             shortOnly = containsAny(mq, "dormir", "curto", "curtinho", "cansado", "cansada", "sono") &&
                 !containsAny(q, "longo", "longa", "bem longo"),
@@ -44344,10 +44382,7 @@ class ReiIaBrain(
                         }
                     }
                     if (wantsEpisodes) {
-                        val epCountMulti = card.detail?.let { detail ->
-                            Regex("""(\d+)\s+episódios""").find(detail)
-                                ?.groupValues?.get(1)?.toIntOrNull()
-                        }
+                        val epCountMulti = card.episodesOrDetail
                         multiParts += if (epCountMulti != null) {
                             "tem $epCountMulti episódios pelo AniList"
                         } else {
@@ -44492,10 +44527,7 @@ class ReiIaBrain(
                     )
                 }
                 if (containsAny(q, "quantos episodios", "quantos eps")) {
-                    val epCount = card.detail?.let { detail ->
-                        Regex("""(\d+)\s+episódios""").find(detail)
-                            ?.groupValues?.get(1)?.toIntOrNull()
-                    }
+                    val epCount = card.episodesOrDetail
                     return ReiIaReply(
                         if (epCount != null) {
                             "${card.title} tem $epCount episódios, pelo AniList."

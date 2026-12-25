@@ -331,6 +331,7 @@ class AiLibraryGateway(
                         .firstOrNull { !blocked && deps.artworkService.isDecodableCoverFile(it) },
                     coverUrl = chain.firstOrNull(),
                     coverUrls = chain,
+                    episodes = rec?.episodesCount?.takeIf { it > 0 },
                 ), where,
             )
         }
@@ -833,6 +834,8 @@ class AiLibraryGateway(
                         // sem dado nao passa; duracao numerica manda sobre
                         // curto/longo binario. p17: maxScore teto da faixa.
                         if (movieOnly && anime.format != "MOVIE") continue
+                        // Recomendacao e pra assistir agora: nao-lancado nunca entra.
+                        if (anime.status?.uppercase() == "NOT_YET_RELEASED") continue
                         // pA: gw discover filtro — sem filme/status de
                         // verdade; duracao intersecta curto/longo+faixa.
                         if (noMovies && anime.format == "MOVIE") continue
@@ -959,6 +962,7 @@ class AiLibraryGateway(
                     // duracao/formato), duracao numerica manda no binario.
                     // p17: parecidos teto faixa — maxScore sem dado fora.
                     if (movieOnly && anime.format != "MOVIE") continue
+                    if (anime.status?.uppercase() == "NOT_YET_RELEASED") continue
                     // pA: gw parecidos filtro — idem discover.
                     if (noMovies && anime.format == "MOVIE") continue
                     // pG: gw dupla negacao parecidos — idem
@@ -2101,6 +2105,7 @@ class AiLibraryGateway(
                 }
             } else anime.status,
             studio = anime.studios.firstOrNull(),
+            episodes = anime.episodes?.takeIf { it > 0 },
         )
     }
 
@@ -2269,6 +2274,7 @@ class AiLibraryGateway(
             },
             coverUrl = chain.firstOrNull(),
             coverUrls = chain,
+            episodes = rec.episodesCount?.takeIf { it > 0 },
         )
     }
 

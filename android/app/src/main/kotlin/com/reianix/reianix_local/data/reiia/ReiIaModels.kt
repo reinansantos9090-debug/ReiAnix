@@ -148,7 +148,16 @@ data class AiAnimeCard(
      *  nesse caso a UI monta a cadeia so do coverUrl legado, que
      *  continua sendo o primeiro degrau. */
     val coverUrls: List<String> = emptyList(),
+    /** Total de episodios estruturado (AniList/local); null = sem dado. */
+    val episodes: Int? = null,
 )
+
+/** Episodios do card: campo estruturado manda; detail so p/ card antigo. */
+val AiAnimeCard.episodesOrDetail: Int?
+    get() = episodes?.takeIf { it > 0 } ?: detail?.let {
+        Regex("""(\d+)\s+(?:epis|eps)""").find(it)
+            ?.groupValues?.get(1)?.toIntOrNull()
+    }?.takeIf { it > 0 }
 
 /** Tipo da caixinha: decide o item unico da tela (frente2-topico). */
 enum class ReiLinkKind { THREAD, REVIEW, ACTIVITY, FORUM, REVIEWS, EXTERNAL }

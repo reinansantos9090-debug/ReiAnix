@@ -108,6 +108,7 @@ class ReiAnixAniListClient(
             query DiscoverAnime(${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int) {
               Page(page: 1, perPage: ${'$'}perPage) {
                 media(type: ANIME, isAdult: false, format_not: MUSIC,
+                      status_not: NOT_YET_RELEASED,
                       genre_in: ${'$'}genres, episodes_lesser: ${'$'}episodesLesser,
                       popularity_lesser: ${'$'}popularityLesser,
                       popularity_greater: ${'$'}popularityGreater, sort: ${'$'}sort) {

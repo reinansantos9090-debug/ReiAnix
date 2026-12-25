@@ -191,7 +191,7 @@ class ReiIaBrainHarnessTest {
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { it.statusLabel != "NOT_YET_RELEASED" && (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -211,7 +211,7 @@ class ReiIaBrainHarnessTest {
         noMovies: Boolean, finishedOnly: Boolean,
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
-    ): AiResult<List<AiAnimeCard>> = run { calls += "parecidos:$seedAniListId"; AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "parecidos:$seedAniListId"; AiResult.Ok(ani.filter { it.statusLabel != "NOT_YET_RELEASED" && (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun comunidadeNota(
         title: String,
@@ -9545,4 +9545,198 @@ class ReiIaBrainHarnessTest {
         assertTrue("esporte qty: ${esp.cards.size}", esp.cards.size >= 1)
         println("HARNESS a15-seq28-41 PASS")
     }
+
+    @Test
+    fun `item1 filme futuro nao entra em recomendacao`() {
+        val gw = FakeGateway()
+        gw.ani = listOf(
+            AiAnimeCard(0, "Gintama the Movie 2026", 2026,
+                listOf("Comedy"), "9.0", aniListId = 201,
+                statusLabel = "NOT_YET_RELEASED"),
+            AiAnimeCard(0, "Filme Lancado 1", 2020,
+                listOf("Comedy"), "8.5", aniListId = 202,
+                statusLabel = "FINISHED"),
+            AiAnimeCard(0, "Filme Lancado 2", 2021,
+                listOf("Comedy"), "8.4", aniListId = 203,
+                statusLabel = "FINISHED"),
+            AiAnimeCard(0, "Filme Lancado 3", 2022,
+                listOf("Comedy"), "8.3", aniListId = 204,
+                statusLabel = "FINISHED"),
+        )
+        val r = ask(gw, "me recomenda filme de anime no anilist")
+        assertTrue("sem futuro: ${r.cards} ${r.text}",
+            r.cards.none {
+                it.statusLabel == "NOT_YET_RELEASED" ||
+                    it.title.contains("Gintama", true)
+            } && r.cards.isNotEmpty())
+        assertTrue("movieOnly chegou: ${gw.calls}",
+            gw.calls.contains("movieOnlyAni"))
+        println("HARNESS filme-futuro PASS")
+    }
+
+    @Test
+    fun `item2 episodios estruturado no card bleach 366`() {
+        val gw = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "Bleach", 2004, listOf("Action"), "7.8",
+                    detail = "TV · Fora da sua biblioteca",
+                    aniListId = 269, statusLabel = "FINISHED",
+                    studio = "Pierrot", episodes = 366,
+                ),
+            )
+        }
+        val r = ask(gw, "quantos episodios tem bleach?")
+        assertTrue("texto: ${r.text}", r.text.contains("366 episódios"))
+        assertEquals(366, r.cards.first().episodes)
+        val context = RuntimeEnvironment.getApplication()
+        runBlocking {
+            ReiIaStore(context).clearAll()
+            ReiIaStore(context).save(ReiIaState(messages = listOf(
+                ReiIaMessage("r1", false, r.text, cards = r.cards))))
+        }
+        val loaded = runBlocking { ReiIaStore(context).load() }
+        assertEquals(366, loaded.messages.last().cards.first().episodes)
+        println("HARNESS episodios-estruturado PASS")
+    }
+
+    @Test
+    fun `item3 capa com pronome e verbo mostrar usa contexto`() {
+        fun sessaoFrieren() = ReiIaSession(
+            focusTitle = "Frieren",
+            context = ReiConversationContext(
+                intent = "community",
+                communityTitle = "Frieren",
+                communityKind = "review",
+                focusTitle = "Frieren",
+            ),
+            history = listOf(
+                ReiIaMessage("u1", true, "reviews de frieren"),
+                ReiIaMessage("r1", false,
+                    "Reviews de Frieren no AniList:"),
+            ),
+        )
+        fun gateway() = FakeGateway().apply {
+            local = listOf(
+                AiAnimeCard(1, "Frieren", 2023,
+                    listOf("Fantasia"), "8.9",
+                    coverPath = "/capa/frieren.jpg"),
+                AiAnimeCard(2, "Bleach", 2004,
+                    listOf("Acao"), "8.2",
+                    coverPath = "/capa/bleach.jpg"),
+            )
+        }
+        for (q in listOf(
+            "mostra a capa dele", "mostra a capa desse anime",
+            "me mostrar a capa dela", "quero ver a capa dele",
+            "cadê a capa desse anime", "capa dele",
+            "mostra a capa",
+        )) {
+            val gw = gateway()
+            val r = ask(gw, q, sessaoFrieren())
+            assertSemGenerico(r)
+            assertTrue("$q card Frieren: ${r.text} ${r.cards}",
+                r.cards.any { it.title == "Frieren" })
+            assertTrue("$q texto capa: ${r.text}",
+                r.text.contains("capa", true))
+            assertFalse("$q sem recusa: ${r.text}",
+                r.text.contains("Baixar a capa") ||
+                    r.text.contains("Foto eu não mando"))
+            assertFalse("$q nao busca pronome: ${gw.calls}",
+                gw.calls.any {
+                    it.contains("dele") || it.contains("desse") ||
+                        it.startsWith("nota:") ||
+                        it.startsWith("reviews:")
+                })
+        }
+        run {
+            val gw = gateway()
+            val r = ask(gw, "mostra a capa de bleach",
+                sessaoFrieren())
+            assertTrue("bleach vence foco: ${r.text} ${r.cards}",
+                r.cards.any { it.title == "Bleach" })
+        }
+        run {
+            val gw = gateway()
+            val r = ask(gw, "baixar a capa dele", sessaoFrieren())
+            assertTrue("baixar recusa: ${r.text}",
+                r.text.contains("Baixar a capa"))
+            assertTrue("baixar card: ${r.cards}",
+                r.cards.any { it.title == "Frieren" })
+        }
+        run {
+            val gw = gateway()
+            val r = ask(gw, "mostra a capa dele")
+            assertTrue("sem contexto pede nome: ${r.text}",
+                r.text.contains("De qual anime"))
+            assertTrue("sem contexto sem card: ${r.cards}",
+                r.cards.isEmpty())
+        }
+        println("HARNESS capa-pronome-mostrar PASS")
+    }
+
+    @Test
+    fun `item4 pra chorar herda fonte e quantidade`() {
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend", source = "library",
+                    genre = "Romance", lastQuantity = 5,
+                ),
+                history = listOf(
+                    ReiIaMessage("u1", true, "manda 5 de romance da biblioteca"),
+                    ReiIaMessage("r1", false, "Separei estes:",
+                        cards = gw.local.take(5)),
+                ),
+            )
+            val r = ask(gw, "me indica algo pra chorar", session)
+            assertEquals("cards: ${r.text}", 5, r.cards.size)
+            assertTrue("local 5 drama: ${gw.calls}",
+                gw.calls.contains("recomendarLocal:5") &&
+                    gw.calls.contains("generoLocal:Drama"))
+            assertTrue("sem anilist: ${gw.calls}",
+                gw.calls.none { it.startsWith("recomendarAniList") })
+        }
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend", source = "anilist",
+                    genre = "Romance", lastQuantity = 4,
+                ),
+                history = listOf(
+                    ReiIaMessage("u1", true, "manda 4 de romance de fora"),
+                    ReiIaMessage("r1", false, "Separei estes:",
+                        cards = gw.ani.take(4)),
+                ),
+            )
+            val r = ask(gw, "me indica algo pra chorar", session)
+            assertEquals("cards: ${r.text}", 4, r.cards.size)
+            assertTrue("anilist 4 drama: ${gw.calls}",
+                gw.calls.contains("recomendarAniList:4") &&
+                    gw.calls.contains("generoAni:Drama"))
+        }
+        run {
+            val gw = FakeGateway()
+            val session = ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "recommend", source = "library",
+                    lastQuantity = 5,
+                ),
+            )
+            val r = ask(gw, "manda animes pra chorar", session)
+            assertEquals("cards: ${r.text}", 5, r.cards.size)
+            assertTrue("local 5: ${gw.calls}",
+                gw.calls.contains("recomendarLocal:5"))
+        }
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw, "me indica algo pra chorar")
+            assertEquals("padrao 3: ${r.text}", 3, r.cards.size)
+        }
+        println("HARNESS item4-chorar-heranca PASS")
+    }
+}
+
 }

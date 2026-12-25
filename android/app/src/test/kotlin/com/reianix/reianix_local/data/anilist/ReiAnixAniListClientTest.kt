@@ -371,6 +371,7 @@ class ReiAnixAniListClientTest {
         val query = body.getString("query")
         assertTrue(query.contains("genre_in: \$genres"))
         assertTrue(query.contains("isAdult: false"))
+        assertTrue(query.contains("status_not: NOT_YET_RELEASED"))
         assertFalse(query.contains("Romance"))
         val variables = body.getJSONObject("variables")
         assertEquals("Romance", variables.getJSONArray("genres").getString(0))

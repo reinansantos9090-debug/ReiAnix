@@ -873,6 +873,7 @@ class ReiIaStore(context: Context) {
                         .put("aniListId", card.aniListId ?: 0)
                         .put("coverUrl", card.coverUrl ?: "")
                         .put("coverUrls", JSONArray(card.coverUrls.take(3).map { it.take(500) })),
+                        .put("episodes", card.episodes ?: 0),
                 )
             }
             item.put("cards", cards)
@@ -1013,7 +1014,8 @@ class ReiIaStore(context: Context) {
                     .put("coverPath", card.coverPath ?: "")
                     .put("aniListId", card.aniListId ?: 0)
                     .put("coverUrl", card.coverUrl ?: "")
-                    .put("coverUrls", JSONArray(card.coverUrls.take(3).map { it.take(500) })),
+                    .put("coverUrls", JSONArray(card.coverUrls.take(3).map { it.take(500) }))
+                    .put("episodes", card.episodes ?: 0),
             )
         }
         return array
@@ -1042,6 +1044,7 @@ class ReiIaStore(context: Context) {
                         coverUrl = item.optString("coverUrl").take(500).ifBlank { null },
                         // Historico antigo sem o campo: lista vazia, UI usa coverUrl.
                         coverUrls = parseStrings(item.optJSONArray("coverUrls"), maxLen = 500).take(3),
+                        episodes = item.optInt("episodes", 0).takeIf { it > 0 },
                     ),
                 )
             }
