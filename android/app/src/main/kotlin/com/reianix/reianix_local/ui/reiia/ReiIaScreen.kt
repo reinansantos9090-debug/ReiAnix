@@ -119,6 +119,9 @@ import com.reianix.reianix_local.data.reiia.ReiConversation
 import com.reianix.reianix_local.data.reiia.ReiIaState
 import com.reianix.reianix_local.data.reiia.ReiIaHistoryWindow
 import com.reianix.reianix_local.data.reiia.ReiIaStore
+import com.reianix.reianix_local.data.reiia.ReiTestLog
+import com.reianix.reianix_local.data.reiia.ReiTesteBus
+import com.reianix.reianix_local.data.reiia.ReiTesteRequest
 import com.reianix.reianix_local.ui.ReiAnixProgressIndicator
 import com.reianix.reianix_local.ui.ReiAnixTopBar
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -631,11 +634,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         }
     }
 
-    fun send(text: String) {
+    fun send(text: String, teste: ReiTesteRequest? = null) {
         val current = state ?: return
         val question = text.trim()
         if (question.isBlank() || busy) return
-        draft = ""
+        // Envio automatizado nao apaga o rascunho que o usuario digitava.
+        if (teste == null) draft = ""
         val sensitive = ReiIaStore.looksSensitive(question)
         val userMessage = ReiIaMessage(
             id = UUID.randomUUID().toString(),
@@ -650,6 +654,10 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         searching = reiQuestionLooksLikeSearch(question)
         celebrating = false
         busy = true
+        var testeOk = false
+        var testAssistant: ReiIaMessage? = null
+        var testStatus = "erro"
+        val testStartedMs = System.currentTimeMillis()
         job = scope.launch {
             try {
                 // "Rei está pensando…" visível por um tempo natural,
@@ -727,14 +735,20 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         },
                     linkBoxes = ReiIaHistoryWindow
                         .capLinkBoxes(reply.linkBoxes),
-                    memoryProposal = reply.memoryProposal,
+                    // Turno de teste nao propoe nem grava memoria do usuario.
+                    memoryProposal = if (teste == null) reply.memoryProposal else null,
                 )
                 // Confirmação/recusa por texto ("pode guardar"/"não guarda"):
                 // salva ou descarta o fato e limpa a proposta pendente.
-                val resolvedFact = reply.memorySave ?: reply.memoryDismiss
+                val resolvedFact = if (teste == null) {
+                    reply.memorySave ?: reply.memoryDismiss
+                } else {
+                    null
+                }
                 persist(
                     withUser.copy(
                         memories = when {
+                            teste != null -> withUser.memories
                             reply.memorySave != null ->
                                 (withUser.memories + reply.memorySave).distinct()
                                     .takeLast(ReiIaStore.MAX_MEMORIES)
@@ -753,6 +767,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         context = session.context,
                     ),
                 )
+                testeOk = true
+                testAssistant = assistantMessage
+                testStatus = "ok"
                 // Resposta entregue: Rei feliz por alguns segundos
                 // (erro/cancelamento não comemora).
                 celebrating = true
@@ -763,6 +780,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     text = "Resposta interrompida.",
                 )
                 persist(withUser.copy(messages = withUser.messages + interrupted))
+                testAssistant = interrupted
+                testStatus = "interrompida"
                 throw cancelled
             } catch (e: Exception) {
                 // pAJ: screen streak — log classe/msg
@@ -823,6 +842,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         context = session.context,
                     ),
                 )
+                testAssistant = failed
             } catch (e: StackOverflowError) {
                 // pAJ: screen SO igual Exception —
                 // log, streak, pendencia e texto
@@ -881,11 +901,42 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         context = session.context,
                     ),
                 )
+                testAssistant = failed
             } finally {
+                // Frente 3: um ponto só de registro (ok,
+                // interrompida e erro), sem tocar na interface.
+                testAssistant?.let { msg ->
+                    ReiTestLog.registrar(
+                        context = context,
+                        sessionId = current.activeConversationId,
+                        pergunta = userMessage.text,
+                        resposta = msg,
+                        status = testStatus,
+                        duracaoMs = System.currentTimeMillis() -
+                            testStartedMs,
+                    )
+                }
                 busy = false
                 job = null
+                if (teste != null) ReiTesteBus.markCompleted(teste, testeOk)
             }
         }
+    }
+
+    // Modo teste automatizado (ver ReiTesteUi): um pedido por
+    // vez, conversa carregada e Rei livre, pelo mesmo send() do
+    // envio manual. Fecha menu/historico abertos p/ a resposta
+    // nao nascer escondida e preserva o rascunho do usuario
+    // mesmo quando a sessao nova abre conversa nova.
+    ReiTesteSender(ready = state != null, busy = busy) { head, newSession ->
+        showHistory = false
+        showMenu = false
+        if (newSession) {
+            val savedDraft = draft
+            newConversation()
+            draft = savedDraft
+        }
+        send(head.question, head)
     }
 
     CompositionLocalProvider(

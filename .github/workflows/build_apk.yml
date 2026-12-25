@@ -462,6 +462,34 @@ jobs:
             -PreianixBuildVersion="0.2.1" \
             :app:compileReleaseKotlin
 
+      - name: Build Rei test-mode APK (PR only, fora da loja)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+        run: |
+          set -euo pipefail
+          gradle -p android --no-daemon --console=plain --stacktrace \
+            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
+            -PreianixEnableR8=true \
+            -PreianixBuildVersion="0.2.1" \
+            :app:assembleReiTest
+          mkdir -p build
+          cp android/app/build/outputs/apk/reiTest/app-reiTest.apk build/ReiAnix-rei-teste.apk
+          sha256sum build/ReiAnix-rei-teste.apk > build/ReiAnix-rei-teste.apk.sha256
+
+      - name: Upload Rei test-mode APK
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReiAnix-rei-teste-${{ github.run_number }}
+          path: |
+            build/ReiAnix-rei-teste.apk
+            build/ReiAnix-rei-teste.apk.sha256
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Test native Android external-player chooser
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
         shell: bash

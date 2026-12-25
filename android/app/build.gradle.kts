@@ -213,6 +213,18 @@ android {
             isDebuggable = false
             matchingFallbacks += listOf("release")
         }
+        // Modo teste automatizado do Rei: clone do release (R8/ABI/assets
+        // iguais ao que se testa) + porta deep link assinada em src/reiTest.
+        // Assinatura debug: a Play rejeita e nao atualiza a instalacao da
+        // loja. O bundleRelease nao compila src/reiTest: na loja o recurso
+        // nao existe. Data de morte curta por rodada de teste.
+        create("reiTest") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += listOf("release")
+            buildConfigField("long", "REI_TEST_UNTIL_EPOCH_S", "1768435200L")
+        }
     }
 }
 

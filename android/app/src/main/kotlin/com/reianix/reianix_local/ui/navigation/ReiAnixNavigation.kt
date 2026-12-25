@@ -321,6 +321,20 @@ fun NavHostController.navigateToReiIa() {
     )
 }
 
+/**
+ * Modo teste automatizado: abre a conversa do Rei de qualquer rota (a
+ * whitelist do flutuante nao se aplica; o link ja passou pela chave).
+ * Mesma protecao anti-empilhamento do clique no flutuante.
+ */
+fun NavHostController.navigateToReiIaTeste() {
+    if (currentDestination?.route == ReiAnixRoutes.REI_IA) return
+    if (popBackStack(ReiAnixRoutes.REI_IA, false)) return
+    navigate(
+        ReiAnixRoutes.REI_IA,
+        navOptions { launchSingleTop = true },
+    )
+}
+
 fun NavHostController.navigateToOrganize() {
     navigate(
         ReiAnixRoutes.ORGANIZE,
