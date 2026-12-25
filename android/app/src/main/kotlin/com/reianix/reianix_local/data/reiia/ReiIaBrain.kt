@@ -44385,7 +44385,7 @@ class ReiIaBrain(
         // piece e" nao e titulo).
         val coldTitle = if (protagonistaQ || personagensNu) {
             null
-        } else Regex("""^(.+?) (?:ja acabou|ja terminou|acabou|terminou)(?: de (?:lancar|sair))?(?: mesmo)?$""")
+        } else (Regex("""^(.+?) (?:ja acabou|ja terminou|acabou|terminou)(?: de (?:lancar|sair))?(?: mesmo)?$""")
             .find(q)?.groupValues?.get(1)?.trim()
             ?: Regex("""^(.+?) (?:tem quantos episodios|tem quantos eps|quantos episodios tem|quantos episodios|quantos eps)(?: mesmo)?$""")
                 .find(q)?.groupValues?.get(1)?.trim()
@@ -44411,7 +44411,7 @@ class ReiIaBrain(
             ?: Regex("""^(.+?) (?:vai acabar quando|acaba quando|quando vai acabar|quando termina)(?: mesmo)?$""")
                 .find(q)?.groupValues?.get(1)?.trim()
             ?: Regex("""^quem dubla (?:a |o )?(.+?)(?: em portugues| no brasil| dublado| dublada)?$""")
-                .find(q)?.groupValues?.get(1)?.trim()
+                .find(q)?.groupValues?.get(1)?.trim())
         val rawTitle = quotedTitle?.let {
             cleanCommunityTitle(normalizeInformal(it), quoted = true)
         } ?: coldTitle
