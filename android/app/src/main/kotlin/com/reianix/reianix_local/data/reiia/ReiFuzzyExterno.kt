@@ -56,7 +56,7 @@ object ReiFuzzyExterno {
                 String::class.java,
                 Function1::class.java,
             )
-            instancia to m
+            instancia!! to m
         }.getOrNull()
     }
 

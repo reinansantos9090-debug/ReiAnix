@@ -62,7 +62,7 @@ class ReiFuzzyExternoTest {
         assertEquals(40, ReiFuzzyExterno.combinar(40, 80))
         // Candidato ja dentro: impulso limitado a +15.
         assertEquals(65, ReiFuzzyExterno.combinar(50, 100))
-        assertEquals(90, ReiFuzzyExterno.combinar(90, 100))
+        assertEquals(100, ReiFuzzyExterno.combinar(90, 100))
     }
 
     @Test
