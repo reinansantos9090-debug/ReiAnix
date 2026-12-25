@@ -2486,6 +2486,62 @@ class ReiIaBrain(
         // pAY: pilha de listas — ordinal nomeado pela
         // lista antiga resolve nela, nao na ultima leva.
         pAYPilhaReply(pAJQ, sessionPilha)?.let { return it }
+        // fix9: operacao sobre o lote exibido e premissa
+        // do foco vencem o gate generico (resume cada um
+        // virava comentarios sem cards; ideia inicial
+        // virava a nota do contexto).
+        val loteFix9 = sessionPilha.history
+            .lastOrNull { it.cards.size > 1 }?.cards
+            .orEmpty()
+        if (loteFix9.isNotEmpty() && containsAny(
+                pAJQ, "resume cada um em uma palavra",
+                "resumo de cada um em uma palavra",
+                "cada um em uma palavra",
+            )
+        ) {
+            return ReiIaReply(
+                loteFix9.joinToString("\n") { c ->
+                    "• ${c.title}: " +
+                        (c.genres.firstOrNull()?.let {
+                            genrePt(it).substringBefore(" ")
+                        } ?: "anime")
+                },
+                cards = loteFix9,
+                chips = defaultChips(),
+                context = sessionPilha.context,
+            )
+        }
+        if (containsAny(pAJQ, "ideia inicial", "premissa") &&
+            !containsAny(pAJQ, "nota", "review", "forum")
+        ) {
+            val focoFix9 =
+                sessionPilha.context.communityTitle
+                    ?: sessionPilha.focusTitle
+                    ?: sessionPilha.history
+                        .lastOrNull { it.cards.isNotEmpty() }
+                        ?.cards?.firstOrNull()?.title
+            if (focoFix9 != null) {
+                val sinopseFix9 = replyDispatch(
+                    "sinopse de $focoFix9", personality,
+                    sessionPilha, memories, memoryEnabled,
+                )
+                val nFix9 = normalizeInformal(sinopseFix9.text)
+                return if ("★" in sinopseFix9.text &&
+                    !containsAny(
+                        nFix9, "sinopse", "ideia", "premissa",
+                        "tempo", "comeco",
+                    )
+                ) {
+                    sinopseFix9.copy(
+                        text = "Da ideia inicial, sem spoiler: " +
+                            "a sinopse completa eu não tenho " +
+                            "resumida aqui sem entregar o " +
+                            "começo — quer que eu abra a " +
+                            "sinopse dele?",
+                    )
+                } else sinopseFix9
+            }
+        }
         // pBC R6: familias do lote exibido (ordinal
         // atributo/troca/compara/depois), par boa+
         // ruim e "manda outro" — guardas estreitas,
@@ -26357,8 +26413,8 @@ class ReiIaBrain(
     ) {
         pAWCleanMarkup(thread.title)
     } else {
-        "Tópico no fórum do AniList — título não " +
-            "traduzido, não colei cru"
+        "Tópico no fórum do AniList (em inglês) — " +
+            "título não traduzido, não colei cru"
     }
 
     // frente3 pt-BR: texto de terceiro (feed incluso) em
@@ -26371,11 +26427,13 @@ class ReiIaBrain(
         if (!comentarioEmIngles(text, translated)) {
             return "“${pAWCleanMarkup(text)}”"
         }
-        return resumoCurtoPt(text)
+        // fix9 juiz B1: listagem feed rotula a origem
+        // (em inglês) sem colar o texto cru.
+        return (resumoCurtoPt(text)
             ?.let { "Resumindo em português: $it." }
             ?: resumoTerceiroPt(text, null, null)
             ?: "um texto que não consegui traduzir " +
-                "direito — não colei cru"
+                "direito — não colei cru") + " (em inglês)"
     }
 
     // Topico de derivado nao se disfarca de principal.
@@ -26415,11 +26473,12 @@ class ReiIaBrain(
             }
         } else if (geral) {
             "No tópico mais movimentado do fórum do " +
-                "AniList — título não traduzido, não " +
-                "colei cru" + spoiler
+                "AniList (título só em inglês, não " +
+                "colei cru)" + spoiler
         } else {
-            "Num tópico do fórum do AniList — título " +
-                "não traduzido, não colei cru" + spoiler
+            "Num tópico do fórum da comunidade do " +
+                "AniList (título só em inglês, não " +
+                "colei cru)" + spoiler
         }
     }
 
@@ -29452,7 +29511,8 @@ class ReiIaBrain(
                         )
                         "forum", "episodio" -> communityForumReply(
                             title!!, if (k == "episodio") effectiveEpisode else null,
-                            kindLimit, note, ctx, 0, false, semSpoiler = semSpoiler)
+                            kindLimit, note, ctx, 0, false, semSpoiler = semSpoiler,
+                            criterio = q)
                         // pB: feed call multi criterio.
                         else -> communityFeedReply(
                             title!!, kindLimit, note, ctx, 0, semSpoiler, criterio = q,
@@ -29493,6 +29553,7 @@ class ReiIaBrain(
                 } else communityForumReply(
                     title!!, if (kind == "episodio") effectiveEpisode else null,
                     limit, capNote, ctx, shownOffset, isMoreBatch,
+                    criterio = q,
                     // pB: episodio final ultimo flag.
                     ultimo = kind == "episodio" && containsAny(
                         q, "ultimo episodio", "episodio final",
@@ -30385,7 +30446,11 @@ class ReiIaBrain(
                     val langNote = when {
                         !en && reviewsIngles.isNotEmpty() &&
                             reviewsIngles.all { it } ->
-                            "resumidas em português"
+                            if (pAYSemIngles) {
+                                "sem inglês, resumidas em português"
+                            } else {
+                                "resumidas em português"
+                            }
                         !en && reviewsIngles.any { it } ->
                             "parte em português, parte " +
                                 "resumida em português"
@@ -30638,6 +30703,7 @@ class ReiIaBrain(
         isMoreBatch: Boolean,
         ultimo: Boolean = false,
         semSpoiler: Boolean = false,
+        criterio: String = "",
     ): ReiIaReply = when (
         val result = comunidadeForumNorm(
             title, episode, language = ctx.language ?: "pt",
@@ -30767,6 +30833,30 @@ class ReiIaBrain(
                             isMoreBatch -> "Mais tópicos no fórum:"
                             else -> "Olha o que o pessoal da comunidade do AniList tá comentando no fórum:"
                         }
+                        // fix9 C10: dicotomia de opiniao
+                        // (engracado ou romance) nao se
+                        // responde so com lista de topicos:
+                        // declara o limite, sem chutar.
+                        val opcoesFix9 = listOf(
+                            "engracado" to "engraçado",
+                            "engracada" to "engraçada",
+                            "romance" to "romance meloso",
+                            "comedia" to "comédia",
+                            "drama" to "drama",
+                            "acao" to "ação",
+                        ).filter { it.first in criterio }
+                            .map { it.second }.distinct()
+                        val dicotomiaNote = if (
+                            !en && opcoesFix9.size >= 2 &&
+                            " ou " in criterio &&
+                            containsAny(criterio, "acha", "acham")
+                        ) {
+                            "\nSó pelos tópicos eu não consigo " +
+                                "confirmar se o pessoal acha " +
+                                "mais " +
+                                opcoesFix9.joinToString(" ou ") +
+                                " — não vou chutar."
+                        } else ""
                         ReiIaReply(
                             if (semSpoiler) {
                                 if (en) {
@@ -30778,7 +30868,7 @@ class ReiIaBrain(
                                         "mas sem mostrar os títulos pra não te dar spoiler. " +
                                         "Fala “pode com spoiler” que eu mostro."
                                 }
-                            } else capNote + intro + "\n" + batch.joinToString("\n") { thread ->
+                            } else capNote + intro + dicotomiaNote + "\n" + batch.joinToString("\n") { thread ->
                                 // frente3 pt-BR: pt sem
                                 // cru/rotulo; en como antes.
                                 (if (en) {

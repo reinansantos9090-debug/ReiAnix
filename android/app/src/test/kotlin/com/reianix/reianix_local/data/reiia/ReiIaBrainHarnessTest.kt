@@ -110,7 +110,9 @@ class ReiIaBrainHarnessTest {
                 ?: AiAnimeCard(0, title, aniListId = 555)
         fun review() = AiCommunityReview(
             reviewSummary, 90, "harness",
-            reviewTranslated)
+            // fix9: gateway real sempre traz id; sem id
+            // nao ha caixinha (nunca link inventado).
+            reviewTranslated, id = 11)
         // R6: reviews variadas (boa/ruim) quando o caso pede.
         var reviewsExtra: List<AiCommunityReview>? = null
         fun stats(title: String) = AiCommunityStats(
@@ -7662,8 +7664,15 @@ class ReiIaBrainHarnessTest {
         val (rn, sn) = turn(gw,
             "qual a nota de Frieren?", session)
         session = sn
-        assertTrue("nota frieren: ${rn.text}",
-            rn.text.contains("Frieren", true))
+        // Contrato caixinha pequena Nyx (aprovado Rei):
+        // titulo so no chip/card, nao repetido no texto.
+        assertTrue("nota frieren chip: ${rn.text} ${rn.cards}",
+            rn.text.contains("Frieren", true) ||
+                rn.cards.any {
+                    it.title.contains("Frieren", true)
+                } || rn.linkBoxes.any {
+                    it.title.contains("Frieren", true)
+                })
         gw.calls.clear()
         val (rb, sb) = turn(gw,
             "Lord of Mysteries Especiais",
@@ -8844,8 +8853,15 @@ class ReiIaBrainHarnessTest {
         val (r2, s2) = turn(gw,
             "me fala a nota que o pessoal deu pra Frieren", session)
         session = s2
-        assertTrue("nota frieren: ${r2.text} ${gw.calls}",
-            r2.text.contains("Frieren", true))
+        // Contrato caixinha pequena Nyx (aprovado Rei):
+        // titulo so no chip/card, nao repetido no texto.
+        assertTrue("nota frieren chip: ${r2.text} ${gw.calls}",
+            r2.text.contains("Frieren", true) ||
+                r2.cards.any {
+                    it.title.contains("Frieren", true)
+                } || r2.linkBoxes.any {
+                    it.title.contains("Frieren", true)
+                })
         val (r3, s3) = turn(gw,
             "não foi isso que eu pedi", session)
         session = s3
