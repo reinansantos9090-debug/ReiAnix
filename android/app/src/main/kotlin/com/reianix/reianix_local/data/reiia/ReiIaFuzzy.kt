@@ -1173,10 +1173,25 @@ object ReiIaFuzzy {
     }
 
     fun bestTitleMatch(term: String, titles: List<String>): Pair<Int, Double>? {
+        // Derivado nao pedido (especiais/ova/recap) perde pro
+        // titulo principal: "Lord of Mysteries" nao casa forte
+        // com "Lord of Mysteries Especiais" (print 10599).
+        // Pediu o derivado pelo nome, sem penalidade.
+        val derivados = setOf(
+            "especiais", "especial", "special", "specials",
+            "ova", "ona", "recap", "recaps",
+        )
+        val qTokens = AiLibraryGateway.normalize(term)
+            .split(" ").toSet()
         var bestIdx = -1
         var bestScore = 0.0
         titles.forEachIndexed { index, title ->
-            val score = titleScore(term, title)
+            var score = titleScore(term, title)
+            val tTokens = AiLibraryGateway.normalize(title)
+                .split(" ").toSet()
+            if (tTokens.any { it in derivados && it !in qTokens }) {
+                score *= 0.62
+            }
             if (score > bestScore) { bestScore = score; bestIdx = index }
         }
         return if (bestIdx >= 0 && bestScore >= 0.50) bestIdx to bestScore else null

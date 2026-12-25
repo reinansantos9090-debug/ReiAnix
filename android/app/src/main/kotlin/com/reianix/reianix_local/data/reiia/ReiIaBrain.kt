@@ -8428,6 +8428,10 @@ class ReiIaBrain(
                 q, "discussao", "discussoes", "forum", "forun", "comunidade",
                 "galera esta falando", "pessoal esta falando",
                 "galera falando", "estao falando de",
+                "pessoal fala", "galera fala", "povo fala",
+                "gente fala", "falam a respeito", "o que dizem",
+                "pessoal diz", "galera diz", "o que comentam",
+                "pessoal comenta", "galera comenta",
             ) -> "discussões"
             containsAny(q, "review", "reviews", "resenha", "resenhas") -> "reviews"
             containsAny(q, "nota", "avaliacao", "score") -> "nota"
@@ -21837,6 +21841,12 @@ class ReiIaBrain(
                     "discussao", "topico", "presta", "vale a pena",
                     "e bom", "voce acha", "pessoal acha",
                     "quantos episodios", "quem fez",
+                    // Sujeito/verbo coletivo = comunidade do
+                    // AniList ("oque o pessoal fala. a respeito",
+                    // print build 10599): nunca biblioteca.
+                    "pessoal", "galera", "povo", "gente",
+                    "comunidade", "falam", "falando", "dizem",
+                    "acham", "comentam", "comentando",
                 )
             ) {
                 val tituloNovo = extractTitleResidual(q)
@@ -25723,10 +25733,13 @@ class ReiIaBrain(
                     // p20: hasForum coletivo passado — o patch do p19
                     // foi pulado (marcador ja existia no regex coletivo),
                     // entao curtiu/recomenda nunca viravam forum (r5a).
-                    """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|curtiu|curtiram|recomenda|recomendam|recomendou|recomendaram|gostou|gostaram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham)\b""",
+                    """(falando|comentando|achando|gostando|reclamando|amando|odiando|adorando|detestando|curtindo|curtiu|curtiram|recomenda|recomendam|recomendou|recomendaram|gostou|gostaram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reprovou|reprovaram|adorou|adoraram|detestou|detestaram|hypando|flopando|elogiando|criticando|bombando|fala|falam|comenta|comentam|acha|acham|diz|dizem|opina|opinam)\b""",
             ).containsMatchIn(q) || containsAny(
                 q, "forum", "forun", "discussao", "discussoes", "topico", "comentarios", "comentario",
                 "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
+                "falam a respeito", "oque falam", "o que dizem",
+                "dizem a respeito", "comentam a respeito",
+                "oque o pessoal fala", "oque a galera fala",
                 "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
                 "reclamando de que", "falou do final",
                 // p05: sentimento com sujeito coletivo em qualquer conjugacao

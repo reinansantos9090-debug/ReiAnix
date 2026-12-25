@@ -7101,4 +7101,70 @@ class ReiIaBrainHarnessTest {
             })
         println("HARNESS titulo-novo-vence PASS")
     }
+
+    // Print 2026-12-24 build 10599: "oque o pessoal fala.
+    // a respeito" e comunidade do AniList do titulo
+    // principal, nunca biblioteca/Especiais.
+    @Test
+    fun `pessoal fala e comunidade nao biblioteca`() {
+        val gw = FakeGateway()
+        gw.local = listOf(
+            AiAnimeCard(7, "Lord of Mysteries Especiais",
+                2026, listOf("Fantasy"), "8.3"),
+            AiAnimeCard(8, "Frieren Especiais",
+                2024, listOf("Fantasy"), "8.1"),
+        )
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        val casos = listOf(
+            "Lord of Mysteries oque o pessoal fala. a respeito",
+            "o que o pessoal fala de Lord of Mysteries?",
+            "Lord of Mysteries oque a galera fala a respeito",
+            "oque falam a respeito de Frieren",
+            "Frieren o que o povo diz a respeito",
+            "Loid of Mysteries oque o pessoal fala a respeito",
+        )
+        for (q in casos) {
+            gw.calls.clear()
+            val (r, s) = turn(gw, q, session)
+            session = s
+            assertFalse("$q biblioteca: ${r.text}",
+                r.text.contains("na sua biblioteca", true))
+            assertFalse("$q especiais: ${r.text} ${r.cards}",
+                r.cards.any {
+                    it.title.contains("Especiais", true)
+                } || r.text.contains("Especiais", true))
+            assertTrue("$q comunidade: ${r.text} ${gw.calls}",
+                gw.calls.any {
+                    it.contains("comunidade", true) ||
+                        it.contains("forum", true) ||
+                        it.contains("review", true) ||
+                        it.contains("buscarAniList", true)
+                } || r.text.contains("AniList", true) ||
+                    r.text.contains("comunidade", true))
+        }
+        // Explicitos continuam explicitos.
+        gw.calls.clear()
+        val (rn, sn) = turn(gw,
+            "qual a nota de Frieren?", session)
+        session = sn
+        assertTrue("nota frieren: ${rn.text}",
+            rn.text.contains("Frieren", true))
+        gw.calls.clear()
+        val (rb, sb) = turn(gw,
+            "Lord of Mysteries Especiais ta na minha biblioteca?",
+            session)
+        session = sb
+        assertTrue("especiais pedido: ${rb.text} ${rb.cards}",
+            rb.text.contains("Especiais", true) ||
+                rb.cards.any {
+                    it.title.contains("Especiais", true)
+                })
+        println("HARNESS pessoal-fala-comunidade PASS")
+    }
 }
