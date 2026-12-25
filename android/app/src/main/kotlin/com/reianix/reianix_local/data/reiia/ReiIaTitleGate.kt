@@ -28,6 +28,9 @@ object ReiIaTitleGate {
         val kind: String? = null,
         /** Titulo proibido na resposta (lado X de uma correcao). */
         val forbidden: String? = null,
+        /** Sujeito coletivo ("o pessoal fala"): fonte = comunidade do
+         * AniList, nunca biblioteca (pendentes05 invariante 1). */
+        val collective: Boolean = false,
     ) {
         val isSeed: Boolean get() = origin == Origin.SEED_LIKE
     }
@@ -88,6 +91,7 @@ object ReiIaTitleGate {
         "do anilist", "de fora", "pra mim", "para mim", "por favor",
         "e bom", "e boa", "presta", "vale a pena", "mesmo", "ai", "hoje",
         "mas mais leve", "mas mais pesado", "mais leve", "mais pesado",
+        "sem spoiler", "sem spoilers", "com spoiler", "com spoilers",
     )
     private val KIND_WORDS = mapOf(
         "nota" to "nota", "notas" to "nota", "reviews" to "reviews",
@@ -142,15 +146,27 @@ object ReiIaTitleGate {
         if (qt.isEmpty()) return emptyList()
         val kind = qt.firstNotNullOfOrNull { KIND_WORDS[it] }
 
-        fun make(raw: String?, origin: Origin, conf: Double, forbidden: String? = null):
-            ExplicitTitle? {
+        fun make(
+            raw: String?, origin: Origin, conf: Double,
+            forbidden: String? = null, collective: Boolean = false,
+            kindOverride: String? = null,
+        ): ExplicitTitle? {
             val r = raw?.let { cleanResidual(it) } ?: return null
-            return ExplicitTitle(r, spanOf(qt, r), origin, conf, kind, forbidden)
+            return ExplicitTitle(r, spanOf(qt, r), origin, conf,
+                kindOverride ?: kind, forbidden, collective)
         }
 
         // QUOTED: fronteira do usuario, confianca maxima, nunca reescrever.
         quotedTitle?.let { make(it, Origin.QUOTED, 1.0)?.let { t -> return listOf(t) } }
 
+        // CORRECTION print: "falei Lord of Mysteries nao Loid" — X e o
+        // titulo novo, Y e proibido e nunca roteia (pendentes05 §4/§5).
+        Regex("""^(?:eu )?(?:falei|disse|quis dizer) (.+?) (?:nao|nunca) (.+)$""")
+            .find(q)?.let { m ->
+                make(m.groupValues[1], Origin.CORRECTION, 0.95,
+                    forbidden = cleanResidual(m.groupValues[2]))
+                    ?.let { return listOf(it) }
+            }
         // CORRECTION: "nao e X, e o Y" / "quis dizer Y" / "corrige: Y, nao X".
         Regex("""\bnao (?:e|era) (.+?)[, ]+(?:e|era) (?:o |a )?(.+)$""")
             .find(q)?.let { m ->
@@ -183,6 +199,57 @@ object ReiIaTitleGate {
             val a = make(m.groupValues[1], Origin.COMPARISON, 0.9)
             val b = make(m.groupValues[2], Origin.COMPARISON, 0.9)
             if (a != null && b != null) return listOf(a, b)
+        }
+
+        // TITULO NA FRENTE (print): "<titulo> (me) oque (o pessoal)
+        // fala (a respeito) (dele)" e "<titulo> me fala a respeito
+        // dele". Sem coletivo = detalhe/opiniao do titulo novo; com
+        // coletivo = comunidade do AniList (uma palavra troca a fonte).
+        Regex(
+            """^(.+?) (?:me )?(?:oque|o que) (?:o |a )?(pessoal|galera|povo|gente|comunidade) """ +
+                """(?:fala|falam|diz|dizem|acha|acham|comenta|comentam)""" +
+                """(?: a respeito)?(?: dele| dela| disso)?$""",
+        ).find(q)?.let { m ->
+            make(m.groupValues[1], Origin.AFTER_MARKER, 0.95,
+                collective = true, kindOverride = "geral")
+                ?.let { return listOf(it) }
+        }
+        Regex(
+            """^(.+?) (?:me )?(?:oque|o que) (?:fala|falam|diz|dizem)""" +
+                """(?: a respeito)?(?: dele| dela| disso)?$""",
+        ).find(q)?.let { m ->
+            make(m.groupValues[1], Origin.AFTER_MARKER, 0.9)
+                ?.let { return listOf(it) }
+        }
+        Regex(
+            """^(.+?) (?:me )?(?:fala|conta) a respeito(?: dele| dela| disso)?$""",
+        ).find(q)?.let { m ->
+            make(m.groupValues[1], Origin.AFTER_MARKER, 0.9)
+                ?.let { return listOf(it) }
+        }
+        // "<titulo> oque o pessoal fala. a respeito": o ponto vira
+        // espaco na normalizacao e a cauda "a respeito" ja foi cortada
+        // pelos padroes acima; coletivo sem "oque" idem:
+        Regex(
+            """^(.+?) (?:o |a )?(pessoal|galera|povo|gente|comunidade) """ +
+                """(?:fala|falam|diz|dizem|acha|acham|comenta|comentam)""" +
+                """(?: a respeito)?(?: dele| dela)?$""",
+        ).find(q)?.let { m ->
+            make(m.groupValues[1], Origin.AFTER_MARKER, 0.95,
+                collective = true, kindOverride = "geral")
+                ?.let { return listOf(it) }
+        }
+
+        // Coletivo com titulo no fim: "o que o pessoal fala de X" /
+        // "oque falam a respeito de X" (mesmo slot do titulo na frente).
+        Regex(
+            """^(?:oque|o que) (?:(?:o |a )?(?:pessoal|galera|povo|gente|comunidade) """ +
+                """(?:fala|falam|diz|dizem|acha|acham|comenta|comentam)|""" +
+                """(?:falam|dizem|acham|comentam)) (?:a respeito )?(?:de|sobre) (.+)$""",
+        ).find(q)?.let { m ->
+            make(m.groupValues[1], Origin.AFTER_MARKER, 0.95,
+                collective = true, kindOverride = "geral")
+                ?.let { return listOf(it) }
         }
 
         // AFTER_MARKER (kind carrega, titulo troca).
@@ -280,8 +347,10 @@ object ReiIaTitleGate {
         val out = mutableSetOf<Int>()
         explicit?.spanTokens?.forEach { out += it }
         qt.forEachIndexed { i, tok ->
-            val unknown = tok !in knownVocab
-            if (unknown) out += i
+            // frente2: desconhecido SOZINHO nao protege — "notta" fora
+            // do span e typo de intencao e tem que corrigir p/ "nota"
+            // (protecao total da spec 02 §3.1 quebraria isso). Quem
+            // protege e o span citado + posicao de nome abaixo.
             if (tok.any { it.isDigit() } || ':' in tok || ';' in tok) out += i
             if (tok.length >= 9 && tok !in knownVocab) out += i
             // Sintagma de nome: artigo + desconhecido (+ sobrenome desconhecido).

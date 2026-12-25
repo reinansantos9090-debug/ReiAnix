@@ -178,4 +178,47 @@ class ReiIaFuzzyTest {
         assertEquals("nao quero romance", ReiIaBrain.normalizeInformal("naoo quero romance"))
         assertEquals("quatro romances", ReiIaBrain.normalizeInformal("quato romances"))
     }
+
+    @Test
+    fun `span protegido nao reescreve titulo e fora corrige`() {
+        // frente2: indice protegido (span citado) fica; typo de
+        // intencao fora do span continua corrigindo.
+        assertEquals(
+            "qual a nota de loid of mysteries",
+            ReiIaFuzzy.correctIntentTokens(
+                "qual a notta de loid of mysteries",
+                protectedIndexes = setOf(4, 5, 6),
+            ).corrected,
+        )
+        assertEquals(
+            "lord of mysteries",
+            ReiIaFuzzy.aliasInPhrase("loid of mysteries oque o pessoal fala"),
+        )
+    }
+
+    @Test
+    fun `principal vence especiais nao pedido`() {
+        // frente2: penalidade unica x0,62 no bestTitleMatch.
+        val titulos = listOf(
+            "Lord of Mysteries Especiais", "Lord of Mysteries",
+        )
+        val best = ReiIaFuzzy.bestTitleMatch(
+            "lord of mysteries", titulos)
+        assertEquals(1, best!!.first)
+        // Pediu o derivado pelo nome: sem penalidade, ele vence.
+        val pedido = ReiIaFuzzy.bestTitleMatch(
+            "lord of mysteries especiais", titulos)
+        assertEquals(0, pedido!!.first)
+        assertTrue(ReiIaFuzzy.derivativeAsked(
+            "lord of mysteries especiais"))
+        assertEquals(false, ReiIaFuzzy.derivativeAsked(
+            "lord of mysteries"))
+        // So derivado no catalogo: nao casa forte como principal.
+        val soDerivado = ReiIaFuzzy.bestTitleMatch(
+            "lord of mysteries",
+            listOf("Lord of Mysteries Especiais"),
+        )
+        assertTrue(
+            soDerivado == null || soDerivado.second < 0.75)
+    }
 }

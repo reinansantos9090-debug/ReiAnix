@@ -101,6 +101,10 @@ data class ReiConversationContext(
     val focusTitle: String? = null,
     val pendingCandidates: List<AiAnimeCard> =
         emptyList(),
+    /** frente2 titulo: pilha de focos mortos por titulo novo (<=4,
+     * distintos), p/ "volta pro outro" resolver sem ressuscitar o
+     * contexto velho como resposta do pedido atual. */
+    val previousFocusTitles: List<String> = emptyList(),
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {

@@ -434,12 +434,17 @@ object ReiIaFuzzy {
     fun correctIntentTokens(
         q: String,
         protectedTokens: Set<String> = emptySet(),
+        // frente2 titulo: indices do span citado (TitleGate) — posicao,
+        // nao palavra: "loid" dentro do span nao vira keyword, o mesmo
+        // token fora do span continua corrigivel.
+        protectedIndexes: Set<Int> = emptySet(),
     ): Correction {
         val tokens = q.split(" ").filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return Correction(q, q, false, 1.0)
         var changed = false
         var minConfidence = 1.0
         val out = tokens.mapIndexed { index, token ->
+            if (index in protectedIndexes) return@mapIndexed token
             if (token in protectedTokens) return@mapIndexed token
             val inIntentPosition = index <= 5 ||
                 tokens.getOrNull(index - 1) in INTENT_PREV ||
@@ -497,14 +502,20 @@ object ReiIaFuzzy {
         return Correction(q, corrected, changed, if (changed) minConfidence else 1.0)
     }
 
+    /** Vocabulario pt/intencao ja existente, p/ o TitleGate reconhecer
+     * posicao de nome sem duplicar lista (frente2 titulo). */
+    fun knownVocabForTitleGate(): Set<String> =
+        INTENT_FORMS + NEVER_REWRITE + KNOWN_INTENT_TYPOS.keys +
+            KNOWN_TRUNCATIONS.keys + INTENT_PREV + INTENT_NEXT + NOT_BARE_TITLE
+
+    /** Typo de intenção do token, para desproteger maiúscula errada. */
+    fun intentTypoOf(token: String): String? = matchIntentToken(token)?.first
+
     /**
      * Sem reescrever: a frase contém a intenção [form] exata ou com typo?
      * Para despachantes que preferem perguntar em vez de confiar na
      * reescrita (ex.: `hasFuzzyIntent(q, "anilist")`).
      */
-    /** Typo de intenção do token, para desproteger maiúscula errada. */
-    fun intentTypoOf(token: String): String? = matchIntentToken(token)?.first
-
     fun hasFuzzyIntent(q: String, form: String): Boolean {
         val tokens = q.split(" ").filter { it.isNotEmpty() }
         if (form in tokens) return true
@@ -1172,15 +1183,25 @@ object ReiIaFuzzy {
         return parts.joinToString(" ")
     }
 
+    /** Derivado (Especiais/OVA/recap): so entra se pedido pelo nome. */
+    val DERIVATIVE_TOKENS = setOf(
+        "especiais", "especial", "special", "specials",
+        "ova", "ona", "recap", "recaps",
+    )
+
+    /** O pedido nomeou o derivado? ("lord of mysteries especiais" sim;
+     * "lord of mysteries" nao — principal vence, frente2 titulo). */
+    fun derivativeAsked(term: String): Boolean =
+        AiLibraryGateway.normalize(term).split(" ")
+            .any { it in DERIVATIVE_TOKENS }
+
     fun bestTitleMatch(term: String, titles: List<String>): Pair<Int, Double>? {
         // Derivado nao pedido (especiais/ova/recap) perde pro
         // titulo principal: "Lord of Mysteries" nao casa forte
         // com "Lord of Mysteries Especiais" (print 10599).
-        // Pediu o derivado pelo nome, sem penalidade.
-        val derivados = setOf(
-            "especiais", "especial", "special", "specials",
-            "ova", "ona", "recap", "recaps",
-        )
+        // Pediu o derivado pelo nome, sem penalidade. Penalidade
+        // UNICA aqui (x0,62): wiring/TitleGate nao reaplicam.
+        val derivados = DERIVATIVE_TOKENS
         val qTokens = AiLibraryGateway.normalize(term)
             .split(" ").toSet()
         var bestIdx = -1

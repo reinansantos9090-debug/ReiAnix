@@ -7565,4 +7565,118 @@ class ReiIaBrainHarnessTest {
         println("HARNESS fonte-clausula-ordem PASS")
     }
 
+
+    // frente2 wiring TitleGate: sequencia encadeada dos prints
+    // (pendentes05 §5/§7.1) numa sessao so, assert texto+cards+calls.
+    // Biblioteca fake tem Especiais; AniList fake tem o principal.
+    @Test
+    fun `sequencia oshi lord loid pessoal fala wiring`() {
+        val gw = FakeGateway()
+        gw.local = listOf(
+            AiAnimeCard(7, "Lord of Mysteries Especiais",
+                2026, listOf("Fantasy"), "8.3"),
+        )
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "OSHI NO KO", 2023,
+                listOf("Drama"), "8.4", aniListId = 1),
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+        )
+        var session = ReiIaSession()
+        // 1) contexto Oshi
+        val (r1, s1) = turn(gw, "Oshi no Ko é bom mesmo?", session)
+        session = s1
+        assertTrue("oshi: ${r1.text}",
+            r1.text.contains("OSHI NO KO", true))
+        // 2) titulo novo sem coletivo mata contexto
+        gw.calls.clear()
+        val (r2, s2) = turn(gw,
+            "Lord of Mysteries me oque fala a respeito dele", session)
+        session = s2
+        assertFalse("velho no turno2: ${r2.text}",
+            r2.text.contains("mesmo OSHI", true))
+        assertTrue("lord turno2: ${r2.text} ${gw.calls}",
+            r2.text.contains("Lord of Mysteries", true) ||
+                r2.cards.any { it.title.contains("Lord", true) })
+        assertTrue("buscou lord: ${gw.calls}",
+            gw.calls.any { it.contains("lord", true) })
+        assertFalse("especiais turno2: ${r2.cards}",
+            r2.cards.any { it.title.contains("Especiais", true) })
+        // 3) bare com typo resolve Lord, calls sem "loid"
+        gw.calls.clear()
+        val (r3, s3) = turn(gw, "Loid of Mysteries!", session)
+        session = s3
+        assertTrue("loid->lord: ${r3.text} ${gw.calls}",
+            r3.text.contains("Lord of Mysteries", true) ||
+                r3.cards.any { it.title.contains("Lord", true) })
+        assertFalse("buscou loid: ${gw.calls}",
+            gw.calls.any { it.contains("loid", true) })
+        // 4) correcao: desculpa 1x + busca do certo, sem card nada-ver
+        gw.calls.clear()
+        val (r4, s4) = turn(gw,
+            "falei Lord of Mysteries nao Loid", session)
+        session = s4
+        assertTrue("desculpa: ${r4.text}",
+            r4.text.contains("Foi mal"))
+        assertEquals("desculpa uma vez: ${r4.text}",
+            1, r4.text.split("Foi mal").size - 1)
+        assertTrue("correcao lord: ${r4.text} ${gw.calls}",
+            r4.text.contains("Lord of Mysteries", true) ||
+                r4.cards.any { it.title.contains("Lord", true) })
+        assertFalse("buscou loid correcao: ${gw.calls}",
+            gw.calls.any { it.contains("loid", true) })
+        // 5) coletivo = comunidade do AniList, principal, sem biblioteca
+        gw.calls.clear()
+        val (r5, s5) = turn(gw,
+            "Lord of Mysteries oque o pessoal fala. a respeito",
+            session)
+        session = s5
+        assertFalse("biblioteca turno5: ${r5.text}",
+            r5.text.contains("na sua biblioteca", true))
+        assertFalse("especiais turno5: ${r5.text} ${r5.cards}",
+            r5.cards.any { it.title.contains("Especiais", true) } ||
+                r5.text.contains("Especiais", true))
+        assertTrue("comunidade turno5: ${r5.text} ${gw.calls}",
+            gw.calls.any {
+                it.contains("comunidade", true) ||
+                    it.contains("forum", true) ||
+                    it.contains("review", true) ||
+                    it.contains("buscarAniList", true)
+            } || r5.text.contains("AniList", true) ||
+                r5.text.contains("comunidade", true))
+        // 6) continuacao mantem foco, nao pede titulo
+        gw.calls.clear()
+        val (r6, s6) = turn(gw,
+            "resume esse topico e me fala se o pessoal ta " +
+                "gostando ou reclamando", session)
+        session = s6
+        assertFalse("pediu titulo turno6: ${r6.text}",
+            r6.text.contains("de qual anime", true))
+        assertFalse("buscou frase turno6: ${gw.calls}",
+            gw.calls.any { it.contains("esse topico", true) })
+        // Negativos: derivado pedido e biblioteca pedida nao sao
+        // roubados pelo portao; multi/escrita seguem donos atuais.
+        gw.calls.clear()
+        val (rb, sb) = turn(gw,
+            "Lord of Mysteries Especiais ta na minha biblioteca?",
+            session)
+        session = sb
+        assertTrue("especiais pedido: ${rb.text} ${rb.cards}",
+            rb.text.contains("Especiais", true) ||
+                rb.cards.any { it.title.contains("Especiais", true) } ||
+                rb.text.contains("biblioteca", true))
+        val (rm, sm) = turn(gw,
+            "manda 3 romances de fora e me diz a nota de Frieren",
+            session)
+        session = sm
+        assertTrue("multi nao roubado: ${rm.text} ${rm.cards}",
+            rm.cards.isNotEmpty() ||
+                rm.text.contains("Frieren", true) ||
+                rm.text.contains("romance", true))
+        val (rw, _) = turn(gw,
+            "posta no forum que Frieren e bom", session)
+        assertFalse("escrita fingida: ${rw.text}",
+            rw.text.contains("postei", true))
+        println("HARNESS pessoal-fala-sequencia PASS")
+    }
 }

@@ -21323,12 +21323,25 @@ class ReiIaBrain(
                 .map { normalizeInformal(it) }.filter { it.isNotBlank() }
                 .filter { ReiIaFuzzy.intentTypoOf(it) == null }.toSet()) +
             (quotedTitle?.let { normalizeInformal(it).split(" ") } ?: emptyList())
-        // Inteligência máxima: título solto não passa pela correção de
-        // intenção (protege o título); o resto ganha typo de intenção
-        // corrigido ("notta", "forun", "anilis") para os gatilhos atuais.
+        // frente2 titulo (pendentes05 §2.1): extrai o titulo explicito
+        // sobre q0 e protege o span ANTES de corrigir intencao — "loid"
+        // dentro do span nao vira keyword; typo de intencao FORA do span
+        // corrige sozinho (fim do pulo total do bare). BARE (conf. baixa)
+        // nao protege o span inteiro: "death notta presta" continua
+        // virando "death note" pelo par conhecido do Fuzzy.
+        val explicitTitles = ReiIaTitleGate.extract(
+            q0, quotedTitle, genreAliases,
+        )
+        val gateProtected = ReiIaTitleGate.protectedTokenIndexes(
+            q0,
+            explicitTitles.firstOrNull()
+                ?.takeIf { it.confidence >= 0.8 },
+            ReiIaFuzzy.knownVocabForTitleGate() + genreAliases.keys,
+        )
         val bareTerm = ReiIaFuzzy.bareTitleTerm(q0)
-        val q = if (bareTerm != null) q0
-            else ReiIaFuzzy.correctIntentTokens(q0, protectedTokens).corrected
+        val q = ReiIaFuzzy.correctIntentTokens(
+            q0, protectedTokens, gateProtected,
+        ).corrected
         val ctx = session.context
         if (q in setOf("porque", "por que")) {
             socialReply(q, session)?.let { return it }
@@ -21503,6 +21516,10 @@ class ReiIaBrain(
             communityReply(q, session, quotedTitle)
                 ?.let { return it }
         }
+        // frente2 titulo: titulo novo explicito mata o contexto
+        // ANTES das Partes; rota canonica executa sem o velho.
+        titleGateReply(q, quotedTitle, session, explicitTitles, bareTerm)
+            ?.let { return it }
         // Frente 3 (fonte/clausula): fonte pedida e ordem antes
         // das Partes. Veredito puro por clausula
         // (ReiClauseSlots.sourceVerdict); execucao continua na
@@ -37287,7 +37304,19 @@ class ReiIaBrain(
             // devolver "é isso ou outra coisa?". Gênero solto vira recomendação;
             // conversa em andamento continua do assunto; pergunta de volta só
             // específica, com opções concretas, quando não há como interpretar.
-            val genreGuess = genreOf(q)
+            // frente2 titulo: com titulo explicito, genero so conta
+            // em slot de genero ("mysteries" dentro do titulo nao
+            // vira lista Mystery); sem titulo, genreOf atual fica.
+            val explicitFallback = ReiIaTitleGate.extract(
+                q, genreAliases = genreAliases,
+            ).firstOrNull()
+            val genreGuess = if (explicitFallback != null) {
+                ReiIaTitleGate.genreSlot(
+                    q, genreAliases, explicitFallback,
+                )?.genre
+            } else {
+                genreOf(q)
+            }
             if (genreGuess != null &&
                 !containsAny(q, "nao", "sem", "odeio", "detesto") &&
                 (q.split(" ").size <= 5 || (q.split(" ").size <= 8 && containsAny(
@@ -39228,6 +39257,191 @@ class ReiIaBrain(
                     slotCommunityReply(q, title, session)
                 } else bareTitleReply(title, session)
             }
+        }
+    }
+
+    /** frente2 titulo: sessao com o contexto velho morto (pendentes05
+     * §3). Kind carrega, titulo troca; genero/seed/comunidade velhos
+     * nao contaminam; foco morto vai p/ pilha de "volta pro outro". */
+    private fun semContextoVelho(
+        session: ReiIaSession,
+        canonical: String,
+        kind: String?,
+        collective: Boolean,
+    ): ReiIaSession {
+        val ctx = session.context
+        val comunidade = collective || kind != null
+        return session.copy(
+            focusTitle = null,
+            focusAnimeId = null,
+            pendingCandidates = emptyList(),
+            context = ctx.copy(
+                communityTitle = null,
+                communityAniListId = null,
+                communityKind = null,
+                communityEpisode = null,
+                communityShown = 0,
+                communityGeneral = false,
+                focusTitle = null,
+                focusAnimeId = null,
+                seedTitle = null,
+                genre = null,
+                pendingCandidates = emptyList(),
+                pendingSlot = null,
+                pendingSlotRequest = null,
+                pendingOffer = null,
+                pendingOfferQty = null,
+                intent = if (comunidade) "community" else "info",
+                source = if (comunidade) "anilist" else null,
+                previousFocusTitles = (
+                    listOfNotNull(
+                        ctx.focusTitle, ctx.communityTitle,
+                        session.focusTitle,
+                    ) + ctx.previousFocusTitles
+                    ).filter {
+                        !ReiIaTitleGate.isSameTitle(it, canonical)
+                    }.distinct().take(4),
+            ),
+        )
+    }
+
+    /**
+     * frente2 titulo: wiring do ReiIaTitleGate (puro, sem wiring ate
+     * aqui). Estreito de proposito — multi, escrita, biblioteca
+     * pedida, factual, seed e comparacao NAO sao roubados (donos
+     * atuais seguem); o portao so decide titulo novo x contexto e
+     * entrega a frase original a rota canonica com o velho morto.
+     * Principal vence Especiais pelo bestTitleMatch existente
+     * (x0,62 unico no Fuzzy; aqui nao reaplica penalidade) e pelo
+     * termo canonico sem derivado nao pedido.
+     */
+    private suspend fun titleGateReply(
+        q: String,
+        quotedTitle: String?,
+        session: ReiIaSession,
+        explicitTitles: List<ReiIaTitleGate.ExplicitTitle>,
+        bareTerm: String?,
+    ): ReiIaReply? {
+        val ctx = session.context
+        // "volta pro outro": pilha de focos mortos, kind da frase.
+        val volta = Regex(
+            """^volta (?:pro|para o) outro(?:,? (?:qual era a nota|e a nota|e as reviews|qual a nota).*)?$""",
+        ).matches(q)
+        if (volta) {
+            val alvo = ctx.previousFocusTitles.firstOrNull()
+                ?: return null
+            val gated = semContextoVelho(session, alvo, null, false)
+                .let { s ->
+                    s.copy(context = s.context.copy(
+                        previousFocusTitles =
+                            ctx.previousFocusTitles.drop(1),
+                    ))
+                }
+            return when {
+                containsAny(q, "reviews") ->
+                    communityReply("reviews de $alvo", gated)
+                containsAny(q, "nota") ->
+                    communityReply("nota de $alvo", gated)
+                else -> bareTitleReply(alvo, gated)
+            }
+        }
+        val t = explicitTitles.firstOrNull() ?: return null
+        if (t.origin == ReiIaTitleGate.Origin.SEED_LIKE ||
+            t.origin == ReiIaTitleGate.Origin.COMPARISON
+        ) return null
+        // Donos atuais: recomendacao/multi, escrita (fase 1 recusa
+        // onde ja esta), biblioteca pedida, factual.
+        if (containsAny(
+                q, "recomenda", "indica", "sugere", "separa",
+                "posta no", "postar", "publica no", "avalia com",
+                "por mim", "quantos episodios", "quantas temporadas",
+                "quem criou", "quem fez", "sinopse",
+            )
+        ) return null
+        if (containsAny(
+                q, "minha biblioteca", "na biblioteca",
+                "da biblioteca", "ja tenho", "ja baixei",
+                "onde parei",
+            ) && !containsAny(
+                q, "sem olhar", "fora da biblioteca", "de fora",
+            )
+        ) return null
+        val decision = ReiIaTitleGate.decide(
+            t,
+            listOf(
+                ctx.focusTitle, ctx.communityTitle,
+                session.focusTitle,
+                ctx.pendingCandidates.firstOrNull()?.title,
+            ),
+        )
+        if (decision.action ==
+            ReiIaTitleGate.Action.KEEP_CONTEXT ||
+            decision.action == ReiIaTitleGate.Action.SEED_ONLY
+        ) return null
+        // Canonico: alias/fuzzy com ancora ("loid of mysteries" ->
+        // "lord of mysteries"); alias de OUTRO titulo nao entra.
+        val alias = ReiIaFuzzy.aliasInPhrase(q)?.takeIf {
+            ReiIaTitleGate.isSameTitle(it, t.raw)
+        }
+        val canonical = alias
+            ?: ReiIaFuzzy.correctKnownTitle(t.raw).corrected
+        // Incerto (BARE) so age se resolveu p/ titulo conhecido ou o
+        // Fuzzy ja reconhecia titulo solto; senao dispatch segue —
+        // nunca responde o velho por este caminho, e social nao vira
+        // busca ("boa noite" com foco continua social).
+        if (decision.action ==
+            ReiIaTitleGate.Action.ASK_OR_VALIDATE &&
+            canonical == ReiIaTitleGate.normalize(t.raw) &&
+            bareTerm == null
+        ) return null
+        // Correcao sem kind novo reexecuta o kind anterior com a
+        // entidade certa (pendentes05 §4.2); Y proibido nunca roteia.
+        val kind = t.kind ?: ctx.communityKind?.takeIf {
+            t.origin == ReiIaTitleGate.Origin.CORRECTION
+        }
+        val gated = semContextoVelho(
+            session, canonical, kind, t.collective,
+        )
+        val inner = when {
+            t.collective || kind != null ->
+                communityReply(q, gated, quotedTitle)
+                    ?: communityReply(
+                        if (t.collective || kind == "geral") {
+                            "o que o pessoal fala de $canonical"
+                        } else {
+                            "$kind de $canonical"
+                        },
+                        gated,
+                    )
+            containsAny(q, "e bom", "presta", "vale a pena") ->
+                opinionReply(q, gated, quotedTitle)
+                    ?: bareTitleReply(canonical, gated)
+            else -> bareTitleReply(canonical, gated)
+        } ?: return null
+        // Rota sem contexto proprio nao ressuscita o velho no turno
+        // seguinte: anexa o contexto gated (foco novo/pilha).
+        val comContexto = if (inner.context != null) inner else inner.copy(
+            context = gated.context.copy(
+                focusTitle = inner.focusTitle,
+                communityTitle = if (t.collective || kind != null) {
+                    canonical
+                } else {
+                    gated.context.communityTitle
+                },
+            ),
+        )
+        return if (t.origin == ReiIaTitleGate.Origin.CORRECTION) {
+            comContexto.copy(
+                text = if (comContexto.text.startsWith("Foi mal")) {
+                    comContexto.text
+                } else {
+                    "Foi mal, entendi errado. " + comContexto.text
+                },
+                memoryProposal = null,
+                memorySave = null,
+            )
+        } else {
+            comContexto
         }
     }
 

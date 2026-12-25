@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.data.reiia
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -144,5 +145,57 @@ class ReiIaTitleGateTest {
         assertTrue(ReiIaTitleGate.extract("tenta de novo").isEmpty())
         assertEquals("Comedy", ReiIaTitleGate.genreSlot(
             "3 comedias de fora", aliases)?.genre)
+    }
+
+    // frente2 wiring: sequencia Oshi -> Lord -> Loid -> correcao ->
+    // pessoal fala (pendentes05 §5), no nivel puro do portao.
+    @Test fun `sequencia prints titulo novo mata contexto`() {
+        // Turno 2: titulo na frente, sem coletivo = detalhe do novo.
+        val t2 = gate(
+            "lord of mysteries me oque fala a respeito dele",
+            "OSHI NO KO",
+        )
+        assertEquals(ReiIaTitleGate.Action.NEW_TITLE, t2.action)
+        assertEquals("lord of mysteries", t2.explicit!!.raw)
+        assertFalse(t2.explicit.collective)
+        assertTrue("OSHI NO KO" in t2.forbiddenTitles)
+        assertTrue(t2.clearGenre && t2.clearCommunity && t2.clearSeed)
+
+        // Turno 3: bare com typo e incerto no portao (quem resolve
+        // p/ Lord e alias/fuzzy no wiring); nunca KEEP do velho.
+        val t3 = gate("loid of mysteries", "OSHI NO KO")
+        assertEquals(
+            ReiIaTitleGate.Action.ASK_OR_VALIDATE, t3.action)
+        assertTrue("OSHI NO KO" in t3.forbiddenTitles)
+
+        // Turno 4: "falei X nao Y" — X novo, Y proibido.
+        val t4 = gate(
+            "falei lord of mysteries nao loid", "OSHI NO KO")
+        assertEquals(
+            ReiIaTitleGate.Origin.CORRECTION, t4.explicit!!.origin)
+        assertEquals("lord of mysteries", t4.explicit.raw)
+        assertEquals("loid", t4.explicit.forbidden)
+        assertTrue(t4.forbiddenTitles.any { it.contains("loid") })
+
+        // Turno 5: coletivo troca a fonte p/ comunidade; genero
+        // "mysteries" dentro do span nao vira slot Mystery.
+        val q5 = "lord of mysteries oque o pessoal fala a respeito"
+        val t5 = gate(q5, "OSHI NO KO")
+        assertEquals(ReiIaTitleGate.Action.NEW_TITLE, t5.action)
+        assertEquals("lord of mysteries", t5.explicit!!.raw)
+        assertTrue(t5.explicit.collective)
+        assertNull(ReiIaTitleGate.genreSlot(
+            q5, aliases, t5.explicit))
+
+        // Turno 6: continuacao nao cita titulo novo.
+        assertTrue(ReiIaTitleGate.extract(
+            "resume esse topico").isEmpty())
+        assertTrue(ReiIaTitleGate.extract(
+            "e as reviews dele").isEmpty())
+
+        // Derivado pedido continua no residual (nao e cortado).
+        val esp = gate("lord of mysteries especiais", "OSHI NO KO")
+        assertEquals(
+            "lord of mysteries especiais", esp.explicit!!.raw)
     }
 }
