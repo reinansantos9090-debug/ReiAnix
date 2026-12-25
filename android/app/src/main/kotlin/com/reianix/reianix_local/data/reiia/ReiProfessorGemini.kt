@@ -80,17 +80,34 @@ object ReiProfessorGemini {
             "português que o assistente entenda\"}. " +
             "Pergunta: " + pergunta.take(500)
 
-    private fun campo(json: String, nome: String): String =
-        Regex(""""$nome"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"""")
-            .find(json)?.groupValues?.get(1)
-            ?.replace("\\\"", "\"")
-            ?.replace("\\\\n", " ") ?: ""
+    private fun campo(json: String, nome: String): String {
+        val chave = "\"" + nome + "\""
+        val i = json.indexOf(chave)
+        if (i < 0) return ""
+        val dois = json.indexOf(':', i + chave.length)
+        if (dois < 0) return ""
+        val abre = json.indexOf('"', dois)
+        if (abre < 0) return ""
+        val sb = StringBuilder()
+        var j = abre + 1
+        while (j < json.length) {
+            val c = json[j]
+            if (c == '\\' && j + 1 < json.length) {
+                sb.append(json[j + 1]); j += 2
+            } else if (c == '"') {
+                return sb.toString()
+            } else { sb.append(c); j++ }
+        }
+        return ""
+    }
 
     fun parse(json: String): ReiInterpretacao? {
         val canonica = campo(json, "pergunta_canonica").trim()
         if (canonica.isBlank()) return null
-        val qtd = Regex(""""quantidade"\\s*:\\s*(\\d+)""")
-            .find(json)?.groupValues?.get(1)?.toIntOrNull()
+        val qtd = json.substringAfter("\"quantidade\"", "")
+            .substringAfter(':', "")
+            .trimStart().takeWhile { it.isDigit() }
+            .toIntOrNull()
         return ReiInterpretacao(
             intencao = campo(json, "intencao").take(80),
             entidade = campo(json, "entidade").take(120),
