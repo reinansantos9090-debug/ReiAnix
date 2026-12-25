@@ -7466,6 +7466,34 @@ class ReiIaBrainHarnessTest {
         assertTrue("bom dia 2 caminhos: ${dia.text}",
             dia.text.contains("biblioteca") &&
                 dia.text.contains("AniList"))
+        // Print A15 build 10634: saudacao composta com
+        // ajuda_app explica ReiAnix, nao recomenda generico.
+        for (q in listOf(
+            "oi bom dia, pode me explicar como o " +
+                "ReiAnix funciona dar pra assistir " +
+                "animes online aqui?",
+            "como funciona o ReiAnix?",
+            "boa noite, da pra assistir online aqui?",
+        )) {
+            val ajuda = ask(gw, q)
+            assertTrue("ajuda reianix $q: ${ajuda.text}",
+                ajuda.text.contains("biblioteca local") &&
+                    ajuda.text.contains("player") &&
+                    ajuda.text.contains(
+                        "Assistir online aqui não dá") &&
+                    ajuda.text.contains("AniList") &&
+                    !ajuda.text.contains(
+                        "anime incrível pra hoje"))
+        }
+        // Status mistura honesto (harness roda no CI):
+        // ligar nao e pronta; pronta so com confirmacao.
+        ReiMisturaToggle.atualizarStatus(ReiMisturaStatus())
+        ReiMisturaToggle.definir(true)
+        assertTrue("mistura baixando",
+            ReiMisturaToggle.status.value.kind ==
+                ReiMisturaStatusKind.BAIXANDO)
+        ReiMisturaToggle.definir(false)
+        ReiMisturaToggle.atualizarStatus(ReiMisturaStatus())
         val obg = ask(gw, "valeu rei")
         assertTrue("obrigado curto: ${obg.text}",
             obg.text.length < 140)

@@ -2,6 +2,7 @@ package com.reianix.reianix_local.data.reiia
 
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +31,26 @@ class ReiMisturaToggleTest {
         assertFalse(ReiMisturaToggle.ativa("release"))
         assertFalse(ReiMisturaToggle.ativa("debug"))
         assertFalse(ReiMisturaToggle.ativa("benchmark"))
+    }
+
+    @Test
+    fun `ligar mostra baixando e pronta so com confirmacao`() {
+        ReiMisturaToggle.atualizarStatus(ReiMisturaStatus())
+        ReiMisturaToggle.definir(true)
+        assertEquals(
+            ReiMisturaStatusKind.BAIXANDO,
+            ReiMisturaToggle.status.value.kind,
+        )
+        ReiMisturaToggle.atualizarStatus(
+            ReiMisturaStatus(
+                ReiMisturaStatusKind.PRONTA, 100,
+            ),
+        )
+        ReiMisturaToggle.definir(false)
+        assertEquals(
+            ReiMisturaStatusKind.PRONTA,
+            ReiMisturaToggle.status.value.kind,
+        )
     }
 
     @Test

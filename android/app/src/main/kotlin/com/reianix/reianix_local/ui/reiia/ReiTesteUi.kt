@@ -1,8 +1,10 @@
 package com.reianix.reianix_local.ui.reiia
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -14,11 +16,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.reianix.reianix_local.BuildConfig
+import com.reianix.reianix_local.data.reiia.ReiMiniLmEngine
+import com.reianix.reianix_local.data.reiia.ReiMisturaStatusKind
 import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
 import com.reianix.reianix_local.data.reiia.ReiTesteRequest
@@ -99,20 +104,62 @@ fun ReiTesteSender(
 fun ReiMisturaToggleBar() {
     if (BuildConfig.BUILD_TYPE != "reiTest") return
     val ligada by ReiMisturaToggle.ligada.collectAsStateWithLifecycle()
+    val status by ReiMisturaToggle.status.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(ligada) {
+        if (ligada &&
+            status.kind != ReiMisturaStatusKind.PRONTA
+        ) {
+            ReiMiniLmEngine(context.applicationContext)
+                .prepare()
+        }
+    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            if (ligada) {
-                "Mistura (teste): ligada — baixa modelo 23 MB 1x"
-            } else {
-                "Mistura (teste): desligada — normal (ligar baixa 23 MB)"
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                when {
+                    !ligada &&
+                        status.kind ==
+                        ReiMisturaStatusKind.PRONTA ->
+                        "Mistura (teste): desligada — normal " +
+                            "(modelo pronto guardado)"
+                    !ligada ->
+                        "Mistura (teste): desligada — normal " +
+                            "(ligar baixa 23 MB)"
+                    status.kind ==
+                        ReiMisturaStatusKind.BAIXANDO ->
+                        "Mistura (teste): baixando modelo " +
+                            "23 MB… ${status.percent}%"
+                    status.kind ==
+                        ReiMisturaStatusKind.PREPARANDO ->
+                        "Mistura (teste): preparando modelo…"
+                    status.kind ==
+                        ReiMisturaStatusKind.PRONTA ->
+                        "Mistura (teste): ligada e pronta"
+                    status.kind ==
+                        ReiMisturaStatusKind.ERRO ->
+                        "Mistura (teste): erro — " +
+                            "${status.message}. Desliga e liga " +
+                            "pra tentar de novo; normal segue"
+                    else ->
+                        "Mistura (teste): preparando modelo…"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (ligada &&
+                status.kind == ReiMisturaStatusKind.BAIXANDO
+            ) {
+                LinearProgressIndicator(
+                    progress = { status.percent / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(top = 2.dp),
+                )
+            }
+        }
         Switch(
             checked = ligada,
             onCheckedChange = { ReiMisturaToggle.definir(it) },

@@ -171,6 +171,53 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
     @Volatile private var head: ByteArray? = null
     @Volatile private var failed = false
 
+    /** Prepara download+hash+sessao fora do timeout de inferencia,
+     *  publicando baixando/preparando/pronta/erro p/ a faixa. */
+    suspend fun prepare(): Boolean =
+        kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO,
+        ) { prepareInternal() }
+
+    private fun prepareInternal(): Boolean =
+        synchronized(PREPARE_LOCK) { prepareLocked() }
+
+    private fun prepareLocked(): Boolean {
+        return try {
+            failed = false
+            if (!ensurePack()) {
+                ReiMisturaToggle.atualizarStatus(
+                    ReiMisturaStatus(
+                        ReiMisturaStatusKind.ERRO, 0,
+                        "download ou conferencia falhou",
+                    ),
+                )
+                failed = true
+                return false
+            }
+            ReiMisturaToggle.atualizarStatus(
+                ReiMisturaStatus(
+                    ReiMisturaStatusKind.PREPARANDO, 100,
+                ),
+            )
+            if (session == null) loadSession()
+            ReiMisturaToggle.atualizarStatus(
+                ReiMisturaStatus(
+                    ReiMisturaStatusKind.PRONTA, 100,
+                ),
+            )
+            true
+        } catch (t: Throwable) {
+            failed = true
+            ReiMisturaToggle.atualizarStatus(
+                ReiMisturaStatus(
+                    ReiMisturaStatusKind.ERRO, 0,
+                    "nao consegui preparar o modelo",
+                ),
+            )
+            false
+        }
+    }
+
     override suspend fun probabilities(
         normalizedText: String,
     ): Map<ReiIntent, Double>? = kotlinx.coroutines.withContext(
@@ -181,8 +228,22 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
     private fun classify(text: String): Map<ReiIntent, Double>? {
         if (failed) return null
         return try {
-            if (!ensurePack()) { failed = true; return null }
+            if (session == null && !ensurePack()) {
+                failed = true
+                ReiMisturaToggle.atualizarStatus(
+                    ReiMisturaStatus(
+                        ReiMisturaStatusKind.ERRO, 0,
+                        "download ou conferencia falhou",
+                    ),
+                )
+                return null
+            }
             if (session == null) loadSession()
+            ReiMisturaToggle.atualizarStatus(
+                ReiMisturaStatus(
+                    ReiMisturaStatusKind.PRONTA, 100,
+                ),
+            )
             val ids = tokenizer!!.encode(text)
             val env = ortEnv()
             val shape = longArrayOf(1, ids.size.toLong())
@@ -224,6 +285,12 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
             }
         } catch (t: Throwable) {
             failed = true
+            ReiMisturaToggle.atualizarStatus(
+                ReiMisturaStatus(
+                    ReiMisturaStatusKind.ERRO, 0,
+                    "modelo falhou; Rei normal segue",
+                ),
+            )
             null
         }
     }
@@ -274,9 +341,41 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
         // na faixa: tamanho escrito nela). Zip conferido por hash.
         val zip = java.io.File(dir.parentFile, "rei-model-pack.zip")
         dir.mkdirs()
-        java.net.URL(PACK_URL).openStream().use { input ->
-            zip.outputStream().use { input.copyTo(it) }
+        ReiMisturaToggle.atualizarStatus(
+            ReiMisturaStatus(
+                ReiMisturaStatusKind.BAIXANDO, 0,
+            ),
+        )
+        val conn = java.net.URL(PACK_URL)
+            .openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        val total = conn.contentLengthLong
+            .takeIf { it > 0 } ?: 23_000_000L
+        conn.inputStream.use { input ->
+            zip.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    ReiMisturaToggle.atualizarStatus(
+                        ReiMisturaStatus(
+                            ReiMisturaStatusKind.BAIXANDO,
+                            (done * 100 / total)
+                                .toInt().coerceIn(0, 99),
+                        ),
+                    )
+                }
+            }
         }
+        ReiMisturaToggle.atualizarStatus(
+            ReiMisturaStatus(
+                ReiMisturaStatusKind.PREPARANDO, 100,
+            ),
+        )
         if (sha256(zip) != PACK_ZIP_SHA256) return false
         java.util.zip.ZipInputStream(zip.inputStream()).use { zis ->
             var e = zis.nextEntry
@@ -313,6 +412,7 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
     }
 
     companion object {
+        private val PREPARE_LOCK = Any()
         const val PACK_URL =
             "https://raw.githubusercontent.com/" +
                 "reinansantos9090-debug/ReiAnix/rei-modelo-pack/" +

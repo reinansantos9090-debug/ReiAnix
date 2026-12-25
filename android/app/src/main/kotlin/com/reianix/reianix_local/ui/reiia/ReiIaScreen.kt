@@ -254,7 +254,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             cascade = ReiIntentCascade(
                 engine = ReiMiniLmEngine(context.applicationContext),
                 enabled = {
-                    ReiMisturaToggle.ativa()
+                    // Download/preparo fora do timeout de
+                    // inferencia: cascata so com modelo pronto.
+                    ReiMisturaToggle.ativa() &&
+                        ReiMisturaToggle.status.value.kind ==
+                        com.reianix.reianix_local.data.reiia
+                            .ReiMisturaStatusKind.PRONTA
                 },
             ),
         )

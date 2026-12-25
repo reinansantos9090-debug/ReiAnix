@@ -8233,6 +8233,60 @@ class ReiIaBrain(
         }
     }
 
+    // Familia ajuda_app explicacao do ReiAnix (print A15
+    // 2026-12-25 build 10634): saudacao composta nao sequestra
+    // a pergunta. Biblioteca local/player x online/streaming,
+    // AniList metadados/comunidade, direto estilo Nyx sendo Rei.
+    private fun ajudaReiAnixReply(
+        q: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val pedeExplicacao = containsAny(
+            q, "como o reianix funciona",
+            "como funciona o reianix",
+            "explica como o reianix",
+            "explicar como o reianix",
+            "como o reianix", "o que e o reianix",
+            "oque e o reianix", "pra que serve o reianix",
+            "para que serve o reianix",
+        )
+        val pedeOnline = containsAny(
+            q, "assistir animes online",
+            "assistir anime online", "assistir online aqui",
+            "da pra assistir online", "dar pra assistir online",
+            "tem streaming", "assistir por streaming",
+        ) && containsAny(
+            q, "aqui", "reianix", "nesse app", "neste app",
+            "no app",
+        )
+        if (!pedeExplicacao && !pedeOnline) return null
+        val saudacao = when {
+            "bom dia" in q -> "Bom dia! "
+            "boa tarde" in q -> "Boa tarde! "
+            "boa noite" in q -> "Boa noite! "
+            else -> ""
+        }
+        return ReiIaReply(
+            saudacao +
+                "O ReiAnix é sua biblioteca local: ele " +
+                "organiza os animes que já estão no aparelho " +
+                "e toca esses arquivos no player, lembrando " +
+                "onde você parou. Assistir online aqui não " +
+                "dá — ele não baixa nem transmite episódios. " +
+                "Internet ele usa no AniList pra capas, nota " +
+                "e comunidade. Quer ver sua biblioteca ou " +
+                "que eu recomende algo do AniList?",
+            chips = listOf(
+                "O que tem na minha biblioteca?",
+                "Recomenda um anime no AniList",
+            ),
+            context = session.context.copy(
+                pendingRequest = null,
+                fallbackStreak = 0,
+            ),
+        )
+    }
+
     private suspend fun pAIfixDirectReply(
         q: String,
         session: ReiIaSession,
@@ -8243,6 +8297,7 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply? {
+        ajudaReiAnixReply(q, session)?.let { return it }
         // pAP: direto meta — capacidade/
         // identidade/ajuda simples (com
         // vocativo, pAPMetaKind) responde AQUI,
@@ -43028,6 +43083,10 @@ class ReiIaBrain(
         if (containsAny(
                 q, "nota", "review", "forum", "recomenda", "discussao",
                 "discussoes", "comunidade", "anilist", "biblioteca", "episodio",
+                "explica", "explicar", "como funciona", "assistir online",
+                "reianix", "online", "para que serve", "pra que serve",
+                "manda", "quero um", "quero uma", "romance", "comedia",
+                "acao", "terror", "drama", "fantasia", "aventura",
             ) && !containsAny(q, "nao quero recomendacao", "sem recomendacao")
         ) return null
         // Cortesia no rabo nao rouba continuacao acionavel:
