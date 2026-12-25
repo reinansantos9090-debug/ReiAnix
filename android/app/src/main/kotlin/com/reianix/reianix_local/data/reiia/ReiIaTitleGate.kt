@@ -80,6 +80,12 @@ object ReiIaTitleGate {
         "hello", "hi", "hey", "hola", "thanks", "ainda", "dnv", "pow",
         "apresenta", "apresentacao", "lista", "biblioteca", "anilist",
         "comunidade", "forum", "resumo", "resume", "topico",
+        // Palavra-funcao/coletivo sozinho nunca e titulo: o padrao
+        // titulo-na-frente capturava "o" de "o pessoal acha X" e
+        // "o que o" de "o que o pessoal ta achando...".
+        "o", "a", "e", "de", "do", "da", "dos", "das", "em", "no",
+        "na", "um", "uma", "os", "as", "que", "pessoal", "galera",
+        "povo", "gente",
     )
     private val INTENT_VERBS = setOf(
         "recomenda", "recomendar", "indica", "indicar", "sugere", "manda",

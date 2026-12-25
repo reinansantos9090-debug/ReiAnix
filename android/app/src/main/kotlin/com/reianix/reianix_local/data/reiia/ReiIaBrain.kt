@@ -2054,6 +2054,12 @@ class ReiIaBrain(
                     c.title.replace("|", " ")
                         .replace("\n", " ").take(80),
                     fonte,
+                    // Capa real viaja na pilha: card reconstruido
+                    // (ordinal/volta pra lista) nao volta sem capa.
+                    c.coverPath.orEmpty().replace("|", " ")
+                        .replace("\n", " ").take(500),
+                    c.coverUrl.orEmpty().replace("|", " ")
+                        .replace("\n", " ").take(500),
                 ).joinToString("|")
             }
         // Contexto novo da metade nao apaga a pilha
@@ -2244,6 +2250,8 @@ class ReiIaBrain(
             item[1].toLongOrNull() ?: 0, item[3],
             aniListId = item[2].toIntOrNull()
                 ?.takeIf { it > 0 },
+            coverPath = item.getOrNull(5)?.ifBlank { null },
+            coverUrl = item.getOrNull(6)?.ifBlank { null },
         )
         val fonte = item.getOrNull(4)
             ?.takeIf { it == "library" || it == "anilist" }
@@ -5383,6 +5391,10 @@ class ReiIaBrain(
                             aniListId = item[2]
                                 .toIntOrNull()
                                 ?.takeIf { it > 0 },
+                            coverPath = item.getOrNull(5)
+                                ?.ifBlank { null },
+                            coverUrl = item.getOrNull(6)
+                                ?.ifBlank { null },
                         )
                     }
                     return ReiIaReply(
@@ -25950,6 +25962,14 @@ class ReiIaBrain(
         correcao: Boolean = false,
     ): Boolean {
         val ctx = session.context
+        // Correcao explicita vence pendencia/oferta viva: quem
+        // limpa a pendencia e correctionGateReply; sem isto a
+        // oferta armada no turno anterior sequestrava a correcao
+        // (sem desculpa, sem call/fonte/genero corrigidos).
+        if (correcao && ReiIaCorrection.extract(q) {
+                genreCorrecao(it)
+            } != null
+        ) return false
         // Pendencia viva (template/resto/oferta/suspensa):
         // quem resolve e slot/retry/mais das Partes; gate
         // cedo devolvia context=null e matava o template.
@@ -26006,10 +26026,10 @@ class ReiIaBrain(
                 "resume", "resumo", "resumir",
             )
         ) return true
-        if (containsAny(
-                q, "resume esse", "resumo desse", "resume o topico",
-                "esse topico", "esse ai pra mim",
-            )
+        if (Regex(
+                "\\b(resume esse|resumo desse|resume o topico|" +
+                    "esse topico|esse ai pra mim)\\b",
+            ).containsMatchIn(q)
         ) return true
         // Temporada/parte/episodio-alvo: entrada derivada e
         // aviso de temporada sao das Partes (s2 nao vaza).
@@ -26074,6 +26094,11 @@ class ReiIaBrain(
                 }
             }
         if (temFoco && coletivo && tituloExplicito == null &&
+            // "o que o pessoal ta achando nesse topico? resume":
+            // resumo do topico em foco e da comunidade (sentimento
+            // + contagem), nao continuacao generica das Partes.
+            !(containsAny(q, "nesse topico", "nessa discussao") &&
+                containsAny(q, "resume", "resumo", "resumir")) &&
             ReiIaFuzzy.aliasInPhrase(q) == null &&
             !Regex(
                 """\b(?:fala|falam|diz|dizem) (?:a respeito )?(?:de|do|da|sobre) \w+""",
@@ -26084,7 +26109,7 @@ class ReiIaBrain(
         // pelado ("qual a nota?"); com qualquer andaime
         // (segundo/temporada/resumo/coletivo) o dispatch
         // arma o template com o pedido inteiro.
-        if (kinds >= 1 && !temFoco &&
+        if (kinds >= 1 && !temFoco && tituloExplicito == null &&
             ReiIaFuzzy.aliasInPhrase(q) == null &&
             toks.size > 4
         ) return true
@@ -30233,21 +30258,9 @@ class ReiIaBrain(
                     batch.isEmpty() &&
                         result.value.comments.isEmpty() &&
                         !en ->
-                        if (tituloTopicoPtExibivel(
-                                result.value.threadTitle,
-                                result.value.threadTranslated,
-                            )
-                        ) {
-                            "Achei o tópico “${pAWCleanMarkup(result.value.threadTitle)}”, " +
-                                "mas ele ainda não tem " +
-                                "comentários pra eu ler."
-                        } else {
-                            "Achei um tópico do fórum " +
-                                "(título só em inglês, " +
-                                "não colei cru), mas ele " +
-                                "ainda não tem " +
-                                "comentários pra eu ler."
-                        }
+                        "Não achei comentário no tópico mais " +
+                            "movimentado do fórum do AniList " +
+                            "agora — não vou inventar comentário."
                     batch.isEmpty() &&
                         result.value.comments.isEmpty() &&
                         shownOffset == 0 && en ->
@@ -30303,9 +30316,10 @@ class ReiIaBrain(
                 chips = if (en) {
                     listOf("More topics", "And the community feed?")
                 } else listOf("Mais tópicos", "E o feed da comunidade?"),
-                linkBoxes = caixaTopicoResumido(
-                    result.value, en, semSpoiler,
-                ),
+                linkBoxes = if (batch.isEmpty()) emptyList()
+                    else caixaTopicoResumido(
+                        result.value, en, semSpoiler,
+                    ),
                 clearFocus = true,
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = "comentarios",
@@ -40852,7 +40866,7 @@ class ReiIaBrain(
                         },
                         gated,
                     )
-            containsAny(q, "e bom", "presta", "vale a pena") ->
+            containsAny(q, "e bom", "presta", "vale a pena", "worth watching") ->
                 opinionReply(q, gated, quotedTitle)
                     ?: bareTitleReply(canonical, gated)
             else -> bareTitleReply(canonical, gated)
