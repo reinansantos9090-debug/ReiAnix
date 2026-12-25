@@ -89,9 +89,12 @@ class ReiIaBrain(
         val pR6Outer = pAYDepth == 0
         // L17: seguranca antes de qualquer
         // intencao/busca, so no turno externo.
+        // Frente8: TODO retorno do turno externo passa
+        // pela bordaFinal (estilo -> chips -> fonte);
+        // seguranca/so-portugues nao furam mais.
         if (pR6Outer) {
             guardaSeguranca(rawQuestion, session)
-                ?.let { return it }
+                ?.let { return bordaFinal(it) }
         }
         // Regra so portugues (Reinan 2026-12-23): sessao antiga
         // salva com language=en nao reativa ingles; pedido em
@@ -99,7 +102,7 @@ class ReiIaBrain(
         // nao entendo pede reformulacao em pt (nunca responde
         // no idioma estrangeiro).
         val sessionPt = if (pR6Outer) {
-            bordaSoPortugues(rawQuestion)?.let { return it }
+            bordaSoPortugues(rawQuestion)?.let { return bordaFinal(it) }
             session.copy(
                 context = session.context.copy(language = "pt"),
             )
@@ -107,13 +110,13 @@ class ReiIaBrain(
         if (pR6Outer && normalizeInformal(rawQuestion) in
             setOf("porque", "por que")) {
             socialReply(normalizeInformal(rawQuestion), sessionPt)
-                ?.let { return rotularFonte(it) }
+                ?.let { return bordaFinal(it) }
         }
         // Ram/Nyx 11 padroes (2026-12-24): interceptos
         // estreitos na borda, so turno externo.
         if (pR6Outer) {
             ram11Intercept(rawQuestion, sessionPt, memories)?.let {
-                return rotularFonte(it)
+                return bordaFinal(it)
             }
         }
         pAYDepth++
@@ -123,7 +126,7 @@ class ReiIaBrain(
                 memories, memoryEnabled,
             )
             return if (pR6Outer) {
-                rotularFonte(
+                bordaFinal(
                     ram11Pos(
                         rawQuestion,
                         pR6Breve(rawQuestion, pR6Result),
@@ -1241,38 +1244,12 @@ class ReiIaBrain(
         val q = normalizeInformal(raw)
         var texto = r.text.trim()
         if (texto.isEmpty()) return r
-        // Estilo completo: nenhuma saida com as
-        // frases que o Reinan reprovou, comunidade
-        // sempre do AniList, sem orgulho.
-        texto = texto
-            .replace("eu acho que vale sim",
-                "vale a pena sim", ignoreCase = true)
-            .replace("acho que vale sim",
-                "vale a pena sim", ignoreCase = true)
-            .replace("se presta pela nota",
-                "se vale a pena pela nota",
-                ignoreCase = true)
-            .replace("presta pela nota",
-                "vale a pena pela nota",
-                ignoreCase = true)
-            .replace(", com orgulho", "",
-                ignoreCase = true)
-            .replace(" com orgulho", "",
-                ignoreCase = true)
-            .replace(
-                Regex(
-                    "feed da comunidade" +
-                        "(?! do AniList)",
-                    RegexOption.IGNORE_CASE,
-                ), "feed da comunidade do AniList",
-            )
-            .replace(
-                Regex(
-                    "forum da comunidade" +
-                        "(?! do AniList)",
-                    RegexOption.IGNORE_CASE,
-                ), "forum da comunidade do AniList",
-            )
+        // Frente8: os replaces de estilo sairam daqui
+        // pra bordaFinal/estiloFinal, que roda em TODO
+        // retorno externo (antes seguranca, so-portugues,
+        // social e intercept furavam o sanitizador).
+        // ram11Pos fica so com o pos-processo de conteudo;
+        // brevidade do pR6Breve nao e reexpandida la.
         // Factual simples: 1 frase + card.
         val factuais = listOf(
             "quantos episodios", "quantas temporadas",
@@ -1509,6 +1486,193 @@ class ReiIaBrain(
             )
             else -> r
         }
+    }
+
+    // Frente8 estilo (pendentes02 §3): borda final
+    // UNICA do turno externo — estilo fechado, depois
+    // chips, depois rotulo de fonte. Nao reexpande
+    // "Sim."/"Nao." do pR6Breve, nao toca prefixo
+    // "Travei" (detector de streak) e nao reescreve
+    // linha citada (bullet/aspas = review/forum alheio).
+    private fun bordaFinal(r: ReiIaReply): ReiIaReply {
+        val texto = estiloFinal(r.text)
+        return rotularFonte(
+            r.copy(
+                text = texto,
+                chips = chipsDaResposta(texto, r),
+            ),
+        )
+    }
+
+    private fun estiloFinal(textoBruto: String): String {
+        if (textoBruto.isBlank()) return textoBruto
+        val limpo = textoBruto.lineSequence()
+            .joinToString("\n") { linha ->
+                val t = linha.trimStart()
+                if (t.startsWith("•") ||
+                    t.startsWith("“") ||
+                    t.startsWith("\"")
+                ) linha else estiloLinha(linha)
+            }.trim()
+        return limpo.ifBlank {
+            "Me fala um anime ou um gênero que eu " +
+                "vejo pra você."
+        }
+    }
+
+    // Replaces de lista FECHADA, ancorados e
+    // idempotentes: so frase de molde do Rei, nunca
+    // regex aberta sobre titulo/texto citado.
+    private fun estiloLinha(linha: String): String {
+        var texto = linha
+        // Identidade canonica: "o mascote e assistente
+        // virtual do ReiAnix, criado pela equipe do
+        // Reinan" (constante IDENTIDADE_REI nos ramos
+        // principais; aqui so insere o "o" que faltava,
+        // sem duplicar o "criado pela equipe...").
+        texto = texto
+            .replace(
+                "sou o Rei, mascote e assistente virtual",
+                "sou o Rei, o mascote e assistente virtual",
+            )
+            .replace(
+                "seu assistente aqui no ReiAnix",
+                "o mascote e assistente virtual do ReiAnix",
+            )
+            .replace(
+                "assistente aqui do ReiAnix",
+                "mascote e assistente virtual do ReiAnix",
+            )
+            .replace(
+                "assistente aqui no ReiAnix",
+                "mascote e assistente virtual do ReiAnix",
+            )
+        // Comunidade sempre nomeada: opiniao/nota do
+        // povo e da comunidade do AniList, explicito.
+        texto = texto
+            .replace("Pelo pessoal, vale sim:", "Vale sim —")
+            .replace(
+                "O pessoal acha mediano:",
+                "A comunidade do AniList achou mediano:",
+            )
+            .replace(
+                "Pelo pessoal, não empolgou muito:",
+                "Não empolgou muito a comunidade do AniList:",
+            )
+            .replace(
+                Regex(
+                    "(nota ★ [0-9]+(?:[.,][0-9]+)?) no AniList",
+                ), "$1 da comunidade do AniList",
+            )
+            .replace(
+                Regex(
+                    "(Tá com ★ [0-9]+(?:[.,][0-9]+)?) no AniList",
+                ), "$1 da comunidade do AniList",
+            )
+            .replace(
+                "reviews do AniList",
+                "reviews da comunidade do AniList",
+            )
+            .replace(
+                "Reviews do AniList",
+                "Reviews da comunidade do AniList",
+            )
+            .replace(
+                "fórum do AniList",
+                "fórum da comunidade do AniList",
+            )
+            .replace(
+                "forum do AniList",
+                "forum da comunidade do AniList",
+            )
+            .replace(
+                "feed do AniList",
+                "feed da comunidade do AniList",
+            )
+            .replace(
+                Regex(
+                    "feed da comunidade(?! do AniList)",
+                    RegexOption.IGNORE_CASE,
+                ), "feed da comunidade do AniList",
+            )
+            .replace(
+                Regex(
+                    "forum da comunidade(?! do AniList)",
+                    RegexOption.IGNORE_CASE,
+                ), "forum da comunidade do AniList",
+            )
+        // Anti-generico: cauda/menu/jargao fora. O
+        // detector asksRetry conhece "nao vou chutar"
+        // (mesmo patch), senao a pendencia nao arma.
+        texto = texto
+            .replace(" Quer ajuda com um anime?", "")
+            .replace("Quer ajuda com um anime?", "")
+            .replace("Não vou inventar", "Não vou chutar")
+            .replace("não vou inventar", "não vou chutar")
+            .replace(
+                "Não tenho esse campo no cadastro",
+                "Não tenho esse dado aqui",
+            )
+            .replace(
+                "não tenho esse campo no cadastro",
+                "não tenho esse dado aqui",
+            )
+            .replace(
+                "Não tenho esse campo",
+                "Não tenho esse dado aqui",
+            )
+            .replace(
+                "não tenho esse campo",
+                "não tenho esse dado aqui",
+            )
+            .replace(
+                "eu acho que vale sim", "vale a pena sim",
+                ignoreCase = true,
+            )
+            .replace(
+                "acho que vale sim", "vale a pena sim",
+                ignoreCase = true,
+            )
+            .replace(
+                "se presta pela nota",
+                "se vale a pena pela nota",
+                ignoreCase = true,
+            )
+            .replace(
+                "presta pela nota", "vale a pena pela nota",
+                ignoreCase = true,
+            )
+            .replace(", com orgulho", "", ignoreCase = true)
+            .replace(" com orgulho", "", ignoreCase = true)
+        return texto
+    }
+
+    // Chips (E6 em etapas, nao 327 trocas): trio
+    // padrao sai onde a resposta ja fala sozinha —
+    // card, identidade, nota/veredito com ★,
+    // agradecimento e capacidade. Abertura/saudacao
+    // sem pedido mantem. GATE integracao: conferir
+    // Screen com chips vazios antes de pousar; se
+    // quebrar, trocar emptyList() por chip do assunto.
+    private fun chipsDaResposta(
+        texto: String, r: ReiIaReply,
+    ): List<String> {
+        val chips = r.chips.map { chip ->
+            chip.replace(
+                "feed da comunidade?",
+                "feed da comunidade do AniList?",
+                ignoreCase = true,
+            )
+        }
+        if (chips != defaultChips()) return chips
+        val t = texto.lowercase()
+        val semTrio = r.cards.isNotEmpty() ||
+            "mascote e assistente virtual do reianix" in t ||
+            "★" in texto ||
+            t.startsWith("de nada") ||
+            t.startsWith("por nada") ||
+            ("consigo sim" in t && "biblioteca" in t)
+        return if (semTrio) emptyList() else chips
     }
 
     // pBC juiz7-4: chip de lista so resolve em
@@ -20788,12 +20952,11 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Sonho de gente eu não tenho não — sou o Rei, " +
-                    "assistente aqui do ReiAnix. Se for pra escolher " +
-                    "um desejo no meu papel: acertar suas " +
-                    "recomendações de primeira, sem você precisar " +
-                    "repetir o pedido.",
-                chips = defaultChips(), context = ctx,
+                "Sonho de gente eu não tenho não. Se eu " +
+                    "pudesse escolher um desejo, era acertar " +
+                    "sua recomendação de primeira. Quer " +
+                    "testar com um gênero?",
+                chips = emptyList(), context = ctx,
             )
         }
 
@@ -22692,7 +22855,9 @@ class ReiIaBrain(
             "não vou afirmar nada de outro anime",
             "está desligado", "está desativado", "esta desligado",
             "esta desativado",
-        ) || ("não vou inventar" in t && containsAny(
+        ) || (containsAny(
+            t, "não vou inventar", "não vou chutar",
+        ) && containsAny(
             t, "sem internet", "não respondeu direito", "pausa",
         ))
     }
@@ -31827,7 +31992,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "nota", "review", "forum", "discussao", "feed", "recomenda") // pE: ramo guarda 3
         ) {
             return ReiIaReply(
-                "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Sua biblioteca local e a comunidade do AniList — bora achar um anime?",
+                "Não sou a Nyx não — $IDENTIDADE_REI Quer que eu separe um anime pra você?",
                 chips = defaultChips(),
             )
         }
@@ -31840,7 +32005,7 @@ class ReiIaBrain(
             ) && !pDReq
         ) {
             return ReiIaReply(
-                "Fui criado pela equipe do Reinan: eu sou o Rei, mascote e assistente virtual do ReiAnix. Bora achar um anime bom pra hoje?",
+                "Fui criado pela equipe do Reinan — sou o mascote e assistente virtual do ReiAnix. Quer que eu separe um anime pra hoje?",
                 chips = defaultChips(),
             )
         }
@@ -31998,14 +32163,14 @@ class ReiIaBrain(
             Regex("""\b(ia|robo|robozinho|bot|chatbot|programa|maquina)\b""").containsMatchIn(q)
         if (!pDReq && containsAny(q, "voce e", "voce eh") && iaTerms) { // pE: ramo guarda 8
             return ReiIaReply(
-                "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Me fala um gênero que eu já separo um anime pra você.",
+                "Sou uma IA sim — $IDENTIDADE_REI Me fala um gênero que eu já separo um anime pra você.",
                 chips = defaultChips(),
             )
         }
         if (!pDReq && containsAny(q, "voce e humano", "voce e uma pessoa", "voce e de verdade")) { // pE: ramo guarda 9
             return ReiIaReply(
-                "Humano eu não sou — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas converso contigo de boa.",
-                chips = defaultChips(),
+                "Humano eu não sou não — mas converso contigo de boa. Quer um anime pra agora?",
+                chips = emptyList(),
             )
         }
         // pD: en identidade — who are you/your name em ingles.
@@ -32029,7 +32194,7 @@ class ReiIaBrain(
             ) && !pDReq && "pirata" !in q // pE: ramo guarda 10
         ) {
             return ReiIaReply(
-                "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
+                "$IDENTIDADE_REI Te ajudo a achar anime e a lembrar onde você parou.",
                 chips = defaultChips(),
             )
         }
@@ -40699,9 +40864,9 @@ class ReiIaBrain(
             (Regex("""\b(hello|hi|hey)\b""").containsMatchIn(q) &&
                 tokens.size <= 5) || containsAny(q, "how are you") ->
                 ReiIaReply(
-                    "Oi! Eu sou o Rei, seu assistente aqui no " +
-                        "ReiAnix — respondo só em português. " +
-                        "Quer que eu ache um anime pra você?",
+                    "Oi! Sou o Rei — respondo só em " +
+                        "português por aqui. Quer que eu " +
+                        "ache um anime pra você?",
                     chips = listOf(
                         "Recomenda um romance fora da minha biblioteca",
                     ),
@@ -43322,6 +43487,14 @@ class ReiIaBrain(
                 }
             return deduped.joinToString(" ")
         }
+
+        // Frente8: identidade canonica, fonte unica
+        // dos ramos principais (so quando perguntada;
+        // sem "com orgulho", so "Rei", 1a pessoa).
+        const val IDENTIDADE_REI =
+            "Eu sou o Rei, o mascote e assistente " +
+                "virtual do ReiAnix, criado pela " +
+                "equipe do Reinan."
 
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",

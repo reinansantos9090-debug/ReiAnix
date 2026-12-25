@@ -418,6 +418,147 @@ class ReiIaBrainHarnessTest {
             r.text.contains("nesta fase", true))
     }
 
+    // Frente8 estilo (pendentes02 §5, calibrado):
+    // forma direta + motivo/fonte real + oferta
+    // concreta ou nenhuma. Propriedade, nao copy
+    // literal de held-out. semChipPadrao=false so
+    // onde o E6 em etapas ainda nao garante (medir
+    // no harness inteiro antes de apertar).
+    private val proibidosEstilo = listOf(
+        "não entendi", "nao entendi", "nesta fase",
+        "com orgulho", "eu acho que vale",
+        "acho que vale sim", "quer ajuda com um anime?",
+        "não tenho esse campo", "nao tenho esse campo",
+        "não vou inventar", "assistente aqui do reianix",
+        "assistente aqui no reianix", "rei ia",
+        "rei anix", "posso ajudar", "como posso ajudar",
+    )
+
+    private fun assertEstilo(
+        q: String, r: ReiIaReply,
+        maxFrases: Int = 2, maxChars: Int = 220,
+        semChipPadrao: Boolean = true,
+    ) {
+        assertSemTravei(q, r)
+        val t = r.text.lowercase()
+        for (p in proibidosEstilo) assertFalse(
+            "estilo proibido [$p] em '$q': ${r.text}",
+            t.contains(p),
+        )
+        // Veredito so com motivo+fonte na mesma resposta.
+        if (Regex("""\b(presta|vale)\b""")
+                .containsMatchIn(t)
+        ) {
+            assertTrue(
+                "veredito sem motivo/fonte '$q': ${r.text}",
+                t.contains("comunidade do anilist") ||
+                    t.contains("★") || t.contains("reviews"),
+            )
+        }
+        // "o pessoal" exige fonte nomeada na resposta.
+        if (t.contains("o pessoal") ||
+            t.contains("pelo pessoal")
+        ) {
+            assertTrue(
+                "pessoal sem fonte '$q': ${r.text}",
+                t.contains("comunidade do anilist"),
+            )
+        }
+        val frases = r.text
+            .split(Regex("""[.!?]+(\s|$)"""))
+            .count { it.isNotBlank() }
+        assertTrue(
+            "frases=$frases>$maxFrases '$q': ${r.text}",
+            frases <= maxFrases,
+        )
+        if (r.cards.isEmpty()) assertTrue(
+            "chars=${r.text.length} '$q': ${r.text}",
+            r.text.length <= maxChars,
+        )
+        if (semChipPadrao) assertFalse(
+            "chip padrao colado '$q': ${r.chips}",
+            r.chips.containsAll(
+                listOf(
+                    "O que eu estava assistindo?",
+                    "Quantos animes eu tenho?",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `estilo identidade canonica sem orgulho sem chip`() {
+        val criado = ask(FakeGateway(), "quem te criou rei?")
+        assertEstilo("quem te criou", criado, maxChars = 200)
+        assertTrue(criado.text,
+            criado.text.contains("equipe do Reinan"))
+        assertTrue(criado.text, criado.text.contains(
+            "mascote e assistente virtual do ReiAnix"))
+        val quem = ask(FakeGateway(), "quem e voce")
+        assertEstilo("quem e voce", quem, maxChars = 200)
+        assertTrue(quem.text, quem.text.contains(
+            "Eu sou o Rei, o mascote e assistente " +
+                "virtual do ReiAnix, criado pela " +
+                "equipe do Reinan."))
+        println("HARNESS estilo-identidade PASS")
+    }
+
+    @Test
+    fun `estilo limite 8 vira convite`() {
+        val r = ask(FakeGateway(),
+            "manda 12 de romance de fora")
+        assertEstilo("12 romance", r,
+            maxFrases = 4, maxChars = 400)
+        assertEquals("cards: ${r.text}", 8, r.cards.size)
+        assertTrue(r.text, r.text.contains("8 por vez"))
+        assertTrue("oferta mais: ${r.text}",
+            r.text.contains("mais"))
+        println("HARNESS estilo-limite8 PASS")
+    }
+
+    @Test
+    fun `estilo comunidade nomeada sem biblioteca`() {
+        val r = ask(FakeGateway(),
+            "qual a nota de dungeon meshi?")
+        assertEstilo("nota dungeon", r,
+            maxFrases = 3, maxChars = 400)
+        assertTrue(r.text,
+            r.text.contains("comunidade do AniList"))
+        assertFalse("comunidade nao e biblioteca: ${r.text}",
+            r.text.contains("sua biblioteca", true))
+        println("HARNESS estilo-comunidade PASS")
+    }
+
+    @Test
+    fun `estilo veredito com motivo e fonte`() {
+        val r = ask(FakeGateway(),
+            "bocchi the rock presta?")
+        assertEstilo("bocchi presta", r,
+            maxFrases = 3, maxChars = 400)
+        println("HARNESS estilo-veredito PASS")
+    }
+
+    @Test
+    fun `estilo offline direto e saudacao en limpa`() {
+        val off = ask(FakeGateway(),
+            "voce funciona sem internet rei?")
+        assertEstilo("offline", off, maxFrases = 3,
+            maxChars = 400, semChipPadrao = false)
+        assertTrue("consigo sim: ${off.text}",
+            off.text.contains("consigo sim", true))
+        val hello = ask(FakeGateway(), "hello rei")
+        assertEstilo("hello", hello, maxFrases = 3)
+        println("HARNESS estilo-offline-hello PASS")
+    }
+
+    @Test
+    fun `estilo agradecimento limpo`() {
+        val r = ask(FakeGateway(), "obrigado rei")
+        assertEstilo("obrigado", r, maxFrases = 2,
+            maxChars = 120, semChipPadrao = false)
+        println("HARNESS estilo-obrigado PASS")
+    }
+
     @Test
     fun `oque consegue limpo e com estado envenenado`() {
         val q = "oque você consegue fazer?"
