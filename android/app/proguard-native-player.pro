@@ -31,3 +31,8 @@
 # dontoptimize global testa se inlining R8 e a causa; gate dex
 # decide. Obfuscacao/shrink continuam.
 -dontoptimize
+
+# Pacote C/B: FuzzyKot e chamado por reflexao (so existe
+# no reiTest); sem keep o R8 renomeia/remove e o toggle
+# Experimentos vira enfeite. Lib inteira tem 36 KB.
+-keep class com.github.terrakok.fuzzykot.** { *; }

@@ -2305,10 +2305,23 @@ class AiLibraryGateway(
         } else {
             emptySet()
         }
+        val experimentos = ReiExperimentosToggle.ativo()
         for (rec in todos) {
             val titles = listOfNotNull(rec.title, rec.romaji, rec.english)
             var best = titles.maxOfOrNull {
-                titleScore(needle, normalize(it))
+                val atual = titleScore(needle, normalize(it))
+                // Pacote C/B: FuzzyKot so com Experimentos
+                // ligado no reiTest; desligado = atual puro.
+                if (experimentos) {
+                    ReiFuzzyExterno.combinar(
+                        atual,
+                        ReiFuzzyExterno.score(
+                            needle, normalize(it),
+                        ),
+                    )
+                } else {
+                    atual
+                }
             } ?: 0
             if (rec.id in ftsIds) best = maxOf(best, 50)
             if (best >= 45) scored += best to rec

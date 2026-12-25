@@ -280,6 +280,17 @@ dependencies {
     // Runtime do encoder MiniLM SO no reiTest (mistura A/B no A15);
     // release/loja sem runtime e sem modelo (download fora do APK).
     add("reiTestImplementation", "com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // Pacote C/B: FuzzyKot (MIT, AAR 36 KB) so no reiTest,
+    // atras do toggle Experimentos; release/loja sem DEX
+    // novo. kmatch rejeitado: jar 240 KB de tabelas Unicode.
+    // exclude stdlib: a lib pede Kotlin 2.3.20 e o projeto
+    // compila com 2.2.10; quem manda e o stdlib do projeto.
+    "reiTestImplementation"("com.github.terrakok:fuzzykot:1.0.0") {
+        exclude(group = "org.jetbrains.kotlin")
+    }
+    "testImplementation"("com.github.terrakok:fuzzykot:1.0.0") {
+        exclude(group = "org.jetbrains.kotlin")
+    }
     implementation("androidx.compose.material3:material3")
     // Backdrop-only glass blur for the floating navigation; compatible with Kotlin 2.2.
     implementation("dev.chrisbanes.haze:haze:1.6.10")
