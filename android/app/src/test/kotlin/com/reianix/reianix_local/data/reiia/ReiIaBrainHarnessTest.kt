@@ -77,6 +77,8 @@ class ReiIaBrainHarnessTest {
         var threadTranslated = true
         var activityText = "atividade"
         var activityTranslated = true
+        var feedActivities: List<AiCommunityActivity>? = null
+        var buscarExtra: List<AiAnimeCard>? = null
         // pBA juiz4': topico sem comentarios.
         var commentsEmpty = false
         // L13-15: comunidade inexistente/erro — Ok vazio, Empty do
@@ -167,7 +169,7 @@ class ReiIaBrainHarnessTest {
         term: String,
         limit: Int,
         language: String,
-    ): AiResult<List<AiAnimeCard>> = run { calls += "buscarAniList:$term"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(factualCards.filter { it.title.equals(term, true) }.ifEmpty { ani.filter { it.title.contains(term, true) } }.ifEmpty { listOf(AiAnimeCard(0, term, aniListId = 999)) }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "buscarAniList:$term"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok((buscarExtra ?: factualCards.filter { it.title.equals(term, true) }).ifEmpty { ani.filter { it.title.contains(term, true) } }.ifEmpty { listOf(AiAnimeCard(0, term, aniListId = 999)) }.take(limit)) }
 
     override suspend fun recomendarAniList(
         genre: String?,
@@ -238,7 +240,7 @@ class ReiIaBrainHarnessTest {
         title: String?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else if ("feed" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("feed" in communityEmpty) AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, emptyList())) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, listOf(AiCommunityActivity("harness", "viu", "ep 1", title, activityText, activityTranslated, id = 7)))) }
+    ): AiResult<AiCommunityFeed> = run { calls += "feed:$title"; if (pausaSe("feed")) AiResult.Failure(pausaTexto) else if ("feed" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("feed" in communityEmpty) AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, emptyList())) else AiResult.Ok(AiCommunityFeed(title?.let { cardAni(it) }, feedActivities ?: listOf(AiCommunityActivity("harness", "viu", "ep 1", title, activityText, activityTranslated, id = 7)))) }
 
     override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> = run { calls += "forumGeral"; if ("forumGeral" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("forumGeral" in communityEmpty) AiResult.Ok(emptyList()) else AiResult.Ok(listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated))) }
 
@@ -9859,5 +9861,53 @@ class ReiIaBrainHarnessTest {
                     })
         }
         println("HARNESS seq42-52 PASS")
+    }
+
+    // prints 2026-12-25 build10676: Frieren/Hotaru/feed/futuro.
+    @Test
+    fun `prints frieren hotaru feed futuro`() {
+        run {
+            val gw = FakeGateway()
+            gw.buscarExtra = listOf(
+                AiAnimeCard(0, "Sousou no Frieren 3rd Season", 2027,
+                    listOf("Fantasy"), aniListId = 30,
+                    statusLabel = "NOT_YET_RELEASED"),
+                AiAnimeCard(0, "Sousou no Frieren", 2023,
+                    listOf("Fantasy"), "9.0", aniListId = 31),
+            )
+            gw.sinopseFake = "Uma maga elfa revisita os lugares da jornada antiga."
+            val r = ask(gw, "Qual é a história de Sousou no Frieren?")
+            assertTrue("frieren principal ${r.cards} ${r.text}",
+                r.cards.firstOrNull()?.title == "Sousou no Frieren" &&
+                    r.text.contains("maga elfa"))
+            assertFalse("sem loop ${r.text}", r.text.contains("tenta de novo", true))
+        }
+        run {
+            val gw = FakeGateway()
+            gw.notaScore = 80
+            val r = ask(gw, "Hotaru no Yomeiri recomenda pra mim e meu irmão?")
+            assertFalse("hotaru nao generico ${r.text}",
+                r.text.contains("bem avaliados no AniList"))
+            assertTrue("hotaru opiniao ${r.text} ${gw.calls}",
+                r.text.contains("Hotaru", true) ||
+                    gw.calls.any { it.contains("hotaru", true) })
+        }
+        run {
+            val gw = FakeGateway()
+            gw.feedActivities = listOf(
+                AiCommunityActivity("fulano", "watched", "5", "Solo Leveling", null, id = 7),
+                AiCommunityActivity("beltrano", "completed", null, "Solo Leveling", null, id = 8),
+                AiCommunityActivity("sicrano", "watching", "12", "Solo Leveling", null, id = 9),
+            )
+            val r = ask(gw, "e o feed de solo leveling?")
+            val titulos = r.linkBoxes.map { it.title }
+            assertTrue("feed caixinhas distintas $titulos",
+                titulos.size == 3 && titulos.distinct().size == 3 &&
+                    titulos.none { it == "Solo Leveling" } &&
+                    titulos.any { it.contains("fulano") && it.contains("assistiu") })
+            assertTrue("feed bullets ficam ${r.text}",
+                r.text.contains("fulano"))
+        }
+        println("HARNESS prints-frieren-hotaru-feed PASS")
     }
 }

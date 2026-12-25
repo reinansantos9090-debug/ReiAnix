@@ -878,7 +878,7 @@ class AiLibraryGateway(
                         // curto/longo binario. p17: maxScore teto da faixa.
                         if (movieOnly && anime.format != "MOVIE") continue
                         // Recomendacao e pra assistir agora: nao-lancado nunca entra.
-                        if (anime.status?.uppercase() == "NOT_YET_RELEASED") continue
+                        if (anime.status?.uppercase() == "NOT_YET_RELEASED" || (anime.seasonYear ?: 0) > 2026) continue // prints: futuro fora de recomendacao
                         // pA: gw discover filtro — sem filme/status de
                         // verdade; duracao intersecta curto/longo+faixa.
                         if (noMovies && anime.format == "MOVIE") continue
@@ -1005,7 +1005,7 @@ class AiLibraryGateway(
                     // duracao/formato), duracao numerica manda no binario.
                     // p17: parecidos teto faixa — maxScore sem dado fora.
                     if (movieOnly && anime.format != "MOVIE") continue
-                    if (anime.status?.uppercase() == "NOT_YET_RELEASED") continue
+                    if (anime.status?.uppercase() == "NOT_YET_RELEASED" || (anime.seasonYear ?: 0) > 2026) continue // prints: futuro fora de recomendacao
                     // pA: gw parecidos filtro — idem discover.
                     if (noMovies && anime.format == "MOVIE") continue
                     // pG: gw dupla negacao parecidos — idem

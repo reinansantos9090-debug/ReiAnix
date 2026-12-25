@@ -5934,6 +5934,12 @@ class ReiIaBrain(
         // comunidade, curto. Genero/qty/fonte na
         // frase derrubam pro dispatch de lista.
         val opiniaoTitulo = Regex(
+            // prints 2026-12-25: "<titulo> recomenda pra mim e meu
+            // irmao?" e opiniao sobre o titulo nomeado, nunca lista
+            // generica de bem avaliados.
+            """^(.+?)\s+(?:recomenda|indica)\s+""" +
+                """(?:pra|para)\s+(?:mim|nos|a gente)\b.*$""",
+        ).find(q) ?: Regex(
             """^(?:voce\s+)?(?:recomenda|indica)\s+""" +
                 """(.+?)(?:\s+fala ai|\s+sem enrolar|""" +
                 """\s+vale a pena)?$""",
@@ -30936,11 +30942,29 @@ class ReiIaBrain(
         card: AiAnimeCard? = null,
     ) = acts.mapNotNull { a ->
         val id = a.id?.takeIf { it > 0 } ?: return@mapNotNull null
+        // prints 2026-12-25: feed de um anime repetia 3 caixinhas
+        // so com o nome dele. Titulo distingue usuario/acao/ep;
+        // anime primeiro p/ bullet nao ser apagado como repeticao.
+        val statusFeed = a.status.orEmpty().lowercase()
+        val acaoFeed = when {
+            "completed" in statusFeed -> "terminou"
+            "plans" in statusFeed || "planning" in statusFeed -> "quer assistir"
+            "paused" in statusFeed -> "pausou"
+            "dropped" in statusFeed -> "dropou"
+            "rewatching" in statusFeed || "repeating" in statusFeed -> "tá revendo"
+            "watched" in statusFeed -> "assistiu"
+            "watching" in statusFeed || "current" in statusFeed -> "tá assistindo"
+            a.status.isNullOrBlank() && !a.text.isNullOrBlank() -> "postou no feed"
+            else -> "mexeu na lista"
+        }
+        val epFeed = a.progress?.trim()?.takeIf { it.isNotBlank() }?.let {
+            if (it.startsWith("ep", ignoreCase = true)) " ($it)" else " (ep. $it)"
+        } ?: ""
         ReiLinkBox(
-            title = pAWCleanMarkup(
-                a.mediaTitle ?: a.userName,
-            ).take(120),
-            subtitle = a.userName + " · AniList",
+            title = pAWCleanMarkup(a.mediaTitle ?: card?.title ?: "Anime")
+                .take(60) + " · atividade de " + a.userName +
+                ": " + acaoFeed + epFeed,
+            subtitle = "Atividade no AniList",
             url = "https://anilist.co/activity/$id",
             kind = ReiLinkKind.ACTIVITY,
             itemId = id,
@@ -45198,26 +45222,47 @@ class ReiIaBrain(
     private suspend fun sinopseAniListReply(
         title: String,
         baseContext: ReiConversationContext,
-    ): ReiIaReply = when (val found = gateway.buscarAniList(title, 4)) {
+    ): ReiIaReply = when (val found = gateway.buscarAniList(title, 8)) {
         is AiResult.Ok -> {
-            val best = found.value.maxByOrNull {
-                ReiIaFuzzy.titleScore(title, it.title)
-            }?.takeIf { ReiIaFuzzy.titleScore(title, it.title) >= 0.60 }
-                ?: found.value.firstOrNull()
+            // prints 2026-12-25: obra principal vence temporada
+            // futura (Frieren 3rd Season 2027) na historia/sinopse.
+            fun notaCandidato(c: AiAnimeCard): Double {
+                var nota = ReiIaFuzzy.titleScore(title, c.title)
+                val t = c.title.lowercase()
+                if (c.statusLabel?.uppercase() == "NOT_YET_RELEASED") nota -= 0.45
+                if ((c.year ?: 0) > 2026) nota -= 0.30
+                if (Regex("""\b(2nd|3rd|4th|5th|season [2-9]|part [2-9])\b""")
+                        .containsMatchIn(t) &&
+                    !Regex("""\b(2nd|3rd|4th|5th|season|temporada)\b""")
+                        .containsMatchIn(title.lowercase())
+                ) nota -= 0.25
+                return nota
+            }
+            val ordenados = found.value.sortedByDescending { notaCandidato(it) }
+            val best = ordenados.firstOrNull()
+                ?.takeIf { ReiIaFuzzy.titleScore(title, it.title) >= 0.45 }
             if (best == null) {
                 ReiIaReply(
                     "Não achei “$title” no AniList pra te contar a história sem inventar. Confere o nome?",
                     chips = defaultChips(),
                 )
             } else {
-                val sinopse = gateway.sinopsePtBr(best)
+                // Retry muda estrategia: tenta sinopse dos proximos
+                // candidatos antes de desistir, sem loop identico.
+                var sinopse = gateway.sinopsePtBr(best)
+                if (sinopse == null) {
+                    for (alt in ordenados.drop(1).take(3)) {
+                        sinopse = gateway.sinopsePtBr(alt)
+                        if (sinopse != null) break
+                    }
+                }
                 ReiIaReply(
                     if (sinopse != null) {
                         "Sem spoiler, a premissa de ${best.title} é: $sinopse Tá aí o card dele."
                     } else {
                         "Achei ${best.title} e deixei o card, mas não consegui traduzir " +
                             "a sinopse pra português agora — não vou colar em inglês nem " +
-                            "inventar. Fala ‘tenta de novo’ que eu busco outra vez."
+                            "inventar. Quer a nota ou as reviews dele enquanto isso?"
                     },
                     sourceLabel = "Segundo o AniList",
                     cards = listOf(best),
