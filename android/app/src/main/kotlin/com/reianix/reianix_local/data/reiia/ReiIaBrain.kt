@@ -45534,7 +45534,16 @@ class ReiIaBrain(
                             ).containsMatchIn(
                                 q.substring(0, i),
                             )
-                    val neg = negatedBefore(q, i) ||
+                    // seq42: negacao de genero/tema antes da
+                    // fonte nao inverte a fonte ("ficcao sem
+                    // mecha de fora" e AniList sem a tag Mecha,
+                    // nao biblioteca). So nega a fonte a negacao
+                    // que governa direto o termo de fonte
+                    // (preenchimento entre negacao e fonte).
+                    val negFonteDireta = Regex(
+                        """\b(?:nao quero|nao quer|nao curto|nao gosto|que nao seja|nao seja|sem ser|sem vir|nada de|nada da|nada do|de jeito nenhum|longe de|longe da|longe do|fora de|menos|exceto|evita|odeio|odeia|detesto|tirando|jamais|nunca|nada|nao|sem)(?: (?:que|venha|venham|seja|sejam|de|do|da|dos|das|jeito|nenhum|nenhuma|mesmo|um|uma|o|a|os|as|anime|animes|vir|saia|saiam|para|pra|mim|voce|me|traga|traz|mande|manda|mostre|mostra|separe|separa|recomende|recomenda|indique|indica|sugira|sugere|quero|queria|precisa|preciso|vai|era|foi|e|ser|ter|tenha|esteja|fique|fiquem|ver|assistir|pegar|receber|tipo|genero))*$""",
+                    ).containsMatchIn(q.substring(0, i).trimEnd())
+                    val neg = negFonteDireta ||
                         negConteudo ||
                         Regex("""^ (nao|nunca)( mesmo)?$""").containsMatchIn(after)
                     hits += Triple(i, neg, t.length)
