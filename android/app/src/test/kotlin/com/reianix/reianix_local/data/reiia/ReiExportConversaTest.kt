@@ -28,6 +28,7 @@ class ReiExportConversaTest {
                         scoreLabel = "★ 8,4",
                         aniListId = 150672,
                         episodes = 11,
+                        coverUrl = "https://s4.anilist.co/capa.jpg",
                     ),
                 ),
                 linkBoxes = listOf(
@@ -54,6 +55,14 @@ class ReiExportConversaTest {
         assertTrue(md.contains("AniList 150672"))
         assertTrue(md.contains("Caixinhas:"))
         assertTrue(md.contains("Ver reviews"))
+        val html = ReiExportConversa.html(messages, build = 10634, exportedAtMs = 1_700_000_120_000)
+        assertTrue(html.contains("<html"))
+        assertTrue(html.contains("OSHI NO KO"))
+        assertTrue(html.contains("https://anilist.co/anime/150672"))
+        assertTrue(html.contains("150x216"))
+        assertTrue(html.contains("https://s4.anilist.co/capa.jpg"))
+        assertTrue(html.contains("https://anilist.co/forum/thread/1"))
+        assertTrue(ReiExportConversa.fileNameHtml(0).endsWith(".html"))
     }
 
     @Test

@@ -1000,15 +1000,18 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 val md = ReiExportConversa.markdown(
                     messages, BuildConfig.VERSION_CODE, now,
                 )
+                val html = ReiExportConversa.html(
+                    messages, BuildConfig.VERSION_CODE, now,
+                )
                 val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
+                    type = "text/html"
                     putExtra(Intent.EXTRA_SUBJECT, "Conversa com o Rei")
                 }
                 runCatching {
                     val dir = java.io.File(context.cacheDir, "rei_export")
                         .apply { mkdirs() }
-                    val file = java.io.File(dir, ReiExportConversa.fileName(now))
-                    file.writeText(md)
+                    val file = java.io.File(dir, ReiExportConversa.fileNameHtml(now))
+                    file.writeText(html)
                     val uri = androidx.core.content.FileProvider.getUriForFile(
                         context,
                         context.packageName + ".videoexports",
