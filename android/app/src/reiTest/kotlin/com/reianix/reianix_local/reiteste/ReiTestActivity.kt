@@ -24,7 +24,10 @@ import java.security.spec.X509EncodedKeySpec
  * Payload assinado: "rei-teste-v1\n<kid>\n<exp>\n<nonce>\n<session>\n<sha256hex(q)>"
  * A chave privada fica fora do aparelho/repo; aqui so a publica. Validade
  * <=10 min, nonce de uso unico, data de morte do build. Qualquer falha:
- * fecha em silencio, sem abrir o Rei e sem logar pergunta/assinatura.
+ * nao abre o Rei, nao loga pergunta/assinatura, mas RETORNA
+ * notificacao status=rejeitado com o motivo (nunca silencio,
+ * seq53). Aceito: carimba a entrada, poda expirados e liga o
+ * watchdog que destrava a fila sem tela do Rei aberta.
  */
 class ReiTestActivity : Activity() {
     private var pendingUri: Uri? = null
@@ -38,6 +41,10 @@ class ReiTestActivity : Activity() {
         val uri = intent?.data
         if (uri == null) {
             registrarRejeicao("sem-uri")
+            ReiTesteNotifier.notifyRejection(
+                this, "-", "sem-uri",
+                fila = ReiTesteBus.queue.value.size,
+            )
             finish()
             return
         }
@@ -74,12 +81,25 @@ class ReiTestActivity : Activity() {
 
     private fun dispatch(uri: Uri) {
         val motivo = verifyAndEnqueue(uri)
-        if (motivo != null) registrarRejeicao(motivo)
+        if (motivo != null) {
+            registrarRejeicao(motivo)
+            val sessao = uri.getQueryParameter("session")
+                ?.takeIf { SESSION_REGEX.matches(it) } ?: "-"
+            ReiTesteNotifier.notifyRejection(
+                this, sessao, motivo,
+                fila = ReiTesteBus.queue.value.size,
+            )
+        }
         if (motivo == null) {
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
+        }
+        // Watchdog sempre que ha fila: destrava cabeca travada,
+        // poda expirado e cobra retorno de turno consumido.
+        if (ReiTesteBus.queue.value.isNotEmpty()) {
+            ReiTesteWatchdog.start(this)
         }
         finish()
     }
@@ -117,11 +137,17 @@ class ReiTestActivity : Activity() {
             }
         }.getOrDefault(false)
         if (!ok) return "assinatura"
+        // Expirado sai antes de contar fila cheia: leva velha
+        // nao rejeita link fresco (99 links, 67 rejeitados).
+        ReiTesteWatchdog.pruneExpired(this)
         // Fila cheia nao queima o nonce: o harness reenvia o mesmo
         // link depois que a fila drenar, sem precisar re-assinar.
         if (ReiTesteBus.queue.value.size >= ReiTesteBus.MAX_QUEUE) return "fila-cheia"
         if (!consumeNonce(nonce, exp)) return "nonce-repetido"
-        return if (ReiTesteBus.enqueue(session, q, nonce)) null else "fila-cheia"
+        if (!ReiTesteBus.enqueue(session, q, nonce)) return "fila-cheia"
+        ReiTesteBus.queue.value.lastOrNull { it.nonce == nonce }
+            ?.let { ReiTesteWatchdog.registrarEntrada(this, it.id) }
+        return null
     }
 
     /**

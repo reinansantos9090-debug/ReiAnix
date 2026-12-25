@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.data.reiia.ReiIaStore
+import com.reianix.reianix_local.data.reiia.ReiTesteReturnCard
 import com.reianix.reianix_local.data.reiia.ReiTesteReturnPayload
 
 /**
@@ -171,6 +172,42 @@ object ReiTesteNotifier {
                 return
             }
         }
+    }
+
+    /**
+     * Rejeicao/destrave tambem retorna (seq53: silencio nunca
+     * mais). Mesmo formato REI1, status=rejeitado, liberado=1
+     * p/ o harness reenviar link novo; motivo no corpo, sem
+     * pergunta/assinatura/nonce do link rejeitado.
+     */
+    fun notifyRejection(
+        context: Context,
+        session: String,
+        motivo: String,
+        req: Long = 0L,
+        fila: Int = 0,
+    ) {
+        notify(
+            context,
+            ReiTesteReturnPayload(
+                seq = 0L,
+                requestId = if (req > 0L) req else
+                    System.currentTimeMillis() / 1000L % 1_000_000L,
+                session = session,
+                status = "rejeitado",
+                liberado = true,
+                parar = false,
+                filaRestantes = fila,
+                duracaoMs = null,
+                pergunta = "(link do teste rejeitado)",
+                resposta = "MOTIVO: " + motivo +
+                    " — reenvia um link novo assinado.",
+                fonte = null,
+                origem = "rei-teste",
+                cards = emptyList<ReiTesteReturnCard>(),
+                chips = emptyList(),
+            ),
+        )
     }
 
     private fun header(
