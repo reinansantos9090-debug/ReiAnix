@@ -130,6 +130,12 @@ class ReiIaBrain(
         // social/conhecimento/biblioteca/memoria (depois
         // da B pra "nada triste" nao perder a negacao).
         if (pR6Outer) {
+            // Pacote C ligado vence o intercepto de negacao:
+            // slots fecham genero positivo + avoid juntos.
+            pacoteCReply(
+                rawQuestion, personality, sessionPt,
+                memories, memoryEnabled,
+            )?.let { return bordaFinal(it) }
             expBReply(rawQuestion, sessionPt)?.let {
                 return bordaFinal(
                     expBPos(rawQuestion, sessionPt, it),
