@@ -61,7 +61,7 @@ object ReiExportConversa {
                 sb.appendLine("Caixinhas:")
                 msg.linkBoxes.forEach { box ->
                     val parts = mutableListOf(box.title)
-                    box.subtitle.takeIf { it.isNotBlank() }?.let { parts += it }
+                    box.subtitle?.takeIf { it.isNotBlank() }?.let { parts += it }
                     box.mediaTitle?.takeIf { it.isNotBlank() }?.let { parts += it }
                     parts += box.kind.name
                     sb.appendLine("- ${parts.joinToString(" · ")}")
@@ -134,7 +134,7 @@ object ReiExportConversa {
                     if (!cover.isNullOrBlank()) {
                         sb.appendLine("<img src=\"${esc(cover)}\" alt=\"Capa de ${esc(card.title)}\">")
                     } else if (!card.coverPath.isNullOrBlank()) {
-                        sb.appendLine("<div class=\"meta\">Capa local: ${esc(card.coverPath.substringAfterLast('/'))}</div>")
+                        sb.appendLine("<div class=\"meta\">Capa local: ${esc((card.coverPath ?: "").substringAfterLast('/'))}</div>")
                     }
                     val detail = listOfNotNull(
                         card.year?.toString(),
@@ -160,7 +160,7 @@ object ReiExportConversa {
                 }
                 sb.appendLine("${esc(box.title)}")
                 val sub = listOfNotNull(
-                    box.subtitle.takeIf { it.isNotBlank() },
+                    box.subtitle?.takeIf { it.isNotBlank() },
                     box.mediaTitle?.takeIf { it.isNotBlank() },
                     box.scoreLabel?.takeIf { it.isNotBlank() },
                     box.kind.name,
