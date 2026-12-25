@@ -126,11 +126,26 @@ class ReiIaBrain(
                 memories, memoryEnabled,
             )
             return if (pR6Outer) {
+                // fix12: correcao de kind/genero fecha na
+                // borda mesmo quando rota anterior ao
+                // replyInner (familias/pilha/intercepto)
+                // respondeu sem executar o kind corrigido
+                // ou sem a abertura canonica do genero — o
+                // comDesculpa e o fallback de kind do
+                // replyInner nao alcancavam essas rotas.
+                val kindFechado = correcaoKindBorda(
+                    rawQuestion, sessionPt, pR6Result,
+                )
                 bordaFinal(
-                    ram11Pos(
-                        rawQuestion,
-                        pR6Breve(rawQuestion, pR6Result),
-                        memories,
+                    correcaoGeneroBorda(
+                        rawQuestion, sessionPt,
+                        ram11Pos(
+                            rawQuestion,
+                            pR6Breve(
+                                rawQuestion, kindFechado,
+                            ),
+                            memories,
+                        ),
                     ),
                 )
             } else pR6Result
@@ -1713,6 +1728,240 @@ class ReiIaBrain(
         return antiga xor recente
     }
 
+    // fix12: correcao de kind ("nao recomendacao, quero
+    // a nota") executa o kind corrigido na rota canonica
+    // quando a resposta do turno nao fechou nele
+    // (communityKind diferente do esperado) — foco vivo,
+    // semente, ultimo lote exibido ou cards da resposta;
+    // sem antecedente nenhum, nao chuta titulo.
+    private suspend fun correcaoKindBorda(
+        rawQuestion: String,
+        session: ReiIaSession,
+        result: ReiIaReply,
+    ): ReiIaReply {
+        val frame = ReiIaCorrection.extract(rawQuestion) {
+            genreCorrecao(it)
+        } ?: return result
+        if (frame.slot != CorrectedSlot.KIND) return result
+        val esperado = when (frame.newKind) {
+            "nota" -> "nota"
+            "review", "reviews" -> "review"
+            "forum" -> "forum"
+            "feed" -> "feed"
+            else -> return result
+        }
+        if (result.context?.communityKind == esperado) {
+            return result
+        }
+        val ctx = session.context
+        val foco = ctx.communityTitle ?: ctx.focusTitle
+            ?: session.focusTitle ?: ctx.seedTitle
+            ?: session.history.lastOrNull {
+                it.cards.isNotEmpty()
+            }?.cards?.firstOrNull()?.title
+            ?: result.cards.firstOrNull()?.title
+            ?: result.focusTitle
+        if (foco.isNullOrBlank()) return result
+        val canonico = when (esperado) {
+            "nota" -> "qual a nota de $foco no anilist"
+            "review" -> "reviews de $foco"
+            "forum" -> "forum de $foco"
+            else -> "feed de $foco"
+        }
+        val executado = communityReply(
+            canonico, session, null,
+        ) ?: return result
+        val jaAbriu = executado.text.startsWith("Foi mal") ||
+            executado.text.startsWith("Verdade,") ||
+            executado.text.startsWith("Isso,") ||
+            executado.text.startsWith("Ah, entendi") ||
+            executado.text.startsWith("Agora sim")
+        return if (jaAbriu) {
+            executado.copy(
+                memoryProposal = null, memorySave = null,
+            )
+        } else {
+            executado.copy(
+                text = ReiIaCorrection.apologyPrefix(
+                    frame, null,
+                    session.history.count { !it.fromUser },
+                ) + executado.text,
+                memoryProposal = null, memorySave = null,
+            )
+        }
+    }
+
+    // fix12: correcao de genero abre nomeando o genero
+    // certo ("Verdade, comedia!"/"Isso, comedia entao!")
+    // em qualquer rota — abertura generica de outra rota
+    // ("Ah, entendi"/"Agora sim"/"Peguei!") sai, a
+    // canonica entra 1x, e genero/avoid persistem no
+    // contexto ("mais" segue no genero corrigido).
+    private fun correcaoGeneroBorda(
+        rawQuestion: String,
+        session: ReiIaSession,
+        result: ReiIaReply,
+    ): ReiIaReply {
+        val frame = ReiIaCorrection.extract(rawQuestion) {
+            genreCorrecao(it)
+        } ?: return result
+        if (frame.slot != CorrectedSlot.GENRE ||
+            frame.wantedGenre == null
+        ) return result
+        val generoPt = genrePt(frame.wantedGenre)
+        val ctxBase = result.context ?: session.context
+        val ctx = ctxBase.copy(
+            genre = frame.wantedGenre,
+            avoidGenres = (ctxBase.avoidGenres +
+                listOfNotNull(frame.rejectedGenre))
+                .filter { it != frame.wantedGenre }
+                .distinct(),
+        )
+        if (result.text.startsWith("Verdade, $generoPt") ||
+            result.text.startsWith("Isso, $generoPt")
+        ) {
+            return result.copy(
+                context = ctx,
+                memoryProposal = null, memorySave = null,
+            )
+        }
+        val semGenerica = result.text.replaceFirst(
+            Regex(
+                "^(?:Ah, entendi|Agora sim|Peguei|Opa, peguei|" +
+                    "Foi mal|Verdade|Isso|Entendi)" +
+                    "[^.!?\n]*[.!?]\s*",
+            ),
+            "",
+        )
+        return result.copy(
+            text = ReiIaCorrection.apologyPrefix(
+                frame, generoPt,
+                session.history.count { !it.fromUser },
+            ) + semGenerica,
+            context = ctx,
+            memoryProposal = null, memorySave = null,
+        )
+    }
+
+    // fix12 passo12: Especiais da biblioteca pedidos pelo
+    // nome ("nos meus Especiais tem o que?") — busca SO
+    // local e lista os derivados que existem de verdade;
+    // zero AniList/comunidade, nunca recomenda do contexto.
+    private suspend fun especiaisBibliotecaReply(
+        q: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        if (!Regex(
+                """\b(especiais|specials)\b""",
+            ).containsMatchIn(q)
+        ) return null
+        if (!containsAny(
+                q, "nos meus", "na minha biblioteca",
+                "da minha biblioteca", "meus animes",
+                "minha colecao", "na biblioteca",
+            )
+        ) return null
+        if (!containsAny(
+                q, "tem o que", "o que tem", "quais",
+                "tem quais", "o que ha", "mostra", "lista",
+                "tem ai", "tem la",
+            )
+        ) return null
+        if (containsAny(
+                q, "nota", "reviews", "review", "forum",
+                "feed", "fora da biblioteca", "de fora",
+                "recomenda", "pessoal fala",
+            )
+        ) return null
+        val ctx = session.context
+        return when (val found = gateway.buscar("Especiais", 8)) {
+            is AiResult.Ok -> {
+                val cards = found.value.filter {
+                    normalizeInformal(it.title).contains(
+                        "especiais",
+                    ) || normalizeInformal(it.title)
+                        .contains("specials")
+                }
+                if (cards.isEmpty()) {
+                    ReiIaReply(
+                        "Procurei Especiais na sua " +
+                            "biblioteca e não achei nenhum " +
+                            "com esse nome — não vou " +
+                            "inventar que tem.",
+                        sourceLabel = "Na sua biblioteca",
+                        originLabel =
+                            "Consulta à sua biblioteca",
+                        chips = listOf(
+                            "O que tem na minha biblioteca?",
+                        ),
+                        context = ctx.copy(
+                            intent = "library",
+                            source = "library",
+                            pendingSlot = null,
+                            fallbackStreak = 0,
+                        ),
+                    )
+                } else {
+                    ReiIaReply(
+                        "Nos seus Especiais tem: " +
+                            cards.joinToString(", ") {
+                                it.title
+                            } + ".",
+                        sourceLabel = "Na sua biblioteca",
+                        originLabel =
+                            "Consulta à sua biblioteca",
+                        cards = cards,
+                        chips = listOf(
+                            "Qual a nota do primeiro?",
+                            "O que tem na minha biblioteca?",
+                        ),
+                        focusAnimeId = cards.first().animeId
+                            .takeIf { it > 0 },
+                        focusTitle = cards.first().title,
+                        context = ctx.copy(
+                            intent = "library",
+                            source = "library",
+                            genre = null,
+                            focusTitle = cards.first().title,
+                            focusAnimeId = cards.first()
+                                .animeId.takeIf { it > 0 },
+                            pendingSlot = null,
+                            pendingSlotRequest = null,
+                            pendingOffer = null,
+                            fallbackStreak = 0,
+                        ),
+                    )
+                }
+            }
+            is AiResult.Empty -> ReiIaReply(
+                "Procurei Especiais na sua biblioteca e " +
+                    "não achei nenhum com esse nome — " +
+                    "não vou inventar que tem.",
+                sourceLabel = "Na sua biblioteca",
+                originLabel = "Consulta à sua biblioteca",
+                chips = listOf(
+                    "O que tem na minha biblioteca?",
+                ),
+                context = ctx.copy(
+                    intent = "library", source = "library",
+                    pendingSlot = null, fallbackStreak = 0,
+                ),
+            )
+            is AiResult.Failure -> ReiIaReply(
+                "Não consegui consultar sua biblioteca " +
+                    "agora: ${found.message} Não vou " +
+                    "inventar resultado.",
+                sourceLabel = "Na sua biblioteca",
+                originLabel = "Consulta à sua biblioteca",
+                chips = defaultChips(),
+                context = ctx.copy(
+                    intent = "library", source = "library",
+                    pendingSlot = null, fallbackStreak = 0,
+                ),
+            )
+        }
+    }
+
     private suspend fun replyTurn(
         rawQuestion: String,
         personality: ReiIaPersonality,
@@ -1740,6 +1989,14 @@ class ReiIaBrain(
                     pendingListChoice = null,
                 ),
             ) else session
+        // fix12 passo12: "nos meus Especiais tem o que?"
+        // e consulta a biblioteca local, mesmo com lote
+        // AniList/Romance vivo do turno anterior — fonte
+        // pedida (meus/biblioteca) + Especiais vence o
+        // contexto de recomendacao. Estreito: sem kind de
+        // comunidade, sem "fora", so busca local.
+        especiaisBibliotecaReply(pAJQ, sessionPilha)
+            ?.let { return it }
         // pAY: pilha de listas — ordinal nomeado pela
         // lista antiga resolve nela, nao na ultima leva.
         pAYPilhaReply(pAJQ, sessionPilha)?.let { return it }
@@ -8761,8 +9018,9 @@ class ReiIaBrain(
                 }
                 val semGenerica = r.text.replaceFirst(
                     Regex(
-                        """^(?:Ah, entendi|Agora sim|Foi mal|""" +
-                            """Verdade|Isso|Entendi)[^.!?\n]*[.!?]\s*""",
+                        "^(?:Ah, entendi|Agora sim|Peguei|" +
+                            "Opa, peguei|Foi mal|Verdade|Isso|" +
+                            "Entendi)[^.!?\n]*[.!?]\s*",
                     ),
                     "",
                 )
@@ -26129,6 +26387,44 @@ class ReiIaBrain(
      * singular) continua nos portoes. [correcao] afrouxa:
      * correcao explicita continua dona mesmo com kind junto.
      */
+    // fix12: kind negado sem atravessar outro kind nem
+    // pivo positivo — "nao quero nota, so reviews" nega
+    // SO a nota; o regex antigo (negador + ate 2 palavras)
+    // lia "nao quero" + "nota so" + reviews e negava os
+    // dois kinds (gate contava 2 negados = multi-kind e
+    // as Partes buscavam a nota negada; na comunidade
+    // kind virava null). "sem spoiler" e modificador,
+    // "quero sim" reafirma — mesma base do SlotGate.
+    private fun kindNegadoLocal(
+        q: String,
+        vararg words: String,
+    ): Boolean {
+        var base = q.replace(
+            Regex(
+                """\b(nao quero|nada de|sem|no) """ +
+                    """(spoiler|spoilers|spoiller)\b""",
+            ),
+            " ",
+        )
+        if ("quero sim" in base) {
+            base = base
+                .replace(Regex("""\bnao nao quero\b"""), "quero")
+                .replace(Regex("""\bnao quero nao\b"""), "quero")
+        }
+        val barreira = "so|mas|apenas|somente|nota|notas|" +
+            "avaliacao|score|reviews?|resenhas?|forum|" +
+            "discussoes|discussao|topicos?|feed|atividades"
+        return words.any { w ->
+            Regex(
+                "(nao quero|nao|nem|sem|nada de|evita|" +
+                    "dispensa|esquece|ignora)" +
+                    "( (?!(?:$barreira)\\b)[a-z]+){0,2} $w\\b",
+            ).containsMatchIn(base) ||
+                Regex("""\b$w nao\b(?! e\b)""")
+                    .containsMatchIn(base)
+        }
+    }
+
     private fun gatePassaProDispatch(
         q: String,
         session: ReiIaSession,
@@ -26199,10 +26495,18 @@ class ReiIaBrain(
         // portao de clausula/comunidade (que exclui o kind
         // negado), nunca as Partes, que buscavam a nota
         // negada junto. Multi-kind positivo segue nas Partes.
+        // fix12: contagem com a negacao que nao atravessa
+        // kind/pivo (kindNegadoLocal) — o negado do
+        // SlotGate negava nota E reviews na mesma frase.
         val kindsNegados = listOf(
-            SlotKind.NOTA, SlotKind.REVIEW,
-            SlotKind.FORUM, SlotKind.FEED,
-        ).count { ReiIaSlotGate.negado(q, it) }
+            listOf("nota", "avaliacao", "score"),
+            listOf("review", "reviews", "resenha", "resenhas"),
+            listOf(
+                "forum", "discussao", "discussoes",
+                "topico", "topicos",
+            ),
+            listOf("feed", "atividades"),
+        ).count { kindNegadoLocal(q, *it.toTypedArray()) }
         if (kindsNegados in 1 until kinds) return false
         if (kinds >= 2) return true
         // fix6: resumo do topico em foco ("o que o pessoal
@@ -27432,11 +27736,12 @@ class ReiIaBrain(
                     .replace(Regex("""\bnao nao quero\b"""), "quero")
                     .replace(Regex("""\bnao quero nao\b"""), "quero")
             }
-            fun negKind(vararg words: String): Boolean = words.any { w ->
-                Regex("""(nao quero|nao|nem|sem|nada de|evita|dispensa|esquece|ignora)( [a-z]+){0,2} $w\b""")
-                    .containsMatchIn(qNegKind) ||
-                    Regex("""\b$w nao\b(?! e\b)""").containsMatchIn(qNegKind)
-            }
+            // fix12: idem gate — negacao nao atravessa
+            // outro kind nem "so/mas" ("nao quero nota, so
+            // reviews" = so reviews; antes negava os dois
+            // e o kind caia pra null/geral com nota junto).
+            fun negKind(vararg words: String): Boolean =
+                kindNegadoLocal(qNegKind, *words)
             negReview = negKind("review", "reviews", "resenha", "resenhas") ||
                 Regex("""\bno reviews?\b""").containsMatchIn(q)
             negForum = negKind("forum", "discussao", "discussoes", "topico", "topicos") ||
@@ -36663,14 +36968,42 @@ class ReiIaBrain(
         // fix-gates: desculpa 1x garantida aqui tambem —
         // rota que bypassa replyInner/comDesculpa nao sai
         // sem o prefixo; comDesculpa reconhece e nao repete.
-        val jaDesculpou = inner.text.startsWith("Foi mal") ||
-            inner.text.startsWith("Verdade,") ||
-            inner.text.startsWith("Isso,") ||
-            inner.text.startsWith("Ah, entendi") ||
-            inner.text.startsWith("Agora sim") ||
-            inner.text.startsWith("Entendi, o principal")
-        val display = frame.wantedGenre?.let { genrePt(it) }
-            ?: wantedTitle
+        // fix12: em correcao de genero, abertura generica
+        // ("Ah, entendi"/"Agora sim"/"Peguei!") nao conta
+        // como desculpa — so a canonica nomeando o genero
+        // certo; a generica sai e a canonica entra 1x.
+        val generoPtFrame = frame.wantedGenre?.let {
+            genrePt(it)
+        }
+        val jaDesculpou = if (
+            frame.slot == CorrectedSlot.GENRE &&
+            generoPtFrame != null
+        ) {
+            inner.text.startsWith("Verdade, $generoPtFrame") ||
+                inner.text.startsWith("Isso, $generoPtFrame")
+        } else {
+            inner.text.startsWith("Foi mal") ||
+                inner.text.startsWith("Verdade,") ||
+                inner.text.startsWith("Isso,") ||
+                inner.text.startsWith("Ah, entendi") ||
+                inner.text.startsWith("Agora sim") ||
+                inner.text.startsWith("Entendi, o principal")
+        }
+        val display = generoPtFrame ?: wantedTitle
+        val innerSemGenerica = if (
+            frame.slot == CorrectedSlot.GENRE && !jaDesculpou
+        ) {
+            inner.text.replaceFirst(
+                Regex(
+                    "^(?:Ah, entendi|Agora sim|Peguei|" +
+                        "Opa, peguei|Foi mal|Verdade|Isso|" +
+                        "Entendi)[^.!?\n]*[.!?]\s*",
+                ),
+                "",
+            )
+        } else {
+            inner.text
+        }
         return inner.copy(
             text = if (jaDesculpou) {
                 inner.text
@@ -36678,7 +37011,7 @@ class ReiIaBrain(
                 ReiIaCorrection.apologyPrefix(
                     frame, display,
                     session.history.count { !it.fromUser },
-                ) + inner.text
+                ) + innerSemGenerica
             },
             memoryProposal = null,
             memorySave = null,
