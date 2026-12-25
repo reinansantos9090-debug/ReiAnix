@@ -1,11 +1,19 @@
 package com.reianix.reianix_local.data.reiia
 
+import android.app.Application
+import org.json.JSONObject
+import org.json.JSONTokener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
 class ReiProfessorGeminiTest {
     @Test fun toggleSoReiTestComChave() {
         ReiProfessorGeminiToggle.definir(true)
@@ -144,6 +152,104 @@ class ReiProfessorGeminiTest {
         assertFalse("topP" in payload)
         assertFalse("thinkingBudget" in payload)
         assertFalse("minimal" in payload)
+    }
+
+    @Test fun payloadJsonValidoParseDeVolta() {
+        // Regressao 10707: payload manual sem } da raiz =
+        // HTTP 400 Invalid JSON no A15. Parse de volta
+        // obrigatorio, nunca so conferir trecho.
+        val casos = listOf(
+            "quem é você?",
+            "aspas \"duplas\" e 'simples'",
+            "quebra\nde\rlinha\tcom tab",
+            "barra invertida \\ e barra /",
+            "emoji \uD83D\uDC99 acentos áéíóú çãõ",
+            "longo ".repeat(2000),
+            "\",\"generationConfig\":{\"x\":1}",
+            "controle \u0001\u0008\u000C fim",
+            ReiProfessorGemini.promptControle(
+                "quem é você?",
+                "Usuário: \"oi\"\nRei: olá \\ teste",
+                "Eu sou o Rei, mascote do ReiAnix.",
+                "[{\"titulo\":\"Frieren\"}]",
+            ),
+        )
+        for (caso in casos) {
+            val payload = ReiProfessorGemini
+                .payloadTexto(caso)
+            val raiz = JSONObject(payload)
+            val conteudo = raiz.getJSONArray("contents")
+                .getJSONObject(0)
+            assertEquals("user", conteudo.getString("role"))
+            assertEquals(
+                caso,
+                conteudo.getJSONArray("parts")
+                    .getJSONObject(0).getString("text"),
+            )
+            assertEquals(
+                setOf("contents", "generationConfig"),
+                raiz.keys().asSequence().toSet(),
+            )
+            val config = raiz
+                .getJSONObject("generationConfig")
+            assertEquals(
+                setOf("maxOutputTokens", "thinkingConfig"),
+                config.keys().asSequence().toSet(),
+            )
+            assertTrue(
+                config.get("maxOutputTokens") is Int,
+            )
+            assertEquals(
+                4096, config.getInt("maxOutputTokens"),
+            )
+            assertEquals(
+                "low",
+                config.getJSONObject("thinkingConfig")
+                    .getString("thinkingLevel"),
+            )
+            assertFalse(raiz.has("systemInstruction"))
+            val tokener = JSONTokener(payload)
+            JSONObject(tokener)
+            assertEquals(0, tokener.nextClean().code)
+        }
+        val comSistema = JSONObject(
+            ReiProfessorGemini.payloadTexto(
+                "quem é você?",
+                ReiProfessorGemini.sistemaControle(),
+            ),
+        )
+        assertEquals(
+            ReiProfessorGemini.sistemaControle(),
+            comSistema.getJSONObject("systemInstruction")
+                .getJSONArray("parts").getJSONObject(0)
+                .getString("text"),
+        )
+        val cortado = JSONObject(
+            ReiProfessorGemini.payloadTexto(
+                "emoji cortado \uD83D fim",
+            ),
+        ).getJSONArray("contents").getJSONObject(0)
+            .getJSONArray("parts").getJSONObject(0)
+            .getString("text")
+        assertEquals("emoji cortado \uFFFD fim", cortado)
+        // Licao/diagnostico tambem JSON de verdade.
+        val licao = JSONObject(
+            ReiProfessorGemini.licaoResposta(
+                "quem é \"você\"?\n",
+                "Sou o Rei \\ mascote \uD83D\uDC99",
+            ),
+        )
+        assertEquals(
+            "quem é \"você\"?\n",
+            licao.getString("pergunta"),
+        )
+        val diag = JSONObject(
+            ReiProfessorGemini.diagnostico(
+                "gemini-3.8-flash", 400, 12,
+                "detalhe \"x\"\n", "",
+            ),
+        )
+        assertEquals(400, diag.getInt("http"))
     }
 
     @Test fun motivoExatoTimeoutRedeEHttp() {

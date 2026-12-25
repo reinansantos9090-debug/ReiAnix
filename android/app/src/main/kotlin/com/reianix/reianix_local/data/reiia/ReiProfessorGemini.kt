@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.ConnectException
@@ -177,26 +178,82 @@ object ReiProfessorGemini {
     fun deveTentarProximo(code: Int): Boolean =
         code in setOf(404, 429, 500, 502, 503, 504, -1)
 
-    fun payloadTexto(promptTexto: String): String =
-        "{\"contents\":[{\"role\":\"user\"," +
-            "\"parts\":[{\"text\":\"" +
-            escJson(promptTexto) + "\"}]}]," +
-            "\"generationConfig\":{" +
-            "\"maxOutputTokens\":4096," +
-            "\"thinkingConfig\":{" +
-            "\"thinkingLevel\":\"low\"}}"
-
-    private fun escJson(v: String): String = buildString {
-        for (c in v) when (c) {
-            '"' -> append("\\\"")
-            '\\' -> append("\\\\")
-            '\n' -> append("\\n")
-            '\r' -> append("\\r")
-            '\t' -> append("\\t")
-            else -> if (c.code < 0x20) {
-                append("\\u%04x".format(c.code))
-            } else append(c)
+    /**
+     * Payload montado SO com JSONObject/JSONArray.
+     * 10707: concatenacao manual esquecia o } da raiz e o
+     * Google recusava com HTTP 400 Invalid JSON payload.
+     * Nunca voltar a montar JSON com texto do usuario ou
+     * contexto na mao.
+     */
+    /** Surrogate solitario (emoji cortado no take) vira �. */
+    fun sanitizarTexto(v: String): String = buildString {
+        var i = 0
+        while (i < v.length) {
+            val c = v[i]
+            when {
+                c.isHighSurrogate() &&
+                    i + 1 < v.length &&
+                    v[i + 1].isLowSurrogate() -> {
+                    append(c); append(v[i + 1]); i += 2
+                }
+                c.isHighSurrogate() ||
+                    c.isLowSurrogate() -> {
+                    append('\uFFFD'); i++
+                }
+                else -> { append(c); i++ }
+            }
         }
+    }
+
+    fun payloadTexto(
+        promptTexto: String,
+        systemInstruction: String = "",
+    ): String {
+        val raiz = JSONObject()
+            .put(
+                "contents",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put(
+                            "parts",
+                            JSONArray().put(
+                                JSONObject().put(
+                                    "text",
+                                    sanitizarTexto(promptTexto),
+                                ),
+                            ),
+                        ),
+                ),
+            )
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("maxOutputTokens", 4096)
+                    .put(
+                        "thinkingConfig",
+                        JSONObject().put(
+                            "thinkingLevel", "low",
+                        ),
+                    ),
+            )
+        if (systemInstruction.isNotBlank()) {
+            raiz.put(
+                "systemInstruction",
+                JSONObject().put(
+                    "parts",
+                    JSONArray().put(
+                        JSONObject().put(
+                            "text",
+                            sanitizarTexto(
+                                systemInstruction,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        }
+        return raiz.toString()
     }
 
     fun diagnostico(
@@ -205,14 +262,16 @@ object ReiProfessorGemini {
         tempoMs: Long,
         detalhe: String,
         chave: String = "",
-    ): String =
-        "{\"diagnostico_professor\":true," +
-            "\"modelo\":\"" + esc(modelo) +
-            "\",\"http\":" + code +
-            ",\"tempo_ms\":" + tempoMs +
-            ",\"detalhe\":\"" +
-            esc(redigir(detalhe.take(240), chave)) +
-            "\"}"
+    ): String = JSONObject()
+        .put("diagnostico_professor", true)
+        .put("modelo", modelo)
+        .put("http", code)
+        .put("tempo_ms", tempoMs)
+        .put(
+            "detalhe",
+            redigir(detalhe.take(240), chave),
+        )
+        .toString()
 
     /** Escolhe modelo flash de texto da lista oficial. */
     fun escolherModeloDaLista(json: String): String? {
@@ -255,12 +314,7 @@ object ReiProfessorGemini {
     /** Ligado = assume TODA resposta, nao so baixa confianca. */
     fun deveAssumir(toggleAtivo: Boolean): Boolean = toggleAtivo
 
-    fun promptControle(
-        pergunta: String,
-        historico: String,
-        respostaLocal: String,
-        cartoes: String,
-    ): String =
+    fun sistemaControle(): String =
         "Você é o Rei, mascote e assistente virtual do " +
             "ReiAnix, criado pela equipe do Reinan. Responda " +
             "direto ao usuário, em português brasileiro " +
@@ -277,12 +331,29 @@ object ReiProfessorGemini {
             "entendeu ou estiver errada, corrija e responda " +
             "você mesmo. Nunca invente nota, episódio ou dado " +
             "da biblioteca que não esteja nos dados abaixo; " +
-            "sem o dado, diga exatamente o que falta.\n" +
-            "Histórico recente:\n" + historico.take(1800) +
+            "sem o dado, diga exatamente o que falta."
+
+    fun contextoControle(
+        pergunta: String,
+        historico: String,
+        respostaLocal: String,
+        cartoes: String,
+    ): String =
+        "Histórico recente:\n" + historico.take(1800) +
             "\nResposta local (apoio, pode estar errada): " +
             respostaLocal.take(1200) +
             "\nCartões já buscados: " + cartoes.take(600) +
             "\nPergunta do usuário: " + pergunta.take(500)
+
+    fun promptControle(
+        pergunta: String,
+        historico: String,
+        respostaLocal: String,
+        cartoes: String,
+    ): String = sistemaControle() + "\n" +
+        contextoControle(
+            pergunta, historico, respostaLocal, cartoes,
+        )
 
     fun parseResposta(bruto: String): String? {
         val limpo = bruto.trim()
@@ -292,9 +363,10 @@ object ReiProfessorGemini {
     }
 
     fun licaoResposta(pergunta: String, resposta: String): String =
-        "{\"pergunta\":\"" + esc(pergunta.take(500)) +
-            "\",\"resposta_professor\":\"" +
-            esc(resposta.take(2000)) + "\"}"
+        JSONObject()
+            .put("pergunta", pergunta.take(500))
+            .put("resposta_professor", resposta.take(2000))
+            .toString()
 
     fun prompt(pergunta: String): String =
         "Você é professor de um assistente de animes. " +
@@ -344,19 +416,19 @@ object ReiProfessorGemini {
         )
     }
 
-    private fun esc(v: String): String = v
-        .replace("\\", "\\\\").replace("\"", "\\\"")
-        .replace("\n", " ")
-
     fun licao(pergunta: String, i: ReiInterpretacao): String =
-        "{\"pergunta\":\"" + esc(pergunta.take(500)) +
-            "\",\"intencao\":\"" + esc(i.intencao) +
-            "\",\"entidade\":\"" + esc(i.entidade) +
-            "\",\"negacao\":\"" + esc(i.negacao) +
-            "\",\"quantidade\":" + (i.quantidade ?: "null") +
-            ",\"fonte\":\"" + esc(i.fonte) +
-            "\",\"pergunta_canonica\":\"" +
-            esc(i.perguntaCanonica) + "\"}"
+        JSONObject()
+            .put("pergunta", pergunta.take(500))
+            .put("intencao", i.intencao)
+            .put("entidade", i.entidade)
+            .put("negacao", i.negacao)
+            .put(
+                "quantidade",
+                i.quantidade ?: JSONObject.NULL,
+            )
+            .put("fonte", i.fonte)
+            .put("pergunta_canonica", i.perguntaCanonica)
+            .toString()
 
     internal data class Tentativa(
         val code: Int,
@@ -368,6 +440,7 @@ object ReiProfessorGemini {
         promptTexto: String,
         chaveBruta: String,
         modelo: String,
+        systemInstruction: String = "",
     ): Tentativa {
         val chave = sanitizarChave(chaveBruta)
         val inicio = System.currentTimeMillis()
@@ -380,13 +453,16 @@ object ReiProfessorGemini {
             conn.readTimeout = TIMEOUT_LER_MS
             conn.doOutput = true
             conn.setRequestProperty(
-                "Content-Type", "application/json",
+                "Content-Type",
+                "application/json; charset=utf-8",
             )
             // Chave so no cabecalho, nunca na URL/log.
             conn.setRequestProperty("x-goog-api-key", chave)
             conn.outputStream.use {
                 it.write(
-                    payloadTexto(promptTexto)
+                    payloadTexto(
+                        promptTexto, systemInstruction,
+                    )
                         .toByteArray(Charsets.UTF_8),
                 )
             }
@@ -550,6 +626,7 @@ object ReiProfessorGemini {
     private suspend fun gerar(
         promptTexto: String,
         chave: String,
+        systemInstruction: String = "",
     ): ReiProfessorResposta = withContext(Dispatchers.IO) {
         if (sanitizarChave(chave).isBlank()) {
             return@withContext ReiProfessorResposta.Falha(
@@ -562,7 +639,10 @@ object ReiProfessorGemini {
         val r = gerarComTentativas(
             MODELOS,
             tentar = { modelo ->
-                gerarNoModelo(promptTexto, chave, modelo)
+                gerarNoModelo(
+                    promptTexto, chave, modelo,
+                    systemInstruction,
+                )
             },
             aoDiagnosticar = {
                 ReiProfessorGeminiToggle
@@ -578,6 +658,7 @@ object ReiProfessorGemini {
             if (daLista != null && daLista !in MODELOS) {
                 val t = gerarNoModelo(
                     promptTexto, chave, daLista,
+                    systemInstruction,
                 )
                 if (t.diagnostico.isNotBlank()) {
                     ReiProfessorGeminiToggle
@@ -612,10 +693,11 @@ object ReiProfessorGemini {
         chave: String,
     ): ReiProfessorResposta =
         when (val r = gerar(
-            promptControle(
+            contextoControle(
                 pergunta, historico, respostaLocal, cartoes,
             ),
             chave,
+            sistemaControle(),
         )) {
             is ReiProfessorResposta.Falha -> r
             is ReiProfessorResposta.Ok ->
