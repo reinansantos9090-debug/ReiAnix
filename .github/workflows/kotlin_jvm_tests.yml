@@ -119,9 +119,8 @@ jobs:
             -PreianixBuildVersion="0.2.1" \
             :app:testDebugUnitTest \
               --tests com.reianix.reianix_local.data.artwork.ReiAnixLocalArtworkSidecarPolicyTest \
-              --tests "*.ReiIaBrainHarnessTest" \
-              --tests "*.ReiIaThinkingTest" \
-              --tests "*.ReiIaFuzzyTest" \
+              --tests "com.reianix.reianix_local.data.reiia.*" \
+              --tests "com.reianix.reianix_local.ui.reiia.*" \
               --tests com.reianix.reianix_local.data.artwork.ReiAnixArtworkCandidatePolicyTest \
               --tests com.reianix.reianix_local.data.artwork.ReiAnixArtworkPublicationSignalTest \
               --tests com.reianix.reianix_local.data.catalog.ReiAnixExternalCatalogContractsTest \
