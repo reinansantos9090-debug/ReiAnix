@@ -2556,6 +2556,34 @@ class ReiIaBrain(
                 } else sinopseFix9
             }
         }
+        // seq26: "como excluo um episodio" e ajuda do
+        // app, nunca busca do titulo "excluo" no AniList.
+        // Episodio de verdade sai apagando o arquivo;
+        // tirar o anime da lista e Remover da biblioteca
+        // nos detalhes (arquivos ficam, ignorado nas
+        // varreduras).
+        if (Regex(
+                """^como (?:eu )?(?:apago|excluo|tiro|removo|deleto|apagar|excluir|remover|tirar) (?:um |o |esse |este )?episodio(?: da biblioteca| do reianix| no reianix)?$""",
+            ).matches(pAJQ)
+        ) {
+            return ReiIaReply(
+                text = "Episódio, pra sair de verdade, " +
+                    "você apaga o arquivo dele no " +
+                    "gerenciador de arquivos do aparelho " +
+                    "e depois atualiza a biblioteca em " +
+                    "Ajustes → Pastas. Se for só tirar o " +
+                    "anime da lista sem apagar os vídeos, " +
+                    "abre os detalhes dele, toca em ⋮ e " +
+                    "usa Remover da biblioteca — os " +
+                    "arquivos não são apagados e ele fica " +
+                    "ignorado nas varreduras.",
+                chips = listOf(
+                    "Como adiciono meus animes?",
+                    "Quantos animes eu tenho?",
+                ),
+                context = sessionPilha.context,
+            )
+        }
         // pBC R6: familias do lote exibido (ordinal
         // atributo/troca/compara/depois), par boa+
         // ruim e "manda outro" — guardas estreitas,
@@ -7237,8 +7265,20 @@ class ReiIaBrain(
                 append("recomenda $qtyPedido de ")
                 // seq42: canonico nao apaga o tema-tag
                 // ("3 isekai" nao vira so "fantasia").
-                append(tagLabelOf(q, generoPedido)
-                    ?: genrePt(generoPedido))
+                // seq18: canonico nao achata genero
+                // composto ("3 comedias romanticas"
+                // com typo corrigido nao vira so
+                // "romance" antes do dispatch).
+                append(
+                    if (compostoGeneroEntrega(q)) {
+                        genrePhraseRethink(q).ifBlank {
+                            genrePt(generoPedido)
+                        }
+                    } else {
+                        tagLabelOf(q, generoPedido)
+                            ?: genrePt(generoPedido)
+                    },
+                )
                 append(
                     if (fontePedido == "library") {
                         " da minha biblioteca"
@@ -44339,7 +44379,13 @@ class ReiIaBrain(
         // Título à esquerda: "a 2a temporada de Frieren já acabou de
         // lançar?" e "Frieren tem quantos episódios mesmo?" — nunca o rabo
         // "de lancar" nem a ordem invertida viram título.
-        val coldTitle = Regex("""^(.+?) (?:ja acabou|ja terminou|acabou|terminou)(?: de (?:lancar|sair))?(?: mesmo)?$""")
+        // Multi protagonista+episodios: o titulo vem de
+        // "protagonista de X", nunca do coldTitle de
+        // episodios ("quem e o protagonista de one
+        // piece e" nao e titulo).
+        val coldTitle = if (protagonistaQ || personagensNu) {
+            null
+        } else Regex("""^(.+?) (?:ja acabou|ja terminou|acabou|terminou)(?: de (?:lancar|sair))?(?: mesmo)?$""")
             .find(q)?.groupValues?.get(1)?.trim()
             ?: Regex("""^(.+?) (?:tem quantos episodios|tem quantos eps|quantos episodios tem|quantos episodios|quantos eps)(?: mesmo)?$""")
                 .find(q)?.groupValues?.get(1)?.trim()
@@ -44423,6 +44469,11 @@ class ReiIaBrain(
             .removeSuffix(" dublada").removeSuffix(" ou ainda nao")
             .removeSuffix(" e quem").removeSuffix(" sao quem")
             .removeSuffix(" quem e")
+            .removeSuffix(" e quantos episodios tem")
+            .removeSuffix(" e quantos eps tem")
+            .removeSuffix(" e quantas temporadas tem")
+            .removeSuffix(" e ja acabou")
+            .removeSuffix(" e ja terminou")
             .trim()
         val cleanedTitle = cleanCommunityTitle(strippedTitle) ?: strippedTitle
         val clean = ReiIaFuzzy.correctKnownTitle(
