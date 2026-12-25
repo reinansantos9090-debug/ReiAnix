@@ -35,7 +35,10 @@ data class ReiTesteCompletion(
 
 /** Fila em memoria MainActivity -> host (navega) -> ReiIaRoute (envia). */
 object ReiTesteBus {
-    const val MAX_QUEUE = 32
+    // SEM limite de fila (ordem Reinan 2026-12-25: "remover os
+    // limites deixa sem limites pra os testes"): leva de 500+
+    // perguntas entra inteira; quem segura e assinatura+nonce
+    // na porta reiTest, nao teto de fila.
 
     private val nextId = AtomicLong(1L)
     private val _queue = MutableStateFlow<List<ReiTesteRequest>>(emptyList())
@@ -45,18 +48,12 @@ object ReiTesteBus {
     /** Gancho da frente de captura de resultado: ultimo turno de teste encerrado. */
     val lastCompletion: StateFlow<ReiTesteCompletion?> = _lastCompletion.asStateFlow()
 
-    /** false = fila cheia; o harness deve esperar a conclusao antes de disparar mais. */
+    /** Sempre aceita: fila do modo teste nao tem teto. */
     fun enqueue(session: String, question: String, nonce: String?): Boolean {
-        var accepted = false
         _queue.update { current ->
-            if (current.size >= MAX_QUEUE) {
-                current
-            } else {
-                accepted = true
-                current + ReiTesteRequest(nextId.getAndIncrement(), session, question, nonce)
-            }
+            current + ReiTesteRequest(nextId.getAndIncrement(), session, question, nonce)
         }
-        return accepted
+        return true
     }
 
     fun consume(id: Long) {

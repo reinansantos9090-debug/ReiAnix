@@ -22,12 +22,15 @@ import java.security.spec.X509EncodedKeySpec
  * Link: reianix://rei-teste/ask?v=1&kid=2026-12-a&exp=<epoch>&nonce=<b64url>
  *       &session=<sessao>&q=<pergunta>&sig=<b64url DER ECDSA P-256>
  * Payload assinado: "rei-teste-v1\n<kid>\n<exp>\n<nonce>\n<session>\n<sha256hex(q)>"
- * A chave privada fica fora do aparelho/repo; aqui so a publica. Validade
- * <=10 min, nonce de uso unico, data de morte do build. Qualquer falha:
+ * A chave privada fica fora do aparelho/repo; aqui so a publica. SEM
+ * limite de validade nem de fila (ordem Reinan 2026-12-25): o exp
+ * continua assinado no payload (compatibilidade do assinador), mas
+ * nao rejeita link velho nem futuro; quem segura e assinatura
+ * ECDSA + nonce de uso unico + data de morte do build. Qualquer falha:
  * nao abre o Rei, nao loga pergunta/assinatura, mas RETORNA
  * notificacao status=rejeitado com o motivo (nunca silencio,
- * seq53). Aceito: carimba a entrada, poda expirados e liga o
- * watchdog que destrava a fila sem tela do Rei aberta.
+ * seq53). Aceito: carimba a entrada e liga o watchdog que
+ * destrava a fila sem tela do Rei aberta.
  */
 class ReiTestActivity : Activity() {
     private var pendingUri: Uri? = null
@@ -122,7 +125,7 @@ class ReiTestActivity : Activity() {
         val session = uri.getQueryParameter("session") ?: return "session"
         val q = uri.getQueryParameter("q")?.trim() ?: return "q"
         val sig = uri.getQueryParameter("sig") ?: return "sig"
-        if (exp < now - 60 || exp > now + 600) return "exp-fora-da-janela"
+        // Sem janela de validade: exp qualquer (assinado) passa.
         if (q.isEmpty() || q.length > 500 || q.any { it.isISOControl() && it != '\n' && it != '\t' }) return "q-invalida"
         if (!SESSION_REGEX.matches(session) || !NONCE_REGEX.matches(nonce)) return "formato"
         val keyB64 = PUBLIC_KEYS[kid] ?: return "kid-desconhecido"
@@ -137,14 +140,8 @@ class ReiTestActivity : Activity() {
             }
         }.getOrDefault(false)
         if (!ok) return "assinatura"
-        // Expirado sai antes de contar fila cheia: leva velha
-        // nao rejeita link fresco (99 links, 67 rejeitados).
-        ReiTesteWatchdog.pruneExpired(this)
-        // Fila cheia nao queima o nonce: o harness reenvia o mesmo
-        // link depois que a fila drenar, sem precisar re-assinar.
-        if (ReiTesteBus.queue.value.size >= ReiTesteBus.MAX_QUEUE) return "fila-cheia"
         if (!consumeNonce(nonce, exp)) return "nonce-repetido"
-        if (!ReiTesteBus.enqueue(session, q, nonce)) return "fila-cheia"
+        ReiTesteBus.enqueue(session, q, nonce)
         ReiTesteBus.queue.value.lastOrNull { it.nonce == nonce }
             ?.let { ReiTesteWatchdog.registrarEntrada(this, it.id) }
         return null
@@ -170,17 +167,11 @@ class ReiTestActivity : Activity() {
     private fun consumeNonce(nonce: String, exp: Long): Boolean {
         val prefs = getSharedPreferences("rei_teste_nonces", MODE_PRIVATE)
         val hash = sha256Hex(nonce)
-        val now = System.currentTimeMillis() / 1000L
-        val editor = prefs.edit()
-        for ((key, value) in prefs.all) {
-            val seenExp = (value as? Long) ?: 0L
-            if (seenExp < now - 120) editor.remove(key)
-        }
-        if (prefs.contains(hash)) {
-            editor.apply()
-            return false
-        }
-        editor.putLong(hash, exp).apply()
+        // Nonce NUNCA poda: sem validade de link, podar o registro
+        // reabriria replay de link velho. Registro vive ate a
+        // data de morte do build.
+        if (prefs.contains(hash)) return false
+        prefs.edit().putLong(hash, exp).apply()
         return true
     }
 

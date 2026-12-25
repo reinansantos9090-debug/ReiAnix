@@ -28,10 +28,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   (traz p/ frente, navigator abre a conversa) 2x;
  * - cabeca da fila travada sem nenhuma conclusao por >110s:
  *   descarta a cabeca, notifica o motivo e os proximos andam;
- * - item esperando >8min (janela do link): expirado, fora,
- *   com notificacao — nunca trava os frescos atras dele;
- * - turno consumido sem conclusao/retorno por >180s:
- *   notifica "sem-retorno" (nunca silencio).
+ * - SEM limite de validade/fila/tempo (ordem Reinan
+ *   2026-12-25): item esperando nunca expira, watchdog nao
+ *   tem teto de minutos; roda ate a fila drenar;
+ * - turno consumido sem conclusao/retorno por >600s (cooldown
+ *   AniList legitimo cabe): notifica "sem-retorno", nunca
+ *   silencio, sem descartar pergunta da fila.
  *
  * Servico foreground dataSync so p/ o processo nao morrer com
  * o app em segundo plano enquanto a fila drena; para sozinho
@@ -39,10 +41,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object ReiTesteWatchdog {
     private const val PREFS = "rei_teste_fila"
-    private const val EXPIRA_MS = 8 * 60_000L
     private const val TRAVADA_MS = 110_000L
-    private const val SEM_RETORNO_MS = 180_000L
-    private const val TETO_MS = 15 * 60_000L
+    private const val SEM_RETORNO_MS = 600_000L
     private val running = AtomicBoolean(false)
 
     /** Carimbo de entrada na fila (sobrevive a Activity). */
@@ -55,36 +55,10 @@ object ReiTesteWatchdog {
         }
     }
 
-    private fun entradaMs(context: Context, requestId: Long): Long {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val ts = prefs.getLong(requestId.toString(), 0L)
-        if (ts > 0L) return ts
-        // Sem carimbo (item de antes deste build no mesmo
-        // processo): conta de agora, nunca mata fresco.
-        registrarEntrada(context, requestId)
-        return System.currentTimeMillis()
-    }
-
     private fun esquecer(context: Context, requestId: Long) {
         runCatching {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().remove(requestId.toString()).apply()
-        }
-    }
-
-    /** Descarta expirados da fila notificando cada um. */
-    fun pruneExpired(context: Context) {
-        val now = System.currentTimeMillis()
-        for (req in ReiTesteBus.queue.value) {
-            if (now - entradaMs(context, req.id) > EXPIRA_MS) {
-                ReiTesteBus.consume(req.id)
-                esquecer(context, req.id)
-                ReiTesteNotifier.notifyRejection(
-                    context, req.session, "expirado-na-fila",
-                    req = req.id,
-                    fila = ReiTesteBus.queue.value.size,
-                )
-            }
         }
     }
 
@@ -137,7 +111,6 @@ object ReiTesteWatchdog {
         try {
             while (true) {
                 val now = System.currentTimeMillis()
-                pruneExpired(app)
                 val fila = ReiTesteBus.queue.value
                 val ids = fila.map { it.id }.toSet()
                 // Quem saiu da fila foi consumido p/ envio:
@@ -207,19 +180,6 @@ object ReiTesteWatchdog {
                         )
                         headId = -1L
                     }
-                }
-                if (now - inicio > TETO_MS) {
-                    // Teto do watchdog: avisa o que sobrou em
-                    // vez de sumir calado.
-                    for (req in ReiTesteBus.queue.value) {
-                        ReiTesteNotifier.notifyRejection(
-                            app, req.session,
-                            "watchdog-tempo-esgotado",
-                            req = req.id,
-                            fila = ReiTesteBus.queue.value.size,
-                        )
-                    }
-                    break
                 }
                 Thread.sleep(2_000L)
             }
