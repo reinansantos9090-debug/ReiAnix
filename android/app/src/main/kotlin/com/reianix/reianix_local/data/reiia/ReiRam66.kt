@@ -166,6 +166,53 @@ object ReiRam66 {
                     "Slime. Qual dos dois?",
             )
 
+        // Padroes Nyx Ram 50+51-61 generalizados (sem
+        // copiar texto/identidade): correcao gentil,
+        // negacao explicita, spoiler no nivel pedido,
+        // limite + alternativa, nunca garantir gosto.
+        if (has("garante que vou gostar",
+                "garantia que vou gostar"))
+            return r(
+                "Garantir gosto eu não garanto não. " +
+                    "Posso escolher pelo seu estilo e " +
+                    "explicar por que combina. Me fala " +
+                    "um anime que você amou?",
+            )
+        if (has("o que e filler", "que e filler",
+                "o que significa filler"))
+            return r(
+                "Filler é episódio fora da história " +
+                    "principal do mangá, feito pra " +
+                    "esticar o anime. Dá pra pular sem " +
+                    "perder o enredo, mas alguns são " +
+                    "divertidos. Quer que eu veja se o " +
+                    "seu tem filler?",
+            )
+        if (has("o que e ova", "que e ova",
+                "o que significa ova"))
+            return r(
+                "OVA é episódio lançado direto em " +
+                    "vídeo/streaming, fora da TV, " +
+                    "geralmente extra ou especial da " +
+                    "série. Quer saber a ordem de algum?",
+            )
+        if (has("dublado ou legendado") &&
+            has("melhor", "prefere", "vale", "escolho"))
+            return r(
+                "Depende do seu cansaço: dublado " +
+                    "descansa a vista e acompanha " +
+                    "fácil; legendado mantém as vozes " +
+                    "originais. Pra relaxar, dublado; " +
+                    "pra atuação original, legendado. " +
+                    "Qual clima de hoje?",
+            )
+        if (has("receita de bolo", "como faz bolo"))
+            return r(
+                "Bolo foge do meu assunto, que é " +
+                    "anime e sua biblioteca. Quer um " +
+                    "anime de culinária pra acompanhar?",
+            )
+
         // ---- fato fechado / curto / seinen (exportacao 111238) ----
         if (has("ataque dos titas", "shingeki no kyojin",
                 "attack on titan") &&

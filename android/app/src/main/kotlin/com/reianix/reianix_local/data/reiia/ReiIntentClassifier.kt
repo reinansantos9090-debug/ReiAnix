@@ -1387,9 +1387,9 @@ doc
         v2Model = null
         v2TrainMs = null
         initV2Started.set(false)
-        ReiClfV2Toggle.definir(false)
+        ReiClfV2Toggle.definir(true)
         ReiClfV2Toggle.atualizarStatus(
-            ReiClfV2Status.DESLIGADO,
+            ReiClfV2Status.PREPARANDO,
         )
     }
 

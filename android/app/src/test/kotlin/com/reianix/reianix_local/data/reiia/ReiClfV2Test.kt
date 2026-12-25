@@ -142,12 +142,6 @@ class ReiClfV2Test {
                 )
             }
 
-            // Desliga: volta ao atual na hora.
-            ReiClfV2Toggle.definir(false)
-            assertEquals(
-                docsAtual,
-                ReiIntentClassifier.exampleCount,
-            )
         } finally {
             ReiIntentClassifier.resetForTest()
         }

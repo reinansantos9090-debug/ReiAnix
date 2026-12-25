@@ -3472,6 +3472,11 @@ class ReiIaBrain(
                 r, semRepetirCaixinhas(r)))
         return rotularFonte(
             r.copy(
+                // Padrao Nyx generalizado: card citado uma
+                // vez so, sem duplicar/exagerar anexos.
+                cards = r.cards.distinctBy {
+                    it.aniListId ?: it.title.lowercase()
+                },
                 text = texto,
                 chips = chipsDaResposta(texto, r),
             ),
