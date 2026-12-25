@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +33,7 @@ import com.reianix.reianix_local.data.reiia.ReiDestilacaoStatus
 import com.reianix.reianix_local.data.reiia.ReiDestilacaoToggle
 import com.reianix.reianix_local.data.reiia.ReiExperimentosToggle
 import com.reianix.reianix_local.data.reiia.ReiKitsuToggle
+import com.reianix.reianix_local.data.reiia.ReiProfessorGeminiToggle
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
@@ -314,5 +318,102 @@ fun ReiMisturaToggleBar() {
                 }
             },
         )
+    }
+    ReiProfessorGeminiBar()
+}
+
+/** Professor Gemini: chave so neste aparelho (prefs
+ * privadas), campo mascarado, nunca exportada. */
+@Composable
+private fun ReiProfessorGeminiBar() {
+    val context = LocalContext.current
+    val ligado by ReiProfessorGeminiToggle.ligado
+        .collectAsStateWithLifecycle()
+    val status by ReiProfessorGeminiToggle.status
+        .collectAsStateWithLifecycle()
+    var chave by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences(
+            "rei_professor_teste", android.content.Context.MODE_PRIVATE,
+        )
+        ReiProfessorGeminiToggle.chave =
+            prefs.getString("chave", "").orEmpty()
+        ReiProfessorGeminiToggle.licoes =
+            prefs.getString("licoes", "").orEmpty()
+                .lines().filter { it.isNotBlank() }
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (ligado) {
+                "Professor Gemini (teste): ligado — $status"
+            } else {
+                "Professor Gemini (teste): desligado — local"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = ligado,
+            onCheckedChange = {
+                ReiProfessorGeminiToggle.definir(it)
+            },
+        )
+    }
+    if (ligado) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = chave,
+                onValueChange = { chave = it },
+                label = { Text("Chave Gemini (só aqui)") },
+                visualTransformation =
+                    PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = {
+                ReiProfessorGeminiToggle.chave = chave.trim()
+                context.getSharedPreferences(
+                    "rei_professor_teste",
+                    android.content.Context.MODE_PRIVATE,
+                ).edit().putString(
+                    "chave", chave.trim(),
+                ).apply()
+                chave = ""
+                ReiProfessorGeminiToggle.definirStatus(
+                    "chave guardada neste aparelho",
+                )
+            }) { Text("Guardar") }
+        }
+        Button(
+            onClick = {
+                val licoes =
+                    ReiProfessorGeminiToggle.exportarLicoes()
+                context.getSharedPreferences(
+                    "rei_professor_teste",
+                    android.content.Context.MODE_PRIVATE,
+                ).edit().putString("licoes", licoes).apply()
+                val intent = android.content.Intent(
+                    android.content.Intent.ACTION_SEND,
+                ).setType("text/plain").putExtra(
+                    android.content.Intent.EXTRA_TEXT,
+                    licoes.ifBlank { "Sem lições ainda." },
+                )
+                context.startActivity(
+                    android.content.Intent.createChooser(
+                        intent, "Exportar lições do professor",
+                    ),
+                )
+            },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) { Text("Exportar lições") }
     }
 }

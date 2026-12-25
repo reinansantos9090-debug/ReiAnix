@@ -191,10 +191,55 @@ class ReiIaBrain(
         }
         pAYDepth++
         try {
-            val pR6Result = replyTurn(
+            var pR6Result = replyTurn(
                 rawQuestion, personality, sessionPt,
                 memories, memoryEnabled,
             )
+            // Professor Gemini (teste): baixa confianca
+            // consulta interpretacao, Rei responde de novo
+            // com a pergunta canonica e guarda a licao.
+            if (pR6Outer && ReiProfessorGemini.deveConsultar(
+                    pR6Result.text,
+                    ReiProfessorGeminiToggle.ativo(),
+                )
+            ) {
+                when (val prof = ReiProfessorGemini.consultar(
+                    rawQuestion,
+                    ReiProfessorGeminiToggle.chave,
+                )) {
+                    is ReiProfessorResultado.Ok -> {
+                        ReiProfessorGeminiToggle.registrarLicao(
+                            ReiProfessorGemini.licao(
+                                rawQuestion, prof.interpretacao,
+                            ),
+                        )
+                        ReiProfessorGeminiToggle.definirStatus(
+                            "professor ajudou, lição guardada",
+                        )
+                        val refeita = replyTurn(
+                            prof.interpretacao.perguntaCanonica,
+                            personality, sessionPt,
+                            memories, memoryEnabled,
+                        )
+                        if (!ReiProfessorGemini.baixaConfianca(
+                                refeita.text,
+                            )
+                        ) pR6Result = refeita
+                    }
+                    is ReiProfessorResultado.Falha -> {
+                        ReiProfessorGeminiToggle.definirStatus(
+                            prof.motivo,
+                        )
+                        pR6Result = pR6Result.copy(
+                            text = pR6Result.text +
+                                "\n(Professor de teste não " +
+                                "ajudou agora: " + prof.motivo +
+                                ". Respondi com meu cérebro " +
+                                "local.)",
+                        )
+                    }
+                }
+            }
             return if (pR6Outer) {
                 // fix12: correcao de kind/genero fecha na
                 // borda mesmo quando rota anterior ao
