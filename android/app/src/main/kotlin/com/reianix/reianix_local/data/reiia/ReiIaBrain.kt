@@ -1292,6 +1292,11 @@ class ReiIaBrain(
         val factuais = listOf(
             "quantos episodios", "quantas temporadas",
             "quem fez", "qual estudio", "que ano",
+            // Multi protagonista+episodios: truncar na
+            // primeira frase cortava "Monkey D. Luffy"
+            // no inicial e perdia o numero de episodios.
+            "protagonista", "personagem principal",
+            "personagens principais",
         ).count { it in q }
         if (factuais == 1 && r.cards.isNotEmpty() &&
             !containsAny(q, "vale a pena", "e bom")
@@ -3309,7 +3314,8 @@ class ReiIaBrain(
         fun tokensEntre(
             inicio: Int, fim: Int,
         ): List<String> =
-            q.substring(inicio, fim).split(" ")
+            if (fim <= inicio) emptyList()
+            else q.substring(inicio, fim).split(" ")
                 .filter { it.isNotBlank() }
         // Palavra-funcao/copula/auxiliar nao e
         // objeto da clausula; o resto e conteudo
@@ -3754,7 +3760,8 @@ class ReiIaBrain(
                 .find(q, inicio)?.let {
                     fim = minOf(fim, it.range.first)
                 }
-            return q.substring(inicio, fim)
+            return if (fim <= inicio) ""
+            else q.substring(inicio, fim)
         }
         fun objetoDe(m: MatchResult): Set<String> =
             clausulaApos(m).split(" ")
@@ -4769,14 +4776,23 @@ class ReiIaBrain(
             // valido, coordenado/trailing derrubam,
             // quantidade/fonte herdam da negada.
             val generoTermos = listOf(
+                "romances" to "Romance",
                 "romance" to "Romance",
+                "comedias" to "Comedy",
                 "comedia" to "Comedy",
+                "acoes" to "Action",
                 "acao" to "Action",
+                "dramas" to "Drama",
                 "drama" to "Drama",
+                "fantasias" to "Fantasy",
                 "fantasia" to "Fantasy",
+                "terrores" to "Horror",
                 "terror" to "Horror",
+                "misterios" to "Mystery",
                 "misterio" to "Mystery",
+                "esportes" to "Sports",
                 "esporte" to "Sports",
+                "aventuras" to "Adventure",
                 "aventura" to "Adventure",
                 "ficcao" to "Sci-Fi",
                 "suspense" to "Thriller",
