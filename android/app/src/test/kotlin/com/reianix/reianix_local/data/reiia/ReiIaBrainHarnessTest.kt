@@ -9460,6 +9460,8 @@ class ReiIaBrainHarnessTest {
         assertFalse("seq22 sem busca historia: ${gw.calls}",
             gw.calls.any { it.contains("historia de") })
         println("HARNESS a15-seq22 PASS")
+    }
+
     // A15 seq23/26/27 (2026-12-25).
     @Test
     fun `a15 seq23 isekai seq26 apagar seq27 terror`() {
@@ -9543,5 +9545,4 @@ class ReiIaBrainHarnessTest {
         assertTrue("esporte qty: ${esp.cards.size}", esp.cards.size >= 1)
         println("HARNESS a15-seq28-41 PASS")
     }
-}
 }
