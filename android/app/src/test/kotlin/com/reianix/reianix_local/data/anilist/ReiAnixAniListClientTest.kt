@@ -393,7 +393,38 @@ class ReiAnixAniListClientTest {
         assertFalse(variables.has("episodesLesser"))
         assertFalse(variables.has("popularityLesser"))
         assertFalse(variables.has("popularityGreater"))
+        assertFalse(variables.has("tags"))
+        assertFalse(variables.has("avoidTags"))
         assertEquals("TRENDING_DESC", variables.getJSONArray("sort").getString(0))
+    }
+
+    // seq42: mecha e TAG AniList — tag_in/tag_not_in como
+    // variaveis, nunca texto interpolado na query.
+    @Test
+    fun discoverAnimeSendsTagsAsVariables() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Page":{"media":[
+              {"id":101,"isAdult":false,"title":{"romaji":"Mecha A"},"genres":["Sci-Fi"],
+               "averageScore":82,"episodes":12,"seasonYear":2020,
+               "coverImage":{"large":"https://img.example/a.jpg"}}
+            ]}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Sci-Fi",
+            sort = AniListDiscoverSort.POPULARITY_DESC,
+            limit = 8,
+            tags = listOf("Mecha"),
+            avoidTags = listOf("Isekai"),
+        )
+        assertTrue(result is AniListResult.Success)
+        val body = transport.requestBody!!
+        val query = body.getString("query")
+        assertTrue(query.contains("tag_in: \$tags"))
+        assertTrue(query.contains("tag_not_in: \$avoidTags"))
+        assertFalse(query.contains("Mecha"))
+        val variables = body.getJSONObject("variables")
+        assertEquals("Mecha", variables.getJSONArray("tags").getString(0))
+        assertEquals("Isekai", variables.getJSONArray("avoidTags").getString(0))
     }
 
     // seq15: faixa "pouco conhecido" viaja como variavel e a

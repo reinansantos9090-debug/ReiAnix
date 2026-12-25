@@ -1362,20 +1362,25 @@ class ReiIaBrain(
             }
         }
         // Spoiler tag nas linhas de discussao de episodio.
+        // seq44: titulo ja vinha "[Spoilers] ..." (plural) e o
+        // gate so via "[spoiler]" singular — prefixava de novo
+        // e saia "[Spoiler] [Spoiler]". Colapsa repetido em
+        // qualquer caixa/plural e so prefixa quem nao tem.
+        texto = Regex("""(?i)(\[spoilers?\]\s*)+""")
+            .replace(texto) { "[Spoiler] " }
         if ("discussao do episodio" in
-            normalizeInformal(texto) &&
-            "[spoiler]" !in normalizeInformal(texto)
+            normalizeInformal(texto)
         ) {
             texto = texto.lineSequence().joinToString(
                 "\n",
             ) { linha ->
+                val limpa = linha.trimStart()
+                    .removePrefix("• ").trim()
                 if ("discussao do episodio" in
                     normalizeInformal(linha) &&
-                    !linha.trimStart()
-                        .startsWith("[Spoiler]")
+                    !limpa.startsWith("[Spoiler]")
                 ) {
-                    "[Spoiler] " + linha.trimStart()
-                        .removePrefix("• ").trim()
+                    "[Spoiler] " + limpa
                 } else linha
             }
         }
@@ -40023,6 +40028,14 @@ class ReiIaBrain(
 
             if (containsAny(
                     q, "estava assistindo", "continuar assistindo", "onde parei", "de onde parei",
+                    // seq45: familia continuar/retomar/voltar —
+                    // "como continuo de onde parei" e progresso
+                    // da biblioteca, nunca fora de assunto.
+                    "continuo de onde", "continuar de onde", "retomar de onde",
+                    "voltar de onde parei", "como continuo", "como faco pra continuar",
+                    "como faco para continuar", "quero continuar assistindo",
+                    "continuar o que eu tava vendo", "retomar o que eu tava vendo",
+                    "voltar a assistir", "retomar de onde parei",
                     "onde eu tava", "onde eu estava", "onde parei mesmo", "o que eu tava vendo",
                     "o que eu estava vendo", "tava assistindo o que", "estava assistindo o que",
                     "historico", "assisti recentemente", "ultimos assistidos", "o que assisti",
@@ -40450,7 +40463,12 @@ class ReiIaBrain(
             // pA: recAvoid — avoid da frase + fato guardado; genero
             // explicito da frase vence o fato (sai do avoid).
             val recAvoidGenres = (avoidedGenres(q) + memoryAvoidGenres(memories))
-                .filter { it != genre }.toSet()
+                .filter { it != genre }
+                // seq42: genero que so veio da tag negada sai
+                // do avoid ("sem mecha" exclui a tag Mecha no
+                // AniList, nao toda ficcao cientifica).
+                .filter { it !in avoidTagGenresOf(q) }
+                .toSet()
             val requestedQty = if (Regex("""-\d""").containsMatchIn(rawQuestion)) -1 else parseQuantity(q)
             if (requestedQty != null && requestedQty <= 0) {
                 return ReiIaReply(
@@ -40471,8 +40489,9 @@ class ReiIaBrain(
                 "shoujo" to "Romance", "josei" to "Romance",
                 "shounen" to "Action", "seinen" to "Drama",
                 "porrada" to "Action", "chororo" to "Drama",
-                "isekai" to "Fantasy", "mecha" to "Sci-Fi",
-                "escolar" to "Slice of Life", "fofinho" to "Slice of Life",
+                // seq42: isekai/mecha/escolar sairam daqui —
+                // tag_not_in filtra de verdade no AniList.
+                "fofinho" to "Slice of Life",
             ).firstOrNull { (alias, aliasGenre) ->
                 aliasGenre == genre && Regex(
                     """\b(sem|nao quero|nada de|evita) $alias\b""",
@@ -40517,6 +40536,13 @@ class ReiIaBrain(
                 ) append(
                     "Pouco conhecido eu só consigo filtrar pela popularidade do AniList; na sua biblioteca separei sem esse filtro. ",
                 )
+                // seq42: tema-tag na biblioteca declara, nunca
+                // finge filtro que o cadastro local nao tem.
+                tagLabelOf(q, null)?.let { tema ->
+                    if (mainSource == "library" || bothSources) append(
+                        "Tema $tema eu só consigo filtrar pela tag do AniList; na sua biblioteca separei pelo gênero mais perto. ",
+                    )
+                }
                 if ((c0.finishedOnly || c0.releasingOnly) &&
                     (mainSource == "library" || bothSources)
                 ) append(
@@ -41452,7 +41478,9 @@ class ReiIaBrain(
                 val got = if (pairWantsLibrary) {
                     (gateway.recomendar(null, pairGenre, shortOnly, takeQty, seenLocal, longOnly, recAvoidGenres - setOfNotNull(pairGenre), null, /* pA: pares avoid proprio */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */) as? AiResult.Ok)?.value.orEmpty()
                 } else {
-                    (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, recAvoidGenres - setOfNotNull(pairGenre), bemAvaliado, /* pA: par ani avoid */ null, poucoConhecido = constraints.poucoConhecido, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */) as? AiResult.Ok)?.value.orEmpty()
+                    (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, recAvoidGenres - setOfNotNull(pairGenre), bemAvaliado, /* pA: par ani avoid */ null, poucoConhecido = constraints.poucoConhecido, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly, /* pA: passa params */
+                    tags = tagsOf(q, pairGenre), avoidTags = avoidTagsOf(q), // seq42
+                ) as? AiResult.Ok)?.value.orEmpty()
                 }
                 multiCards += got
                 deliveredPairs += Triple(got.size, pairGenre, pairWantsLibrary)
@@ -41674,7 +41702,9 @@ class ReiIaBrain(
                     listOfNotNull(aniExtra)
                 }
             val localCards = (gateway.recomendar(null, localGenre, shortOnly, localQty, excludeLocal, longOnly, recAvoidGenres - setOfNotNull(localGenre), localExtra, extraGenres = localExtras, /* pAIfix: gateway todos local */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
-            val aniCards = (gateway.recomendarAniList(aniGenre, trending, shortOnly, null, aniQty, excludeAni, longOnly, recAvoidGenres - setOfNotNull(aniGenre), bemAvaliado, aniExtra, extraGenres = aniExtras, /* pAIfix: gateway todos ani */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
+            val aniCards = (gateway.recomendarAniList(aniGenre, trending, shortOnly, null, aniQty, excludeAni, longOnly, recAvoidGenres - setOfNotNull(aniGenre), bemAvaliado, aniExtra, extraGenres = aniExtras, /* pAIfix: gateway todos ani */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly,
+                tags = tagsOf(q, null), avoidTags = avoidTagsOf(q), // seq42
+            ) as? AiResult.Ok)?.value.orEmpty()
             val all = localCards + aniCards
             if (all.isNotEmpty()) {
                 // pAG: misto pendente generos —
@@ -41928,6 +41958,7 @@ class ReiIaBrain(
             maxEpisodes = constraints.maxEpisodes,
             movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */,
             poucoConhecido = constraints.poucoConhecido, // seq15: faixa
+            tags = tagsOf(q, null), avoidTags = avoidTagsOf(q), // seq42
         )
         return when (result) {
             is AiResult.Ok -> ReiIaReply(
@@ -41948,6 +41979,8 @@ class ReiIaBrain(
                     // seq15: entrega nomeia a faixa e a fonte.
                     constraints.poucoConhecido && effectiveGenre != null ->
                         "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)} pouco conhecidos, fora da sua biblioteca, pelo AniList:"
+                    tagLabelOf(q, null) != null ->
+                        "Separei ${result.value.size} opções de ${tagLabelOf(q, null)} do AniList, fora da sua biblioteca:"
                     effectiveGenre != null -> listOf(
                         "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)}" +
                             (if (shortOnly) " curtinhos" else "") +
@@ -44094,10 +44127,22 @@ class ReiIaBrain(
             q, "dublador", "dubladora", "quem dubla", "voz do",
             "voz da", "elenco", "quantos anos", "idade d",
         )
+        // seq46: pedido nu "personagens de Naruto" /
+        // "me mostra os personagens de X" / "elenco de X"
+        // tambem e factual de personagens (antes so com
+        // quem/quais/qual antes, o resto caia em nao achei).
+        // Ancorado: recomendacao "anime com personagens
+        // fortes" nao tem de/do/da + titulo e nao entra.
+        val personagensNu = Regex(
+            """^(?:me )?(?:mostra|mostrar|lista|listar|quero ver|ver)?\s*(?:os |as |o |a )?(?:personagens(?: principais)?|protagonistas|elenco(?: principal)?) (?:de|do|da|em) \S""",
+        ).containsMatchIn(q) && !containsAny(
+            q, "dublador", "dubladora", "quem dubla", "voz do",
+            "voz da", "quantos anos", "idade d",
+        )
         val protagonistaPlural = Regex(
             """\b(?:protagonistas|personagens(?: principais)?|elenco)\b|quem sao\b""",
         ).containsMatchIn(q)
-        val factual = protagonistaQ || containsAny(
+        val factual = protagonistaQ || personagensNu || containsAny(
             q, "quantas temporadas", "que ano saiu", "que ano lancou", "ano de lancamento",
             "ja acabou", "ja terminou", "ainda esta lancando", "ainda lanca",
             "ja acabou de lancar", "acabou de lancar", "ja terminou de lancar",
@@ -44347,7 +44392,7 @@ class ReiIaBrain(
                         else -> return semDado
                     }
                     if (principais.isEmpty()) return semDado
-                    return if (protagonistaPlural) {
+                    return if (protagonistaPlural || personagensNu) {
                         "Os personagens principais de ${card.title}, " +
                             "pelo AniList, são " +
                             principais.take(5)
@@ -44362,7 +44407,7 @@ class ReiIaBrain(
                             } else ""
                     }
                 }
-                val wantsProtagonista = protagonistaQ
+                val wantsProtagonista = protagonistaQ || personagensNu
                 val factualWants = listOf(
                     wantsStatus, wantsEpisodes, wantsSeasons,
                     wantsStudio, wantsYear, wantsGenre,
@@ -45059,8 +45104,17 @@ class ReiIaBrain(
             }
         // Invertido: "frieren tem quantos episodios" — título antes.
         Regex("""^(.+?) (?:tem quantos episodios|quantos episodios tem|onde parei|quantos faltam)\b""")
-            .find(q)?.groupValues?.get(1)?.let {
-                cleanCommunityTitle(it)?.let { t -> return t }
+            .find(q)?.groupValues?.get(1)?.let { left ->
+                // seq45: "como continuo de onde parei" — a
+                // moldura (como/continuo/quero/de) nao e titulo;
+                // sem isto o branch de continuar era pulado.
+                if (!containsAny(
+                        left, "como", "continuo", "continuar",
+                        "quero", "onde", "retomar", "voltar",
+                    ) && !left.endsWith(" de")
+                ) {
+                    cleanCommunityTitle(left)?.let { t -> return t }
+                }
             }
         val patterns = listOf(
             "quantos faltam de ", "quantos faltam em ", "onde parei em ", "onde parei de ",
@@ -45447,6 +45501,75 @@ class ReiIaBrain(
      * sem-pedido nunca disparava e o moodReply
      * empurrava card. Genero de verdade na frase
      * ("to triste, quero drama") continua contando. */
+    // seq42: tema que no AniList e TAG, nao genero (mecha,
+    // isekai, escolar, demografia, samurai...). Alias ->
+    // (genero proximo, tag AniList). Sem isto "mecha bom"
+    // virava Sci-Fi generico. Lista fechada e curta: tag
+    // errada no tag_in volta vazio, entao so tag conhecida.
+    private val tagAliases = mapOf(
+        "mecha" to ("Sci-Fi" to "Mecha"),
+        "mechas" to ("Sci-Fi" to "Mecha"),
+        "robo gigante" to ("Sci-Fi" to "Mecha"),
+        "robos gigantes" to ("Sci-Fi" to "Mecha"),
+        "isekai" to ("Fantasy" to "Isekai"),
+        "isekais" to ("Fantasy" to "Isekai"),
+        "escolar" to ("Slice of Life" to "School"),
+        "escolares" to ("Slice of Life" to "School"),
+        "shounen" to ("Action" to "Shounen"),
+        "shonen" to ("Action" to "Shounen"),
+        "shoujo" to ("Romance" to "Shoujo"),
+        "seinen" to ("Drama" to "Seinen"),
+        "josei" to ("Romance" to "Josei"),
+        "samurai" to ("Action" to "Samurai"),
+        "samurais" to ("Action" to "Samurai"),
+        "ninja" to ("Action" to "Ninja"),
+        "ninjas" to ("Action" to "Ninja"),
+        "vampiro" to ("Supernatural" to "Vampire"),
+        "vampiros" to ("Supernatural" to "Vampire"),
+        "zumbi" to ("Horror" to "Zombie"),
+        "zumbis" to ("Horror" to "Zombie"),
+        "cyberpunk" to ("Sci-Fi" to "Cyberpunk"),
+        "magia" to ("Fantasy" to "Magic"),
+        "culinaria" to ("Slice of Life" to "Food"),
+        "artes marciais" to ("Action" to "Martial Arts"),
+        "garota magica" to ("Fantasy" to "Mahou Shoujo"),
+        "mahou shoujo" to ("Fantasy" to "Mahou Shoujo"),
+        "magical girl" to ("Fantasy" to "Mahou Shoujo"),
+    )
+
+    private fun tagHit(q: String, alias: String): Int =
+        Regex("""\b""" + Regex.escape(alias) + """\b""")
+            .find(q)?.range?.first ?: -1
+
+    /** Tags pedidas (positivas). [genre] filtra pelo genero
+     *  proximo (pares: "2 mecha e 3 romance" nao cola Mecha
+     *  no par de romance); null = todas as pedidas. */
+    private fun tagsOf(q: String, genre: String?): List<String> =
+        tagAliases.entries.filter { (alias, mapped) ->
+            (genre == null || mapped.first == genre) &&
+                tagHit(q, alias).let { it >= 0 && !negatedBefore(q, it) }
+        }.map { it.value.second }.distinct()
+
+    /** Tags negadas ("sem mecha"): exclui a tag, nao o genero. */
+    private fun avoidTagsOf(q: String): List<String> =
+        tagAliases.entries.filter { (alias, _) ->
+            tagHit(q, alias).let { it >= 0 && negatedBefore(q, it) }
+        }.map { it.value.second }.distinct()
+
+    /** Generos que so entraram no avoid pela tag negada. */
+    private fun avoidTagGenresOf(q: String): Set<String> =
+        tagAliases.entries.filter { (alias, _) ->
+            tagHit(q, alias).let { it >= 0 && negatedBefore(q, it) }
+        }.map { it.value.first }.toSet()
+
+    /** Rotulo pt do tema pedido ("mecha"), p/ entrega nao
+     *  chamar mecha de ficcao cientifica generica. */
+    private fun tagLabelOf(q: String, genre: String?): String? =
+        tagAliases.entries.firstOrNull { (alias, mapped) ->
+            (genre == null || mapped.first == genre) &&
+                tagHit(q, alias).let { it >= 0 && !negatedBefore(q, it) }
+        }?.key
+
     private fun genreOfSemHumor(q: String): String? =
         genreOf(
             q.replace(

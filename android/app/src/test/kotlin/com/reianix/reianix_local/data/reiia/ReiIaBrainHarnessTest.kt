@@ -191,7 +191,8 @@ class ReiIaBrainHarnessTest {
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { it.statusLabel != "NOT_YET_RELEASED" && (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+        tags: List<String>, avoidTags: List<String>, // seq42
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { it.statusLabel != "NOT_YET_RELEASED" && (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -9736,6 +9737,90 @@ class ReiIaBrainHarnessTest {
             assertEquals("padrao 3: ${r.text}", 3, r.cards.size)
         }
         println("HARNESS item4-chorar-heranca PASS")
+    }
+
+    // seq42-52 (build 10634, A15): familias inteiras.
+    @Test
+    fun `seq42-52 mecha forum continuar personagens opiniao`() {
+        // seq42: mecha e TAG AniList, nao Sci-Fi generico.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw, "me recomenda mecha bom")
+            assertTrue("mecha cards ${r.text}", r.cards.isNotEmpty())
+            assertTrue("mecha tag ${gw.calls}",
+                gw.calls.any { it.contains("tagsAni:") && it.contains("Mecha") })
+            assertTrue("mecha rotulo ${r.text}",
+                r.text.contains("mecha", true))
+        }
+        run { // primo isekai + sem mecha exclui tag, nao genero
+            val gw = FakeGateway()
+            ask(gw, "recomenda 3 isekai de fora")
+            assertTrue("isekai tag ${gw.calls}",
+                gw.calls.any { it.contains("Isekai") })
+            val gw2 = FakeGateway()
+            ask(gw2, "recomenda ficcao sem mecha de fora")
+            assertTrue("sem mecha avoidTag ${gw2.calls}",
+                gw2.calls.any {
+                    it.contains("avoidTagsAni:") && it.contains("Mecha")
+                })
+            assertFalse("sem mecha nao mata Sci-Fi ${gw2.calls}",
+                gw2.calls.any {
+                    it.startsWith("avoidAni:") && it.contains("Sci-Fi")
+                })
+        }
+        // seq44: titulo de forum [Spoilers] nao duplica prefixo.
+        run {
+            val gw = FakeGateway()
+            gw.threadTitle =
+                "[Spoilers] Frieren - Episode 11 Discussion"
+            val r = ask(gw, "o que falam de Frieren no forum")
+            assertFalse("spoiler duplicado ${r.text}",
+                r.text.contains("[Spoiler] [Spoiler]") ||
+                    r.text.contains("[Spoilers]"))
+        }
+        // seq45: continuar de onde parei e progresso, nao fronteira.
+        for (q in listOf(
+            "como continuo de onde parei",
+            "como faco pra continuar de onde parei",
+            "quero continuar assistindo",
+            "retomar de onde parei",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, q)
+            assertTrue("continuar [$q] calls=${gw.calls} texto=${r.text}",
+                gw.calls.contains("continuar") && r.cards.isNotEmpty())
+        }
+        // seq46: personagens nu + primos.
+        for (q in listOf(
+            "personagens de Naruto",
+            "me mostra os personagens de Naruto",
+            "elenco de Naruto",
+            "personagens principais de Naruto",
+        )) {
+            val gw = FakeGateway()
+            gw.factualCards = listOf(
+                AiAnimeCard(0, "Naruto", 2002,
+                    listOf("Action"), "8.0", aniListId = 20),
+            )
+            val r = ask(gw, q)
+            assertTrue("personagens [$q] calls=${gw.calls} texto=${r.text}",
+                gw.calls.any { it.startsWith("personagens:") } &&
+                    r.text.contains("Luffy"))
+        }
+        // seq50: opiniao com veredito + motivo, card da obra.
+        run {
+            val gw = FakeGateway()
+            gw.notaScore = 85
+            val r = ask(gw, "o que voce acha de Jujutsu Kaisen")
+            assertTrue("opiniao veredito ${r.text}",
+                r.text.contains("vale a pena", true))
+            assertTrue("opiniao card ${r.cards}",
+                r.cards.isNotEmpty() &&
+                    r.cards.none {
+                        it.title.endsWith(" PV", true)
+                    })
+        }
+        println("HARNESS seq42-52 PASS")
     }
 }
 

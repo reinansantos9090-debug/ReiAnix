@@ -183,6 +183,11 @@ interface ReiIaGateway {
         startedOnly: Boolean = false, // pC: gw startedOnly
         // seq15: pouco conhecido = faixa de popularidade AniList.
         poucoConhecido: Boolean = false,
+        // seq42: tag AniList (Mecha/Isekai/School/demografia)
+        // alem do genero; avoidTags = "sem mecha" sem matar
+        // o genero inteiro. Lista fechada do cerebro.
+        tags: List<String> = emptyList(),
+        avoidTags: List<String> = emptyList(),
     ): AiResult<List<AiAnimeCard>>
 
     suspend fun parecidosAniList(
@@ -663,7 +668,23 @@ class AiLibraryGateway(
         for (variant in ReiIaFuzzy.searchTermVariants(clean)) {
             when (val r = deps.aniListIntegrationService.search(variant, (cap + 4).coerceAtMost(12))) {
                 is AniListResult.Success -> {
-                    val cards = r.value.map { aniListCard(it, language) }
+                    // seq50: card PV (format MUSIC / titulo
+                    // "... PV|Trailer|Teaser") vencia a
+                    // resolucao e matava nota/opiniao da obra.
+                    // Fora da lista do Rei, salvo pedido
+                    // explicito; se so houver PV, mantem (nunca
+                    // inventa vazio).
+                    val querPv = Regex(
+                        """\b(pv|trailer|teaser|promo)\b""",
+                    ).containsMatchIn(normalize(clean))
+                    val semPv = if (querPv) r.value else r.value.filter {
+                        it.format?.uppercase() != "MUSIC" &&
+                            !Regex(
+                                """(?i)\b(pv|trailer|teaser|promotional video)\s*$""",
+                            ).containsMatchIn(it.preferredTitle.trim())
+                    }
+                    val cards = semPv.ifEmpty { r.value }
+                        .map { aniListCard(it, language) }
                     if (cards.isNotEmpty()) {
                         // Re-ranqueia pelo parecido com o pedido só quando há
                         // casamento confiável; romaji legítimo mantém a
@@ -727,11 +748,13 @@ class AiLibraryGateway(
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
+        tags: List<String>, avoidTags: List<String>, // seq42
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":score=$scoreSort:pouco=$poucoConhecido:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
-            "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly", // pD: cache unfinished pE: cache started
+            "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly" +
+            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}", // seq42: tag na chave
     ) {
         recomendarAniListUncached(
             genre, trending, shortOnly, excludeAniListId, limit,
@@ -747,6 +770,7 @@ class AiLibraryGateway(
             startedOnly, // pAIfix: discover sem duplicado
             // pAI: gw repassa extras discover.
             poucoConhecido = poucoConhecido, // seq15
+            tags = tags, avoidTags = avoidTags, // seq42
         )
     }
 
@@ -770,6 +794,8 @@ class AiLibraryGateway(
         releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
         startedOnly: Boolean = false, // pC: gw startedOnly
         poucoConhecido: Boolean = false, // seq15: faixa popularidade
+        tags: List<String> = emptyList(), // seq42
+        avoidTags: List<String> = emptyList(),
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // pD: hasFilters discover — status/sem-filme ampliam o pool.
@@ -781,7 +807,8 @@ class AiLibraryGateway(
             finishedOnly || releasingOnly || startedOnly ||
             shortOnly || longOnly || !extraGenre.isNullOrBlank() ||
             extraGenres.isNotEmpty() || avoidGenres.isNotEmpty() ||
-                poucoConhecido // seq15: faixa amplia o pool igual
+                poucoConhecido || tags.isNotEmpty() || // seq42
+                avoidTags.isNotEmpty() // seq15: faixa amplia o pool igual
             // pAI: hasFilters discover extras
         val sort = when {
             // seq15: pouco conhecido ordena por nota DENTRO da
@@ -825,6 +852,7 @@ class AiLibraryGateway(
                 // sobre o topo famoso.
                 popularityLesser = if (poucoConhecido) POUCO_CONHECIDO_TETO else null,
                 popularityGreater = if (poucoConhecido) POUCO_CONHECIDO_PISO else null,
+                tags = tags, avoidTags = avoidTags, // seq42
             )) {
                 is AniListResult.Success -> {
                     for (anime in r.value) {
@@ -1664,6 +1692,11 @@ class AiLibraryGateway(
         out = Regex("(?i)\\bspoilers?\\b").replace(out) {
             if (it.value.first().isUpperCase()) "Spoiler" else "spoiler"
         }
+        // seq44: prefixo repetido ([Spoiler] [Spoiler] ...)
+        // colapsa num so, em qualquer caixa/plural.
+        out = Regex("(?i)(\\[spoilers?\\]\\s*)+")
+            .replace(out) { "[Spoiler] " }
+            .trim()
         return out
     }
 
