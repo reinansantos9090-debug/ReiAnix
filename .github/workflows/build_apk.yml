@@ -444,47 +444,46 @@ jobs:
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=4"
         run: |
           set -euo pipefail
-          gradle -p android --no-daemon --console=plain --stacktrace \
-            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
-            -PreianixEnableR8=true \
-            -PreianixBuildVersion="0.2.1" \
-            :app:assembleRelease
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # PR: release + reiTest + chooser tests numa invocacao so, para as
+            # variantes compilarem em paralelo (workers=4) em vez de tres
+            # invocacoes sequenciais recompilando a mesma fonte main.
+            # Cache ja restaurava (826 MB deps no run 10702); o custo era
+            # compileKotlin ~130s x3 + lintVitalAnalyze ~179s x2 em serie.
+            until=$(grep -o 'REI_TEST_UNTIL_EPOCH_S", "[0-9]*L"' android/app/build.gradle.kts | grep -o '[0-9]*')
+            now=$(date +%s)
+            echo "REI_TEST_UNTIL_EPOCH_S=$until now=$now"
+            if [ -z "$until" ] || [ "$until" -le $((now + 604800)) ]; then
+              echo "::error::Modo teste do Rei vencido ou vencendo em <7 dias (until=$until now=$now). Atualize REI_TEST_UNTIL_EPOCH_S."
+              exit 1
+            fi
+            gradle -p android --no-daemon --console=plain --stacktrace --max-workers=4 \
+              -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
+              -PreianixEnableR8=true \
+              -PreianixBuildVersion="0.2.1" \
+              :app:assembleRelease :app:assembleReiTest \
+              -x :app:lintVitalReiTest
+            # lintVitalReiTest fora: mesma fonte main do release (lint do
+            # release continua rodando); reiTest so adiciona 3 arquivos.
+            # Chooser tests sairam daqui: rodam no workflow JVM em paralelo.
+          else
+            gradle -p android --no-daemon --console=plain --stacktrace --max-workers=4 \
+              -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
+              -PreianixEnableR8=true \
+              -PreianixBuildVersion="0.2.1" \
+              :app:assembleRelease
+          fi
 
-      - name: Explicitly verify release Kotlin compilation
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
-        shell: bash
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
-        run: |
-          set -euo pipefail
-          gradle -p android --no-daemon --console=plain \
-            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
-            -PreianixEnableR8=true \
-            -PreianixBuildVersion="0.2.1" \
-            :app:compileReleaseKotlin
 
       - name: Build Rei test-mode APK (PR only, fora da loja)
         if: github.event_name == 'pull_request'
         shell: bash
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
           set -euo pipefail
-          until=$(grep -o 'REI_TEST_UNTIL_EPOCH_S", "[0-9]*L"' android/app/build.gradle.kts | grep -o '[0-9]*')
-          now=$(date +%s)
-          echo "REI_TEST_UNTIL_EPOCH_S=$until now=$now"
-          if [ -z "$until" ] || [ "$until" -le $((now + 604800)) ]; then
-            echo "::error::Modo teste do Rei vencido ou vencendo em <7 dias (until=$until now=$now). Atualize REI_TEST_UNTIL_EPOCH_S."
-            exit 1
-          fi
-          gradle -p android --no-daemon --console=plain --stacktrace \
-            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
-            -PreianixEnableR8=true \
-            -PreianixBuildVersion="0.2.1" \
-            :app:assembleReiTest
+          # assembleReiTest ja rodou na invocacao combinada acima (PR).
           mkdir -p build
           cp android/app/build/outputs/apk/reiTest/app-reiTest.apk build/ReiAnix-rei-teste.apk
           sha256sum build/ReiAnix-rei-teste.apk > build/ReiAnix-rei-teste.apk.sha256
@@ -510,19 +509,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Test native Android external-player chooser
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
-        shell: bash
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
-        run: |
-          set -euo pipefail
-          gradle -p android --no-daemon --console=plain \
-            :app:testDebugUnitTest --tests com.reianix.reianix_local.player.ExternalVideoChooserTest \
-            --tests com.reianix.reianix_local.player.SeekPreviewPolicyTest \
-            --tests com.reianix.reianix_local.player.PlayerEnhancementPolicyTest \
-            --tests com.reianix.reianix_local.PlayerLocalMetadataStoreTest \
-            --tests com.reianix.reianix_local.ReiAnixSettingsContractTest
 
       - name: Locate APK
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)

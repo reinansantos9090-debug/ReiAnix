@@ -141,6 +141,8 @@ jobs:
               --tests com.reianix.reianix_local.data.anilist.AniListOAuthRequestTest \
               --tests com.reianix.reianix_local.data.backup.ReiAnixProtectedBackupTest \
               --tests com.reianix.reianix_local.player.ExternalVideoChooserTest \
+              --tests com.reianix.reianix_local.player.SeekPreviewPolicyTest \
+              --tests com.reianix.reianix_local.player.PlayerEnhancementPolicyTest \
               --tests com.reianix.reianix_local.data.tracemoe.TraceMoeIdentityConsensusTest \
               --tests 'com.reianix.reianix_local.data.sqlite.ReiAnixSqliteRepositoryRuntimeTest.searchCombinedResultWindowMatchesTwoPagesAndPreservesAllItems' \
               --tests 'com.reianix.reianix_local.data.sqlite.ReiAnixSqliteRepositoryRuntimeTest.traceMoeCanReplaceAnIncorrectAutomaticAssociationAndRefreshItsCover' \
