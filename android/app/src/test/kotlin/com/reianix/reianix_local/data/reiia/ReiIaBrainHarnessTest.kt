@@ -187,7 +187,7 @@ class ReiIaBrainHarnessTest {
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; if (poucoConhecido) calls += "poucoConhecido"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; if (poucoConhecido) calls += "poucoConhecido"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -9289,6 +9289,60 @@ class ReiIaBrainHarnessTest {
                 gwAutor.calls.none { it.startsWith("personagens:") },
         )
         println("HARNESS frente1-protagonista PASS")
+    }
+
+    // A15 seq6/seq8 (2026-12-25): curto pra assistir hoje
+    // nao e recorte nem qtd 1; triste+leve = 3 levinhos.
+    @Test
+    fun `a15 curto hoje e triste leve`() {
+        val gw = FakeGateway()
+        val r6 = ask(gw,
+            "me recomenda um anime curto pra assistir hoje fora da biblioteca")
+        assertFora(r6, 3, "seq6")
+        assertFalse("seq6 sem recorte: ${r6.text}",
+            r6.text.contains("recorte", true))
+        assertTrue("seq6 curto: ${gw.calls}",
+            gw.calls.contains("curtoAni:true"))
+        val gw8 = FakeGateway()
+        val r8 = ask(gw8,
+            "to triste hoje me recomenda algo leve")
+        assertEquals("seq8 cards: ${r8.text}", 3, r8.cards.size)
+        assertTrue("seq8 acolhe: ${r8.text}",
+            r8.text.contains("Poxa", true))
+        assertTrue("seq8 comedia curta sem acao: ${gw8.calls}",
+            gw8.calls.contains("generoAni:Comedy") &&
+                gw8.calls.contains("curtoAni:true") &&
+                gw8.calls.any {
+                    it.startsWith("avoidAni:") &&
+                        it.contains("Action")
+                })
+        println("HARNESS a15-seq6-seq8 PASS")
+    }
+
+    // A15 seq9: me fala 5 acao -> mais 5 continua acao.
+    @Test
+    fun `a15 me fala acao mais cinco`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "me fala 5 animes de acao fora da biblioteca",
+            session)
+        session = s1
+        assertFora(r1, 5, "seq9 turno1")
+        assertTrue("seq9 acao: ${gw.calls}",
+            gw.calls.contains("generoAni:Action"))
+        gw.calls.clear()
+        val (r2, _) = turn(gw, "mais 5", session)
+        assertFora(r2, 5, "seq9 mais")
+        assertTrue("seq9 mais acao: ${gw.calls}",
+            gw.calls.contains("generoAni:Action"))
+        assertFalse("seq9 sem comedia: ${gw.calls}",
+            gw.calls.contains("generoAni:Comedy"))
+        assertTrue("seq9 sem repetir",
+            r2.cards.none { c ->
+                r1.cards.any { it.title == c.title }
+            })
+        println("HARNESS a15-seq9 PASS")
     }
 
 }

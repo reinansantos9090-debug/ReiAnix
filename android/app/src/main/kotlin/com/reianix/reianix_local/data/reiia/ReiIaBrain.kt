@@ -5350,24 +5350,36 @@ class ReiIaBrain(
                 val novo = synthesizeRecommend(
                     personality, session, memories,
                     memoryEnabled,
+                    // A15 seq8: triste+leve = padrao 3
+                    // levinhos curtos, nunca 1 card de
+                    // acao longa com tag de comedia.
                     quantity = parseQuantity(
                         clausulaPedidoHumor,
-                    ) ?: 1,
+                    ) ?: REI_DEFAULT_CARDS,
                     // Genero explicito do pedido vence
                     // o leve fixo; gatilho nao e genero.
-                    genre = generoPedido ?: "Romance",
+                    genre = generoPedido ?: "Comedy",
                     source = sourceOf(
                         clausulaPedidoHumor,
                     ) ?: ctx.source ?: "anilist",
-                    seedTitle = null, shortOnly = false,
+                    seedTitle = null, shortOnly = true,
                     longOnly = false, trending = false,
                     excludeShown = true,
+                    avoidGenres = if (
+                        generoPedido == null ||
+                        generoPedido == "Comedy"
+                    ) {
+                        setOf(
+                            "Action", "Drama", "Horror",
+                            "Thriller", "Psychological",
+                        )
+                    } else emptySet(),
                 )
                 if (novo.cards.isNotEmpty()) {
                     return novo.copy(
                         text = "Poxa, entendi. " +
                             if (generoPedido == null) {
-                                "Separei um levinho " +
+                                "Separei uns levinhos " +
                                     "pra distrair a " +
                                     "cabeça: "
                             } else {
@@ -20705,8 +20717,9 @@ class ReiIaBrain(
                 // pP: finalidade pessoa qualquer — pra
                 // assistir/ver com pessoa qualquer declara
                 // o recorte igual a com meu filho (fam.6).
-                "assistir com", "ver com", "pra assistir",
-                "para assistir", "com minha mae",
+                // A15 seq6: "pra assistir hoje" e
+                // ocasiao, nao recorte sem campo.
+                "assistir com", "ver com", "com minha mae",
                 "com meu pai", "com minha familia",
             )
         ) {
@@ -33278,7 +33291,17 @@ class ReiIaBrain(
         // e selecao de N viram a forma que o resto le, na
         // MESMA entrada que corte de negacao e sufixo leem
         // (QA7/8/9); quantificador falado vizinho idem.
+        // A15 seq9: "me fala 5 animes de acao fora da
+        // biblioteca" e entrega igual a "manda 5...";
+        // sem canonizar, o turno nao grava genero/fonte
+        // e o "mais 5" continua no genero velho.
+        // So com rabo de recomendacao (qtd/animes/
+        // opcoes): "me fala de X" segue comunidade.
         var cur = q.replace(
+            Regex(
+                """^(?:me fala|fala) (?=\d|uns |umas |animes\b|opcoes\b)""",
+            ), "manda ",
+        ).replace(
             Regex(
                 """\b(?:uma? )?selecao de (?=\d)""",
             ), "",
@@ -36279,6 +36302,12 @@ class ReiIaBrain(
         val tokens = q.split(" ").filter { it.isNotBlank() }
         val qty = parseQuantity(q)
         val hasCardsHistory = session.history.any { it.cards.isNotEmpty() }
+        // A15 seq9: ctx sem genero nao cai no favorito;
+        // genero explicito da ultima pergunta manda.
+        val historyGenreCont = userQuestions(session)
+            .asReversed().firstNotNullOfOrNull {
+                genreOf(normalizeInformal(it))
+            }
         // Gênero negado: "romance nao" / "sem romance" / "nao quero acao,
         // comedia" — nunca repete o gênero rejeitado.
         val negGenre = avoidedGenre(q) ?: genreOf(q)?.takeIf {
@@ -36376,7 +36405,7 @@ class ReiIaBrain(
             return synthesizeRecommend(
                 personality, session, memories, memoryEnabled,
                 quantity = bareQty.coerceIn(1, REI_MAX_CARDS),
-                genre = ctx.genre,
+                genre = ctx.genre ?: historyGenreCont,
                 source = sourceOf(q) ?: ctx.source ?: "anilist",
                 seedTitle = ctx.seedTitle, shortOnly = ctx.shortOnly,
                 longOnly = ctx.longOnly, trending = ctx.trending,
@@ -36422,7 +36451,8 @@ class ReiIaBrain(
             return synthesizeRecommend(
                 personality, session, memories, memoryEnabled,
                 quantity = qty ?: ctx.lastQuantity ?: REI_DEFAULT_CARDS,
-                genre = genreOf(q) ?: ctx.genre, source = src,
+                genre = genreOf(q) ?: ctx.genre ?: historyGenreCont,
+                source = src,
                 seedTitle = if (genreOf(q) != null) null else ctx.seedTitle,
                 shortOnly = ctx.shortOnly || "curt" in q,
                 longOnly = ctx.longOnly || "longo" in q,
@@ -37347,8 +37377,10 @@ class ReiIaBrain(
             append("recomenda ")
                 .append(quantity.coerceAtLeast(1))
                 .append(" animes")
+            // A15 seq9: genero explicito nao some atras
+            // da seed velha no pedido interno.
+            if (genrePtName != null) append(" de ").append(genrePtName)
             if (seedTitle != null) append(" parecido com ").append(seedTitle)
-            else if (genrePtName != null) append(" de ").append(genrePtName)
             if (trending) append(" em alta")
             if (bemAvaliado) append(" bem avaliados")
             if (shortOnly) append(" curtinho")
@@ -39483,7 +39515,12 @@ class ReiIaBrain(
         // N + substantivo (não episódios/temporada/anos)
         // pD: qty N substantivo — "four horror"/"dos romances" contam.
         Regex("""\b$qnum (animes|anime|opcoes|opcao|recomendacoes|resultados|favoritos|filmes|filme|romances|romance|acoes|acao|dramas|drama|comedias|comedia|terrores|terror|fantasias|fantasia|aventuras|aventura|misterio|misterios|detetive|detetives|suspenses|esportes|esporte|musicas|musica|sobrenaturais|sobrenatural|porrada|porradaria|porradarias|gore|chororo|fofinho|fofinha|fofinhos|fofinhas|titulos|horror|comedy|comedies|action|fantasy|mystery|adventure|sports|music|supernatural|thriller|accion|options|recommendations|de romance|de acao|de drama|de comedia|de terror|de fantasia|de aventura|de porrada|de porradaria|de gore|de chororo|de vida real)\b""")
-            .find(q)?.let {
+            // A15 seq6: "um anime" e artigo (padrao 3),
+            // nao quantidade 1; "1 anime"/"um romance"
+            // seguem valendo.
+            .findAll(q).firstOrNull {
+                it.value !in setOf("um anime", "uma anime")
+            }?.let {
                 // seq15: "um romance pouco conhecido" — um e artigo
                 // do pedido de descoberta, nao quantidade 1; sem
                 // numero falado vale o padrao (3). "so um" continua
@@ -43309,7 +43346,22 @@ class ReiIaBrain(
                 !containsAny(mq, "bem avaliado", "bem avaliados"),
             excludeShown = true,
             // p20: moodAvoids final (treinopro-r5b#3).
-            avoidGenres = moodAvoids,
+            // A15 seq8: triste/leve sem genero pesado
+            // explicito evita acao longa com tag comedia.
+            avoidGenres = moodAvoids + if (
+                (explicitGenre == null ||
+                    explicitGenre in setOf(
+                        "Comedy", "Slice of Life",
+                    )) && containsAny(
+                    mq, "triste", "pra baixo", "para baixo",
+                    "algo leve", "bem leve",
+                )
+            ) {
+                setOf(
+                    "Action", "Drama", "Horror",
+                    "Thriller", "Psychological",
+                )
+            } else emptySet(),
             bemAvaliado = bemAvaliadoOf(q),
             extraConstraints = constraintText(q),
         )
