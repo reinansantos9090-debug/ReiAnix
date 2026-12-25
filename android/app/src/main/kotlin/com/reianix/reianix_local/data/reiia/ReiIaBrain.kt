@@ -1010,19 +1010,18 @@ class ReiIaBrain(
             // quem/nome/apresentacao nao duplicam texto
             // longo fora do molde; criador mantem o
             // "fui criado" que a pergunta pede.
+            val criador = containsAny(
+                q, "criou", "fez", "desenvolveu",
+                "criador", "foi criado",
+            )
             return ReiIaReply(
-                text = when {
+                text = if (criador) CRIADOR_REI else when {
                     q.contains("ia") ||
                         q.contains("robo") ->
                         "Sou uma IA sim — eu sou o Rei, " +
                             "o mascote e assistente " +
                             "virtual do ReiAnix, criado " +
                             "pela equipe do Reinan."
-                    q.contains("criou") ->
-                        "Eu sou o Rei, o mascote e " +
-                            "assistente virtual do " +
-                            "ReiAnix, fui criado pela " +
-                            "equipe do Reinan."
                     else -> IDENTIDADE_REI
                 } + " Leio sua biblioteca local e vejo " +
                     "nota, reviews, fórum e feed da " +
@@ -8422,7 +8421,7 @@ class ReiIaBrain(
                     """programou)(?: voce| o rei)?|""" +
                     """quem e seu criador|seu criador|""" +
                     """(?:voce )?foi criado por quem)$""",
-            ).containsMatchIn(pAPSimples) -> "ident"
+            ).containsMatchIn(pAPSimples) -> "criador"
             Regex(
                 """^(?:ajuda|me ajuda|""" +
                     """preciso de ajuda|quero ajuda|""" +
@@ -8448,11 +8447,13 @@ class ReiIaBrain(
         // antes das partes pesadas (B6).
         val pAPMeta = pAPMetaKind(q)
         val pANCap = pAPMeta == "cap"
-        val pANIdent = pAPMeta == "ident"
+        val pANIdent = pAPMeta == "ident" ||
+            pAPMeta == "criador"
         val pANAjuda = pAPMeta == "ajuda"
         if (pANCap || pANIdent || pANAjuda) {
             return ReiIaReply(
                 when {
+                    pAPMeta == "criador" -> CRIADOR_REI
                     pANIdent ->
                         // Orgulho (Reinan 18:23):
                         // mascote/assistente virtual
@@ -34417,7 +34418,7 @@ class ReiIaBrain(
             ) && !pDReq
         ) {
             return ReiIaReply(
-                "Fui criado pela equipe do Reinan — sou o mascote e assistente virtual do ReiAnix. Quer que eu separe um anime pra hoje?",
+                CRIADOR_REI,
                 chips = defaultChips(),
             )
         }
@@ -44117,7 +44118,7 @@ class ReiIaBrain(
                 "foi o reinan",
             ) ->
                 ReiIaReply(
-                    "Fui criado pela equipe do Reinan: eu sou o Rei, mascote e assistente virtual do ReiAnix. Bora achar um anime bom pra hoje?",
+                    CRIADOR_REI,
                     chips = defaultChips(),
                 )
             containsAny(
@@ -47060,6 +47061,17 @@ class ReiIaBrain(
             "Eu sou o Rei, o mascote e assistente " +
                 "virtual do ReiAnix, criado pela " +
                 "equipe do Reinan."
+
+        // Criador (Reinan 2026-12-25, print A15
+        // build 10676): so quem criou, no que
+        // ajuda e fecha perguntando. Sem mascote.
+        const val CRIADOR_REI =
+            "Fui criado pela equipe do Reinan. " +
+                "Posso te ajudar a achar um anime, " +
+                "ver sua biblioteca e ler nota, " +
+                "reviews, fórum e feed da " +
+                "comunidade do AniList. Como posso " +
+                "te ajudar hoje?"
 
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",
