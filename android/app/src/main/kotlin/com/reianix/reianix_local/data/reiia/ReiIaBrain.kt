@@ -8233,60 +8233,6 @@ class ReiIaBrain(
         }
     }
 
-    // Familia ajuda_app explicacao do ReiAnix (print A15
-    // 2026-12-25 build 10634): saudacao composta nao sequestra
-    // a pergunta. Biblioteca local/player x online/streaming,
-    // AniList metadados/comunidade, direto estilo Nyx sendo Rei.
-    private fun ajudaReiAnixReply(
-        q: String,
-        session: ReiIaSession,
-    ): ReiIaReply? {
-        val pedeExplicacao = containsAny(
-            q, "como o reianix funciona",
-            "como funciona o reianix",
-            "explica como o reianix",
-            "explicar como o reianix",
-            "como o reianix", "o que e o reianix",
-            "oque e o reianix", "pra que serve o reianix",
-            "para que serve o reianix",
-        )
-        val pedeOnline = containsAny(
-            q, "assistir animes online",
-            "assistir anime online", "assistir online aqui",
-            "da pra assistir online", "dar pra assistir online",
-            "tem streaming", "assistir por streaming",
-        ) && containsAny(
-            q, "aqui", "reianix", "nesse app", "neste app",
-            "no app",
-        )
-        if (!pedeExplicacao && !pedeOnline) return null
-        val saudacao = when {
-            "bom dia" in q -> "Bom dia! "
-            "boa tarde" in q -> "Boa tarde! "
-            "boa noite" in q -> "Boa noite! "
-            else -> ""
-        }
-        return ReiIaReply(
-            saudacao +
-                "O ReiAnix é sua biblioteca local: ele " +
-                "organiza os animes que já estão no aparelho " +
-                "e toca esses arquivos no player, lembrando " +
-                "onde você parou. Assistir online aqui não " +
-                "dá — ele não baixa nem transmite episódios. " +
-                "Internet ele usa no AniList pra capas, nota " +
-                "e comunidade. Quer ver sua biblioteca ou " +
-                "que eu recomende algo do AniList?",
-            chips = listOf(
-                "O que tem na minha biblioteca?",
-                "Recomenda um anime no AniList",
-            ),
-            context = session.context.copy(
-                pendingRequest = null,
-                fallbackStreak = 0,
-            ),
-        )
-    }
-
     private suspend fun pAIfixDirectReply(
         q: String,
         session: ReiIaSession,
@@ -8297,7 +8243,6 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply? {
-        ajudaReiAnixReply(q, session)?.let { return it }
         // pAP: direto meta — capacidade/
         // identidade/ajuda simples (com
         // vocativo, pAPMetaKind) responde AQUI,
@@ -23299,11 +23244,16 @@ class ReiIaBrain(
                     )
                 }
             }
-            // Titulo novo + "fala a respeito dele": o titulo da
-            // frase vence o contexto (print build 10595, Lord
-            // apos Oshi respondia Oshi). Sem titulo, pronome
-            // segue no contexto pelos caminhos de sempre.
-            if (Regex("""\b(fala a respeito|o que fala)\b""").containsMatchIn(q) &&
+            // Titulo + "fala a respeito dele" (sem coletivo):
+            // EXPLICAR o titulo (veredito/motivo/nota/card),
+            // nunca so "achei na biblioteca" (erro real A15
+            // seq3 build 10634: Lord apos Oshi). Titulo da
+            // frase vence o contexto (print 10595); sem
+            // titulo, o pronome explica o titulo em foco.
+            if (Regex(
+                    """\b(fala a respeito|o que fala|me fala dele|""" +
+                        """me fala dela|conta a respeito)\b""",
+                ).containsMatchIn(q) &&
                 !containsAny(
                     q, "nota", "review", "resenha", "forum", "feed",
                     "discussao", "topico", "presta", "vale a pena",
@@ -23317,16 +23267,10 @@ class ReiIaBrain(
                     "acham", "comentam", "comentando",
                 )
             ) {
-                val tituloNovo = extractTitleResidual(q)
-                    ?.takeIf { titulo ->
-                        val ctxTitulo = ctx.communityTitle
-                            ?: session.focusTitle
-                        ctxTitulo == null ||
-                            AiLibraryGateway.normalize(titulo) !=
-                                AiLibraryGateway.normalize(ctxTitulo)
-                    }
-                if (tituloNovo != null) {
-                    return bareTitleReply(tituloNovo, session)
+                val tituloExplicar = extractTitleResidual(q)
+                    ?: ctx.communityTitle ?: session.focusTitle
+                if (tituloExplicar != null) {
+                    return explainTitleReply(tituloExplicar, session)
                 }
             }
             // Opinião/vale a pena e humor: entender e responder/agir direto.
@@ -42136,6 +42080,54 @@ class ReiIaBrain(
     }
 
     /**
+     * "Me fala a respeito dele" (sem coletivo): explicar o
+     * titulo de verdade — veredito direto, motivo pelos
+     * generos, nota da comunidade do AniList e card com
+     * capa. Nunca so "achei na sua biblioteca" (erro real
+     * A15 seq3, build 10634) e nunca sinopse crua em
+     * ingles. Sem nota/sem card, o texto honesto da
+     * consulta passa intacto (motivo exato, sem inventar).
+     */
+    private suspend fun explainTitleReply(
+        term: String,
+        session: ReiIaSession,
+    ): ReiIaReply {
+        val clean = ReiIaFuzzy.correctKnownTitle(term).corrected
+        val reply = communityNotaReply(
+            "vale a pena e bom", clean, "geral", session.context,
+        )
+        val card = reply.cards.firstOrNull()
+        val score = Regex("""★ ([0-9]+[.,][0-9]+)""")
+            .find(reply.text)?.groupValues?.get(1)
+            ?.replace(",", ".")?.toDoubleOrNull()
+        if (card == null || score == null) return reply
+        val nome = card.title
+        val veredito = when {
+            score >= 7.5 -> "Vale a pena sim. $nome é bom."
+            score >= 6.0 ->
+                "Vale a pena dar uma olhada sim, mas sem " +
+                    "esperar muito. $nome é mediano, " +
+                    "depende do seu gosto."
+            else ->
+                "Sendo sincero, eu passaria esse. " +
+                    "$nome não empolga tanto."
+        }
+        val ano = card.year?.let { " É de $it." } ?: ""
+        return reply.copy(
+            text = veredito + opiniaoMotivo(card) + ano +
+                " Tá com ★ " + String.format(
+                    java.util.Locale("pt", "BR"), "%.1f", score,
+                ).replace(".", ",") +
+                " da comunidade do AniList. Quer que eu " +
+                "resuma o que o pessoal fala dele?",
+            chips = listOf(
+                "E as reviews?", "E no fórum?",
+                "Qual a nota dele?",
+            ),
+        )
+    }
+
+    /**
      * Título solto: buscar de verdade (biblioteca → AniList), declarando a
      * interpretação quando corrigiu typo, e nunca genérico. Não achou =
      * resposta específica com o que tentou + pendência armada.
@@ -43083,10 +43075,6 @@ class ReiIaBrain(
         if (containsAny(
                 q, "nota", "review", "forum", "recomenda", "discussao",
                 "discussoes", "comunidade", "anilist", "biblioteca", "episodio",
-                "explica", "explicar", "como funciona", "assistir online",
-                "reianix", "online", "para que serve", "pra que serve",
-                "manda", "quero um", "quero uma", "romance", "comedia",
-                "acao", "terror", "drama", "fantasia", "aventura",
             ) && !containsAny(q, "nao quero recomendacao", "sem recomendacao")
         ) return null
         // Cortesia no rabo nao rouba continuacao acionavel:

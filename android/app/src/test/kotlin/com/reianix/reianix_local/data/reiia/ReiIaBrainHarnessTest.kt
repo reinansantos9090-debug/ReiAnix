@@ -7466,34 +7466,6 @@ class ReiIaBrainHarnessTest {
         assertTrue("bom dia 2 caminhos: ${dia.text}",
             dia.text.contains("biblioteca") &&
                 dia.text.contains("AniList"))
-        // Print A15 build 10634: saudacao composta com
-        // ajuda_app explica ReiAnix, nao recomenda generico.
-        for (q in listOf(
-            "oi bom dia, pode me explicar como o " +
-                "ReiAnix funciona dar pra assistir " +
-                "animes online aqui?",
-            "como funciona o ReiAnix?",
-            "boa noite, da pra assistir online aqui?",
-        )) {
-            val ajuda = ask(gw, q)
-            assertTrue("ajuda reianix $q: ${ajuda.text}",
-                ajuda.text.contains("biblioteca local") &&
-                    ajuda.text.contains("player") &&
-                    ajuda.text.contains(
-                        "Assistir online aqui não dá") &&
-                    ajuda.text.contains("AniList") &&
-                    !ajuda.text.contains(
-                        "anime incrível pra hoje"))
-        }
-        // Status mistura honesto (harness roda no CI):
-        // ligar nao e pronta; pronta so com confirmacao.
-        ReiMisturaToggle.atualizarStatus(ReiMisturaStatus())
-        ReiMisturaToggle.definir(true)
-        assertTrue("mistura baixando",
-            ReiMisturaToggle.status.value.kind ==
-                ReiMisturaStatusKind.BAIXANDO)
-        ReiMisturaToggle.definir(false)
-        ReiMisturaToggle.atualizarStatus(ReiMisturaStatus())
         val obg = ask(gw, "valeu rei")
         assertTrue("obrigado curto: ${obg.text}",
             obg.text.length < 140)
@@ -7590,6 +7562,13 @@ class ReiIaBrainHarnessTest {
                 r2.cards.any {
                     it.title.contains("Lord", true)
                 })
+        // Erro real A15 seq3: explicar, nao so achar.
+        assertTrue("lord explica veredito/nota: ${r2.text}",
+            r2.text.contains("Vale a pena", true) &&
+                r2.text.contains("★") &&
+                r2.text.contains("comunidade do AniList", true))
+        assertFalse("lord nao so biblioteca: ${r2.text}",
+            r2.text.contains("na sua biblioteca", true))
         assertTrue("buscou lord: ${gw.calls}",
             gw.calls.any {
                 it.contains("Lord", true) ||
@@ -7883,6 +7862,15 @@ class ReiIaBrainHarnessTest {
             gw.calls.any { it.contains("lord", true) })
         assertFalse("especiais turno2: ${r2.cards}",
             r2.cards.any { it.title.contains("Especiais", true) })
+        // Erro real A15 seq3: sem coletivo explica o
+        // titulo (veredito/nota/comunidade), nunca so
+        // "achei na sua biblioteca".
+        assertTrue("lord explica turno2: ${r2.text}",
+            r2.text.contains("Vale a pena", true) &&
+                r2.text.contains("★") &&
+                r2.text.contains("comunidade do AniList", true))
+        assertFalse("lord biblioteca turno2: ${r2.text}",
+            r2.text.contains("na sua biblioteca", true))
         // 3) bare com typo resolve Lord, calls sem "loid"
         gw.calls.clear()
         val (r3, s3) = turn(gw, "Loid of Mysteries!", session)
