@@ -24567,7 +24567,23 @@ class ReiIaBrain(
     // portugues em pergunta en. Traducao de verdade
     // (texto no idioma) nao ganha rotulo.
     private fun pAWCleanMarkup(text: String): String =
+        // frente6: spoiler marcado nunca sai (defesa no cerebro;
+        // cache/fake pode trazer ~!...!~ ou ||...|| sem passar
+        // pelo cleanCommunityText do gateway). Sem fechamento,
+        // corta ate o fim: spoiler nao vaza pela metade.
         text.replace(
+            Regex("""~!.*?!~""", RegexOption.DOT_MATCHES_ALL),
+            " ",
+        ).replace(
+            Regex("""\|\|.*?\|\|""", RegexOption.DOT_MATCHES_ALL),
+            " ",
+        ).replace(
+            Regex("""~!.*$""", RegexOption.DOT_MATCHES_ALL),
+            " ",
+        ).replace(
+            Regex("""\|\|.*$""", RegexOption.DOT_MATCHES_ALL),
+            " ",
+        ).replace(
             Regex(
                 """\b(?:img|youtube|webm|video)\d*\s*\([^)]*\)""",
                 RegexOption.IGNORE_CASE,
@@ -24744,9 +24760,22 @@ class ReiIaBrain(
     private fun resumoReviewPt(
         summary: String,
         score: Int?,
-    ): String {
+    ): String = resumoTerceiroPt(summary, score, "a review")
+        ?: "Resumindo em português: a review " +
+            "fica no meio do caminho."
+
+    // frente6 resumo pt-BR: generalizacao do resumo de review
+    // p/ qualquer texto de terceiro (comentario de topico
+    // incluso). Sem tema, sem elogio/critica e sem nota,
+    // devolve null: quem chama abstem declarado em pt-BR em
+    // vez de inventar veredito ou colar o ingles cru.
+    private fun resumoTerceiroPt(
+        texto: String,
+        score: Int?,
+        sujeito: String?,
+    ): String? {
         val n = normalizeInformal(
-            pAWCleanMarkup(summary),
+            pAWCleanMarkup(texto),
         )
         val temas = mutableListOf<String>()
         fun tema(rotulo: String, vararg chaves: String) {
@@ -24797,20 +24826,37 @@ class ReiIaBrain(
             "o final", "ending", "finale",
             "final episode",
         )
+        tema("o sorriso", "smile")
+        // frente6: negacao inverte o veredito do resumo
+        // ("not great" critica, "not bad" elogia).
+        val elogioNegado = containsAny(
+            n, "not great", "not good", "not amazing",
+            "not perfect", "not beautiful",
+        )
+        val criticaNegada = containsAny(
+            n, "not bad", "not boring", "not terrible",
+            "not awful",
+        )
         val elogio = (score ?: 0) >= 80 ||
-            containsAny(
+            (!elogioNegado && containsAny(
                 n, "masterpiece", "perfect",
-                "amazing", "great", "best",
+                "amazing", "great", "best", "good",
                 "loved", "love it", "beautiful",
                 "excellent", "awesome", "peak",
-            )
+                "hits different", "enjoyed", "liked",
+                "gorgeous", "stunning", "goated",
+            )) || criticaNegada
         val critica = (score != null && score < 60) ||
-            containsAny(
+            (!criticaNegada && containsAny(
                 n, "boring", "worst", "terrible",
                 "awful", "disappointing",
                 "disappointed", "hate", "bad",
-                "waste of time", "overrated",
-            )
+                "waste of time", "overrated", "slow",
+                "mid", "meh", "trash",
+            )) || elogioNegado
+        if (temas.isEmpty() && !elogio && !critica &&
+            score == null
+        ) return null
         val veredito = when {
             elogio && !critica -> "elogia a obra"
             critica && !elogio -> "critica a obra"
@@ -24819,7 +24865,8 @@ class ReiIaBrain(
             else -> "fica no meio do caminho"
         }
         val destaque = temas.take(2)
-        return "Resumindo em português: a review " +
+        return "Resumindo em português: " +
+            (sujeito?.let { "$it " } ?: "") +
             veredito +
             if (destaque.isEmpty()) {
                 "."
@@ -24827,6 +24874,169 @@ class ReiIaBrain(
                 ", destacando " +
                     destaque.joinToString(" e ") + "."
             }
+    }
+
+
+    // frente6 resumo pt-BR (regra permanente, nao depende de
+    // pedido "sem ingles"): em resposta pt, comentario de
+    // terceiro NUNCA sai cru em ingles, nem rotulado. Saidas:
+    // (a) traduzido/pt de verdade citado; (b) resumo local
+    // pt-BR (dicionario fechado ou temas); (c) abstencao
+    // declarada. Mesmo predicado da review (flag errada e
+    // original pt sem traducao inclusos).
+    private fun comentarioEmIngles(
+        text: String,
+        translated: Boolean,
+    ): Boolean = reviewEmIngles(text, translated)
+
+    // Dicionario curto fechado: so quando o padrao casa o
+    // comentario inteiro (ou quase). Fora dele, nunca montar
+    // frase pt de palavra solta (risco de inventar sentido).
+    private fun resumoCurtoPt(text: String): String? {
+        val t = pAWCleanMarkup(text).lowercase().trim()
+        fun casa(padrao: String) =
+            Regex(padrao).matches(t)
+        return when {
+            casa("""^(yup|yeah|yes|yep|exactly|fr|real|true)[.! ]*(and )?(it'?s )?(really |so |very )?(good|great|amazing|peak|fire)[.! ]*$""") ->
+                "concordou e achou muito bom"
+            casa("""^(peak|peak cinema|absolute cinema|masterpiece|goated)[.! ]*$""") ->
+                "chamou de obra-prima"
+            casa("""^mid[.! ]*$""") -> "achou mediano"
+            casa("""^meh[.! ]*$""") -> "achou sem graça"
+            casa("""^overrated[.! ]*$""") ->
+                "achou superestimado"
+            casa("""^boring[.! ]*$""") -> "achou chato"
+            casa("""^trash[.! ]*$""") -> "achou muito ruim"
+            casa("""^(same|me too|fr tho|fr|real|true|exactly)[.! ]*$""") ->
+                "concordou com o pessoal"
+            casa("""^(lol|lmao|haha+)[.! ]*$""") ->
+                "riu da situação"
+            casa("""^(wait|what|omg|no way)[.!? ]*$""") ->
+                "ficou surpreso"
+            else -> null
+        }
+    }
+
+    private fun comentarioBulletPt(
+        comment: AiCommunityComment,
+    ): String {
+        val usuario = comment.userName?.let { " — $it" } ?: ""
+        if (!comentarioEmIngles(
+                comment.comment, comment.translated,
+            )
+        ) {
+            return "• “${pAWCleanMarkup(comment.comment)}”" +
+                usuario
+        }
+        val resumo = resumoCurtoPt(comment.comment)
+            ?.let { "Resumindo em português: $it." }
+            ?: resumoTerceiroPt(comment.comment, null, null)
+        return if (resumo != null) {
+            "• $resumo$usuario"
+        } else {
+            "• Um comentário que não consegui traduzir " +
+                "direito — não colei cru.$usuario"
+        }
+    }
+
+    private fun notaResumoInglesPt(
+        batch: List<AiCommunityComment>,
+    ): String = if (batch.any {
+            comentarioEmIngles(it.comment, it.translated)
+        }
+    ) {
+        "O que tava em inglês eu resumi em português " +
+            "pra você. "
+    } else ""
+
+    // Titulo exibivel em pt: traduzido/molde ou original ja
+    // em pt. Titulo so em ingles nao e citado cru.
+    private fun tituloTopicoPtExibivel(
+        title: String,
+        translated: Boolean,
+    ): Boolean = !comentarioEmIngles(title, translated)
+
+    private fun tituloCaixinhaPt(
+        title: String,
+        translated: Boolean,
+    ): String = if (tituloTopicoPtExibivel(title, translated)) {
+        pAWCleanMarkup(title)
+    } else {
+        "Tópico no fórum do AniList"
+    }
+
+    // Topico de derivado nao se disfarca de principal.
+    private fun notaDerivadoPt(title: String): String {
+        val n = normalizeInformal(pAWCleanMarkup(title))
+        return when {
+            Regex("""\b(especiais|specials)\b""")
+                .containsMatchIn(n) ->
+                "Esse tópico é dos especiais, não da " +
+                    "série principal. "
+            Regex("""\b(ova|ovas|filme|movie)\b""")
+                .containsMatchIn(n) ->
+                "Esse tópico é de derivado (OVA/filme), " +
+                    "não da série principal. "
+            else -> ""
+        }
+    }
+
+    private fun cabecalhoTopicoPt(
+        title: String,
+        translated: Boolean,
+        geral: Boolean,
+        episode: Int?,
+    ): String {
+        val spoiler = " (pode ter spoiler" +
+            (if (episode != null) {
+                " do episódio $episode"
+            } else "") + "):\n"
+        return if (tituloTopicoPtExibivel(title, translated)) {
+            if (geral) {
+                "No tópico mais movimentado do fórum do " +
+                    "AniList, “${pAWCleanMarkup(title)}”" +
+                    spoiler
+            } else {
+                "No tópico “${pAWCleanMarkup(title)}” do " +
+                    "fórum do AniList" + spoiler
+            }
+        } else if (geral) {
+            "No tópico mais movimentado do fórum do " +
+                "AniList (título só em inglês, não colei " +
+                "cru)" + spoiler
+        } else {
+            "Num tópico do fórum do AniList (título só " +
+                "em inglês, não colei cru)" + spoiler
+        }
+    }
+
+    // Caixinha do topico resumido: titulo exibido (nunca o
+    // cru em ingles no caminho pt), sem id sem caixinha,
+    // sem-spoiler sem caixinha.
+    private fun caixaTopicoResumido(
+        comments: AiCommunityComments,
+        en: Boolean,
+        semSpoiler: Boolean,
+    ) = if (semSpoiler) {
+        emptyList()
+    } else {
+        threadBoxes(
+            listOf(
+                AiCommunityThread(
+                    comments.threadId,
+                    if (en) {
+                        pAWCleanMarkup(comments.threadTitle)
+                    } else {
+                        tituloCaixinhaPt(
+                            comments.threadTitle,
+                            comments.threadTranslated,
+                        )
+                    },
+                    comments.replyCount, null, true,
+                ),
+            ),
+            en,
+        )
     }
 
     /**
@@ -24917,10 +25127,17 @@ class ReiIaBrain(
         }
     }
 
-    /** Sentimento com negação: "not great" reclama, "not bad" elogia. */
+    /**
+     * Sentimento com negação ("not great" reclama, "not bad"
+     * elogia), contado POR COMENTÁRIO (frente6): cada um vota
+     * elogio, reclamação, misto ou sem sinal, e a frase traz
+     * a evidência (N lidos, X elogiaram, Y reclamaram).
+     * Sem sinal nenhum não vira "dividido".
+     */
     private fun communitySentiment(
         comments: List<AiCommunityComment>,
         en: Boolean,
+        shownOffset: Int = 0,
     ): String {
         if (comments.isEmpty()) return ""
         // p14: lexico sentimento (R3-B #28): gerundio pt e bom/boa
@@ -24930,12 +25147,15 @@ class ReiIaBrain(
             "amazing", "beautiful", "best", "good", "enjoyed", "awesome",
             "amando", "adorando", "curtindo", "gostando", "amaram",
             "adoraram", "bom", "boa", "otimo", "excelente", "incrivel",
-            "maravilh",
+            "maravilh", "peak", "masterpiece", "goated", "curti",
+            "curtiu", "gostou", "gorgeous", "stunning",
         )
         val negWords = setOf(
             "odeio", "ruim", "pessimo", "reclam", "hate", "bad", "boring",
             "worst", "disappoint", "terrible", "awful",
             "odiando", "detestando", "detestei", "odiaram",
+            "lento", "lenta", "chato", "chata", "fraco", "fraca",
+            "slow", "overrated", "trash", "meh",
         )
         val negators = setOf(
             "not", "no", "never", "nao", "nunca", "nem", "jamais", "isn",
@@ -24944,8 +25164,13 @@ class ReiIaBrain(
         )
         var pos = 0
         var neg = 0
+        var misto = 0
         for (comment in comments) {
-            val toks = AiLibraryGateway.normalize(comment.comment)
+            var posComentario = 0
+            var negComentario = 0
+            val toks = AiLibraryGateway.normalize(
+                pAWCleanMarkup(comment.comment),
+            )
                 .split(" ").filter { it.isNotBlank() }
             for ((i, tok) in toks.withIndex()) {
                 val isPos = posWords.any { tok == it || tok.startsWith(it) }
@@ -24966,16 +25191,65 @@ class ReiIaBrain(
                                 )
                             }
                     }
-                if (isPos != negated) pos++ else neg++
+                if (isPos != negated) {
+                    posComentario++
+                } else {
+                    negComentario++
+                }
+            }
+            when {
+                posComentario > 0 && negComentario > 0 ->
+                    misto++
+                posComentario > 0 -> pos++
+                negComentario > 0 -> neg++
             }
         }
+        val total = comments.size
+        if (en) {
+            return when {
+                total == 1 && pos == 1 ->
+                    "I read 1 comment in that topic and it praised it. "
+                total == 1 && neg == 1 ->
+                    "I read 1 comment in that topic and it complained. "
+                total == 1 ->
+                    "I read 1 comment in that topic and it did not make clear whether they liked it. "
+                pos == 0 && neg == 0 && misto == 0 ->
+                    "I read $total comments, but none made clear whether people are enjoying it or complaining — I will not guess. "
+                pos > neg ->
+                    "In short: people are enjoying it more than complaining — I read $total comments, $pos praised it and $neg complained. "
+                neg > pos ->
+                    "In short: there is more complaining than praise there — I read $total comments, $neg complained and $pos praised it. "
+                else ->
+                    "In short: people are split in that topic — $pos praised it and $neg complained, out of $total I read. "
+            }
+        }
+        fun elogiaram(n: Int) =
+            if (n == 1) "1 elogiou" else "$n elogiaram"
+        fun reclamaram(n: Int) =
+            if (n == 1) "1 reclamou" else "$n reclamaram"
+        val mistoNota = if (misto > 0) {
+            " e $misto ${if (misto == 1) "ficou" else "ficaram"} no meio do caminho"
+        } else ""
+        val base = if (shownOffset > 0) {
+            "nesses $total comentários que li agora"
+        } else {
+            "li $total comentários"
+        }
         return when {
-            en && pos > neg -> "In short: people are enjoying it more than complaining. "
-            en && neg > pos -> "In short: there is more complaining than praise there. "
-            en -> "In short: people are split in that topic. "
-            pos > neg -> "Resumindo: o pessoal tá gostando mais do que reclamando. "
-            neg > pos -> "Resumindo: tem mais reclamação do que elogio aí. "
-            else -> "Resumindo: o pessoal tá dividido nesse tópico. "
+            total == 1 && pos == 1 ->
+                "Li 1 comentário nesse tópico e ele elogiou. "
+            total == 1 && neg == 1 ->
+                "Li 1 comentário nesse tópico e ele reclamou. "
+            total == 1 ->
+                "Li 1 comentário nesse tópico e ele não deixou claro se tá gostando ou reclamando. "
+            pos == 0 && neg == 0 && misto == 0 ->
+                "Li $total comentários, mas nenhum deixou claro se tá gostando ou reclamando — não vou chutar. "
+            pos > neg ->
+                "Resumindo: o pessoal tá gostando mais do que reclamando — $base, ${elogiaram(pos)} e ${reclamaram(neg)}$mistoNota. "
+            neg > pos ->
+                "Resumindo: tem mais reclamação do que elogio aí — $base, ${reclamaram(neg)} e ${elogiaram(pos)}$mistoNota. "
+            else ->
+                "Resumindo: o pessoal tá dividido nesse tópico — ${elogiaram(pos)} e ${reclamaram(neg)}$mistoNota, de $total que li. "
         }
     }
 
@@ -28609,13 +28883,10 @@ class ReiIaBrain(
     ) {
         is AiResult.Ok -> {
             val all = result.value.comments
-            // pAZ juiz4: comentarios sem-ingles.
-            val batch = all.filter {
-                ctx.language == "en" ||
-                    pAYMantemSemIngles(
-                        it.comment, it.translated,
-                    )
-            }.drop(shownOffset).take(limit)
+            // frente6: lote nao esvazia por idioma — ingles
+            // vira resumo local/abstencao pt-BR na exibicao,
+            // com ou sem pedido "sem ingles".
+            val batch = all.drop(shownOffset).take(limit)
             if (batch.isEmpty()) {
                 val enEmpty = ctx.language == "en"
                 ReiIaReply(
@@ -28624,23 +28895,15 @@ class ReiIaBrain(
                             "I found the topic \u201c${pAWCleanMarkup(result.value.threadTitle)}\u201d" +
                                 pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, true) +
                                 ", but it has no comments for me to read yet."
-                        pAYSemIngles && !enEmpty &&
-                            all.isNotEmpty() ->
-                            "Não achei comentário traduzido " +
-                                "pra te mostrar sem inglês — " +
-                                "os que vieram estão só em " +
-                                "inglês, e não vou colar cru."
-                                                // pBA juiz4': lote vazio tambem
-                        // filtra o titulo (sem-ingles
-                        // nao cita titulo cru).
+                        // frente6: lote vazio tambem nao cita
+                        // titulo cru em ingles.
                         all.isEmpty() -> if (
-                            pAYMantemSemIngles(
+                            tituloTopicoPtExibivel(
                                 result.value.threadTitle,
                                 result.value.threadTranslated,
                             )
                         ) {
                             "Achei o tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
-                                pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false) +
                                 ", mas ele ainda não tem comentários pra eu ler."
                         } else {
                             "Achei um tópico do fórum " +
@@ -28657,13 +28920,18 @@ class ReiIaBrain(
                     chips = if (enEmpty) {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
+                    linkBoxes = caixaTopicoResumido(
+                        result.value, enEmpty, semSpoiler,
+                    ),
                     clearFocus = true,
                     context = communityContext(
                         ctx, "comentarios", result.value.card, episode, shownOffset,
                     ).copy(pendingQuantity = 1000 + topicIndex.coerceIn(0, 31) * 32 + topicBase.coerceIn(0, 31)),
                 )
             } else {
-                val sentiment = communitySentiment(batch, ctx.language == "en")
+                val sentiment = communitySentiment(
+                    batch, ctx.language == "en", shownOffset,
+                )
                 val en = ctx.language == "en"
                 ReiIaReply(
                     if (semSpoiler) {
@@ -28688,26 +28956,21 @@ class ReiIaBrain(
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     } else {
-                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + if (
-                            pAYMantemSemIngles(
+                        // frente6: nunca ingles cru nem
+                        // rotulado no resumo pt-BR.
+                        capNote + sentiment +
+                            notaResumoInglesPt(batch) +
+                            notaDerivadoPt(
+                                result.value.threadTitle,
+                            ) +
+                            cabecalhoTopicoPt(
                                 result.value.threadTitle,
                                 result.value.threadTranslated,
-                            )
-                        ) {
-                            "No tópico “${pAWCleanMarkup(result.value.threadTitle)}”" +
-                                pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false)
-                        } else {
-                            "Num tópico do fórum do AniList " +
-                                "(título só em inglês, não " +
-                                "colei cru)"
-                        } +
-                            " do fórum do AniList" +
-                            " (pode ter spoiler" +
-                            (if (episode != null) " do episódio $episode" else "") + "):" +
-                            "\n" + batch.joinToString("\n") { comment ->
-                                "• “${pAWCleanMarkup(comment.comment)}”" +
-                                    pAWCommentLabel(comment.comment, comment.translated, false) +
-                                    (comment.userName?.let { " — $it" } ?: "")
+                                geral = false,
+                                episode = episode,
+                            ) +
+                            batch.joinToString("\n") {
+                                comentarioBulletPt(it)
                             }
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
@@ -28715,6 +28978,9 @@ class ReiIaBrain(
                     chips = if (en) {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
+                    linkBoxes = caixaTopicoResumido(
+                        result.value, en, semSpoiler,
+                    ),
                     clearFocus = true,
                     context = communityContext(
                         ctx, "comentarios", result.value.card, episode,
@@ -28885,23 +29151,22 @@ class ReiIaBrain(
         )
     ) {
         is AiResult.Ok -> {
-            // pAZ juiz4: comentarios geral sem-ingles.
-            val batch = result.value.comments.filter {
-                ctx.language == "en" ||
-                    pAYMantemSemIngles(
-                        it.comment, it.translated,
-                    )
-            }.drop(shownOffset).take(limit)
+            // frente6: idem comentarios — lote nao esvazia
+            // por idioma; ingles resume/abstem em pt-BR.
+            val batch = result.value.comments
+                .drop(shownOffset).take(limit)
             val en = ctx.language == "en"
-            val sentiment = communitySentiment(batch, en)
+            val sentiment = communitySentiment(
+                batch, en, shownOffset,
+            )
             ReiIaReply(
                 when {
-                    // pBA juiz4': geral vazio sem-
-                    // ingles nao cita titulo cru.
+                    // frente6: geral vazio nao cita titulo
+                    // cru em ingles.
                     batch.isEmpty() &&
                         result.value.comments.isEmpty() &&
-                        pAYSemIngles && !en ->
-                        if (pAYMantemSemIngles(
+                        !en ->
+                        if (tituloTopicoPtExibivel(
                                 result.value.threadTitle,
                                 result.value.threadTranslated,
                             )
@@ -28916,11 +29181,6 @@ class ReiIaBrain(
                                 "ainda não tem " +
                                 "comentários pra eu ler."
                         }
-                    batch.isEmpty() && pAYSemIngles && !en ->
-                        "Não achei comentário traduzido pra " +
-                            "te mostrar sem inglês — os que " +
-                            "vieram estão só em inglês, e " +
-                            "não vou colar cru."
                     batch.isEmpty() &&
                         result.value.comments.isEmpty() &&
                         shownOffset == 0 && en ->
@@ -28954,25 +29214,21 @@ class ReiIaBrain(
                                     (comment.userName?.let { " — $it" } ?: "")
                             }
                     else ->
-                        capNote + sentiment + pAWLangNote(batch.map { it.comment to it.translated }, false) + if (
-                            pAYMantemSemIngles(
+                        // frente6: nunca ingles cru nem
+                        // rotulado no resumo pt-BR.
+                        capNote + sentiment +
+                            notaResumoInglesPt(batch) +
+                            notaDerivadoPt(
+                                result.value.threadTitle,
+                            ) +
+                            cabecalhoTopicoPt(
                                 result.value.threadTitle,
                                 result.value.threadTranslated,
-                            )
-                        ) {
-                            "No tópico mais movimentado do fórum do AniList, " +
-                                "“${pAWCleanMarkup(result.value.threadTitle)}”" +
-                                pAWCommentLabel(result.value.threadTitle, result.value.threadTranslated, false)
-                        } else {
-                            "No tópico mais movimentado do " +
-                                "fórum do AniList (título só " +
-                                "em inglês, não colei cru)"
-                        } +
-                            " (pode ter spoiler):\n" +
-                            batch.joinToString("\n") { comment ->
-                                "• “${pAWCleanMarkup(comment.comment)}”" +
-                                    pAWCommentLabel(comment.comment, comment.translated, false) +
-                                    (comment.userName?.let { " — $it" } ?: "")
+                                geral = true,
+                                episode = null,
+                            ) +
+                            batch.joinToString("\n") {
+                                comentarioBulletPt(it)
                             }
                 },
                 sourceLabel = communitySourceLabel(ctx.language == "en"),
@@ -28980,6 +29236,9 @@ class ReiIaBrain(
                 chips = if (en) {
                     listOf("More topics", "And the community feed?")
                 } else listOf("Mais tópicos", "E o feed da comunidade?"),
+                linkBoxes = caixaTopicoResumido(
+                    result.value, en, semSpoiler,
+                ),
                 clearFocus = true,
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = "comentarios",

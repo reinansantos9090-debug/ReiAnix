@@ -56,6 +56,10 @@ data class AiCommunityComment(
 data class AiCommunityComments(
     val card: AiAnimeCard, val threadTitle: String, val comments: List<AiCommunityComment>,
     val threadTranslated: Boolean = false,
+    // frente6 resumo pt-BR: id/respostas do topico p/ caixinha
+    // clicavel do resumo (sem id, sem caixinha; nunca link
+    // inventado). Default null mantem fakes/chamadores antigos.
+    val threadId: Int? = null, val replyCount: Int? = null,
 )
 data class AiCommunityActivity(
     val userName: String, val status: String?, val progress: String?,
@@ -1111,6 +1115,8 @@ class AiLibraryGateway(
                             card = threads.card,
                             threadTitle = thread.title,
                             threadTranslated = thread.translated,
+                            threadId = thread.id,
+                            replyCount = thread.replyCount,
                             comments = r.value.map {
                                 val (commentText, commentTranslated) =
                                     translateCommunityTitleFlagged(it.comment, language, 220)
@@ -1558,6 +1564,8 @@ class AiLibraryGateway(
                             ),
                             threadTitle = thread.title,
                             threadTranslated = thread.translated,
+                            threadId = thread.id,
+                            replyCount = thread.replyCount,
                             comments = r.value.map {
                                 val (commentText, commentTranslated) =
                                     translateCommunityTitleFlagged(it.comment, language, 220)

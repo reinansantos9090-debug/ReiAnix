@@ -65,6 +65,10 @@ class ReiIaBrainHarnessTest {
         // markup, flag translated errada).
         var commentText = "comentario harness"
         var commentTranslated = true
+        // frente6 resumo pt-BR: lote de comentarios do
+        // topico (print + variantes); null = comentario
+        // unico de sempre.
+        var commentsExtra: List<AiCommunityComment>? = null
         // pAX B1: resumo/topico/feed crus com flag
         // translated errada (cache do print).
         var reviewSummary = "Review boa do harness"
@@ -228,12 +232,12 @@ class ReiIaBrainHarnessTest {
         knownId: Int?,
         language: String,
         topicIndex: Int,
-    ): AiResult<AiCommunityComments> = run {             calls += "comentarios:$title"; if (pausaSe("comentarios")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityComments(cardAni(title), threadTitle, if (commentsEmpty) emptyList() else listOf(AiCommunityComment(commentText, "harness", commentTranslated)), threadTranslated)) }
+    ): AiResult<AiCommunityComments> = run {             calls += "comentarios:$title"; if (pausaSe("comentarios")) AiResult.Failure(pausaTexto) else AiResult.Ok(AiCommunityComments(cardAni(title), threadTitle, if (commentsEmpty) emptyList() else commentsExtra ?: listOf(AiCommunityComment(commentText, "harness", commentTranslated)), threadTranslated, threadId = 1, replyCount = 3)) }
 
     override suspend fun comunidadeComentariosGeral(
         language: String,
         topicIndex: Int,
-    ): AiResult<AiCommunityComments> = run { calls += "comentariosGeral"; if ("comentariosGeral" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else AiResult.Ok(AiCommunityComments(cardAni("Geral"), threadTitle, if (commentsEmpty || "comentariosGeral" in communityEmpty) emptyList() else listOf(AiCommunityComment(commentText, "harness", commentTranslated)), threadTranslated)) }
+    ): AiResult<AiCommunityComments> = run { calls += "comentariosGeral"; if ("comentariosGeral" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else AiResult.Ok(AiCommunityComments(cardAni("Geral"), threadTitle, if (commentsEmpty || "comentariosGeral" in communityEmpty) emptyList() else commentsExtra ?: listOf(AiCommunityComment(commentText, "harness", commentTranslated)), threadTranslated, threadId = 1, replyCount = 3)) }
 
     override suspend fun generoFavoritoLocal(): String? = run { calls += "generoFavorito"; "Romance" }
 
@@ -1036,7 +1040,7 @@ class ReiIaBrainHarnessTest {
     }
 
     @Test
-    fun `resumo topico ingles rotulado sem markup`() {
+    fun `resumo topico ingles resumido em portugues sem markup`() {
         val gw = FakeGateway().apply {
             commentText = "man the ending song is so " +
                 "good img320(https://example.com/a.png) " +
@@ -1065,14 +1069,275 @@ class ReiIaBrainHarnessTest {
             r.text.contains("img320") ||
                 r.text.contains("img800") ||
                 r.text.contains("example.com"))
-        assertTrue("ingles rotulado: ${r.text}",
-            r.text.contains("(em inglês)"))
-        assertTrue("aviso cabecalho: ${r.text}",
-            r.text.contains("Não consegui traduzir"))
+        // frente6: nunca ingles cru nem rotulado; resumo
+        // local pt-BR com tema + sentimento com evidencia.
+        assertFalse("ingles cru/rotulo: ${r.text}",
+            r.text.contains("(em inglês)") ||
+                r.text.contains("Não consegui traduzir") ||
+                r.text.contains("ending song", true) ||
+                r.text.contains("awkward", true) ||
+                r.text.contains("smile", true))
+        assertTrue("resumo pt tema: ${r.text}",
+            r.text.contains("Resumindo em português") &&
+                r.text.contains("encerramento") &&
+                r.text.contains("sorriso"))
+        assertTrue("sentimento evidencia: ${r.text}",
+            r.text.contains("Li 1 comentário") &&
+                r.text.contains("elogiou"))
+        assertTrue("caixinha topico: ${r.linkBoxes}",
+            r.linkBoxes.any {
+                it.url ==
+                    "https://anilist.co/forum/thread/1"
+            })
         assertFalse("md/truncado vazou: ${r.text}",
             r.text.contains("![") ||
                 r.text.contains("img800"))
         println("HARNESS resumo-topico-idioma PASS")
+    }
+
+    // frente6 resumo pt-BR: frase EXATA do print 21:30
+    // (head 2981c6f) + variantes novas. Regra: nunca
+    // ingles cru nem rotulado; sentimento por comentario
+    // com evidencia; caixinha threadId; spoiler strip.
+    @Test
+    fun `resumo topico ptbr nunca ingles cru print e variantes`() {
+        fun sessao() = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "community",
+                source = "anilist",
+                communityKind = "forum",
+                communityTitle = "Lord of Mysteries",
+                language = "pt",
+            ),
+            history = listOf(
+                ReiIaMessage("u1", true,
+                    "topicos do forum de lord of mysteries"),
+                ReiIaMessage("r1", false,
+                    "Topicos do forum de Lord of Mysteries:")),
+        )
+        fun comentario(texto: String, traduzido: Boolean) =
+            AiCommunityComment(texto, "harness", traduzido)
+        val frasePrint = "resume esse topico e me fala se " +
+            "o pessoal ta gostando ou reclamando"
+        // Caso ancora (print): topico dos Especiais.
+        run {
+            val gw = FakeGateway().apply {
+                threadTitle = "Lord of Mysteries Especiais"
+                threadTranslated = true
+                commentsExtra = listOf(
+                    comentario("Yup and it's really good", false),
+                    comentario(
+                        "The animation is beautiful and " +
+                            "the pacing is great", false),
+                    comentario(
+                        "achei o ritmo meio lento dessa vez",
+                        true),
+                )
+            }
+            val r = ask(gw, frasePrint, sessao())
+            assertSemTravei("print resumo", r)
+            assertTrue("calls ${gw.calls}",
+                gw.calls.any { it.startsWith("comentarios:") })
+            assertFalse("ingles cru: ${r.text}",
+                r.text.contains("Yup") ||
+                    r.text.contains("really good", true) ||
+                    r.text.contains(
+                        "animation is beautiful", true) ||
+                    r.text.contains("(em inglês)") ||
+                    r.text.contains("Não consegui traduzir"))
+            assertTrue("sentimento evidencia: ${r.text}",
+                r.text.contains(
+                    "gostando mais do que reclamando") &&
+                    r.text.contains("li 3 comentários") &&
+                    r.text.contains("2 elogiaram") &&
+                    r.text.contains("1 reclamou"))
+            assertTrue("dicionario+tema: ${r.text}",
+                r.text.contains(
+                    "concordou e achou muito bom") &&
+                    r.text.contains("animação"))
+            assertTrue("derivado declarado: ${r.text}",
+                r.text.contains(
+                    "especiais, não da série principal"))
+            assertTrue("caixinha: ${r.linkBoxes}",
+                r.linkBoxes.any {
+                    it.url ==
+                        "https://anilist.co/forum/thread/1"
+                })
+        }
+        // V1: so reclamacao em ingles.
+        run {
+            val gw = FakeGateway().apply {
+                commentsExtra = listOf(
+                    comentario(
+                        "boring, worst episode, " +
+                            "I hate this pacing", false),
+                    comentario(
+                        "the pacing is slow and boring",
+                        false),
+                )
+            }
+            val r = ask(gw,
+                "me resume aí esse tópico, a galera " +
+                    "curtiu ou tá xingando?", sessao())
+            assertSemTravei("v1", r)
+            assertFalse("v1 cru: ${r.text}",
+                r.text.contains("boring", true) ||
+                    r.text.contains("worst", true) ||
+                    r.text.contains("pacing", true) ||
+                    r.text.contains("(em inglês)"))
+            assertTrue("v1 sentimento: ${r.text}",
+                r.text.contains(
+                    "mais reclamação do que elogio") &&
+                    r.text.contains("li 2 comentários") &&
+                    r.text.contains("ritmo"))
+        }
+        // V2: sem spoiler = sem titulo/bullet/caixinha,
+        // sentimento agregado com evidencia fica.
+        run {
+            val gw = FakeGateway().apply {
+                threadTitle = "Lord of Mysteries Especiais"
+                commentsExtra = listOf(
+                    comentario("Yup and it's really good", false),
+                    comentario(
+                        "achei muito bom, gostei demais",
+                        true),
+                )
+            }
+            val r = ask(gw,
+                "o que o pessoal tá achando nesse " +
+                    "tópico? resume pra mim sem spoiler",
+                sessao())
+            assertSemTravei("v2", r)
+            assertFalse("v2 vazou: ${r.text} ${r.linkBoxes}",
+                r.text.contains("Yup") ||
+                    r.text.contains("Especiais") ||
+                    r.text.contains("•") ||
+                    r.linkBoxes.isNotEmpty())
+            assertTrue("v2 sentimento: ${r.text}",
+                r.text.contains("gostando") &&
+                    r.text.contains("2 comentários"))
+        }
+        // V3: pedido explicito nao muda a politica.
+        run {
+            val gw = FakeGateway().apply {
+                commentsExtra = listOf(
+                    comentario("Yup and it's really good", false),
+                )
+            }
+            val r = ask(gw,
+                "resume o tópico e me diz o clima, " +
+                    "sem inglês nenhum", sessao())
+            assertSemTravei("v3", r)
+            assertFalse("v3 cru: ${r.text}",
+                r.text.contains("Yup") ||
+                    r.text.contains("(em inglês)"))
+            assertTrue("v3 resumo: ${r.text}",
+                r.text.contains(
+                    "concordou e achou muito bom"))
+        }
+        // V4: indecifravel abstem declarado, sem tema
+        // inventado; sentimento conta so o sinal real.
+        run {
+            val gw = FakeGateway().apply {
+                commentsExtra = listOf(
+                    comentario("asdf qwer zxcv", false),
+                    comentario(
+                        "achei muito bom, gostei demais " +
+                            "da animação", true),
+                )
+            }
+            val r = ask(gw, frasePrint, sessao())
+            assertSemTravei("v4", r)
+            assertFalse("v4 cru: ${r.text}",
+                r.text.contains("asdf"))
+            assertTrue("v4 abstencao: ${r.text}",
+                r.text.contains("não colei cru") &&
+                    r.text.contains(
+                        "gostando mais do que reclamando") &&
+                    r.text.contains("li 2 comentários"))
+        }
+        // V5: so neutro = nenhum deixou claro, nao dividido.
+        run {
+            val gw = FakeGateway().apply {
+                commentsExtra = listOf(
+                    comentario(
+                        "when does the next episode air",
+                        false),
+                    comentario(
+                        "any news about the next episode",
+                        false),
+                )
+            }
+            val r = ask(gw, frasePrint, sessao())
+            assertSemTravei("v5", r)
+            assertFalse("v5 cru/dividido: ${r.text}",
+                r.text.contains("when does", true) ||
+                    r.text.contains("dividido"))
+            assertTrue("v5 sem sinal: ${r.text}",
+                r.text.contains("nenhum deixou claro"))
+        }
+        // V6: negacao dos dois lados = dividido 1x1.
+        run {
+            val gw = FakeGateway().apply {
+                commentsExtra = listOf(
+                    comentario("not great, honestly", false),
+                    comentario("not bad at all", false),
+                )
+            }
+            val r = ask(gw, frasePrint, sessao())
+            assertSemTravei("v6", r)
+            assertFalse("v6 cru: ${r.text}",
+                r.text.contains("not great", true) ||
+                    r.text.contains("not bad", true))
+            assertTrue("v6 dividido evidencia: ${r.text}",
+                r.text.contains("dividido") &&
+                    r.text.contains("1 elogiou") &&
+                    r.text.contains("1 reclamou"))
+        }
+        // V7: spoiler marcado removido, resto resumido.
+        run {
+            val gw = FakeGateway().apply {
+                commentsExtra = listOf(
+                    comentario(
+                        "~!he dies at the end!~ peak cinema",
+                        false),
+                )
+            }
+            val r = ask(gw, frasePrint, sessao())
+            assertSemTravei("v7", r)
+            assertFalse("v7 spoiler/cru: ${r.text}",
+                r.text.contains("dies", true) ||
+                    r.text.contains("peak cinema", true))
+            assertTrue("v7 resumo: ${r.text}",
+                r.text.contains("obra-prima"))
+        }
+        // V8: titulo so em ingles nao citado; caixinha
+        // com titulo generico.
+        run {
+            val gw = FakeGateway().apply {
+                threadTitle = "Why this episode broke me"
+                threadTranslated = false
+                commentsExtra = listOf(
+                    comentario(
+                        "achei muito bom, gostei demais",
+                        true),
+                )
+            }
+            val r = ask(gw, frasePrint, sessao())
+            assertSemTravei("v8", r)
+            assertFalse("v8 titulo cru: ${r.text}",
+                r.text.contains("Why this episode", true))
+            assertTrue("v8 generico: ${r.text}",
+                r.text.contains("título só em inglês"))
+            assertTrue("v8 caixinha: ${r.linkBoxes}",
+                r.linkBoxes.any {
+                    it.url ==
+                        "https://anilist.co/forum/thread/1" &&
+                        it.title ==
+                            "Tópico no fórum do AniList"
+                })
+        }
+        println("HARNESS resumo-ptbr-frente6 PASS")
     }
 
     // QA-AF A: cadeia print 10:41. Adaptacao pAW:
