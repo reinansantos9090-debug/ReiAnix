@@ -38,16 +38,6 @@ import java.util.TimeZone
  * nunca derruba a conversa: tudo em runCatching.
  */
 object ReiTestLog {
-
-    /** O que o canal de retorno precisa do registro recem-gravado. */
-    data class Resultado(
-        val seq: Long,
-        val liberado: Boolean,
-        val parar: Boolean,
-        val filaRestantes: Int,
-        val perguntaSegura: String,
-        val respostaSegura: String,
-    )
     private const val DIR = "rei-teste"
     private const val JSONL = "rei-teste-log.jsonl"
     private const val MD = "rei-teste-log.md"
@@ -80,22 +70,22 @@ object ReiTestLog {
         // manual ou sessao comum; campos saem null e o
         // registro fica como sempre foi.
         testeSession: String? = null,
-        conversationId: String? = null,
-    ): Resultado? =
+    ) {
         withContext(NonCancellable + Dispatchers.IO) {
             runCatching {
                 synchronized(lock) {
                     gravar(
                         context, sessionId, pergunta,
                         resposta, status, duracaoMs,
-                        testeSession, conversationId,
+                        testeSession,
                     )
                 }
             }.onFailure {
                 Log.w("ReiTeste", "log falhou: " +
                     it.javaClass.simpleName)
-            }.getOrNull()
+            }
         }
+    }
 
     private fun gravar(
         context: Context,
@@ -105,8 +95,7 @@ object ReiTestLog {
         status: String,
         duracaoMs: Long?,
         testeSession: String?,
-        conversationId: String?,
-    ): Resultado {
+    ) {
         val ab = ReiAbQa.parseSessao(testeSession)
         val pasta = dir(context)
         val seqFile = File(pasta, SEQ)
@@ -120,11 +109,6 @@ object ReiTestLog {
         val perguntaSegura = if (
             ReiIaStore.looksSensitive(pergunta)
         ) "[trecho sensível não guardado]" else pergunta
-        // Juiz: resposta sensivel tambem redigida (log e
-        // notificacao), nao so a pergunta.
-        val respostaSegura = if (
-            ReiIaStore.looksSensitive(resposta.text)
-        ) "[trecho sensível não guardado]" else resposta.text
         val registro = JSONObject()
             .put("schema", "rei-teste-log/1")
             .put("seq", seq)
@@ -133,8 +117,6 @@ object ReiTestLog {
             .put("session_id", sessionId)
             .put("teste_session",
                 testeSession ?: JSONObject.NULL)
-            .put("conversation_id",
-                conversationId ?: JSONObject.NULL)
             .put("ab_rodada",
                 ab?.rodada ?: JSONObject.NULL)
             .put("ab_modo",
@@ -143,7 +125,7 @@ object ReiTestLog {
             .put("status", status)
             .put("duracao_ms", duracaoMs ?: JSONObject.NULL)
             .put("pergunta", perguntaSegura)
-            .put("resposta", respostaSegura)
+            .put("resposta", resposta.text)
             .put("fonte", JSONObject()
                 .put("source_label",
                     resposta.sourceLabel ?: JSONObject.NULL)
@@ -183,15 +165,7 @@ object ReiTestLog {
         appendRotating(File(pasta, MD),
             markdown(seq, agora, sessionId, status,
                 perguntaSegura, resposta, fila, parar,
-                ab, respostaSegura))
-        return Resultado(
-            seq = seq,
-            liberado = status == "ok" && !parar,
-            parar = parar,
-            filaRestantes = fila.size,
-            perguntaSegura = perguntaSegura,
-            respostaSegura = respostaSegura,
-        )
+                ab))
     }
 
     private fun markdown(
@@ -200,7 +174,6 @@ object ReiTestLog {
         resposta: ReiIaMessage,
         fila: List<String>, parar: Boolean,
         ab: ReiAbQa.SessaoAb?,
-        respostaSegura: String,
     ): String = buildString {
         append("## Turno ").append(seq)
             .append(" · ").append(isoUtc(tsMs))
@@ -215,7 +188,7 @@ object ReiTestLog {
             .append(resposta.sourceLabel ?: "-")
             .append(" / ")
             .append(resposta.originLabel ?: "-")
-            .append("): ").append(respostaSegura).append("\n")
+            .append("): ").append(resposta.text).append("\n")
         resposta.cards.forEach { c ->
             append("- card: ").append(c.title)
             c.year?.let { append(" (").append(it).append(")") }
