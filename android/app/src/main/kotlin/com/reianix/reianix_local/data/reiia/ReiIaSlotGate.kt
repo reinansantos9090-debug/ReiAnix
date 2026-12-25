@@ -712,8 +712,14 @@ object ReiIaSlotGate {
         }
 
         if (slots.titulo == null) {
-            // Continuação curta com foco vivo já tem dono no dispatch.
-            if (slots.continuacao && slots.temFoco) {
+            // fix-gates: foco vivo = continuacao, qualquer
+            // tamanho; clarificar apagava contexto/template.
+            if (slots.temFoco) {
+                return DecisaoPortao.Passar
+            }
+            // Multi-kind sem titulo arma template __titulo__
+            // no dispatch; clarificar seco matava o pedido.
+            if (slots.kinds.size >= 2) {
                 return DecisaoPortao.Passar
             }
             return DecisaoPortao.Clarificar(

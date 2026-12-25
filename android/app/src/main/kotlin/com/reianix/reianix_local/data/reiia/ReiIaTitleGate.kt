@@ -75,6 +75,11 @@ object ReiIaTitleGate {
         "aquela", "outro", "outra", "mais", "continua", "de novo", "sim",
         "nao", "primeiro", "primeira", "segundo", "segunda", "terceiro",
         "terceira", "ultimo", "ultima", "episodio", "temporada", "capitulo",
+        // fix-gates: social/retry/comando nunca e titulo solto
+        // ("hello", "dnv", "ainda", "se apresenta" viraram busca).
+        "hello", "hi", "hey", "hola", "thanks", "ainda", "dnv", "pow",
+        "apresenta", "apresentacao", "lista", "biblioteca", "anilist",
+        "comunidade", "forum", "resumo", "resume", "topico",
     )
     private val INTENT_VERBS = setOf(
         "recomenda", "recomendar", "indica", "indicar", "sugere", "manda",
@@ -82,6 +87,11 @@ object ReiIaTitleGate {
         "obrigada", "valeu", "tchau", "guarda", "lembra", "esquece", "quem",
         "qual", "quais", "como", "onde", "quando", "porque", "voce", "consegue",
         "pode", "sabe", "ajuda", "tenta", "anotei", "jamais",
+        // fix-gates: entrega en/es/pt ("dame/passa 3 de
+        // adventure" e recomendacao, nunca titulo literal).
+        "dame", "passa", "joga", "solta", "bota", "give", "recommend",
+        "recomiendame", "muestrame", "quiero", "gracias", "thank",
+        "separa", "traz", "lista", "resume", "resumo", "compara",
     )
     /** Caudas que nao fazem parte do titulo (cortadas do residual). */
     private val TAIL = listOf(
@@ -103,6 +113,11 @@ object ReiIaTitleGate {
         var r = normalize(raw).trim(' ', ',', '?', '!', '.')
         // Corta em clausula nova: "stains gate, tem final fechado?"
         r = r.split(Regex(",|\\?|;|\\bmas\\b|\\bquantos\\b|\\bquantas\\b"))[0].trim()
+        // fix-gates: 2a clausula de kind nao entra no titulo
+        // ("frieren s2 e reviews de naruto" != titulo unico).
+        r = r.split(
+            Regex("""\b(?:e|y) (?:a )?(?:nota|reviews?|forum|feed|topicos) (?:de|do|da)\b"""),
+        )[0].trim()
         var changed = true
         while (changed) {
             changed = false
@@ -279,7 +294,19 @@ object ReiIaTitleGate {
 
         // BARE: frase curta sem verbo de intencao/pronome/ordinal/"mais".
         // Humor/estado ("to triste hoje") nunca e titulo solto.
-        if (qt.size <= 6 && qt.none {
+        // fix-gates: digito/qty+genero/fonte/temporada/lista
+        // tambem nao — BARE so sobra p/ nome solto provavel
+        // ("loid of mysteries"); genero dentro do nome fica.
+        val bareLixo = qt.any { t -> t.any { it.isDigit() } } ||
+            Regex("""\b\d{1,2}\s+de\b""").containsMatchIn(q) ||
+            Regex("""\bs\d{1,2}\b""").containsMatchIn(q) ||
+            qt.any {
+                it in setOf(
+                    "biblioteca", "anilist", "comunidade", "lista",
+                    "temporada", "season", "fora", "dentro",
+                )
+            }
+        if (!bareLixo && qt.size <= 6 && qt.none {
                 it in INTENT_VERBS || it in NOT_TITLE || it in MOOD ||
                     it in setOf("to", "estou", "hoje", "agora", "bem", "mal")
             } &&

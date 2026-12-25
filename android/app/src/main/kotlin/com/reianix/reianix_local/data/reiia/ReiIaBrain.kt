@@ -1617,8 +1617,9 @@ class ReiIaBrain(
         texto = texto
             .replace(" Quer ajuda com um anime?", "")
             .replace("Quer ajuda com um anime?", "")
-            .replace("Não vou inventar", "Não vou chutar")
-            .replace("não vou inventar", "não vou chutar")
+            // fix-gates: "nao vou inventar" e a frase
+            // honesta canonica; estilo nao troca por
+            // "chutar" (asksRetry conhece as duas).
             .replace(
                 "Não tenho esse campo no cadastro",
                 "Não tenho esse dado aqui",
@@ -8609,6 +8610,7 @@ class ReiIaBrain(
             val frame = p04Frame ?: return r
             if (r.text.startsWith("Foi mal") ||
                 r.text.startsWith("Verdade,") ||
+                r.text.startsWith("Isso,") ||
                 r.text.startsWith("Ah, entendi") ||
                 r.text.startsWith("Agora sim") ||
                 r.text.startsWith("Entendi, o principal")
@@ -21873,25 +21875,39 @@ class ReiIaBrain(
         // dos slots corrigidos; sem base, devolve null e o
         // dispatch atual segue (wordSwap/correctionRest ficam
         // como rede atras, so se o gate passar).
-        correctionGateReply(
-            q, personality, session, memories, memoryEnabled,
-        )?.let { return it }
-        // frente2 titulo: titulo novo explicito mata o contexto
-        // ANTES das Partes; rota canonica executa sem o velho.
-        titleGateReply(q, quotedTitle, session, explicitTitles, bareTerm)
+        // fix-gates (CI 2004): os portoes so decidem o caso
+        // estreito do print (titulo novo/coletivo/correcao/
+        // contradicao). Frase com dono anterior nas Partes
+        // (ordinal/lista, multi-kind, temporada, resumo,
+        // retry/sim/mais, social, entrega+qty/genero,
+        // pendencia viva) PASSA intacta p/ dispatchMeio —
+        // executar communityReply cedo apagava template
+        // __titulo__, resto misto, pausa parcial e a
+        // normalizacao de titulo das Partes (case/ordinal).
+        bibliotecaCheckGateReply(q, session)
             ?.let { return it }
-        // Frente 3 (fonte/clausula): fonte pedida e ordem antes
-        // das Partes. Veredito puro por clausula
-        // (ReiClauseSlots.sourceVerdict); execucao continua na
-        // rota canonica communityReply com a frase original.
-        // PASS devolve null e o dispatch atual segue intacto.
-        clauseGateReply(q, session, quotedTitle)
-            ?.let { return it }
-        // frente4 slots: Passar=null, Clarificar=pergunta com
-        // chips, Executar=rota canonica. Anti-sequestro ja veio
-        // da frente1 (mesma extracao, sem duplicar executor).
-        slotGateReply(q, rawQuestion, quotedTitle, session)
-            ?.let { return it }
+        if (!gatePassaProDispatch(q, session, correcao = true)) {
+            correctionGateReply(
+                q, personality, session, memories, memoryEnabled,
+            )?.let { return it }
+        }
+        if (!gatePassaProDispatch(q, session)) {
+            // frente2 titulo: titulo novo explicito mata o
+            // contexto ANTES das Partes; rota canonica
+            // executa sem o velho.
+            titleGateReply(
+                q, quotedTitle, session, explicitTitles, bareTerm,
+            )?.let { return it }
+            // Frente 3 (fonte/clausula): fonte pedida e ordem
+            // antes das Partes. PASS devolve null e o
+            // dispatch atual segue intacto.
+            clauseGateReply(q, session, quotedTitle)
+                ?.let { return it }
+            // frente4 slots: Passar=null, Clarificar=pergunta
+            // com chips, Executar=rota canonica.
+            slotGateReply(q, rawQuestion, quotedTitle, session)
+                ?.let { return it }
+        }
         // pAJ: direct chamada com contexto inteiro.
         // Quebra anti-VerifyError: meio dispatch em funcao local.
         suspend fun dispatchMeio(): ReiIaReply? {
@@ -25921,6 +25937,261 @@ class ReiIaBrain(
     }
 
     /**
+     * fix-gates: true = frase ja tem dono no dispatch/Partes
+     * e os portoes titulo/clausula/slots nao podem roubar.
+     * So o caso estreito do print (titulo explicito novo,
+     * coletivo com titulo, correcao, contradicao de fonte
+     * singular) continua nos portoes. [correcao] afrouxa:
+     * correcao explicita continua dona mesmo com kind junto.
+     */
+    private fun gatePassaProDispatch(
+        q: String,
+        session: ReiIaSession,
+        correcao: Boolean = false,
+    ): Boolean {
+        val ctx = session.context
+        // Pendencia viva (template/resto/oferta/suspensa):
+        // quem resolve e slot/retry/mais das Partes; gate
+        // cedo devolvia context=null e matava o template.
+        if (ctx.pendingSlotRequest != null ||
+            ctx.pendingSlot != null ||
+            ctx.pendingOffer != null ||
+            ctx.suspendedRequest != null ||
+            ctx.pendingRequest != null
+        ) return true
+        val toks = q.split(" ").filter { it.isNotBlank() }
+        if (toks.isEmpty()) return true
+        // Social/comando curto/retry/sim/mais nunca e titulo.
+        if (q in setOf(
+                "sim", "nao", "mais", "dnv", "de novo", "hello",
+                "hi", "hey", "hola", "thank you", "thanks",
+                "se apresenta", "quem e voce", "ainda", "pow",
+                "tenta de novo", "tenta ai", "de novo pow",
+            ) || Regex(
+                """^(sim|mais|dnv|hello|hi|hey|hola|obrigado|obrigada|valeu|tchau|oi|ola|eai|opa)( .*)?$""",
+            ).matches(q) && toks.size <= 3
+        ) return true
+        if (containsAny(
+                q, "tenta de novo", "tenta ai", "outra vez",
+                "se apresenta", "quem e voce", "thank you",
+                "que tal", "como voce esta", "tudo bem",
+            )
+        ) return true
+        // Ordinal/lista/pilha: Partes resolvem no lote certo
+        // (gate buscava "segundo da lista"/titulo com case).
+        if (Regex(
+                """\b(primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa]|ultim[oa]|penultim[oa])\b""",
+            ).containsMatchIn(q) &&
+            containsAny(
+                q, "lista", "nota", "reviews", "review",
+                "forum", "feed", "presta", "temporada",
+                "episodio", "dele", "dela", "ai",
+            )
+        ) return true
+        if (containsAny(q, "da lista", "do lote", "lista anterior")) {
+            return true
+        }
+        // Multi-kind / kind+factual/resumo: composicao e
+        // template sao das Partes (nota+reviews+temporadas
+        // sem titulo arma __titulo__, nao clarifica seco).
+        val kinds = listOf(
+            Regex("""\b(nota|notas|score|avaliacao)\b"""),
+            Regex("""\b(reviews?|resenhas?)\b"""),
+            Regex("""\b(forum|discussoes|discussao|topicos?)\b"""),
+            Regex("""\b(feed|atividades)\b"""),
+        ).count { it.containsMatchIn(q) }
+        if (kinds >= 2) return true
+        if (kinds >= 1 && containsAny(
+                q, "quantas temporadas", "quantos episodios",
+                "resume", "resumo", "resumir",
+            )
+        ) return true
+        if (containsAny(
+                q, "resume esse", "resumo desse", "resume o topico",
+                "esse topico", "esse ai pra mim",
+            )
+        ) return true
+        // Temporada/parte/episodio-alvo: entrada derivada e
+        // aviso de temporada sao das Partes (s2 nao vaza).
+        if (Regex(
+                """\b(s\d{1,2}|season \d+|temporada|parte \d+|episodio (final|ultimo|\d+)|final parte)\b""",
+            ).containsMatchIn(q)
+        ) return true
+        // Entrega+quantidade/genero (dame/passa 3 de
+        // adventure): recomendacao, nunca titulo solto.
+        val entrega = Regex(
+            """\b(dame|passa|joga|solta|bota|manda|recomenda|recomendar|indica|indicar|sugere|separa|mostra|give me|recommend|recomiendame|muestrame)\b""",
+        ).containsMatchIn(q)
+        val qtyGenero = Regex(
+            """\b\d{1,2}\s+(de|animes?|romances?|opcoes)\b""",
+        ).containsMatchIn(q) || genreOf(q) != null
+        if (entrega && qtyGenero) return true
+        if (Regex("""^\d{1,2}\s+de\s+\w+""").containsMatchIn(q)) {
+            return true
+        }
+        // Comparacao/factual en: dono e o lote/factual.
+        if (containsAny(
+                q, "which one", "fewer", "shorter", "longer",
+                "qual e melhor", "melhor que", "pior que",
+                "compara", "versus", "quantos episodios",
+                "quantas temporadas", "quem fez", "quem criou",
+                "sinopse", "how many", "who are you",
+            )
+        ) return true
+        // Escrita fase 1 e biblioteca pedida tem dono.
+        // Biblioteca com kind de comunidade e contradicao:
+        // clarificar e dos portoes, nao passa. Sem kind,
+        // biblioteca pedida tem dono no dispatch.
+        if (containsAny(
+                q, "posta no", "postar", "publica no",
+                "comenta la", "por mim",
+            ) || (kinds == 0 && containsAny(
+                q, "na minha biblioteca",
+                "da minha biblioteca", "nos meus", "ja tenho",
+                "ja baixei", "onde parei",
+            )) && !containsAny(
+                q, "fora da biblioteca", "sem olhar",
+                "nao da biblioteca", "de fora",
+            )
+        ) return true
+        // Coletivo/kind sem titulo explicito com foco vivo:
+        // continuacao (passo5/turno6 do print), nao pede
+        // titulo de novo nem busca residual ("reclamando").
+        val temFoco = !(ctx.communityTitle ?: ctx.focusTitle
+            ?: session.focusTitle).isNullOrBlank()
+        val coletivo = containsAny(
+            q, "pessoal fala", "pessoal ta", "galera fala",
+            "galera ta", "povo fala", "povo diz", "falam a respeito",
+            "o que falam", "gostando ou reclamando",
+        )
+        val tituloExplicito = ReiIaTitleGate.extract(q)
+            .firstOrNull()?.raw?.takeUnless { raw ->
+                raw.split(" ").any {
+                    it in setOf(
+                        "nao", "quero", "pow", "resume", "resumo",
+                        "esse", "essa", "topico", "me", "fala",
+                    )
+                }
+            }
+        if (temFoco && coletivo && tituloExplicito == null &&
+            ReiIaFuzzy.aliasInPhrase(q) == null &&
+            !Regex(
+                """\b(?:fala|falam|diz|dizem) (?:a respeito )?(?:de|do|da|sobre) \w+""",
+            ).containsMatchIn(q)
+        ) return true
+        if (correcao) return false
+        // Kind sem titulo e sem foco so clarifica no pedido
+        // pelado ("qual a nota?"); com qualquer andaime
+        // (segundo/temporada/resumo/coletivo) o dispatch
+        // arma o template com o pedido inteiro.
+        if (kinds >= 1 && !temFoco &&
+            ReiIaFuzzy.aliasInPhrase(q) == null &&
+            toks.size > 4
+        ) return true
+        return false
+    }
+
+    /**
+     * Biblioteca pedida pelo nome derivado ("Lord of
+     * Mysteries Especiais ta na minha biblioteca?"): busca
+     * SO local e responde honesto com o derivado pedido;
+     * zero comunidade/AniList. Estreito: sufixo explicito
+     * de check, titulo antes dele, sem kind de comunidade.
+     */
+    private suspend fun bibliotecaCheckGateReply(
+        q: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val m = Regex(
+            """^(.+?) (?:ta|esta) na minha biblioteca$""",
+        ).find(q) ?: return null
+        val titulo = m.groupValues[1].trim()
+        if (titulo.split(" ").size !in 1..8 ||
+            containsAny(
+                titulo, "nota", "reviews", "forum", "feed",
+                "recomenda", "genero",
+            ) || genreOf(titulo) != null &&
+            titulo.split(" ").size <= 2
+        ) return null
+        return when (val found = gateway.buscar(titulo, 4)) {
+            is AiResult.Ok -> {
+                val best = ReiIaFuzzy.bestTitleMatch(
+                    titulo, found.value.map { it.title },
+                )
+                val card = best?.takeIf { it.second >= 0.60 }
+                    ?.let { found.value[it.first] }
+                if (card != null) {
+                    ReiIaReply(
+                        "Tá sim: ${card.title} tá na sua " +
+                            "biblioteca.",
+                        sourceLabel = "Na sua biblioteca",
+                        originLabel = "Consulta à sua biblioteca",
+                        cards = listOf(card),
+                        chips = listOf(
+                            "Qual a nota dele?",
+                            "E as reviews?",
+                        ),
+                        focusAnimeId = card.animeId,
+                        focusTitle = card.title,
+                        context = session.context.copy(
+                            intent = "library",
+                            source = "library",
+                            focusTitle = card.title,
+                            focusAnimeId = card.animeId,
+                            pendingSlot = null,
+                            fallbackStreak = 0,
+                        ),
+                    )
+                } else {
+                    ReiIaReply(
+                        "Procurei “$titulo” na sua biblioteca " +
+                            "e não achei com esse nome — não " +
+                            "vou inventar que tá lá.",
+                        sourceLabel = "Na sua biblioteca",
+                        originLabel = "Consulta à sua biblioteca",
+                        chips = listOf(
+                            "O que tem na minha biblioteca?",
+                            "Recomenda um anime da minha biblioteca",
+                        ),
+                        context = session.context.copy(
+                            intent = "library",
+                            source = "library",
+                            pendingSlot = null,
+                            fallbackStreak = 0,
+                        ),
+                    )
+                }
+            }
+            is AiResult.Empty -> ReiIaReply(
+                "Procurei “$titulo” na sua biblioteca e não " +
+                    "achei com esse nome — não vou inventar " +
+                    "que tá lá.",
+                sourceLabel = "Na sua biblioteca",
+                originLabel = "Consulta à sua biblioteca",
+                chips = listOf(
+                    "O que tem na minha biblioteca?",
+                    "Recomenda um anime da minha biblioteca",
+                ),
+                context = session.context.copy(
+                    intent = "library", source = "library",
+                    pendingSlot = null, fallbackStreak = 0,
+                ),
+            )
+            is AiResult.Failure -> ReiIaReply(
+                "Não consegui consultar sua biblioteca agora: " +
+                    "${found.message} Não vou inventar resultado.",
+                sourceLabel = "Na sua biblioteca",
+                originLabel = "Consulta à sua biblioteca",
+                chips = defaultChips(),
+                context = session.context.copy(
+                    intent = "library", source = "library",
+                    pendingSlot = null, fallbackStreak = 0,
+                ),
+            )
+        }
+    }
+
+    /**
      * Frente 3 (wiring fonte/clausula, head 2981c6f): portao fino
      * apos o b3 e antes das Partes. O veredito puro
      * (ReiClauseSlots.sourceVerdict) e a autoridade de fonte/kind
@@ -25936,6 +26207,7 @@ class ReiIaBrain(
      * Biblioteca, scope=biblioteca, comparacao, escrita,
      * recomendacao multi e continuacao com foco nao sao roubados.
      */
+
     private suspend fun clauseGateReply(
         q: String,
         session: ReiIaSession,
@@ -35964,8 +36236,19 @@ class ReiIaBrain(
                         } ?: "")
                 }
             CorrectedSlot.SOURCE -> when {
-                ctx.genre != null ->
-                    "recomenda $qty de ${genrePt(ctx.genre)}" +
+                ctx.genre != null ||
+                    userQuestions(session).asReversed()
+                        .firstNotNullOfOrNull { genreOf(
+                            normalizeInformal(it),
+                        ) } != null ->
+                    "recomenda $qty de " +
+                        genrePt(
+                            ctx.genre ?: userQuestions(session)
+                                .asReversed()
+                                .firstNotNullOfOrNull {
+                                    genreOf(normalizeInformal(it))
+                                }!!,
+                        ) +
                         sourcePhrase(frame.newSource) +
                         (ctx.avoidGenres.firstOrNull()?.let {
                             " sem ${genrePt(it)}"
@@ -35974,6 +36257,11 @@ class ReiIaBrain(
                     kindPhrase(ctx.communityKind, focus)
                 focus != null && frame.newSource == "library" ->
                     "$focus ta na minha biblioteca"
+                // Sem genero/foco a fonte corrigida ainda
+                // executa (nunca some): recomenda na fonte nova.
+                frame.newSource != null ->
+                    "recomenda $qty" +
+                        sourcePhrase(frame.newSource)
                 else -> null
             }
             CorrectedSlot.KIND -> when {
@@ -36156,7 +36444,26 @@ class ReiIaBrain(
         // genero/fonte/Y no "mais"); nao salva preferencia nem
         // abre Guardar/Nao guardar.
         val innerCtx = inner.context ?: invalidated.context
+        // fix-gates: desculpa 1x garantida aqui tambem —
+        // rota que bypassa replyInner/comDesculpa nao sai
+        // sem o prefixo; comDesculpa reconhece e nao repete.
+        val jaDesculpou = inner.text.startsWith("Foi mal") ||
+            inner.text.startsWith("Verdade,") ||
+            inner.text.startsWith("Isso,") ||
+            inner.text.startsWith("Ah, entendi") ||
+            inner.text.startsWith("Agora sim") ||
+            inner.text.startsWith("Entendi, o principal")
+        val display = frame.wantedGenre?.let { genrePt(it) }
+            ?: wantedTitle
         return inner.copy(
+            text = if (jaDesculpou) {
+                inner.text
+            } else {
+                ReiIaCorrection.apologyPrefix(
+                    frame, display,
+                    session.history.count { !it.fromUser },
+                ) + inner.text
+            },
             memoryProposal = null,
             memorySave = null,
             context = innerCtx.copy(

@@ -618,6 +618,25 @@ object ReiClauseSlots {
         ) {
             return pass("multi-titulo-ambiguo")
         }
+        // fix-gates: residual sintatico nao e titulo. Ordinal/
+        // lista, temporada, verbo coletivo ("reclamando",
+        // "elogiando a s2 de X"), resumo/topico e comparacao
+        // tem dono nas Partes; executar aqui buscava o lixo
+        // literal e pulava template/ordinal/normalizacao.
+        if (quoted == null && titles.any { t ->
+                Regex(
+                    """\b(primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa]|ultim[oa]|lista|lote|temporada|season|s\d{1,2}|resume|resumo|topico|gostando|reclamando|elogiando|detonando|which|fewer|shorter)\b""",
+                ).containsMatchIn(t)
+            }
+        ) {
+            return pass("residual-nao-titulo")
+        }
+        if (Regex(
+                """\b(resume|resumo) (esse|desse|o) topico\b""",
+            ).containsMatchIn(nq)
+        ) {
+            return pass("resumo-continuacao")
+        }
         return ClauseSourceVerdict(
             action = ClauseSourceAction.EXECUTE_COMMUNITY,
             clauses = effective,

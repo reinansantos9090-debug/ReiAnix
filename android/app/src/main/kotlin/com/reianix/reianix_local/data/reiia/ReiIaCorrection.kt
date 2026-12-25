@@ -342,15 +342,27 @@ object ReiIaCorrection {
             """\b(biblioteca|anilist|comunidade|de fora|fora da|""" +
                 """minha colecao|meus animes|minha lista)\b""",
         ).containsMatchIn(qSemTitulo)
+        // fix-gates: pedido composto (4 da biblioteca e 4 do
+        // anilist / pares de genero) nao tem fonte/qty unica;
+        // vetar pela 1a qty apagava os 8 cards compostos.
+        val fontes = listOf(
+            Regex("""\b(biblioteca|minha colecao|meus animes)\b"""),
+            Regex("""\b(anilist|comunidade|de fora|fora da)\b"""),
+        ).count { it.containsMatchIn(qSemTitulo) }
+        val qtys = Regex("""\b\d{1,2}\b""")
+            .findAll(qSemTitulo).count()
+        val composto = fontes >= 2 || qtys >= 2
         val source = frame?.newSource
-            ?: if (nomeiaFonte) sourceOf(q) else null
+            ?: if (nomeiaFonte && !composto) sourceOf(q) else null
         return ExplicitSlots(
             kind = kind,
             source = source,
             title = quoted,
             rejected = frame?.rejected,
             rejectedGenre = frame?.rejectedGenre,
-            quantity = quantityOf(q)?.takeIf { it in 1..99 },
+            quantity = if (composto) null else {
+                quantityOf(q)?.takeIf { it in 1..99 }
+            },
         )
     }
 
@@ -393,8 +405,11 @@ object ReiIaCorrection {
             reply.cards.any { slots.rejectedGenre in it.genres }
         ) return "rejected"
         val qty = slots.quantity
+        // fix-gates: mais cards que a qty simples e composicao
+        // multi/pares, nao sequestro; so falta e conflito
+        // (escassez declarada ja e tratada pelo chamador).
         if (qty != null && reply.cards.isNotEmpty() &&
-            reply.cards.size != minOf(qty, REI_MAX_CARDS)
+            reply.cards.size < minOf(qty, REI_MAX_CARDS)
         ) return "quantity"
         return null
     }
