@@ -2431,6 +2431,12 @@ class ReiAnixArtworkService(context: Context, private val database: ReiAnixSqlit
         }
     }
 
+    /** Leitura segura p/ card do Rei: arquivo so e capa se decodifica de
+     *  verdade (parcial/corrompido legado reprova e a cadeia remota
+     *  assume). Nao apaga nem altera o arquivo; cache por revisao e a
+     *  lane de validacao existentes limitam o custo. */
+    internal fun isDecodableCoverFile(path: String?): Boolean = validImage(path)
+
     private fun validImage(path: String?): Boolean = if (path.isNullOrBlank()) false else validImage(File(path))
     private fun validImage(file: File, knownExtension: String? = null, coverWork: Boolean = true): Boolean {
         if (knownExtension != null) return file.isFile && file.length() > 0L &&

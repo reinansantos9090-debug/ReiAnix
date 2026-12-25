@@ -143,6 +143,11 @@ data class AiAnimeCard(
     /** Status AniList (FINISHED/RELEASING/...) e estúdio, p/ factual. */
     val statusLabel: String? = null,
     val studio: String? = null,
+    /** Cadeia remota completa ordenada (extraLarge, large, banner), ja
+     *  validada HTTPS e sem duplicata. Vazia em card antigo/sem URL;
+     *  nesse caso a UI monta a cadeia so do coverUrl legado, que
+     *  continua sendo o primeiro degrau. */
+    val coverUrls: List<String> = emptyList(),
 )
 
 /** Caixinha clicavel (topico/feed AniList): abre a URL publica. */

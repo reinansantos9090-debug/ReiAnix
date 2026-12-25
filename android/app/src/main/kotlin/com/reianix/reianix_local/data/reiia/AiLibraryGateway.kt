@@ -6,6 +6,8 @@ import com.reianix.reianix_local.data.anilist.AniListDiscoverSort
 import com.reianix.reianix_local.data.anilist.AniListError
 import com.reianix.reianix_local.data.anilist.AniListResult
 import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
+import com.reianix.reianix_local.data.artwork.reiCardCoverChain
+import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
 import com.reianix.reianix_local.data.sqlite.ReiAnixAnimeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixEpisodeRecord
 import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryQueryResult
@@ -15,7 +17,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.io.File
 import org.json.JSONArray
 import java.text.Normalizer
 import java.util.Locale
@@ -236,10 +237,13 @@ class AiLibraryGateway(
     // 2) continuar + histórico recente
     override suspend fun continuarEHistorico(limit: Int): AiResult<List<AiContinueItem>> = guard {
         val watching = continueWatching().take(limit.coerceIn(1, 10))
-        val coverUrls = watching.associate { cw ->
-            cw.animeId to anime(cw.animeId)?.coverUrl?.takeIf { it.startsWith("http") }
-        }
+        val records = watching.associate { cw -> cw.animeId to anime(cw.animeId) }
         val items = watching.map { cw ->
+            val rec = records[cw.animeId]
+            val blocked = rec != null &&
+                ReiAnixAdultArtworkPolicy.blocked(parseGenres(rec.genresJson))
+            val chain = if (blocked || rec == null) emptyList()
+                else reiCardCoverChain(null, rec.coverUrl, rec.bannerUrl)
             val where = buildString {
                 cw.seasonNumber?.let { append("T").append(it).append(" ") }
                 cw.number?.let { append("E").append(formatNumber(it)) }
@@ -250,8 +254,12 @@ class AiLibraryGateway(
                 AiAnimeCard(
                     animeId = cw.animeId, title = cw.animeTitle, detail = where,
                     progressFraction = fraction(cw.progressSeconds, cw.durationSeconds),
-                    coverPath = cw.artwork?.localPath,
-                    coverUrl = coverUrls[cw.animeId],
+                    // Mesmo criterio do card(): arquivo decodificavel,
+                    // cadeia HTTPS com banner, adulto bloqueado nos dois.
+                    coverPath = listOfNotNull(cw.artwork?.localPath, rec?.coverCache)
+                        .firstOrNull { !blocked && deps.artworkService.isDecodableCoverFile(it) },
+                    coverUrl = chain.firstOrNull(),
+                    coverUrls = chain,
                 ), where,
             )
         }
@@ -507,7 +515,10 @@ class AiLibraryGateway(
                         .thenBy { it.title.lowercase() }
                 } else {
                     compareByDescending<ReiAnixAnimeRecord> {
-                        if (!it.coverCache.isNullOrBlank() || it.coverUrl?.startsWith("http") == true) 1 else 0
+                        if (!it.coverCache.isNullOrBlank() ||
+                            validReiAnixArtworkHttpUrl(it.coverUrl) != null ||
+                            validReiAnixArtworkHttpUrl(it.bannerUrl) != null
+                        ) 1 else 0
                     }.thenByDescending { it.score ?: 0 }.thenBy { it.title.lowercase() }
                 },
             )
@@ -1583,6 +1594,39 @@ class AiLibraryGateway(
         }
     }
 
+    /** Card de id conhecido com capa: busca pelo id exato (nunca por
+     *  titulo), com cache/cooldown do gateway. Falha de capa nunca
+     *  derruba a comunidade: devolve o card pelado e quem chamou segue
+     *  pelo id. Id divergente nunca vira capa de outro anime. */
+    private suspend fun knownAniListCard(
+        title: String,
+        knownId: Int,
+        language: String,
+    ): AiAnimeCard {
+        val bare = AiAnimeCard(animeId = 0, title = title, aniListId = knownId)
+        val found = try {
+            cachedAniList("anilist-card:$knownId:$language") {
+                when (val r = deps.aniListIntegrationService.lookupAnimeById(knownId)) {
+                    is AniListResult.Success -> {
+                        val anime = r.value
+                        if (anime != null && anime.id == knownId) {
+                            AiResult.Ok(aniListCard(anime, language))
+                        } else {
+                            // Failure nao entra no cache: proxima vez tenta de novo.
+                            AiResult.Failure(UNAVAILABLE)
+                        }
+                    }
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error, language))
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return bare
+        }
+        return (found as? AiResult.Ok)?.value ?: bare
+    }
+
     private suspend fun resolveAniListCard(
         title: String,
         knownId: Int? = null,
@@ -1591,7 +1635,7 @@ class AiLibraryGateway(
         // Id guardado no contexto da conversa manda: continuação nunca
         // re-resolve por título nem cai em outro anime.
         if (knownId != null) {
-            AiResult.Ok(AiAnimeCard(animeId = 0, title = title, aniListId = knownId))
+            AiResult.Ok(knownAniListCard(title, knownId, language))
         } else
         // Pool maior + melhor parecido com o pedido (buscarAniList já
         // re-ranqueia): nota/review/fórum nunca saem do anime errado por
@@ -1727,6 +1771,9 @@ class AiLibraryGateway(
                 ).append(it)
             }
         }
+        // Adulto bloqueado: cadeia inteira vazia, inclusive banner.
+        val chain = if (ReiAnixAdultArtworkPolicy.blocked(anime.genres)) emptyList()
+            else reiCardCoverChain(anime.coverExtraLargeUrl, anime.coverLargeUrl, anime.bannerUrl)
         return AiAnimeCard(
             animeId = 0,
             title = anime.preferredTitle.ifBlank {
@@ -1742,9 +1789,9 @@ class AiLibraryGateway(
                 )
             },
             detail = detail,
-            coverUrl = anime.coverLargeUrl
-                ?.takeIf { !ReiAnixAdultArtworkPolicy.blocked(anime.genres) },
+            coverUrl = chain.firstOrNull(),
             aniListId = anime.id,
+            coverUrls = chain,
             statusLabel = if (en) {
                 when (anime.status?.uppercase()) {
                     "FINISHED" -> "Finished"
@@ -1802,6 +1849,57 @@ class AiLibraryGateway(
         }
     }
 
+    /** Completa/corrige a capa de card pelado ou podre (ordinal, pilha
+     *  de listas, historico antigo com http:// ou arquivo parcial) sem
+     *  trocar titulo/id/detalhe. Card com degrau bom passa intacto;
+     *  gone e card sem id de anime (ex.: forum) tambem. Adulto pelos
+     *  generos guardados perde a arte. Nunca apaga arquivo nem limpa
+     *  dados: so troca os campos de capa do DTO. */
+    suspend fun enrichCards(
+        cards: List<AiAnimeCard>,
+        language: String = "pt",
+    ): List<AiAnimeCard> = cards.map { card ->
+        if (card.gone) return@map card
+        if (ReiAnixAdultArtworkPolicy.blocked(card.genres)) {
+            return@map if (card.coverPath == null && card.coverUrl == null &&
+                card.coverUrls.isEmpty()
+            ) card else card.copy(coverPath = null, coverUrl = null, coverUrls = emptyList())
+        }
+        val remoteOk = (card.coverUrls + listOfNotNull(card.coverUrl))
+            .any { validReiAnixArtworkHttpUrl(it) != null }
+        val localOk = !card.coverPath.isNullOrBlank() &&
+            deps.artworkService.isDecodableCoverFile(card.coverPath)
+        val localPodre = !card.coverPath.isNullOrBlank() && !localOk
+        if (!localPodre && (localOk || remoteOk)) return@map card
+        // Sem degrau bom (ou com arquivo podre na frente): busca a capa
+        // fresca pela fonte do proprio card. Se a fresca tambem nao tem
+        // capa, mantem a remota que havia e so tira o arquivo podre.
+        val semPodre = if (localPodre) card.copy(coverPath = null) else card
+        when {
+            card.animeId > 0 -> anime(card.animeId)?.let { rec ->
+                val fresh = card(rec)
+                if (fresh.coverPath != null || fresh.coverUrls.isNotEmpty()) {
+                    card.copy(
+                        coverPath = fresh.coverPath,
+                        coverUrl = fresh.coverUrl,
+                        coverUrls = fresh.coverUrls,
+                    )
+                } else semPodre
+            } ?: semPodre
+            (card.aniListId ?: 0) > 0 -> {
+                val fresh = knownAniListCard(card.title, card.aniListId!!, language)
+                if (fresh.coverUrls.isNotEmpty()) {
+                    card.copy(
+                        coverPath = if (localPodre) null else card.coverPath,
+                        coverUrl = fresh.coverUrl,
+                        coverUrls = fresh.coverUrls,
+                    )
+                } else semPodre
+            }
+            else -> semPodre
+        }
+    }
+
     /**
      * Card removido da biblioteca? true = removido,
      * false = existe, null = falha de leitura (preservar
@@ -1849,6 +1947,11 @@ class AiLibraryGateway(
 
     private fun card(rec: ReiAnixAnimeRecord, detail: String? = null, progress: Float? = null): AiAnimeCard {
         val genres = parseGenres(rec.genresJson)
+        val blocked = ReiAnixAdultArtworkPolicy.blocked(genres)
+        // coverUrl gravado = degrau "large"; banner do registro e o
+        // ultimo degrau. http:// gravado cai fora e o banner assume.
+        val chain = if (blocked) emptyList()
+            else reiCardCoverChain(null, rec.coverUrl, rec.bannerUrl)
         return AiAnimeCard(
             animeId = rec.id,
             title = rec.title.take(120),
@@ -1860,16 +1963,14 @@ class AiLibraryGateway(
             detail = detail,
             progressFraction = progress,
             favorite = rec.favorite == true,
-            // Capa local quando o arquivo existe; senão a URL já gravada no
-            // registro (coverUrl) — sem isso o card vinha preto/vazio.
-            // Política de arte adulta existente respeitada nos dois caminhos.
+            // Arquivo so e capa se decodifica (parcial legado reprova e a
+            // cadeia remota assume; nada e apagado). Adulto bloqueado em
+            // todos os degraus.
             coverPath = rec.coverCache?.takeIf {
-                it.isNotBlank() && !ReiAnixAdultArtworkPolicy.blocked(genres) &&
-                    runCatching { File(it).isFile && File(it).length() > 0L }.getOrDefault(false)
+                !blocked && deps.artworkService.isDecodableCoverFile(it)
             },
-            coverUrl = rec.coverUrl?.takeIf {
-                it.startsWith("http") && !ReiAnixAdultArtworkPolicy.blocked(genres)
-            },
+            coverUrl = chain.firstOrNull(),
+            coverUrls = chain,
         )
     }
 

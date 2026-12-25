@@ -98,7 +98,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import coil3.compose.AsyncImage
 import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
@@ -133,7 +132,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -337,12 +335,16 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     ) {
         // So a janela visivel inicial: checar 200 mensagens
         // de cards na abertura somava com load+capas no A15.
-        val ids = messages
+        val windowCards = messages
             .takeLast(ReiIaHistoryWindow.INITIAL)
             .flatMap { it.cards }
+        if (windowCards.isEmpty()) return
+        val ids = windowCards
             .map { it.animeId }.filter { it > 0 }
             .distinct().take(48)
-        if (ids.isEmpty()) return
+        // Identidade estavel do card (capa muda no enrich, id/titulo nao).
+        fun coverKey(card: AiAnimeCard) =
+            listOf<Any?>(card.animeId, card.aniListId, card.title)
         scope.launch {
             // Protecao total: falha aqui nunca derruba o app;
             // cancelamento continua cancelamento.
@@ -357,7 +359,27 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         null
                     } == true
                 }.toHashSet()
-                if (removidos.isEmpty()) return@launch
+                // Historico autocorretivo: card pelado/podre da janela
+                // ganha a cadeia fresca (sem limpar dados; a proxima
+                // gravacao do store persiste so os campos de capa).
+                val enriched = runCatching {
+                    gatewayForCards.enrichCards(
+                        windowCards.distinctBy(::coverKey).take(48),
+                        session.context.language ?: "pt",
+                    )
+                }.getOrElse { e ->
+                    if (e is CancellationException) throw e
+                    emptyList()
+                }.associateBy(::coverKey)
+                val coverChanges = enriched.values.any { fresh ->
+                    windowCards.any { old ->
+                        coverKey(old) == coverKey(fresh) &&
+                            (old.coverPath != fresh.coverPath ||
+                                old.coverUrl != fresh.coverUrl ||
+                                old.coverUrls != fresh.coverUrls)
+                    }
+                }
+                if (removidos.isEmpty() && !coverChanges) return@launch
                 val current = state ?: return@launch
                 if (current.activeConversationId !=
                     conversationId
@@ -366,25 +388,25 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 }
                 fun patch(list: List<ReiIaMessage>) =
                     list.map { message ->
-                        if (message.cards.none {
-                                it.animeId in removidos
+                        val cards = message.cards.map { card ->
+                            when {
+                                card.animeId in removidos -> card.copy(
+                                    gone = true,
+                                    coverPath = null,
+                                    coverUrl = null,
+                                    coverUrls = emptyList(),
+                                )
+                                else -> enriched[coverKey(card)]?.let { fresh ->
+                                    card.copy(
+                                        coverPath = fresh.coverPath,
+                                        coverUrl = fresh.coverUrl,
+                                        coverUrls = fresh.coverUrls,
+                                    )
+                                } ?: card
                             }
-                        ) {
-                            message
-                        } else {
-                            message.copy(
-                                cards = message.cards.map { card ->
-                                    if (card.animeId in removidos) {
-                                        card.copy(
-                                            gone = true,
-                                            coverPath = null,
-                                        )
-                                    } else {
-                                        card
-                                    }
-                                },
-                            )
                         }
+                        if (cards == message.cards) message
+                        else message.copy(cards = cards)
                     }
                 state = current.copy(
                     messages = patch(current.messages),
@@ -689,7 +711,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     originLabel = reply.originLabel,
                     // pAE: teto cards tela — mesma
                     // verdade do Brain e do Store (8).
-                    cards = reply.cards.take(REI_MAX_CARDS),
+                    // Card pelado de ordinal/pilha ganha capa aqui, num
+                    // ponto so; card com capa nao paga consulta.
+                    cards = gatewayForCards.enrichCards(
+                        reply.cards.take(REI_MAX_CARDS),
+                        session.context.language ?: "pt",
+                    ),
                     chips = reply.chips
                         .take(ReiIaHistoryWindow.MAX_CHIPS)
                         .map {
@@ -1066,40 +1093,7 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
-                var coverModel by remember(card.coverPath, card.coverUrl) {
-                    mutableStateOf<Any?>(
-                        card.coverPath?.takeIf { it.isNotBlank() }
-                            ?.let { File(it) } ?: card.coverUrl,
-                    )
-                }
-                var coverFailed by remember(card.coverPath, card.coverUrl) { mutableStateOf(false) }
-                if (coverFailed) {
-                    Icon(
-                        Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else AsyncImage(
-                    model = coverModel,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    onError = {
-                        if (coverModel is File && !card.coverUrl.isNullOrBlank()) {
-                            coverModel = card.coverUrl
-                        } else {
-                            coverFailed = true
-                        }
-                    },
-                )
-            } else {
-                Icon(
-                    Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ReiCoverImage(card, Modifier.fillMaxSize())
         }
         Text(
             card.title,
@@ -1127,107 +1121,6 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-/** Card informativo e não clicável (zero ação na fase 1). */
-@Composable
-private fun AnimeInfoCard(card: AiAnimeCard) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(ReiAnixTokens.Dimensions.cornerRadius),
-        modifier = Modifier.fillMaxWidth().semantics {
-            contentDescription = card.title
-        },
-    ) {
-        Row(
-            Modifier.padding(ReiAnixTokens.Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(width = 64.dp, height = 96.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                if ((!card.coverPath.isNullOrBlank() || !card.coverUrl.isNullOrBlank()) && !card.gone) {
-                    var coverModel by remember(card.coverPath, card.coverUrl) {
-                        mutableStateOf<Any?>(
-                            card.coverPath?.takeIf { it.isNotBlank() }
-                                ?.let { File(it) } ?: card.coverUrl,
-                        )
-                    }
-                    var coverFailed by remember(card.coverPath, card.coverUrl) { mutableStateOf(false) }
-                    if (coverFailed) {
-                        Icon(
-                            Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else AsyncImage(
-                        model = coverModel,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        onError = {
-                            if (coverModel is File && !card.coverUrl.isNullOrBlank()) {
-                                coverModel = card.coverUrl
-                            } else {
-                                coverFailed = true
-                            }
-                        },
-                    )
-                } else {
-                    Icon(
-                        Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.xs),
-            ) {
-                Text(
-                    card.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = listOfNotNull(
-                    card.year?.toString(),
-                    card.genres.map { localizedGenreLabel(it) }.joinToString(", ").ifBlank { null },
-                    card.scoreLabel,
-                    if (card.favorite) "Favorito" else null,
-                ).joinToString(" · ")
-                if (meta.isNotBlank()) {
-                    Text(
-                        meta,
-                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                when {
-                    card.gone -> Text(
-                        stringResource(R.string.reiia_card_gone),
-                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    !card.detail.isNullOrBlank() -> Text(
-                        card.detail,
-                        style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                card.progressFraction?.let { progress ->
-                    ReiAnixProgressIndicator(progress = progress)
-                }
-            }
         }
     }
 }

@@ -856,7 +856,8 @@ class ReiIaStore(context: Context) {
                         .put("progress", card.progressFraction?.toDouble() ?: -1.0)
                         .put("coverPath", card.coverPath ?: "")
                         .put("aniListId", card.aniListId ?: 0)
-                        .put("coverUrl", card.coverUrl ?: ""),
+                        .put("coverUrl", card.coverUrl ?: "")
+                        .put("coverUrls", JSONArray(card.coverUrls.take(3).map { it.take(500) })),
                 )
             }
             item.put("cards", cards)
@@ -996,7 +997,8 @@ class ReiIaStore(context: Context) {
                     .put("progress", card.progressFraction?.toDouble() ?: -1.0)
                     .put("coverPath", card.coverPath ?: "")
                     .put("aniListId", card.aniListId ?: 0)
-                    .put("coverUrl", card.coverUrl ?: ""),
+                    .put("coverUrl", card.coverUrl ?: "")
+                    .put("coverUrls", JSONArray(card.coverUrls.take(3).map { it.take(500) })),
             )
         }
         return array
@@ -1023,17 +1025,19 @@ class ReiIaStore(context: Context) {
                         coverPath = item.optString("coverPath").take(500).ifBlank { null },
                         aniListId = item.optInt("aniListId", 0).takeIf { it > 0 },
                         coverUrl = item.optString("coverUrl").take(500).ifBlank { null },
+                        // Historico antigo sem o campo: lista vazia, UI usa coverUrl.
+                        coverUrls = parseStrings(item.optJSONArray("coverUrls"), maxLen = 500).take(3),
                     ),
                 )
             }
         }
     }
 
-    private fun parseStrings(array: JSONArray?): List<String> {
+    private fun parseStrings(array: JSONArray?, maxLen: Int = 200): List<String> {
         if (array == null) return emptyList()
         return buildList {
             for (i in 0 until minOf(array.length(), 64)) {
-                array.optString(i).take(200)
+                array.optString(i).take(maxLen)
                     .takeIf { it.isNotBlank() }?.let { add(it) }
             }
         }
