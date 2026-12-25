@@ -125,6 +125,7 @@ import com.reianix.reianix_local.data.reiia.ReiIaStore
 import com.reianix.reianix_local.data.reiia.ReiTestLog
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
 import com.reianix.reianix_local.data.reiia.ReiTesteRequest
+import com.reianix.reianix_local.data.reiia.ReiTesteReturn
 import com.reianix.reianix_local.ui.ReiAnixProgressIndicator
 import com.reianix.reianix_local.ui.ReiAnixTopBar
 import com.reianix.reianix_local.ui.localizedGenreLabel
@@ -916,21 +917,32 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 )
                 testAssistant = failed
             } finally {
-                // Frente 3: um ponto só de registro (ok,
-                // interrompida e erro), sem tocar na interface.
-                testAssistant?.let { msg ->
-                    ReiTestLog.registrar(
-                        context = context,
-                        sessionId = current.activeConversationId,
-                        pergunta = userMessage.text,
-                        resposta = msg,
-                        status = testStatus,
-                        duracaoMs = System.currentTimeMillis() -
-                            testStartedMs,
-                        // Frente 6 QA A/B: sem a sessao do
-                        // modo automatizado o registro nao
-                        // pareia normal x mistura.
-                        testeSession = teste?.session,
+                // Registro + retorno SO do turno automatizado:
+                // conversa manual (e o build de loja) nao grava
+                // log nem notifica. session_id = sessao do deep
+                // link (correlacao da Rem); conversa vai a parte;
+                // teste_session preserva o pareamento A/B.
+                // Notifica ANTES do markCompleted: turno encerrado
+                // => resposta ja postada p/ a Rem ler.
+                if (teste != null) {
+                    val duracao = System.currentTimeMillis() -
+                        testStartedMs
+                    val log = testAssistant?.let { msg ->
+                        ReiTestLog.registrar(
+                            context = context,
+                            sessionId = teste.session,
+                            pergunta = userMessage.text,
+                            resposta = msg,
+                            status = testStatus,
+                            duracaoMs = duracao,
+                            testeSession = teste.session,
+                            conversationId =
+                                current.activeConversationId,
+                        )
+                    }
+                    ReiTesteReturn.emitTurn(
+                        context, teste, log, testAssistant,
+                        testStatus, duracao, userMessage.text,
                     )
                 }
                 busy = false
