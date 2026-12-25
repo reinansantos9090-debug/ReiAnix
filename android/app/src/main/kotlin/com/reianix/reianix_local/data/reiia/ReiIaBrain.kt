@@ -2622,6 +2622,21 @@ class ReiIaBrain(
                 )
             }
         }
+        // seq50: opiniao nomeada ("o que voce acha de
+        // Jujutsu Kaisen") e veredito com motivo/nota,
+        // nunca busca so-cards do titulo nas Partes.
+        if (Regex(
+                """^(?:o que voce acha|o que acha|na sua opiniao|voce gosta|voce curte|o que voce pensa) (?:de|do|da|sobre) .+""",
+            ).containsMatchIn(pAJQ) &&
+            !containsAny(
+                pAJQ, "nota", "review", "reviews", "forum",
+                "feed", "discussao", "quantos episodios",
+                "quem fez", "estudio",
+            )
+        ) {
+            opinionReply(pAJQ, sessionPilha)
+                ?.let { return it }
+        }
         // pBC R6: familias do lote exibido (ordinal
         // atributo/troca/compara/depois), par boa+
         // ruim e "manda outro" — guardas estreitas,
