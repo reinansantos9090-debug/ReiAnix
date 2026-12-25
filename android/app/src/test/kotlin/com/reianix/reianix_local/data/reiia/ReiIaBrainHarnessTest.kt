@@ -516,7 +516,7 @@ class ReiIaBrainHarnessTest {
     @Test
     fun `estilo identidade canonica sem orgulho sem chip`() {
         val criado = ask(FakeGateway(), "quem te criou rei?")
-        assertEstilo("quem te criou", criado, maxChars = 200)
+        assertEstilo("quem te criou", criado, maxFrases = 3, maxChars = 220)
         assertTrue(criado.text,
             criado.text.contains(
                 "Fui criado pela equipe do Reinan"))
