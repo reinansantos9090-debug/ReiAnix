@@ -74,7 +74,7 @@ class ReiRam66HarnessTest {
             "Se um anime tiver 12 episódios, mas o último for uma recapitulação dos anteriores, como calcular a quantidade de episódios com conteúdo novo?" to "11 episódios com conteúdo novo",
             "Se um anime tiver um personagem com nome diferente na versão dublada e na versão original, como evitar tratar os nomes como personagens distintos?" to "mesmo personagem",
             "Qual personagem sofreu mais? Como comparar sofrimentos sem transformar experiências diferentes em uma classificação absoluta?" to "ranking absoluto",
-            "Quero um anime de fantasia sem magia. Como interpretar essa solicitação e distinguir fantasia de sistemas mágicos?" to "fantasia é o mundo",
+            "Quero um anime de fantasia sem magia. Como interpretar essa solicitação e distinguir fantasia de sistemas mágicos?" to "Fantasia é o mundo",
             "Se uma recomendação tiver ótima avaliação, mas não combinar com os critérios solicitados, qual deve ter prioridade: popularidade ou preferência?" to "prioridade",
             "Quero descobrir um anime apenas pela descrição de uma cena. Quais perguntas de esclarecimento seriam mais úteis para reduzir as possibilidades?" to "perguntas que mais reduzem",
             "Como identificar se um personagem está mentindo, escondendo informações ou simplesmente desconhece a verdade dentro da narrativa?" to "mentir é",
