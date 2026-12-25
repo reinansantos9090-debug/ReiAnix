@@ -1073,6 +1073,13 @@ object ReiIntentClassifier {
     /** Asset do corpus de treino (seções `# peso=<double>`). */
     const val CORPUS_ASSET = "reiia/clf-corpus.txt"
 
+    /** Corpus v2 51 MB em 6 partes (a API do GitHub
+     * recusa blob unico desse tamanho), so no source set
+     * reiTest (fora da loja); so entra com
+     * [ReiClfV2Toggle] ligado, lido em sequencia. */
+    val CORPUS_V2_ASSETS: List<String> =
+        (1..6).map { "reiia/clf-corpus-v2-parte-0$it.txt" }
+
     /** Log interno da troca de modelo (B4 juiz25). */
     private const val TAG = "ReiClf"
 
@@ -1106,10 +1113,23 @@ object ReiIntentClassifier {
 
     private val initStarted = AtomicBoolean(false)
 
-    private fun currentModel(): Model = corpusModel ?: embeddedModel
+    // Modelo v2 (51 MB), treinado ao ligar o toggle reiTest.
+    @Volatile
+    private var v2Model: Model? = null
+
+    private val initV2Started = AtomicBoolean(false)
+
+    private fun currentModel(): Model {
+        val v2 = v2Model
+        if (v2 != null && ReiClfV2Toggle.ativo()) return v2
+        return corpusModel ?: embeddedModel
+    }
 
     /** Corpus já treinado e ativo? (diagnóstico/teste) */
     val corpusLoaded: Boolean get() = corpusModel != null
+
+    /** Corpus v2 treinado (toggle pode estar desligado). */
+    val v2Loaded: Boolean get() = v2Model != null
 
     /** Nº de exemplos do modelo ativo (embutido ou com corpus). */
     val exampleCount: Int get() = currentModel().exampleCount
@@ -1129,6 +1149,10 @@ object ReiIntentClassifier {
     var corpusTrainMs: Long? = null
         private set
 
+    @Volatile
+    var v2TrainMs: Long? = null
+        private set
+
     /**
      * B4 juiz25: sinal interno de qual modelo responde —
      * "embutido docs=N" antes da troca, "corpus-pronto
@@ -1139,6 +1163,12 @@ object ReiIntentClassifier {
      */
     val modelMarker: String
         get() {
+            val v2 = v2Model
+            if (v2 != null && ReiClfV2Toggle.ativo()) {
+                return "clf-v2-pronto docs=${v2.exampleCount} " +
+                    "vocab=${v2.idf.size} " +
+                    "treinoMs=${v2TrainMs ?: -1}"
+            }
             val m = corpusModel
             return if (m == null) {
                 "embutido docs=$embeddedExampleCount"
@@ -1225,6 +1255,74 @@ object ReiIntentClassifier {
         }.start()
     }
 
+    /**
+     * Treina o corpus v2 ao ligar o toggle no reiTest, em
+     * background e sem travar a UI: ate terminar, classify
+     * segue no modelo atual e o rotulo diz "preparando".
+     * Falha = status ERRO, atual segue, desligar/ligar tenta
+     * de novo. Sem espera de 60s: foi o usuario que ligou.
+     */
+    fun initV2(context: Context) {
+        if (v2Model != null) {
+            ReiClfV2Toggle.atualizarStatus(
+                ReiClfV2Status.PRONTO,
+            )
+            return
+        }
+        if (!initV2Started.compareAndSet(false, true)) {
+            return
+        }
+        ReiClfV2Toggle.atualizarStatus(
+            ReiClfV2Status.PREPARANDO,
+        )
+        val appContext = context.applicationContext
+        Thread({
+            val am = appContext.getSystemService(
+                Context.ACTIVITY_SERVICE,
+            ) as? ActivityManager
+            val info = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(info)
+            val runtime = Runtime.getRuntime()
+            val usableFree = runtime.freeMemory() +
+                (runtime.maxMemory() -
+                    runtime.totalMemory())
+            val ok = shouldTrainCorpus(
+                info.availMem, info.lowMemory,
+                runtime.maxMemory(), usableFree,
+            ) && runCatching {
+                loadCorpus(minCorpusDocs = 400_000, v2 = true) {
+                    sequence {
+                        for (asset in CORPUS_V2_ASSETS) {
+                            val reader = appContext.assets
+                                .open(asset)
+                                .bufferedReader(Charsets.UTF_8)
+                            try {
+                                yieldAll(reader.lineSequence())
+                            } finally {
+                                reader.close()
+                            }
+                        }
+                    }
+                }
+            }.getOrDefault(false)
+            if (ok) {
+                Log.i(TAG, "clf v2 pronto: $modelMarker")
+                ReiClfV2Toggle.atualizarStatus(
+                    ReiClfV2Status.PRONTO,
+                )
+            } else {
+                Log.w(TAG, "clf v2 falhou; segue atual")
+                initV2Started.set(false)
+                ReiClfV2Toggle.atualizarStatus(
+                    ReiClfV2Status.ERRO,
+                )
+            }
+        }, "rei-clf-v2").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY - 2
+        }.start()
+    }
+
     /** Guarda de memoria do treino (pura, testavel). */
     internal fun shouldTrainCorpus(
         availBytes: Long,
@@ -1245,6 +1343,7 @@ object ReiIntentClassifier {
      */
     internal fun loadCorpus(
         minCorpusDocs: Int = 0,
+        v2: Boolean = false,
         linesProvider: () -> Sequence<String>,
     ): Boolean {
         val startNs = System.nanoTime()
@@ -1276,9 +1375,15 @@ object ReiIntentClassifier {
         }
         // treinoMs antes do modelo: quem lê o marcador já
         // enxerga os dois consistentes.
-        corpusTrainMs =
+        val trainMs =
             (System.nanoTime() - startNs) / 1_000_000
-        corpusModel = trained
+        if (v2) {
+            v2TrainMs = trainMs
+            v2Model = trained
+        } else {
+            corpusTrainMs = trainMs
+            corpusModel = trained
+        }
         return true
     }
 
@@ -1287,6 +1392,13 @@ object ReiIntentClassifier {
         corpusModel = null
         corpusTrainMs = null
         initStarted.set(false)
+        v2Model = null
+        v2TrainMs = null
+        initV2Started.set(false)
+        ReiClfV2Toggle.definir(false)
+        ReiClfV2Toggle.atualizarStatus(
+            ReiClfV2Status.DESLIGADO,
+        )
     }
 
     /**

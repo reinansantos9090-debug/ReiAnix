@@ -24,7 +24,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.data.reiia.ReiMiniLmEngine
 import com.reianix.reianix_local.data.reiia.ReiMisturaStatusKind
+import com.reianix.reianix_local.data.reiia.ReiClfV2Status
+import com.reianix.reianix_local.data.reiia.ReiClfV2Toggle
 import com.reianix.reianix_local.data.reiia.ReiExperimentosToggle
+import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
 import com.reianix.reianix_local.data.reiia.ReiTesteRequest
@@ -188,6 +191,52 @@ fun ReiMisturaToggleBar() {
             checked = exp,
             onCheckedChange = {
                 ReiExperimentosToggle.definir(it)
+            },
+        )
+    }
+    val clfV2 by ReiClfV2Toggle.ligado
+        .collectAsStateWithLifecycle()
+    val clfStatus by ReiClfV2Toggle.status
+        .collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            when {
+                !clfV2 &&
+                    clfStatus == ReiClfV2Status.PRONTO ->
+                    "Classificador 50MB (teste): " +
+                        "desligado — atual 20MB " +
+                        "(v2 pronto guardado)"
+                !clfV2 ->
+                    "Classificador 50MB (teste): " +
+                        "desligado — atual 20MB"
+                clfStatus == ReiClfV2Status.PRONTO ->
+                    "Classificador 50MB (teste): " +
+                        "ligado e pronto — corpus v2 51MB"
+                clfStatus == ReiClfV2Status.ERRO ->
+                    "Classificador 50MB (teste): erro — " +
+                        "desliga e liga pra tentar de " +
+                        "novo; atual segue"
+                else ->
+                    "Classificador 50MB (teste): " +
+                        "preparando corpus v2 51MB…"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = clfV2,
+            onCheckedChange = { valor ->
+                ReiClfV2Toggle.definir(valor)
+                if (valor) {
+                    ReiIntentClassifier.initV2(
+                        context.applicationContext,
+                    )
+                }
             },
         )
     }
