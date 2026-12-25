@@ -461,6 +461,7 @@ jobs:
               exit 1
             fi
             gradle -p android --no-daemon --console=plain --stacktrace --max-workers=4 \
+              -Pkotlin.daemon.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" \
               -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
               -PreianixEnableR8=true \
               -PreianixBuildVersion="0.2.1" \
@@ -469,6 +470,7 @@ jobs:
             # lintVitalReiTest fora: mesma fonte main do release (lint do
             # release continua rodando); reiTest so adiciona 3 arquivos.
             # Chooser tests sairam daqui: rodam no workflow JVM em paralelo.
+            # Heap Kotlin 5g: duas compilacoes simultaneas estouraram 2g (run 10703).
           else
             gradle -p android --no-daemon --console=plain --stacktrace --max-workers=4 \
               -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
