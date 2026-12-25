@@ -9823,5 +9823,3 @@ class ReiIaBrainHarnessTest {
         println("HARNESS seq42-52 PASS")
     }
 }
-
-}
