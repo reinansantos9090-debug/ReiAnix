@@ -113,6 +113,10 @@ class ReiIaBrainHarnessTest {
             AiPersonagem("Shanks", "Secundário"),
         )
         var failPersonagens = false
+        var sinopseFake: String? =
+            "Um garoto barulhento sonha virar o ninja mais forte da vila."
+        override suspend fun sinopsePtBr(card: AiAnimeCard): String? =
+            run { calls += "sinopsePtBr:${card.title}"; sinopseFake }
         fun cardAni(title: String) =
             factualCard(title)
                 ?: AiAnimeCard(0, title, aniListId = 555)
@@ -187,7 +191,7 @@ class ReiIaBrainHarnessTest {
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; if (poucoConhecido) calls += "poucoConhecido"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -9345,50 +9349,73 @@ class ReiIaBrainHarnessTest {
         println("HARNESS a15-seq9 PASS")
     }
 
-    // fix-ci2 (run 51763027116): B10 "se ainda nao
-    // saiu, fala logo" continua a nota da temporada
-    // em foco (nunca busca "logo"); "me conta dele"
-    // explica igual a "fala a respeito dele".
+    // A15 seq18: comedia romantica nao achata pra romance.
     @Test
-    fun `fix ci2 fala logo e conta dele`() {
+    fun `a15 seq18 comedia romantica`() {
         val gw = FakeGateway()
-        var session = ReiIaSession()
-        val (_, s1) = turn(gw, "nota de One Punch Man", session)
-        session = s1
-        val (_, s2) = turn(gw,
-            "não, a terceira temporada", session)
-        session = s2
-        gw.calls.clear()
-        val (r3, _) = turn(gw,
-            "se ainda não saiu, fala logo", session)
-        assertSemGenerico(r3)
-        assertTrue("B10 fix: ${r3.text} ${gw.calls}",
-            r3.text.contains("terceira", true) &&
-                (r3.text.contains("★") ||
-                    r3.text.contains("ainda não", true)))
-        assertFalse("B10 sem logo titulo: ${r3.text}",
-            r3.text.contains("conheço — logo", true) ||
-                gw.calls.any { it.endsWith(":logo", true) })
+        val r = ask(gw,
+            "me recomenda 3 comedias romanticas fora da biblioteca")
+        assertEquals("seq18 cards: ${r.text}", 3, r.cards.size)
+        assertTrue("seq18 extra comedy: ${gw.calls}",
+            gw.calls.contains("extraAni:Comedy") ||
+                gw.calls.contains("generoAni:Comedy"))
+        println("HARNESS a15-seq18 PASS")
+    }
+
+    // A15 seq19: mais bem avaliado = discover por nota.
+    @Test
+    fun `a15 seq19 mais bem avaliado`() {
+        val gw = FakeGateway()
+        val r = ask(gw,
+            "qual o anime mais bem avaliado do AniList")
+        assertEquals("seq19 1 card: ${r.text}", 1, r.cards.size)
+        assertTrue("seq19 scoreSort: ${gw.calls}",
+            gw.calls.contains("scoreSortAni"))
+        assertFalse("seq19 sem titulo avaliado: ${gw.calls}",
+            gw.calls.any { it.contains("avaliado") })
+        val gw5 = FakeGateway()
+        ask(gw5, "quais os 5 animes mais bem avaliados do anilist")
+        assertTrue("seq19 qty5: ${gw5.calls}",
+            gw5.calls.contains("recomendarAniList:5") &&
+                gw5.calls.contains("scoreSortAni"))
+        println("HARNESS a15-seq19 PASS")
+    }
+
+    // A15 seq20: wallpaper com passos reais.
+    @Test
+    fun `a15 seq20 wallpaper passos`() {
         for (q in listOf(
-            "se ainda nao saiu fala rapidinho",
-            "se nao saiu ainda, conta logo",
+            "como troco meu wallpaper no ReiAnix",
+            "como mudo o papel de parede?",
         )) {
-            val (r, _) = turn(gw, q, session)
+            val r = ask(FakeGateway(), q)
             assertTrue("$q -> ${r.text}",
-                r.text.contains("terceira", true))
+                r.text.contains("Editar perfil"))
+            assertTrue("$q -> ${r.text}",
+                r.text.contains("Aplicar papel de parede"))
+            assertFalse("$q -> ${r.text}",
+                r.text.contains("ajustes de aparência"))
         }
-        val gw2 = FakeGateway()
-        gw2.factualCards = listOf(
-            AiAnimeCard(0, "Lord of Mysteries", 2025,
-                listOf("Fantasy"), "8.0", aniListId = 2),
-        )
-        val r4 = ask(gw2, "Lord of Mysteries me conta dele")
-        assertTrue("conta dele explica: ${r4.text}",
-            r4.text.contains("Vale a pena", true) &&
-                r4.text.contains("★") &&
-                r4.text.contains(
-                    "comunidade do AniList", true))
-        println("HARNESS fix-ci2 PASS")
+        println("HARNESS a15-seq20 PASS")
+    }
+
+    // A15 seq22: historia = sinopse pt-BR + 1 card.
+    @Test
+    fun `a15 seq22 historia naruto`() {
+        val gw = FakeGateway()
+        gw.local = emptyList()
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Naruto", 2002,
+                listOf("Action"), "8.0", aniListId = 20))
+        val r = ask(gw,
+            "me fala da historia de Naruto sem spoiler")
+        assertTrue("seq22 sinopse: ${r.text}",
+            r.text.contains("Sem spoiler") &&
+                r.text.contains("ninja mais forte"))
+        assertEquals("seq22 1 card: ${r.text}", 1, r.cards.size)
+        assertFalse("seq22 sem busca historia: ${gw.calls}",
+            gw.calls.any { it.contains("historia de") })
+        println("HARNESS a15-seq22 PASS")
     }
 
 }

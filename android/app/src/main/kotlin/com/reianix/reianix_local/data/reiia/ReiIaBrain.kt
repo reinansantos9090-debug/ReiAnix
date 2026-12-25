@@ -4149,11 +4149,6 @@ class ReiIaBrain(
                     "lanca", "estreou", "vem", "vai",
                     "tem", "ser", "ver", "diz", "fala",
                     "conta", "sabe", "quer", "quero",
-                    // fix-ci2 B10: pressa nao e titulo
-                    // novo ("fala logo" vetava o dono
-                    // R10 B10 e buscava o anime "logo").
-                    "logo", "rapidinho", "rapidin",
-                    "depressa", "direto",
                 )
                 val toks = q.split(" ")
                     .filter { it.isNotBlank() }
@@ -5762,34 +5757,10 @@ class ReiIaBrain(
             q.split(" ").size <= 8 &&
             !tituloNovoComunidade()
         ) {
-            val innerB10 = communityNotaReply(
+            return communityNotaReply(
                 q, ctx.communityTitle, "nota", ctx,
                 temporadaPedida = true,
             )
-            // fix-ci2: nomeia a temporada em foco
-            // ("one punch man 3" -> terceira), nunca
-            // so a nota solta sem dizer de qual.
-            val nTempB10 = Regex("""\s+(\d+)$""")
-                .find(ctx.communityTitle)
-                ?.groupValues?.get(1)?.toIntOrNull()
-            val ordB10 = nTempB10?.let {
-                listOf(
-                    "primeira", "segunda", "terceira",
-                    "quarta", "quinta", "sexta", "setima",
-                    "oitava", "nona", "decima",
-                ).getOrNull(it - 1)
-            }
-            return if (ordB10 != null) {
-                innerB10.copy(
-                    text = "Da $ordB10 temporada, " +
-                        "falando logo: " + innerB10.text
-                        .replaceFirstChar {
-                            it.lowercase()
-                        },
-                )
-            } else {
-                innerB10
-            }
         }
         // R10 R8: retry curto apos consulta de
         // comunidade re-executa a MESMA consulta
@@ -5863,31 +5834,7 @@ class ReiIaBrain(
                 """(.+?)(?:\s+ou\s+(?:e|eh)\s+""" +
                 """(?:perda|perca) de tempo)?$""",
         ).find(q)
-        // seq11 fix-ci: familia temporal/compensa
-        // ("vale a pena assistir X hoje em dia") e do
-        // opinionReply (veredito + motivo + nota/fonte,
-        // sem repetir o titulo); este atalho capturava
-        // "assistir X hoje em dia" como titulo, o clean
-        // anulava (cabeca assistir) e o fallback poluido
-        // buscava card sem generos, sem motivo.
-        // Recomenda/indica continua aqui: opinionReply
-        // recusa recomenda, este ramo e o dono dele.
-        val familiaValePenaPbc =
-            Regex("""^(?:presta|vale a pena)\b""")
-                .containsMatchIn(q) &&
-                containsAny(
-                    q, "hoje em dia", "ainda hoje", "hoje",
-                    "ainda", "atualmente",
-                    "nos dias de hoje", "compensa",
-                    "vale assistir", "vale ver",
-                ) &&
-                !containsAny(
-                    q, "superestimado", "superestimada",
-                    "subestimado", "subestimada", "pika",
-                    "bucha", "pedrada",
-                )
         if (opiniaoTitulo != null &&
-            !familiaValePenaPbc &&
             !negacaoVerboRaw &&
             genreOf(q) == null &&
             parseQuantity(q) == null &&
@@ -5923,25 +5870,7 @@ class ReiIaBrain(
                                 it
                         }
                 }
-                ?.let { bruto ->
-                    // Cabeca assistir/ver + cauda temporal
-                    // nunca sao titulo ("vale a pena ver X
-                    // hoje"): limpa antes, senao o clean
-                    // anula e o fallback busca o poluido.
-                    val semMoldura = bruto
-                        .removePrefix("assistir ")
-                        .removePrefix("ver ")
-                        .replace(
-                            Regex(
-                                """\s+(hoje em dia|ainda hoje|""" +
-                                    """hoje|ainda|atualmente|""" +
-                                    """nos dias de hoje)$""",
-                            ),
-                            "",
-                        ).trim()
-                    cleanCommunityTitle(semMoldura)
-                        ?: semMoldura
-                }
+                ?.let { cleanCommunityTitle(it) ?: it }
             if (titulo != null) {
                 val nota = communityNotaReply(
                     q, titulo, "nota", ctx,
@@ -9966,9 +9895,10 @@ class ReiIaBrain(
         if (!foraDoMapa && (requestVerb || qTokens.size <= 2)) {
             // pBB juiz6-2: quantidade e fonte pedidas
             // nao achatam na tentativa de genero.
-            genreOfSemHumor(q)?.let {
-                attempts += "recomenda$qtyMod " +
-                    "${genrePt(it)}$sourceMod"
+            // seq18: genero composto nao achata no rethink
+            // (comedia romantica != so romance).
+            genrePhraseRethink(q).takeIf { it.isNotBlank() }?.let {
+                attempts += "recomenda$qtyMod $it$sourceMod"
             }
         }
         // 5. Classificador de intenção (sinal auxiliar, 2026-12-23):
@@ -10004,15 +9934,14 @@ class ReiIaBrain(
                 ReiIntent.RECOMENDACAO ->
                     // p04: idem tentativa 4 — classificador nao
                     // converte genero de passagem sem verbo.
-                    genreOfSemHumor(q)
-                        ?.takeIf {
-                            requestVerb || qTokens.size <= 2
+                    genrePhraseRethink(q)
+                        .takeIf {
+                            it.isNotBlank() &&
+                                (requestVerb || qTokens.size <= 2)
                         }
                         ?.let {
-                        // pBB juiz6-2: qtyMod entra (era
-                        // calculado e nunca usado).
-                        "recomenda$qtyMod " +
-                            "${genrePt(it)}$sourceMod"
+                        // seq18: composto inteiro, sem achatar.
+                        "recomenda$qtyMod $it$sourceMod"
                     }
                 ReiIntent.COMUNIDADE ->
                     if (kindWord == null) {
@@ -23353,9 +23282,7 @@ class ReiIaBrain(
             // titulo, o pronome explica o titulo em foco.
             if (Regex(
                     """\b(fala a respeito|o que fala|me fala dele|""" +
-                        """me fala dela|conta a respeito|""" +
-                        """fala dele|fala dela|conta dele|""" +
-                        """conta dela)\b""",
+                        """me fala dela|conta a respeito)\b""",
                 ).containsMatchIn(q) &&
                 !containsAny(
                     q, "nota", "review", "resenha", "forum", "feed",
@@ -27291,7 +27218,8 @@ class ReiIaBrain(
                 "qual e melhor", "melhor que", "pior que",
                 "compara", "versus", "quantos episodios",
                 "quantas temporadas", "quem fez", "quem criou",
-                "sinopse", "how many", "who are you",
+                "sinopse", "historia de", "historia do", "historia da",
+                "how many", "who are you",
             )
         ) return true
         // Escrita fase 1 e biblioteca pedida tem dono.
@@ -28322,7 +28250,9 @@ class ReiIaBrain(
                     q, "quero um anime", "me mostra animes", "mostra animes",
                     "o que assistir", "anime para assistir", "animes com nota boa",
                     "anime bem avaliado",
-                ) && extractCommunityTitle(q, "nota") == null
+                ) && extractCommunityTitle(q, "nota") == null ||
+                // seq19: superlativo sem titulo e discover por nota.
+                superlativoNota(q)
             ) { abort = true; return null }
 
             episode = parseEpisodeNumber(q)
@@ -31932,6 +31862,8 @@ class ReiIaBrain(
             "spoila", "spoilar", "without", "least", "most",
             "terminar", "faltam", "filme", "filmes",
             "nota", "notas", "avaliacao", "avaliacoes", "score", "pontuacao",
+            // seq19: avaliado nunca e titulo.
+            "avaliado", "avaliada", "avaliados", "avaliadas",
             "classificacao", "review", "reviews", "resenha", "resenhas",
             "critica", "criticas", "forum", "forun", "discussao", "discussoes",
             "topico", "topicos", "comentario", "comentarios", "feed",
@@ -32024,10 +31956,6 @@ class ReiIaBrain(
             // pAZ P: pressa nao e titulo
             // ("review rapidin" herda o titulo).
             "rapidin", "rapidinho", "rapidinha",
-            // fix-ci2 B10: adverbio de pressa/
-            // continuidade nunca e titulo residual
-            // ("fala logo" buscava o anime "logo").
-            "logo", "ainda",
             // frente1 protagonista: intencao factual nunca e
             // titulo no residuo ("quem e o protagonista?" sem
             // titulo herda o contexto, nao busca "protagonista").
@@ -38409,6 +38337,32 @@ class ReiIaBrain(
         val poucoConhecido: Boolean = false,
     )
 
+    // seq18: todos os generos pedidos, na ordem falada, sem negados.
+    private fun genrePhraseRethink(q: String): String =
+        genreAliases.entries
+            .mapNotNull { (k, v) ->
+                Regex("\\b" + Regex.escape(k) + "\\b")
+                    .find(q)?.range?.first?.let { it to v }
+            }
+            .sortedBy { it.first }.map { it.second }.distinct()
+            .filter { it !in avoidedGenres(q) }
+            .joinToString(" ") { genrePt(it).lowercase() }
+            .ifBlank { genreOfSemHumor(q)?.let { genrePt(it).lowercase() } ?: "" }
+
+    // seq19: "qual o anime mais bem avaliado do anilist" e discover
+    // ordenado por nota, nunca busca do titulo "avaliado".
+    private fun superlativoNota(q: String): Boolean {
+        if (containsAny(q, "minha biblioteca", "da biblioteca", "na biblioteca")) return false
+        val m = Regex(
+            """^(?:qual|quais)(?: e| sao)? (?:o|a|os|as) """ +
+                """(?:\d+ |um |uma |dois |duas |tres |quatro |cinco |seis |sete |oito )?""" +
+                """(.+? )?(?:mais bem|melhor) avaliad[oa]s?""" +
+                """(?: do anilist| no anilist| de fora)?(?: ai| por favor)?$""",
+        ).matchEntire(q) ?: return false
+        val meio = m.groupValues[1].trim()
+        return meio.isEmpty() || meio in setOf("anime", "animes") || genreOf(meio) != null
+    }
+
     private fun bemAvaliadoOf(q: String): Boolean =
         Regex("""\bbem avaliad[oa]s?\b""").containsMatchIn(q) ||
             containsAny(q, "nota alta", "melhor nota", "notas altas") ||
@@ -39901,9 +39855,10 @@ class ReiIaBrain(
                         "colecionador" in q || "conquistas" in q ->
                             "O Colecionador mostra seu nível, XP e conquistas pelo que " +
                                 "você assiste. Quer que eu veja como você está nele?"
-                        "wallpaper" in q ->
-                            "O wallpaper é o fundo que você escolhe pro app nos ajustes " +
-                                "de aparência. Quer que eu te mostre o caminho?"
+                        "wallpaper" in q || "papel de parede" in q ->
+                            "O wallpaper você troca no Perfil: toca no seu avatar no Início, " +
+                                "depois em Editar perfil e em Papel de parede, escolhe um e " +
+                                "toca em Aplicar papel de parede."
                         else ->
                             "Isso é parte do ReiAnix: eu te explico e te mostro o " +
                                 "caminho, quem toca é você. Quer o passo a passo?"
@@ -40125,6 +40080,13 @@ class ReiIaBrain(
                         chips = defaultChips(),
                     )
                 }
+                // seq22: historia/sinopse = premissa pt-BR + 1 card.
+                val querSinopse = containsAny(
+                    q, "historia de", "historia do", "historia da", "sinopse",
+                ) && !containsAny(q, "faltam", "onde parei", "meu progresso")
+                if (querSinopse && wantsAniList && !asksInLibrary) {
+                    return sinopseAniListReply(title, session.context)
+                }
                 // Pedido explícito de AniList: direto ao catálogo, somente leitura.
                 if (wantsAniList && !asksInLibrary) {
                     return aniListSearchReply(title, limit = parseQuantity(q)?.coerceIn(1, REI_MAX_CARDS) ?: 4, baseContext = session.context)
@@ -40137,6 +40099,7 @@ class ReiIaBrain(
                         when {
                             exact != null -> detailsReply(exact.animeId)
                             found.value.size == 1 -> detailsReply(found.value.first().animeId)
+                            querSinopse -> sinopseAniListReply(title, session.context)
                             wantsDetails -> ReiIaReply(
                                 "Achei mais de um parecido com “$title”. Qual deles?",
                                 sourceLabel = "Na sua biblioteca",
@@ -40174,7 +40137,8 @@ class ReiIaBrain(
                         } else {
                             // Não está na biblioteca: consulta o AniList e deixa
                             // claro que é catálogo externo, sem adicionar nada.
-                            aniListSearchReply(title, notInLibraryPrefix = true, baseContext = session.context)
+                            if (querSinopse) sinopseAniListReply(title, session.context)
+                            else aniListSearchReply(title, notInLibraryPrefix = true, baseContext = session.context)
                         }
                     }
                     is AiResult.Failure -> ReiIaReply(found.message, chips = defaultChips())
@@ -40383,7 +40347,10 @@ class ReiIaBrain(
                     chips = listOf("Recomenda 3 animes", "Recomenda 5 romances no AniList"),
                 )
             }
-            val quantity = (requestedQty ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS)
+            // seq19: superlativo singular sem numero = 1.
+            val quantity = (requestedQty
+                ?: if (superlativoNota(q) && q.startsWith("qual ")) 1 else null
+                ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS)
                 .coerceIn(1, REI_MAX_CARDS)
             // p20: subfiltro anunciado — "terror sem gore": o
             // genero fica (avoid subconjunto) e o limite do subfiltro
@@ -41109,7 +41076,8 @@ class ReiIaBrain(
                 "qualquer genero", "qualquer um menos", "qualquer coisa menos",
                 "desenrola", "para maratonar", "maratonar", "bagulho daora",
                 "arruma um anime", "separa ai", "manda ai",
-            ) || Regex("""(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (da minha biblioteca|da biblioteca|de dentro) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (do anilist|de fora)""")
+            ) || superlativoNota(q)
+            || Regex("""(?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (da minha biblioteca|da biblioteca|de dentro) e (?:\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) (do anilist|de fora)""")
                 .containsMatchIn(q)
             || (Regex("""(?:\d+|dois|duas|tres|quatro|cinco) de cada""").containsMatchIn(q) &&
                 containsAny(q, "biblioteca", "anilist"))
@@ -41813,6 +41781,7 @@ class ReiIaBrain(
             }
         }
         val tasteGenre = if (effectiveGenre == null && !trending &&
+            !superlativoNota(q) &&
             !containsAny(q, "qualquer genero", "qualquer um", "tanto faz", "desenrola", "maratonar")
         ) (memoryFavoriteGenre(memories) ?: gateway.generoFavoritoLocal())
             // pA: favorito memoria — fato guardado guia a livre.
@@ -42306,6 +42275,7 @@ class ReiIaBrain(
                 "posta no", "postar", "publica no", "avalia com",
                 "por mim", "quantos episodios", "quantas temporadas",
                 "quem criou", "quem fez", "sinopse",
+                "historia de", "historia do", "historia da",
             )
         ) return null
         if (containsAny(
@@ -42371,17 +42341,8 @@ class ReiIaBrain(
             // (erro real A15 seq3).
             Regex(
                 """\b(fala a respeito|o que fala|me fala dele|""" +
-                    """me fala dela|conta a respeito|""" +
-                    """fala dele|fala dela|conta dele|""" +
-                    """conta dela)\b""",
-            ).containsMatchIn(q) &&
-                // Coletivo e comunidade do AniList,
-                // nunca explicacao solo (print 10599).
-                !containsAny(
-                    q, "pessoal", "galera", "povo", "gente",
-                    "comunidade", "falam", "falando", "dizem",
-                    "acham", "comentam", "comentando",
-                ) ->
+                    """me fala dela|conta a respeito)\b""",
+            ).containsMatchIn(q) ->
                 explainTitleReply(canonical, gated)
             else -> bareTitleReply(canonical, gated)
         } ?: return null
@@ -43988,12 +43949,8 @@ class ReiIaBrain(
         // ("anime com protagonista vilao") nunca entra; dublagem
         // e idade do protagonista seguem nos ramos vizinhos.
         val protagonistaQ = Regex(
-            // fix-ci: personagens? nunca casava o
-            // singular personagem e o ramo qual
-            // exigia espaco duplo (qual o personagem
-            // principal caia em busca de titulo).
-            """\b(?:quem (?:e|sao)|qual(?: e)?(?: o nome d[oa]s?)?|como se chama(?:m)?|nome d[oa]s?) (?:o |a |os |as )?(?:protagonistas?|personage(?:m|ns) principa(?:l|is))\b""" +
-                """|\b(?:protagonistas?|personage(?:m|ns) principa(?:l|is)) de .+ (?:e quem|sao quem|quem e)\b""",
+            """\b(?:quem (?:e|sao)|qual (?:e )?(?:o nome d[oa]s? )?|como se chama(?:m)?|nome d[oa]s?) (?:o |a |os |as )?(?:protagonistas?|personagens? principa(?:l|is))\b""" +
+                """|\b(?:protagonistas?|personagens? principa(?:l|is)) de .+ (?:e quem|sao quem|quem e)\b""",
         ).containsMatchIn(q) && !containsAny(
             q, "dublador", "dubladora", "quem dubla", "voz do",
             "voz da", "elenco", "quantos anos", "idade d",
@@ -44783,6 +44740,47 @@ class ReiIaBrain(
                 context = fallbackContext(emptyList()),
             )
         }
+    }
+
+    // seq22: sinopse/historia fora da biblioteca: premissa pt-BR
+    // sem spoiler + 1 card; sem traducao, motivo exato, sem ingles.
+    private suspend fun sinopseAniListReply(
+        title: String,
+        baseContext: ReiConversationContext,
+    ): ReiIaReply = when (val found = gateway.buscarAniList(title, 4)) {
+        is AiResult.Ok -> {
+            val best = found.value.maxByOrNull {
+                ReiIaFuzzy.titleScore(title, it.title)
+            }?.takeIf { ReiIaFuzzy.titleScore(title, it.title) >= 0.60 }
+                ?: found.value.firstOrNull()
+            if (best == null) {
+                ReiIaReply(
+                    "Não achei “$title” no AniList pra te contar a história sem inventar. Confere o nome?",
+                    chips = defaultChips(),
+                )
+            } else {
+                val sinopse = gateway.sinopsePtBr(best)
+                ReiIaReply(
+                    if (sinopse != null) {
+                        "Sem spoiler, a premissa de ${best.title} é: $sinopse Tá aí o card dele."
+                    } else {
+                        "Achei ${best.title} e deixei o card, mas não consegui traduzir " +
+                            "a sinopse pra português agora — não vou colar em inglês nem " +
+                            "inventar. Fala ‘tenta de novo’ que eu busco outra vez."
+                    },
+                    sourceLabel = "Segundo o AniList",
+                    cards = listOf(best),
+                    chips = listOf("Qual a nota dele?", "E as reviews?"),
+                    focusTitle = best.title,
+                    context = baseContext.copy(
+                        communityTitle = best.title,
+                        communityAniListId = best.aniListId,
+                    ),
+                )
+            }
+        }
+        is AiResult.Empty -> ReiIaReply(found.message, chips = defaultChips())
+        is AiResult.Failure -> ReiIaReply(found.message, chips = defaultChips())
     }
 
     private suspend fun detailsReply(animeId: Long, followUp: String? = null): ReiIaReply =

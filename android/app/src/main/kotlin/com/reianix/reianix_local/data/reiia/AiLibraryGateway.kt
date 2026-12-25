@@ -128,6 +128,9 @@ interface ReiIaGateway {
 
     suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails>
 
+    // seq22: sinopse pt-BR sem spoiler; null = nao traduzir/inventar.
+    suspend fun sinopsePtBr(card: AiAnimeCard): String? = null
+
     suspend fun favoritosEColecoes(limit: Int = 8): AiResult<AiFavorites>
 
     suspend fun recomendar(
@@ -364,6 +367,21 @@ class AiLibraryGateway(
             is ReiAnixLibraryQueryResult.Empty -> fuzzy(clean, limit)
             else -> AiResult.Failure(UNAVAILABLE)
         }
+    }
+
+    // seq22: premissa pt-BR sem spoiler a partir da sinopse do card.
+    override suspend fun sinopsePtBr(card: AiAnimeCard): String? {
+        val raw = card.detail.orEmpty().substringAfter("Sinopse do AniList (em inglês): ", "")
+            .ifBlank { card.detail.substringAfter("AniList synopsis (in English): ", "") }
+        if (raw.isBlank()) return null
+        val clean = cleanCommunityText(raw, 320)
+        if (clean.isBlank()) return null
+        if (communityTextInLanguage(clean, "pt")) return clean
+        val translated = runCatching {
+            deps.aniListIntegrationService.translateCommunityText(clean, "pt-BR")
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != clean } ?: return null
+        val out = cleanCommunityText(translated, 320)
+        return out.takeIf { communityTextInLanguage(it, "pt") }
     }
 
     // 4) detalhes + progresso

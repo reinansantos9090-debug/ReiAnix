@@ -511,7 +511,7 @@
     "trocar fundo"
    ],
    "status": "verified",
-   "steps": [],
+   "steps": ["Na aba Início, toque no seu avatar para abrir o Perfil.", "Toque em Editar perfil e depois em Papel de parede.", "Em Escolher papel de parede, toque no papel que você quer.", "Confira a prévia e toque em Aplicar papel de parede."],
    "facts": [
     "Os papéis de parede do catálogo estão liberados, sem trava de nível.",
     "São 15 papéis de parede no catálogo atual."
