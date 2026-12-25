@@ -408,7 +408,7 @@ object ReiIaFuzzy {
      * Note, nao "death nota"; ja "frieren notta"
      * nao fecha par nenhum e segue nota). */
     private val KNOWN_TITLE_PHRASES by lazy { setOf(
-        "death note", "dragon ball", "one piece",
+        "death note", "dragon ball", "one piece", "re zero",
         "jujutsu kaisen", "demon slayer",
         "attack on titan", "my hero academia",
         "spy x family", "chainsaw man",

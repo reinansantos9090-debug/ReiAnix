@@ -8791,15 +8791,13 @@ class ReiIaBrainHarnessTest {
                 rn.text.contains("AniList", true))
         println("HARNESS anti-sequestro PASS")
     }
-// =====================================================================
-// Frente 4/10 — testes do wiring SlotGate + anti-sequestro.
+// ==============================================================// Frente 4/10 — testes do wiring SlotGate + anti-sequestro.
 // Colar em ReiIaBrainHarnessTest.kt antes do } final da classe, ao
 // lado dos prints existentes (:7026 titulo novo, :7109 pessoal fala),
 // que continuam obrigatorios e verdes. Assercao de ROTA pelas calls
 // do FakeGateway, nao so texto. Nenhuma frase de held-out aqui:
 // prints reais ja no repo + parafrases de treino (01/04/05).
-// =====================================================================
-
+// ==============================================================
     // Executar: kind+titulo explicito roda na rota canonica antes
     // das Partes; titulo novo mata contexto; principal vence
     // derivado nao pedido mesmo com Especiais na biblioteca fake.
@@ -9462,6 +9460,87 @@ class ReiIaBrainHarnessTest {
         assertFalse("seq22 sem busca historia: ${gw.calls}",
             gw.calls.any { it.contains("historia de") })
         println("HARNESS a15-seq22 PASS")
+    // A15 seq23/26/27 (2026-12-25).
+    @Test
+    fun `a15 seq23 isekai seq26 apagar seq27 terror`() {
+        val gw = FakeGateway().apply {
+            ani = listOf(AiAnimeCard(0, "Attack on Titan", 2013,
+                listOf("Action", "Fantasy"), "8.4",
+                aniListId = 101)) +
+                (2..12).map { AiAnimeCard(0, "Obra Externa $it",
+                    2021, listOf("Fantasy"), "8.$it",
+                    aniListId = 100 + it) }
+        }
+        val sessao = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "community", source = "anilist",
+                communityKind = "forum",
+                communityTitle = "Attack on Titan",
+                communityAniListId = 101, language = "pt"))
+        val (r23, _) = turn(gw,
+            "me recomenda um isekai bom", sessao)
+        assertEquals("seq23 3 cards: ${r23.text} ${gw.calls}",
+            3, r23.cards.size)
+        assertTrue("seq23 bom nota: ${gw.calls}",
+            gw.calls.contains("scoreAni"))
+        assertFalse("seq23 sem Attack: ${r23.cards}",
+            r23.cards.any { it.title == "Attack on Titan" })
+        assertEquals("seq23 so um", 1,
+            ask(FakeGateway(),
+                "me recomenda so um isekai bom").cards.size)
+        assertEquals("seq23 curtinho p18", 1,
+            ask(FakeGateway(),
+                "me recomenda um isekai curtinho").cards.size)
+
+        for (q in listOf(
+            "como apago um anime da biblioteca",
+            "como excluo um anime da biblioteca",
+            "como tiro um anime da biblioteca",
+            "como eu apago um anime da minha biblioteca",
+        )) {
+            val r = ask(FakeGateway(), q)
+            assertTrue("$q caminho: ${r.text}",
+                r.text.contains("Remover da biblioteca") &&
+                    r.text.contains("detalhes") &&
+                    r.text.contains("⋮"))
+            assertTrue("$q videos: ${r.text}",
+                r.text.contains("não são apagados") &&
+                    r.text.contains("ignorado"))
+        }
+        val ep = ask(FakeGateway(), "como excluo um episodio")
+        assertTrue("episodio: ${ep.text}",
+            ep.text.contains("apaga o arquivo"))
+
+        val gw27 = FakeGateway()
+        val r27 = ask(gw27, "me fala um anime de terror curto")
+        assertFora(r27, 3, "seq27")
+        assertTrue("seq27 horror curto: ${gw27.calls}",
+            gw27.calls.contains("generoAni:Horror") &&
+                gw27.calls.contains("curtoAni:true"))
+        val gw1 = FakeGateway().apply { ani = ani.take(1) }
+        val rp = ask(gw1, "me fala um anime de terror curto")
+        assertEquals(1, rp.cards.size)
+        assertTrue("seq27 parcial: ${rp.text}",
+            rp.text.contains("Achei só 1") &&
+                rp.text.contains("afrouxe"))
+        println("HARNESS a15-seq23-26-27 PASS")
     }
 
+    @Test
+    fun `a15 seq28 a 41 familias`() {
+        val fav = ask(FakeGateway(), "como marco um anime como favorito")
+        assertTrue("favorito: ${fav.text}", fav.text.contains("detalhes", true) && fav.text.contains("Favoritos"))
+        val pers = ask(FakeGateway(), "quais sao os personagens de One Piece")
+        assertSemGenerico(pers)
+        assertFalse("personagens: ${pers.text}", pers.text.contains("não vou inventar nomes"))
+        val nota = ask(FakeGateway(), "qual a nota de Frieren")
+        assertTrue("nota nomeia: ${nota.text}", nota.text.contains("Frieren", true) || nota.text.contains("★"))
+        val op = ask(FakeGateway(), "voce gosta de Dragon Ball")
+        assertSemGenerico(op)
+        val chorar = ask(FakeGateway(), "me indica algo pra chorar")
+        assertTrue("chorar cards: ${chorar.text} ${chorar.cards.size}", chorar.cards.isNotEmpty())
+        val esp = ask(FakeGateway(), "me recomenda um esporte bom")
+        assertTrue("esporte qty: ${esp.cards.size}", esp.cards.size >= 1)
+        println("HARNESS a15-seq28-41 PASS")
+    }
 }

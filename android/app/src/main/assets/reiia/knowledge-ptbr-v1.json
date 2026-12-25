@@ -231,10 +231,17 @@
     "favorito",
     "favoritar",
     "desfavoritar",
-    "favorita"
+    "favorita",
+    "marco favorito",
+    "marcar como favorito",
+    "como marco um anime como favorito"
    ],
    "status": "verified",
-   "steps": [],
+   "steps": [
+    "Abre os detalhes do anime",
+    "toca em Favoritos",
+    "ele entra na Minha Lista"
+   ],
    "facts": [
     "Favoritar coloca o anime na Minha Lista.",
     "Tirar da Minha Lista não exclui arquivo e não tira o anime da Biblioteca."
@@ -656,6 +663,9 @@
     "como removo",
     "removo da biblioteca",
     "excluir da biblioteca",
+    "apago um anime da biblioteca",
+    "excluo um anime da biblioteca",
+    "tiro um anime da biblioteca",
     "excluir episodio",
     "apagar episodio"
    ],
@@ -663,7 +673,7 @@
    "steps": [],
    "facts": [
     "Remover da Minha Lista só desfavorita: não exclui arquivo nem tira da Biblioteca.",
-    "Remover da biblioteca, nos detalhes do anime, tira ele da biblioteca junto com progresso, favorito, nota e tags; os arquivos de vídeo no aparelho não são apagados, e ele não volta nas próximas varreduras da pasta.",
+    "Abre os detalhes do anime, toca no ⋮ e escolhe Remover da biblioteca, confirmando em seguida: ele sai da biblioteca junto com progresso, favorito, nota e tags, os arquivos de vídeo no aparelho não são apagados e ele fica ignorado, não volta nas próximas varreduras da pasta.",
     "Excluir episódio apaga o arquivo do aparelho e pede confirmação."
    ],
    "limitations": [
