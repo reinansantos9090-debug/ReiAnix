@@ -215,38 +215,6 @@ class ReiCaixinhaUiContractTest {
     }
 
     @Test
-    fun `modo teste entra pergunta pelo send normal`() {
-        val fontes = fonteReiIa()
-        val fonte = tela()
-        // O modo teste real nao e flag modoTeste/testMode:
-        // e a fila ReiTesteBus (pedido assinado, so build
-        // reiTest) consumida por ReiTesteSender em
-        // ReiTesteUi.kt, um por vez e so com Rei livre.
-        val testeUi = fontes["ReiTesteUi.kt"]
-            ?: fail("ReiTesteUi.kt nao encontrado: " +
-                fontes.keys).let { "" }
-        assertTrue(
-            "ReiTesteSender nao consome a fila ReiTesteBus",
-            testeUi.contains("ReiTesteBus.queue") &&
-                testeUi.contains("ReiTesteBus.consume") &&
-                testeUi.contains("onAsk(head, newSession)"))
-        // A pergunta da bateria entra pelo mesmo send() da
-        // digitada (mesmo Brain/historico), nao por caminho
-        // paralelo que nao e o Rei de verdade: call site
-        // do ReiTesteSender na tela chama send(head...).
-        val bloco = janela(fonte, "ReiTesteSender(",
-            antes = 0, depois = 700)
-        assertTrue(
-            "modo teste nao injeta pergunta via send(): " +
-                bloco.take(300),
-            bloco.contains("send(head.question, head)"))
-        assertTrue(
-            "send() do campo sumiu: teste nao e o mesmo caminho",
-            fonte.contains("onSend = { send(draft) }"))
-        println("QA6-UI modo-teste-entra PASS")
-    }
-
-    @Test
     fun `tela do Rei sem string de interface em ingles`() {
         val fonte = tela()
         val ingles = Regex(

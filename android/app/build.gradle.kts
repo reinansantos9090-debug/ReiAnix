@@ -213,18 +213,6 @@ android {
             isDebuggable = false
             matchingFallbacks += listOf("release")
         }
-        // Modo teste automatizado do Rei: clone do release (R8/ABI/assets
-        // iguais ao que se testa) + porta deep link assinada em src/reiTest.
-        // Assinatura debug: a Play rejeita e nao atualiza a instalacao da
-        // loja. O bundleRelease nao compila src/reiTest: na loja o recurso
-        // nao existe. Data de morte curta por rodada de teste.
-        create("reiTest") {
-            initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
-            isDebuggable = false
-            matchingFallbacks += listOf("release")
-            buildConfigField("long", "REI_TEST_UNTIL_EPOCH_S", "1799971200L")
-        }
     }
 }
 
@@ -277,15 +265,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:$coilVersion")
     implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // Runtime do encoder MiniLM SO no reiTest (mistura A/B no A15);
-    // release/loja sem runtime e sem modelo (download fora do APK).
-    add("reiTestImplementation", "com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
-    // Pacote C/B: FuzzyKot (MIT, AAR 36 KB) so no reiTest,
-    // atras do toggle Experimentos; release/loja sem DEX
-    // novo. kmatch rejeitado: jar 240 KB de tabelas Unicode.
-    // exclude stdlib: a lib pede Kotlin 2.3.20 e o projeto
-    // compila com 2.2.10; quem manda e o stdlib do projeto.
-    "reiTestImplementation"("com.github.terrakok:fuzzykot:1.0.0") {
+    // Experimentos permanentes do Rei (2026-12-25):
+    // FuzzyKot (MIT, AAR 36 KB) parte do app normal.
+    "implementation"("com.github.terrakok:fuzzykot:1.0.0") {
         exclude(group = "org.jetbrains.kotlin")
     }
     "testImplementation"("com.github.terrakok:fuzzykot:1.0.0") {

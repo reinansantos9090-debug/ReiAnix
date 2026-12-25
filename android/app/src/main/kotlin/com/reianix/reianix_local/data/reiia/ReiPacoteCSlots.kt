@@ -4,7 +4,7 @@ import java.text.Normalizer
 
 /**
  * Pacote C / Frente A (2026-12-25): camada de SLOTS antes do
- * despachante, atras do toggle reiTest (ReiExperimentosToggle).
+ * despachante, atras do permanente (ReiExperimentosToggle).
  *
  * Parser PURO, sem Android, sem rede, sem efeito colateral:
  * extrai intencao / entidade / negacao com escopo / quantidade /

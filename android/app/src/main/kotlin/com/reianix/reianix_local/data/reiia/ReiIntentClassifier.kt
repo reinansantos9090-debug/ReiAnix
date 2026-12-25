@@ -76,12 +76,6 @@ data class ReiIntentResult(
      * 1-2 palavras conhecidas tinha a mesma confiança da
      * palavra sozinha (score é média só das conhecidas). */
     val coverage: Double = 0.0,
-    /** Frente 2 cascata mistura: resultado misturado NB+encoder
-     * (só quando o NB estava incerto). A cobertura do NB não barra
-     * a mistura — paráfrase fora do vocabulário é o caso do
-     * encoder — mas confiança/margem da mistura ainda precisam
-     * passar no mesmo portão. Padrão falso = NB puro, como hoje. */
-    val viaEncoder: Boolean = false,
 ) {
     /** Portão de uso como sinal auxiliar; abaixo dele, regras atuais. */
     val isConfident: Boolean
@@ -91,8 +85,7 @@ data class ReiIntentResult(
             margin >=
             (if (ReiExperimentosToggle.ativo()) 0.08
              else ReiIntentClassifier.MARGIN_THRESHOLD) &&
-            (viaEncoder ||
-                coverage >= ReiIntentClassifier.COVERAGE_THRESHOLD)
+coverage >= ReiIntentClassifier.COVERAGE_THRESHOLD
 }
 
 object ReiIntentClassifier {
@@ -1074,20 +1067,10 @@ object ReiIntentClassifier {
     const val CORPUS_ASSET = "reiia/clf-corpus.txt"
 
     /** Corpus v2 51 MB em 6 partes (a API do GitHub
-     * recusa blob unico desse tamanho), so no source set
-     * reiTest (fora da loja); so entra com
-     * [ReiClfV2Toggle] ligado, lido em sequencia. */
+     * recusa blob unico desse tamanho), parte permanente do Rei,
+     * lido em sequencia no app normal. */
     val CORPUS_V2_ASSETS: List<String> =
         (1..6).map { "reiia/clf-corpus-v2-parte-0$it.txt" }
-
-    /** Suplemento destilacao (2.325 frases dificeis
-     * peso 2.0, familias seq1-52), so reiTest. */
-    const val DESTILACAO_ASSET = "reiia/clf-destilacao.txt"
-
-    /** Margem de preferencia certo x errado (pares
-     * estilo DPO/APO offline): multiplica o peso do
-     * suplemento no treino do aluno. */
-    internal const val DESTILACAO_MARGEM = 1.5
 
     /** Log interno da troca de modelo (B4 juiz25). */
     private const val TAG = "ReiClf"
@@ -1122,23 +1105,13 @@ object ReiIntentClassifier {
 
     private val initStarted = AtomicBoolean(false)
 
-    // Modelo v2 (51 MB), treinado ao ligar o toggle reiTest.
+    // Modelo v2 (51 MB), treinado ao ligar o permanente.
     @Volatile
     private var v2Model: Model? = null
 
     private val initV2Started = AtomicBoolean(false)
 
-    // Modelo destilacao (base ativa + suplemento).
-    @Volatile
-    private var destilacaoModel: Model? = null
-
-    private val initDestilacaoStarted = AtomicBoolean(false)
-
     private fun currentModel(): Model {
-        val dest = destilacaoModel
-        if (dest != null && ReiDestilacaoToggle.ativo()) {
-            return dest
-        }
         val v2 = v2Model
         if (v2 != null && ReiClfV2Toggle.ativo()) return v2
         return corpusModel ?: embeddedModel
@@ -1149,10 +1122,6 @@ object ReiIntentClassifier {
 
     /** Corpus v2 treinado (toggle pode estar desligado). */
     val v2Loaded: Boolean get() = v2Model != null
-
-    /** Destilacao treinada (toggle pode estar desligado). */
-    val destilacaoLoaded: Boolean
-        get() = destilacaoModel != null
 
     /** Nº de exemplos do modelo ativo (embutido ou com corpus). */
     val exampleCount: Int get() = currentModel().exampleCount
@@ -1176,10 +1145,6 @@ object ReiIntentClassifier {
     var v2TrainMs: Long? = null
         private set
 
-    @Volatile
-    var destilacaoTrainMs: Long? = null
-        private set
-
     /**
      * B4 juiz25: sinal interno de qual modelo responde —
      * "embutido docs=N" antes da troca, "corpus-pronto
@@ -1190,15 +1155,6 @@ object ReiIntentClassifier {
      */
     val modelMarker: String
         get() {
-            val dest = destilacaoModel
-            if (dest != null &&
-                ReiDestilacaoToggle.ativo()
-            ) {
-                return "destilacao-pronto " +
-                    "docs=${dest.exampleCount} " +
-                    "vocab=${dest.idf.size} " +
-                    "treinoMs=${destilacaoTrainMs ?: -1}"
-            }
             val v2 = v2Model
             if (v2 != null && ReiClfV2Toggle.ativo()) {
                 return "clf-v2-pronto docs=${v2.exampleCount} " +
@@ -1292,7 +1248,7 @@ object ReiIntentClassifier {
     }
 
     /**
-     * Treina o corpus v2 ao ligar o toggle no reiTest, em
+     * Treina o corpus v2 ao ligar o toggle no app normal, em
      * background e sem travar a UI: ate terminar, classify
      * segue no modelo atual e o rotulo diz "preparando".
      * Falha = status ERRO, atual segue, desligar/ligar tenta
@@ -1359,99 +1315,6 @@ object ReiIntentClassifier {
         }.start()
     }
 
-    /**
-     * Treina o aluno destilado ao ligar o toggle: base
-     * ativa (v2 se ligado, senao corpus atual) +
-     * suplemento dificil com margem de preferencia.
-     * Ate terminar, classify segue no modelo atual.
-     */
-    fun initDestilacao(context: Context) {
-        if (destilacaoModel != null) {
-            ReiDestilacaoToggle.atualizarStatus(
-                ReiDestilacaoStatus.PRONTO,
-            )
-            return
-        }
-        if (!initDestilacaoStarted
-                .compareAndSet(false, true)
-        ) {
-            return
-        }
-        ReiDestilacaoToggle.atualizarStatus(
-            ReiDestilacaoStatus.PREPARANDO,
-        )
-        val appContext = context.applicationContext
-        val usaV2 = ReiClfV2Toggle.ativo()
-        Thread({
-            val am = appContext.getSystemService(
-                Context.ACTIVITY_SERVICE,
-            ) as? ActivityManager
-            val info = ActivityManager.MemoryInfo()
-            am?.getMemoryInfo(info)
-            val runtime = Runtime.getRuntime()
-            val usableFree = runtime.freeMemory() +
-                (runtime.maxMemory() -
-                    runtime.totalMemory())
-            val ok = shouldTrainCorpus(
-                info.availMem, info.lowMemory,
-                runtime.maxMemory(), usableFree,
-            ) && runCatching {
-                loadCorpus(
-                    minCorpusDocs =
-                        if (usaV2) 400_000 else 200_000,
-                    destilacao = true,
-                ) {
-                    sequence {
-                        val base = if (usaV2) {
-                            CORPUS_V2_ASSETS
-                        } else {
-                            listOf(CORPUS_ASSET)
-                        }
-                        for (asset in base) {
-                            val reader = appContext.assets
-                                .open(asset)
-                                .bufferedReader(
-                                    Charsets.UTF_8,
-                                )
-                            try {
-                                yieldAll(
-                                    reader.lineSequence(),
-                                )
-                            } finally {
-                                reader.close()
-                            }
-                        }
-                        // Suplemento por ultimo, secao de
-                        // peso propria (2.0) no arquivo.
-                        val reader = appContext.assets
-                            .open(DESTILACAO_ASSET)
-                            .bufferedReader(Charsets.UTF_8)
-                        try {
-                            yieldAll(reader.lineSequence())
-                        } finally {
-                            reader.close()
-                        }
-                    }
-                }
-            }.getOrDefault(false)
-            if (ok) {
-                Log.i(TAG, "destilacao pronta: $modelMarker")
-                ReiDestilacaoToggle.atualizarStatus(
-                    ReiDestilacaoStatus.PRONTO,
-                )
-            } else {
-                Log.w(TAG, "destilacao falhou; segue atual")
-                initDestilacaoStarted.set(false)
-                ReiDestilacaoToggle.atualizarStatus(
-                    ReiDestilacaoStatus.ERRO,
-                )
-            }
-        }, "rei-clf-destilacao").apply {
-            isDaemon = true
-            priority = Thread.NORM_PRIORITY - 2
-        }.start()
-    }
-
     /** Guarda de memoria do treino (pura, testavel). */
     internal fun shouldTrainCorpus(
         availBytes: Long,
@@ -1473,7 +1336,6 @@ object ReiIntentClassifier {
     internal fun loadCorpus(
         minCorpusDocs: Int = 0,
         v2: Boolean = false,
-        destilacao: Boolean = false,
         linesProvider: () -> Sequence<String>,
     ): Boolean {
         val startNs = System.nanoTime()
@@ -1485,14 +1347,7 @@ object ReiIntentClassifier {
                     corpusDocs++
                     porIntencao[doc.intent] =
                         (porIntencao[doc.intent] ?: 0) + 1
-                    if (destilacao && doc.weight >= 2.0) {
-                        doc.copy(
-                            weight = doc.weight *
-                                DESTILACAO_MARGEM,
-                        )
-                    } else {
-                        doc
-                    }
+doc
                 }
         }
         if (trained.exampleCount <= embeddedExampleCount) {
@@ -1514,10 +1369,7 @@ object ReiIntentClassifier {
         // enxerga os dois consistentes.
         val trainMs =
             (System.nanoTime() - startNs) / 1_000_000
-        if (destilacao) {
-            destilacaoTrainMs = trainMs
-            destilacaoModel = trained
-        } else if (v2) {
+        if (v2) {
             v2TrainMs = trainMs
             v2Model = trained
         } else {
@@ -1538,13 +1390,6 @@ object ReiIntentClassifier {
         ReiClfV2Toggle.definir(false)
         ReiClfV2Toggle.atualizarStatus(
             ReiClfV2Status.DESLIGADO,
-        )
-        destilacaoModel = null
-        destilacaoTrainMs = null
-        initDestilacaoStarted.set(false)
-        ReiDestilacaoToggle.definir(false)
-        ReiDestilacaoToggle.atualizarStatus(
-            ReiDestilacaoStatus.DESLIGADO,
         )
     }
 

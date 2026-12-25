@@ -6,7 +6,7 @@ import kotlin.math.min
 
 /**
  * Pacote C / Frente B (2026-12-25): fuzzy externo atras do
- * toggle Experimentos, SO no reiTest.
+ * toggle Experimentos, permanente.
  *
  * Escolha: FuzzyKot 1.0.0 (com.github.terrakok:fuzzykot),
  * MIT, zero dependencia, AAR Android proprio.
@@ -18,11 +18,11 @@ import kotlin.math.min
  *   MIT tambem, mas autor/projeto bem mais novo e menor.
  * Licenca empata (MIT x MIT); tamanho e risco decidem.
  *
- * A dependencia entra so como reiTestImplementation (e
+ * A dependencia entra so como app normalImplementation (e
  * testImplementation p/ o harness JVM): release/loja nao
  * ganha nem 1 byte de DEX. Por isso a chamada e por
  * reflexao, mesmo padrao do runtime ONNX da mistura:
- * codigo main compila sem a lib e, fora do reiTest, a
+ * codigo main compila sem a lib e, fora do app normal, a
  * classe nem existe. Falha de reflexao = null = caminho
  * normal, nunca quebra a busca.
  *

@@ -36,12 +36,8 @@ data class ReiIaSession(
 class ReiIaBrain(
     private val gateway: ReiIaGateway,
     private val knowledge: ReiIaKnowledge,
-    /** Frente 2 cascata mistura: NB manda, encoder só desempata
-     * o incerto. Nulo (padrão) ou toggle desligado = comportamento
-     * exatamente igual ao de hoje. Ver ReiCascade.kt. */
-    private val cascade: ReiIntentCascade? = null,
-    /** Pacote C Frente A: slots antes do despachante, SO no
-     * reiTest com o toggle Experimentos ligado. Injetavel p/ o
+    /** Pacote C Frente A: slots antes do despachante, parte
+     * permanente do Rei (Experimentos ativos). Injetavel p/ o
      * harness JVM provar ligado x desligado sem BuildConfig. */
     private val pacoteCEnabled: () -> Boolean = {
         ReiExperimentosToggle.ativo()
@@ -76,10 +72,6 @@ class ReiIaBrain(
             " pow| po| cara| vei| mano| mermao|" +
             " parca| rei| thank you| thanks)*"
     private var pAYDepth = 0
-    // Professor Gemini no controle: a passada local e so
-    // dado de apoio, sem reentrar no professor.
-    private var professorGrounding = false
-
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
     // nao reseta o filtro); turno novo reseta.
@@ -120,67 +112,6 @@ class ReiIaBrain(
                 context = session.context.copy(language = "pt"),
             )
         } else session
-        // Professor Gemini (teste, ordem Reinan): ligado,
-        // ele ASSUME a resposta; local vira dado de apoio
-        // (cards/chips/contexto preservados). Desligado ou
-        // sem chave: nada muda. Falha/cota: local + motivo.
-        if (pR6Outer && !professorGrounding &&
-            ReiProfessorGemini.deveAssumir(
-                ReiProfessorGeminiToggle.ativo(),
-            )
-        ) {
-            professorGrounding = true
-            val local = try {
-                reply(
-                    rawQuestion, personality, sessionPt,
-                    memories, memoryEnabled,
-                )
-            } finally {
-                professorGrounding = false
-            }
-            val historico = sessionPt.history.takeLast(6)
-                .joinToString("\n") {
-                    (if (it.fromUser) "Usuário: " else "Rei: ") +
-                        it.text.take(300)
-                }
-            val cartoes = local.cards.joinToString("; ") {
-                it.title + (it.year?.let { a -> " ($a)" } ?: "") +
-                    (it.scoreLabel?.let { n -> " $n" } ?: "")
-            }
-            ReiProfessorGeminiToggle.definirStatus(
-                "Gemini pensando…",
-            )
-            return when (val prof =
-                ReiProfessorGemini.responderControle(
-                    rawQuestion, historico, local.text,
-                    cartoes, ReiProfessorGeminiToggle.chave,
-                )
-            ) {
-                is ReiProfessorResposta.Ok -> {
-                    ReiProfessorGeminiToggle.registrarLicao(
-                        ReiProfessorGemini.licaoResposta(
-                            rawQuestion, prof.texto,
-                        ),
-                    )
-                    ReiProfessorGeminiToggle.definirStatus(
-                        "Gemini no controle, lição guardada",
-                    )
-                    local.copy(text = prof.texto)
-                }
-                is ReiProfessorResposta.Falha -> {
-                    ReiProfessorGeminiToggle.definirStatus(
-                        prof.motivo,
-                    )
-                    local.copy(
-                        text = local.text +
-                            "\n(Professor de teste não " +
-                            "ajudou agora: " + prof.motivo +
-                            ". Respondi com meu cérebro " +
-                            "local.)",
-                    )
-                }
-            }
-        }
         if (pR6Outer && normalizeInformal(rawQuestion) in
             setOf("porque", "por que")) {
             socialReply(normalizeInformal(rawQuestion), sessionPt)
@@ -282,52 +213,6 @@ class ReiIaBrain(
                 rawQuestion, personality, sessionPt,
                 memories, memoryEnabled,
             )
-            // Professor Gemini (teste): baixa confianca
-            // consulta interpretacao, Rei responde de novo
-            // com a pergunta canonica e guarda a licao.
-            if (pR6Outer && !professorGrounding &&
-                ReiProfessorGemini.deveConsultar(
-                    pR6Result.text,
-                    ReiProfessorGeminiToggle.ativo(),
-                )
-            ) {
-                when (val prof = ReiProfessorGemini.consultar(
-                    rawQuestion,
-                    ReiProfessorGeminiToggle.chave,
-                )) {
-                    is ReiProfessorResultado.Ok -> {
-                        ReiProfessorGeminiToggle.registrarLicao(
-                            ReiProfessorGemini.licao(
-                                rawQuestion, prof.interpretacao,
-                            ),
-                        )
-                        ReiProfessorGeminiToggle.definirStatus(
-                            "professor ajudou, lição guardada",
-                        )
-                        val refeita = replyTurn(
-                            prof.interpretacao.perguntaCanonica,
-                            personality, sessionPt,
-                            memories, memoryEnabled,
-                        )
-                        if (!ReiProfessorGemini.baixaConfianca(
-                                refeita.text,
-                            )
-                        ) pR6Result = refeita
-                    }
-                    is ReiProfessorResultado.Falha -> {
-                        ReiProfessorGeminiToggle.definirStatus(
-                            prof.motivo,
-                        )
-                        pR6Result = pR6Result.copy(
-                            text = pR6Result.text +
-                                "\n(Professor de teste não " +
-                                "ajudou agora: " + prof.motivo +
-                                ". Respondi com meu cérebro " +
-                                "local.)",
-                        )
-                    }
-                }
-            }
             return if (pR6Outer) {
                 // fix12: correcao de kind/genero fecha na
                 // borda mesmo quando rota anterior ao
@@ -4760,7 +4645,7 @@ class ReiIaBrain(
                     pendingListChoice = null,
                 ),
             ) else session
-        // Pacote C Frente A (reiTest): slots antes do
+        // Pacote C Frente A (app normal): slots antes do
         // despachante. Desligado = null e o turno segue
         // exatamente como hoje.
         pacoteCReply(
@@ -12376,7 +12261,7 @@ class ReiIaBrain(
         // isConfident abaixo antes de virar tentativa.
         val nb = ReiIntentClassifier.classify(q)
         val clf = if (!foraDoMapa && !nb.isConfident) {
-            cascade?.resolve(q, nb) ?: nb
+            nb
         } else {
             nb
         }

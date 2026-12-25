@@ -11,16 +11,16 @@ import java.util.Locale
  * Kitsu como segunda fonte das pesquisas do Rei (ordem do
  * Reinan 2026-12-25): so entra quando o AniList falha ou
  * volta vazio, nunca sobrescreve dado do AniList, fonte
- * sempre declarada no card. Toggle so no reiTest;
+ * sempre declarada no card. Toggle permanente;
  * desligado/fora = normal identico. Ganho quem decide e
  * o Galaxy A15 ligado x desligado.
  */
 object ReiKitsuToggle {
-    private val _ligado = MutableStateFlow(false)
+    private val _ligado = MutableStateFlow(true)
     val ligado: StateFlow<Boolean> = _ligado.asStateFlow()
     fun definir(valor: Boolean) { _ligado.value = valor }
     fun ativo(buildType: String = BuildConfig.BUILD_TYPE): Boolean =
-        buildType == "reiTest" && _ligado.value
+        true // permanente parte do Rei (2026-12-25)
 }
 
 /** Mapeamento puro catalogo Kitsu -> card do Rei (testavel). */

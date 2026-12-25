@@ -756,7 +756,7 @@ class AiLibraryGateway(
         )
     }
 
-    /** Kitsu fallback (toggle reiTest): so AniList vazio/falho,
+    /** Kitsu fallback (permanente): so AniList vazio/falho,
      * nunca sobrescreve AniList, fonte declarada no card. */
     private suspend fun buscarKitsuFallback(
         term: String,
@@ -2454,7 +2454,7 @@ class AiLibraryGateway(
             offset += page.size
             if (page.size < 100) break
         }
-        // Experimentos (reiTest): FTS5 trigram traz candidatos
+        // Experimentos (app normal): FTS5 trigram traz candidatos
         // que a varredura perderia; fuzzy forte pontua todos.
         val ftsIds = if (ReiExperimentosToggle.ativo()) {
             ReiFts5Busca.idsQueCasam(
@@ -2474,7 +2474,7 @@ class AiLibraryGateway(
             var best = titles.maxOfOrNull {
                 val atual = titleScore(needle, normalize(it))
                 // Pacote C/B: FuzzyKot so com Experimentos
-                // ligado no reiTest; desligado = atual puro.
+                // ligado no app normal; desligado = atual puro.
                 if (experimentos) {
                     ReiFuzzyExterno.combinar(
                         atual,

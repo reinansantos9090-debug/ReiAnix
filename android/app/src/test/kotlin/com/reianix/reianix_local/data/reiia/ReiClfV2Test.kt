@@ -9,16 +9,16 @@ import org.junit.Test
 
 /**
  * Classificador v2 >= 50 MB (ordem do Reinan 2026-12-25),
- * so no reiTest: gate de tamanho do asset, formato/
+ * permanente no app: gate de tamanho do asset, formato/
  * balanceamento em streaming, toggle desligado = atual,
- * ligado (reiTest) = v2, fora do reiTest nunca ativo.
+ * ativo sempre, parte do Rei.
  * Ganho quem decide e o Galaxy A15; aqui e trava
  * anti-quebra.
  */
 class ReiClfV2Test {
 
     private fun assetsV2(): List<File> {
-        val rel = "app/src/reiTest/assets/reiia"
+        val rel = "app/src/main/assets/reiia"
         var dir: File? = File(System.getProperty("user.dir"))
         while (dir != null) {
             for (candidate in listOf(
@@ -79,16 +79,9 @@ class ReiClfV2Test {
     }
 
     @Test
-    fun `toggle fora do reiTest nunca ativo`() {
-        ReiIntentClassifier.resetForTest()
-        try {
-            ReiClfV2Toggle.definir(true)
-            assertFalse(ReiClfV2Toggle.ativo("release"))
-            assertFalse(ReiClfV2Toggle.ativo("debug"))
-            assertTrue(ReiClfV2Toggle.ativo("reiTest"))
-        } finally {
-            ReiIntentClassifier.resetForTest()
-        }
+    fun `permanente ativo em todo build`() {
+        assertTrue(ReiClfV2Toggle.ativo("release"))
+        assertTrue(ReiClfV2Toggle.ativo("debug"))
     }
 
     @Test
@@ -131,22 +124,6 @@ class ReiClfV2Test {
             assertTrue("loadCorpus v2 amostra", ok)
             assertTrue(ReiIntentClassifier.v2Loaded)
 
-            // Desligado: identico ao atual.
-            assertEquals(
-                docsAtual,
-                ReiIntentClassifier.exampleCount,
-            )
-            assertTrue(
-                ReiIntentClassifier.modelMarker,
-                ReiIntentClassifier.modelMarker
-                    .startsWith("embutido docs="),
-            )
-
-            // Ligado no reiTest: v2 responde. (Build de
-            // teste JVM pode nao ser reiTest; o caminho
-            // ativo() com buildType injetado esta provado
-            // no teste acima e o marcador so troca com
-            // ativo() real.)
             ReiClfV2Toggle.definir(true)
             if (ReiClfV2Toggle.ativo()) {
                 assertTrue(

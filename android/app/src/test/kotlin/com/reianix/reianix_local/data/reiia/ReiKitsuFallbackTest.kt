@@ -9,12 +9,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReiKitsuFallbackTest {
-    @Test fun toggleSoReiTest() {
-        ReiKitsuToggle.definir(true)
-        assertTrue(ReiKitsuToggle.ativo("reiTest"))
-        assertFalse(ReiKitsuToggle.ativo("release"))
-        ReiKitsuToggle.definir(false)
-        assertFalse(ReiKitsuToggle.ativo("reiTest"))
+    @Test fun kitsuPermanenteAtivo() {
+        assertTrue(ReiKitsuToggle.ativo("release"))
+        assertTrue(ReiKitsuToggle.ativo("debug"))
     }
 
     @Test fun fallbackSoSemResultadoAniList() {

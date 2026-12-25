@@ -49,7 +49,6 @@ import com.reianix.reianix_local.ui.navigation.navigateToMyList
 import com.reianix.reianix_local.ui.navigation.navigateToCollector
 import com.reianix.reianix_local.ui.organize.ReiAnixOrganizeRoute
 import com.reianix.reianix_local.ui.navigation.navigateToTopLevel
-import com.reianix.reianix_local.ui.reiia.ReiTesteNavigator
 import com.reianix.reianix_local.ui.settings.ReiAnixSettingsRoute
 import com.reianix.reianix_local.ui.recovery.ReiAnixRecoveryRoute
 import com.reianix.reianix_local.ui.storage.ReiAnixLibraryFolderOnboarding
@@ -448,8 +447,6 @@ class ReiAnixComposeLibraryHost(
                     }
 
                     // Modo teste do Rei: abre a conversa existente
-                    // quando ha pedido na fila (ver ReiTesteUi).
-                    ReiTesteNavigator(navController, television)
                     val onboardingAllowed =
                         (currentRoute?.destination?.route ?: startDestination) in setOf(
                             ReiAnixRoutes.HOME,

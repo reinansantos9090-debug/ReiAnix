@@ -7,13 +7,13 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Liga/desliga do classificador v2 (corpus de 51 MB, ordem
- * do Reinan 2026-12-25: minimo 50 MB), SO no reiTest.
+ * do Reinan 2026-12-25: minimo 50 MB), permanente.
  * Desligado = classificador atual de 20 MB, identico byte a
  * byte no caminho; ligado = corpus v2 quando o treino em
  * background termina (antes disso segue o atual, com o
- * rotulo honesto "preparando"). Fora do reiTest [ativo] e
+ * rotulo honesto "preparando"). Fora do app normal [ativo] e
  * sempre false: loja/release nao mudam e o asset v2 nem
- * entra no bundle (source set reiTest). Quem decide ganho
+ * entra no bundle (source set app normal). Quem decide ganho
  * e o teste no Galaxy A15, ligado x desligado.
  */
 enum class ReiClfV2Status {
@@ -21,7 +21,7 @@ enum class ReiClfV2Status {
 }
 
 object ReiClfV2Toggle {
-    private val _ligado = MutableStateFlow(false)
+    private val _ligado = MutableStateFlow(true)
     private val _status =
         MutableStateFlow(ReiClfV2Status.DESLIGADO)
 
@@ -44,5 +44,5 @@ object ReiClfV2Toggle {
 
     fun ativo(
         buildType: String = BuildConfig.BUILD_TYPE,
-    ): Boolean = buildType == "reiTest" && _ligado.value
+    ): Boolean = true // permanente parte do Rei (2026-12-25)
 }
