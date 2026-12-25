@@ -8494,6 +8494,61 @@ class ReiIaBrain(
         // frase "tenta de novo" nunca vira título pesquisado. Sucesso ou
         // troca de assunto limpa a pendência.
         val first = applyPendingRequest(rawQuestion, dispatched, session)
+        // p04 anti-sequestro (frente1 correcao): frame+slots
+        // explicitos extraidos 1x do turno. Resposta confiante
+        // (DIRECT/SEARCHED) que conflita com kind/fonte/titulo/
+        // Y-negado/quantidade pedidos e repensada ANTES de exibir;
+        // sem conflito passa intacta (veto estreito, O(1) por
+        // metadado, nunca substring). Titulo do frame alimenta o
+        // slot (titulo sem aspas do print nao fica cego, 05 s6);
+        // quantidade so veta em recomendacao/correcao de qty
+        // (numero de episodio nao e quantidade de cards).
+        val p04Frame = ReiIaCorrection.extract(rawQuestion) {
+            genreCorrecao(it)
+        }
+        val p04SlotsBrutos = ReiIaCorrection.explicitSlots(
+            rawQuestion, p04Frame, { sourceOf(it) },
+            { parseQuantity(it) },
+        )
+        val p04TituloFrame = p04Frame?.takeIf {
+            it.slot == CorrectedSlot.TITLE ||
+                it.slot == CorrectedSlot.PRINCIPAL
+        }?.wanted?.takeUnless { it == "principal" }
+        val p04KindCtx = if (p04TituloFrame != null &&
+            session.context.intent == "community"
+        ) {
+            when (session.context.communityKind) {
+                "nota" -> "nota"
+                "review" -> "review"
+                "feed" -> "feed"
+                "forum", "episodio", "comentarios" -> "forum"
+                else -> "comunidade"
+            }
+        } else {
+            null
+        }
+        val p04Slots = p04SlotsBrutos.copy(
+            kind = p04SlotsBrutos.kind ?: p04KindCtx,
+            title = p04SlotsBrutos.title ?: p04TituloFrame,
+            quantity = when {
+                p04Frame?.slot == CorrectedSlot.QUANTITY ->
+                    p04Frame?.wanted?.toIntOrNull()
+                        ?: p04SlotsBrutos.quantity
+                p04SlotsBrutos.kind == "recomendacao" ->
+                    p04SlotsBrutos.quantity
+                else -> null
+            },
+        )
+        val p04KindFirst =
+            ReiIaThinking.classify(rawQuestion, first)
+        val p04Conflict = if (
+            p04KindFirst == ReiReplyKind.DIRECT ||
+            p04KindFirst == ReiReplyKind.SEARCHED
+        ) {
+            ReiIaCorrection.hijackConflict(p04Slots, first)
+        } else {
+            null
+        }
         // Pensar mais tempo (ordem do Reinan 2026-12-22 15:43): resposta
         // incerta ou pergunta de volta NÃO sai direto — tenta outras
         // estratégias de verdade (título plausível, contexto, histórico,
@@ -8501,7 +8556,8 @@ class ReiIaBrain(
         // nenhuma fechar é que pergunta, e aí com o pensar longo da UI.
         val result = if (!reclamacaoNaoEntendeu(
                 normalizeInformal(rawQuestion),
-            ) && ReiIaThinking.needsRethink(rawQuestion, first) &&
+            ) && (ReiIaThinking.needsRethink(rawQuestion, first) ||
+                p04Conflict != null) &&
             // pAZ juiz4: declaracao sem-ingles e
             // resposta fechada, rethink nao troca
             // por busca de titulo.
@@ -8511,18 +8567,74 @@ class ReiIaBrain(
                 "so em ingles",
             ))
         ) {
-            rethink(rawQuestion, personality, session, memories, memoryEnabled, first)
-                ?: first
+            rethink(
+                rawQuestion, personality, session, memories,
+                memoryEnabled, first, p04Conflict, p04Slots,
+                p04Frame,
+            ) ?: when {
+                // Quantidade menor com cards reais = escassez
+                // declarada no caminho, mantem a 1a resposta.
+                p04Conflict == "quantity" &&
+                    first.cards.isNotEmpty() &&
+                    first.cards.size <
+                    minOf(p04Slots.quantity ?: 0, REI_MAX_CARDS) ->
+                    first
+                // Conflito sem conserto: pergunta honesta nomeando
+                // o que falta, nunca a resposta sequestrada.
+                p04Conflict != null -> ReiIaReply(
+                    ReiIaCorrection.honestQuestion(p04Slots),
+                    chips = defaultChips(),
+                    context = (first.context ?: session.context)
+                        .copy(pendingSlot = null),
+                )
+                else -> first
+            }
         } else first
+        // p04: desculpa breve 1x, prefixo da saida final, so com
+        // correcao do usuario (rethink interno nunca desculpa),
+        // nomeia X (forma propria do card/foco quando houver) e
+        // nunca Y; correcao nao salva preferencia nem abre
+        // Guardar/Nao guardar.
+        fun comDesculpa(r: ReiIaReply): ReiIaReply {
+            val frame = p04Frame ?: return r
+            if (r.text.startsWith("Foi mal") ||
+                r.text.startsWith("Verdade,") ||
+                r.text.startsWith("Ah, entendi") ||
+                r.text.startsWith("Agora sim") ||
+                r.text.startsWith("Entendi, o principal")
+            ) {
+                return r.copy(
+                    memoryProposal = null, memorySave = null,
+                )
+            }
+            val display = frame.wantedGenre?.let { genrePt(it) }
+                ?: p04TituloFrame?.let { wanted ->
+                    (r.cards.map { it.title } +
+                        listOfNotNull(
+                            r.focusTitle,
+                            r.context?.communityTitle,
+                        )).firstOrNull {
+                        ReiIaCorrection.sameTitle(it, wanted)
+                    } ?: wanted
+                }
+            val turn = session.history.count { !it.fromUser }
+            return r.copy(
+                text = ReiIaCorrection.apologyPrefix(
+                    frame, display, turn,
+                ) + r.text,
+                memoryProposal = null,
+                memorySave = null,
+            )
+        }
         val lastAssistant = session.history.lastOrNull { !it.fromUser }?.text?.trim()
-        if (lastAssistant.isNullOrBlank() || result.text.trim() != lastAssistant) return result
+        if (lastAssistant.isNullOrBlank() || result.text.trim() != lastAssistant) return comDesculpa(result)
         // Reclamacao repetida: Foi mal + pergunta
         // original ja e a resposta; variar colando
         // oferta de nota/review nao pedida, nao.
         if (reclamacaoNaoEntendeu(
                 normalizeInformal(rawQuestion),
             )
-        ) return result
+        ) return comDesculpa(result)
         val turn = session.history.count { !it.fromUser }
         val varied = when {
             result.cards.isNotEmpty() -> result.text.lineSequence().first() + "\n" + listOf(
@@ -8564,7 +8676,7 @@ class ReiIaBrain(
                 "Fala “mais” que eu aprofundo sem repetir isso.",
             )[turn % 3]
         }
-        return result.copy(text = varied)
+        return comDesculpa(result.copy(text = varied))
     }
 
     /**
@@ -8583,6 +8695,11 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
         first: ReiIaReply,
+        // p04: motivo do conflito anti-sequestro + slots/frame
+        // do turno (null/vazio no rethink classico por incerteza).
+        conflict: String? = null,
+        slots: ExplicitSlots = ExplicitSlots(),
+        frame: CorrectionFrame? = null,
     ): ReiIaReply? {
         // pK: janela rethink — idem dispatch, cauda nao some.
         val q = normalizeInformal(pKWindow(rawQuestion))
@@ -8641,6 +8758,50 @@ class ReiIaBrain(
         } || containsAny(q, "esse ai", "esse anime", "e as reviews", "e o forum",
             "e a nota", "e a sinopse", "mais reviews", "mais topicos")
         val attempts = linkedSetOf<String>()
+        // p04: tentativa canonica do conflito vai PRIMEIRO,
+        // montada de kind+fonte+titulo/genero explicitos (nunca
+        // generica); linkedSet deduplica a frase canonica.
+        if (conflict != null) {
+            val canonTitle = slots.title
+                ?: frame?.takeIf {
+                    it.slot == CorrectedSlot.TITLE ||
+                        it.slot == CorrectedSlot.PRINCIPAL
+                }?.wanted?.takeUnless { it == "principal" }
+                ?: ctx.communityTitle ?: session.focusTitle
+            val canonGenre = frame?.wantedGenre
+            val canon = when {
+                slots.kind in ReiIaCorrection.COMMUNITY_KINDS &&
+                    canonTitle != null -> when (slots.kind) {
+                    "nota" ->
+                        "qual a nota de $canonTitle no anilist"
+                    "review" -> "reviews de $canonTitle"
+                    "feed" -> "feed de $canonTitle no anilist"
+                    "forum" ->
+                        "o que estao falando no forum de $canonTitle"
+                    else -> "o que o pessoal fala de $canonTitle"
+                }
+                canonGenre != null ->
+                    "recomenda ${ctx.lastQuantity ?: REI_DEFAULT_CARDS} " +
+                        "de ${genrePt(canonGenre)}" +
+                        when (frame?.newSource ?: ctx.source) {
+                            "library" -> " da minha biblioteca"
+                            "anilist" -> " de fora da biblioteca"
+                            else -> ""
+                        } + (frame?.rejectedGenre?.let {
+                            " sem ${genrePt(it)}"
+                        } ?: "")
+                slots.source != null && ctx.genre != null ->
+                    "recomenda ${ctx.lastQuantity ?: REI_DEFAULT_CARDS} " +
+                        "de ${genrePt(ctx.genre)}" +
+                        if (slots.source == "library") {
+                            " da minha biblioteca"
+                        } else {
+                            " de fora da biblioteca"
+                        }
+                else -> null
+            }
+            canon?.let { attempts += it }
+        }
         // p05: fora do mapa nao vira busca de residuo nem recomendacao pelo
         // genero citado de passagem ("meu bolo de romance deu errado",
         // "qual a capital da franca", "me conta uma piada").
@@ -8718,7 +8879,10 @@ class ReiIaBrain(
             ?.let { attempts += withKind(it) }
         // 4. Gênero solto vira recomendação de verdade — so quando e o foco
         //    (frase curta ou verbo de pedido), nunca mencao de passagem.
-        if (!foraDoMapa && (qTokens.size <= 5 || requestVerb)) {
+        // p04: genero so com verbo de pedido ou genero-ancora
+        // curto (<=2 tokens); humor/genero de passagem ("to
+        // triste hoje") nao vira recomendacao em nenhuma passada.
+        if (!foraDoMapa && (requestVerb || qTokens.size <= 2)) {
             // pBB juiz6-2: quantidade e fonte pedidas
             // nao achatam na tentativa de genero.
             genreOfSemHumor(q)?.let {
@@ -8747,7 +8911,13 @@ class ReiIaBrain(
         if (!foraDoMapa && clf.isConfident) {
             val clfAttempt = when (clf.intent) {
                 ReiIntent.RECOMENDACAO ->
-                    genreOfSemHumor(q)?.let {
+                    // p04: idem tentativa 4 — classificador nao
+                    // converte genero de passagem sem verbo.
+                    genreOfSemHumor(q)
+                        ?.takeIf {
+                            requestVerb || qTokens.size <= 2
+                        }
+                        ?.let {
                         // pBB juiz6-2: qtyMod entra (era
                         // calculado e nunca usado).
                         "recomenda$qtyMod " +
@@ -8870,17 +9040,24 @@ class ReiIaBrain(
                 "nota" -> setOf("nota", "geral")
                 "feed" -> setOf("feed")
                 else -> null
-            }
-            val candKind = candidate.context?.communityKind
-            val kindOk = expectedKinds == null || candKind == null ||
-                candKind in expectedKinds
-            val candSource = candidate.context?.source
-            val sourceOk = when {
-                sourceMod == " no anilist" -> candSource != "library"
-                sourceMod == " da minha biblioteca" -> candSource != "anilist"
-                else -> true
-            }
-            if (closed && !networkFailure && kindOk && sourceOk &&
+            } ?: ReiIaCorrection.acceptedCommunityKinds(slots.kind)
+            // p04 aceite estrito: null nao e ok quando kind/
+            // fonte/titulo foram pedidos explicitamente (slots);
+            // candidato igual a 1a resposta e Y negado como
+            // assunto sao rejeitados. Fonte so estrita quando
+            // nomeada (slots.source), nao pela fonte inferida.
+            val wantedTitle = slots.title
+                ?: frame?.takeIf {
+                    it.slot == CorrectedSlot.TITLE ||
+                        it.slot == CorrectedSlot.PRINCIPAL
+                }?.wanted?.takeUnless { it == "principal" }
+            if (closed && !networkFailure &&
+                ReiIaCorrection.strictAccept(
+                    expectedKinds, slots.source, wantedTitle,
+                    frame?.rejected ?: slots.rejected,
+                    frame?.rejectedGenre ?: slots.rejectedGenre,
+                    candidate, first,
+                ) &&
                 candidate.context?.pendingSlot == null &&
                 candidate.text.trim() != first.text.trim()
             ) {
@@ -21679,6 +21856,16 @@ class ReiIaBrain(
             communityReply(q, session, quotedTitle)
                 ?.let { return it }
         }
+        // p04 peca A (frente1): correcao do usuario ANTES das
+        // Partes Q/P/O/N/M/K1/K2 (depois de slot/retry/oferta/
+        // identidade/b2/b3, que ja mandaram acima). Frame
+        // invalida o slot tocado e reexecuta o pedido montado
+        // dos slots corrigidos; sem base, devolve null e o
+        // dispatch atual segue (wordSwap/correctionRest ficam
+        // como rede atras, so se o gate passar).
+        correctionGateReply(
+            q, personality, session, memories, memoryEnabled,
+        )?.let { return it }
         // frente2 titulo: titulo novo explicito mata o contexto
         // ANTES das Partes; rota canonica executa sem o velho.
         titleGateReply(q, quotedTitle, session, explicitTitles, bareTerm)
@@ -35210,6 +35397,360 @@ class ReiIaBrain(
     private fun assistantTexts(session: ReiIaSession): List<String> =
         session.history.filter { !it.fromUser }.map { it.text.trim() }.filter { it.isNotBlank() }
 
+    // p04: genero da correcao so quando o lado inteiro e genero
+    // ("comedia", "slice of life"); genero dentro de titulo nao e
+    // slot ("lord of mysteries" nao vira Mystery pelo alias
+    // "mysteries" — 05 s3, span de titulo vence span contido).
+    private fun genreCorrecao(s: String): String? {
+        val tokens = normalizeInformal(s).split(" ")
+            .filter { it.isNotBlank() }
+            .filter {
+                it !in setOf(
+                    "de", "do", "da", "anime", "animes", "genero",
+                )
+            }
+        if (tokens.isEmpty()) return null
+        val joined = tokens.joinToString(" ")
+        return if (joined in genreAliases ||
+            tokens.all { it in genreAliases }
+        ) {
+            genreOf(joined)
+        } else {
+            null
+        }
+    }
+
+    // p04 peca A — gate de correcao antes das Partes. Devolve
+    // null sem correcao ancorada ou sem base p/ montar o pedido
+    // (dispatch atual segue intacto). Desculpa NAO entra aqui:
+    // prefixo unico na saida final (replyInner/comDesculpa).
+    private suspend fun correctionGateReply(
+        q: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply? {
+        val frame = ReiIaCorrection.extract(q) { genreCorrecao(it) }
+            ?: return null
+        val ctx = session.context
+        // Sem X: desculpa breve + uma pergunta concreta, foco
+        // preservado p/ a proxima fala ("queria as reviews dela").
+        if (frame.wanted == null) {
+            return ReiIaReply(
+                "Foi mal, me confundi. Me fala do seu jeito de novo " +
+                    "que eu acerto agora?",
+                chips = defaultChips(),
+                context = ctx.copy(
+                    pendingSlot = null,
+                    pendingSlotRequest = null,
+                    pendingOffer = null,
+                    pendingOfferQty = null,
+                    fallbackStreak = 0,
+                ),
+            )
+        }
+        val focus = ctx.communityTitle ?: session.focusTitle
+            ?: ctx.seedTitle
+            ?: session.history.lastOrNull { it.cards.isNotEmpty() }
+                ?.cards?.firstOrNull()?.title
+        fun sourcePhrase(source: String?): String = when (source) {
+            "library" -> " da minha biblioteca"
+            "anilist" -> " de fora da biblioteca"
+            else -> ""
+        }
+        // Kind anterior preservado; "geral" e comunidade geral,
+        // nunca nota (turno 4 do print, 05 s5).
+        fun kindPhrase(kind: String?, title: String): String =
+            when (kind) {
+                "nota" -> "qual a nota de $title no anilist"
+                "review" -> "reviews de $title"
+                "feed" -> "feed de $title no anilist"
+                "forum", "episodio", "comentarios" ->
+                    "o que estao falando no forum de $title"
+                else -> "o que o pessoal fala de $title"
+            }
+        val qty = ctx.lastQuantity ?: ctx.preferredQuantity
+            ?: REI_DEFAULT_CARDS
+        val wantedTitle = when {
+            frame.slot != CorrectedSlot.TITLE &&
+                frame.slot != CorrectedSlot.PRINCIPAL -> null
+            frame.wanted == "principal" -> focus?.replace(
+                Regex(
+                    "[\\s:.-]+(especiais|specials|ova|filme|movie|" +
+                        "spin ?off|temporada \\d+|season \\d+|" +
+                        "parte \\d+)$",
+                    RegexOption.IGNORE_CASE,
+                ),
+                "",
+            )?.trim()
+            else -> frame.wanted
+        }
+        // Base anterior com a entidade trocada preserva kind/
+        // fonte/nuance (05 s4.2): wordSwap ja cobre nao-e/troca;
+        // falei-X-nao-Y busca o ultimo pedido real com Y. Base
+        // pelada (so titulo) nao rouba o kind de comunidade vivo.
+        fun baseAnterior(): String? {
+            if (frame.newKind != null || frame.newSource != null) {
+                return null
+            }
+            val swapped = wordSwapCorrection(q, session)
+            val rejected = frame.rejected
+            val fromHistory = if (
+                rejected.isNullOrBlank() || rejected.length < 3
+            ) {
+                null
+            } else {
+                val rejectedRegex = Regex(
+                    "\\b" + Regex.escape(rejected) + "\\b",
+                )
+                userQuestions(session).asReversed()
+                    .firstOrNull { previous ->
+                        val n = normalizeInformal(previous)
+                        !containsAny(
+                            n, "nao e ", "troca ", "quis dizer",
+                            "falei ", "nao era",
+                        ) && rejectedRegex.containsMatchIn(n)
+                    }?.let { previous ->
+                        normalizeInformal(previous)
+                            .replace(rejectedRegex) {
+                                frame.wanted.orEmpty()
+                            }
+                    }
+            }
+            val base = swapped ?: fromHistory ?: return null
+            val baseTemPedido = containsAny(
+                base, "nota", "review", "forum", "feed",
+                "discussao", "recomenda", "manda", "biblioteca",
+                "anilist", "pessoal fala", "sinopse", "episodio",
+            ) || genreOf(base) != null
+            return base.takeIf {
+                baseTemPedido || ctx.intent != "community"
+            }
+        }
+        val canonical: String? = when (frame.slot) {
+            CorrectedSlot.GENRE -> baseAnterior()
+                ?: frame.wantedGenre?.let { g ->
+                    "recomenda $qty de ${genrePt(g)}" +
+                        sourcePhrase(frame.newSource ?: ctx.source) +
+                        (frame.rejectedGenre?.let {
+                            " sem ${genrePt(it)}"
+                        } ?: "")
+                }
+            CorrectedSlot.SOURCE -> when {
+                ctx.genre != null ->
+                    "recomenda $qty de ${genrePt(ctx.genre)}" +
+                        sourcePhrase(frame.newSource) +
+                        (ctx.avoidGenres.firstOrNull()?.let {
+                            " sem ${genrePt(it)}"
+                        } ?: "")
+                focus != null && frame.newSource == "anilist" ->
+                    kindPhrase(ctx.communityKind, focus)
+                focus != null && frame.newSource == "library" ->
+                    "$focus ta na minha biblioteca"
+                else -> null
+            }
+            CorrectedSlot.KIND -> when {
+                frame.newKind == "recomendacao" &&
+                    ctx.genre != null ->
+                    "recomenda $qty de ${genrePt(ctx.genre)}" +
+                        sourcePhrase(ctx.source)
+                frame.newKind == "recomendacao" &&
+                    ctx.seedTitle != null ->
+                    "recomenda $qty parecido com ${ctx.seedTitle}" +
+                        sourcePhrase(ctx.source)
+                focus != null -> kindPhrase(frame.newKind, focus)
+                else -> null
+            }
+            CorrectedSlot.QUANTITY -> {
+                val n = frame.wanted.toIntOrNull()
+                    ?: mapOf(
+                        "um" to 1, "uma" to 1, "dois" to 2,
+                        "duas" to 2, "tres" to 3, "quatro" to 4,
+                        "cinco" to 5, "seis" to 6, "sete" to 7,
+                        "oito" to 8,
+                    )[frame.wanted]
+                when {
+                    n == null -> null
+                    ctx.genre != null ->
+                        "recomenda ${n.coerceIn(1, REI_MAX_CARDS)} " +
+                            "de ${genrePt(ctx.genre)}" +
+                            sourcePhrase(ctx.source)
+                    ctx.seedTitle != null ->
+                        "recomenda ${n.coerceIn(1, REI_MAX_CARDS)} " +
+                            "parecido com ${ctx.seedTitle}" +
+                            sourcePhrase(ctx.source)
+                    else -> null
+                }
+            }
+            CorrectedSlot.TITLE, CorrectedSlot.PRINCIPAL -> when {
+                wantedTitle.isNullOrBlank() -> null
+                else -> baseAnterior() ?: when {
+                    ctx.intent == "community" ->
+                        kindPhrase(ctx.communityKind, wantedTitle)
+                    ctx.intent == "recommend" &&
+                        ctx.seedTitle != null ->
+                        "recomenda $qty parecido com $wantedTitle" +
+                            sourcePhrase(ctx.source)
+                    else -> wantedTitle
+                }
+            }
+        }
+        if (canonical.isNullOrBlank()) return null
+        // Troca sem antecedente nao e correcao ("troca de roupa
+        // por favor" nao busca "favor"): titulo so entra com
+        // forma explicita (falei/nao era/corrige/principal) ou
+        // Y presente no foco/historico, igual ao wordSwap.
+        if (frame.slot == CorrectedSlot.TITLE) {
+            val formaExplicita = listOf(
+                "falei ", "eu falei ", "disse ", "eu disse ",
+                "quis dizer ", "queria dizer ", "nao era ",
+                "nao e ", "nao foi ", "sem ", "corrige",
+                "era ", "e ",
+            ).any { q.startsWith(it) }
+            val rejected = frame.rejected
+            val antecedenteY = !rejected.isNullOrBlank() && (
+                listOfNotNull(
+                    ctx.communityTitle, ctx.seedTitle,
+                    session.focusTitle,
+                ).any {
+                    normalizeInformal(it) == rejected
+                } || userQuestions(session).any {
+                    Regex(
+                        "\\b" + Regex.escape(rejected) + "\\b",
+                    ).containsMatchIn(normalizeInformal(it))
+                }
+            )
+            if (!formaExplicita && !antecedenteY) return null
+        }
+        // X vence contexto na hora (05 s3): titulo corrigido mata
+        // foco/id/candidatos velhos antes do dispatch — a frase
+        // canonica carrega X, a rota grava o foco novo. Y negado
+        // vira exclusao da conversa ("mais" nao ressuscita).
+        val titleSlot = frame.slot == CorrectedSlot.TITLE ||
+            frame.slot == CorrectedSlot.PRINCIPAL
+        val invalidated = session.copy(
+            focusAnimeId = if (titleSlot) {
+                null
+            } else {
+                session.focusAnimeId
+            },
+            focusTitle = if (titleSlot) {
+                null
+            } else {
+                session.focusTitle
+            },
+            pendingCandidates = if (titleSlot) {
+                emptyList()
+            } else {
+                session.pendingCandidates
+            },
+            context = ctx.copy(
+                communityTitle = if (titleSlot) {
+                    null
+                } else {
+                    ctx.communityTitle
+                },
+                communityAniListId = if (titleSlot) {
+                    null
+                } else {
+                    ctx.communityAniListId
+                },
+                communityEpisode = if (titleSlot) {
+                    null
+                } else {
+                    ctx.communityEpisode
+                },
+                communityShown = if (titleSlot) {
+                    0
+                } else {
+                    ctx.communityShown
+                },
+                communityGeneral = if (titleSlot) {
+                    false
+                } else {
+                    ctx.communityGeneral
+                },
+                focusAnimeId = if (titleSlot) {
+                    null
+                } else {
+                    ctx.focusAnimeId
+                },
+                focusTitle = if (titleSlot) {
+                    null
+                } else {
+                    ctx.focusTitle
+                },
+                pendingCandidates = if (titleSlot) {
+                    emptyList()
+                } else {
+                    ctx.pendingCandidates
+                },
+                seedTitle = when {
+                    frame.slot == CorrectedSlot.GENRE ||
+                        frame.slot == CorrectedSlot.SOURCE -> null
+                    titleSlot && ctx.intent == "recommend" &&
+                        ctx.seedTitle != null -> wantedTitle
+                    titleSlot -> null
+                    else -> ctx.seedTitle
+                },
+                genre = when {
+                    frame.wantedGenre != null -> frame.wantedGenre
+                    titleSlot -> null
+                    else -> ctx.genre
+                },
+                source = frame.newSource ?: ctx.source,
+                avoidGenres = (ctx.avoidGenres +
+                    listOfNotNull(frame.rejectedGenre))
+                    .filter { it != frame.wantedGenre }
+                    .distinct(),
+                pendingSlot = null,
+                pendingSlotRequest = null,
+                pendingOffer = null,
+                pendingOfferQty = null,
+                suspendedRequest = null,
+                lastAttemptedTitle = if (titleSlot) {
+                    null
+                } else {
+                    ctx.lastAttemptedTitle
+                },
+                excludeShownNext = frame.slot in setOf(
+                    CorrectedSlot.GENRE, CorrectedSlot.SOURCE,
+                    CorrectedSlot.QUANTITY,
+                ) || ctx.excludeShownNext,
+                fallbackStreak = 0,
+            ),
+        )
+        val inner = replyDispatch(
+            canonical, personality, invalidated, memories,
+            memoryEnabled,
+        )
+        // Correcao persiste no contexto de saida mesmo se a rota
+        // devolver context=null (preservar o velho ressuscitaria
+        // genero/fonte/Y no "mais"); nao salva preferencia nem
+        // abre Guardar/Nao guardar.
+        val innerCtx = inner.context ?: invalidated.context
+        return inner.copy(
+            memoryProposal = null,
+            memorySave = null,
+            context = innerCtx.copy(
+                genre = if (frame.slot == CorrectedSlot.GENRE) {
+                    frame.wantedGenre ?: innerCtx.genre
+                } else {
+                    innerCtx.genre
+                },
+                source = frame.newSource ?: innerCtx.source,
+                avoidGenres = (innerCtx.avoidGenres +
+                    listOfNotNull(frame.rejectedGenre))
+                    .filter { it != frame.wantedGenre }
+                    .distinct(),
+            ),
+        )
+    }
+
+    // p04: wordSwapCorrection/correctionRest abaixo sao rede de
+    // seguranca atras do gate; remover na mesma PR, em commit
+    // separado do coordenador, quando a bateria provar cobertura.
     /**
      * Correção de palavra digitada: "foi no lugar de remover é recomendar",
      * "não é remover, é recomendar", "troca remover por recomendar",

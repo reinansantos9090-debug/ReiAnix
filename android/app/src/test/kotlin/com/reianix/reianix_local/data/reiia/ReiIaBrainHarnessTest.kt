@@ -8317,4 +8317,223 @@ class ReiIaBrainHarnessTest {
         )
         println("HARNESS fonte-dois-sentidos PASS")
     }
+
+    // Frente1 correcao (05 s5/s7 + 04 s3): gate antes das
+    // Partes + anti-sequestro. Assert por calls do FakeGateway
+    // (rota provada), nao so texto. Held-out nao entra aqui.
+    @Test
+    fun `correcao genero persiste no mais`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw, "me recomenda 3 de romance", session)
+        session = s1
+        assertEquals("romance cards: ${r1.text}", 3, r1.cards.size)
+        // Catalogo tem comedia: fake nao filtra genero, pool troca.
+        gw.ani = (1..12).map {
+            AiAnimeCard(0, "Comedia Externa $it", 2021,
+                listOf("Comedy"), "8.$it", aniListId = 200 + it)
+        }
+        gw.local = (1..12).map {
+            AiAnimeCard(it.toLong(), "Comedia Local $it", 2020,
+                listOf("Comedy"), "8.$it")
+        }
+        gw.calls.clear()
+        val (r2, s2) = turn(gw, "não era romance, era comédia", session)
+        session = s2
+        assertTrue("desculpa 1x: ${r2.text}",
+            r2.text.startsWith("Verdade, comédia") ||
+                r2.text.startsWith("Isso, comédia"))
+        assertTrue("genero comedy nas calls: ${gw.calls}",
+            gw.calls.any { it.contains("Comedy") })
+        assertTrue("romance em avoid: ${r2.context}",
+            r2.context?.avoidGenres?.contains("Romance") == true)
+        assertFalse("card romance: ${r2.cards}",
+            r2.cards.any { "Romance" in it.genres })
+        assertTrue("sem guardar: ${r2.memoryProposal}",
+            r2.memoryProposal == null && r2.memorySave == null)
+        gw.calls.clear()
+        val (r3, s3) = turn(gw, "mais", session)
+        session = s3
+        assertTrue("mais segue comedia: ${gw.calls} ${r3.text}",
+            gw.calls.any { it.contains("Comedy") } ||
+                r3.text.contains("comédia", true))
+        assertFalse("mais ressuscita romance: ${r3.cards}",
+            r3.cards.any { "Romance" in it.genres })
+        println("HARNESS correcao-genero-mais PASS")
+    }
+
+    @Test
+    fun `correcao titulo preserva kind e mata contexto`() {
+        val gw = FakeGateway()
+        gw.local = listOf(
+            AiAnimeCard(7, "Lord of Mysteries Especiais", 2026,
+                listOf("Fantasy"), "8.3"),
+        )
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw, "qual a nota de Frieren?", session)
+        session = s1
+        assertTrue("nota frieren: ${r1.text} ${gw.calls}",
+            gw.calls.any { it.startsWith("nota:") &&
+                it.contains("frieren", true) })
+        gw.calls.clear()
+        val (r2, s2) = turn(gw,
+            "falei Lord of Mysteries nao Frieren", session)
+        session = s2
+        assertTrue("desculpa nomeia X: ${r2.text}",
+            r2.text.contains("Foi mal") &&
+                r2.text.contains("Lord of Mysteries", true))
+        assertTrue("nota do X nas calls: ${gw.calls}",
+            gw.calls.any { it.startsWith("nota:") &&
+                it.contains("lord", true) })
+        assertFalse("Y nao roteia: ${gw.calls}",
+            gw.calls.any { it.contains("frieren", true) })
+        assertFalse("sem especiais/biblioteca: ${r2.text} ${r2.cards}",
+            r2.cards.any { it.title.contains("Especiais", true) } ||
+                r2.text.contains("na sua biblioteca", true))
+        // Print turno 4/5: correcao apos typo + pessoal fala.
+        gw.calls.clear()
+        val (r3, s3) = turn(gw, "Loid of Mysteries!", session)
+        session = s3
+        assertFalse("loid nao busca: ${gw.calls}",
+            gw.calls.any { it.contains("loid", true) })
+        gw.calls.clear()
+        val (r4, s4) = turn(gw,
+            "falei Lord of Mysteries nao Loid", session)
+        session = s4
+        assertTrue("print correcao busca lord: ${r4.text} ${gw.calls}",
+            r4.text.contains("Foi mal") &&
+                gw.calls.any { it.contains("lord", true) })
+        assertFalse("print sem loid nas calls: ${gw.calls}",
+            gw.calls.any { it.contains("loid", true) })
+        gw.calls.clear()
+        val (r5, s5) = turn(gw,
+            "Lord of Mysteries oque o pessoal fala. a respeito",
+            session)
+        session = s5
+        assertTrue("pessoal fala comunidade: ${r5.text} ${gw.calls}",
+            r5.text.contains("comunidade do AniList", true) ||
+                gw.calls.any {
+                    it.contains("forum", true) ||
+                        it.contains("review", true) ||
+                        it.contains("buscarAniList", true)
+                })
+        assertFalse("pessoal fala sem biblioteca: ${r5.text}",
+            r5.text.contains("na sua biblioteca", true))
+        println("HARNESS correcao-titulo-kind PASS")
+    }
+
+    @Test
+    fun `correcao fonte kind quantidade e sem X`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "o que tem de fantasia na minha biblioteca?", session)
+        session = s1
+        assertTrue("biblioteca primeiro: ${gw.calls}",
+            gw.calls.any { it.startsWith("recomendarLocal") } ||
+                r1.cards.all { it.animeId > 0 })
+        gw.calls.clear()
+        val (r2, s2) = turn(gw,
+            "não da biblioteca, da comunidade", session)
+        session = s2
+        assertTrue("desculpa fonte: ${r2.text}",
+            r2.text.startsWith("Ah, entendi") ||
+                r2.text.startsWith("Agora sim"))
+        assertTrue("fonte anilist nas calls: ${gw.calls}",
+            gw.calls.any { it.startsWith("recomendarAniList") })
+        assertFalse("biblioteca nao chama: ${gw.calls}",
+            gw.calls.any { it.startsWith("recomendarLocal") })
+        gw.calls.clear()
+        val (r3, s3) = turn(gw,
+            "não recomendação, quero a nota", session)
+        session = s3
+        assertTrue("kind nota executa: ${r3.text} ${gw.calls}",
+            gw.calls.any { it.startsWith("nota:") })
+        // Sem X: pergunta concreta, foco preservado.
+        gw.calls.clear()
+        val (r4, s4) = turn(gw, "não foi isso que eu pedi", session)
+        session = s4
+        assertTrue("sem X pergunta: ${r4.text}",
+            r4.text.startsWith("Foi mal") &&
+                r4.text.contains("?") &&
+                !r4.text.contains("não entendi", true))
+        assertFalse("sem X nao repete: ${r4.text}",
+            r4.text == r3.text)
+        gw.calls.clear()
+        val (r5, s5) = turn(gw, "queria as reviews dela", session)
+        session = s5
+        assertTrue("reviews do foco preservado: ${gw.calls}",
+            gw.calls.any { it.startsWith("reviews:") })
+        // Quantidade corrigida manda.
+        var sessionQ = ReiIaSession()
+        val gwQ = FakeGateway()
+        val (q1, qs1) = turn(gwQ, "recomenda 3 de romance", sessionQ)
+        sessionQ = qs1
+        assertEquals("qty 3: ${q1.text}", 3, q1.cards.size)
+        val (q2, qs2) = turn(gwQ, "não era 3, era 5", sessionQ)
+        sessionQ = qs2
+        assertEquals("qty corrigida 5: ${q2.text} ${q2.cards}",
+            5, q2.cards.size)
+        println("HARNESS correcao-fonte-kind-qty-semx PASS")
+    }
+
+    @Test
+    fun `anti sequestro metadado e humor sem lista`() {
+        // Conflito so por metadado: lista/biblioteca confiante
+        // p/ pedido de nota e sequestro; texto citando
+        // biblioteca nao veta sozinho.
+        val slots = ExplicitSlots(
+            kind = "nota", source = "anilist", title = "Frieren",
+        )
+        val sequestrada = ReiIaReply(
+            text = "Separei estes da sua biblioteca:",
+            cards = listOf(
+                AiAnimeCard(1, "Obra Local 1", 2020,
+                    listOf("Romance"), "8.1"),
+            ),
+            context = ReiConversationContext(
+                intent = "recommend", source = "library",
+            ),
+        )
+        assertTrue("conflito detectado",
+            ReiIaCorrection.hijackConflict(slots, sequestrada) != null)
+        val semMetadado = ReiIaReply(
+            text = "Fora da sua biblioteca, a nota e 9.2.",
+        )
+        assertTrue("sem metadado fora da conferencia",
+            ReiIaCorrection.hijackConflict(slots, semMetadado) == null)
+        // Aceite estrito: candidato sem kind pedido (null) rejeita.
+        val candidatoSemKind = ReiIaReply(
+            text = "Frieren e bom.",
+            focusTitle = "Frieren",
+            context = ReiConversationContext(source = "anilist"),
+        )
+        assertFalse("null nao e ok com kind pedido",
+            ReiIaCorrection.strictAccept(
+                setOf("nota", "geral"), "anilist", "Frieren",
+                null, null, candidatoSemKind, sequestrada,
+            ))
+        // Humor de passagem nao vira lista nem no rethink.
+        val gw = FakeGateway()
+        val r = ask(gw, "tô meio triste hoje")
+        assertTrue("humor sem cards: ${r.text} ${r.cards}",
+            r.cards.isEmpty())
+        assertSemGenerico(r)
+        // Nota com aspas: rota comunidade provada por calls.
+        gw.calls.clear()
+        val rn = ask(gw, "qual a nota de \"Frieren\"?")
+        assertTrue("nota aspas calls: ${gw.calls}",
+            gw.calls.any { it.startsWith("nota:") &&
+                it.contains("frieren", true) })
+        assertTrue("nota metadado: ${rn.context}",
+            rn.context?.source == "anilist" ||
+                rn.text.contains("AniList", true))
+        println("HARNESS anti-sequestro PASS")
+    }
 }
