@@ -5232,7 +5232,7 @@ class ReiIaBrain(
                     quantity = parseQuantity(q) ?: 1,
                     // R11 juiz10-3: genero/fonte
                     // explicitos vencem o ctx velho.
-                    genre = genreOf(q) ?: ctx.genre,
+                    genre = genreOf(q) ?: ctx.genre, tema = tagLabelOf(q, genreOf(q)),
                     source = sourceOf(q) ?: ctx.source,
                     seedTitle = null,
                     shortOnly = ctx.shortOnly,
@@ -6973,7 +6973,7 @@ class ReiIaBrain(
             val novo = synthesizeRecommend(
                 personality, sessaoNova, memories,
                 memoryEnabled, quantity = 1,
-                genre = genreOf(q) ?: ctx.genre,
+                genre = genreOf(q) ?: ctx.genre, tema = tagLabelOf(q, genreOf(q)),
                 source = sourceOf(q) ?: ctx.source,
                 seedTitle = null,
                 shortOnly = ctx.shortOnly,
@@ -7183,7 +7183,7 @@ class ReiIaBrain(
                 personality, sessaoNova, memories,
                 memoryEnabled,
                 quantity = parseQuantity(q) ?: 1,
-                genre = genero,
+                genre = genero, tema = tagLabelOf(q, genero),
                 // Juiz9-2: fonte explicita e ordem
                 // nos dois sentidos.
                 source = sourceOf(q) ?: ctx.source
@@ -13630,7 +13630,7 @@ class ReiIaBrain(
                 val pEDraw = synthesizeRecommend(
                     personality, session, memories, memoryEnabled,
                     quantity = parseQuantity(q)?.coerceIn(1, REI_MAX_CARDS) ?: 1,
-                    genre = genreOf(q), source = "library",
+                    genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)), source = "library",
                     seedTitle = null, shortOnly = false, longOnly = false,
                     trending = false, excludeShown = true,
                     avoidGenres = avoidedGenres(q),
@@ -22972,7 +22972,8 @@ class ReiIaBrain(
         // executam direto na recomendacao (extraGenre/
         // scoreSort), antes de gate/Partes achatarem pra
         // um genero so ou clarificarem a nota sem titulo.
-        if (superlativoNota(q) || compostoGeneroEntrega(q)) {
+        if (superlativoNota(q) || compostoGeneroEntrega(q) ||
+            temaTagEntrega(q)) {
             replyInternalRecomendacao(
                 q, rawQuestion, personality, session,
                 memories, memoryEnabled,
@@ -24035,7 +24036,7 @@ class ReiIaBrain(
                     personality, session, memories, memoryEnabled,
                     quantity = (parseQuantity(q) ?: REI_DEFAULT_CARDS)
                         .coerceIn(1, REI_MAX_CARDS),
-                    genre = genreOf(q), source = sourceOf(q), seedTitle = null,
+                    genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)), source = sourceOf(q), seedTitle = null,
                     shortOnly = "curt" in q, longOnly = "longo" in q,
                     trending = containsAny(q, "em alta", "trending"),
                     excludeShown = true, avoidGenres = avoidedGenres(q),
@@ -35289,7 +35290,7 @@ class ReiIaBrain(
                         memories, memoryEnabled,
                         quantity = (parseQuantity(clause) ?: 3)
                             .coerceIn(1, REI_MAX_CARDS),
-                        genre = if (seed != null) null else genreOf(clause),
+                        genre = if (seed != null) null else genreOf(clause), tema = if (seed != null) null else tagLabelOf(clause, genreOf(clause)),
                         source = sourceOf(clause) ?: evolving.context.source,
                         seedTitle = seed,
                         shortOnly = containsAny(
@@ -35417,7 +35418,7 @@ class ReiIaBrain(
         val rec = synthesizeRecommend(
             personality, session, memories, memoryEnabled,
             quantity = (parseQuantity(second) ?: 3).coerceIn(1, REI_MAX_CARDS),
-            genre = genreOf(second),
+            genre = genreOf(second), tema = tagLabelOf(second, genreOf(second)),
             source = sourceOf(second) ?: if (containsAny(second, "de fora", "fora", "anilist")) {
                 "anilist"
             } else {
@@ -36028,7 +36029,7 @@ class ReiIaBrain(
                 personality, session, memories, memoryEnabled,
                 quantity = (parseQuantity(q) ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS)
                     .coerceIn(1, REI_MAX_CARDS),
-                genre = genreOf(q),
+                genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)),
                 source = sourceOf(q) ?: session.context.source,
                 seedTitle = null, shortOnly = "curt" in q, longOnly = "longo" in q,
                 trending = containsAny(q, "em alta", "trending", "bombando"),
@@ -36105,7 +36106,7 @@ class ReiIaBrain(
                     personality, session, memories, memoryEnabled,
                     quantity = (parseQuantity(q) ?: session.context.preferredQuantity
                         ?: REI_DEFAULT_CARDS).coerceIn(1, REI_MAX_CARDS),
-                    genre = genreOf(q), source = "library", seedTitle = null,
+                    genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)), source = "library", seedTitle = null,
                     shortOnly = "curt" in q, longOnly = "longo" in q,
                     trending = false, excludeShown = true,
                 )
@@ -36151,7 +36152,7 @@ class ReiIaBrain(
             if (genreOf(q) != null) {
                 return synthesizeRecommend(
                     personality, session, memories, memoryEnabled,
-                    quantity = REI_DEFAULT_CARDS, genre = genreOf(q), source = "anilist",
+                    quantity = REI_DEFAULT_CARDS, genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)), source = "anilist",
                     seedTitle = null, shortOnly = "curt" in q, longOnly = false,
                     trending = false, excludeShown = true,
                 )
@@ -36174,7 +36175,7 @@ class ReiIaBrain(
             if (genreOf(q) != null) {
                 return synthesizeRecommend(
                     personality, session, memories, memoryEnabled,
-                    quantity = REI_DEFAULT_CARDS, genre = genreOf(q), source = "anilist",
+                    quantity = REI_DEFAULT_CARDS, genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)), source = "anilist",
                     seedTitle = null, shortOnly = "curt" in q, longOnly = false,
                     trending = false, excludeShown = true,
                 )
@@ -36337,7 +36338,7 @@ class ReiIaBrain(
             if (genreOf(q) != null) {
                 val done = synthesizeRecommend(
                     personality, session, memories, memoryEnabled,
-                    quantity = REI_DEFAULT_CARDS, genre = genreOf(q),
+                    quantity = REI_DEFAULT_CARDS, genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)),
                     source = if ("biblioteca" in q && "fora" !in q) "library" else "anilist",
                     seedTitle = null, shortOnly = "curt" in q, longOnly = false,
                     trending = false, excludeShown = true,
@@ -36467,7 +36468,7 @@ class ReiIaBrain(
             return synthesizeRecommend(
                 personality, session, memories, memoryEnabled,
                 quantity = qty ?: ctx.lastQuantity ?: REI_DEFAULT_CARDS,
-                genre = wanted,
+                genre = wanted, tema = tagLabelOf(q, wanted),
                 source = sourceOf(q) ?: ctx.source,
                 seedTitle = null,
                 shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
@@ -36651,7 +36652,7 @@ class ReiIaBrain(
                     val replacement = synthesizeRecommend(
                         personality, session, memories, memoryEnabled,
                         quantity = 1,
-                        genre = genreOf(q) ?: ctx.genre,
+                        genre = genreOf(q) ?: ctx.genre, tema = tagLabelOf(q, genreOf(q)),
                         source = sourceOf(q) ?: ctx.source ?: "anilist",
                         seedTitle = if (genreOf(q) != null) null else ctx.seedTitle,
                         shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
@@ -36929,7 +36930,7 @@ class ReiIaBrain(
             return synthesizeRecommend(
                 personality, session, memories, memoryEnabled,
                 quantity = qty ?: ctx.lastQuantity ?: REI_DEFAULT_CARDS,
-                genre = genreOf(q), source = ctx.source, seedTitle = null,
+                genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)), source = ctx.source, seedTitle = null,
                 shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
                 trending = false, excludeShown = true,
             )
@@ -36991,7 +36992,7 @@ class ReiIaBrain(
             return synthesizeRecommend(
                 personality, session, memories, memoryEnabled,
                 quantity = qty ?: ctx.preferredQuantity ?: REI_DEFAULT_CARDS,
-                genre = genreOf(q), source = sourceSwitch, seedTitle = null,
+                genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)), source = sourceSwitch, seedTitle = null,
                 shortOnly = ctx.shortOnly, longOnly = ctx.longOnly,
                 trending = ctx.trending, excludeShown = false,
             )
@@ -37191,7 +37192,7 @@ class ReiIaBrain(
                 personality, session, memories, memoryEnabled,
                 quantity = qty ?: if (containsAny(q, "nenhum", "nenhuma", "esses", "essas"))
                     ctx.lastQuantity ?: REI_DEFAULT_CARDS else 1,
-                genre = genreOf(q) ?: ctx.genre, source = ctx.source,
+                genre = genreOf(q) ?: ctx.genre, tema = tagLabelOf(q, genreOf(q)), source = ctx.source,
                 seedTitle = if (genreOf(q) != null) null else ctx.seedTitle,
                 shortOnly = ctx.shortOnly, longOnly = ctx.longOnly, trending = ctx.trending,
                 excludeShown = true,
@@ -38487,7 +38488,7 @@ class ReiIaBrain(
     private fun genrePhraseRethink(q: String): String {
         val positivos = genreAliases.entries
             .mapNotNull { (k, v) ->
-                Regex("\\b" + Regex.escape(k) + "\\b")
+                Regex("\\b" + Regex.escape(k) + "(?:s|es)?\\b")
                     .find(q)?.range?.first?.let { it to (k to v) }
             }
             .sortedBy { it.first }
@@ -38538,6 +38539,31 @@ class ReiIaBrain(
     // so o ultimo genero falado. Pares com quantidade
     // propria, metade, semente e kind de comunidade
     // seguem os donos atuais.
+    // seq42: entrega com tema-tag (mecha/isekai/escolar/
+    // demografia) e quantidade ou fonte executa direto na
+    // recomendacao, onde tagsOf/avoidTagsOf filtram pela tag
+    // do AniList; antes as Partes canonicalizavam pelo genero
+    // proximo ("3 isekai de fora" virava so fantasia).
+    // Kind de comunidade, semente, metade, pares e correcao
+    // seguem os donos atuais.
+    private fun temaTagEntrega(q: String): Boolean {
+        if (containsAny(
+                q, "nota", "review", "reviews", "forum",
+                "feed", "discussao", "parecido", "parecida",
+                "metade", "nao era", "troca ", "falei ",
+                "quis dizer", "significa", "o que e ",
+            )
+        ) return false
+        if (tagLabelOf(q, null) == null &&
+            avoidTagsOf(q).isEmpty()
+        ) return false
+        val entrega = Regex(
+            """\b(recomenda|recomendar|manda|mostra|indica|sugere|separa|quero|queria|arruma|desenrola)\b""",
+        ).containsMatchIn(q)
+        return entrega &&
+            (parseQuantity(q) != null || sourceOf(q) != null)
+    }
+
     private fun compostoGeneroEntrega(q: String): Boolean {
         if (containsAny(
                 q, "nota", "review", "reviews", "forum",
@@ -38559,7 +38585,7 @@ class ReiIaBrain(
         val hits = genreAliases.entries
             .filter { " " !in it.key }
             .mapNotNull { (k, v) ->
-                Regex("\\b" + Regex.escape(k) + "\\b")
+                Regex("\\b" + Regex.escape(k) + "(?:s|es)?\\b")
                     .find(q)?.range
                     ?.let { Triple(it.first, it.last, v) }
             }
@@ -40451,7 +40477,7 @@ class ReiIaBrain(
                 return synthesizeRecommend(
                     personality, session, memories, memoryEnabled,
                     quantity = parseQuantity(q) ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS,
-                    genre = genreGuess,
+                    genre = genreGuess, tema = tagLabelOf(q, genreGuess),
                     source = sourceOf(q) ?: when {
                         containsAny(q, "biblioteca") && !containsAny(q, "fora") -> "library"
                         containsAny(q, "anilist", "fora") -> "anilist"
@@ -40515,7 +40541,7 @@ class ReiIaBrain(
                     quantity = parseQuantity(q)
                         ?: session.context.preferredQuantity
                         ?: REI_DEFAULT_CARDS,
-                    genre = genreOf(q),
+                    genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)),
                     source = sourceOf(q) ?: session.context.source,
                     seedTitle = null,
                     shortOnly = session.context.shortOnly,
@@ -40707,7 +40733,7 @@ class ReiIaBrain(
                         .mapNotNull { (k, v) ->
                             Regex(
                                 "\\b" + Regex.escape(k) +
-                                    "\\b",
+                                    "(?:s|es)?\\b",
                             ).find(q)?.range?.first
                                 ?.let { it to v }
                         }.sortedBy { it.first }
@@ -40878,7 +40904,7 @@ class ReiIaBrain(
             val genreHits = genreAliases.entries
                 .mapNotNull { (k, v) ->
                     Regex(
-                        "\\b" + Regex.escape(k) + "\\b",
+                        "\\b" + Regex.escape(k) + "(?:s|es)?\\b",
                     ).find(qMain)?.range
                         ?.let { Triple(it.first, it.last, v) }
                 }.sortedBy { it.first }
@@ -41247,7 +41273,7 @@ class ReiIaBrain(
             fun pAFGenresOf(text: String): List<String> =
                 genreAliases.entries.mapNotNull { (k, v) ->
                     Regex(
-                        "\\b" + Regex.escape(k) + "\\b",
+                        "\\b" + Regex.escape(k) + "(?:s|es)?\\b",
                     ).find(text)?.range?.first
                         ?.let { it to v }
                 }.sortedBy { it.first }
@@ -43611,7 +43637,7 @@ class ReiIaBrain(
                     personality, session, memories, memoryEnabled,
                     quantity = parseQuantity(q)
                         ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS,
-                    genre = genreOf(q),
+                    genre = genreOf(q), tema = tagLabelOf(q, genreOf(q)),
                     source = sourceOf(q) ?: session.context.source,
                     seedTitle = null,
                     shortOnly = containsAny(q, "curto", "curtinho", "curtinhos"),
@@ -43679,7 +43705,7 @@ class ReiIaBrain(
             quantity = parseQuantity(q)
                 ?: session.context.lastQuantity?.takeIf { it > 0 }
                 ?: session.context.preferredQuantity ?: REI_DEFAULT_CARDS,
-            genre = explicitGenre ?: moodGenre, source = source, seedTitle = null,
+            genre = explicitGenre ?: moodGenre, tema = tagLabelOf(q, explicitGenre), source = source, seedTitle = null,
             shortOnly = containsAny(mq, "dormir", "curto", "curtinho", "cansado", "cansada", "sono") &&
                 !containsAny(q, "longo", "longa", "bem longo"),
             // Humor não sequestra pedido explícito: com gênero/fonte na
