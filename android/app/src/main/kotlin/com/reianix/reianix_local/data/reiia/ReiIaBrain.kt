@@ -1835,7 +1835,7 @@ class ReiIaBrain(
         session: ReiIaSession,
         result: ReiIaReply?,
     ): ReiIaReply? {
-        for (foco in candidatosFocoKind(session, result)) {
+        suspend fun tentar(foco: String): ReiIaReply? {
             val titulo = normalizeInformal(foco)
             val canonico = when (esperado) {
                 "nota" -> "qual a nota de $titulo no anilist"
@@ -1843,12 +1843,65 @@ class ReiIaBrain(
                 "forum" -> "forum de $titulo"
                 else -> "feed de $titulo"
             }
+            // fix15: titulo conhecido (card/foco) entra
+            // como fronteira explicita (quotedTitle), nao
+            // so embutido na frase p/ reextracao — contexto
+            // envenenado da correcao de fonte (pendingSlot/
+            // communityGeneral/ordinal do digito do card)
+            // nao pode zerar o titulo e voltar a pergunta
+            // de nome sem chamar o gateway.
             val executado = communityReply(
-                canonico, session, null,
-            ) ?: continue
-            if (!perguntaNomeKind(executado)) {
-                return executado
+                canonico, session, foco,
+            ) ?: return null
+            return executado.takeUnless {
+                perguntaNomeKind(it)
             }
+        }
+        for (foco in candidatosFocoKind(session, result)) {
+            tentar(foco)?.let { return it }
+        }
+        // fix15: candidatos vazios = lote anterior nunca
+        // virou card/foco (correcao de fonte com lote
+        // vazio nao grava antecedente nenhum: sem cards
+        // no historico, sem foco, sem pilha). A borda do
+        // fix14 desistia e a pergunta de nome saia com
+        // calls []. O antecedente real e o pedido vivo
+        // (genero/fonte da correcao): reconstrói o lote
+        // na fonte corrigida e executa o kind no 1o
+        // titulo dele, nomeado na resposta. Sem pedido
+        // vivo nenhum (chat novo), nao inventa titulo.
+        val ctx = session.context
+        val rCtx = result?.context
+        val genero = ctx.genre ?: rCtx?.genre
+            ?: userQuestions(session).asReversed()
+                .firstNotNullOfOrNull {
+                    genreOf(normalizeInformal(it))
+                }
+        val pedidoVivo = genero != null ||
+            ctx.intent in setOf("recommend", "community") ||
+            rCtx?.intent in setOf("recommend", "community") ||
+            ctx.source != null || rCtx?.source != null
+        if (!pedidoVivo) return null
+        val qty = ctx.lastQuantity?.takeIf { it > 0 }
+            ?: rCtx?.lastQuantity?.takeIf { it > 0 }
+            ?: ctx.preferredQuantity?.takeIf { it > 0 }
+            ?: REI_DEFAULT_CARDS
+        val lote = when (val achou = gateway
+            .recomendarAniList(
+                genero,
+                trending = ctx.trending,
+                shortOnly = ctx.shortOnly,
+                limit = qty.coerceIn(1, REI_MAX_CARDS),
+                longOnly = ctx.longOnly,
+                avoidGenres = ctx.avoidGenres.toSet() -
+                    setOfNotNull(genero),
+            )
+        ) {
+            is AiResult.Ok -> achou.value
+            else -> emptyList()
+        }
+        for (card in lote) {
+            tentar(card.title)?.let { return it }
         }
         return null
     }
