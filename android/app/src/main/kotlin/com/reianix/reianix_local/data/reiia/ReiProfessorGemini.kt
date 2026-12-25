@@ -80,34 +80,40 @@ object ReiProfessorGemini {
             "português que o assistente entenda\"}. " +
             "Pergunta: " + pergunta.take(500)
 
-    fun parse(json: String): ReiInterpretacao? = runCatching {
-        val limpo = json.substring(
-            json.indexOf('{'), json.lastIndexOf('}') + 1,
-        )
-        val o = JSONObject(limpo)
-        val canonica = o.optString("pergunta_canonica").trim()
+    private fun campo(json: String, nome: String): String =
+        Regex(""""$nome"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"""")
+            .find(json)?.groupValues?.get(1)
+            ?.replace("\\\"", "\"")
+            ?.replace("\\\\n", " ") ?: ""
+
+    fun parse(json: String): ReiInterpretacao? {
+        val canonica = campo(json, "pergunta_canonica").trim()
         if (canonica.isBlank()) return null
-        ReiInterpretacao(
-            intencao = o.optString("intencao").take(80),
-            entidade = o.optString("entidade").take(120),
-            negacao = o.optString("negacao").take(80),
-            quantidade = o.optInt("quantidade", -1)
-                .takeIf { it in 1..8 },
-            fonte = o.optString("fonte").take(20),
+        val qtd = Regex(""""quantidade"\\s*:\\s*(\\d+)""")
+            .find(json)?.groupValues?.get(1)?.toIntOrNull()
+        return ReiInterpretacao(
+            intencao = campo(json, "intencao").take(80),
+            entidade = campo(json, "entidade").take(120),
+            negacao = campo(json, "negacao").take(80),
+            quantidade = qtd?.takeIf { it in 1..8 },
+            fonte = campo(json, "fonte").take(20),
             perguntaCanonica = canonica.take(300),
         )
-    }.getOrNull()
+    }
+
+    private fun esc(v: String): String = v
+        .replace("\\", "\\\\").replace("\"", "\\\"")
+        .replace("\n", " ")
 
     fun licao(pergunta: String, i: ReiInterpretacao): String =
-        JSONObject()
-            .put("pergunta", pergunta.take(500))
-            .put("intencao", i.intencao)
-            .put("entidade", i.entidade)
-            .put("negacao", i.negacao)
-            .put("quantidade", i.quantidade ?: JSONObject.NULL)
-            .put("fonte", i.fonte)
-            .put("pergunta_canonica", i.perguntaCanonica)
-            .toString()
+        "{\"pergunta\":\"" + esc(pergunta.take(500)) +
+            "\",\"intencao\":\"" + esc(i.intencao) +
+            "\",\"entidade\":\"" + esc(i.entidade) +
+            "\",\"negacao\":\"" + esc(i.negacao) +
+            "\",\"quantidade\":" + (i.quantidade ?: "null") +
+            ",\"fonte\":\"" + esc(i.fonte) +
+            "\",\"pergunta_canonica\":\"" +
+            esc(i.perguntaCanonica) + "\"}"
 
     suspend fun consultar(
         pergunta: String,
