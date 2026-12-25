@@ -23,7 +23,33 @@ import kotlinx.coroutines.flow.asStateFlow
  * reiTest, o caminho e exatamente o de hoje.
  */
 enum class ReiMisturaStatusKind {
-    DESLIGADA, BAIXANDO, PREPARANDO, PRONTA, ERRO
+    DESLIGADA, BAIXANDO, CONFERINDO, ABRINDO,
+    PREPARANDO, PRONTA, ERRO
+}
+
+/** Motivo especifico em pt-BR por etapa do preparo da mistura.
+ *  Puro p/ teste JVM: nunca apagar a causa num generico. */
+object ReiMisturaErro {
+    fun mensagem(etapa: String, t: Throwable): String {
+        val nome = t.javaClass.simpleName
+        val detalhe = t.message?.takeIf { it.isNotBlank() }
+        return when {
+            nome == "UnknownHostException" ->
+                "sem internet pra baixar o modelo"
+            nome == "SocketTimeoutException" ->
+                "tempo esgotado no $etapa; Wi-Fi lento"
+            nome == "ConnectException" ->
+                "nao consegui conectar pra baixar o modelo"
+            etapa == "download" ->
+                "download interrompido" +
+                    (detalhe?.let { " ($it)" } ?: "")
+            etapa == "conferencia" ->
+                "arquivo do modelo conferiu errado"
+            etapa == "abertura" ->
+                "modelo nao abriu neste aparelho ($nome)"
+            else -> "falha no $etapa ($nome)"
+        }
+    }
 }
 
 data class ReiMisturaStatus(
@@ -66,6 +92,10 @@ object ReiMisturaToggle {
             }
         } else if (_status.value.kind ==
             ReiMisturaStatusKind.BAIXANDO ||
+            _status.value.kind ==
+            ReiMisturaStatusKind.CONFERINDO ||
+            _status.value.kind ==
+            ReiMisturaStatusKind.ABRINDO ||
             _status.value.kind ==
             ReiMisturaStatusKind.PREPARANDO
         ) {

@@ -26,8 +26,6 @@ import com.reianix.reianix_local.data.reiia.ReiMiniLmEngine
 import com.reianix.reianix_local.data.reiia.ReiMisturaStatusKind
 import com.reianix.reianix_local.data.reiia.ReiClfV2Status
 import com.reianix.reianix_local.data.reiia.ReiClfV2Toggle
-import com.reianix.reianix_local.data.reiia.ReiDestilacaoStatus
-import com.reianix.reianix_local.data.reiia.ReiDestilacaoToggle
 import com.reianix.reianix_local.data.reiia.ReiExperimentosToggle
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
@@ -140,6 +138,12 @@ fun ReiMisturaToggleBar() {
                         "Mistura (teste): baixando modelo " +
                             "23 MB… ${status.percent}%"
                     status.kind ==
+                        ReiMisturaStatusKind.CONFERINDO ->
+                        "Mistura (teste): conferindo modelo…"
+                    status.kind ==
+                        ReiMisturaStatusKind.ABRINDO ->
+                        "Mistura (teste): abrindo modelo…"
+                    status.kind ==
                         ReiMisturaStatusKind.PREPARANDO ->
                         "Mistura (teste): preparando modelo…"
                     status.kind ==
@@ -236,49 +240,6 @@ fun ReiMisturaToggleBar() {
                 ReiClfV2Toggle.definir(valor)
                 if (valor) {
                     ReiIntentClassifier.initV2(
-                        context.applicationContext,
-                    )
-                }
-            },
-        )
-    }
-    val dest by ReiDestilacaoToggle.ligado
-        .collectAsStateWithLifecycle()
-    val destStatus by ReiDestilacaoToggle.status
-        .collectAsStateWithLifecycle()
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            when {
-                !dest &&
-                    destStatus ==
-                    ReiDestilacaoStatus.PRONTO ->
-                    "Destilação (teste): desligada — " +
-                        "normal (aluno pronto guardado)"
-                !dest ->
-                    "Destilação (teste): desligada — normal"
-                destStatus == ReiDestilacaoStatus.PRONTO ->
-                    "Destilação (teste): ligada e pronta"
-                destStatus == ReiDestilacaoStatus.ERRO ->
-                    "Destilação (teste): erro — desliga " +
-                        "e liga pra tentar de novo; " +
-                        "normal segue"
-                else ->
-                    "Destilação (teste): preparando aluno…"
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = dest,
-            onCheckedChange = { valor ->
-                ReiDestilacaoToggle.definir(valor)
-                if (valor) {
-                    ReiIntentClassifier.initDestilacao(
                         context.applicationContext,
                     )
                 }

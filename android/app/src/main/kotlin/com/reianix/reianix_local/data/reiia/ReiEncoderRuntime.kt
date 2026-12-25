@@ -182,21 +182,12 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
         synchronized(PREPARE_LOCK) { prepareLocked() }
 
     private fun prepareLocked(): Boolean {
+        failed = false
         return try {
-            failed = false
-            if (!ensurePack()) {
-                ReiMisturaToggle.atualizarStatus(
-                    ReiMisturaStatus(
-                        ReiMisturaStatusKind.ERRO, 0,
-                        "download ou conferencia falhou",
-                    ),
-                )
-                failed = true
-                return false
-            }
+            ensurePack()
             ReiMisturaToggle.atualizarStatus(
                 ReiMisturaStatus(
-                    ReiMisturaStatusKind.PREPARANDO, 100,
+                    ReiMisturaStatusKind.ABRINDO, 100,
                 ),
             )
             if (session == null) loadSession()
@@ -206,12 +197,21 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
                 ),
             )
             true
+        } catch (e: ReiMisturaPackException) {
+            failed = true
+            ReiMisturaToggle.atualizarStatus(
+                ReiMisturaStatus(
+                    ReiMisturaStatusKind.ERRO, e.percent,
+                    e.message ?: "falha no preparo do modelo",
+                ),
+            )
+            false
         } catch (t: Throwable) {
             failed = true
             ReiMisturaToggle.atualizarStatus(
                 ReiMisturaStatus(
                     ReiMisturaStatusKind.ERRO, 0,
-                    "nao consegui preparar o modelo",
+                    ReiMisturaErro.mensagem("abertura", t),
                 ),
             )
             false
@@ -228,16 +228,7 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
     private fun classify(text: String): Map<ReiIntent, Double>? {
         if (failed) return null
         return try {
-            if (session == null && !ensurePack()) {
-                failed = true
-                ReiMisturaToggle.atualizarStatus(
-                    ReiMisturaStatus(
-                        ReiMisturaStatusKind.ERRO, 0,
-                        "download ou conferencia falhou",
-                    ),
-                )
-                return null
-            }
+            if (session == null) ensurePack()
             if (session == null) loadSession()
             ReiMisturaToggle.atualizarStatus(
                 ReiMisturaStatus(
@@ -283,12 +274,22 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
             ReiIntent.entries.indices.associate {
                 ReiIntent.entries[it] to sig.probs[it]
             }
+        } catch (e: ReiMisturaPackException) {
+            failed = true
+            ReiMisturaToggle.atualizarStatus(
+                ReiMisturaStatus(
+                    ReiMisturaStatusKind.ERRO, e.percent,
+                    e.message ?: "falha no preparo do modelo",
+                ),
+            )
+            null
         } catch (t: Throwable) {
             failed = true
             ReiMisturaToggle.atualizarStatus(
                 ReiMisturaStatus(
                     ReiMisturaStatusKind.ERRO, 0,
-                    "modelo falhou; Rei normal segue",
+                    ReiMisturaErro.mensagem("abertura", t) +
+                        "; Rei normal segue",
                 ),
             )
             null
@@ -321,7 +322,13 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
         )
     }
 
-    private fun ensurePack(): Boolean {
+    /** Erro de preparo com motivo pt-BR e % alcancado. */
+    class ReiMisturaPackException(
+        message: String,
+        val percent: Int = 0,
+    ) : Exception(message)
+
+    private fun ensurePack() {
         val files = mapOf(
             "model-podado-qint8.onnx" to
                 "b687b372a11fdd81c6700f80e253a9996a66ee4ddd1f3f601a4b09911d8c68e7",
@@ -330,70 +337,132 @@ class ReiMiniLmEngine(context: android.content.Context) : ReiEncoderEngine {
             "head.bin" to
                 "806eab3c0cdf706dceacabc3c83496539bb684ece1e721e2bbb7c3d70a9a2874",
         )
-        if (files.all { (n, h) ->
-                java.io.File(dir, n).isFile &&
-                    sha256(java.io.File(dir, n)) == h
-            }
-        ) {
-            return true
-        }
-        // Download 1 toque = ligar a mistura no reiTest (consentimento
-        // na faixa: tamanho escrito nela). Zip conferido por hash.
-        val zip = java.io.File(dir.parentFile, "rei-model-pack.zip")
-        dir.mkdirs()
-        ReiMisturaToggle.atualizarStatus(
-            ReiMisturaStatus(
-                ReiMisturaStatusKind.BAIXANDO, 0,
-            ),
-        )
-        val conn = java.net.URL(PACK_URL)
-            .openConnection() as java.net.HttpURLConnection
-        conn.connectTimeout = 15_000
-        conn.readTimeout = 30_000
-        val total = conn.contentLengthLong
-            .takeIf { it > 0 } ?: 23_000_000L
-        conn.inputStream.use { input ->
-            zip.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    ReiMisturaToggle.atualizarStatus(
-                        ReiMisturaStatus(
-                            ReiMisturaStatusKind.BAIXANDO,
-                            (done * 100 / total)
-                                .toInt().coerceIn(0, 99),
-                        ),
-                    )
-                }
-            }
-        }
-        ReiMisturaToggle.atualizarStatus(
-            ReiMisturaStatus(
-                ReiMisturaStatusKind.PREPARANDO, 100,
-            ),
-        )
-        if (sha256(zip) != PACK_ZIP_SHA256) return false
-        java.util.zip.ZipInputStream(zip.inputStream()).use { zis ->
-            var e = zis.nextEntry
-            while (e != null) {
-                val name = e.name.substringAfterLast('/')
-                if (name in files) {
-                    java.io.File(dir, name).outputStream().use {
-                        zis.copyTo(it)
-                    }
-                }
-                e = zis.nextEntry
-            }
-        }
-        zip.delete()
-        return files.all { (n, h) ->
+        fun conferidos() = files.all { (n, h) ->
             java.io.File(dir, n).isFile &&
                 sha256(java.io.File(dir, n)) == h
         }
+        if (conferidos()) return
+        dir.mkdirs()
+        val zip = java.io.File(dir.parentFile, "rei-model-pack.zip")
+        // Zip ja baixado e conferido: reaproveita, sem baixar de novo.
+        val zipOk = zip.isFile && zip.length() > 0 &&
+            runCatching { sha256(zip) == PACK_ZIP_SHA256 }
+                .getOrDefault(false)
+        if (!zipOk) baixarZip(zip)
+        ReiMisturaToggle.atualizarStatus(
+            ReiMisturaStatus(
+                ReiMisturaStatusKind.CONFERINDO, 100,
+            ),
+        )
+        try {
+            java.util.zip.ZipInputStream(zip.inputStream())
+                .use { zis ->
+                    var e = zis.nextEntry
+                    while (e != null) {
+                        val name = e.name.substringAfterLast('/')
+                        if (name in files) {
+                            java.io.File(dir, name)
+                                .outputStream().use {
+                                    zis.copyTo(it)
+                                }
+                        }
+                        e = zis.nextEntry
+                    }
+                }
+        } catch (t: Throwable) {
+            throw ReiMisturaPackException(
+                ReiMisturaErro.mensagem("conferencia", t), 100,
+            )
+        }
+        // Zip conferido fica guardado p/ reaproveitar se precisar.
+        if (!conferidos()) {
+            throw ReiMisturaPackException(
+                "arquivo do modelo conferiu errado", 100,
+            )
+        }
+    }
+
+    /** Download com retry automatico: 3 tentativas, espera curta,
+     *  timeout folgado p/ Wi-Fi lento. Motivo especifico no erro. */
+    private fun baixarZip(zip: java.io.File) {
+        var ultimoErro: Throwable? = null
+        var ultimoPercent = 0
+        for (tentativa in 1..3) {
+            try {
+                ReiMisturaToggle.atualizarStatus(
+                    ReiMisturaStatus(
+                        ReiMisturaStatusKind.BAIXANDO, 0,
+                        if (tentativa > 1) {
+                            "tentativa $tentativa de 3"
+                        } else {
+                            ""
+                        },
+                    ),
+                )
+                val conn = java.net.URL(PACK_URL)
+                    .openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 30_000
+                conn.readTimeout = 120_000
+                val codigo = conn.responseCode
+                if (codigo !in 200..299) {
+                    throw ReiMisturaPackException(
+                        "servidor respondeu $codigo no download",
+                    )
+                }
+                val total = conn.contentLengthLong
+                    .takeIf { it > 0 } ?: 23_000_000L
+                conn.inputStream.use { input ->
+                    zip.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            ultimoPercent =
+                                (done * 100 / total)
+                                    .toInt().coerceIn(0, 99)
+                            ReiMisturaToggle.atualizarStatus(
+                                ReiMisturaStatus(
+                                    ReiMisturaStatusKind.BAIXANDO,
+                                    ultimoPercent,
+                                ),
+                            )
+                        }
+                    }
+                }
+                ReiMisturaToggle.atualizarStatus(
+                    ReiMisturaStatus(
+                        ReiMisturaStatusKind.CONFERINDO, 100,
+                    ),
+                )
+                if (sha256(zip) != PACK_ZIP_SHA256) {
+                    throw ReiMisturaPackException(
+                        "arquivo do modelo conferiu errado", 100,
+                    )
+                }
+                return
+            } catch (e: ReiMisturaPackException) {
+                ultimoErro = e
+                if (e.percent == 100) throw e
+            } catch (t: Throwable) {
+                ultimoErro = t
+            }
+            if (tentativa < 3) Thread.sleep(2_000L * tentativa)
+        }
+        val erro = ultimoErro
+        throw ReiMisturaPackException(
+            when (erro) {
+                is ReiMisturaPackException ->
+                    erro.message ?: "download interrompido"
+                null -> "download interrompido"
+                else -> ReiMisturaErro.mensagem(
+                    "download", erro,
+                ) + " em $ultimoPercent%"
+            },
+            ultimoPercent,
+        )
     }
 
     private fun sha256(f: java.io.File): String {

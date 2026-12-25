@@ -54,6 +54,41 @@ class ReiMisturaToggleTest {
     }
 
     @Test
+    fun `erro da mistura diz motivo por etapa`() {
+        assertTrue(
+            ReiMisturaErro.mensagem(
+                "download",
+                java.net.UnknownHostException("x"),
+            ).contains("sem internet"),
+        )
+        assertTrue(
+            ReiMisturaErro.mensagem(
+                "download",
+                java.net.SocketTimeoutException("x"),
+            ).contains("tempo esgotado"),
+        )
+        assertTrue(
+            ReiMisturaErro.mensagem(
+                "conferencia", Exception("x"),
+            ).contains("conferiu errado"),
+        )
+        assertTrue(
+            ReiMisturaErro.mensagem(
+                "abertura", Exception("x"),
+            ).contains("nao abriu neste aparelho"),
+        )
+        // Etapas visiveis na faixa: baixando/conferindo/abrindo.
+        assertEquals(
+            3,
+            listOf(
+                ReiMisturaStatusKind.BAIXANDO,
+                ReiMisturaStatusKind.CONFERINDO,
+                ReiMisturaStatusKind.ABRINDO,
+            ).distinct().size,
+        )
+    }
+
+    @Test
     fun `desligar volta ao normal`() {
         ReiMisturaToggle.definir(true)
         ReiMisturaToggle.definir(false)
