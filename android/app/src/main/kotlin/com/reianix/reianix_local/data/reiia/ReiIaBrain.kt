@@ -29010,6 +29010,8 @@ class ReiIaBrain(
                         chips = if (en) {
                             listOf("More reviews", "And in the forum?", "What is its score?")
                         } else listOf("Mais reviews", "E no fórum?", "Qual a nota dele?"),
+                        linkBoxes = if (semSpoiler) emptyList()
+                            else reviewBoxes(batch, result.value.card, en),
                         clearFocus = true,
                         context = communityContext(
                             ctx, "review", result.value.card, null, shownOffset + batch.size,
@@ -29038,29 +29040,73 @@ class ReiIaBrain(
         )
     }
 
-    // Caixinhas clicaveis comunidade (print 2026-12-24):
-    // URL publica AniList do topico/atividade; sem id,
-    // sem caixinha (nunca link inventado).
-    private fun threadBoxes(threads: List<AiCommunityThread>, en: Boolean) =
-        threads.mapNotNull { t ->
-            val id = t.id?.takeIf { it > 0 } ?: return@mapNotNull null
-            ReiLinkBox(
-                title = pAWCleanMarkup(t.title).take(120),
-                subtitle = t.replyCount?.let {
-                    if (en) "$it replies · AniList" else "$it respostas · AniList"
-                } ?: "AniList",
-                url = "https://anilist.co/forum/thread/$id",
-            )
-        }
-    private fun activityBoxes(acts: List<AiCommunityActivity>) =
-        acts.mapNotNull { a ->
-            val id = a.id?.takeIf { it > 0 } ?: return@mapNotNull null
-            ReiLinkBox(
-                title = (a.mediaTitle ?: a.userName).take(120),
-                subtitle = a.userName + " · AniList",
-                url = "https://anilist.co/activity/$id",
-            )
-        }
+    // Caixinhas clicaveis comunidade (print 2026-12-24; aba
+    // interna frente 5/10): kind+ids+titulo principal+capa do
+    // card resolvido; URL e so fallback. Sem id, sem caixinha
+    // (nunca link inventado). So assinatura/preenchimento aqui.
+    private fun threadBoxes(
+        threads: List<AiCommunityThread>,
+        en: Boolean,
+        card: AiAnimeCard? = null,
+    ) = threads.mapNotNull { t ->
+        val id = t.id?.takeIf { it > 0 } ?: return@mapNotNull null
+        ReiLinkBox(
+            title = pAWCleanMarkup(t.title).take(120),
+            subtitle = t.replyCount?.let {
+                if (en) "$it replies · AniList" else "$it respostas · AniList"
+            } ?: "AniList",
+            url = "https://anilist.co/forum/thread/$id",
+            kind = ReiLinkKind.THREAD,
+            itemId = id,
+            mediaId = card?.aniListId?.takeIf { it > 0 },
+            mediaTitle = card?.title,
+            coverUrl = card?.coverUrl,
+            scoreLabel = card?.scoreLabel,
+        )
+    }
+    private fun activityBoxes(
+        acts: List<AiCommunityActivity>,
+        card: AiAnimeCard? = null,
+    ) = acts.mapNotNull { a ->
+        val id = a.id?.takeIf { it > 0 } ?: return@mapNotNull null
+        ReiLinkBox(
+            title = (a.mediaTitle ?: a.userName).take(120),
+            subtitle = a.userName + " · AniList",
+            url = "https://anilist.co/activity/$id",
+            kind = ReiLinkKind.ACTIVITY,
+            itemId = id,
+            mediaId = card?.aniListId?.takeIf { it > 0 },
+            mediaTitle = card?.title ?: a.mediaTitle,
+            coverUrl = card?.coverUrl,
+            scoreLabel = card?.scoreLabel,
+        )
+    }
+    private fun reviewBoxes(
+        reviews: List<AiCommunityReview>,
+        card: AiAnimeCard?,
+        en: Boolean,
+    ) = reviews.mapNotNull { review ->
+        val id = review.id?.takeIf { it > 0 } ?: return@mapNotNull null
+        ReiLinkBox(
+            title = pAWCleanMarkup(review.summary).take(120),
+            subtitle = (review.userName
+                ?: if (en) "AniList review" else "Review do AniList") +
+                (review.score?.let {
+                    if (en) {
+                        " · score " + communityScore(it, true)
+                    } else {
+                        " · nota " + communityScore(it)
+                    }
+                } ?: ""),
+            url = "https://anilist.co/review/$id",
+            kind = ReiLinkKind.REVIEW,
+            itemId = id,
+            mediaId = card?.aniListId?.takeIf { it > 0 },
+            mediaTitle = card?.title,
+            coverUrl = card?.coverUrl,
+            scoreLabel = card?.scoreLabel,
+        )
+    }
 
     // Padrao opiniao natural (print Nyx 2026-12-24,
     // adaptado Rei, sem copiar): direto + motivo
@@ -29282,7 +29328,7 @@ class ReiIaBrain(
                             } else listOf("E as reviews?", "Qual a nota dele?", "E o feed dele?"),
                             clearFocus = true,
                             linkBoxes = if (semSpoiler) emptyList()
-                                else threadBoxes(batch, en),
+                                else threadBoxes(batch, en, result.value.card),
                             context = communityContext(
                                 ctx, kind, result.value.card, episode, shownOffset + batch.size,
                             ).copy(pendingQuantity = shownOffset),
@@ -29433,7 +29479,7 @@ class ReiIaBrain(
                         listOf("What about the reviews?", "And in the forum?", "What is its score?")
                     } else listOf("E as reviews?", "E no fórum?", "Qual a nota dele?"),
                     linkBoxes = if (semSpoiler) emptyList()
-                        else activityBoxes(batch),
+                        else activityBoxes(batch, card),
                     clearFocus = true,
                     context = if (card != null) {
                         communityContext(ctx, "feed", card, null, shownOffset + batch.size)
@@ -29713,7 +29759,7 @@ class ReiIaBrain(
                     listOf("And the community feed?", "What is the score of One Piece?")
                 } else listOf("E o feed da comunidade?", "Qual a nota de One Piece?"),
                 linkBoxes = if (semSpoiler) emptyList()
-                    else threadBoxes(batch, en),
+                    else threadBoxes(batch, en, null),
                 clearFocus = true,
                 context = ctx.copy(
                     intent = "community", source = "anilist", communityKind = "forum",

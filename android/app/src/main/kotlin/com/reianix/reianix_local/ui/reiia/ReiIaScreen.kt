@@ -107,6 +107,7 @@ import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiIaMessage
+import com.reianix.reianix_local.data.reiia.ReiLinkBox
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
@@ -985,6 +986,7 @@ private fun MessageBubble(
     onConfirmMemory: (String) -> Unit,
     onDismissMemory: () -> Unit,
     onOpenCard: (AiAnimeCard) -> Unit = {},
+    onOpenLinkBox: (ReiLinkBox) -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -1032,33 +1034,14 @@ private fun MessageBubble(
                     }
                 }
                 if (message.linkBoxes.isNotEmpty()) {
-                    val ctx = LocalContext.current
+                    // Aba interna (frente 5/10): card proprio pequeno;
+                    // clique sobe pra lista, que navega dentro do app
+                    // (fallback externo so sem kind/id valido).
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ReiIaHistoryWindow.capLinkBoxes(
                             message.linkBoxes,
                         ).forEach { box ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    runCatching {
-                                        ctx.startActivity(
-                                            android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                android.net.Uri.parse(box.url),
-                                            ),
-                                        )
-                                    }
-                                },
-                            ) {
-                                Column(Modifier.padding(14.dp)) {
-                                    Text(box.title, fontFamily = FontFamily.SansSerif, fontSize = 15.sp)
-                                    box.subtitle?.let {
-                                        Text(it, fontFamily = FontFamily.SansSerif, fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
+                            ReiLinkBoxCard(box) { onOpenLinkBox(it) }
                         }
                     }
                 }
@@ -1791,6 +1774,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
     onExpandWindow: () -> Unit,
     onPersist: (ReiIaState) -> Unit,
 ) {
+    val linkBoxContext = LocalContext.current
     LazyColumn(
         state = listState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1922,6 +1906,26 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                                 com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
                                     .details(card.animeId.toString(), com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
                             )
+                    }
+                },
+                onOpenLinkBox = { box ->
+                    if (navController.currentDestination?.route !=
+                        com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+                    ) return@MessageBubble
+                    val route = com.reianix.reianix_local.ui.navigation
+                        .ReiAnixRoutes.reiCommunity(box)
+                    if (route != null) {
+                        navController.navigate(route)
+                    } else if (box.url.startsWith("https://anilist.co/")) {
+                        // Fallback: so caixinha sem identidade interna.
+                        runCatching {
+                            linkBoxContext.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(box.url),
+                                ),
+                            )
+                        }
                     }
                 },
             )

@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.reiia
 
+import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
+
 /**
  * Janela inicial da conversa + tetos puros (testaveis na JVM).
  *
@@ -16,6 +18,9 @@ object ReiIaHistoryWindow {
     const val MAX_LINK_TITLE = 160
     const val MAX_LINK_SUBTITLE = 80
     const val MAX_LINK_URL = 200
+    const val MAX_LINK_MEDIA_TITLE = 120
+    const val MAX_LINK_COVER = 200
+    const val MAX_LINK_SCORE = 16
     const val MAX_TEXT = 4000
     const val MAX_CHIPS = 6
     const val MAX_CHIP = 120
@@ -68,16 +73,66 @@ object ReiIaHistoryWindow {
         return if (busy) last + 1 else last
     }
 
-    /** Tetos de caixinha: titulo/subtitulo/URL nunca gigantes. */
+    /**
+     * Identidade inferida da URL publica (historico antigo, so
+     * t/s/u): thread/activity/review do AniList viram caixinha
+     * interna; qualquer outra URL e EXTERNAL (fallback atual).
+     * Nunca inventa id: fora do padrao, sem id.
+     */
+    fun inferLinkIdentity(url: String): Pair<ReiLinkKind, Int?> {
+        val match = Regex(
+            "^https://anilist\\.co/" +
+                "(forum/thread|activity|review)/(\\d+)(?:[/?#].*)?$",
+        ).matchEntire(url.trim()) ?: return ReiLinkKind.EXTERNAL to null
+        val id = match.groupValues[2].toIntOrNull()
+            ?.takeIf { it > 0 } ?: return ReiLinkKind.EXTERNAL to null
+        val kind = when (match.groupValues[1]) {
+            "forum/thread" -> ReiLinkKind.THREAD
+            "activity" -> ReiLinkKind.ACTIVITY
+            else -> ReiLinkKind.REVIEW
+        }
+        return kind to id
+    }
+
+    /** Caixinha abre dentro do ReiAnix? Sem id valido, nao. */
+    fun isInternal(box: ReiLinkBox): Boolean =
+        box.kind != ReiLinkKind.EXTERNAL &&
+            (box.itemId ?: 0) > 0
+
+    /** Tetos de caixinha: texto/URL/capa nunca gigantes nem inseguros. */
     fun capLinkBoxes(
         boxes: List<ReiLinkBox>,
-    ): List<ReiLinkBox> = boxes.take(MAX_LINK_BOXES).map {
-        it.copy(
-            title = it.title.take(MAX_LINK_TITLE),
-            subtitle = it.subtitle
+    ): List<ReiLinkBox> = boxes.take(MAX_LINK_BOXES).map { box ->
+        val inferred = inferLinkIdentity(box.url)
+        val kind: ReiLinkKind
+        val itemId: Int?
+        if (box.kind != ReiLinkKind.EXTERNAL &&
+            (box.itemId ?: 0) > 0
+        ) {
+            kind = box.kind
+            itemId = box.itemId
+        } else {
+            kind = inferred.first
+            itemId = inferred.second
+        }
+        box.copy(
+            title = box.title.take(MAX_LINK_TITLE),
+            subtitle = box.subtitle
                 ?.take(MAX_LINK_SUBTITLE)
                 ?.ifBlank { null },
-            url = it.url.take(MAX_LINK_URL),
+            url = box.url.take(MAX_LINK_URL),
+            kind = kind,
+            itemId = itemId,
+            mediaId = box.mediaId?.takeIf { it > 0 },
+            mediaTitle = box.mediaTitle
+                ?.take(MAX_LINK_MEDIA_TITLE)
+                ?.ifBlank { null },
+            coverUrl = box.coverUrl
+                ?.takeIf { it.length <= MAX_LINK_COVER }
+                ?.let { validReiAnixArtworkHttpUrl(it) },
+            scoreLabel = box.scoreLabel
+                ?.take(MAX_LINK_SCORE)
+                ?.ifBlank { null },
         )
     }
 

@@ -446,6 +446,21 @@ class ReiAnixAniListIntegrationService(
             AniListError.InvalidRequest("AniList integration is disabled in settings."),
         ) else client.communityThreadComments(threadId, limit)
 
+    /** Detalhe por id da aba interna (frente 5/10), mesmo gate. */
+    suspend fun communityThread(threadId: Int) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (threadId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("Thread ID must be positive."),
+        ) else client.communityThread(threadId)
+
+    suspend fun communityReview(reviewId: Int) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (reviewId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("Review ID must be positive."),
+        ) else client.communityReview(reviewId)
+
     /** Traduz texto público da comunidade com o localizador já existente
      * das sinopses (cache + cota). Falha vira null: quem chama mostra o
      * original rotulado, nunca inventa tradução. */

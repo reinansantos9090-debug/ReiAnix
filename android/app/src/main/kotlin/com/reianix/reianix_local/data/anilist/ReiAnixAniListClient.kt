@@ -183,7 +183,7 @@ class ReiAnixAniListClient(
                   statusDistribution { status amount }
                 }
                 reviews(sort: [RATING_DESC], page: 1, perPage: 3) {
-                  nodes { summary score rating ratingAmount user { name } }
+                  nodes { id summary score rating ratingAmount user { name } }
                 }
               }
             }
@@ -237,7 +237,7 @@ class ReiAnixAniListClient(
             query CommunityReviews(${'$'}mediaId: Int, ${'$'}perPage: Int) {
               Page(page: 1, perPage: ${'$'}perPage) {
                 reviews(mediaId: ${'$'}mediaId, sort: [RATING_DESC]) {
-                  summary score rating ratingAmount user { name }
+                  id summary score rating ratingAmount user { name }
                 }
               }
             }
@@ -429,6 +429,100 @@ class ReiAnixAniListClient(
         }
     }
 
+    /**
+     * Detalhe de um topico do forum por id (aba interna, frente
+     * 5/10): corpo com teto no parse, somente leitura, sem conta.
+     * Topico inexistente/adulto => Success(null), nunca dado inventado.
+     */
+    suspend fun communityThread(
+        threadId: Int,
+    ): AniListResult<AniListCommunityThreadDetail?> {
+        require(threadId > 0) { "Thread ID must be positive." }
+        val gql = """
+            query CommunityThread(${'$'}id: Int) {
+              Thread(id: ${'$'}id) {
+                id title body replyCount viewCount
+                user { name } categories { name }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", threadId)) { data ->
+            val item = data.objectOrNull("Thread")
+                ?: return@execute AniListResult.Success(null)
+            val title = item.stringOrNull("title")
+                ?.takeIf { it.isNotBlank() }
+                ?: return@execute AniListResult.Success(null)
+            val categories = item.arrayOrNull("categories")
+            AniListResult.Success(
+                AniListCommunityThreadDetail(
+                    id = item.intOrNull("id")?.takeIf { it > 0 }
+                        ?: threadId,
+                    title = title.take(200),
+                    body = item.stringOrNull("body")
+                        ?.take(6000).orEmpty(),
+                    replyCount = item.intOrNull("replyCount")
+                        ?.takeIf { it >= 0 },
+                    viewCount = item.intOrNull("viewCount")
+                        ?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")
+                        ?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                    categories = buildList {
+                        if (categories != null) {
+                            for (j in 0 until categories.length()) {
+                                categories.optJSONObject(j)
+                                    ?.stringOrNull("name")
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let(::add)
+                            }
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    /** Detalhe de uma review por id (aba interna). Somente leitura. */
+    suspend fun communityReview(
+        reviewId: Int,
+    ): AniListResult<AniListCommunityReviewDetail?> {
+        require(reviewId > 0) { "Review ID must be positive." }
+        val gql = """
+            query CommunityReview(${'$'}id: Int) {
+              Review(id: ${'$'}id) {
+                id summary body score rating ratingAmount
+                mediaId user { name }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", reviewId)) { data ->
+            val item = data.objectOrNull("Review")
+                ?: return@execute AniListResult.Success(null)
+            val summary = item.stringOrNull("summary")
+                ?.takeIf { it.isNotBlank() }
+                ?: return@execute AniListResult.Success(null)
+            AniListResult.Success(
+                AniListCommunityReviewDetail(
+                    id = item.intOrNull("id")?.takeIf { it > 0 }
+                        ?: reviewId,
+                    summary = summary.take(400),
+                    body = item.stringOrNull("body")
+                        ?.take(6000).orEmpty(),
+                    score = item.intOrNull("score")
+                        ?.takeIf { it in 0..100 },
+                    rating = item.intOrNull("rating"),
+                    ratingAmount = item.intOrNull("ratingAmount")
+                        ?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")
+                        ?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                    mediaId = item.intOrNull("mediaId")
+                        ?.takeIf { it > 0 },
+                ),
+            )
+        }
+    }
+
     private fun parseThreads(arr: JSONArray?): List<AniListCommunityThread> = buildList {
         if (arr != null) for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: continue
@@ -459,6 +553,7 @@ class ReiAnixAniListClient(
             val summary = item.stringOrNull("summary")?.takeIf { it.isNotBlank() } ?: continue
             add(
                 AniListCommunityReview(
+                    id = item.intOrNull("id")?.takeIf { it > 0 },
                     summary = summary.take(400),
                     score = item.intOrNull("score")?.takeIf { it in 0..100 },
                     rating = item.intOrNull("rating"),
@@ -1070,6 +1165,29 @@ data class AniListCommunityReview(
     val rating: Int?,
     val ratingAmount: Int?,
     val userName: String?,
+    val id: Int? = null,
+)
+
+/** Detalhe por id pra aba interna (corpo ja com teto no parse). */
+data class AniListCommunityThreadDetail(
+    val id: Int,
+    val title: String,
+    val body: String,
+    val replyCount: Int?,
+    val viewCount: Int?,
+    val userName: String?,
+    val categories: List<String>,
+)
+
+data class AniListCommunityReviewDetail(
+    val id: Int,
+    val summary: String,
+    val body: String,
+    val score: Int?,
+    val rating: Int?,
+    val ratingAmount: Int?,
+    val userName: String?,
+    val mediaId: Int?,
 )
 
 data class AniListCommunityThread(

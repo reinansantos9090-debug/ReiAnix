@@ -815,18 +815,22 @@ class ReiIaStore(context: Context) {
             // Teto de titulo/subtitulo na leitura tambem:
             // historico antigo pode ter caixinha gigante.
             out += ReiLinkBox(
-                o.optString("t")
-                    .take(ReiIaHistoryWindow.MAX_LINK_TITLE),
-                o.optString("s")
-                    .take(
-                        ReiIaHistoryWindow
-                            .MAX_LINK_SUBTITLE,
-                    )
-                    .ifBlank { null },
-                url.take(ReiIaHistoryWindow.MAX_LINK_URL),
+                title = o.optString("t"),
+                subtitle = o.optString("s").ifBlank { null },
+                url = url,
+                // Campos da aba interna (frente 5/10); JSON antigo
+                // sem eles infere kind/id da URL no cap abaixo.
+                kind = runCatching {
+                    ReiLinkKind.valueOf(o.optString("k"))
+                }.getOrDefault(ReiLinkKind.EXTERNAL),
+                itemId = o.optInt("i").takeIf { it > 0 },
+                mediaId = o.optInt("m").takeIf { it > 0 },
+                mediaTitle = o.optString("mt").ifBlank { null },
+                coverUrl = o.optString("c").ifBlank { null },
+                scoreLabel = o.optString("sc").ifBlank { null },
             )
         }
-        return out
+        return ReiIaHistoryWindow.capLinkBoxes(out)
     }
 
     private fun messagesJson(list: List<ReiIaMessage>): JSONArray {
@@ -841,7 +845,18 @@ class ReiIaStore(context: Context) {
                 .put("at", message.createdAtMs)
                 .put("memoryProposal", message.memoryProposal?.take(200) ?: "")
                 .put("chips", JSONArray(message.chips.take(6).map { it.take(120) }))
-                .put("linkBoxes", JSONArray(message.linkBoxes.take(8).map { JSONObject().put("t", it.title.take(160)).put("s", it.subtitle?.take(80) ?: "").put("u", it.url.take(200)) }))
+                .put("linkBoxes", JSONArray(ReiIaHistoryWindow.capLinkBoxes(message.linkBoxes).map { box ->
+                    JSONObject()
+                        .put("t", box.title)
+                        .put("s", box.subtitle ?: "")
+                        .put("u", box.url)
+                        .put("k", box.kind.name)
+                        .put("i", box.itemId ?: 0)
+                        .put("m", box.mediaId ?: 0)
+                        .put("mt", box.mediaTitle ?: "")
+                        .put("c", box.coverUrl ?: "")
+                        .put("sc", box.scoreLabel ?: "")
+                }))
             val cards = JSONArray()
             message.cards.take(REI_MAX_CARDS).forEach { card ->
                 cards.put(

@@ -150,8 +150,27 @@ data class AiAnimeCard(
     val coverUrls: List<String> = emptyList(),
 )
 
-/** Caixinha clicavel (topico/feed AniList): abre a URL publica. */
-data class ReiLinkBox(val title: String, val subtitle: String?, val url: String)
+/** Tipo da caixinha da comunidade: decide a aba interna (frente 5/10). */
+enum class ReiLinkKind { THREAD, REVIEW, ACTIVITY, FORUM, REVIEWS, EXTERNAL }
+
+/**
+ * Caixinha clicavel da comunidade: abre a tela interna do ReiAnix
+ * (kind + ids + titulo principal + capa do card resolvido); [url] e
+ * so o fallback "Abrir no AniList". Campos novos com default:
+ * historico antigo (so titulo/subtitulo/url) abre igual e infere
+ * kind/id da URL em ReiIaHistoryWindow.
+ */
+data class ReiLinkBox(
+    val title: String,
+    val subtitle: String?,
+    val url: String,
+    val kind: ReiLinkKind = ReiLinkKind.EXTERNAL,
+    val itemId: Int? = null,
+    val mediaId: Int? = null,
+    val mediaTitle: String? = null,
+    val coverUrl: String? = null,
+    val scoreLabel: String? = null,
+)
 
 data class ReiIaMessage(
     val id: String,

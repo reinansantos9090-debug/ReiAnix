@@ -43,7 +43,21 @@ data class AiCollector(
 
 
 /** Comunidade AniList (somente leitura): o que o Rei resume no chat. */
-data class AiCommunityReview(val summary: String, val score: Int?, val userName: String?, val translated: Boolean = false)
+data class AiCommunityReview(val summary: String, val score: Int?, val userName: String?, val translated: Boolean = false, val id: Int? = null)
+
+/** Detalhe por id da aba interna (frente 5/10), ja limpo/traduzido. */
+data class AiCommunityThreadDetail(
+    val id: Int, val title: String, val body: String,
+    val replyCount: Int?, val userName: String?,
+    val comments: List<AiCommunityComment>,
+    val commentsUnavailable: Boolean = false,
+    val translated: Boolean = false,
+)
+data class AiCommunityReviewDetail(
+    val id: Int, val summary: String, val body: String,
+    val score: Int?, val userName: String?, val mediaId: Int?,
+    val translated: Boolean = false,
+)
 // translated = texto já no idioma do usuário (molde local, tradução ou
 // original já nesse idioma). false = original vazou e o cérebro rotula
 // "(em inglês)"/"(in Portuguese)" — nunca misturar sem marca.
@@ -214,6 +228,36 @@ interface ReiIaGateway {
         language: String = "pt",
         topicIndex: Int = 0,
     ): AiResult<AiCommunityComments>
+
+    // Aba interna por id (frente 5/10). Default honesto pra nao
+    // quebrar fake/harness existente; gateway real sobrescreve.
+    suspend fun comunidadeTopico(
+        threadId: Int,
+        language: String = "pt",
+    ): AiResult<AiCommunityThreadDetail> = AiResult.Failure(
+        "Não consegui abrir esse tópico agora. Tenta de novo em instantes.",
+    )
+
+    suspend fun comunidadeComentariosTopico(
+        threadId: Int,
+        language: String = "pt",
+    ): AiResult<List<AiCommunityComment>> = AiResult.Failure(
+        "Não consegui carregar os comentários agora.",
+    )
+
+    suspend fun comunidadeReview(
+        reviewId: Int,
+        language: String = "pt",
+    ): AiResult<AiCommunityReviewDetail> = AiResult.Failure(
+        "Não consegui abrir essa review agora. Tenta de novo em instantes.",
+    )
+
+    suspend fun comunidadeCabecalho(
+        mediaId: Int,
+        language: String = "pt",
+    ): AiResult<AiAnimeCard> = AiResult.Failure(
+        "Não consegui carregar o anime agora. Tenta de novo em instantes.",
+    )
 
     suspend fun generoFavoritoLocal(): String?
 }
@@ -1536,6 +1580,168 @@ class AiLibraryGateway(
     }
 
 
+    /**
+     * Aba interna (frente 5/10): detalhe por id pelo mesmo
+     * cachedAniList do chat — cache, cooldown app-wide e esperas
+     * de 429 identicos; abrir a tela na pausa nao dispara HTTP novo.
+     */
+    override suspend fun comunidadeTopico(
+        threadId: Int,
+        language: String,
+    ): AiResult<AiCommunityThreadDetail> {
+        if (threadId <= 0) return AiResult.Empty(
+            "Esse tópico não tem um endereço válido no AniList.",
+        )
+        return cachedAniList("community-thread-detail:$threadId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .communityThread(threadId)) {
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                    is AniListResult.Success -> {
+                        val detail = r.value ?: return@guard AiResult.Empty(
+                            "Não achei esse tópico no AniList — ele pode " +
+                                "ter sido removido. Não vou inventar o texto.",
+                        )
+                        val (title, titleOk) =
+                            translateCommunityTitleFlagged(
+                                detail.title, language, 160,
+                            )
+                        val (body, bodyOk) =
+                            if (detail.body.isBlank()) {
+                                "" to true
+                            } else {
+                                translateCommunityTitleFlagged(
+                                    detail.body, language, 1200,
+                                )
+                            }
+                        val commentsResult =
+                            comunidadeComentariosTopico(threadId, language)
+                        AiResult.Ok(
+                            AiCommunityThreadDetail(
+                                id = detail.id,
+                                title = title,
+                                body = body,
+                                replyCount = detail.replyCount,
+                                userName = detail.userName,
+                                comments = (commentsResult
+                                    as? AiResult.Ok)?.value.orEmpty(),
+                                commentsUnavailable =
+                                    commentsResult !is AiResult.Ok,
+                                translated = titleOk && bodyOk,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun comunidadeComentariosTopico(
+        threadId: Int,
+        language: String,
+    ): AiResult<List<AiCommunityComment>> {
+        if (threadId <= 0) return AiResult.Empty(
+            "Esse tópico não tem um endereço válido no AniList.",
+        )
+        // Mesma chave do chat: comentario ja lido nao refaz HTTP.
+        return cachedAniList("community-comments:$threadId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .communityThreadComments(threadId, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        r.value.map {
+                            val (text, ok) =
+                                translateCommunityTitleFlagged(
+                                    it.comment, language, 220,
+                                )
+                            AiCommunityComment(text, it.userName, ok)
+                        },
+                    )
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    override suspend fun comunidadeReview(
+        reviewId: Int,
+        language: String,
+    ): AiResult<AiCommunityReviewDetail> {
+        if (reviewId <= 0) return AiResult.Empty(
+            "Essa review não tem um endereço válido no AniList.",
+        )
+        return cachedAniList("community-review-detail:$reviewId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .communityReview(reviewId)) {
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                    is AniListResult.Success -> {
+                        val detail = r.value ?: return@guard AiResult.Empty(
+                            "Não achei essa review no AniList — ela pode " +
+                                "ter sido removida. Não vou inventar o texto.",
+                        )
+                        val (summary, summaryOk) =
+                            translateCommunityTitleFlagged(
+                                detail.summary, language, 220,
+                            )
+                        val (body, bodyOk) =
+                            if (detail.body.isBlank()) {
+                                "" to true
+                            } else {
+                                translateCommunityTitleFlagged(
+                                    detail.body, language, 1200,
+                                )
+                            }
+                        AiResult.Ok(
+                            AiCommunityReviewDetail(
+                                id = detail.id,
+                                summary = summary,
+                                body = body,
+                                score = detail.score,
+                                userName = detail.userName,
+                                mediaId = detail.mediaId,
+                                translated = summaryOk && bodyOk,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Cabecalho por id (titulo principal + capa + nota) reusando a
+     * busca por id que ja existe pra detalhes — sem cliente novo e
+     * sem re-resolver por texto (nunca cai em Especiais nao pedido).
+     */
+    override suspend fun comunidadeCabecalho(
+        mediaId: Int,
+        language: String,
+    ): AiResult<AiAnimeCard> {
+        if (mediaId <= 0) return AiResult.Empty(
+            "Esse anime não tem um endereço válido no AniList.",
+        )
+        return cachedAniList("community-header:$mediaId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .lookupAnimeById(mediaId)) {
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                    is AniListResult.Success -> {
+                        val anime = r.value
+                            ?: return@guard AiResult.Empty(
+                                "Não achei esse anime no AniList agora.",
+                            )
+                        AiResult.Ok(aniListCard(anime, language))
+                    }
+                }
+            }
+        }
+    }
+
     /** Comentários do tópico mais movimentado do fórum geral. */
     override suspend fun comunidadeComentariosGeral(
         language: String,
@@ -1670,6 +1876,7 @@ class AiLibraryGateway(
             summary = cleanCommunityText(summary, 220),
             score = score,
             userName = userName,
+            id = id,
         )
 
     /** Texto de terceiro: limpa HTML/markdown/spoiler e corta, sem traduzir. */

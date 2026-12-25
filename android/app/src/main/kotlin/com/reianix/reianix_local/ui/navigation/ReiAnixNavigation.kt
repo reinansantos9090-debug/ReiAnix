@@ -42,6 +42,10 @@ import com.reianix.reianix_local.ui.discovery.ReiAnixTimelineHubRoute
 import com.reianix.reianix_local.ui.home.ReiAnixHomeRoute
 import com.reianix.reianix_local.ui.profile.ReiAnixProfileRoute
 import com.reianix.reianix_local.ui.reiia.ReiIaRoute
+import com.reianix.reianix_local.ui.reiia.ReiCommunityRoute
+import com.reianix.reianix_local.data.reiia.ReiLinkBox
+import com.reianix.reianix_local.data.reiia.ReiLinkBoxRoute
+import com.reianix.reianix_local.data.reiia.ReiLinkKind
 import com.reianix.reianix_local.ui.theme.ReiAnixWallpaperScope
 import com.reianix.reianix_local.ui.library.ReiAnixLibraryRoute
 import com.reianix.reianix_local.ui.motion.reiAnixPrimaryTabEnterTransition
@@ -84,6 +88,20 @@ object ReiAnixRoutes {
     const val RECOVERY = "recovery"
     const val COLLECTOR = "collector"
     const val REI_IA = "rei_ia"
+    // Aba interna da comunidade (frente 5/10): padrao puro/testavel
+    // em ReiLinkBoxRoute; fora da whitelist do flutuante e do bottom
+    // nav de proposito (extensao da conversa, voltar e o caminho).
+    val REI_COMMUNITY: String = ReiLinkBoxRoute.PATTERN
+    const val REI_COMMUNITY_ORIGIN = "rei_community"
+    const val ARG_REI_KIND = "kind"
+    const val ARG_REI_ITEM_ID = "itemId"
+    const val ARG_REI_MEDIA_ID = "mediaId"
+    const val ARG_REI_TITLE = "title"
+    const val ARG_REI_SUBTITLE = "subtitle"
+    const val ARG_REI_MEDIA_TITLE = "mediaTitle"
+    const val ARG_REI_COVER = "cover"
+    const val ARG_REI_SCORE = "score"
+    const val ARG_REI_URL = "url"
     const val TIMELINE = "timeline/{section}"
     const val ARG_SECTION = "section"
     const val DETAILS = "details/{animeId}?origin={origin}&posterMotion={posterMotion}"
@@ -151,7 +169,24 @@ object ReiAnixRoutes {
         "player/" + encode(episodeId) +
             "?animeId=" + encode(animeId) +
             "&origin=" + encode(origin)
+
+    /** Rota interna da caixinha; null => fallback externo. */
+    fun reiCommunity(box: ReiLinkBox): String? =
+        ReiLinkBoxRoute.build(box)
 }
+
+@Keep
+data class ReiCommunityArgs(
+    val kind: ReiLinkKind,
+    val itemId: Int,
+    val mediaId: Int,
+    val title: String,
+    val subtitle: String,
+    val mediaTitle: String,
+    val coverUrl: String,
+    val scoreLabel: String,
+    val url: String,
+)
 
 @Keep
 data class ReiAnixDetailsArgs(
@@ -475,6 +510,17 @@ fun ReiAnixNavigationHost(
                 ReiIaRoute(navController = navController, viewModel = homeViewModel)
             }
         },
+        reiCommunity = { args ->
+            if (television) {
+                androidx.compose.material3.Text("Eu ainda não estou disponível na TV.")
+            } else {
+                ReiCommunityRoute(
+                    navController = navController,
+                    viewModel = homeViewModel,
+                    args = args,
+                )
+            }
+        },
         storage = storage,
         recovery = recovery,
         details = { args ->
@@ -523,6 +569,7 @@ fun ReiAnixNavigationHost(
     settingsGeneral: @Composable () -> Unit = settings,
     profile: @Composable () -> Unit = {},
     reiIa: @Composable () -> Unit = {},
+    reiCommunity: @Composable (ReiCommunityArgs) -> Unit = {},
     television: Boolean = false,
 ) {
     val effectiveStartDestination = ReiAnixRoutes.normalizeStartDestination(startDestination)
@@ -692,6 +739,85 @@ fun ReiAnixNavigationHost(
             reiAnixGuardedComposable(navController, ReiAnixRoutes.PROFILE) { profile() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.REI_IA) {
                 ReiAnixHybridDestination(ReiAnixRoutes.REI_IA) { reiIa() }
+            }
+            reiAnixGuardedComposable(
+                navController,
+                route = ReiAnixRoutes.REI_COMMUNITY,
+                arguments = listOf(
+                    navArgument(ReiAnixRoutes.ARG_REI_KIND) {
+                        type = NavType.StringType
+                        defaultValue = ReiLinkKind.EXTERNAL.name
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_ITEM_ID) {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_MEDIA_ID) {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_TITLE) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_SUBTITLE) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_MEDIA_TITLE) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_COVER) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_SCORE) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument(ReiAnixRoutes.ARG_REI_URL) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                val a = entry.arguments
+                reiCommunity(
+                    ReiCommunityArgs(
+                        kind = runCatching {
+                            ReiLinkKind.valueOf(
+                                a?.getString(
+                                    ReiAnixRoutes.ARG_REI_KIND,
+                                ).orEmpty(),
+                            )
+                        }.getOrDefault(ReiLinkKind.EXTERNAL),
+                        itemId = a?.getInt(
+                            ReiAnixRoutes.ARG_REI_ITEM_ID,
+                        ) ?: 0,
+                        mediaId = a?.getInt(
+                            ReiAnixRoutes.ARG_REI_MEDIA_ID,
+                        ) ?: 0,
+                        title = a?.getString(
+                            ReiAnixRoutes.ARG_REI_TITLE,
+                        ).orEmpty().take(120),
+                        subtitle = a?.getString(
+                            ReiAnixRoutes.ARG_REI_SUBTITLE,
+                        ).orEmpty().take(80),
+                        mediaTitle = a?.getString(
+                            ReiAnixRoutes.ARG_REI_MEDIA_TITLE,
+                        ).orEmpty().take(120),
+                        coverUrl = a?.getString(
+                            ReiAnixRoutes.ARG_REI_COVER,
+                        ).orEmpty().take(200),
+                        scoreLabel = a?.getString(
+                            ReiAnixRoutes.ARG_REI_SCORE,
+                        ).orEmpty().take(16),
+                        url = a?.getString(
+                            ReiAnixRoutes.ARG_REI_URL,
+                        ).orEmpty().take(200),
+                    ),
+                )
             }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.STORAGE) { storage() }
             reiAnixGuardedComposable(navController, ReiAnixRoutes.RECOVERY) { recovery() }
