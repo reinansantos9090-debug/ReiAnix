@@ -1015,7 +1015,7 @@ class ReiIaStore(context: Context) {
                     .put("aniListId", card.aniListId ?: 0)
                     .put("coverUrl", card.coverUrl ?: "")
                     .put("coverUrls", JSONArray(card.coverUrls.take(3).map { it.take(500) }))
-                    .put("episodes", card.episodes ?: 0),
+                    .put("episodes", card.episodes ?: 0)
             )
         }
         return array
