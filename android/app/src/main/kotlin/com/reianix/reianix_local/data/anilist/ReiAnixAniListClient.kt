@@ -43,6 +43,11 @@ class ReiAnixAniListClient(
     // Pausa pedida pelo AniList vale pro app inteiro: durante ela,
     // nenhuma parte faz HTTP novo (senao o castigo do IP estica).
     @Volatile private var cooldownUntilMs = 0L
+    // Limite aprendido dos headers X-RateLimit-* da ultima resposta:
+    // AniList degradado anuncia 30/min (normal 90/min). Intervalo
+    // efetivo = max(configurado, 60s/limite) — nunca dispara acima
+    // do teto que o proprio AniList declarou.
+    @Volatile private var learnedIntervalMs = 0L
 
     suspend fun searchAnime(term: String, limit: Int = 10): AniListResult<List<AniListAnime>> {
         val query = term.trim()
@@ -943,7 +948,7 @@ class ReiAnixAniListClient(
                     )
                 }
                 val now = System.currentTimeMillis()
-                val wait = (lastRequestAtMs + minimumRequestIntervalMs - now).coerceAtLeast(0L)
+                val wait = (lastRequestAtMs + maxOf(minimumRequestIntervalMs, learnedIntervalMs) - now).coerceAtLeast(0L)
                 if (wait > 0L) delay(wait)
                 lastRequestAtMs = System.currentTimeMillis()
                 // Keep the lock through the HTTP call so concurrent callers cannot
@@ -962,11 +967,27 @@ class ReiAnixAniListClient(
             return AniListResult.Failure(AniListError.InvalidResponse(error.message ?: "Request failed"))
         }
 
-        if (response.statusCode == 429) {
-            response.retryAfterSeconds?.let {
-                cooldownUntilMs = System.currentTimeMillis() + it * 1000L
+        // Aprende o teto declarado (30/min degradado, 90/min normal)
+        // e, se a janela esgotou, pausa ate o reset anunciado.
+        response.rateLimitPerMinute?.takeIf { it > 0 }?.let { limit ->
+            learnedIntervalMs = (60_000L + limit - 1) / limit
+        }
+        if (response.rateLimitRemaining == 0) {
+            response.rateLimitResetEpochSeconds?.let { reset ->
+                val until = reset * 1000L
+                if (until > cooldownUntilMs) cooldownUntilMs = until
             }
-            return AniListResult.Failure(AniListError.RateLimited(response.retryAfterSeconds))
+        }
+        if (response.statusCode == 429) {
+            // 429 sem Retry-After nao e passe livre pra repetir na
+            // hora: pausa padrao de 60s (janela do AniList) e o
+            // numero vai pro usuario/gateway esperar sozinho.
+            val pauseSeconds = response.retryAfterSeconds?.takeIf { it > 0 } ?: 60L
+            cooldownUntilMs = maxOf(
+                cooldownUntilMs,
+                System.currentTimeMillis() + pauseSeconds * 1000L,
+            )
+            return AniListResult.Failure(AniListError.RateLimited(pauseSeconds))
         }
         if (response.statusCode !in 200..299) {
             return AniListResult.Failure(AniListError.Http(response.statusCode))
@@ -1273,6 +1294,9 @@ data class AniListHttpResponse(
     val statusCode: Int,
     val body: String,
     val retryAfterSeconds: Long? = null,
+    val rateLimitPerMinute: Int? = null,
+    val rateLimitRemaining: Int? = null,
+    val rateLimitResetEpochSeconds: Long? = null,
 )
 
 fun interface AniListTransport {
@@ -1322,7 +1346,15 @@ class HttpUrlConnectionAniListTransport(
                                 .coerceAtLeast(0L)
                         }.getOrNull()
                     }
-                AniListHttpResponse(code, responseBody, retryAfter)
+                AniListHttpResponse(
+                    code, responseBody, retryAfter,
+                    rateLimitPerMinute = activeConnection
+                        .getHeaderField("X-RateLimit-Limit")?.toIntOrNull(),
+                    rateLimitRemaining = activeConnection
+                        .getHeaderField("X-RateLimit-Remaining")?.toIntOrNull(),
+                    rateLimitResetEpochSeconds = activeConnection
+                        .getHeaderField("X-RateLimit-Reset")?.toLongOrNull(),
+                )
             } finally {
                 connection?.disconnect()
             }

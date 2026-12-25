@@ -204,6 +204,33 @@ class ReiAnixAniListClientTest {
     }
 
     @Test
+    fun http429WithoutRetryAfterStillPauses() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(429, "{}"))
+        val client = ReiAnixAniListClient(transport, 0)
+        val result = client.searchAnime("anime")
+        assertEquals(AniListError.RateLimited(60), (result as AniListResult.Failure).error)
+        // Segunda chamada na pausa nao bate HTTP novo.
+        val again = client.searchAnime("anime")
+        assertTrue((again as AniListResult.Failure).error is AniListError.RateLimited)
+        assertEquals(1, transport.calls)
+    }
+
+    @Test
+    fun rateLimitHeadersExhaustedWindowPausesUntilReset() = runBlocking {
+        val reset = System.currentTimeMillis() / 1000 + 45
+        val transport = FakeTransport(AniListHttpResponse(
+            200, """{"data":{"Page":{"media":[]}}}""",
+            rateLimitPerMinute = 30, rateLimitRemaining = 0,
+            rateLimitResetEpochSeconds = reset,
+        ))
+        val client = ReiAnixAniListClient(transport, 0)
+        assertTrue(client.searchAnime("anime") is AniListResult.Success)
+        val again = client.searchAnime("anime")
+        assertTrue((again as AniListResult.Failure).error is AniListError.RateLimited)
+        assertEquals(1, transport.calls)
+    }
+
+    @Test
     fun malformedJsonAndMissingDataAreSafeFailures() = runBlocking {
         val malformed = ReiAnixAniListClient(FakeTransport(AniListHttpResponse(200, "{")), 0)
             .searchAnime("anime")

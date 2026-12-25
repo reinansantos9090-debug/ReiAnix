@@ -683,17 +683,32 @@ class AiLibraryGateway(
                                 """(?i)\b(pv|trailer|teaser|promotional video)\s*$""",
                             ).containsMatchIn(it.preferredTitle.trim())
                     }
-                    val cards = semPv.ifEmpty { r.value }
-                        .map { aniListCard(it, language) }
-                    if (cards.isNotEmpty()) {
-                        // Re-ranqueia pelo parecido com o pedido só quando há
-                        // casamento confiável; romaji legítimo mantém a
-                        // ordem do AniList. Nunca descarta card por score.
-                        val best = ReiIaFuzzy.bestTitleMatch(clean, cards.map { it.title })
-                        val ordered = if (best != null && best.second >= 0.60) {
-                            cards.sortedByDescending { ReiIaFuzzy.titleScore(clean, it.title) }
-                        } else cards
-                        return@guard AiResult.Ok(ordered.take(cap))
+                    val candidatos = semPv.ifEmpty { r.value }
+                    if (candidatos.isNotEmpty()) {
+                        // AniList nao garante correspondencia unica
+                        // nome->anime: pontua TODOS os nomes de cada
+                        // candidato (romaji/english/native/sinonimos),
+                        // nao so o titulo preferido do card — "Sousou
+                        // no Frieren" casa pelo romaji mesmo com card
+                        // em ingles. So re-ranqueia com casamento
+                        // confiavel; sem ele mantem a ordem SEARCH_MATCH
+                        // do AniList. Nunca descarta candidato por score.
+                        fun scoreAlias(anime: AniListAnime): Double =
+                            (listOfNotNull(
+                                anime.titleRomaji, anime.titleEnglish,
+                                anime.titleNative, anime.preferredTitle,
+                            ) + anime.synonyms)
+                                .maxOfOrNull { ReiIaFuzzy.titleScore(clean, it) }
+                                ?: 0.0
+                        val scored = candidatos.map { it to scoreAlias(it) }
+                        val bestScore = scored.maxOf { it.second }
+                        val ordered = if (bestScore >= 0.60) {
+                            scored.sortedByDescending { it.second }
+                                .map { it.first }
+                        } else candidatos
+                        return@guard AiResult.Ok(
+                            ordered.take(cap).map { aniListCard(it, language) },
+                        )
                     }
                 }
                 is AniListResult.Failure -> {
