@@ -103,10 +103,10 @@ object ReiProfessorGemini {
     /** Escolhe modelo flash de texto da lista oficial. */
     fun escolherModeloDaLista(json: String): String? {
         val nomes = Regex(
-            "\"name\"\s*:\s*\"models/([^\"]+)\"",
+            """"name"\s*:\s*"models/([^"]+)"""",
         ).findAll(json).map { it.groupValues[1] }.toList()
         val metodos = Regex(
-            "\"supportedGenerationMethods\"\s*:\s*\[([^]]*)]",
+            """"supportedGenerationMethods"\s*:\s*\[([^]]*)]""",
         ).findAll(json).map { it.groupValues[1] }.toList()
         val candidatos = nomes.filterIndexed { i, nome ->
             "flash" in nome &&
