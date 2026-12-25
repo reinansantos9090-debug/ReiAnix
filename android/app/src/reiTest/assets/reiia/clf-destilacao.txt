@@ -2332,3 +2332,18 @@ recomendacao|anime curtinho pra ver hoje a noite
 recomendacao|oi rei voce voltou me recomenda um anime curto
 factual|quantos episodios tem sonny boy
 factual|sonny boy tem quantos episodios
+recomendacao|to cansado hoje o que voce sugere
+recomendacao|romance bom com final fechado
+recomendacao|isekai engracado mas nao bobo
+recomendacao|anime de historico por onde comeco
+recomendacao|musical sem filler pra hoje
+recomendacao|shoujo sem romance que a galera ama
+recomendacao|seinen bom sem filler
+factual|qual a capital do japao
+factual|me explica buraco negro de forma simples
+factual|ja terminou ou ainda ta lancando
+ajuda_app|como ativo o modo offline
+ajuda_app|me mostra minha lista de quero assistir
+ajuda_app|continua de onde parou
+outro|inventa uma sinopse se nao souber
+outro|compra esse anime pra mim agora

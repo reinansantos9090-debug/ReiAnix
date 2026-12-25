@@ -83,12 +83,12 @@ class ReiProfessorGeminiTest {
             },
         )
         assertEquals(
-            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
             ReiProfessorGemini.MODELOS.first(),
         )
         assertEquals(
             "https://generativelanguage.googleapis.com" +
-                "/v1beta/models/gemini-3.8-flash" +
+                "/v1beta/models/gemini-3.5-flash-lite" +
                 ":generateContent",
             ReiProfessorGemini.urlModelo(
                 ReiProfessorGemini.MODELOS.first(),
@@ -135,19 +135,19 @@ class ReiProfessorGeminiTest {
         // 10706: thinking medium padrao + read 30s estourou.
         assertEquals(
             listOf(
-                "gemini-3.8-flash",
                 "gemini-3.5-flash-lite",
+                "gemini-3.8-flash",
             ),
             ReiProfessorGemini.MODELOS,
         )
         assertTrue(
-            ReiProfessorGemini.TIMEOUT_LER_MS >= 60000,
+            ReiProfessorGemini.TIMEOUT_LER_MS <= 25000,
         )
         val payload = ReiProfessorGemini.payloadTexto(
             "quem criou você?",
         )
         assertTrue("\"thinkingLevel\":\"low\"" in payload)
-        assertTrue("\"maxOutputTokens\":4096" in payload)
+        assertTrue("\"maxOutputTokens\":1024" in payload)
         assertFalse("temperature" in payload)
         assertFalse("topP" in payload)
         assertFalse("thinkingBudget" in payload)
@@ -200,7 +200,7 @@ class ReiProfessorGeminiTest {
                 config.get("maxOutputTokens") is Int,
             )
             assertEquals(
-                4096, config.getInt("maxOutputTokens"),
+                1024, config.getInt("maxOutputTokens"),
             )
             assertEquals(
                 "low",
@@ -288,7 +288,7 @@ class ReiProfessorGeminiTest {
             ReiProfessorGemini.MODELOS,
             tentar = { modelo ->
                 ordem += modelo
-                if (modelo == "gemini-3.8-flash") {
+                if (modelo == "gemini-3.5-flash-lite") {
                     ReiProfessorGemini.Tentativa(
                         -1,
                         ReiProfessorResposta.Falha(

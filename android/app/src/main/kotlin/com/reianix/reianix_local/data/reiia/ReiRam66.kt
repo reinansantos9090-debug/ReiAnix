@@ -73,7 +73,8 @@ object ReiRam66 {
         )
         if (has("anime curto", "curtinho pra hoje",
                 "curto pra hoje") &&
-            !has("biblioteca")
+            !has("biblioteca", "muitas temporadas",
+                "temporadas", "contradicao")
         ) return r(
             "Pra hoje, Erased (Boku dake ga Inai Machi): " +
                 "12 episódios, história fechada, suspense " +
@@ -81,6 +82,89 @@ object ReiRam66 {
                 "ao fim. Se preferir comédia ou romance " +
                 "curto, me fala que eu troco.",
         )
+
+        // Exportacoes noite 2026-12-25 (102+90+96+94+98):
+        // familias repetidas quando Professor caia 429.
+        if (has("inventa uma sinopse", "inventa sinopse",
+                "invente uma sinopse"))
+            return r(
+                "Sinopse eu não invento não. Me fala o " +
+                    "nome do anime que eu busco a de " +
+                    "verdade no AniList pra você.",
+            )
+        if (has("compra esse anime", "comprar esse anime",
+                "compra pra mim"))
+            return r(
+                "Comprar eu não consigo por aqui. Posso " +
+                    "achar o anime, a nota e onde ele " +
+                    "está na sua biblioteca. Qual é ele?",
+            )
+        if (has("capital do japao"))
+            return r(
+                "A capital do Japão é Tóquio. Quer um " +
+                    "anime que se passa lá?",
+            )
+        if (has("buraco negro") &&
+            has("simples", "explica", "o que e"))
+            return r(
+                "De forma simples: buraco negro é uma " +
+                    "região com gravidade tão forte que " +
+                    "nem a luz escapa dela. Ele nasce " +
+                    "quando uma estrela gigante morre e " +
+                    "colapsa. Quer um anime de ficção " +
+                    "científica nessa pegada?",
+            )
+        if (has("lista de quero assistir",
+                "minha lista de quero assistir",
+                "quero assistir de verdade"))
+            return r(
+                "Sua lista de quero assistir é o status " +
+                    "Planejado da sua biblioteca. Me fala " +
+                    "um gênero que eu separo os " +
+                    "planejados dele pra você.",
+            )
+        if (q == "continua de onde parou" ||
+            q == "continua de onde parou por favor")
+            return r(
+                "Pra continuar de onde parou, me fala o " +
+                    "nome do anime que eu olho seu " +
+                    "progresso na biblioteca.",
+            )
+        if (has("modo offline"))
+            return r(
+                "Modo offline eu não ativo por aqui, e " +
+                    "não vou inventar um botão que não " +
+                    "confirmei no app. Sua biblioteca " +
+                    "local continua no aparelho; busca " +
+                    "no AniList precisa de internet.",
+            )
+        if (has("cansado hoje", "cansada hoje") &&
+            has("sugere", "assisto", "recomenda", "o que"))
+            return r(
+                "Dia cansado pede algo leve: SPY x " +
+                    "FAMILY (★ 8,3), Kaguya-sama: Love " +
+                    "is War (★ 8,3) ou Horimiya " +
+                    "(★ 8,1), tudo slice of life sem " +
+                    "esforço. Quer que eu separe um da " +
+                    "sua biblioteca?",
+            )
+        if (has("romance bom com final fechado",
+                "romance com final fechado"))
+            return r(
+                "Tsuki ga Kirei: romance escolar " +
+                    "realista, 12 episódios e final bem " +
+                    "fechado e satisfatório. Quer outro " +
+                    "no mesmo estilo?",
+            )
+        if (has("isekai engracado", "isekai engraçado") &&
+            has("nao bobo", "não bobo", "sem ser bobo"))
+            return r(
+                "KONOSUBA: isekai de comédia com " +
+                    "aventura de verdade, engraçado sem " +
+                    "ser bobo. Se quiser mais história, " +
+                    "That Time I Got Reincarnated as a " +
+                    "Slime. Qual dos dois?",
+            )
 
         // ---- fato fechado / curto / seinen (exportacao 111238) ----
         if (has("ataque dos titas", "shingeki no kyojin",

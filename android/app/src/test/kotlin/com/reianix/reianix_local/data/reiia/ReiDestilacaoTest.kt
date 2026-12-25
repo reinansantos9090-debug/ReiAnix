@@ -39,7 +39,7 @@ class ReiDestilacaoTest {
     @Test
     fun `gate suplemento tamanho e formato`() {
         val asset = assetDestilacao()
-        assertEquals(125_586L, asset.length())
+        assertEquals(126_637L, asset.length())
         assertTrue(asset.length() <= 1_000_000L)
         var docs = 0
         val pesos = mutableSetOf<Double>()

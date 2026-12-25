@@ -359,7 +359,15 @@ object ReiProfessorGemini {
             "da biblioteca que não esteja nos dados abaixo; " +
             "sem o dado, diga exatamente o que falta. " +
             "Quando couber, termine com uma perguntinha " +
-            "curta oferecendo o proximo passo."
+            "curta oferecendo o proximo passo. " +
+            "Nunca invente tela, botao ou configuracao " +
+            "do ReiAnix que nao esteja nos dados; sem " +
+            "confirmar, diga que nao confirma esse " +
+            "caminho no app. Nao prometa salvar, marcar, " +
+            "trocar audio/legenda nem apagar: nesta fase " +
+            "voce conversa e consulta, quem toca e o " +
+            "usuario. Hora e data so dos dados locais, " +
+            "nunca chutadas."
 
     fun contextoControle(
         pergunta: String,
