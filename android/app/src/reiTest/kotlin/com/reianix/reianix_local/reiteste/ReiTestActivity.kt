@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.reiteste
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.util.Base64
 import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.MainActivity
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
+import com.reianix.reianix_local.data.reiia.ReiTesteReturn
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
@@ -25,13 +27,55 @@ import java.security.spec.X509EncodedKeySpec
  * fecha em silencio, sem abrir o Rei e sem logar pergunta/assinatura.
  */
 class ReiTestActivity : Activity() {
+    private var pendingUri: Uri? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Canal de retorno: registrado a cada link (processo pode
+        // ter renascido). So este build tem o notificador.
+        ReiTesteReturn.handler = ReiTesteNotifier::notify
+        ReiTesteNotifier.ensureChannel(this)
         val uri = intent?.data
-        val motivo = if (uri == null) "sem-uri" else verifyAndEnqueue(uri)
-        val accepted = motivo == null
+        if (uri == null) {
+            registrarRejeicao("sem-uri")
+            finish()
+            return
+        }
+        // POST_NOTIFICATIONS (Android 13+): sem ela a resposta e
+        // descartada em silencio e a Rem nao ve nada. Pedir 1x,
+        // segurando o link ate o Reinan responder; negar nao
+        // bloqueia a pergunta, so o retorno ate liberar nas
+        // configuracoes.
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            !ReiTesteNotifier.allowed(this)
+        ) {
+            pendingUri = uri
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQ_NOTIFICATIONS,
+            )
+            return
+        }
+        dispatch(uri)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults,
+        )
+        val uri = pendingUri
+        pendingUri = null
+        if (uri != null) dispatch(uri) else finish()
+    }
+
+    private fun dispatch(uri: Uri) {
+        val motivo = verifyAndEnqueue(uri)
         if (motivo != null) registrarRejeicao(motivo)
-        if (accepted) {
+        if (motivo == null) {
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -120,6 +164,7 @@ class ReiTestActivity : Activity() {
             .joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val REQ_NOTIFICATIONS = 20261225
         private val SESSION_REGEX = Regex("[A-Za-z0-9._-]{1,64}")
         private val NONCE_REGEX = Regex("[A-Za-z0-9._-]{8,64}")
         private val PUBLIC_KEYS = mapOf(

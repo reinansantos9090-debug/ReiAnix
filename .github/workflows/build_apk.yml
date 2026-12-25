@@ -485,6 +485,15 @@ jobs:
           cp android/app/build/outputs/apk/reiTest/app-reiTest.apk build/ReiAnix-rei-teste.apk
           sha256sum build/ReiAnix-rei-teste.apk > build/ReiAnix-rei-teste.apk.sha256
 
+      # Juiz R10/R11: gate DEX no reiTest ANTES do upload
+      # (artefato sem gate = invalido, nao testar no A15).
+      - name: DEX register gate Rei test-mode APK
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_dex_registers.py build/ReiAnix-rei-teste.apk 240
+
       - name: Upload Rei test-mode APK
         if: github.event_name == 'pull_request'
         continue-on-error: true

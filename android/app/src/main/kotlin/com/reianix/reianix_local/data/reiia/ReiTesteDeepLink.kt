@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.data.reiia
 
+import android.content.Context
+import android.util.Log
+
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,3 +73,111 @@ object ReiTesteBus {
     }
 }
 
+
+
+
+/** Card resumido p/ o canal de retorno (sem capa/URL). */
+data class ReiTesteReturnCard(
+    val titulo: String,
+    val ano: Int?,
+    val aniListId: Int?,
+    val removido: Boolean,
+)
+
+/**
+ * Turno de teste encerrado, pronto p/ a Rem ler sem print.
+ * [seq] e o seq do ReiTestLog (0 = log falhou; use [requestId]).
+ * [liberado] so true com log gravado, status ok e sem PARAR:
+ * notificacao sem registro no log nunca libera a proxima.
+ */
+data class ReiTesteReturnPayload(
+    val seq: Long,
+    val requestId: Long,
+    val session: String,
+    val status: String,
+    val liberado: Boolean,
+    val parar: Boolean,
+    val filaRestantes: Int,
+    val duracaoMs: Long?,
+    val pergunta: String,
+    val resposta: String,
+    val fonte: String?,
+    val origem: String?,
+    val cards: List<ReiTesteReturnCard>,
+    val chips: List<String>,
+)
+
+/**
+ * Gancho do canal de retorno. No build de loja ninguem registra
+ * [handler]: emit() e no-op e nenhum codigo de notificacao existe
+ * no APK (implementacao em src/reiTest, registrada pela
+ * ReiTestActivity a cada deep link). Falha nunca derruba a
+ * conversa nem atrasa o markCompleted.
+ */
+object ReiTesteReturn {
+    @Volatile
+    var handler: ((Context, ReiTesteReturnPayload) -> Unit)? = null
+
+    fun emit(context: Context, payload: ReiTesteReturnPayload) {
+        val h = handler ?: return
+        runCatching { h(context.applicationContext, payload) }
+            .onFailure {
+                Log.w("ReiTeste", "retorno falhou: " +
+                    it.javaClass.simpleName)
+            }
+    }
+
+    /** Monta e emite o retorno de um turno automatizado encerrado.
+     *  Fora de send() p/ nao inchar o metodo gigante (VerifyError).
+     *  Pergunta/resposta sensiveis saem redigidas mesmo se o log
+     *  falhar (fallback redige de novo). */
+    fun emitTurn(
+        context: Context,
+        teste: ReiTesteRequest,
+        log: ReiTestLog.Resultado?,
+        msg: ReiIaMessage?,
+        status: String,
+        duracaoMs: Long,
+        pergunta: String,
+    ) {
+        fun segura(texto: String): String =
+            if (ReiIaStore.looksSensitive(texto)) {
+                "[trecho sensível não guardado]"
+            } else {
+                texto
+            }
+        emit(
+            context,
+            ReiTesteReturnPayload(
+                seq = log?.seq ?: 0L,
+                requestId = teste.id,
+                session = teste.session,
+                status = status,
+                liberado = log?.liberado ?: false,
+                parar = log?.parar ?: false,
+                filaRestantes = log?.filaRestantes ?: 0,
+                duracaoMs = duracaoMs,
+                pergunta = log?.perguntaSegura
+                    ?: segura(pergunta),
+                resposta = log?.respostaSegura
+                    ?: segura(
+                        msg?.text
+                            ?: "(sem resposta: turno " +
+                                "encerrado antes do Rei " +
+                                "responder)",
+                    ),
+                fonte = msg?.sourceLabel,
+                origem = msg?.originLabel,
+                cards = msg?.cards.orEmpty().map { c ->
+                    ReiTesteReturnCard(
+                        titulo = c.title,
+                        ano = c.year,
+                        aniListId = c.aniListId,
+                        removido = c.gone,
+                    )
+                },
+                chips = msg?.chips.orEmpty(),
+            ),
+        )
+    }
+}
