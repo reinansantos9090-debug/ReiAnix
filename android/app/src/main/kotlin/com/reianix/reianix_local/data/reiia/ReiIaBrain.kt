@@ -42229,6 +42229,14 @@ class ReiIaBrain(
             containsAny(q, "e bom", "presta", "vale a pena", "worth watching") ->
                 opinionReply(q, gated, quotedTitle)
                     ?: bareTitleReply(canonical, gated)
+            // Sem coletivo + "fala a respeito": explicar o
+            // titulo, nunca so achar na biblioteca/AniList
+            // (erro real A15 seq3).
+            Regex(
+                """\b(fala a respeito|o que fala|me fala dele|""" +
+                    """me fala dela|conta a respeito)\b""",
+            ).containsMatchIn(q) ->
+                explainTitleReply(canonical, gated)
             else -> bareTitleReply(canonical, gated)
         } ?: return null
         // Rota sem contexto proprio nao ressuscita o velho no turno
