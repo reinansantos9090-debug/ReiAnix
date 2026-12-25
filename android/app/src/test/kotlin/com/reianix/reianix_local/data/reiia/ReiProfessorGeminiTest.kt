@@ -35,6 +35,37 @@ class ReiProfessorGeminiTest {
         )
     }
 
+    @Test fun ligadoAssumeTodaResposta() {
+        // Frase exata do print do Reinan: mesmo com resposta
+        // local confiante/recusa, ligado assume; desligado nao.
+        assertTrue(ReiProfessorGemini.deveAssumir(true))
+        assertFalse(ReiProfessorGemini.deveAssumir(false))
+        val prompt = ReiProfessorGemini.promptControle(
+            "me fala tudo que você consegue fazer",
+            "Usuário: quem é você?",
+            "Isso eu não consigo fazer por aqui não",
+            "",
+        )
+        assertTrue(
+            "me fala tudo que você consegue fazer" in prompt,
+        )
+        assertTrue("biblioteca local" in prompt)
+        assertTrue("comunidade do AniList" in prompt)
+        assertEquals(
+            "Consigo te ajudar com animes.",
+            ReiProfessorGemini.parseResposta(
+                "```\nConsigo te ajudar com animes.\n```",
+            ),
+        )
+        assertNull(ReiProfessorGemini.parseResposta("  "))
+        val licao = ReiProfessorGemini.licaoResposta(
+            "me fala tudo que você consegue fazer",
+            "Consigo te ajudar com animes.",
+        )
+        assertTrue("resposta_professor" in licao)
+        assertFalse("chave" in licao)
+    }
+
     @Test fun parseInterpretacaoELicaoSemChave() {
         val i = ReiProfessorGemini.parse(
             "```json {\"intencao\":\"recomendar\"," +

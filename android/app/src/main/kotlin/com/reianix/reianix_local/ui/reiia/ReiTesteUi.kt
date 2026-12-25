@@ -361,6 +361,13 @@ private fun ReiProfessorGeminiBar() {
             checked = ligado,
             onCheckedChange = {
                 ReiProfessorGeminiToggle.definir(it)
+                ReiProfessorGeminiToggle.definirStatus(
+                    if (!it) "desligado"
+                    else if (ReiProfessorGeminiToggle.chave
+                            .isNotBlank()
+                    ) "Gemini no controle neste aparelho"
+                    else "cole a chave pra assumir",
+                )
             },
         )
     }
@@ -389,7 +396,7 @@ private fun ReiProfessorGeminiBar() {
                 ).apply()
                 chave = ""
                 ReiProfessorGeminiToggle.definirStatus(
-                    "chave guardada neste aparelho",
+                    "Gemini no controle, chave guardada",
                 )
             }) { Text("Guardar") }
         }

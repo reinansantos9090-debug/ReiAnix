@@ -76,6 +76,9 @@ class ReiIaBrain(
             " pow| po| cara| vei| mano| mermao|" +
             " parca| rei| thank you| thanks)*"
     private var pAYDepth = 0
+    // Professor Gemini no controle: a passada local e so
+    // dado de apoio, sem reentrar no professor.
+    private var professorGrounding = false
 
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
@@ -117,6 +120,64 @@ class ReiIaBrain(
                 context = session.context.copy(language = "pt"),
             )
         } else session
+        // Professor Gemini (teste, ordem Reinan): ligado,
+        // ele ASSUME a resposta; local vira dado de apoio
+        // (cards/chips/contexto preservados). Desligado ou
+        // sem chave: nada muda. Falha/cota: local + motivo.
+        if (pR6Outer && !professorGrounding &&
+            ReiProfessorGemini.deveAssumir(
+                ReiProfessorGeminiToggle.ativo(),
+            )
+        ) {
+            professorGrounding = true
+            val local = try {
+                reply(
+                    rawQuestion, personality, sessionPt,
+                    memories, memoryEnabled,
+                )
+            } finally {
+                professorGrounding = false
+            }
+            val historico = sessionPt.history.takeLast(6)
+                .joinToString("\n") {
+                    (if (it.fromUser) "Usuário: " else "Rei: ") +
+                        it.text.take(300)
+                }
+            val cartoes = local.cards.joinToString("; ") {
+                it.title + (it.year?.let { a -> " ($a)" } ?: "") +
+                    (it.scoreLabel?.let { n -> " $n" } ?: "")
+            }
+            return when (val prof =
+                ReiProfessorGemini.responderControle(
+                    rawQuestion, historico, local.text,
+                    cartoes, ReiProfessorGeminiToggle.chave,
+                )
+            ) {
+                is ReiProfessorResposta.Ok -> {
+                    ReiProfessorGeminiToggle.registrarLicao(
+                        ReiProfessorGemini.licaoResposta(
+                            rawQuestion, prof.texto,
+                        ),
+                    )
+                    ReiProfessorGeminiToggle.definirStatus(
+                        "Gemini no controle, lição guardada",
+                    )
+                    local.copy(text = prof.texto)
+                }
+                is ReiProfessorResposta.Falha -> {
+                    ReiProfessorGeminiToggle.definirStatus(
+                        prof.motivo,
+                    )
+                    local.copy(
+                        text = local.text +
+                            "\n(Professor de teste não " +
+                            "ajudou agora: " + prof.motivo +
+                            ". Respondi com meu cérebro " +
+                            "local.)",
+                    )
+                }
+            }
+        }
         if (pR6Outer && normalizeInformal(rawQuestion) in
             setOf("porque", "por que")) {
             socialReply(normalizeInformal(rawQuestion), sessionPt)

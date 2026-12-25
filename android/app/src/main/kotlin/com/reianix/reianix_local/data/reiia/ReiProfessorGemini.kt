@@ -15,10 +15,13 @@ import java.net.URL
  * cerebro SO no build reiTest e so no aparelho dele, pra
  * treinar o Rei por destilacao e depois remover a API.
  * Chave colada por ele em campo seguro local, nunca no
- * APK/repo/chat/log/exportacao. Baixa confianca do Rei ->
- * Gemini devolve interpretacao estruturada, Rei valida e
- * responde com o cerebro escrito. Cota/erro/sem internet
- * cai pro local com motivo honesto. Sem ML Kit.
+ * APK/repo/chat/log/exportacao. ORDEM Reinan 2026-12-25:
+ * ligado, o Gemini ASSUME o controle da resposta de teste
+ * (responde como Rei, resposta local entra so como dado de
+ * apoio); desligado/sem chave, Rei local identico. Licoes
+ * pergunta+resposta exportaveis pra destilacao, sem chave.
+ * Cota/erro/sem internet cai pro local com motivo honesto.
+ * Sem ML Kit.
  */
 object ReiProfessorGeminiToggle {
     private val _ligado = MutableStateFlow(false)
@@ -52,6 +55,11 @@ sealed interface ReiProfessorResultado {
     data class Falha(val motivo: String) : ReiProfessorResultado
 }
 
+sealed interface ReiProfessorResposta {
+    data class Ok(val texto: String) : ReiProfessorResposta
+    data class Falha(val motivo: String) : ReiProfessorResposta
+}
+
 object ReiProfessorGemini {
     /** Baixa confianca = resposta generica/recusa do local. */
     fun baixaConfianca(textoResposta: String): Boolean {
@@ -69,6 +77,50 @@ object ReiProfessorGemini {
         textoResposta: String,
         toggleAtivo: Boolean,
     ): Boolean = toggleAtivo && baixaConfianca(textoResposta)
+
+    /** Ligado = assume TODA resposta, nao so baixa confianca. */
+    fun deveAssumir(toggleAtivo: Boolean): Boolean = toggleAtivo
+
+    fun promptControle(
+        pergunta: String,
+        historico: String,
+        respostaLocal: String,
+        cartoes: String,
+    ): String =
+        "Você é o Rei, mascote e assistente virtual do " +
+            "ReiAnix, criado pela equipe do Reinan. Responda " +
+            "direto ao usuário, em português brasileiro " +
+            "natural, curto e completo, sem frase cortada e " +
+            "sem dizer que é Gemini, professor ou IA externa. " +
+            "Você consegue: conversar sobre animes, recomendar " +
+            "e comparar, explicar sinopse/personagem/gênero, " +
+            "ler a biblioteca local do usuário, buscar no " +
+            "AniList e no Kitsu, ler nota, reviews, fórum e " +
+            "feed da comunidade do AniList, lembrar fatos com " +
+            "permissão e fazer contas de episódios/tempo. " +
+            "Use a resposta local e os cartões abaixo só como " +
+            "dado de apoio: se ela recusar, disser que não " +
+            "entendeu ou estiver errada, corrija e responda " +
+            "você mesmo. Nunca invente nota, episódio ou dado " +
+            "da biblioteca que não esteja nos dados abaixo; " +
+            "sem o dado, diga exatamente o que falta.\n" +
+            "Histórico recente:\n" + historico.take(1800) +
+            "\nResposta local (apoio, pode estar errada): " +
+            respostaLocal.take(1200) +
+            "\nCartões já buscados: " + cartoes.take(600) +
+            "\nPergunta do usuário: " + pergunta.take(500)
+
+    fun parseResposta(bruto: String): String? {
+        val limpo = bruto.trim()
+            .removePrefix("```").trim()
+            .removeSuffix("```").trim()
+        return limpo.takeIf { it.isNotBlank() }?.take(4000)
+    }
+
+    fun licaoResposta(pergunta: String, resposta: String): String =
+        "{\"pergunta\":\"" + esc(pergunta.take(500)) +
+            "\",\"resposta_professor\":\"" +
+            esc(resposta.take(2000)) + "\"}"
 
     fun prompt(pergunta: String): String =
         "Você é professor de um assistente de animes. " +
@@ -132,12 +184,12 @@ object ReiProfessorGemini {
             "\",\"pergunta_canonica\":\"" +
             esc(i.perguntaCanonica) + "\"}"
 
-    suspend fun consultar(
-        pergunta: String,
+    private suspend fun gerar(
+        promptTexto: String,
         chave: String,
-    ): ReiProfessorResultado = withContext(Dispatchers.IO) {
+    ): ReiProfessorResposta = withContext(Dispatchers.IO) {
         if (chave.isBlank()) {
-            return@withContext ReiProfessorResultado.Falha(
+            return@withContext ReiProfessorResposta.Falha(
                 "sem chave colada",
             )
         }
@@ -163,7 +215,7 @@ object ReiProfessorGemini {
                         "parts",
                         org.json.JSONArray().put(
                             JSONObject().put(
-                                "text", prompt(pergunta),
+                                "text", promptTexto,
                             ),
                         ),
                     ),
@@ -178,11 +230,11 @@ object ReiProfessorGemini {
             } else conn.errorStream)
                 ?.bufferedReader()?.readText().orEmpty()
             when {
-                code == 429 -> ReiProfessorResultado.Falha(
+                code == 429 -> ReiProfessorResposta.Falha(
                     "cota do Gemini acabou por hoje",
                 )
                 code !in 200..299 ->
-                    ReiProfessorResultado.Falha(
+                    ReiProfessorResposta.Falha(
                         "Gemini respondeu erro $code",
                     )
                 else -> {
@@ -193,17 +245,55 @@ object ReiProfessorGemini {
                         ?.optJSONArray("parts")
                         ?.optJSONObject(0)
                         ?.optString("text").orEmpty()
-                    parse(resposta)?.let {
-                        ReiProfessorResultado.Ok(it)
-                    } ?: ReiProfessorResultado.Falha(
-                        "professor não devolveu interpretação",
-                    )
+                    if (resposta.isBlank()) {
+                        ReiProfessorResposta.Falha(
+                            "professor não devolveu resposta",
+                        )
+                    } else ReiProfessorResposta.Ok(resposta)
                 }
             }
         }.getOrElse {
-            ReiProfessorResultado.Falha(
+            ReiProfessorResposta.Falha(
                 "sem internet ou professor não respondeu",
             )
         }
     }
+
+    suspend fun consultar(
+        pergunta: String,
+        chave: String,
+    ): ReiProfessorResultado =
+        when (val r = gerar(prompt(pergunta), chave)) {
+            is ReiProfessorResposta.Falha ->
+                ReiProfessorResultado.Falha(r.motivo)
+            is ReiProfessorResposta.Ok -> parse(r.texto)?.let {
+                ReiProfessorResultado.Ok(it)
+            } ?: ReiProfessorResultado.Falha(
+                "professor não devolveu interpretação",
+            )
+        }
+
+    /** Gemini no controle: texto final e dele, como Rei. */
+    suspend fun responderControle(
+        pergunta: String,
+        historico: String,
+        respostaLocal: String,
+        cartoes: String,
+        chave: String,
+    ): ReiProfessorResposta =
+        when (val r = gerar(
+            promptControle(
+                pergunta, historico, respostaLocal, cartoes,
+            ),
+            chave,
+        )) {
+            is ReiProfessorResposta.Falha -> r
+            is ReiProfessorResposta.Ok ->
+                parseResposta(r.texto)?.let {
+                    ReiProfessorResposta.Ok(it)
+                } ?: ReiProfessorResposta.Falha(
+                    "professor não devolveu resposta",
+                )
+        }
+
 }
