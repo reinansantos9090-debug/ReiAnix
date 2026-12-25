@@ -481,8 +481,22 @@ object ReiIaTitleGate {
         if (q.isEmpty() || c.isEmpty()) return Score(0.0, false, false)
         if (normalize(query) == normalize(candidate)) return Score(1.0, true, true)
         // Colado == candidato sem espacos ("spyxfamily").
-        if (phonetic(query).replace(" ", "") == phonetic(candidate).replace(" ", "")) {
-            return Score(0.98, true, true)
+        // Igual so na fonetica (letra dobrada colapsada)
+        // nao e exato: "dragon bal" x "Dragon Ball"
+        // valia 0,98 e vencia "Dragon Balx" (0,875) sem
+        // margem. Penaliza pelas edicoes no texto
+        // normalizado, igual ao tokenMatch: perto
+        // continua pergunta (Ambiguous), nunca chute.
+        if (phonetic(query).replace(" ", "") ==
+            phonetic(candidate).replace(" ", "")
+        ) {
+            val nq = normalize(query).replace(" ", "")
+            val nc = normalize(candidate).replace(" ", "")
+            val edits =
+                ReiIaFuzzy.damerauLevenshtein(nq, nc, 3)
+            val penalty = if (edits == 0) 0.0 else
+                edits.toDouble() / max(nq.length, nc.length)
+            return Score(0.98 - penalty, true, true)
         }
         // Palavra pt comum sozinha nunca vira titulo por fuzzy.
         if (q.size == 1 && q[0] in PT_COMMON) return Score(0.0, false, false)
