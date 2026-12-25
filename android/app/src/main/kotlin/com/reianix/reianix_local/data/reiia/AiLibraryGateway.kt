@@ -131,6 +131,9 @@ interface ReiIaGateway {
     // seq22: sinopse pt-BR sem spoiler; null = nao traduzir/inventar.
     suspend fun sinopsePtBr(card: AiAnimeCard): String? = null
 
+    // seq22: sinopse pt-BR sem spoiler; null = nao traduzir/inventar.
+    suspend fun sinopsePtBr(card: AiAnimeCard): String? = null
+
     suspend fun favoritosEColecoes(limit: Int = 8): AiResult<AiFavorites>
 
     suspend fun recomendar(

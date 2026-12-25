@@ -555,7 +555,7 @@
     "onde fica nos ajustes"
    ],
    "status": "verified",
-   "steps": [],
+   "steps": ["Na aba Início, toque no seu avatar para abrir o Perfil.", "Toque em Editar perfil e depois em Papel de parede.", "Em Escolher papel de parede, toque no papel que você quer.", "Confira a prévia e toque em Aplicar papel de parede."],
    "facts": [
     "A aba Ajustes tem: Geral, Player, Metadados e Capas, Dados e Backup, Rede, Contas e Avançado, Pastas e Sobre.",
     "Também há busca de ajustes dentro da tela."

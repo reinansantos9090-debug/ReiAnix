@@ -9349,6 +9349,52 @@ class ReiIaBrainHarnessTest {
         println("HARNESS a15-seq9 PASS")
     }
 
+    // fix-ci2 (run 51763027116): B10 "se ainda nao
+    // saiu, fala logo" continua a nota da temporada
+    // em foco (nunca busca "logo"); "me conta dele"
+    // explica igual a "fala a respeito dele".
+    @Test
+    fun `fix ci2 fala logo e conta dele`() {
+        val gw = FakeGateway()
+        var session = ReiIaSession()
+        val (_, s1) = turn(gw, "nota de One Punch Man", session)
+        session = s1
+        val (_, s2) = turn(gw,
+            "não, a terceira temporada", session)
+        session = s2
+        gw.calls.clear()
+        val (r3, _) = turn(gw,
+            "se ainda não saiu, fala logo", session)
+        assertSemGenerico(r3)
+        assertTrue("B10 fix: ${r3.text} ${gw.calls}",
+            r3.text.contains("terceira", true) &&
+                (r3.text.contains("★") ||
+                    r3.text.contains("ainda não", true)))
+        assertFalse("B10 sem logo titulo: ${r3.text}",
+            r3.text.contains("conheço — logo", true) ||
+                gw.calls.any { it.endsWith(":logo", true) })
+        for (q in listOf(
+            "se ainda nao saiu fala rapidinho",
+            "se nao saiu ainda, conta logo",
+        )) {
+            val (r, _) = turn(gw, q, session)
+            assertTrue("$q -> ${r.text}",
+                r.text.contains("terceira", true))
+        }
+        val gw2 = FakeGateway()
+        gw2.factualCards = listOf(
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+        )
+        val r4 = ask(gw2, "Lord of Mysteries me conta dele")
+        assertTrue("conta dele explica: ${r4.text}",
+            r4.text.contains("Vale a pena", true) &&
+                r4.text.contains("★") &&
+                r4.text.contains(
+                    "comunidade do AniList", true))
+        println("HARNESS fix-ci2 PASS")
+    }
+
     // A15 seq18: comedia romantica nao achata pra romance.
     @Test
     fun `a15 seq18 comedia romantica`() {
