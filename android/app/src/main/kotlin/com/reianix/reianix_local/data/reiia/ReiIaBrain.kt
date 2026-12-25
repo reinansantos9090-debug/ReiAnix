@@ -147,6 +147,9 @@ class ReiIaBrain(
                 it.title + (it.year?.let { a -> " ($a)" } ?: "") +
                     (it.scoreLabel?.let { n -> " $n" } ?: "")
             }
+            ReiProfessorGeminiToggle.definirStatus(
+                "Gemini pensando…",
+            )
             return when (val prof =
                 ReiProfessorGemini.responderControle(
                     rawQuestion, historico, local.text,
@@ -282,7 +285,8 @@ class ReiIaBrain(
             // Professor Gemini (teste): baixa confianca
             // consulta interpretacao, Rei responde de novo
             // com a pergunta canonica e guarda a licao.
-            if (pR6Outer && ReiProfessorGemini.deveConsultar(
+            if (pR6Outer && !professorGrounding &&
+                ReiProfessorGemini.deveConsultar(
                     pR6Result.text,
                     ReiProfessorGeminiToggle.ativo(),
                 )

@@ -95,14 +95,14 @@ class ReiProfessorGeminiTest {
             "{\"name\":\"models/gemini-2.0-flash\"," +
             "\"supportedGenerationMethods\":" +
             "[\"generateContent\"]}," +
-            "{\"name\":\"models/gemini-3.1-flash-lite\"," +
+            "{\"name\":\"models/gemini-3.5-flash-lite\"," +
             "\"supportedGenerationMethods\":" +
             "[\"generateContent\"]}," +
             "{\"name\":\"models/gemini-3.8-flash-image\"," +
             "\"supportedGenerationMethods\":" +
             "[\"generateContent\"]}]}"
         assertEquals(
-            "gemini-3.1-flash-lite",
+            "gemini-3.5-flash-lite",
             ReiProfessorGemini.escolherModeloDaLista(lista),
         )
     }
@@ -121,5 +121,127 @@ class ReiProfessorGeminiTest {
         assertTrue("pergunta_canonica" in licao)
         assertFalse("chave" in licao)
         assertNull(ReiProfessorGemini.parse("sem json"))
+    }
+
+    @Test fun modelosVivosEPayloadThinkingLow() {
+        // 10706: thinking medium padrao + read 30s estourou.
+        assertEquals(
+            listOf(
+                "gemini-3.8-flash",
+                "gemini-3.5-flash-lite",
+            ),
+            ReiProfessorGemini.MODELOS,
+        )
+        assertTrue(
+            ReiProfessorGemini.TIMEOUT_LER_MS >= 60000,
+        )
+        val payload = ReiProfessorGemini.payloadTexto(
+            "quem criou você?",
+        )
+        assertTrue("\"thinkingLevel\":\"low\"" in payload)
+        assertTrue("\"maxOutputTokens\":4096" in payload)
+        assertFalse("temperature" in payload)
+        assertFalse("topP" in payload)
+        assertFalse("thinkingBudget" in payload)
+        assertFalse("minimal" in payload)
+    }
+
+    @Test fun motivoExatoTimeoutRedeEHttp() {
+        val timeout = ReiProfessorGemini.motivoExcecao(
+            java.net.SocketTimeoutException("Read timed out"),
+            "gemini-3.8-flash", 90,
+        )
+        assertTrue("tempo esgotado após 90s" in timeout)
+        assertFalse("sem internet ou professor" in timeout)
+        val dns = ReiProfessorGemini.motivoExcecao(
+            java.net.UnknownHostException("host"),
+            "gemini-3.8-flash", 2,
+        )
+        assertTrue("DNS" in dns)
+        assertTrue(
+            "limite de uso" in ReiProfessorGemini
+                .motivoErro(429, "gemini-3.8-flash"),
+        )
+        assertTrue(
+            "servidor do Google" in ReiProfessorGemini
+                .motivoErro(503, "gemini-3.8-flash"),
+        )
+        assertTrue(
+            "recusou a chave" in ReiProfessorGemini
+                .motivoErro(
+                    400, "gemini-3.8-flash",
+                    "API key not valid. Please pass a " +
+                        "valid API key.",
+                ),
+        )
+    }
+
+    @Test fun fallbackTimeoutE5xxMasNao400() {
+        val ordem = mutableListOf<String>()
+        val ok = ReiProfessorGemini.gerarComTentativas(
+            ReiProfessorGemini.MODELOS,
+            tentar = { modelo ->
+                ordem += modelo
+                if (modelo == "gemini-3.8-flash") {
+                    ReiProfessorGemini.Tentativa(
+                        -1,
+                        ReiProfessorResposta.Falha(
+                            "tempo esgotado após 90s",
+                        ),
+                    )
+                } else {
+                    ReiProfessorGemini.Tentativa(
+                        200,
+                        ReiProfessorResposta.Ok("Sou o Rei."),
+                    )
+                }
+            },
+        )
+        assertTrue(ok is ReiProfessorResposta.Ok)
+        assertEquals(ReiProfessorGemini.MODELOS, ordem)
+        var chamadas = 0
+        val falha400 = ReiProfessorGemini
+            .gerarComTentativas(
+                ReiProfessorGemini.MODELOS,
+                tentar = {
+                    chamadas++
+                    ReiProfessorGemini.Tentativa(
+                        400,
+                        ReiProfessorResposta.Falha(
+                            "o Google recusou o pedido",
+                        ),
+                    )
+                },
+            )
+        assertEquals(1, chamadas)
+        assertTrue(falha400 is ReiProfessorResposta.Falha)
+        assertTrue(ReiProfessorGemini.deveTentarProximo(503))
+        assertTrue(ReiProfessorGemini.deveTentarProximo(429))
+        assertFalse(ReiProfessorGemini.deveTentarProximo(403))
+    }
+
+    @Test fun chaveNuncaEmMotivoDiagnosticoOuUrl() {
+        val sentinela = "CHAVE-SENTINELA-123"
+        val motivo = ReiProfessorGemini.motivoErro(
+            400, "gemini-3.8-flash",
+            "erro com $sentinela dentro", sentinela,
+        )
+        assertFalse(sentinela in motivo)
+        val diag = ReiProfessorGemini.diagnostico(
+            "gemini-3.8-flash", -1, 90000,
+            "SocketTimeoutException $sentinela", sentinela,
+        )
+        assertFalse(sentinela in diag)
+        assertTrue("tempo_ms" in diag)
+        assertFalse(
+            sentinela in ReiProfessorGemini
+                .urlModelo("gemini-3.8-flash"),
+        )
+        assertEquals(
+            sentinela,
+            ReiProfessorGemini.sanitizarChave(
+                " CHAVE-SENTINELA-123\n",
+            ),
+        )
     }
 }

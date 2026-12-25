@@ -1,14 +1,20 @@
 package com.reianix.reianix_local.data.reiia
 
 import com.reianix.reianix_local.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 /**
  * Professor Gemini (teste, ordem Reinan 2026-12-25): segundo
@@ -30,6 +36,7 @@ object ReiProfessorGeminiToggle {
     val status: StateFlow<String> = _status.asStateFlow()
     @Volatile var chave: String = ""
     @Volatile var licoes: List<String> = emptyList()
+    @Volatile var diagnosticos: List<String> = emptyList()
     fun definir(valor: Boolean) { _ligado.value = valor }
     fun definirStatus(valor: String) { _status.value = valor }
     fun ativo(buildType: String = BuildConfig.BUILD_TYPE): Boolean =
@@ -37,7 +44,11 @@ object ReiProfessorGeminiToggle {
     fun registrarLicao(licao: String) {
         licoes = (licoes + licao).takeLast(500)
     }
-    fun exportarLicoes(): String = licoes.joinToString("\n")
+    fun registrarDiagnostico(diag: String) {
+        diagnosticos = (diagnosticos + diag).takeLast(100)
+    }
+    fun exportarLicoes(): String =
+        (licoes + diagnosticos).joinToString("\n")
 }
 
 data class ReiInterpretacao(
@@ -70,35 +81,138 @@ object ReiProfessorGemini {
      */
     val MODELOS: List<String> = listOf(
         "gemini-3.8-flash",
-        "gemini-3.6-flash",
-        "gemini-3.1-flash-lite",
-        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
     )
+
+    // 10706: readTimeout 30s + thinking padrao medium do
+    // 3.8 = excecao generica no A15. Agora thinking low e
+    // espera generosa; status mostra Gemini pensando.
+    const val TIMEOUT_CONECTAR_MS = 15000
+    const val TIMEOUT_LER_MS = 90000
 
     fun urlModelo(modelo: String): String =
         "https://generativelanguage.googleapis.com" +
             "/v1beta/models/" + modelo + ":generateContent"
 
+    fun sanitizarChave(chave: String): String =
+        chave.filterNot { it.isWhitespace() }
+
+    fun redigir(texto: String, chave: String): String {
+        val limpa = sanitizarChave(chave)
+        return if (limpa.isBlank()) texto
+        else texto.replace(limpa, "[chave oculta]")
+    }
+
     fun motivoErro(
         code: Int,
         modelo: String,
         detalhe: String = "",
+        chave: String = "",
     ): String {
-        val extra = detalhe.trim().take(160)
-            .takeIf { it.isNotBlank() }
+        val extra = redigir(detalhe.trim(), chave)
+            .take(160).takeIf { it.isNotBlank() }
             ?.let { " Detalhe do Google: $it" }.orEmpty()
         return when (code) {
             404 -> "modelo $modelo não existe ou foi " +
                 "desligado pelo Google (erro 404); não é " +
                 "problema da sua chave.$extra"
-            400, 403 -> "o Google recusou a chave ou o " +
-                "pedido (erro $code) no modelo $modelo.$extra"
-            429 -> "cota do Gemini acabou por hoje " +
-                "(erro 429, modelo $modelo).$extra"
+            400 -> if ("API key not valid" in detalhe) {
+                "o Google recusou a chave colada " +
+                    "(erro 400, modelo $modelo).$extra"
+            } else {
+                "o Google recusou o pedido enviado " +
+                    "(erro 400, modelo $modelo).$extra"
+            }
+            403 -> "chave sem permissão ou projeto " +
+                "restrito no Google (erro 403, " +
+                "modelo $modelo).$extra"
+            429 -> "limite de uso do Gemini atingido " +
+                "agora (erro 429, modelo $modelo); " +
+                "pode ser por minuto ou por dia.$extra"
+            500, 502, 503, 504 -> "servidor do Google " +
+                "falhou ou está sobrecarregado " +
+                "(erro $code, modelo $modelo).$extra"
             else -> "Gemini respondeu erro $code no " +
                 "modelo $modelo.$extra"
         }
     }
+
+    /** Motivo EXATO de excecao, nunca generico. */
+    fun motivoExcecao(
+        e: Throwable,
+        modelo: String,
+        segundos: Long,
+        chave: String = "",
+    ): String {
+        val detalhe = redigir(
+            e.message.orEmpty().trim(), chave,
+        ).take(120).takeIf { it.isNotBlank() }
+            ?.let { " ($it)" }.orEmpty()
+        return when (e) {
+            is SocketTimeoutException ->
+                "tempo esgotado após ${segundos}s " +
+                    "esperando o modelo $modelo responder" +
+                    detalhe
+            is UnknownHostException ->
+                "sem internet ou DNS não resolveu o " +
+                    "endereço do Google (modelo $modelo)" +
+                    detalhe
+            is SSLException ->
+                "falha de conexão segura (SSL) com o " +
+                    "Google (modelo $modelo)$detalhe"
+            is ConnectException ->
+                "não conseguiu conectar no Google " +
+                    "(modelo $modelo)$detalhe"
+            is IOException ->
+                "falha de rede ${e.javaClass.simpleName} " +
+                    "falando com o Google " +
+                    "(modelo $modelo)$detalhe"
+            else ->
+                "erro inesperado ${e.javaClass.simpleName} " +
+                    "no professor (modelo $modelo)$detalhe"
+        }
+    }
+
+    /** Fallback so onde outro modelo pode resolver. */
+    fun deveTentarProximo(code: Int): Boolean =
+        code in setOf(404, 429, 500, 502, 503, 504, -1)
+
+    fun payloadTexto(promptTexto: String): String =
+        "{\"contents\":[{\"role\":\"user\"," +
+            "\"parts\":[{\"text\":\"" +
+            escJson(promptTexto) + "\"}]}]," +
+            "\"generationConfig\":{" +
+            "\"maxOutputTokens\":4096," +
+            "\"thinkingConfig\":{" +
+            "\"thinkingLevel\":\"low\"}}"
+
+    private fun escJson(v: String): String = buildString {
+        for (c in v) when (c) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> if (c.code < 0x20) {
+                append("\\u%04x".format(c.code))
+            } else append(c)
+        }
+    }
+
+    fun diagnostico(
+        modelo: String,
+        code: Int,
+        tempoMs: Long,
+        detalhe: String,
+        chave: String = "",
+    ): String =
+        "{\"diagnostico_professor\":true," +
+            "\"modelo\":\"" + esc(modelo) +
+            "\",\"http\":" + code +
+            ",\"tempo_ms\":" + tempoMs +
+            ",\"detalhe\":\"" +
+            esc(redigir(detalhe.take(240), chave)) +
+            "\"}"
 
     /** Escolhe modelo flash de texto da lista oficial. */
     fun escolherModeloDaLista(json: String): String? {
@@ -244,139 +358,235 @@ object ReiProfessorGemini {
             "\",\"pergunta_canonica\":\"" +
             esc(i.perguntaCanonica) + "\"}"
 
-    private data class Tentativa(
+    internal data class Tentativa(
         val code: Int,
         val resultado: ReiProfessorResposta,
+        val diagnostico: String = "",
     )
 
     private fun gerarNoModelo(
         promptTexto: String,
-        chave: String,
+        chaveBruta: String,
         modelo: String,
     ): Tentativa {
-        val conn = URL(urlModelo(modelo))
-            .openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        conn.doOutput = true
-        conn.setRequestProperty(
-            "Content-Type", "application/json",
-        )
-        // Chave so no cabecalho, nunca na URL/log.
-        conn.setRequestProperty("x-goog-api-key", chave)
-        val body = JSONObject().put(
-            "contents",
-            org.json.JSONArray().put(
-                JSONObject().put(
-                    "parts",
-                    org.json.JSONArray().put(
-                        JSONObject().put(
-                            "text", promptTexto,
-                        ),
+        val chave = sanitizarChave(chaveBruta)
+        val inicio = System.currentTimeMillis()
+        fun tempo() = System.currentTimeMillis() - inicio
+        return try {
+            val conn = URL(urlModelo(modelo))
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = TIMEOUT_CONECTAR_MS
+            conn.readTimeout = TIMEOUT_LER_MS
+            conn.doOutput = true
+            conn.setRequestProperty(
+                "Content-Type", "application/json",
+            )
+            // Chave so no cabecalho, nunca na URL/log.
+            conn.setRequestProperty("x-goog-api-key", chave)
+            conn.outputStream.use {
+                it.write(
+                    payloadTexto(promptTexto)
+                        .toByteArray(Charsets.UTF_8),
+                )
+            }
+            val code = conn.responseCode
+            val texto = (if (code in 200..299) {
+                conn.inputStream
+            } else conn.errorStream)
+                ?.bufferedReader()?.readText().orEmpty()
+            if (code !in 200..299) {
+                val detalhe = runCatching {
+                    JSONObject(texto)
+                        .optJSONObject("error")
+                        ?.optString("message").orEmpty()
+                }.getOrDefault("")
+                val motivo = motivoErro(
+                    code, modelo, detalhe, chave,
+                )
+                Tentativa(
+                    code,
+                    ReiProfessorResposta.Falha(motivo),
+                    diagnostico(
+                        modelo, code, tempo(), motivo, chave,
                     ),
-                ),
-            ),
-        ).toString()
-        conn.outputStream.use {
-            it.write(body.toByteArray(Charsets.UTF_8))
-        }
-        val code = conn.responseCode
-        val texto = (if (code in 200..299) {
-            conn.inputStream
-        } else conn.errorStream)
-            ?.bufferedReader()?.readText().orEmpty()
-        if (code !in 200..299) {
-            val detalhe = runCatching {
-                JSONObject(texto)
-                    .optJSONObject("error")
-                    ?.optString("message").orEmpty()
-            }.getOrDefault("")
-            return Tentativa(
-                code,
-                ReiProfessorResposta.Falha(
-                    motivoErro(code, modelo, detalhe),
+                )
+            } else {
+                val candidato = JSONObject(texto)
+                    .optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                val partes = candidato
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                val resposta = buildString {
+                    if (partes != null) {
+                        for (i in 0 until partes.length()) {
+                            append(
+                                partes.optJSONObject(i)
+                                    ?.optString("text")
+                                    .orEmpty(),
+                            )
+                        }
+                    }
+                }
+                val fim = candidato
+                    ?.optString("finishReason").orEmpty()
+                if (resposta.isBlank()) {
+                    val motivo = "professor devolveu " +
+                        "resposta vazia (modelo $modelo" +
+                        (if (fim.isNotBlank()) {
+                            ", fim: $fim"
+                        } else "") + ")"
+                    Tentativa(
+                        code,
+                        ReiProfessorResposta.Falha(motivo),
+                        diagnostico(
+                            modelo, code, tempo(),
+                            motivo, chave,
+                        ),
+                    )
+                } else {
+                    Tentativa(
+                        code,
+                        ReiProfessorResposta.Ok(resposta),
+                        diagnostico(
+                            modelo, code, tempo(),
+                            "ok", chave,
+                        ),
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val motivo = motivoExcecao(
+                e, modelo, tempo() / 1000, chave,
+            )
+            Tentativa(
+                -1,
+                ReiProfessorResposta.Falha(motivo),
+                diagnostico(
+                    modelo, -1, tempo(),
+                    e.javaClass.simpleName + ": " + motivo,
+                    chave,
                 ),
             )
         }
-        val resposta = JSONObject(texto)
-            .optJSONArray("candidates")
-            ?.optJSONObject(0)
-            ?.optJSONObject("content")
-            ?.optJSONArray("parts")
-            ?.optJSONObject(0)
-            ?.optString("text").orEmpty()
-        return Tentativa(
-            code,
-            if (resposta.isBlank()) {
-                ReiProfessorResposta.Falha(
-                    "professor não devolveu resposta " +
-                        "(modelo $modelo)",
-                )
-            } else ReiProfessorResposta.Ok(resposta),
-        )
     }
 
     private fun listarModeloDisponivel(
-        chave: String,
-    ): String? = runCatching {
-        val conn = URL(
-            "https://generativelanguage.googleapis.com" +
-                "/v1beta/models",
-        ).openConnection() as HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        conn.setRequestProperty("x-goog-api-key", chave)
-        if (conn.responseCode !in 200..299) {
-            null
-        } else {
-            escolherModeloDaLista(
-                conn.inputStream.bufferedReader()
-                    .readText(),
+        chaveBruta: String,
+    ): String? {
+        val chave = sanitizarChave(chaveBruta)
+        return try {
+            val conn = URL(
+                "https://generativelanguage.googleapis.com" +
+                    "/v1beta/models",
+            ).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = TIMEOUT_CONECTAR_MS
+            conn.readTimeout = 30000
+            conn.setRequestProperty("x-goog-api-key", chave)
+            if (conn.responseCode !in 200..299) {
+                null
+            } else {
+                escolherModeloDaLista(
+                    conn.inputStream.bufferedReader()
+                        .readText(),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ReiProfessorGeminiToggle.registrarDiagnostico(
+                diagnostico(
+                    "lista-modelos", -1, 0,
+                    e.javaClass.simpleName, chave,
+                ),
             )
+            null
         }
-    }.getOrNull()
+    }
+
+    /**
+     * Loop de fallback testavel: timeout/excecao/404/429/
+     * 5xx tentam o proximo modelo vivo; 400/403 param na
+     * hora (outro modelo nao conserta chave/pedido).
+     */
+    internal fun gerarComTentativas(
+        modelos: List<String>,
+        tentar: (String) -> Tentativa,
+        aoDiagnosticar: (String) -> Unit = {},
+    ): ReiProfessorResposta {
+        var ultima: ReiProfessorResposta.Falha? = null
+        val tentativas = mutableListOf<String>()
+        for (modelo in modelos) {
+            val t = tentar(modelo)
+            if (t.diagnostico.isNotBlank()) {
+                aoDiagnosticar(t.diagnostico)
+            }
+            when (val r = t.resultado) {
+                is ReiProfessorResposta.Ok -> return r
+                is ReiProfessorResposta.Falha -> {
+                    tentativas += modelo + " -> " +
+                        if (t.code == -1) {
+                            "exceção"
+                        } else "HTTP " + t.code
+                    ultima = r
+                    if (!deveTentarProximo(t.code)) {
+                        return r
+                    }
+                }
+            }
+        }
+        val base = ultima?.motivo
+            ?: "professor não respondeu"
+        return ReiProfessorResposta.Falha(
+            base + " Tentativas: " +
+                tentativas.joinToString("; ") + ".",
+        )
+    }
 
     private suspend fun gerar(
         promptTexto: String,
         chave: String,
     ): ReiProfessorResposta = withContext(Dispatchers.IO) {
-        if (chave.isBlank()) {
+        if (sanitizarChave(chave).isBlank()) {
             return@withContext ReiProfessorResposta.Falha(
                 "sem chave colada",
             )
         }
-        runCatching {
-            var ultima: ReiProfessorResposta =
-                ReiProfessorResposta.Falha(
-                    "professor não respondeu",
-                )
-            // 404 = modelo desligado/inexistente: tenta o
-            // proximo modelo valido, sem culpar a chave.
-            for (modelo in MODELOS) {
-                val t = gerarNoModelo(
-                    promptTexto, chave, modelo,
-                )
-                if (t.code != 404) {
-                    return@runCatching t.resultado
-                }
-                ultima = t.resultado
-            }
-            // Todos conhecidos deram 404: pergunta ao Google
-            // quais modelos existem pra esta chave.
+        ReiProfessorGeminiToggle.definirStatus(
+            "Gemini pensando…",
+        )
+        val r = gerarComTentativas(
+            MODELOS,
+            tentar = { modelo ->
+                gerarNoModelo(promptTexto, chave, modelo)
+            },
+            aoDiagnosticar = {
+                ReiProfessorGeminiToggle
+                    .registrarDiagnostico(it)
+            },
+        )
+        // Todos vivos deram 404: pergunta ao Google quais
+        // modelos existem pra esta chave e tenta um novo.
+        if (r is ReiProfessorResposta.Falha &&
+            "erro 404" in r.motivo
+        ) {
             val daLista = listarModeloDisponivel(chave)
             if (daLista != null && daLista !in MODELOS) {
-                return@runCatching gerarNoModelo(
+                val t = gerarNoModelo(
                     promptTexto, chave, daLista,
-                ).resultado
+                )
+                if (t.diagnostico.isNotBlank()) {
+                    ReiProfessorGeminiToggle
+                        .registrarDiagnostico(t.diagnostico)
+                }
+                return@withContext t.resultado
             }
-            ultima
-        }.getOrElse {
-            ReiProfessorResposta.Falha(
-                "sem internet ou professor não respondeu",
-            )
         }
+        r
     }
 
     suspend fun consultar(
