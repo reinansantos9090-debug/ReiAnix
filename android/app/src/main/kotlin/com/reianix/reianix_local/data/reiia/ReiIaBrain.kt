@@ -21877,6 +21877,11 @@ class ReiIaBrain(
         // PASS devolve null e o dispatch atual segue intacto.
         clauseGateReply(q, session, quotedTitle)
             ?.let { return it }
+        // frente4 slots: Passar=null, Clarificar=pergunta com
+        // chips, Executar=rota canonica. Anti-sequestro ja veio
+        // da frente1 (mesma extracao, sem duplicar executor).
+        slotGateReply(q, rawQuestion, quotedTitle, session)
+            ?.let { return it }
         // pAJ: direct chamada com contexto inteiro.
         // Quebra anti-VerifyError: meio dispatch em funcao local.
         suspend fun dispatchMeio(): ReiIaReply? {
@@ -26081,6 +26086,243 @@ class ReiIaBrain(
      * prefixo: postar/comentar precisa de conta lá no AniList, e a
      * recusa de escrita do miolo já explica isso.
      */
+    // p04: normalizacao do dispatch extraida sem mudar
+    // comportamento (antes inline em replyDispatchInner): janela
+    // pK, titulo entre aspas como fronteira explicita, tokens com
+    // maiuscula protegidos, titulo solto sem correcao de intencao.
+    // Devolve (q, quotedTitle, bareTerm); bareTerm segue usado no
+    // dispatch. Uma so normalizacao p/ gate e anti-sequestro.
+    private fun slotGateNormalizar(
+        rawQuestion: String,
+    ): Triple<String, String?, String?> {
+        val q0 = ReiIaFuzzy.unglueIntentPhrase(
+            normalizeInformal(pKWindow(rawQuestion)),
+        ) ?: normalizeInformal(pKWindow(rawQuestion))
+        val quotedTitle = (Regex("\"([^\"]{2,120})\"|“([^”]{2,120})”")
+            .find(rawQuestion)?.groupValues?.drop(1)
+            ?.firstOrNull { it.isNotBlank() }
+            ?: Regex(
+                """(?<![A-Za-zÀ-ÿ])'((?:[^']|'(?=[A-Za-zÀ-ÿ])){2,120})'(?![A-Za-zÀ-ÿ])""",
+            ).find(rawQuestion)?.groupValues?.get(1))
+            ?.takeUnless {
+                Regex(
+                    """\be\s+(manda|mostra|recomenda|indica|sugere|separa)\b""",
+                ).containsMatchIn(normalizeInformal(it))
+            }
+        val allCaps = rawQuestion.none { it.isLowerCase() }
+        val protectedTokens = (if (allCaps) emptySet() else
+            rawQuestion.split(Regex("\\s+")).drop(1)
+                .filter { tok -> tok.any { it.isUpperCase() } }
+                .map { normalizeInformal(it) }
+                .filter { it.isNotBlank() }
+                .filter { ReiIaFuzzy.intentTypoOf(it) == null }
+                .toSet()) +
+            (quotedTitle?.let { normalizeInformal(it).split(" ") }
+                ?: emptyList())
+        val bareTerm = ReiIaFuzzy.bareTitleTerm(q0)
+        val q = if (bareTerm != null) q0
+            else ReiIaFuzzy.correctIntentTokens(
+                q0, protectedTokens,
+            ).corrected
+        return Triple(q, quotedTitle, bareTerm)
+    }
+
+    // p04: extracao unica dos slots (gate e anti-sequestro chamam
+    // esta; extratores existentes entram como parametro, o portao
+    // puro nao arrasta o cerebro).
+    private fun extrairSlotsGate(
+        q: String,
+        rawQuestion: String,
+        quotedTitle: String?,
+        session: ReiIaSession,
+    ): SlotsExplicitos = ReiIaSlotGate.extrair(
+        q = q,
+        raw = rawQuestion,
+        quotedTitle = quotedTitle,
+        alias = ReiIaFuzzy.aliasInPhrase(q),
+        tituloPadrao = { kind -> extractCommunityTitle(q, kind) },
+        tituloResidual = extractTitleResidual(q),
+        ctxTitulo = session.context.communityTitle
+            ?: session.context.focusTitle
+            ?: session.focusTitle,
+    )
+
+    // p04: mapa SlotsExplicitos -> ExplicitSlots p/ a conferencia
+    // anti-sequestro. Titulo so ALTA (sem aspas tambem entra: e o
+    // print); multi-kind/opiniao fora da conferencia de kind;
+    // multi/escrita sem veto (so Y negado preservado); quantidade
+    // so sem kind de comunidade.
+    private fun slotGateExplicitSlots(
+        rawQuestion: String,
+        session: ReiIaSession,
+        frame: CorrectionFrame?,
+    ): ExplicitSlots {
+        val (q, quotedTitle, _) = slotGateNormalizar(rawQuestion)
+        val slots = extrairSlotsGate(q, rawQuestion, quotedTitle, session)
+        val rejected = slots.correcao?.errado ?: frame?.rejected
+        if (slots.escrita || slots.multiIntencao) {
+            return ExplicitSlots(
+                rejected = rejected,
+                rejectedGenre = frame?.rejectedGenre,
+            )
+        }
+        val comunidade = slots.kinds intersect setOf(
+            SlotKind.NOTA, SlotKind.REVIEW, SlotKind.FORUM,
+            SlotKind.FEED, SlotKind.GERAL, SlotKind.EPISODIO,
+        )
+        val kind = if (comunidade.size == 1) {
+            when (comunidade.first()) {
+                SlotKind.NOTA -> "nota"
+                SlotKind.REVIEW -> "review"
+                SlotKind.FORUM, SlotKind.EPISODIO -> "forum"
+                SlotKind.FEED -> "feed"
+                else -> "comunidade"
+            }
+        } else {
+            null
+        }
+        val source = when (slots.fonte) {
+            SlotFonte.COMUNIDADE_ANILIST -> "anilist"
+            SlotFonte.BIBLIOTECA -> "library"
+            // Kind de comunidade implica fonte comunidade (01
+            // 2.3.3): nota respondida da biblioteca e sequestro.
+            SlotFonte.NEUTRA ->
+                if (comunidade.isNotEmpty()) "anilist" else null
+        }
+        return ExplicitSlots(
+            kind = frame?.newKind ?: kind,
+            source = frame?.newSource ?: source,
+            title = slots.titulo?.takeIf {
+                slots.tituloConfianca == TituloConfianca.ALTA
+            },
+            rejected = rejected,
+            rejectedGenre = frame?.rejectedGenre,
+            quantity = if (comunidade.isEmpty()) {
+                parseQuantity(q)?.takeIf { it in 1..99 }
+            } else {
+                null
+            },
+        )
+    }
+
+    // p04: chamada fina do portao. So traduz DecisaoPortao -> rota
+    // existente; sem texto de conteudo novo alem de clarificacao/
+    // confirmacao curta do proprio portao.
+    private suspend fun slotGateReply(
+        q: String,
+        rawQuestion: String,
+        quotedTitle: String?,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val slots = extrairSlotsGate(q, rawQuestion, quotedTitle, session)
+        return when (val d = ReiIaSlotGate.decidir(slots)) {
+            // Passar identico: dispatch atual segue intacto.
+            is DecisaoPortao.Passar -> null
+            // Clarificar identico: contexto preservado (context =
+            // null), chip canonico fecha o slot no proximo turno,
+            // nenhuma busca neste turno.
+            is DecisaoPortao.Clarificar -> ReiIaReply(
+                text = d.pergunta,
+                chips = d.chips,
+            )
+            is DecisaoPortao.Executar -> {
+                // Titulo novo explicito mata o contexto velho:
+                // proibido cair p/ o anime anterior.
+                val novo = d.slots.tituloNovo
+                val sessao = if (novo) {
+                    session.copy(
+                        focusTitle = null,
+                        focusAnimeId = null,
+                        pendingCandidates = emptyList(),
+                        context = session.context.copy(
+                            communityTitle = null,
+                            communityAniListId = null,
+                            communityKind = null,
+                            communityEpisode = null,
+                            communityShown = 0,
+                            communityGeneral = false,
+                            focusTitle = null,
+                            focusAnimeId = null,
+                            seedTitle = null,
+                            pendingCandidates = emptyList(),
+                        ),
+                    )
+                } else {
+                    session
+                }
+                val correcao = d.slots.correcao
+                if (correcao == null) {
+                    // Executar identico: frase ORIGINAL na rota
+                    // canonica; null da rota cai no dispatch normal.
+                    when (d.rota) {
+                        Rota.COMUNIDADE ->
+                            communityReply(q, sessao, quotedTitle)
+                        Rota.OPINIAO ->
+                            opinionReply(q, sessao, quotedTitle)
+                    }
+                } else {
+                    slotGateCorrecao(q, correcao, d, sessao)
+                }
+            }
+        }
+    }
+
+    // p04: frame de correcao de entidade — reexecuta o pedido
+    // anterior trocando a entidade (kind/nuance preservados); sem
+    // pedido anterior, frase atual com o certo; sem kind, confirma
+    // curto + chips canonicos. Desculpa 1x, Y nunca e assunto.
+    private suspend fun slotGateCorrecao(
+        q: String,
+        correcao: CorrecaoFrame,
+        d: DecisaoPortao.Executar,
+        sessao: ReiIaSession,
+    ): ReiIaReply? {
+        val certo = correcao.certo
+        val pedidoAnterior = sessao.history
+            .lastOrNull { it.fromUser }?.text
+        val qReexecutar = when {
+            pedidoAnterior != null && correcao.errado != null &&
+                normalizeInformal(pedidoAnterior)
+                    .contains(correcao.errado, ignoreCase = true) ->
+                normalizeInformal(pedidoAnterior).replace(
+                    correcao.errado, certo, ignoreCase = true,
+                )
+            d.slots.kinds.isNotEmpty() && correcao.errado != null ->
+                q.replace(correcao.errado, certo, ignoreCase = true)
+            d.slots.kinds.isNotEmpty() -> q
+            else -> null
+        }
+        if (qReexecutar == null) {
+            return ReiIaReply(
+                text = "Foi mal, $certo então. Quer a nota, " +
+                    "as reviews ou se presta?",
+                chips = listOf(
+                    ReiIaSlotGate.fraseCanonica(
+                        SlotKind.NOTA, certo, aspas = true,
+                    ),
+                    ReiIaSlotGate.fraseCanonica(
+                        SlotKind.REVIEW, certo, aspas = true,
+                    ),
+                    ReiIaSlotGate.fraseCanonica(
+                        SlotKind.OPINIAO_TITULO, certo, aspas = true,
+                    ),
+                ),
+                clearFocus = true,
+            )
+        }
+        val inner = when (d.rota) {
+            Rota.COMUNIDADE ->
+                communityReply(qReexecutar, sessao, certo)
+            Rota.OPINIAO -> opinionReply(qReexecutar, sessao, certo)
+        } ?: return null
+        val comDesculpa = if (inner.text.startsWith("Foi mal", true)) {
+            inner
+        } else {
+            inner.copy(text = "Foi mal, $certo então. " + inner.text)
+        }
+        return comDesculpa.copy(memoryProposal = null)
+    }
+
     private suspend fun communityReply(
         q: String,
         session: ReiIaSession,

@@ -8536,4 +8536,228 @@ class ReiIaBrainHarnessTest {
                 rn.text.contains("AniList", true))
         println("HARNESS anti-sequestro PASS")
     }
+// =====================================================================
+// Frente 4/10 — testes do wiring SlotGate + anti-sequestro.
+// Colar em ReiIaBrainHarnessTest.kt antes do } final da classe, ao
+// lado dos prints existentes (:7026 titulo novo, :7109 pessoal fala),
+// que continuam obrigatorios e verdes. Assercao de ROTA pelas calls
+// do FakeGateway, nao so texto. Nenhuma frase de held-out aqui:
+// prints reais ja no repo + parafrases de treino (01/04/05).
+// =====================================================================
+
+    // Executar: kind+titulo explicito roda na rota canonica antes
+    // das Partes; titulo novo mata contexto; principal vence
+    // derivado nao pedido mesmo com Especiais na biblioteca fake.
+    @Test
+    fun `slotgate executar comunidade titulo novo principal`() {
+        val gw = FakeGateway()
+        gw.local = listOf(
+            AiAnimeCard(7, "Lord of Mysteries Especiais",
+                2026, listOf("Fantasy"), "8.3"),
+        )
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "OSHI NO KO", 2023,
+                listOf("Drama"), "8.4", aniListId = 1),
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw, "Oshi no Ko é bom mesmo?", session)
+        session = s1
+        assertTrue("oshi opiniao: ${r1.text}",
+            r1.text.contains("OSHI NO KO", true))
+        // Sequencia dos prints, encadeada numa sessao so.
+        gw.calls.clear()
+        val (r2, s2) = turn(gw,
+            "Lord of Mysteries oque o pessoal fala. a respeito",
+            session)
+        session = s2
+        assertTrue("comunidade chamada: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("forum:") || it.startsWith("reviews:") ||
+                    it.startsWith("nota:") || it.startsWith("feed:")
+            })
+        assertFalse("sem biblioteca: ${r2.text}",
+            r2.text.contains("na sua biblioteca", true))
+        assertFalse("sem especiais: ${r2.text} ${r2.cards}",
+            r2.text.contains("Especiais", true) ||
+                r2.cards.any { it.title.contains("Especiais", true) })
+        assertFalse("sem oshi velho: ${r2.text}",
+            r2.text.contains("mesmo OSHI", true))
+        // Kind trocado, mesmo titulo novo vencendo contexto.
+        for (q in listOf(
+            "qual a nota de Frieren?",
+            "e as reviews de Frieren, o que dizem?",
+            "tem discussão do episódio final de Frieren no fórum?",
+        )) {
+            gw.calls.clear()
+            val (r, s) = turn(gw, q, session)
+            session = s
+            assertTrue("$q rota frieren: ${gw.calls}",
+                gw.calls.any { it.contains("frieren", true) })
+            assertFalse("$q preso no lord: ${r.text}",
+                r.text.contains("mesmo Lord", true))
+        }
+        println("HARNESS slotgate-executar PASS")
+    }
+
+    // Clarificar: contradicao de fonte e kind sem titulo/sem foco
+    // perguntam com chips canonicos e NAO buscam neste turno; o chip
+    // fecha o slot e o gate executa no turno seguinte.
+    @Test
+    fun `slotgate clarificar contradicao e sem titulo`() {
+        val gw = FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        gw.calls.clear()
+        val (r1, s1) = turn(gw,
+            "qual a nota de Frieren na minha biblioteca?", session)
+        session = s1
+        assertTrue("nomeia as duas fontes: ${r1.text}",
+            r1.text.contains("comunidade do AniList", true) &&
+                r1.text.contains("biblioteca", true))
+        assertTrue("chips canonicos: ${r1.chips}",
+            r1.chips.size >= 2)
+        assertFalse("nenhuma busca no clarificar: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("nota:") || it.startsWith("reviews:") ||
+                    it.startsWith("forum:")
+            })
+        // Chip de comunidade executa pelo proprio gate.
+        val chip = r1.chips.first {
+            it.contains("comunidade do AniList", true)
+        }
+        gw.calls.clear()
+        val (r2, s2) = turn(gw, chip, session)
+        session = s2
+        assertTrue("chip executou nota: ${gw.calls} ${r2.text}",
+            gw.calls.any { it.startsWith("nota:") })
+        // Kind sem titulo e sem foco: pergunta, nao chuta.
+        gw.calls.clear()
+        val (r3, _) = turn(gw, "qual a nota?", ReiIaSession())
+        assertTrue("pede o anime: ${r3.text}",
+            r3.text.contains("qual anime", true))
+        assertFalse("sem busca: ${gw.calls}",
+            gw.calls.any { it.startsWith("nota:") })
+        println("HARNESS slotgate-clarificar PASS")
+    }
+
+    // Passar identico: o gate NAO rouba multi, escrita, genero,
+    // factual sem kind, substring, continuacao com foco.
+    @Test
+    fun `slotgate passar nao rouba`() {
+        val gw = FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        // Substring: "nota" dentro de "anotei" nao vira kind.
+        gw.calls.clear()
+        val (r1, s1) = turn(gw,
+            "anotei aqui, depois vejo Frieren", session)
+        session = s1
+        assertFalse("anotei sem comunidade: ${gw.calls}",
+            gw.calls.any { it.startsWith("nota:") })
+        // Factual sem kind segue no factual.
+        val (r2, s2) = turn(gw,
+            "quantos episódios tem Frieren?", session)
+        session = s2
+        assertTrue("factual frieren: ${r2.text}",
+            r2.text.contains("Frieren", true))
+        // Escrita: recusa fase 1, nunca finge que postou.
+        val (r3, s3) = turn(gw,
+            "posta no fórum que Frieren é bom", session)
+        session = s3
+        assertFalse("nao postou: ${r3.text}",
+            r3.text.contains("postei", true))
+        // Genero: recomendacao, zero comunidade.
+        gw.calls.clear()
+        val (r4, s4) = turn(gw,
+            "me indica um romance curtinho", session)
+        session = s4
+        assertFalse("genero sem comunidade: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("nota:") || it.startsWith("forum:")
+            })
+        // Continuacao com foco vivo: nao pede titulo de novo.
+        val (r5, s5) = turn(gw, "qual a nota de Frieren?", session)
+        session = s5
+        val (r6, _) = turn(gw, "e as reviews?", session)
+        assertFalse("continuacao sem pedir titulo: ${r6.text}",
+            r6.text.contains("de qual anime", true))
+        println("HARNESS slotgate-passar PASS")
+    }
+
+    // Correcao de entidade antes das Partes: desculpa 1x + busca do
+    // certo na mesma mensagem; Y negado nunca e assunto/card.
+    @Test
+    fun `slotgate correcao entidade reexecuta`() {
+        val gw = FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw,
+            "o que o pessoal fala de Lord of Mysteries?", session)
+        session = s1
+        gw.calls.clear()
+        val (r2, _) = turn(gw,
+            "falei Lord of Mysteries nao Loid of Mysteries", session)
+        assertTrue("desculpa: ${r2.text}",
+            r2.text.contains("Foi mal"))
+        assertEquals("desculpa 1x: ${r2.text}", 1,
+            r2.text.split("Foi mal").size - 1)
+        assertTrue("lord de novo: ${r2.text} ${gw.calls}",
+            r2.text.contains("Lord of Mysteries", true) ||
+                gw.calls.any { it.contains("lord", true) })
+        assertFalse("sem card nada-ver: ${r2.cards}",
+            r2.cards.any { it.title.contains("Frieren", true) })
+        println("HARNESS slotgate-correcao PASS")
+    }
+
+    // Anti-sequestro: genero de passagem nao vira lista (nem via
+    // rethink); sem X nao repete a resposta anterior.
+    @Test
+    fun `anti sequestro humor e sem x`() {
+        val gw = FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        var session = ReiIaSession()
+        val (r1, s1) = turn(gw, "tô meio triste hoje", session)
+        session = s1
+        assertTrue("humor sem lista: ${r1.text} ${r1.cards}",
+            r1.cards.isEmpty())
+        val (r2, s2) = turn(gw,
+            "me fala a nota que o pessoal deu pra Frieren", session)
+        session = s2
+        assertTrue("nota frieren: ${r2.text} ${gw.calls}",
+            r2.text.contains("Frieren", true))
+        val (r3, s3) = turn(gw,
+            "não foi isso que eu pedi", session)
+        session = s3
+        assertTrue("desculpa curta: ${r3.text}",
+            r3.text.contains("Foi mal"))
+        assertFalse("nao repete anterior: ${r3.text}",
+            r3.text.trim() == r2.text.trim())
+        assertFalse("sem nao-entendi seco: ${r3.text}",
+            r3.text.contains("não entendi", true))
+        // Foco preservado depois do sem-X.
+        val (r4, _) = turn(gw, "queria as reviews dela", session)
+        assertTrue("reviews frieren: ${r4.text} ${gw.calls}",
+            r4.text.contains("Frieren", true) ||
+                gw.calls.any { it.startsWith("reviews:") })
+        println("HARNESS anti-sequestro PASS")
+    }
+
 }
