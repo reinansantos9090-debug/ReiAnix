@@ -2210,14 +2210,20 @@ class AiLibraryGateway(
         // usuário ter que insistir, espera a pausa acabar e pesquisa de
         // verdade ("Rei está pensando…" pode demorar — ordem do Reinan
         // 2026-12-21 21:31). Pausa longa demais vira aviso honesto.
+        // Orcamento unico por pedido: espera inicial de cooldown
+        // conta nas mesmas 2 esperas / ~90s do laco abaixo.
+        var autoWaits = 0
+        var autoWaitedMs = 0L
         val waitMs = aniListCooldownUntil - System.currentTimeMillis()
         if (waitMs > 0) {
-            if (waitMs > 70_000L) {
+            if (waitMs > 90_000L) {
                 return AiResult.Failure(
                     "O AniList pediu uma pausa de uns " + (waitMs / 1000) +
                         "s. Espera um pouquinho e pede de novo.",
                 )
             }
+            autoWaits++
+            autoWaitedMs += waitMs + 250L
             delay(waitMs + 250L)
         }
         var result = block()
@@ -2227,8 +2233,6 @@ class AiLibraryGateway(
         // ~90s no total; passou do teto, aviso honesto com o numero que
         // o AniList mandou e pendencia guardada. Sem numero na pausa,
         // sem contagem inventada e sem retry automatico.
-        var autoWaits = 0
-        var autoWaitedMs = 0L
         while (result is AiResult.Failure && "pediu uma pausa" in result.message) {
             val seconds = Regex("uns (\\d+)s").find(result.message)
                 ?.groupValues?.get(1)?.toLongOrNull()
