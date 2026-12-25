@@ -1351,6 +1351,7 @@
     <string name="reiia_personality">Personalidade</string>
     <string name="reiia_memory">Memória</string>
     <string name="reiia_memory_desc">Um fato só é guardado quando você confirma.</string>
+    <string name="reiia_export_conversation">Exportar conversa</string>
     <string name="reiia_delete_memory">Apagar Memória</string>
     <string name="reiia_new_conversation">Nova conversa</string>
     <string name="reiia_conversation_history">Histórico de conversas</string>

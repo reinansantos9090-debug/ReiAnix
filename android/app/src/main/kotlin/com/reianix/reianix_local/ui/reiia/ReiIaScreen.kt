@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.ui.reiia
 
+import android.content.Intent
 import android.util.Log
 
 import androidx.compose.foundation.Image
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -111,6 +113,7 @@ import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiMiniLmEngine
 import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
 import com.reianix.reianix_local.data.reiia.ReiIntentCascade
+import com.reianix.reianix_local.data.reiia.ReiExportConversa
 import com.reianix.reianix_local.data.reiia.ReiIaMessage
 import com.reianix.reianix_local.data.reiia.ReiLinkBox
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
@@ -989,6 +992,39 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             onShowMenuChange = { showMenu = it },
             onNewConversation = { newConversation() },
             onShowHistory = { showHistory = true },
+            onExportConversation = {
+                // Exportar conversa (ideia do Reinan): arquivo markdown
+                // completo + compartilhamento do Android, p/ ele mandar
+                // perguntas/respostas p/ Rem conferir. Nada é apagado.
+                val now = System.currentTimeMillis()
+                val md = ReiExportConversa.markdown(
+                    messages, BuildConfig.VERSION_CODE, now,
+                )
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Conversa com o Rei")
+                }
+                runCatching {
+                    val dir = java.io.File(context.cacheDir, "rei_export")
+                        .apply { mkdirs() }
+                    val file = java.io.File(dir, ReiExportConversa.fileName(now))
+                    file.writeText(md)
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        context,
+                        context.packageName + ".videoexports",
+                        file,
+                    )
+                    send.putExtra(Intent.EXTRA_STREAM, uri)
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }.onFailure {
+                    send.putExtra(Intent.EXTRA_TEXT, md)
+                }
+                runCatching {
+                    context.startActivity(
+                        Intent.createChooser(send, "Exportar conversa"),
+                    )
+                }
+            },
             onConfirmDeleteConversation = { confirmDeleteConversation = true },
             onConfirmClearMemories = { confirmClearMemories = true },
         )
@@ -1284,6 +1320,7 @@ private fun ReiIaHeader(
     onShowMenuChange: (Boolean) -> Unit,
     onNewConversation: () -> Unit,
     onShowHistory: () -> Unit,
+    onExportConversation: () -> Unit,
     onConfirmDeleteConversation: () -> Unit,
     onConfirmClearMemories: () -> Unit,
 ) {
@@ -1401,6 +1438,21 @@ private fun ReiIaHeader(
                     },
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
                     onClick = { onShowMenuChange(false); onShowHistory() },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(R.string.reiia_export_conversation),
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 16.sp,
+                            color = ReiPanelTextColor,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Share, contentDescription = null, tint = ReiPanelTextColor)
+                    },
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                    onClick = { onShowMenuChange(false); onExportConversation() },
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
