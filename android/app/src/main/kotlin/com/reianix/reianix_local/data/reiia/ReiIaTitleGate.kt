@@ -273,6 +273,28 @@ object ReiIaTitleGate {
                 ?.let { return listOf(it) }
         }
 
+        // fix6 R6 C10: coletivo-objeto — "o pessoal acha
+        // Kaguya-sama engracado ou so romance meloso?" e
+        // opiniao da comunidade sobre o titulo, nao busca:
+        // o marcador generico "acha" capturava o resto como
+        // titulo e caia em buscar. Titulo corta no predicado
+        // ou na alternativa ("ou ...").
+        Regex(
+            """^(?:o que )?(?:o |a )?(?:pessoal|galera|povo|gente|comunidade) """ +
+                """(?:acha|acham|fala|falam|diz|dizem|comenta|comentam|gosta|gostam) """ +
+                """(?:de |do |da |sobre )?(?:o |a )?(.+?)(?: ou .+)?$""",
+        ).find(q)?.let { m ->
+            val predicado = Regex(
+                """\b(?:engracado|engracada|bom|boa|ruim|meloso|melosa|chato|chata|""" +
+                    """legal|triste|fofo|fofa|fraco|fraca|forte|mediano|mediana|""" +
+                    """vale a pena|presta|e bom|e boa)\b.*$""",
+            )
+            val titulo = predicado.replace(m.groupValues[1], "").trim()
+            make(titulo, Origin.AFTER_MARKER, 0.95,
+                collective = true, kindOverride = "geral")
+                ?.let { return listOf(it) }
+        }
+
         // AFTER_MARKER (kind carrega, titulo troca).
         val markers = listOf(
             Regex("""\b(?:nota|notas|reviews|review|forum|topicos|feed) (?:do|da|de) (?:o |a )?(.+)$""") to 0.95,

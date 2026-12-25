@@ -8577,7 +8577,7 @@ class ReiIaBrain(
         // estratégias de verdade (título plausível, contexto, histórico,
         // gênero) enquanto o "Rei está pensando…" está na tela. Só se
         // nenhuma fechar é que pergunta, e aí com o pensar longo da UI.
-        val result = if (!reclamacaoNaoEntendeu(
+        var result = if (!reclamacaoNaoEntendeu(
                 normalizeInformal(rawQuestion),
             ) && (ReiIaThinking.needsRethink(rawQuestion, first) ||
                 p04Conflict != null) &&
@@ -8613,6 +8613,128 @@ class ReiIaBrain(
                 else -> first
             }
         } else first
+        // fix6: correcao de genero entrega o genero certo —
+        // se nenhum card veio no genero corrigido, reexecuta
+        // a recomendacao canonica nele (qty do lote anterior
+        // quando houver), com o genero recusado em avoid.
+        val frameGenero = p04Frame?.takeIf {
+            it.slot == CorrectedSlot.GENRE &&
+                it.wantedGenre != null
+        }
+        if (frameGenero != null && result.cards.none {
+                frameGenero.wantedGenre in it.genres
+            }
+        ) {
+            val qtyAnterior = session.history.lastOrNull {
+                it.cards.isNotEmpty()
+            }?.cards?.size?.takeIf { it in 1..8 } ?: 3
+            val refeito = replyDispatch(
+                "me recomenda $qtyAnterior de " +
+                    genrePt(frameGenero.wantedGenre!!),
+                personality, session, memories,
+                memoryEnabled,
+            )
+            if (refeito.cards.any {
+                    frameGenero.wantedGenre in it.genres
+                }
+            ) {
+                result = refeito.copy(
+                    context = (refeito.context
+                        ?: session.context).copy(
+                        genre = frameGenero.wantedGenre,
+                        avoidGenres = (
+                            (refeito.context?.avoidGenres
+                                ?: session.context.avoidGenres) +
+                                listOfNotNull(
+                                    frameGenero.rejectedGenre,
+                                )
+                            ).distinct(),
+                    ),
+                )
+            }
+        }
+        // fix6: correcao de kind executa de verdade — se a
+        // rota nao fechou no kind corrigido (foco perdido
+        // apos correcao de fonte, pergunta honesta do
+        // anti-sequestro), executa o canonico no foco/lote
+        // exibido. Sem antecedente nenhum, nao chuta titulo.
+        val frameKind = p04Frame?.takeIf {
+            it.slot == CorrectedSlot.KIND && it.newKind != null
+        }
+        if (frameKind != null) {
+            val esperado = when (frameKind.newKind) {
+                "nota" -> "nota"
+                "review", "reviews" -> "review"
+                "forum" -> "forum"
+                "feed" -> "feed"
+                else -> null
+            }
+            if (esperado != null &&
+                result.context?.communityKind != esperado
+            ) {
+                val foco = session.context.communityTitle
+                    ?: session.context.focusTitle
+                    ?: session.focusTitle
+                    ?: session.context.seedTitle
+                    ?: session.history.lastOrNull {
+                        it.cards.isNotEmpty()
+                    }?.cards?.firstOrNull()?.title
+                if (!foco.isNullOrBlank()) {
+                    val canonico = when (esperado) {
+                        "nota" -> "qual a nota de $foco no anilist"
+                        "review" -> "reviews de $foco"
+                        "forum" -> "forum de $foco"
+                        else -> "feed de $foco"
+                    }
+                    communityReply(
+                        canonico, session, null,
+                    )?.let { result = it }
+                }
+            }
+        }
+        // fix6: resumo/sinopse nunca sai com card sem capa
+        // (placeholder preto). Tenta a capa real do titulo
+        // limpo no AniList; sem capa real, o card sai e o
+        // texto do resumo fica — nunca inventa capa.
+        val qResumo = normalizeInformal(rawQuestion)
+        if (containsAny(qResumo, "resumo", "resume", "sinopse") &&
+            result.cards.any {
+                it.coverPath.isNullOrBlank() &&
+                    it.coverUrl.isNullOrBlank()
+            }
+        ) {
+            val cardsFix = mutableListOf<AiAnimeCard>()
+            for (card in result.cards) {
+                if (!card.coverPath.isNullOrBlank() ||
+                    !card.coverUrl.isNullOrBlank()
+                ) {
+                    cardsFix += card
+                    continue
+                }
+                val limpo = cleanCommunityTitle(
+                    normalizeInformal(card.title)
+                        .removePrefix("resumo de ")
+                        .removePrefix("sinopse de "),
+                )
+                val comCapa = limpo?.let { titulo ->
+                    when (val achou = gateway.buscarAniList(
+                        titulo, 4,
+                    )) {
+                        is AiResult.Ok -> achou.value
+                            .firstOrNull {
+                                (!it.coverUrl.isNullOrBlank() ||
+                                    !it.coverPath.isNullOrBlank()) &&
+                                    ReiIaCorrection.sameTitle(
+                                        it.title, titulo,
+                                    )
+                            }
+                        else -> null
+                    }
+                }
+                if (comCapa != null) cardsFix += comCapa
+            }
+            result = result.copy(cards = cardsFix)
+        }
         // p04: desculpa breve 1x, prefixo da saida final, so com
         // correcao do usuario (rethink interno nunca desculpa),
         // nomeia X (forma propria do card/foco quando houver) e
@@ -8620,6 +8742,40 @@ class ReiIaBrain(
         // Guardar/Nao guardar.
         fun comDesculpa(r: ReiIaReply): ReiIaReply {
             val frame = p04Frame ?: return r
+            // fix6: correcao de genero abre nomeando o genero
+            // certo ("Verdade, comedia!"/"Isso, comedia
+            // entao!"). Desculpa generica de outra rota ("Ah,
+            // entendi"/"Agora sim") nao conta como essa
+            // abertura: sai a generica, entra a canonica 1x.
+            if (frame.slot == CorrectedSlot.GENRE &&
+                frame.wantedGenre != null
+            ) {
+                val generoPt = genrePt(frame.wantedGenre)
+                if (r.text.startsWith("Verdade, $generoPt") ||
+                    r.text.startsWith("Isso, $generoPt")
+                ) {
+                    return r.copy(
+                        memoryProposal = null,
+                        memorySave = null,
+                    )
+                }
+                val semGenerica = r.text.replaceFirst(
+                    Regex(
+                        """^(?:Ah, entendi|Agora sim|Foi mal|""" +
+                            """Verdade|Isso|Entendi)[^.!?\n]*[.!?]\s*""",
+                    ),
+                    "",
+                )
+                val turnGenero =
+                    session.history.count { !it.fromUser }
+                return r.copy(
+                    text = ReiIaCorrection.apologyPrefix(
+                        frame, generoPt, turnGenero,
+                    ) + semGenerica,
+                    memoryProposal = null,
+                    memorySave = null,
+                )
+            }
             if (r.text.startsWith("Foi mal") ||
                 r.text.startsWith("Verdade,") ||
                 r.text.startsWith("Isso,") ||
@@ -21904,6 +22060,23 @@ class ReiIaBrain(
             )?.let { return it }
         }
         if (!gatePassaProDispatch(q, session)) {
+            // fix6: resumo anaforico do topico em foco executa
+            // direto na comunidade (sentimento + contagem,
+            // sem spoiler quando pedido); titulo residual
+            // ("nesse") nao pode matar o foco nem virar busca.
+            val focoTopico = ctx.communityTitle
+                ?: ctx.focusTitle ?: session.focusTitle
+            if (!focoTopico.isNullOrBlank() && containsAny(
+                    q, "nesse topico", "nessa discussao",
+                    "desse topico", "dessa discussao",
+                    "esse topico", "essa discussao",
+                ) && containsAny(
+                    q, "resume", "resumo", "resumir",
+                ) && ReiIaFuzzy.aliasInPhrase(q) == null
+            ) {
+                communityReply(q, session, quotedTitle)
+                    ?.let { return it }
+            }
             // frente2 titulo: titulo novo explicito mata o
             // contexto ANTES das Partes; rota canonica
             // executa sem o velho.
@@ -26020,7 +26193,33 @@ class ReiIaBrain(
             Regex("""\b(forum|discussoes|discussao|topicos?)\b"""),
             Regex("""\b(feed|atividades)\b"""),
         ).count { it.containsMatchIn(q) }
+        // fix6: kind negado nao e multi-kind — "nao quero
+        // nota, so reviews de Frieren" conta 2 kinds no
+        // regex, mas a nota foi recusada; quem executa e o
+        // portao de clausula/comunidade (que exclui o kind
+        // negado), nunca as Partes, que buscavam a nota
+        // negada junto. Multi-kind positivo segue nas Partes.
+        val kindsNegados = listOf(
+            SlotKind.NOTA, SlotKind.REVIEW,
+            SlotKind.FORUM, SlotKind.FEED,
+        ).count { ReiIaSlotGate.negado(q, it) }
+        if (kindsNegados in 1 until kinds) return false
         if (kinds >= 2) return true
+        // fix6: resumo do topico em foco ("o que o pessoal
+        // ta achando nesse topico? resume sem spoiler") e
+        // da comunidade (sentimento + contagem), nao das
+        // Partes — a excecao existia abaixo, mas este
+        // retorno kind+resume a tornava inalcancavel.
+        // Titulo novo explicito continua vencendo o foco.
+        val focoVivo = !(ctx.communityTitle ?: ctx.focusTitle
+            ?: session.focusTitle).isNullOrBlank()
+        if (focoVivo && containsAny(
+                q, "nesse topico", "nessa discussao",
+                "desse topico", "dessa discussao",
+                "esse topico", "essa discussao",
+            ) && containsAny(q, "resume", "resumo", "resumir") &&
+            ReiIaFuzzy.aliasInPhrase(q) == null
+        ) return false
         if (kinds >= 1 && containsAny(
                 q, "quantas temporadas", "quantos episodios",
                 "resume", "resumo", "resumir",
@@ -30615,6 +30814,9 @@ class ReiIaBrain(
             "quero", "manda", "mostra", "separa", "ver", "ve", "procura",
             "busca", "conta", "sobre", "dele", "dela", "desse", "dessa",
             "disso", "nele", "nela", "rolando", "acontecendo", "movimentados",
+            // fix6: anafora de topico em foco nunca e titulo
+            // ("nesse topico" buscava anime "nesse").
+            "nesse", "nessa", "neste", "nesta", "nesses", "nessas",
             "movimentado", "mais", "outro", "outra", "outros", "outras",
             "continua", "continuar", "spoiler", "spoilers", "sem", "com",
             "para", "pra", "voce", "consegue", "pode", "da", "quantos",
