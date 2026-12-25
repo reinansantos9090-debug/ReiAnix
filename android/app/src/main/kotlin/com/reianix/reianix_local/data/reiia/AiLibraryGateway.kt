@@ -105,6 +105,13 @@ data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommun
  * de MAIN/SUPPORTING/BACKGROUND, sort ROLE+FAVOURITES_DESC). */
 data class AiPersonagem(val name: String, val role: String, val fonte: String = "AniList")
 
+/** Pacote C Frente A: personagem -> anime resolvido no AniList. */
+data class AiPersonagemAnime(
+    val characterName: String,
+    val role: String?,
+    val card: AiAnimeCard,
+)
+
 /**
  * As 7 consultas internas somente leitura da fase 1 (juiz §6), mais a
  * consulta externa somente leitura ao AniList (busca/recomendação), que usa
@@ -292,6 +299,16 @@ interface ReiIaGateway {
         tituloFallback: String? = null,
     ): AiResult<List<AiPersonagem>> = AiResult.Failure(
         "Não consegui consultar os personagens agora. Tenta de novo em instantes.",
+    )
+
+    // Pacote C Frente A: personagem -> anime (Character.search
+    // AniList, somente leitura). Default honesto p/ fake/harness;
+    // gateway real sobrescreve. So o nome digitado sai daqui.
+    suspend fun buscarAnimeDoPersonagem(
+        name: String,
+        limit: Int = 4,
+    ): AiResult<List<AiPersonagemAnime>> = AiResult.Failure(
+        "Não consegui consultar esse personagem agora. Tenta de novo em instantes.",
     )
 
     suspend fun generoFavoritoLocal(): String?
@@ -809,6 +826,83 @@ class AiLibraryGateway(
         }
         return out.takeIf { it.isNotEmpty() }?.let { AiResult.Ok(it) }
     }
+
+
+    // Pacote C Frente A: personagem -> anime. Ranqueia com a
+    // camada pura (nome exato > papel MAIN > popularidade) e
+    // entrega cards AniList normais (clicaveis, capa, nota).
+    override suspend fun buscarAnimeDoPersonagem(
+        name: String,
+        limit: Int,
+    ): AiResult<List<AiPersonagemAnime>> =
+        cachedAniList(
+            "character:" + name.trim().lowercase() + ":" + limit,
+        ) {
+            guard {
+                val clean = name.trim().take(80)
+                if (clean.isBlank()) {
+                    return@guard AiResult.Empty(
+                        "Me diz o nome do personagem que eu procuro.",
+                    )
+                }
+                when (
+                    val r = deps.aniListClient
+                        .searchCharacterAnime(clean, 5)
+                ) {
+                    is AniListResult.Success -> {
+                        if (r.value.isEmpty()) {
+                            return@guard AiResult.Empty(
+                                "Não achei personagem chamado " +
+                                    "“$clean” no AniList.",
+                            )
+                        }
+                        val byId = r.value.associateBy {
+                            it.anime.id
+                        }
+                        val ranked =
+                            ReiPacoteCSlotsParser
+                                .rankCharacterMedia(
+                                    clean,
+                                    r.value.map { hit ->
+                                        ReiCharacterMediaCandidate(
+                                            characterName =
+                                                hit.characterName,
+                                            characterAliases =
+                                                hit.characterAliases,
+                                            mediaTitle = hit.anime
+                                                .preferredTitle,
+                                            aniListId = hit.anime.id,
+                                            role = hit.role,
+                                            popularity =
+                                                hit.anime.popularity
+                                                    ?: 0,
+                                            format = hit.anime.format,
+                                        )
+                                    },
+                                )
+                        AiResult.Ok(
+                            ranked
+                                .take(limit.coerceIn(1, REI_MAX_CARDS))
+                                .mapNotNull { cand ->
+                                    val hit =
+                                        byId[cand.aniListId]
+                                            ?: return@mapNotNull null
+                                    AiPersonagemAnime(
+                                        characterName =
+                                            hit.characterName,
+                                        role = hit.role,
+                                        card = aniListCard(hit.anime),
+                                    )
+                                },
+                        )
+                    }
+                    is AniListResult.Failure ->
+                        AiResult.Failure(
+                            aniListErrorMessage(r.error),
+                        )
+                }
+            }
+        }
 
     // 9) AniList: recomendação por gênero/popularidade (somente leitura).
     // Só o gênero sai do aparelho. Quem já está na biblioteca fica de fora

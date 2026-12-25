@@ -803,6 +803,90 @@ class ReiAnixAniListClient(
         }
     }
 
+    /**
+     * Pacote C Frente A: personagem -> anime (somente leitura).
+     * Character.search no AniList; so o nome digitado sai do
+     * aparelho. Adulto fora na query (isAdult nas midias e
+     * filtro no parse); quem ranqueia nome/papel/popularidade
+     * e ReiPacoteCSlotsParser.rankCharacterMedia.
+     */
+    suspend fun searchCharacterAnime(
+        name: String,
+        limit: Int = 5,
+    ): AniListResult<List<ReiAnixCharacterAnimeHit>> {
+        val query = name.trim().take(80)
+        if (query.isEmpty() || limit !in 1..10) {
+            return AniListResult.Failure(
+                AniListError.InvalidRequest(
+                    "Invalid character search request",
+                ),
+            )
+        }
+        val gql = """
+            query CharacterAnime(${'$'}search: String, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                characters(search: ${'$'}search, sort: FAVOURITES_DESC) {
+                  id
+                  name { full alternative }
+                  media(perPage: 10, sort: POPULARITY_DESC, type: ANIME) {
+                    edges {
+                      characterRole
+                      node { $MEDIA_FIELDS }
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(
+            gql,
+            JSONObject().put("search", query).put("perPage", limit),
+        ) { data ->
+            val characters = data.objectOrNull("Page")
+                ?.arrayOrNull("characters")
+                ?: return@execute AniListResult.Failure(
+                    AniListError.InvalidResponse(
+                        "Missing characters array in AniList response",
+                    ),
+                )
+            val hits = ArrayList<ReiAnixCharacterAnimeHit>()
+            for (i in 0 until characters.length()) {
+                val character = characters.optJSONObject(i)
+                    ?: continue
+                val nameObj = character.optJSONObject("name")
+                val full = nameObj?.optString("full")
+                    ?.takeIf { it.isNotBlank() } ?: continue
+                val aliases = buildList {
+                    val alt = nameObj?.optJSONArray("alternative")
+                    if (alt != null) {
+                        for (j in 0 until alt.length()) {
+                            alt.optString(j)
+                                .takeIf { it.isNotBlank() }
+                                ?.let { add(it) }
+                        }
+                    }
+                }
+                val edges = character.optJSONObject("media")
+                    ?.optJSONArray("edges") ?: continue
+                for (j in 0 until edges.length()) {
+                    val edge = edges.optJSONObject(j) ?: continue
+                    val node = edge.optJSONObject("node")
+                        ?: continue
+                    if (node.optBoolean("isAdult", false)) continue
+                    val anime = parseAnime(node) ?: continue
+                    hits += ReiAnixCharacterAnimeHit(
+                        characterName = full,
+                        characterAliases = aliases,
+                        role = edge.optString("characterRole")
+                            .takeIf { it.isNotBlank() },
+                        anime = anime,
+                    )
+                }
+            }
+            AniListResult.Success(hits)
+        }
+    }
+
     /** Optional cast metadata, requested only when a character preview is opened. */
     suspend fun getCharacterVoiceCast(id: Int, limit: Int = 18): AniListResult<Map<Int, ReiAnixCharacterVoiceCast>> {
         if (id <= 0 || limit !in 1..25) {
@@ -1143,6 +1227,15 @@ data class ReiAnixAnimeCharacter(
     val imageUrl: String?,
     /** Variante large, tentada quando a medium falha ao carregar. */
     val largeImageUrl: String? = null,
+)
+
+/** Pacote C Frente A: um anime onde o personagem aparece. */
+data class ReiAnixCharacterAnimeHit(
+    val characterName: String,
+    val characterAliases: List<String> = emptyList(),
+    /** MAIN / SUPPORTING / BACKGROUND (cru do AniList). */
+    val role: String? = null,
+    val anime: AniListAnime,
 )
 
 data class ReiAnixVoiceActor(

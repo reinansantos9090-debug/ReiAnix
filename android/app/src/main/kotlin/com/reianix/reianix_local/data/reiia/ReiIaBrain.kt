@@ -40,6 +40,12 @@ class ReiIaBrain(
      * o incerto. Nulo (padrão) ou toggle desligado = comportamento
      * exatamente igual ao de hoje. Ver ReiCascade.kt. */
     private val cascade: ReiIntentCascade? = null,
+    /** Pacote C Frente A: slots antes do despachante, SO no
+     * reiTest com o toggle Experimentos ligado. Injetavel p/ o
+     * harness JVM provar ligado x desligado sem BuildConfig. */
+    private val pacoteCEnabled: () -> Boolean = {
+        ReiExperimentosToggle.ativo()
+    },
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -4418,6 +4424,191 @@ class ReiIaBrain(
         }
     }
 
+    /**
+     * Pacote C Frente A: executa SO o que os slots fecham sem
+     * duvida (negacao de genero em recomendacao, personagem ->
+     * anime, descricao -> titulo, "o outro" na pilha). O resto
+     * devolve null e o despachante atual continua dono.
+     */
+    private suspend fun pacoteCReply(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply? {
+        if (!pacoteCEnabled()) return null
+        val slots = ReiPacoteCSlotsParser.parse(rawQuestion)
+        return when (slots.intent) {
+            ReiPacoteCIntent.OTHER_REFERENCE -> {
+                val stack = ReiEntityStack.fromTitles(
+                    focusTitle = session.context.focusTitle
+                        ?: session.focusTitle,
+                    previousFocusTitles =
+                        session.context.previousFocusTitles,
+                    historyCardTitles = session.history
+                        .flatMap { it.cards }
+                        .map { it.title },
+                )
+                val resolved = stack.other()
+                    ?: return ReiIaReply(
+                        text = "O outro de qual? Nesta " +
+                            "conversa eu só tenho um anime " +
+                            "em foco" +
+                            (stack.current?.let {
+                                " (${it.title})"
+                            } ?: "") +
+                            ". Me fala o nome do outro " +
+                            "que eu vou direto nele.",
+                        chips = defaultChips(),
+                        context = session.context,
+                    )
+                val (swapped, ref) = resolved
+                val inner = replyDispatch(
+                    "sinopse de " + ref.title, personality,
+                    session, memories, memoryEnabled,
+                )
+                inner.copy(
+                    focusTitle = ref.title,
+                    context = (inner.context ?: session.context)
+                        .copy(
+                            focusTitle = ref.title,
+                            previousFocusTitles = swapped.items
+                                .drop(1).map { it.title },
+                        ),
+                )
+            }
+            ReiPacoteCIntent.CHARACTER_ANIME -> {
+                val name = slots.character ?: return null
+                when (
+                    val r = gateway.buscarAnimeDoPersonagem(name)
+                ) {
+                    is AiResult.Ok -> {
+                        val first = r.value.firstOrNull()
+                            ?: return null
+                        val display = first.characterName
+                        ReiIaReply(
+                            text = "$display é de " +
+                                first.card.title + "." +
+                                if (r.value.size > 1) {
+                                    " Também aparece nestes " +
+                                        "aqui embaixo."
+                                } else {
+                                    " Quer a nota ou as " +
+                                        "reviews dele?"
+                                },
+                            cards = r.value.map { it.card },
+                            chips = listOf(
+                                "Qual a nota de " +
+                                    first.card.title + "?",
+                                "Reviews de " +
+                                    first.card.title,
+                            ),
+                            focusTitle = first.card.title,
+                            context = session.context.copy(
+                                focusTitle = first.card.title,
+                                previousFocusTitles =
+                                    listOfNotNull(
+                                        session.context
+                                            .focusTitle,
+                                    ) + session.context
+                                        .previousFocusTitles,
+                            ),
+                        )
+                    }
+                    is AiResult.Empty -> ReiIaReply(
+                        text = r.message,
+                        chips = defaultChips(),
+                        context = session.context,
+                    )
+                    is AiResult.Failure -> ReiIaReply(
+                        text = r.message,
+                        chips = defaultChips(),
+                        context = session.context,
+                    )
+                }
+            }
+            ReiPacoteCIntent.DESCRIPTION_ID -> {
+                val title = slots.descriptionTitle
+                    ?: return null
+                if (slots.descriptionConfidence < 0.7) {
+                    return null
+                }
+                when (
+                    val r = gateway.buscarAniList(title, 4)
+                ) {
+                    is AiResult.Ok -> {
+                        val first = r.value.firstOrNull()
+                            ?: return null
+                        ReiIaReply(
+                            text = "Pela descrição, é " +
+                                first.title + ". Acertei?",
+                            cards = r.value,
+                            chips = listOf(
+                                "Qual a nota de " +
+                                    first.title + "?",
+                                "Sinopse de " + first.title,
+                            ),
+                            focusTitle = first.title,
+                            context = session.context.copy(
+                                focusTitle = first.title,
+                                previousFocusTitles =
+                                    listOfNotNull(
+                                        session.context
+                                            .focusTitle,
+                                    ) + session.context
+                                        .previousFocusTitles,
+                            ),
+                        )
+                    }
+                    is AiResult.Empty -> ReiIaReply(
+                        text = "Pela descrição eu pensei em " +
+                            title + ", mas não achei ele " +
+                            "no AniList agora. Me dá mais " +
+                            "um detalhe dele?",
+                        chips = defaultChips(),
+                        context = session.context,
+                    )
+                    is AiResult.Failure -> ReiIaReply(
+                        text = r.message,
+                        chips = defaultChips(),
+                        context = session.context,
+                    )
+                }
+            }
+            ReiPacoteCIntent.RECOMMEND -> {
+                // So rouba quando ha negacao de genero/fonte:
+                // e o vazamento das exportacoes. Recomendacao
+                // comum continua na rota atual intacta.
+                if (slots.negativeGenres.isEmpty() &&
+                    slots.negatedSources.isEmpty()
+                ) {
+                    return null
+                }
+                synthesizeRecommend(
+                    personality, session, memories,
+                    memoryEnabled,
+                    quantity = slots.quantity
+                        ?: REI_DEFAULT_CARDS,
+                    genre = slots.positiveGenres
+                        .firstOrNull(),
+                    source = when (slots.source) {
+                        ReiPacoteCSource.LIBRARY -> "library"
+                        ReiPacoteCSource.ANILIST,
+                        ReiPacoteCSource.COMMUNITY,
+                        -> "anilist"
+                        ReiPacoteCSource.UNSPECIFIED -> null
+                    },
+                    seedTitle = null,
+                    shortOnly = false, longOnly = false,
+                    trending = false, excludeShown = true,
+                    avoidGenres = slots.negativeGenres.toSet(),
+                )
+            }
+            else -> null
+        }
+    }
+
     private suspend fun replyTurn(
         rawQuestion: String,
         personality: ReiIaPersonality,
@@ -4445,6 +4636,13 @@ class ReiIaBrain(
                     pendingListChoice = null,
                 ),
             ) else session
+        // Pacote C Frente A (reiTest): slots antes do
+        // despachante. Desligado = null e o turno segue
+        // exatamente como hoje.
+        pacoteCReply(
+            rawQuestion, personality, sessionPilha,
+            memories, memoryEnabled,
+        )?.let { return it }
         // fix12 passo12: "nos meus Especiais tem o que?"
         // e consulta a biblioteca local, mesmo com lote
         // AniList/Romance vivo do turno anterior — fonte

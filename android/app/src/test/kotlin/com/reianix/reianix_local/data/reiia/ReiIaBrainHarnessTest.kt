@@ -33,7 +33,7 @@ class ReiIaBrainHarnessTest {
 
     /** Gateway falso: biblioteca/AniList deterministicos, registra
      * chamadas pra provar titulo/fonte/qty que o Brain pediu. */
-    class FakeGateway : ReiIaGateway {
+    open class FakeGateway : ReiIaGateway {
         val calls = mutableListOf<String>()
         var failAni = false
         var throwNota = false
