@@ -9006,7 +9006,17 @@ class ReiIaBrain(
         // nenhuma fechar é que pergunta, e aí com o pensar longo da UI.
         var result = if (!reclamacaoNaoEntendeu(
                 normalizeInformal(rawQuestion),
-            ) && (ReiIaThinking.needsRethink(rawQuestion, first) ||
+            ) &&
+            // fix16: correcao sem X ("nao foi isso que eu
+            // pedi") ja fecha na pergunta concreta do gate,
+            // com foco preservado — nao ha X p/ executar e
+            // o rethink so inventa assunto da bronca
+            // (residuo "pedi" virava titulo buscado no
+            // AniList e a pergunta sumia). Sem X, pergunta
+            // fica; a proxima fala ("queria as reviews
+            // dela") resolve no foco preservado.
+            !(p04Frame != null && p04Frame.wanted == null) &&
+            (ReiIaThinking.needsRethink(rawQuestion, first) ||
                 p04Conflict != null) &&
             // pAZ juiz4: declaracao sem-ingles e
             // resposta fechada, rethink nao troca
