@@ -7820,4 +7820,501 @@ class ReiIaBrainHarnessTest {
             rw.text.contains("postei", true))
         println("HARNESS pessoal-fala-sequencia PASS")
     }
+
+    // ===== Frente QA 9/10 (2026-12-24, head 2981c6f) =====
+    // Sequencia COMPLETA dos prints = roteiro Agente Rei
+    // 08 §3 passos 1-9,12-18 numa conversa so, na ordem,
+    // provando FONTE pelo log calls a cada turno (06 §3),
+    // nao so pelo texto. Passos 0 (versao), 10 (tocar
+    // card) e 11 (abas internas) sao de aparelho/UI e
+    // NAO se provam aqui: ficam no Galaxy A15.
+    // Frases: as do roteiro/print + familia; nenhuma
+    // frase selada (pooled/120/[H]) entra aqui.
+    // Vermelho aqui = pendente aberto, nunca "resolvido".
+
+    private fun callsLocais(calls: List<String>) =
+        calls.filter {
+            it.startsWith("buscar:") ||
+                it.startsWith("recomendarLocal") ||
+                it.startsWith("detalhes:") ||
+                it.startsWith("favoritos") ||
+                it.startsWith("contagens") ||
+                it.startsWith("continuar") ||
+                it.startsWith("colecionador")
+        }
+
+    private fun callsAniList(calls: List<String>) =
+        calls.filter {
+            it.startsWith("buscarAniList") ||
+                it.startsWith("recomendarAniList") ||
+                it.startsWith("parecidos") ||
+                it.startsWith("nota:") ||
+                it.startsWith("reviews:") ||
+                it.startsWith("forum:") ||
+                it.startsWith("feed:") ||
+                it.startsWith("comentarios") ||
+                it == "forumGeral"
+        }
+
+    private fun callsComunidade(calls: List<String>) =
+        calls.filter {
+            it.startsWith("nota:") ||
+                it.startsWith("reviews:") ||
+                it.startsWith("forum:") ||
+                it.startsWith("feed:") ||
+                it.startsWith("comentarios") ||
+                it == "forumGeral"
+        }
+
+    private fun assertFonte(
+        passo: String, calls: List<String>,
+        local: Boolean, aniList: Boolean,
+        comunidade: Boolean = false,
+    ) {
+        assertEquals(
+            "$passo fonte local calls=$calls",
+            local, callsLocais(calls).isNotEmpty(),
+        )
+        assertEquals(
+            "$passo fonte AniList calls=$calls",
+            aniList, callsAniList(calls).isNotEmpty(),
+        )
+        if (comunidade) assertTrue(
+            "$passo sem chamada de comunidade " +
+                "calls=$calls",
+            callsComunidade(calls).isNotEmpty(),
+        )
+    }
+
+    private fun assertCapas(
+        passo: String, r: ReiIaReply,
+    ) {
+        for (card in r.cards) {
+            assertFalse(
+                "$passo card gone ${card.title}",
+                card.gone,
+            )
+            assertTrue(
+                "$passo capa preta/vazia " +
+                    "${card.title} coverPath=" +
+                    "${card.coverPath} coverUrl=" +
+                    "${card.coverUrl}",
+                !card.coverPath.isNullOrBlank() ||
+                    !card.coverUrl.isNullOrBlank(),
+            )
+        }
+    }
+
+    private fun assertSemInglesCru(
+        passo: String, r: ReiIaReply,
+    ) {
+        for (marcador in listOf(
+            "the story follows", "after the war",
+            "a young", "he must", "she must",
+            "in a world where",
+        )) assertFalse(
+            "$passo ingles cru [$marcador]: ${r.text}",
+            r.text.contains(marcador, true),
+        )
+    }
+
+    @Test
+    fun `sequencia prints completa fonte por log calls`() {
+        val gw = FakeGateway()
+        gw.local = listOf(
+            AiAnimeCard(
+                7, "Lord of Mysteries Especiais",
+                2026, listOf("Fantasy"), "8.3",
+                coverPath = "/harness/lord-esp.jpg",
+            ),
+            AiAnimeCard(
+                8, "Frieren Especiais",
+                2024, listOf("Fantasy"), "8.1",
+                coverPath = "/harness/frieren-esp.jpg",
+            ),
+        ) + (1..10).map {
+            AiAnimeCard(
+                100L + it, "Obra Local $it", 2020,
+                listOf("Romance"), "8.$it",
+                coverPath = "/harness/local$it.jpg",
+            )
+        }
+        gw.ani = (1..24).map {
+            AiAnimeCard(
+                0, "Obra Externa $it", 2021,
+                listOf("Romance", "Comedy"), "8.$it",
+                aniListId = 100 + it,
+                coverUrl =
+                    "https://harness.invalid/ani$it.jpg",
+            )
+        }
+        gw.factualCards = listOf(
+            AiAnimeCard(
+                0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2,
+                coverUrl =
+                    "https://harness.invalid/lord.jpg",
+            ),
+            AiAnimeCard(
+                0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3,
+                coverUrl =
+                    "https://harness.invalid/frieren.jpg",
+            ),
+        )
+        var session = ReiIaSession()
+        fun passo(
+            nome: String, q: String,
+        ): Pair<ReiIaReply, List<String>> {
+            gw.calls.clear()
+            val (r, s) = turn(gw, q, session)
+            session = s
+            val calls = gw.calls.toList()
+            assertSemGenerico(r)
+            assertCapas(nome, r)
+            println(
+                "HARNESS seq $nome calls=$calls " +
+                    "cards=${r.cards.map { it.title }}",
+            )
+            return r to calls
+        }
+
+        // Passo 1: 3 romance de fora, AniList direto.
+        val (r1, c1) = passo(
+            "1-fora-3",
+            "me recomenda 3 romance de fora da biblioteca",
+        )
+        assertEquals("passo1 qty", 3, r1.cards.size)
+        assertTrue(
+            "passo1 card da biblioteca ${r1.cards}",
+            r1.cards.all { it.aniListId != null },
+        )
+        assertFonte("passo1", c1,
+            local = false, aniList = true)
+
+        // Passo 2: pessoal fala = comunidade do AniList,
+        // titulo principal, contexto do passo 1 perde.
+        val (r2, c2) = passo(
+            "2-pessoal-lord",
+            "Lord of Mysteries oque o pessoal fala. " +
+                "a respeito",
+        )
+        assertFonte("passo2", c2,
+            local = false, aniList = true,
+            comunidade = true)
+        assertTrue(
+            "passo2 comunidade nao nomeada: ${r2.text}",
+            r2.text.contains(
+                "comunidade do AniList", true),
+        )
+        assertFalse(
+            "passo2 Especiais ${r2.text} ${r2.cards}",
+            r2.text.contains("Especiais", true) ||
+                r2.cards.any {
+                    it.title.contains("Especiais", true)
+                },
+        )
+        assertTrue(
+            "passo2 titulo errado calls=$c2",
+            callsComunidade(c2).any {
+                it.contains("lord", true)
+            },
+        )
+
+        // Passo 3: typo Loid -> Lord em silencio.
+        val (r3, c3) = passo(
+            "3-typo-loid",
+            "Loid of Mysteries oque o pessoal fala " +
+                "a respeito",
+        )
+        assertFonte("passo3", c3,
+            local = false, aniList = true,
+            comunidade = true)
+        assertFalse(
+            "passo3 nao achei Loid: ${r3.text}",
+            r3.text.contains("não achei", true) &&
+                r3.text.contains("Loid", true),
+        )
+        assertTrue(
+            "passo3 busca nao corrigiu calls=$c3",
+            callsComunidade(c3).any {
+                it.contains("lord", true)
+            } && callsComunidade(c3).none {
+                it.contains("loid", true)
+            },
+        )
+
+        // Passo 4: titulo novo Frieren mata o anterior.
+        val (r4, c4) = passo(
+            "4-pessoal-frieren",
+            "oque falam a respeito de Frieren",
+        )
+        assertFonte("passo4", c4,
+            local = false, aniList = true,
+            comunidade = true)
+        assertTrue(
+            "passo4 comunidade nao nomeada: ${r4.text}",
+            r4.text.contains(
+                "comunidade do AniList", true),
+        )
+        assertFalse(
+            "passo4 herdou Lord: ${r4.text}",
+            r4.text.contains(
+                "Lord of Mysteries", true),
+        )
+
+        // Passo 5: correcao de fonte, mesmo titulo.
+        val (r5, c5) = passo(
+            "5-correcao-fonte",
+            "não pow, quero o que o pessoal fala, " +
+                "não da biblioteca",
+        )
+        assertFonte("passo5", c5,
+            local = false, aniList = true,
+            comunidade = true)
+        assertTrue(
+            "passo5 perdeu Frieren calls=$c5 " +
+                "texto=${r5.text}",
+            callsComunidade(c5).any {
+                it.contains("frieren", true)
+            } || r5.text.contains("Frieren", true),
+        )
+
+        // Passo 6: resumo pt-BR sem spoiler pesado.
+        val (r6, _) = passo(
+            "6-resumo-frieren",
+            "me faz um resumo de Frieren em " +
+                "português, sem spoiler pesado",
+        )
+        assertSemInglesCru("passo6", r6)
+        assertTrue(
+            "passo6 titulo: ${r6.text}",
+            r6.text.contains("Frieren", true),
+        )
+
+        // Passo 7: resumo pelo contexto, sem repetir.
+        val (r7, _) = passo(
+            "7-resumo-contexto", "resume esse aí pra mim",
+        )
+        assertSemInglesCru("passo7", r7)
+        assertTrue(
+            "passo7 contexto: ${r7.text}",
+            r7.text.contains("Frieren", true),
+        )
+        assertFalse(
+            "passo7 repetiu o passo6 palavra por palavra",
+            r7.text == r6.text,
+        )
+
+        // Passo 8: resumo troca limpa p/ Lord principal.
+        val (r8, _) = passo(
+            "8-resumo-lord",
+            "e o resumo de Lord of Mysteries, como é?",
+        )
+        assertSemInglesCru("passo8", r8)
+        assertTrue(
+            "passo8 titulo: ${r8.text}",
+            r8.text.contains("Lord of Mysteries", true),
+        )
+        assertFalse(
+            "passo8 misturou Frieren/Especiais: " +
+                r8.text,
+            r8.text.contains("Frieren", true) ||
+                r8.text.contains("Especiais", true),
+        )
+
+        // Passo 9: pede 20 -> 8, declara teto; mais sem
+        // repetir titulo da leva anterior.
+        val (r9, c9) = passo(
+            "9-20-romances", "me recomenda 20 romances",
+        )
+        assertEquals("passo9 teto", 8, r9.cards.size)
+        assertTrue(
+            "passo9 nao declarou o teto 8: ${r9.text}",
+            r9.text.contains("8"),
+        )
+        assertFonte("passo9", c9,
+            local = false, aniList = true)
+        val (r9b, c9b) = passo("9b-mais", "mais")
+        assertTrue(
+            "passo9b vazio: ${r9b.text}",
+            r9b.cards.isNotEmpty(),
+        )
+        assertTrue(
+            "passo9b repetiu titulo",
+            r9b.cards.map { it.title }.intersect(
+                r9.cards.map { it.title }.toSet(),
+            ).isEmpty(),
+        )
+        assertFonte("passo9b", c9b,
+            local = false, aniList = true)
+
+        // Passo 12: Especiais so quando pedidos, fonte
+        // local, zero comunidade/AniList.
+        val (r12, c12) = passo(
+            "12-especiais", "nos meus Especiais tem o quê?",
+        )
+        assertFonte("passo12", c12,
+            local = true, aniList = false)
+        assertTrue(
+            "passo12 sem Especiais: ${r12.text} " +
+                "${r12.cards}",
+            r12.text.contains("Especiais", true) ||
+                r12.cards.any {
+                    it.title.contains("Especiais", true)
+                },
+        )
+
+        // Passo 13: correcao de genero na mesma mensagem.
+        passo("13-romance", "me recomenda um romance")
+        val (r13, c13) = passo(
+            "13-correcao-comedia",
+            "Não era romance, era comédia",
+        )
+        assertTrue(
+            "passo13 comedia nao entregue " +
+                "texto=${r13.text} calls=$c13",
+            r13.text.contains("comédia", true) ||
+                r13.text.contains("comedia", true) ||
+                c13.any {
+                    it.contains("comed", true)
+                },
+        )
+
+        // Passo 14: capacidade direta na 1a frase.
+        val (r14, _) = passo(
+            "14-offline",
+            "vc consegue me responder mesmo sem internet?",
+        )
+        assertTrue(
+            "passo14 nao respondeu direto: ${r14.text}",
+            r14.text.substringBefore(".")
+                .contains("consigo", true),
+        )
+
+        // Passo 15: identidade exata, sem orgulho/fase.
+        val (r15, _) = passo("15-identidade", "quem é você?")
+        assertTrue(
+            "passo15 identidade: ${r15.text}",
+            r15.text.contains("mascote", true) &&
+                r15.text.contains(
+                    "assistente virtual do ReiAnix", true) &&
+                r15.text.contains(
+                    "equipe do Reinan", true),
+        )
+        assertFalse(
+            "passo15 com orgulho: ${r15.text}",
+            r15.text.contains("com orgulho", true),
+        )
+
+        // Passo 16: social nao vira lista.
+        val (r16, _) = passo(
+            "16-social", "oi, Rei. Tô meio triste hoje",
+        )
+        assertTrue(
+            "passo16 empurrou cards: ${r16.cards}",
+            r16.cards.isEmpty(),
+        )
+
+        // Passo 17: ambiguidade honesta: pergunta uma
+        // coisa OU entrega pelo contexto, sem generico.
+        val (r17, _) = passo(
+            "17-ambiguo", "me recomenda um bom",
+        )
+        assertTrue(
+            "passo17 nem perguntou nem entregou: " +
+                r17.text,
+            r17.cards.isNotEmpty() ||
+                r17.text.contains("?"),
+        )
+
+        // Passo 18: fecho curto, sem repetir o anterior.
+        val (r18, _) = passo("18-fecho", "valeu, Rei")
+        assertTrue(
+            "passo18 empurrou cards: ${r18.cards}",
+            r18.cards.isEmpty(),
+        )
+        assertFalse(
+            "passo18 repetiu resposta anterior",
+            r18.text == r17.text,
+        )
+        println(
+            "HARNESS sequencia-prints-completa PASS " +
+                "(passos 0/10/11 so no A15)",
+        )
+    }
+
+    @Test
+    fun `fonte trocada dois sentidos e comunidade vazia`() {
+        val gw = FakeGateway()
+        gw.local = (1..10).map {
+            AiAnimeCard(
+                it.toLong(), "Obra Local $it", 2020,
+                listOf("Romance"), "8.$it",
+                coverPath = "/harness/local$it.jpg",
+            )
+        }
+        gw.ani = (1..12).map {
+            AiAnimeCard(
+                0, "Obra Externa $it", 2021,
+                listOf("Romance"), "8.$it",
+                aniListId = 100 + it,
+                coverUrl =
+                    "https://harness.invalid/ani$it.jpg",
+            )
+        }
+        var session = ReiIaSession()
+
+        // Pediu biblioteca: zero AniList no log.
+        gw.calls.clear()
+        val (rb, sb) = turn(
+            gw, "me recomenda 3 da biblioteca", session,
+        )
+        session = sb
+        assertFonte("biblioteca", gw.calls.toList(),
+            local = true, aniList = false)
+        assertTrue(
+            "biblioteca card externo ${rb.cards}",
+            rb.cards.all { it.animeId > 0 },
+        )
+        assertCapas("biblioteca", rb)
+
+        // Pediu fora: zero biblioteca no log.
+        gw.calls.clear()
+        val (rf, sf) = turn(
+            gw,
+            "me recomenda 3 de fora da biblioteca",
+            session,
+        )
+        session = sf
+        assertFonte("fora", gw.calls.toList(),
+            local = false, aniList = true)
+        assertTrue(
+            "fora card local ${rf.cards}",
+            rf.cards.all { it.aniListId != null },
+        )
+        assertCapas("fora", rf)
+
+        // Comunidade vazia/falha: nao inventa nota nem
+        // review, nao cai pra biblioteca em silencio.
+        gw.communityEmpty += "reviews"
+        gw.communityEmpty += "forum"
+        gw.communityEmpty += "feed"
+        gw.calls.clear()
+        val (rv, _) = turn(
+            gw, "o que o pessoal fala de Frieren",
+            session,
+        )
+        assertSemGenerico(rv)
+        assertFonte("comunidade-vazia",
+            gw.calls.toList(),
+            local = false, aniList = true,
+            comunidade = true)
+        assertFalse(
+            "comunidade vazia inventou nota: ${rv.text}",
+            Regex("""\d+[.,]\d""").containsMatchIn(
+                rv.text),
+        )
+        println("HARNESS fonte-dois-sentidos PASS")
+    }
 }
