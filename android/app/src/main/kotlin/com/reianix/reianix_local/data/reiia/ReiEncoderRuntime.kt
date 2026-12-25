@@ -140,7 +140,7 @@ object ReiEncoderHead {
 
     /** Ensemble so-no-incerto do candidato 2 (dev): alpha*encoder+(1-alpha)*NB.
      *  So chamar quando !nb.isConfident; NB confiante nunca e derrubado. */
-    fun ensemble(nb: ReiIntentResult, enc: ReiEncoderSignal): ReiIntentSignal {
+    fun ensemble(nb: ReiIntentResult, enc: ReiEncoderSignal): ReiEncoderSignal {
         val a = ReiEncoderSignal.ENSEMBLE_ALPHA_ENCODER
         val probs = DoubleArray(10) { c ->
             a * enc.probs[c] + (1 - a) * (nb.scores[ReiIntent.entries[c]] ?: 0.0)
