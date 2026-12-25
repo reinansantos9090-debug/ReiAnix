@@ -582,6 +582,52 @@ class ReiIaBrainHarnessTest {
         println("HARNESS estilo-comunidade-frente4 PASS")
     }
 
+    // Frente10 estilo Nyx sem repetir junto das
+    // caixinhas: enumeracao/bullet so-titulo sai do
+    // texto (titulo fica na caixinha), bullet com
+    // atributo pedido fica.
+    @Test
+    fun `estilo sem repetir titulo da caixinha`() {
+        // Enumeracao apos ":" com cards anexados.
+        val gw = FakeGateway()
+        val corte = ask(gw, "melhor 3",
+            loteSession(gw, ReiConversationContext(
+                intent = "recommend",
+                source = "library")))
+        assertSemTravei("melhor 3", corte)
+        assertEquals("corte cards: ${corte.text}",
+            3, corte.cards.size)
+        for (card in corte.cards) {
+            assertFalse(
+                "enumerou card no texto: ${corte.text}",
+                corte.text.contains(card.title, true))
+        }
+        // Bullet so-titulo (embaralhar) sai; intro
+        // nao fica pendurado em ":".
+        val gw2 = FakeGateway()
+        val emb = ask(gw2, "embaralha esses",
+            loteSession(gw2))
+        assertSemTravei("embaralha", emb)
+        assertTrue("embaralhou: ${emb.text}",
+            emb.text.contains("Embaralhei", true))
+        assertFalse("bullet titulo: ${emb.text}",
+            emb.text.contains("\u2022"))
+        assertFalse("intro pendurado: ${emb.text}",
+            emb.text.trimEnd().endsWith(":"))
+        // Atributo pedido por card FICA no bullet:
+        // a caixinha titulo+seta nao mostra genero.
+        val gw3 = FakeGateway()
+        val resumo = ask(gw3,
+            "resume cada um em uma palavra",
+            loteSession(gw3))
+        assertSemTravei("resume cada um", resumo)
+        assertTrue("atributo ficou: ${resumo.text}",
+            resumo.text.contains("\u2022") &&
+                resumo.text.contains(
+                    resumo.cards.first().title, true))
+        println("HARNESS estilo-sem-repetir-frente10 PASS")
+    }
+
     @Test
     fun `estilo veredito com motivo e fonte`() {
         val r = ask(FakeGateway(),

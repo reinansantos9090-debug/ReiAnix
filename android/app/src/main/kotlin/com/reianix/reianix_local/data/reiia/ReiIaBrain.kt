@@ -36,6 +36,10 @@ data class ReiIaSession(
 class ReiIaBrain(
     private val gateway: ReiIaGateway,
     private val knowledge: ReiIaKnowledge,
+    /** Frente 2 cascata mistura: NB manda, encoder só desempata
+     * o incerto. Nulo (padrão) ou toggle desligado = comportamento
+     * exatamente igual ao de hoje. Ver ReiCascade.kt. */
+    private val cascade: ReiIntentCascade? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -1520,7 +1524,9 @@ class ReiIaBrain(
     // "Travei" (detector de streak) e nao reescreve
     // linha citada (bullet/aspas = review/forum alheio).
     private fun bordaFinal(r: ReiIaReply): ReiIaReply {
-        val texto = estiloFinal(semRepetirCaixinhas(r))
+        val texto = estiloFinal(
+            semRepetirMostrados(
+                r, semRepetirCaixinhas(r)))
         return rotularFonte(
             r.copy(
                 text = texto,
@@ -1590,6 +1596,185 @@ class ReiIaBrain(
                 .trimEnd().removeSuffix(":") + "." + fecho
         } else {
             kept += fecho.trim()
+        }
+        return kept.joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+
+    // Frente10 estilo Nyx sem repetir junto das
+    // caixinhas/cards: a caixinha (frente1: titulo +
+    // seta) ja mostra o titulo, entao o texto nao
+    // enumera de novo o que esta na tela. So cai
+    // repeticao PURA, sem informacao nova:
+    // 1) bullet que e so o titulo de card/caixinha
+    //    ("embaralhei: \u2022 X \u2022 Y");
+    // 2) enumeracao apos ":" com 2+ titulos mostrados
+    //    e nada alem de separadores entre eles
+    //    ("deixo so 3: X, Y, Z." -> "deixo so 3.");
+    // 3) linha/frase identica repetida em sequencia
+    //    (composicao multi-parte colando o mesmo
+    //    fecho 2x).
+    // FICA, de proposito: bullet com atributo
+    // ("\u2022 X: estudio Y" - a caixinha nao mostra),
+    // comparacao (titulos com informacao entre
+    // eles), titulo unico factual (nota/veredito),
+    // pergunta de clarificacao e escolha pendente
+    // (pendingCandidates: titulo e a opcao), linha
+    // citada (bullet com aspas/resumo alheio).
+    private fun semRepetirMostrados(
+        r: ReiIaReply, texto: String,
+    ): String {
+        if (r.pendingCandidates.isNotEmpty()) {
+            return texto
+        }
+        val titulos = (r.cards.map { it.title } +
+            r.linkBoxes.map { it.title })
+            .distinct().filter { it.length >= 4 }
+        val titulosNorm = titulos.map {
+            AiLibraryGateway.normalize(it)
+        }.toSet()
+        var mudou = false
+        var caiuBullet = false
+        val kept = mutableListOf<String>()
+        for (linha in texto.lineSequence()) {
+            val t = linha.trim()
+            // 1) bullet so-titulo = caixinha repetida.
+            if (t.startsWith("\u2022")) {
+                val corpo = t.removePrefix("\u2022")
+                    .trim().trimEnd('.')
+                if (AiLibraryGateway.normalize(corpo) in
+                    titulosNorm
+                ) {
+                    mudou = true
+                    caiuBullet = true
+                    continue
+                }
+                kept += linha
+                continue
+            }
+            var atual = linha
+            // 2) enumeracao pura apos ":"/"\u2014".
+            if (titulos.size >= 2 && "?" !in atual) {
+                val achados = mutableListOf<Pair<Int, Int>>()
+                for (titulo in titulos) {
+                    var idx = atual.indexOf(
+                        titulo, ignoreCase = true)
+                    while (idx >= 0) {
+                        achados += idx to
+                            idx + titulo.length
+                        idx = atual.indexOf(
+                            titulo, idx + titulo.length,
+                            ignoreCase = true)
+                    }
+                }
+                // Sem sobreposicao ("Obra 1" dentro de
+                // "Obra 10" nao conta 2x).
+                val limpos = achados.sortedWith(
+                    compareBy<Pair<Int, Int>> { it.first }
+                        .thenByDescending { it.second })
+                    .fold(mutableListOf<Pair<Int, Int>>()) {
+                        acc, par ->
+                        if (acc.none {
+                                par.first < it.second &&
+                                    it.first < par.second
+                            }) acc += par
+                        acc
+                    }
+                if (limpos.size >= 2) {
+                    val antes = atual.substring(
+                        0, limpos.first().first)
+                    val depois = atual.substring(
+                        limpos.last().second)
+                    // Entre os titulos so separador:
+                    // qualquer palavra = informacao
+                    // (comparacao/troca) e fica.
+                    val entre = StringBuilder()
+                    for (i in 0 until limpos.size - 1) {
+                        entre.append(atual.substring(
+                            limpos[i].second,
+                            limpos[i + 1].first))
+                    }
+                    val soSeparador = entre.toString()
+                        .matches(Regex(
+                            """^[\s,;]*(?:\b(?:e|and)\b""" +
+                                """[\s,;]*)*$"""))
+                    val antesTrim = antes.trimEnd()
+                    if (soSeparador &&
+                        (antesTrim.endsWith(":") ||
+                            antesTrim.endsWith("\u2014"))
+                    ) {
+                        val prefixo = antesTrim
+                            .removeSuffix(":")
+                            .removeSuffix("\u2014")
+                            .trimEnd()
+                        atual = prefixo + when {
+                            depois.isBlank() -> "."
+                            depois.startsWith(".") ||
+                                depois.startsWith("!") ->
+                                depois
+                            else -> ". " +
+                                depois.trimStart()
+                        }
+                        mudou = true
+                    }
+                }
+            }
+            // 3) frase identica em sequencia na linha.
+            if (!atual.trimStart().startsWith("\u201c") &&
+                !atual.trimStart().startsWith("\"")
+            ) {
+                val partes = atual.split(
+                    Regex("""(?<=[.!?])\s+"""))
+                if (partes.size >= 2) {
+                    val unicas = mutableListOf<String>()
+                    for (parte in partes) {
+                        val norm = AiLibraryGateway
+                            .normalize(parte)
+                        val anterior = unicas
+                            .lastOrNull()?.let {
+                                AiLibraryGateway
+                                    .normalize(it)
+                            }
+                        if (norm.length >= 25 &&
+                            norm == anterior
+                        ) {
+                            mudou = true
+                        } else {
+                            unicas += parte
+                        }
+                    }
+                    atual = unicas.joinToString(" ")
+                }
+            }
+            // 3b) linha identica em sequencia.
+            val normLinha = AiLibraryGateway
+                .normalize(atual)
+            val normAnterior = kept.lastOrNull {
+                it.isNotBlank()
+            }?.let { AiLibraryGateway.normalize(it) }
+            if (normLinha.length >= 25 &&
+                normLinha == normAnterior
+            ) {
+                mudou = true
+                continue
+            }
+            kept += atual
+        }
+        if (!mudou) return texto
+        // Bullet puro caiu e nao sobrou lista: o
+        // intro nao fica pendurado em ":".
+        if (caiuBullet && kept.none {
+                it.trimStart().startsWith("\u2022")
+            }) {
+            val idx = kept.indexOfLast {
+                it.isNotBlank()
+            }
+            if (idx >= 0 &&
+                kept[idx].trimEnd().endsWith(":")
+            ) {
+                kept[idx] = kept[idx].trimEnd()
+                    .removeSuffix(":") + "."
+            }
         }
         return kept.joinToString("\n")
             .replace(Regex("\n{3,}"), "\n\n").trim()
@@ -9647,7 +9832,17 @@ class ReiIaBrain(
         // continua fora; ele so desempata dentro
         // do dominio. Cobertura minima mora no
         // isConfident do classificador.
-        val clf = ReiIntentClassifier.classify(q)
+        // Frente 2: NB confiante manda e o encoder nem é chamado;
+        // foraDoMapa também não chama (encoder não fura o mapa).
+        // Só o NB incerto dentro do domínio pode ser desempatado
+        // pela mistura, e o resultado ainda passa pelo mesmo
+        // isConfident abaixo antes de virar tentativa.
+        val nb = ReiIntentClassifier.classify(q)
+        val clf = if (!foraDoMapa && !nb.isConfident) {
+            cascade?.resolve(q, nb) ?: nb
+        } else {
+            nb
+        }
         if (!foraDoMapa && clf.isConfident) {
             val clfAttempt = when (clf.intent) {
                 ReiIntent.RECOMENDACAO ->

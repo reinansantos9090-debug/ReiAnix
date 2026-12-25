@@ -277,6 +277,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:$coilVersion")
     implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Runtime do encoder MiniLM SO no reiTest (mistura A/B no A15);
+    // release/loja sem runtime e sem modelo (download fora do APK).
+    add("reiTestImplementation", "com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("androidx.compose.material3:material3")
     // Backdrop-only glass blur for the floating navigation; compatible with Kotlin 2.2.
     implementation("dev.chrisbanes.haze:haze:1.6.10")

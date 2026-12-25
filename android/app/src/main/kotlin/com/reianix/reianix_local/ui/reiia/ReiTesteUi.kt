@@ -1,14 +1,25 @@
 package com.reianix.reianix_local.ui.reiia
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import com.reianix.reianix_local.BuildConfig
+import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
 import com.reianix.reianix_local.data.reiia.ReiTesteRequest
 import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
@@ -73,5 +84,38 @@ fun ReiTesteSender(
         val newSession = head.session != lastSession
         if (newSession) lastSession = head.session
         onAsk(head, newSession)
+    }
+}
+
+/**
+ * Faixa fina liga/desliga da mistura, SO no build reiTest:
+ * fora dele retorna sem desenhar nada (interface normal
+ * identica, menu de 4 itens intacto em todo build). Fica
+ * visivel abaixo do cabecalho de proposito: comparando
+ * normal x mistura, o estado atual tem que estar na tela,
+ * nao escondido num menu. Desligado = normal de hoje.
+ */
+@Composable
+fun ReiMisturaToggleBar() {
+    if (BuildConfig.BUILD_TYPE != "reiTest") return
+    val ligada by ReiMisturaToggle.ligada.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (ligada) {
+                "Mistura (teste): ligada — baixa modelo 23 MB 1x"
+            } else {
+                "Mistura (teste): desligada — normal (ligar baixa 23 MB)"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = ligada,
+            onCheckedChange = { ReiMisturaToggle.definir(it) },
+        )
     }
 }

@@ -76,12 +76,19 @@ data class ReiIntentResult(
      * 1-2 palavras conhecidas tinha a mesma confiança da
      * palavra sozinha (score é média só das conhecidas). */
     val coverage: Double = 0.0,
+    /** Frente 2 cascata mistura: resultado misturado NB+encoder
+     * (só quando o NB estava incerto). A cobertura do NB não barra
+     * a mistura — paráfrase fora do vocabulário é o caso do
+     * encoder — mas confiança/margem da mistura ainda precisam
+     * passar no mesmo portão. Padrão falso = NB puro, como hoje. */
+    val viaEncoder: Boolean = false,
 ) {
     /** Portão de uso como sinal auxiliar; abaixo dele, regras atuais. */
     val isConfident: Boolean
         get() = confidence >= ReiIntentClassifier.CONFIDENCE_THRESHOLD &&
             margin >= ReiIntentClassifier.MARGIN_THRESHOLD &&
-            coverage >= ReiIntentClassifier.COVERAGE_THRESHOLD
+            (viaEncoder ||
+                coverage >= ReiIntentClassifier.COVERAGE_THRESHOLD)
 }
 
 object ReiIntentClassifier {

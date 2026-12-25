@@ -106,6 +106,9 @@ import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
+import com.reianix.reianix_local.data.reiia.ReiMiniLmEngine
+import com.reianix.reianix_local.data.reiia.ReiMisturaToggle
+import com.reianix.reianix_local.data.reiia.ReiIntentCascade
 import com.reianix.reianix_local.data.reiia.ReiIaMessage
 import com.reianix.reianix_local.data.reiia.ReiLinkBox
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
@@ -243,6 +246,16 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 continueWatching = { viewModel.continueWatching.value },
             ),
             ReiIaKnowledge(context.applicationContext),
+            // Frente 2 cascata mistura: engine nulo até a frente
+            // do pacote/runtime entregar o encoder; toggle
+            // desligado por padrão, lido a cada chamada. Hoje
+            // isto é no-op garantido (resposta igual à atual).
+            cascade = ReiIntentCascade(
+                engine = ReiMiniLmEngine(context.applicationContext),
+                enabled = {
+                    ReiMisturaToggle.ativa()
+                },
+            ),
         )
     }
     val gatewayForCards = remember(context, viewModel) {
@@ -914,6 +927,10 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                         status = testStatus,
                         duracaoMs = System.currentTimeMillis() -
                             testStartedMs,
+                        // Frente 6 QA A/B: sem a sessao do
+                        // modo automatizado o registro nao
+                        // pareia normal x mistura.
+                        testeSession = teste?.session,
                     )
                 }
                 busy = false
@@ -957,6 +974,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             onConfirmClearMemories = { confirmClearMemories = true },
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        // So reiTest desenha (comparar mistura x normal); nos
+        // outros builds nao ocupa espaco nem muda a interface.
+        ReiMisturaToggleBar()
 
         if (state == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -65,6 +65,11 @@ object ReiTestLog {
         resposta: ReiIaMessage,
         status: String,
         duracaoMs: Long?,
+        // Frente 6 QA A/B: sessao do modo automatizado
+        // (ab-<rodada>-normal|mistura). null = envio
+        // manual ou sessao comum; campos saem null e o
+        // registro fica como sempre foi.
+        testeSession: String? = null,
     ) {
         withContext(NonCancellable + Dispatchers.IO) {
             runCatching {
@@ -72,6 +77,7 @@ object ReiTestLog {
                     gravar(
                         context, sessionId, pergunta,
                         resposta, status, duracaoMs,
+                        testeSession,
                     )
                 }
             }.onFailure {
@@ -88,7 +94,9 @@ object ReiTestLog {
         resposta: ReiIaMessage,
         status: String,
         duracaoMs: Long?,
+        testeSession: String?,
     ) {
+        val ab = ReiAbQa.parseSessao(testeSession)
         val pasta = dir(context)
         val seqFile = File(pasta, SEQ)
         val seq = (seqFile.readTextOrNull()
@@ -107,6 +115,12 @@ object ReiTestLog {
             .put("ts_ms", agora)
             .put("ts_iso", isoUtc(agora))
             .put("session_id", sessionId)
+            .put("teste_session",
+                testeSession ?: JSONObject.NULL)
+            .put("ab_rodada",
+                ab?.rodada ?: JSONObject.NULL)
+            .put("ab_modo",
+                ab?.modo?.id ?: JSONObject.NULL)
             .put("turn_id", resposta.id)
             .put("status", status)
             .put("duracao_ms", duracaoMs ?: JSONObject.NULL)
@@ -150,7 +164,8 @@ object ReiTestLog {
             registro.toString() + "\n")
         appendRotating(File(pasta, MD),
             markdown(seq, agora, sessionId, status,
-                perguntaSegura, resposta, fila, parar))
+                perguntaSegura, resposta, fila, parar,
+                ab))
     }
 
     private fun markdown(
@@ -158,12 +173,17 @@ object ReiTestLog {
         status: String, pergunta: String,
         resposta: ReiIaMessage,
         fila: List<String>, parar: Boolean,
+        ab: ReiAbQa.SessaoAb?,
     ): String = buildString {
         append("## Turno ").append(seq)
             .append(" · ").append(isoUtc(tsMs))
             .append(" · ").append(status)
             .append(" · sessão ").append(sessionId)
-            .append("\n\n**Pergunta:** ").append(pergunta)
+        if (ab != null) {
+            append(" · A/B ").append(ab.rodada)
+                .append("/").append(ab.modo.id)
+        }
+        append("\n\n**Pergunta:** ").append(pergunta)
             .append("\n\n**Rei** (fonte: ")
             .append(resposta.sourceLabel ?: "-")
             .append(" / ")
