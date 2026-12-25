@@ -34443,7 +34443,7 @@ class ReiIaBrain(
         ) {
             return ReiIaReply(
                 CRIADOR_REI,
-                chips = defaultChips(),
+                chips = listOf("Recomenda um anime pra hoje"),
             )
         }
         if (containsAny(
@@ -44143,7 +44143,7 @@ class ReiIaBrain(
             ) ->
                 ReiIaReply(
                     CRIADOR_REI,
-                    chips = defaultChips(),
+                    chips = listOf("Recomenda um anime pra hoje"),
                 )
             containsAny(
                 q, "sente saudade", "sente falta de mim", "voce gosta de mim",
