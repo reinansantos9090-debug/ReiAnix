@@ -223,7 +223,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             matchingFallbacks += listOf("release")
-            buildConfigField("long", "REI_TEST_UNTIL_EPOCH_S", "1768435200L")
+            buildConfigField("long", "REI_TEST_UNTIL_EPOCH_S", "1799971200L")
         }
     }
 }
