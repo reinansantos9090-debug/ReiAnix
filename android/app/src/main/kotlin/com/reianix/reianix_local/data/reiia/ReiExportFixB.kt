@@ -304,6 +304,20 @@ object ReiExportFixB {
         if (norm(a) in conceitos || norm(b) in conceitos) {
             return null
         }
+        // Conhecimento (cerebro/AniList/Kitsu/memoria/
+        // biblioteca) responde a frente C, nunca vira
+        // comparacao de titulos no AniList.
+        val conhecimento = listOf(
+            "cerebro", "modelo de linguagem", "anilist",
+            "kitsu", "reianix", "memoria", "biblioteca",
+            "integracao", "offline", "streaming",
+        )
+        if (conhecimento.any {
+                it in norm(a) || it in norm(b)
+            }
+        ) {
+            return null
+        }
         if (a.split(" ").size > 6 || b.split(" ").size > 6) {
             return null
         }
@@ -463,6 +477,13 @@ object ReiExportFixB {
         reply: ReiIaReply,
     ): ReiIaReply {
         if (!ehRetry(raw)) return reply
+        // Pausa do AniList e pendencia viva: tentar de
+        // novo e a acao certa, nao loop pra quebrar.
+        if ("pediu uma pausa" in norm(reply.text) ||
+            reply.context?.pendingSlotRequest != null
+        ) {
+            return reply
+        }
         val ultima = session.history.lastOrNull { !it.fromUser }
             ?: return reply
         val mesmaFalha = listOf(

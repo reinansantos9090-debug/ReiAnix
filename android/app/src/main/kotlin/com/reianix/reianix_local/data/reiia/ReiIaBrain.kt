@@ -191,55 +191,10 @@ class ReiIaBrain(
         }
         pAYDepth++
         try {
-            var pR6Result = replyTurn(
+            val pR6Result = replyTurn(
                 rawQuestion, personality, sessionPt,
                 memories, memoryEnabled,
             )
-            // Professor Gemini (teste): baixa confianca
-            // consulta interpretacao, Rei responde de novo
-            // com a pergunta canonica e guarda a licao.
-            if (pR6Outer && ReiProfessorGemini.deveConsultar(
-                    pR6Result.text,
-                    ReiProfessorGeminiToggle.ativo(),
-                )
-            ) {
-                when (val prof = ReiProfessorGemini.consultar(
-                    rawQuestion,
-                    ReiProfessorGeminiToggle.chave,
-                )) {
-                    is ReiProfessorResultado.Ok -> {
-                        ReiProfessorGeminiToggle.registrarLicao(
-                            ReiProfessorGemini.licao(
-                                rawQuestion, prof.interpretacao,
-                            ),
-                        )
-                        ReiProfessorGeminiToggle.definirStatus(
-                            "professor ajudou, lição guardada",
-                        )
-                        val refeita = replyTurn(
-                            prof.interpretacao.perguntaCanonica,
-                            personality, sessionPt,
-                            memories, memoryEnabled,
-                        )
-                        if (!ReiProfessorGemini.baixaConfianca(
-                                refeita.text,
-                            )
-                        ) pR6Result = refeita
-                    }
-                    is ReiProfessorResultado.Falha -> {
-                        ReiProfessorGeminiToggle.definirStatus(
-                            prof.motivo,
-                        )
-                        pR6Result = pR6Result.copy(
-                            text = pR6Result.text +
-                                "\n(Professor de teste não " +
-                                "ajudou agora: " + prof.motivo +
-                                ". Respondi com meu cérebro " +
-                                "local.)",
-                        )
-                    }
-                }
-            }
             return if (pR6Outer) {
                 // fix12: correcao de kind/genero fecha na
                 // borda mesmo quando rota anterior ao
@@ -1848,6 +1803,18 @@ class ReiIaBrain(
                 yearFrom = 2018,
             )
         }
+        // Gênero positivo pedido com exclusão de outro
+        // ("romance sem terror") é do caminho antigo, que
+        // entrega o gênero certo confirmando a exclusão.
+        if (negado != null && ReiExportFixB.generosNegaveis.keys
+                .any { g ->
+                    g != negado.first &&
+                        Regex("\\bde $g sem ${negado.first}\\b")
+                            .containsMatchIn(q)
+                }
+        ) {
+            return null
+        }
         // Gênero negado + pedido: avoidGenres, nunca o gênero.
         if (negado != null &&
             ReiExportFixB.pedeRecomendacao(raw)
@@ -2905,16 +2872,9 @@ class ReiIaBrain(
                     "leve que prenda rápido. Separei " +
                     "umas comédias curtinhas do " +
                     "AniList pra você:"
-            containsAny(
-                q, "to triste", "estou triste",
-                "tou triste", "meio triste",
-                "pra baixo", "na bad", "tristeza",
-                "nao quero assistir nada triste",
-                "nada triste hoje",
-            ) -> "Comedy" to
-                "Poxa, entendi. Hoje nada de peso: " +
-                    "separei umas comédias levinhas " +
-                    "do AniList pra distrair a cabeça:"
+            // Tristeza/pra baixo sem pedido fica com o
+            // caminho antigo: acolhe e oferece escolha,
+            // sem empurrar cards (anti-sequestro).
             containsAny(
                 q, "to cansado", "estou cansado",
                 "to cansada", "estou cansada",
