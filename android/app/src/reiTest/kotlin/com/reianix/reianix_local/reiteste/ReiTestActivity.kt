@@ -167,9 +167,15 @@ class ReiTestActivity : Activity() {
         private const val REQ_NOTIFICATIONS = 20261225
         private val SESSION_REGEX = Regex("[A-Za-z0-9._-]{1,64}")
         private val NONCE_REGEX = Regex("[A-Za-z0-9._-]{8,64}")
+        // Multi-kid: cada assinante tem o proprio par ECDSA P-256;
+        // aqui entra SO a chave publica (SPKI base64). A privada nunca
+        // sai do dono: 2026-12-a = Rem, ram-2026-12-a = Ram (celular
+        // da Palominha). Kid desconhecido = rejeitado ("kid-desconhecido").
         private val PUBLIC_KEYS = mapOf(
             "2026-12-a" to
                 "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELivXZ51BIfm2CpAQzFUil5I7tEB24H3dX+RS2NVgYEjDJf9MP2XXlUBUPp28Ps63103tKaN7ueRtVRfQ3BiZEw==",
+            "ram-2026-12-a" to
+                "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhX9coU0HQ4lUPeFzrTyekURwNjfKVpP/oWroXWEDQZE2ps5PUFT18JhZ2w6Z1/sef068vEAa3s6FpNl3avleAw==",
         )
     }
 }
