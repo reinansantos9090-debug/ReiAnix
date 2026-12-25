@@ -110,6 +110,11 @@ object ReiIaTitleGate {
         "fora da biblioteca", "da biblioteca", "na biblioteca", "no anilist",
         "do anilist", "de fora", "pra mim", "para mim", "por favor",
         "e bom", "e boa", "presta", "vale a pena", "mesmo", "ai", "hoje",
+        // seq11: "bleach hoje em dia"/"bleach compensa
+        // assistir ainda" — cauda temporal/opiniao fora.
+        "hoje em dia", "ainda hoje", "ainda", "atualmente",
+        "nos dias de hoje", "compensa assistir", "compensa ver",
+        "compensa", "vale assistir", "vale ver",
         "mas mais leve", "mas mais pesado", "mais leve", "mais pesado",
         "sem spoiler", "sem spoilers", "com spoiler", "com spoilers",
     )
@@ -292,8 +297,12 @@ object ReiIaTitleGate {
         // ou na alternativa ("ou ...").
         Regex(
             """^(?:o que )?(?:o |a )?(?:pessoal|galera|povo|gente|comunidade) """ +
-                """(?:acha|acham|fala|falam|diz|dizem|comenta|comentam|gosta|gostam) """ +
-                """(?:de |do |da |sobre )?(?:o |a )?(.+?)(?: ou .+)?$""",
+                // frente4 seq17: passado de sentimento
+                // (gostou/curtiu/aprovou/...) e o mesmo
+                // coletivo; recorte final/fim/comeco
+                // antes do titulo sai do span.
+                """(?:acha|acham|fala|falam|diz|dizem|comenta|comentam|gosta|gostam|gostou|gostaram|curtiu|curtiram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogiou|elogiaram|criticou|criticaram|reclamou|reclamaram) """ +
+                """(?:(?:do|da|de|o|a) (?:final|fim|comeco|inicio|arco final|ultimo arco) (?:de|do|da) |de |do |da |sobre )?(?:o |a )?(.+?)(?: ou .+)?$""",
         ).find(q)?.let { m ->
             val predicado = Regex(
                 """\b(?:engracado|engracada|bom|boa|ruim|meloso|melosa|chato|chata|""" +

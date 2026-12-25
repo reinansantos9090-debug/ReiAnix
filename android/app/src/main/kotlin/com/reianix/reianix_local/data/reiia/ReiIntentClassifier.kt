@@ -445,6 +445,11 @@ object ReiIntentClassifier {
             "qual voce escolheria pra mim",
             "escolhe um pra mim ai rei",
             "esse genero vale a pena comecar",
+            // seq11: familia temporal/compensa.
+            "vale a pena assistir esse anime hoje em dia",
+            "esse anime ainda vale a pena hoje",
+            "compensa assistir esse anime ainda",
+            "compensa ver esse anime hoje em dia",
         ),
         ReiIntent.SOCIAL to listOf(
             "oi",

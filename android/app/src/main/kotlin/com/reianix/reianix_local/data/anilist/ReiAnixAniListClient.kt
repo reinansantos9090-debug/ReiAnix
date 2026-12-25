@@ -95,14 +95,22 @@ class ReiAnixAniListClient(
         sort: AniListDiscoverSort = AniListDiscoverSort.POPULARITY_DESC,
         limit: Int = 10,
         maxEpisodes: Int? = null,
+        // seq15: faixa de popularidade ("pouco conhecido") como
+        // variavel GraphQL, nunca texto do usuario interpolado.
+        popularityLesser: Int? = null,
+        popularityGreater: Int? = null,
     ): AniListResult<List<AniListAnime>> {
         require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
         require(maxEpisodes == null || maxEpisodes in 1..500) { "Episode cap out of range." }
+        require(popularityLesser == null || popularityLesser > 0) { "Popularity cap out of range." }
+        require(popularityGreater == null || popularityGreater >= 0) { "Popularity floor out of range." }
         val gql = """
-            query DiscoverAnime(${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int) {
+            query DiscoverAnime(${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int) {
               Page(page: 1, perPage: ${'$'}perPage) {
                 media(type: ANIME, isAdult: false, format_not: MUSIC,
-                      genre_in: ${'$'}genres, episodes_lesser: ${'$'}episodesLesser, sort: ${'$'}sort) {
+                      genre_in: ${'$'}genres, episodes_lesser: ${'$'}episodesLesser,
+                      popularity_lesser: ${'$'}popularityLesser,
+                      popularity_greater: ${'$'}popularityGreater, sort: ${'$'}sort) {
                   $MEDIA_FIELDS
                 }
               }
@@ -113,6 +121,8 @@ class ReiAnixAniListClient(
             .put("sort", JSONArray(listOf(sort.name)))
         genre?.trim()?.takeIf { it.isNotEmpty() }?.let { variables.put("genres", JSONArray(listOf(it))) }
         maxEpisodes?.let { variables.put("episodesLesser", it + 1) }
+        popularityLesser?.let { variables.put("popularityLesser", it) }
+        popularityGreater?.let { variables.put("popularityGreater", it) }
         return execute(gql, variables) { data ->
             val media = data.objectOrNull("Page")?.arrayOrNull("media")
                 ?: return@execute AniListResult.Failure(
@@ -1033,6 +1043,8 @@ class ReiAnixAniListClient(
             episodes = episodes,
             status = media.stringOrNull("status").nonBlankOrNull(),
             averageScore = averageScore,
+            // seq15: popularidade p/ faixa/ordem crescente.
+            popularity = media.intOrNull("popularity")?.takeIf { it >= 0 },
             durationMinutes = duration,
             season = media.stringOrNull("season").nonBlankOrNull(),
             seasonYear = seasonYear,
@@ -1083,7 +1095,7 @@ class ReiAnixAniListClient(
         """
         private const val MEDIA_FIELDS = """
             id isAdult title { romaji english native } synonyms
-            description(asHtml: false) format episodes duration status averageScore season seasonYear
+            description(asHtml: false) format episodes duration status averageScore popularity season seasonYear
             genres coverImage { large extraLarge } bannerImage
             studios(isMain: true) { nodes { name } }
         """
@@ -1146,6 +1158,8 @@ data class AniListAnime(
     val coverExtraLargeUrl: String?,
     val bannerUrl: String?,
     val studios: List<String>,
+    // seq15: usuarios com o titulo na lista (AniList); null = sem dado.
+    val popularity: Int? = null,
     // Null means relations were not requested; an empty list is a known result.
     val repairRelations: List<AniListRepairRelation>? = null,
 ) {

@@ -145,8 +145,11 @@ object ReiIaSlotGate {
             """acharam|comentando)\b""",
     )
     private val reOpiniao = Regex(
-        """\b(presta|vale a pena|vale assistir|e bom mesmo|""" +
-            """bom mesmo|e bom|e boa|vale o hype)\b""",
+        // seq11: compensa/vale assistir e a mesma
+        // opiniao de vale a pena (nunca busca/cards).
+        """\b(presta|vale a pena|vale assistir|vale ver|""" +
+            """compensa assistir|compensa ver|compensa|""" +
+            """e bom mesmo|bom mesmo|e bom|e boa|vale o hype)\b""",
     )
     private val reEntrega = Regex(
         """\b(manda|mandar|recomenda|recomendar|indica|indicar|""" +
@@ -289,6 +292,15 @@ object ReiIaSlotGate {
             Regex(
                 """\s+(na comunidade do anilist|no anilist|""" +
                     """na minha biblioteca|sem spoiler|sem spoilers)$""",
+            ),
+            "",
+        ).trim()
+        // seq11: cauda temporal nao e titulo ("bleach
+        // hoje em dia" busca bleach, nunca o rabo).
+        t = t.replace(
+            Regex(
+                """\s+(hoje em dia|ainda hoje|hoje|ainda|""" +
+                    """atualmente|nos dias de hoje)$""",
             ),
             "",
         ).trim()
@@ -611,7 +623,7 @@ object ReiIaSlotGate {
         SlotKind.FEED -> "o feed"
         SlotKind.GERAL -> "o que o pessoal fala"
         SlotKind.EPISODIO -> "a discussão do episódio"
-        SlotKind.OPINIAO_TITULO -> "se presta"
+        SlotKind.OPINIAO_TITULO -> "se vale a pena"
     }
 
     /**
@@ -639,7 +651,7 @@ object ReiIaSlotGate {
             SlotKind.EPISODIO ->
                 "Discussões do episódio final de $t " +
                     "no fórum da comunidade do AniList"
-            SlotKind.OPINIAO_TITULO -> "$t presta?"
+            SlotKind.OPINIAO_TITULO -> "vale a pena assistir $t?"
         }
     }
 

@@ -390,6 +390,38 @@ class ReiAnixAniListClientTest {
         val variables = transport.requestBody!!.getJSONObject("variables")
         assertFalse(variables.has("genres"))
         assertFalse(variables.has("episodesLesser"))
+        assertFalse(variables.has("popularityLesser"))
+        assertFalse(variables.has("popularityGreater"))
         assertEquals("TRENDING_DESC", variables.getJSONArray("sort").getString(0))
+    }
+
+    // seq15: faixa "pouco conhecido" viaja como variavel e a
+    // popularidade volta parseada p/ ordem crescente.
+    @Test
+    fun discoverAnimeSendsPopularityBandAsVariables() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Page":{"media":[
+              {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
+               "averageScore":82,"popularity":12345,"episodes":12,"seasonYear":2020,
+               "coverImage":{"large":"https://img.example/a.jpg"}}
+            ]}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Romance",
+            sort = AniListDiscoverSort.SCORE_DESC,
+            limit = 12,
+            popularityLesser = 75_000,
+            popularityGreater = 1_000,
+        )
+        assertTrue(result is AniListResult.Success)
+        val anime = (result as AniListResult.Success).value
+        assertEquals(12345, anime.single().popularity)
+        val body = transport.requestBody!!
+        val query = body.getString("query")
+        assertTrue(query.contains("popularity_lesser: \$popularityLesser"))
+        assertTrue(query.contains("popularity_greater: \$popularityGreater"))
+        val variables = body.getJSONObject("variables")
+        assertEquals(75_000, variables.getInt("popularityLesser"))
+        assertEquals(1_000, variables.getInt("popularityGreater"))
     }
 }

@@ -105,6 +105,14 @@ class ReiIaBrainHarnessTest {
             factualCards.firstOrNull {
                 it.title.equals(title, true)
             }
+        // frente1 protagonista: personagens do gateway,
+        // nunca inventados no cerebro.
+        var personagens: List<AiPersonagem> = listOf(
+            AiPersonagem("Monkey D. Luffy", "Principal"),
+            AiPersonagem("Roronoa Zoro", "Principal"),
+            AiPersonagem("Shanks", "Secundário"),
+        )
+        var failPersonagens = false
         fun cardAni(title: String) =
             factualCard(title)
                 ?: AiAnimeCard(0, title, aniListId = 555)
@@ -178,7 +186,8 @@ class ReiIaBrainHarnessTest {
         noMovies: Boolean, finishedOnly: Boolean,
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+        poucoConhecido: Boolean, // seq15: faixa popularidade
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; if (poucoConhecido) calls += "poucoConhecido"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -242,6 +251,15 @@ class ReiIaBrainHarnessTest {
     ): AiResult<AiCommunityComments> = run { calls += "comentariosGeral"; if ("comentariosGeral" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else AiResult.Ok(AiCommunityComments(cardAni("Geral"), threadTitle, if (commentsEmpty || "comentariosGeral" in communityEmpty) emptyList() else commentsExtra ?: listOf(AiCommunityComment(commentText, "harness", commentTranslated)), threadTranslated, threadId = 1, replyCount = 3)) }
 
     override suspend fun generoFavoritoLocal(): String? = run { calls += "generoFavorito"; "Romance" }
+
+    override suspend fun personagensAniList(
+        aniListId: Int,
+        limit: Int,
+    ): AiResult<List<AiPersonagem>> = run {
+        calls += "personagens:$aniListId"
+        if (failPersonagens) AiResult.Failure("harness personagens fora")
+        else AiResult.Ok(personagens.take(limit))
+    }
 
     }
 
@@ -582,6 +600,73 @@ class ReiIaBrainHarnessTest {
         assertFalse("nota chip nota: ${nota.chips}",
             nota.chips.any { "nota" in it.lowercase() })
         println("HARNESS estilo-comunidade-frente4 PASS")
+    }
+
+    // frente4 seq17: sentimento coletivo sobre o
+    // final nao despeja comentario: texto curto
+    // pt-BR + caixinha pequena (titulo+seta na UI)
+    // abrindo so o topico; titulo sem o recorte.
+    // Resumo pedido continua com o resumo.
+    @Test
+    fun `comunidade sentimento final caixinha sem despejo`() {
+        val gw = FakeGateway().apply {
+            commentsExtra = listOf(
+                AiCommunityComment(
+                    "amei o final, perfeito", "harness", true),
+                AiCommunityComment(
+                    "gostei demais do final", "harness", true),
+                AiCommunityComment(
+                    "achei o final meio lento", "harness", true),
+            )
+        }
+        val r = ask(gw,
+            "o pessoal gostou do final de Attack on Titan")
+        assertSemTravei("seq17", r)
+        assertTrue("titulo sem recorte: ${gw.calls}",
+            gw.calls.any {
+                it == "comentarios:attack on titan"
+            })
+        assertTrue("caixinha topico: ${r.linkBoxes}",
+            r.linkBoxes.any {
+                it.kind == ReiLinkKind.THREAD &&
+                    it.url ==
+                    "https://anilist.co/forum/thread/1" &&
+                    it.mediaId == 555
+            })
+        assertFalse("despejou comentario: ${r.text}",
+            r.text.contains("•") ||
+                r.text.contains("amei o final"))
+        assertTrue("sentimento+caixinha: ${r.text}",
+            r.text.contains("gostando", true) &&
+                r.text.contains("caixinha", true))
+        // Familia: outro verbo/recorte, mesmo padrao.
+        val gw2 = FakeGateway()
+        val r2 = ask(gw2,
+            "a galera curtiu o comeco de frieren?")
+        assertTrue("familia caixinha: ${r2.linkBoxes}",
+            r2.linkBoxes.isNotEmpty() &&
+                !r2.text.contains("•"))
+        // Resumo explicito: resumo fica + caixinha.
+        val sessao = ReiIaSession(
+            context = ReiConversationContext(
+                intent = "community", source = "anilist",
+                communityKind = "forum",
+                communityTitle = "Attack on Titan",
+                language = "pt",
+            ),
+        )
+        val r3 = ask(FakeGateway(), "resume esse topico",
+            sessao)
+        assertTrue("resumo caixinha: ${r3.linkBoxes}",
+            r3.linkBoxes.isNotEmpty())
+        // Multi-kind nao perde caixinha das partes.
+        val r4 = ask(FakeGateway(),
+            "qual a nota e as reviews de frieren?")
+        assertTrue("multi caixinha: ${r4.linkBoxes} ${r4.text}",
+            r4.linkBoxes.any {
+                it.kind == ReiLinkKind.REVIEW
+            })
+        println("HARNESS comunidade-seq17-caixinha PASS")
     }
 
     // Frente10 estilo Nyx sem repetir junto das
@@ -8893,6 +8978,279 @@ class ReiIaBrainHarnessTest {
             r4.text.contains("Frieren", true) ||
                 gw.calls.any { it.startsWith("reviews:") })
         println("HARNESS anti-sequestro PASS")
+    }
+
+    // seq15: "me indica um romance dublado pouco conhecido" era
+    // 1 card famoso. Familia: um = artigo (padrao 3), faixa de
+    // popularidade ligada, dublagem declarada sem fingir filtro.
+    @Test
+    fun `seq15 romance dublado pouco conhecido padrao 3 faixa e dublagem honesta`() {
+        val gw = FakeGateway()
+        val (r, _) = turn(gw,
+            "me indica um romance dublado pouco conhecido",
+            ReiIaSession())
+        assertEquals("3 cards: ${r.text} ${gw.calls}",
+            3, r.cards.size)
+        assertTrue("faixa: ${gw.calls}",
+            gw.calls.contains("poucoConhecido"))
+        assertTrue("genero: ${gw.calls}",
+            gw.calls.contains("generoAni:Romance"))
+        assertTrue("dublagem honesta: ${r.text}",
+            r.text.contains(
+                "Dublagem/legenda eu não consigo filtrar"))
+        assertTrue("pouco conhecidos no texto: ${r.text}",
+            r.text.contains("pouco conhecidos"))
+        // Variantes da familia ligam a mesma faixa, padrao 3.
+        for (q in listOf(
+            "me indica uma comedia pouco conhecida",
+            "quero um romance fora do radar",
+            "manda joia escondida de romance",
+            "recomenda romance subestimado",
+        )) {
+            gw.calls.clear()
+            val (rv, _) = turn(gw, q, ReiIaSession())
+            assertTrue("$q faixa: ${gw.calls}",
+                gw.calls.contains("poucoConhecido"))
+            assertEquals("$q 3 cards: ${rv.text}",
+                3, rv.cards.size)
+        }
+        // Numero falado manda; so um continua 1; curtinho (p18)
+        // continua 1; negacao desliga a faixa.
+        val (r5, _) = turn(gw,
+            "me indica 5 romances pouco conhecidos",
+            ReiIaSession())
+        assertEquals("5 cards: ${r5.text}", 5, r5.cards.size)
+        val (r1, _) = turn(gw,
+            "me indica so um romance pouco conhecido",
+            ReiIaSession())
+        assertEquals("so um = 1: ${r1.text}", 1, r1.cards.size)
+        val (rc, _) = turn(gw,
+            "me indica um romance curtinho", ReiIaSession())
+        assertEquals("curtinho p18 = 1: ${rc.text}",
+            1, rc.cards.size)
+        gw.calls.clear()
+        turn(gw,
+            "me indica um romance, nao precisa ser pouco conhecido",
+            ReiIaSession())
+        assertFalse("negacao sem faixa: ${gw.calls}",
+            gw.calls.contains("poucoConhecido"))
+        println("HARNESS seq15-pouco-conhecido PASS")
+    }
+
+    // seq11 (erro real A15): "vale a pena assistir
+    // Bleach hoje em dia" voltava so cards, sem
+    // opiniao direta. Familia temporal/compensa:
+    // veredito + motivo + nota/fonte + card, sem
+    // repetir o titulo no texto e sem "presta";
+    // a busca nunca leva a cauda temporal.
+    @Test
+    fun `opiniao vale pena hoje em dia compensa direto`() {
+        fun gwBleach(score: Int?) = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(0, "Bleach", 2004,
+                    listOf("Action", "Supernatural"),
+                    "7.8", aniListId = 269),
+            )
+            notaScore = score
+        }
+        for (q in listOf(
+            "vale a pena assistir Bleach hoje em dia",
+            "Bleach ainda vale a pena hoje em dia?",
+            "vale a pena assistir Bleach ainda hoje?",
+            "compensa assistir Bleach hoje em dia?",
+            "Bleach compensa assistir ainda?",
+            "ainda compensa ver Bleach hoje em dia?",
+            "vale assistir Bleach hoje em dia?",
+            "compensa Bleach hoje em dia?",
+        )) {
+            val gw = gwBleach(78)
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertTrue("$q veredito: ${r.text}",
+                r.text.startsWith("Vale a pena sim") &&
+                    r.text.contains("hoje em dia", true))
+            assertTrue("$q motivo: ${r.text}",
+                r.text.contains("ação", true) &&
+                    r.text.contains("sobrenatural", true))
+            assertTrue("$q nota/fonte: ${r.text}",
+                r.text.contains("★ 7,8") &&
+                    r.text.contains(
+                        "comunidade do AniList", true))
+            assertTrue("$q card: ${r.cards}",
+                r.cards.size == 1 &&
+                    r.cards.first().title == "Bleach")
+            assertFalse("$q repete titulo: ${r.text}",
+                r.text.contains("Bleach", true))
+            assertFalse("$q presta: ${r.text} ${r.chips}",
+                r.text.contains("presta", true) ||
+                    r.chips.any {
+                        it.contains("presta", true)
+                    })
+            assertTrue("$q busca limpa: ${gw.calls}",
+                gw.calls.any { it == "nota:bleach" } &&
+                    gw.calls.none {
+                        it.contains("hoje em dia", true) ||
+                            it.contains("ainda", true) ||
+                            it.contains("compensa", true)
+                    })
+        }
+        // Nota mediana: olhada sim, sem esperar muito.
+        run {
+            val r = ask(gwBleach(65),
+                "vale a pena assistir Bleach hoje em dia")
+            assertTrue("mediano: ${r.text}",
+                r.text.startsWith(
+                    "Vale a pena dar uma olhada sim") &&
+                    r.text.contains("mediano", true) &&
+                    r.text.contains("★ 6,5") &&
+                    r.cards.size == 1 &&
+                    !r.text.contains("Bleach", true) &&
+                    !r.text.contains("presta", true))
+        }
+        // Nota baixa: passaria, com motivo/nota/fonte.
+        run {
+            val r = ask(gwBleach(52),
+                "compensa assistir Bleach hoje em dia?")
+            assertTrue("baixo: ${r.text}",
+                r.text.contains("eu passaria", true) &&
+                    r.text.contains("★ 5,2") &&
+                    r.text.contains(
+                        "comunidade do AniList", true) &&
+                    r.cards.size == 1 &&
+                    !r.text.contains("Bleach", true) &&
+                    !r.text.contains("presta", true))
+        }
+        // Sem avaliacoes: nao inventa veredito/nota,
+        // declara o motivo exato e deixa o card.
+        run {
+            val r = ask(gwBleach(null),
+                "vale a pena assistir Bleach hoje em dia")
+            assertTrue("sem nota: ${r.text}",
+                r.text.contains(
+                    "Não consigo confirmar", true) &&
+                    r.text.contains(
+                        "comunidade do AniList", true) &&
+                    !r.text.contains("★") &&
+                    r.cards.size == 1 &&
+                    !r.text.contains("Bleach", true) &&
+                    !r.text.contains("presta", true))
+        }
+        println("HARNESS opiniao-hoje-em-dia PASS")
+    }
+    // frente1 protagonista (erro real A15 seq10): familia
+    // inteira fecha com nome do gateway + card; typo,
+    // plural, contexto sem titulo e multi-fato inclusos.
+    @Test
+    fun `protagonista de X fecha familia inteira`() {
+        fun gwOP() = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "One Piece", 1999,
+                    listOf("Action"), "8.7",
+                    detail = "1100 episódios",
+                    aniListId = 21,
+                    statusLabel = "RELEASING",
+                    studio = "Toei Animation",
+                ),
+            )
+        }
+        val casos = listOf(
+            "quem e o protagonista de One Piece",
+            "quem é o protagonista de one piece?",
+            "qual o personagem principal de one piece",
+            "qual o nome do personagem principal de one piece",
+            "como se chama o protagonista de one piece",
+            "me fala quem e a protagonista de one piece",
+            "o protagonista de one piece e quem",
+            // typo de intencao + titulo certo
+            "quem e o protagonsita de one piece",
+            "quem e o personagen prinsipal de one piece",
+        )
+        for (q in casos) {
+            val gw = gwOP()
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertTrue(
+                "protagonista [$q] ${r.text} ${gw.calls}",
+                r.text.contains("Monkey D. Luffy") &&
+                    r.cards.any { it.title == "One Piece" } &&
+                    gw.calls.any { it == "personagens:21" },
+            )
+        }
+        // Plural: lista os principais, sem o secundario.
+        val gwPlural = gwOP()
+        val rPlural = ask(
+            gwPlural, "quem sao os protagonistas de one piece",
+        )
+        assertTrue(
+            "plural ${rPlural.text} ${gwPlural.calls}",
+            rPlural.text.contains("Monkey D. Luffy") &&
+                rPlural.text.contains("Roronoa Zoro") &&
+                !rPlural.text.contains("Shanks"),
+        )
+        // Sem titulo: herda o contexto, nao busca a intencao.
+        val gwCtx = gwOP()
+        val rCtx = ask(
+            gwCtx, "quem e o protagonista?",
+            ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityKind = "geral",
+                    communityTitle = "One Piece",
+                ),
+                focusTitle = "One Piece",
+            ),
+        )
+        assertTrue(
+            "contexto ${rCtx.text} ${gwCtx.calls}",
+            rCtx.text.contains("Monkey D. Luffy") &&
+                gwCtx.calls.none {
+                    it.contains("protagonista", true)
+                },
+        )
+        // Multi-fato: protagonista + episodios na mesma frase.
+        val gwMulti = gwOP()
+        val rMulti = ask(
+            gwMulti,
+            "quem e o protagonista de one piece " +
+                "e quantos episodios tem",
+        )
+        assertTrue(
+            "multi ${rMulti.text} ${gwMulti.calls}",
+            rMulti.text.contains("Monkey D. Luffy") &&
+                rMulti.text.contains("1100"),
+        )
+        // Sem dado: admite, nunca chuta nome.
+        val gwSem = gwOP().apply { failPersonagens = true }
+        val rSem = ask(gwSem, "quem e o protagonista de one piece")
+        assertTrue(
+            "sem dado ${rSem.text} ${gwSem.calls}",
+            !rSem.text.contains("Luffy") &&
+                rSem.text.contains("não vou chutar"),
+        )
+        // Regressao vizinhos: dublagem/idade/recomendacao/
+        // autor nao sao sequestrados pela familia nova.
+        val gwDub = gwOP()
+        val rDub = ask(gwDub, "quem dubla o protagonista de one piece")
+        assertTrue(
+            "dublagem ${rDub.text} ${gwDub.calls}",
+            !rDub.text.contains("Luffy") &&
+                gwDub.calls.none { it.startsWith("personagens:") },
+        )
+        val gwRec = gwOP()
+        ask(gwRec, "recomenda um anime com protagonista vilao")
+        assertTrue(
+            "recomendacao ${gwRec.calls}",
+            gwRec.calls.none { it.startsWith("personagens:") },
+        )
+        val gwAutor = gwOP()
+        val rAutor = ask(gwAutor, "quem fez one piece")
+        assertTrue(
+            "autor ${rAutor.text} ${gwAutor.calls}",
+            rAutor.text.contains("Toei Animation") &&
+                gwAutor.calls.none { it.startsWith("personagens:") },
+        )
+        println("HARNESS frente1-protagonista PASS")
     }
 
 }

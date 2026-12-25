@@ -296,6 +296,12 @@ object ReiIaFuzzy {
         Keyword("culinaria", 1), Keyword("esporte", 1),
         Keyword("ficcao", 1), Keyword("suspense", 1),
         Keyword("sobrenatural", 2), Keyword("psicologico", 2),
+        // frente1 protagonista: typo da familia factual
+        // (protagonsita/personagen/prinsipal) corrige igual
+        // ao resto da intencao; forma exata nunca reescreve.
+        Keyword("protagonista", 2), Keyword("protagonistas", 2),
+        Keyword("personagem", 2), Keyword("personagens", 2),
+        Keyword("principal", 1), Keyword("principais", 1),
     )
     }
 

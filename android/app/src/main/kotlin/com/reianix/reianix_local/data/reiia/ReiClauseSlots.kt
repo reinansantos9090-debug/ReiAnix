@@ -119,7 +119,10 @@ object ReiClauseSlots {
     private val COLLECTIVE =
         """(?:o pessoal|a galera|o povo|a gente|todo mundo|a comunidade|pessoal|galera|povo)"""
     private val SPEECH =
-        """(?:fala|falam|falando|diz|dizem|comenta|comentam|comentando|acha|acham|gosta|gostam|gostando|elogia|elogiam|reclama|reclamam)"""
+        // frente4 seq17: passado coletivo
+        // (gostou/curtiu/aprovou/odiou/...) tambem
+        // e opiniao da comunidade, nao titulo solto.
+        """(?:fala|falam|falando|falou|falaram|diz|dizem|disse|comenta|comentam|comentando|acha|acham|achou|acharam|gosta|gostam|gostando|gostou|gostaram|curtiu|curtiram|aprovou|aprovaram|odiou|odiaram|amou|amaram|elogia|elogiam|elogiou|elogiaram|reclama|reclamam|reclamou|reclamaram|criticou|criticaram)"""
 
     fun parse(raw: String): List<ClauseRequest> {
         var q = normalize(raw)

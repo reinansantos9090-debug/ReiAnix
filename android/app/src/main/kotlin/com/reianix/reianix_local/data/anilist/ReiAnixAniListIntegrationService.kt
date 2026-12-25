@@ -369,11 +369,14 @@ class ReiAnixAniListIntegrationService(
         sort: AniListDiscoverSort = AniListDiscoverSort.POPULARITY_DESC,
         limit: Int = 10,
         maxEpisodes: Int? = null,
+        // seq15: faixa de popularidade repassada ao client.
+        popularityLesser: Int? = null,
+        popularityGreater: Int? = null,
     ): AniListResult<List<AniListAnime>> {
         if (!isAniListEnabled()) {
             return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
         }
-        return client.discoverAnime(genre, sort, limit, maxEpisodes)
+        return client.discoverAnime(genre, sort, limit, maxEpisodes, popularityLesser, popularityGreater)
     }
 
     /** Read-only AniList recommendations for a seed (Rei IA), same gate. */

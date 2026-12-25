@@ -98,6 +98,11 @@ data class AiCommunityReviews(val card: AiAnimeCard, val reviews: List<AiCommuni
 data class AiCommunityThreads(val card: AiAnimeCard, val threads: List<AiCommunityThread>)
 data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommunityActivity>)
 
+/** Personagem AniList p/ factual (frente1 protagonista seq10):
+ * role ja vem pt do client ("Principal"/"Secundário"/"Figurante",
+ * de MAIN/SUPPORTING/BACKGROUND, sort ROLE+FAVOURITES_DESC). */
+data class AiPersonagem(val name: String, val role: String)
+
 /**
  * As 7 consultas internas somente leitura da fase 1 (juiz §6), mais a
  * consulta externa somente leitura ao AniList (busca/recomendação), que usa
@@ -173,6 +178,8 @@ interface ReiIaGateway {
         noMovies: Boolean = false, finishedOnly: Boolean = false,
         releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
         startedOnly: Boolean = false, // pC: gw startedOnly
+        // seq15: pouco conhecido = faixa de popularidade AniList.
+        poucoConhecido: Boolean = false,
     ): AiResult<List<AiAnimeCard>>
 
     suspend fun parecidosAniList(
@@ -264,6 +271,16 @@ interface ReiIaGateway {
         language: String = "pt",
     ): AiResult<AiAnimeCard> = AiResult.Failure(
         "Não consegui carregar o anime agora. Tenta de novo em instantes.",
+    )
+
+    // Personagens por id AniList (frente1 protagonista).
+    // Default honesto p/ nao quebrar fake/harness existente;
+    // gateway real sobrescreve reusando o characterCache.
+    suspend fun personagensAniList(
+        aniListId: Int,
+        limit: Int = 8,
+    ): AiResult<List<AiPersonagem>> = AiResult.Failure(
+        "Não consegui consultar os personagens agora. Tenta de novo em instantes.",
     )
 
     suspend fun generoFavoritoLocal(): String?
@@ -648,6 +665,24 @@ class AiLibraryGateway(
         AiResult.Empty("Não achei “$term” no AniList, mesmo procurando por nomes parecidos.")
     }
 
+    // 8b) AniList: personagens do anime (somente leitura).
+    // Reusa characterCache/getCharacters existentes (cache 7d,
+    // isAdult=false); so o id AniList ja resolvido sai daqui.
+    override suspend fun personagensAniList(
+        aniListId: Int,
+        limit: Int,
+    ): AiResult<List<AiPersonagem>> = guard {
+        if (aniListId <= 0) return@guard AiResult.Failure(UNAVAILABLE)
+        when (val r = deps.characterCache.load(aniListId)) {
+            is AniListResult.Success -> AiResult.Ok(
+                r.value.take(limit.coerceIn(1, 18))
+                    .map { AiPersonagem(it.name, it.role) },
+            )
+            is AniListResult.Failure ->
+                AiResult.Failure(aniListErrorMessage(r.error))
+        }
+    }
+
     // 9) AniList: recomendação por gênero/popularidade (somente leitura).
     // Só o gênero sai do aparelho. Quem já está na biblioteca fica de fora
     // da recomendação (conferência local, sem enviar a biblioteca).
@@ -672,10 +707,11 @@ class AiLibraryGateway(
         noMovies: Boolean, finishedOnly: Boolean,
         releasingOnly: Boolean, unfinishedOnly: Boolean,
         startedOnly: Boolean, // pC: gw startedOnly
+        poucoConhecido: Boolean, // seq15: faixa popularidade
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
-            ":score=$scoreSort:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
+            ":score=$scoreSort:pouco=$poucoConhecido:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
             "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly", // pD: cache unfinished pE: cache started
     ) {
         recomendarAniListUncached(
@@ -691,6 +727,7 @@ class AiLibraryGateway(
             noMovies, finishedOnly, releasingOnly, unfinishedOnly,
             startedOnly, // pAIfix: discover sem duplicado
             // pAI: gw repassa extras discover.
+            poucoConhecido = poucoConhecido, // seq15
         )
     }
 
@@ -713,6 +750,7 @@ class AiLibraryGateway(
         noMovies: Boolean = false, finishedOnly: Boolean = false,
         releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
         startedOnly: Boolean = false, // pC: gw startedOnly
+        poucoConhecido: Boolean = false, // seq15: faixa popularidade
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // pD: hasFilters discover — status/sem-filme ampliam o pool.
@@ -723,15 +761,23 @@ class AiLibraryGateway(
             maxEpisodes != null || movieOnly || noMovies || unfinishedOnly ||
             finishedOnly || releasingOnly || startedOnly ||
             shortOnly || longOnly || !extraGenre.isNullOrBlank() ||
-            extraGenres.isNotEmpty() || avoidGenres.isNotEmpty()
+            extraGenres.isNotEmpty() || avoidGenres.isNotEmpty() ||
+                poucoConhecido // seq15: faixa amplia o pool igual
             // pAI: hasFilters discover extras
         val sort = when {
+            // seq15: pouco conhecido ordena por nota DENTRO da
+            // faixa de popularidade, nunca POPULARITY_DESC (o
+            // famoso do topo e o oposto do pedido).
+            poucoConhecido -> AniListDiscoverSort.SCORE_DESC
             // "Bem avaliados"/nota mínima ordena por nota, não popularidade.
             scoreSort || minScore != null -> AniListDiscoverSort.SCORE_DESC
             trending -> AniListDiscoverSort.TRENDING_DESC
             genre.isNullOrBlank() -> AniListDiscoverSort.SCORE_DESC
             else -> AniListDiscoverSort.POPULARITY_DESC
         }
+        // seq15: coleta mais candidatos da faixa p/ entregar os
+        // menos conhecidos (popularidade crescente) ate a qtd.
+        val collectCap = if (poucoConhecido) maxOf(cap, 24) else cap
         // p17: pool multi-sort — ano/nota/formato sao pos-filtro sobre
         // 50 do discover; combinacao apertada (filme de romance sem
         // drama, esporte longo de 2024) voltava curta/Empty do pool
@@ -746,16 +792,20 @@ class AiLibraryGateway(
             AniListDiscoverSort.POPULARITY_DESC,
             AniListDiscoverSort.TRENDING_DESC,
         ).distinct()
-        val fresh = mutableListOf<AiAnimeCard>()
+        val fresh = mutableListOf<Pair<Int?, AiAnimeCard>>()
         val seenIds = mutableSetOf<Int>()
         for ((index, poolSort) in sorts.withIndex()) {
-            if (index > 0 && (!hasFilters || fresh.size >= cap)) break
+            if (index > 0 && (!hasFilters || fresh.size >= collectCap)) break
             when (val r = deps.aniListIntegrationService.discover(
                 genre = genre?.takeIf { it.isNotBlank() },
                 sort = poolSort,
                 limit = if (hasFilters) 50 else
                     (cap * 2 + 6 + excludeAniListIds.size + if (extraGenre.isNullOrBlank()) 0 else 24).coerceAtMost(50),
                 maxEpisodes = maxEpisodes ?: if (shortOnly) 14 else null,
+                // seq15: faixa de verdade na consulta, nao pos-filtro
+                // sobre o topo famoso.
+                popularityLesser = if (poucoConhecido) POUCO_CONHECIDO_TETO else null,
+                popularityGreater = if (poucoConhecido) POUCO_CONHECIDO_PISO else null,
             )) {
                 is AniListResult.Success -> {
                     for (anime in r.value) {
@@ -794,23 +844,32 @@ class AiLibraryGateway(
                         if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                         if (anime.genres.any { it in avoidGenres }) continue
                         if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
-                        fresh += aniListCard(anime)
-                        if (fresh.size >= cap) break
+                        fresh += anime.popularity to aniListCard(anime)
+                        if (fresh.size >= collectCap) break
                     }
                 }
                 is AniListResult.Failure ->
                     if (index == 0) return@guard AiResult.Failure(aniListErrorMessage(r.error))
             }
         }
-        if (fresh.isEmpty()) AiResult.Empty(
-            if (hasFilters) {
+        // seq15: entrega os menos conhecidos da faixa primeiro.
+        val delivered = if (poucoConhecido) {
+            fresh.sortedBy { it.first ?: Int.MAX_VALUE }
+                .take(cap).map { it.second }
+        } else fresh.map { it.second }
+        if (delivered.isEmpty()) AiResult.Empty(
+            if (poucoConhecido) {
+                "O AniList respondeu, mas não achei opção pouco conhecida" +
+                    (genre?.let { " de $it" } ?: "") +
+                    " fora da sua biblioteca nessa faixa. Quer que eu afrouxe pra mais conhecidos?"
+            } else if (hasFilters) {
                 "O AniList respondeu, mas não achei nada com todos esses " +
                     "filtros juntos (ano/nota/duração/formato) fora da sua " +
                     "biblioteca. Quer que eu afrouxe algum deles?"
             } else {
                 "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro."
             },
-        ) else AiResult.Ok(fresh)
+        ) else AiResult.Ok(delivered)
     }
 
     // 10) AniList: parecidos com uma semente (recomendações da comunidade
@@ -2282,6 +2341,11 @@ class AiLibraryGateway(
 
     companion object {
         private const val ANILIST_CACHE_TTL_MS = 10 * 60 * 1000L
+        // seq15: faixa "pouco conhecido" (usuarios com o titulo na
+        // lista no AniList). Piso evita obscuro sem dado; teto corta
+        // o famoso. Calibrar apos teste no aparelho.
+        private const val POUCO_CONHECIDO_PISO = 1_000
+        private const val POUCO_CONHECIDO_TETO = 75_000
         private val aniListCache =
             mutableMapOf<String, Pair<Long, AiResult<*>>>()
         @Volatile private var aniListCooldownUntil: Long = 0L
