@@ -1829,7 +1829,7 @@ class ReiIaBrain(
             Regex(
                 "^(?:Ah, entendi|Agora sim|Peguei|Opa, peguei|" +
                     "Foi mal|Verdade|Isso|Entendi)" +
-                    "[^.!?\n]*[.!?]\s*",
+                    "[^.!?\n]*[.!?]\\s*",
             ),
             "",
         )
@@ -9020,7 +9020,7 @@ class ReiIaBrain(
                     Regex(
                         "^(?:Ah, entendi|Agora sim|Peguei|" +
                             "Opa, peguei|Foi mal|Verdade|Isso|" +
-                            "Entendi)[^.!?\n]*[.!?]\s*",
+                            "Entendi)[^.!?\n]*[.!?]\\s*",
                     ),
                     "",
                 )
@@ -36997,7 +36997,7 @@ class ReiIaBrain(
                 Regex(
                     "^(?:Ah, entendi|Agora sim|Peguei|" +
                         "Opa, peguei|Foi mal|Verdade|Isso|" +
-                        "Entendi)[^.!?\n]*[.!?]\s*",
+                        "Entendi)[^.!?\n]*[.!?]\\s*",
                 ),
                 "",
             )
