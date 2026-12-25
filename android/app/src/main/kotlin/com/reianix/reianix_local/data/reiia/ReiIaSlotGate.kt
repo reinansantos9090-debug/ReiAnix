@@ -567,6 +567,22 @@ object ReiIaSlotGate {
             tokens.size <= 7 || q.startsWith("e ") ||
                 Regex(
                     """\b(dele|dela|disso|desse|dessa|esse anime)\b""",
+                ).containsMatchIn(q) ||
+                // Anafora de topico em foco, mesmo em
+                // frase longa ("resume esse topico e me
+                // fala se o pessoal ta gostando ou
+                // reclamando"): sem titulo explicito, o
+                // referente e o topico do contexto —
+                // clarificar aqui apaga a continuacao.
+                Regex(
+                    """\b(esse|essa|este|esta|nesse|nessa|""" +
+                        """desse|dessa) (topico|topicos|forum|""" +
+                        """discussao|discussoes|thread|""" +
+                        """comentarios?)\b""",
+                ).containsMatchIn(q) ||
+                Regex(
+                    """\b(resume|resumo|resumir|resumindo)\b""" +
+                        """.*\b(topico|topicos|thread)\b""",
                 ).containsMatchIn(q)
             )
 

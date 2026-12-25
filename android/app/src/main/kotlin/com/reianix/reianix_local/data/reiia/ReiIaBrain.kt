@@ -972,23 +972,33 @@ class ReiIaBrain(
         if (q in setOf(
                 "quem e voce", "qual seu nome",
                 "qual e seu nome", "seu nome",
+                "se apresenta", "se apresente",
                 "voce e uma ia", "voce e ia",
                 "voce e um robo", "voce e robo",
                 "quem te criou", "quem criou voce",
             )
         ) {
+            // Identidade canonica (IDENTIDADE_REI):
+            // quem/nome/apresentacao nao duplicam texto
+            // longo fora do molde; criador mantem o
+            // "fui criado" que a pergunta pede.
             return ReiIaReply(
-                text = (if (q.contains("ia") ||
-                        q.contains("robo")
-                    ) "Sou uma IA sim — eu sou o Rei, "
-                    else "Eu sou o Rei, ") +
-                    "mascote e " +
-                    "assistente virtual do ReiAnix, " +
-                    "fui criado pela equipe do Reinan. " +
-                    "Leio sua biblioteca local e vejo " +
+                text = when {
+                    q.contains("ia") ||
+                        q.contains("robo") ->
+                        "Sou uma IA sim — eu sou o Rei, " +
+                            "o mascote e assistente " +
+                            "virtual do ReiAnix, criado " +
+                            "pela equipe do Reinan."
+                    q.contains("criou") ->
+                        "Eu sou o Rei, o mascote e " +
+                            "assistente virtual do " +
+                            "ReiAnix, fui criado pela " +
+                            "equipe do Reinan."
+                    else -> IDENTIDADE_REI
+                } + " Leio sua biblioteca local e vejo " +
                     "nota, reviews, fórum e feed da " +
-                    "comunidade do AniList — me fala " +
-                    "um gênero que eu já começo.",
+                    "comunidade do AniList.",
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -4863,11 +4873,11 @@ class ReiIaBrain(
                 .find(ctx.communityTitle)
                 ?.groupValues?.get(1)?.toIntOrNull()
                 ?: 2
-            val notaBase = gateway.comunidadeNota(
+            val notaBase = comunidadeNotaNorm(
                 base, knownId = null,
                 language = ctx.language ?: "pt",
             )
-            val notaTemp = gateway.comunidadeNota(
+            val notaTemp = comunidadeNotaNorm(
                 "$base $nAtual", knownId = null,
                 language = ctx.language ?: "pt",
             )
@@ -25196,10 +25206,19 @@ class ReiIaBrain(
             "battle", "action",
         )
         tema("o romance", "romance", "love story")
-        tema(
-            "o final", "ending", "finale",
-            "final episode",
-        )
+        // "ending song/theme" ja virou musica de
+        // encerramento: nao conta de novo como
+        // "o final" e nao empurra o proximo tema
+        // (sorriso) pra fora do destaque.
+        val nSemMusica = n
+            .replace("ending song", " ")
+            .replace("ending theme", " ")
+            .replace("opening song", " ")
+            .replace("opening theme", " ")
+        if (listOf("ending", "finale", "final episode")
+                .any { it in nSemMusica } &&
+            "o final" !in temas
+        ) temas += "o final"
         tema("o sorriso", "smile")
         // frente6: negacao inverte o veredito do resumo
         // ("not great" critica, "not bad" elogia).
@@ -27296,8 +27315,8 @@ class ReiIaBrain(
                     a.split(" ").size <= 12 && b.split(" ").size <= 12
                 ) {
                     val enCmp = ctx.language == "en"
-                    val ra = gateway.comunidadeNota(a, language = ctx.language ?: "pt")
-                    val rb = gateway.comunidadeNota(b, language = ctx.language ?: "pt")
+                    val ra = comunidadeNotaNorm(a, language = ctx.language ?: "pt")
+                    val rb = comunidadeNotaNorm(b, language = ctx.language ?: "pt")
                     if (ra is AiResult.Ok && rb is AiResult.Ok) {
                         val sa = ra.value.averageScore
                         val sb = rb.value.averageScore
@@ -28163,6 +28182,125 @@ class ReiIaBrain(
             .distinct().takeLast(64),
     )
 
+    // Titulo de comunidade vai normalizado (minuscula) na
+    // chamada ao gateway: a caixa do card/contexto
+    // ("The Ramparts of Ice", "Obra Local 2") nao e o
+    // termo de busca. Se o gateway so ecoar o termo
+    // normalizado no card, a exibicao volta a caixa
+    // conhecida; titulo canonico diferente fica intacto.
+    private fun tituloComunidadeNorm(title: String): String =
+        title.trim().lowercase()
+
+    private fun caixaExibicao(
+        card: AiAnimeCard,
+        original: String,
+        norm: String,
+    ): AiAnimeCard =
+        if (card.title == norm &&
+            original.trim() != norm
+        ) card.copy(title = original.trim()) else card
+
+    private fun <T> restaurarCaixa(
+        result: AiResult<T>,
+        original: String,
+        norm: String,
+        map: (T) -> T,
+    ): AiResult<T> = when (result) {
+        is AiResult.Ok -> AiResult.Ok(map(result.value))
+        is AiResult.Empty -> AiResult.Empty(
+            result.message.replace(norm, original.trim()),
+        )
+        is AiResult.Failure -> AiResult.Failure(
+            result.message.replace(norm, original.trim()),
+        )
+    }
+
+    private suspend fun comunidadeNotaNorm(
+        title: String,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityStats> {
+        val norm = tituloComunidadeNorm(title)
+        return restaurarCaixa(
+            gateway.comunidadeNota(norm, knownId, language),
+            title, norm,
+        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+    }
+
+    private suspend fun comunidadeReviewsNorm(
+        title: String,
+        limit: Int = 8,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityReviews> {
+        val norm = tituloComunidadeNorm(title)
+        return restaurarCaixa(
+            gateway.comunidadeReviews(
+                norm, limit, knownId, language,
+            ),
+            title, norm,
+        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+    }
+
+    private suspend fun comunidadeForumNorm(
+        title: String,
+        episode: Int? = null,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityThreads> {
+        val norm = tituloComunidadeNorm(title)
+        return restaurarCaixa(
+            gateway.comunidadeForum(
+                norm, episode, knownId, language,
+            ),
+            title, norm,
+        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+    }
+
+    private suspend fun comunidadeFeedNorm(
+        title: String?,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityFeed> {
+        if (title.isNullOrBlank()) {
+            return gateway.comunidadeFeed(
+                title, knownId, language,
+            )
+        }
+        val norm = tituloComunidadeNorm(title)
+        return restaurarCaixa(
+            gateway.comunidadeFeed(norm, knownId, language),
+            title, norm,
+        ) { feed ->
+            feed.copy(
+                card = feed.card?.let {
+                    caixaExibicao(it, title, norm)
+                },
+                activities = feed.activities.map { a ->
+                    if (a.mediaTitle == norm) {
+                        a.copy(mediaTitle = title.trim())
+                    } else a
+                },
+            )
+        }
+    }
+
+    private suspend fun comunidadeComentariosNorm(
+        title: String,
+        episode: Int? = null,
+        knownId: Int? = null,
+        language: String = "pt",
+        topicIndex: Int = 0,
+    ): AiResult<AiCommunityComments> {
+        val norm = tituloComunidadeNorm(title)
+        return restaurarCaixa(
+            gateway.comunidadeComentarios(
+                norm, episode, knownId, language, topicIndex,
+            ),
+            title, norm,
+        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+    }
+
     private suspend fun communityNotaReply(
         q: String,
         title: String,
@@ -28172,7 +28310,7 @@ class ReiIaBrain(
         thirdRepeat: Boolean = false,
         temporadaPedida: Boolean = false,
     ): ReiIaReply = when (
-        val result = gateway.comunidadeNota(
+        val result = comunidadeNotaNorm(
             title,
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
             language = ctx.language ?: "pt",
@@ -28587,7 +28725,7 @@ class ReiIaBrain(
         temporadaPedida: Boolean = false,
         criterio: String = "",
     ): ReiIaReply = when (
-        val result = gateway.comunidadeReviews(
+        val result = comunidadeReviewsNorm(
             title, 8, language = ctx.language ?: "pt",
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
         )
@@ -29146,7 +29284,7 @@ class ReiIaBrain(
         ultimo: Boolean = false,
         semSpoiler: Boolean = false,
     ): ReiIaReply = when (
-        val result = gateway.comunidadeForum(
+        val result = comunidadeForumNorm(
             title, episode, language = ctx.language ?: "pt",
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
         )
@@ -29372,7 +29510,7 @@ class ReiIaBrain(
         // pB: feed criterio hoje — recorte pedido atravessa.
         criterio: String = "",
     ): ReiIaReply = when (
-        val result = gateway.comunidadeFeed(
+        val result = comunidadeFeedNorm(
             title,
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
             language = ctx.language ?: "pt",
@@ -29531,7 +29669,7 @@ class ReiIaBrain(
         topicIndex: Int = 0,
         topicBase: Int = 0,
     ): ReiIaReply = when (
-        val result = gateway.comunidadeComentarios(
+        val result = comunidadeComentariosNorm(
             title, episode,
             knownId = ctx.communityAniListId?.takeIf { ctx.communityTitle == title },
             language = ctx.language ?: "pt",
@@ -40782,8 +40920,8 @@ class ReiIaBrain(
                 // Busca as duas notas e compara direto, sem chamada
                 // descartada de communityNotaReply (treinopro-06#24).
                 return run {
-                    val ra = gateway.comunidadeNota(a, language = session.context.language ?: "pt")
-                    val rb = gateway.comunidadeNota(b, language = session.context.language ?: "pt")
+                    val ra = comunidadeNotaNorm(a, language = session.context.language ?: "pt")
+                    val rb = comunidadeNotaNorm(b, language = session.context.language ?: "pt")
                     if (ra is AiResult.Ok && rb is AiResult.Ok &&
                         ra.value.averageScore != null && rb.value.averageScore != null
                     ) {
