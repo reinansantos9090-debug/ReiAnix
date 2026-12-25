@@ -1292,13 +1292,15 @@ class ReiIaBrain(
         val factuais = listOf(
             "quantos episodios", "quantas temporadas",
             "quem fez", "qual estudio", "que ano",
-            // Multi protagonista+episodios: truncar na
-            // primeira frase cortava "Monkey D. Luffy"
-            // no inicial e perdia o numero de episodios.
-            "protagonista", "personagem principal",
-            "personagens principais",
         ).count { it in q }
+        // Multi protagonista+episodios: truncar na
+        // primeira frase cortava "Monkey D. Luffy"
+        // no inicial e perdia o numero de episodios.
         if (factuais == 1 && r.cards.isNotEmpty() &&
+            !containsAny(
+                q, "protagonista", "personagem principal",
+                "personagens principais",
+            ) &&
             !containsAny(q, "vale a pena", "e bom")
         ) {
             val frases = texto.split(
@@ -2588,6 +2590,37 @@ class ReiIaBrain(
                 ),
                 context = sessionPilha.context,
             )
+        }
+        // R16 eliptico plural: "nao quero 3 romances da
+        // biblioteca, so acao" executa o genero positivo
+        // com qty/fonte da clausula negada, sem cair no
+        // crash de substring das familias vizinhas.
+        Regex(
+            """^(?:nao quero|nao manda|nao indica|nao separa) (?:(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) )?(?:de )?(romances|comedias|acoes|dramas|fantasias|terrores|misterios|esportes|aventuras) (da minha biblioteca|da biblioteca|de fora|no anilist) so (?:(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito) )?(?:de )?(romance|comedia|acao|drama|fantasia|terror|misterio|esporte|aventura|ficcao|suspense)$""",
+        ).find(pAJQ)?.let { m ->
+            val qtyEliptico = parseQuantity(
+                m.groupValues[4].ifBlank { m.groupValues[1] },
+            ) ?: REI_DEFAULT_CARDS
+            val generoPositivo = genreOf(m.groupValues[5])
+            val generoNegado = genreOf(m.groupValues[2])
+            if (generoPositivo != null) {
+                return synthesizeRecommend(
+                    personality, sessionPilha, memories,
+                    memoryEnabled,
+                    quantity = qtyEliptico
+                        .coerceIn(1, REI_MAX_CARDS),
+                    genre = generoPositivo,
+                    source = if (
+                        "biblioteca" in m.groupValues[3]
+                    ) "library" else "anilist",
+                    seedTitle = null, shortOnly = false,
+                    longOnly = false, trending = false,
+                    excludeShown = true,
+                    avoidGenres = listOfNotNull(
+                        generoNegado,
+                    ).toSet(),
+                )
+            }
         }
         // pBC R6: familias do lote exibido (ordinal
         // atributo/troca/compara/depois), par boa+
@@ -23485,6 +23518,8 @@ class ReiIaBrain(
                 "reianix", "ajustes", "configuracoes", "wallpaper", "papel de parede",
                 "pastas", "pasta", "player", "favorito", "favoritos",
                 "historico", "app", "voce", "seu nome", "sua idade",
+                "onde parei", "continuo de onde", "continuar de onde",
+                "retomar de onde", "continuar assistindo",
                 "memoria", "lembra que", "guarda que",
             )
         // p18: fronteira por ausencia de dominio — pergunta factual
