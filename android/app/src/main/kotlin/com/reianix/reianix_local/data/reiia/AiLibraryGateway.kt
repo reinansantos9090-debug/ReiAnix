@@ -2175,7 +2175,8 @@ class AiLibraryGateway(
                 anime.episodes?.takeIf { it > 0 }?.let {
                     if (en) "$it episodes" else "$it episódios"
                 },
-                anime.format,
+                if (en) anime.format
+                else ReiExportFixB.formatoPt(anime.format),
                 when {
                     en && inLibrary -> "Already in your library"
                     en -> "Not in your library"

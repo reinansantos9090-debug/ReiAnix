@@ -420,6 +420,10 @@ object ReiIaFuzzy {
         "sailor moon", "slam dunk",
         "mob psycho", "violet evergarden", "lord of mysteries",
         "naruto shippuden", "one punch man",
+        // Exportacoes 2026-12-25 (frente A): titulo nomeado
+        // de protagonista/personagem fecha como titulo.
+        "blue lock", "tokyo revengers", "tokyo ghoul",
+        "mushoku tensei",
     )
     }
 
@@ -569,6 +573,11 @@ object ReiIaFuzzy {
         "quero comer seu pancreas" to "i want to eat your pancreas",
         "86" to "86 eighty six",
         "lord of mysteries" to "lord of mysteries",
+        // Exportacoes 2026-12-25 (frente A): typo de titulo
+        // nomeado corrige pro canonico, nunca busca o typo
+        // nem deixa o contexto sequestrar a frase.
+        "naruto shipuden" to "naruto shippuden",
+        "solo leving" to "solo leveling",
         "loid of mysteries" to "lord of mysteries",
         "k on" to "k-on",
     )
@@ -612,6 +621,8 @@ object ReiIaFuzzy {
         // ("TheSeven ... Matrommier Kirgdom") resolve token a token.
         "seven", "marronnier", "kingdom",
         "lord", "mysteries", "oshi",
+        "blue", "lock", "tokyo", "revengers", "ghoul",
+        "isagi", "takemichi", "kaneki",
     )
     }
 
@@ -634,6 +645,13 @@ object ReiIaFuzzy {
         "sung" to "solo leveling",
         "rimuru" to "tensei shitara slime datta ken",
         "kazuma" to "kono subarashii sekai ni shukufuku wo",
+        // Exportacoes frente A: os que faltavam (ainz/sung/
+        // rimuru ja estavam no head, sem duplicar chave).
+        "isagi" to "blue lock",
+        "takemichi" to "tokyo revengers",
+        "kaneki" to "tokyo ghoul",
+        "rudeus" to "mushoku tensei",
+        "jinwoo" to "solo leveling",
     )
     }
 
@@ -791,7 +809,18 @@ object ReiIaFuzzy {
         }
         var changed = false
         var minConfidence = 1.0
+        // Exportacoes 2026-12-25 (frente A): typo exato de
+        // titulo que a margem fuzzy segurava ("leving"
+        // empatava com "levi" e nao corrigia).
+        val knownTitleTypos = mapOf(
+            "shipuden" to "shippuden",
+            "leving" to "leveling",
+        )
         val out = tokens.map { token ->
+            knownTitleTypos[token]?.let { fixed ->
+                changed = true
+                return@map fixed
+            }
             if (token.length < 4 || token in NEVER_REWRITE || token in TITLE_VOCAB ||
                 token.any { it.isDigit() }
             ) {

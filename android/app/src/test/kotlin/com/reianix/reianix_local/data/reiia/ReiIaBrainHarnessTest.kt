@@ -9311,6 +9311,267 @@ class ReiIaBrainHarnessTest {
         println("HARNESS frente1-protagonista PASS")
     }
 
+    // Exportacoes 2026-12-25 (frente A, PR #673 sem merge):
+    // frases exatas das familias corrigidas — titulo nomeado
+    // x generico, principal x futura, personagem/descricao
+    // (slime/Ainz/Sung/Gojo/Kaneki/Rudeus), typo naruto
+    // shipuden/solo leving, "me fala sobre" com explicacao e
+    // protagonista Blue Lock (Isagi)/Tokyo Revengers
+    // (Takemichi) mesmo com MAIN por favoritos na frente.
+    @Test
+    fun `exportacoes frente A titulo personagem typo fala sobre`() {
+        fun gwBlueLock() = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "Blue Lock", 2022,
+                    listOf("Sports"), "8.1",
+                    aniListId = 101,
+                    statusLabel = "FINISHED",
+                ),
+            )
+            personagens = listOf(
+                AiPersonagem("Meguru Bachira", "Principal"),
+                AiPersonagem("Seishirou Nagi", "Principal"),
+                AiPersonagem("Yoichi Isagi", "Principal"),
+            )
+        }
+        // Protagonista nomeado: Isagi, nao o MAIN favorito.
+        val gwBL = gwBlueLock()
+        val rBL = ask(
+            gwBL, "quem é o protagonista de Blue Lock?",
+        )
+        assertSemTravei("blue lock", rBL)
+        assertTrue(
+            "blue lock isagi ${rBL.text} ${gwBL.calls}",
+            rBL.text.contains("Yoichi Isagi") &&
+                rBL.cards.any { it.title == "Blue Lock" } &&
+                gwBL.calls.any { it == "personagens:101" },
+        )
+        // Protagonista nomeado: Takemichi, nao o Mikey.
+        val gwTR = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "Tokyo Revengers", 2021,
+                    listOf("Action"), "7.9",
+                    aniListId = 102,
+                    statusLabel = "FINISHED",
+                ),
+            )
+            personagens = listOf(
+                AiPersonagem("Manjirou Sano", "Principal"),
+                AiPersonagem("Ken Ryuuguuji", "Principal"),
+                AiPersonagem("Takemichi Hanagaki", "Principal"),
+            )
+        }
+        val rTR = ask(
+            gwTR,
+            "quem é o protagonista de Tokyo Revengers?",
+        )
+        assertSemTravei("tokyo revengers", rTR)
+        assertTrue(
+            "tokyo revengers takemichi ${rTR.text} ${gwTR.calls}",
+            rTR.text.contains("Takemichi Hanagaki") &&
+                rTR.cards.any {
+                    it.title == "Tokyo Revengers"
+                },
+        )
+        // Titulo nomeado vence contexto generico (One Piece
+        // em foco nao sequestra "de Blue Lock").
+        val gwNomeado = gwBlueLock()
+        val rNomeado = ask(
+            gwNomeado,
+            "quem é o protagonista de Blue Lock?",
+            ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityKind = "geral",
+                    communityTitle = "One Piece",
+                ),
+                focusTitle = "One Piece",
+            ),
+        )
+        assertTrue(
+            "nomeado vence contexto ${rNomeado.text}",
+            rNomeado.text.contains("Yoichi Isagi") &&
+                !rNomeado.text.contains("Luffy"),
+        )
+        // Generico herda o contexto ("dele" = Blue Lock).
+        val gwGenerico = gwBlueLock()
+        val rGenerico = ask(
+            gwGenerico, "quem é o protagonista dele?",
+            ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityKind = "geral",
+                    communityTitle = "Blue Lock",
+                ),
+                focusTitle = "Blue Lock",
+            ),
+        )
+        assertTrue(
+            "generico herda contexto ${rGenerico.text} " +
+                "${gwGenerico.calls}",
+            rGenerico.text.contains("Yoichi Isagi"),
+        )
+        // Principal x futura: temporada futura na frente da
+        // busca nao vence a obra principal sem pedido dela.
+        val gwFutura = gwBlueLock().apply {
+            buscarExtra = listOf(
+                AiAnimeCard(
+                    0, "Blue Lock 2nd Season", 2027,
+                    listOf("Sports"), null,
+                    aniListId = 202,
+                    statusLabel = "NOT_YET_RELEASED",
+                ),
+                AiAnimeCard(
+                    0, "Blue Lock", 2022,
+                    listOf("Sports"), "8.1",
+                    aniListId = 101,
+                    statusLabel = "FINISHED",
+                ),
+            )
+        }
+        val rFutura = ask(
+            gwFutura,
+            "quem é o protagonista de Blue Lock?",
+        )
+        assertTrue(
+            "principal x futura ${rFutura.text} " +
+                "${rFutura.cards.map { it.title }} " +
+                "${gwFutura.calls}",
+            rFutura.text.contains("Yoichi Isagi") &&
+                rFutura.cards.any { it.title == "Blue Lock" } &&
+                gwFutura.calls.any { it == "personagens:101" } &&
+                gwFutura.calls.none { it == "personagens:202" },
+        )
+        // Personagem/descricao: descreve em pt-BR e diz o
+        // anime, sem buscar o personagem como titulo.
+        val descricoes = listOf(
+            "quem é o slime?" to
+                listOf("Rimuru", "Slime"),
+            "quem é o Rimuru?" to
+                listOf("Rimuru Tempest", "slime"),
+            "me fala sobre o Ainz" to
+                listOf("Ainz Ooal Gown", "Overlord"),
+            "quem é o Sung Jinwoo?" to
+                listOf("Sung Jinwoo", "Solo Leveling"),
+            "me fala sobre o Gojo" to
+                listOf("Satoru Gojo", "Jujutsu Kaisen"),
+            "quem é o Kaneki?" to
+                listOf("Ken Kaneki", "Tokyo Ghoul"),
+            "me fala sobre o Rudeus" to
+                listOf("Rudeus Greyrat", "Mushoku Tensei"),
+        )
+        for ((q, trechos) in descricoes) {
+            val gw = FakeGateway()
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertTrue(
+                "descricao [$q] ${r.text} ${gw.calls}",
+                trechos.all { r.text.contains(it, true) } &&
+                    gw.calls.none {
+                        it.startsWith("buscarAniList:")
+                    },
+            )
+        }
+        // Typo de titulo nomeado corrige pro canonico.
+        assertEquals(
+            "naruto shippuden",
+            ReiIaFuzzy.correctKnownTitle(
+                "naruto shipuden",
+            ).corrected,
+        )
+        assertEquals(
+            "solo leveling",
+            ReiIaFuzzy.correctKnownTitle(
+                "solo leving",
+            ).corrected,
+        )
+        val gwTypo = FakeGateway()
+        val rTypo = ask(
+            gwTypo, "qual a nota de naruto shipuden",
+        )
+        assertSemTravei("naruto shipuden", rTypo)
+        assertTrue(
+            "typo shipuden ${rTypo.text} ${gwTypo.calls}",
+            gwTypo.calls.any {
+                it.contains("naruto shippuden", true)
+            } && gwTypo.calls.none {
+                it.contains("shipuden", true) &&
+                    !it.contains("shippuden", true)
+            },
+        )
+        // "Me fala sobre" = explicacao (premissa), com typo
+        // corrigido e card da obra.
+        val gwFala = FakeGateway().apply {
+            sinopseFake = "Um cacador fraco ganha um " +
+                "sistema que deixa ele evoluir sem limite."
+        }
+        val rFala = ask(gwFala, "me fala sobre solo leving")
+        assertSemTravei("me fala sobre solo leving", rFala)
+        assertTrue(
+            "fala sobre explicacao ${rFala.text} " +
+                "${gwFala.calls}",
+            rFala.text.contains("premissa", true) &&
+                rFala.text.contains("cacador fraco") &&
+                gwFala.calls.any {
+                    it == "buscarAniList:solo leveling"
+                },
+        )
+        // "Me fala sobre" nomeado vence contexto; generico
+        // ("esse anime") usa o foco da conversa.
+        fun gwFrieren() = FakeGateway().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "Frieren", 2023,
+                    listOf("Fantasy"), "9.0",
+                    aniListId = 103,
+                    statusLabel = "FINISHED",
+                ),
+            )
+            sinopseFake = "Uma maga elfa revisita os " +
+                "lugares da antiga jornada com o heroi."
+        }
+        val gwNomeadoFala = gwFrieren()
+        val rNomeadoFala = ask(
+            gwNomeadoFala, "me fala sobre Frieren",
+            ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityKind = "geral",
+                    communityTitle = "One Piece",
+                ),
+                focusTitle = "One Piece",
+            ),
+        )
+        assertTrue(
+            "fala sobre nomeado ${rNomeadoFala.text} " +
+                "${gwNomeadoFala.calls}",
+            rNomeadoFala.text.contains("Frieren") &&
+                rNomeadoFala.text.contains("maga elfa") &&
+                !rNomeadoFala.text.contains("One Piece"),
+        )
+        val gwGenericoFala = gwFrieren()
+        val rGenericoFala = ask(
+            gwGenericoFala, "me fala sobre esse anime",
+            ReiIaSession(
+                context = ReiConversationContext(
+                    intent = "community",
+                    communityKind = "geral",
+                    communityTitle = "Frieren",
+                ),
+                focusTitle = "Frieren",
+            ),
+        )
+        assertTrue(
+            "fala sobre generico ${rGenericoFala.text} " +
+                "${gwGenericoFala.calls}",
+            rGenericoFala.text.contains("Frieren") &&
+                rGenericoFala.text.contains("maga elfa"),
+        )
+        println("HARNESS exportacoes-frente-a PASS")
+    }
+
     // A15 seq6/seq8 (2026-12-25): curto pra assistir hoje
     // nao e recorte nem qtd 1; triste+leve = 3 levinhos.
     @Test
@@ -10087,5 +10348,144 @@ class ReiIaBrainHarnessTest {
             "Kazuma", "Kono Subarashii",
         )
         println("HARNESS frente-c PASS")
+    }
+
+// Frente C (exports 2026-12-25 build 10676):
+    // social/emocao acolhe+recomenda sem virar busca
+    // de titulo, conhecimento ReiAnix/Kitsu/cerebro
+    // sem inventar, biblioteca sem dado nao afirma,
+    // memoria lixo lista numerada e remove um fato.
+    @Test
+    fun `frente C social conhecimento biblioteca memoria`() {
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw, "Tô entediado demais.")
+            assertTrue("entediado ${r.text} ${gw.calls}",
+                r.text.contains("Poxa, entendi") &&
+                    r.cards.isNotEmpty() &&
+                    gw.calls.none {
+                        it.startsWith("buscarAniList")
+                    })
+        }
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "Tem algum anime que consiga melhorar meu humor?")
+            assertTrue("humor ${r.text} ${gw.calls}",
+                r.cards.isNotEmpty() &&
+                    gw.calls.none {
+                        it.startsWith("buscarAniList")
+                    })
+        }
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "Hoje não quero assistir nada triste.")
+            assertTrue("nada triste ${r.text}",
+                r.cards.isNotEmpty() &&
+                    !r.text.contains("bem avaliados"))
+        }
+        for ((q, trecho) in listOf(
+            "Qual é a diferença entre o cérebro local do Rei e um modelo de linguagem local?" to
+                "cérebro de regras",
+            "Qual é a função da Kitsu no conjunto de integrações do ReiAnix?" to
+                "complemento",
+            "Qual é a diferença entre utilizar AniList e Kitsu para obter informações de animes?" to
+                "fonte principal",
+            "Qual é a função da AniList no ReiAnix?" to
+                "fonte de dados",
+            "A AniList é responsável por armazenar os episódios locais do usuário? Explique." to
+                "não guarda",
+            "Por que o ReiAnix deve preservar sua proposta de organizador offline em vez de depender de um serviço de streaming?" to
+                "organiza os vídeos",
+            "Qual é a diferença entre memória de conversa e informações permanentes da biblioteca do usuário?" to
+                "coisas separadas",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, q)
+            assertTrue("conhecimento $q -> ${r.text}",
+                r.text.contains(trecho, true) &&
+                    !r.text.contains(
+                        "não respondo por aqui") &&
+                    !r.text.contains("Sincronizar com"))
+        }
+        run {
+            val gw = FakeGateway(); gw.local = emptyList()
+            val r = ask(gw,
+                "Me conta uma curiosidade interessante sobre meu anime favorito.")
+            assertTrue("favorito sem dado ${r.text}",
+                r.text.contains("não vejo nenhum") &&
+                    r.cards.isEmpty())
+        }
+        run {
+            val gw = FakeGateway(); gw.local = emptyList()
+            val r = ask(gw,
+                "Acho que meu progresso está errado, pode conferir?")
+            assertTrue("progresso sem dado ${r.text}",
+                r.text.contains("não vejo nenhum"))
+        }
+        run {
+            val gw = FakeGateway()
+            gw.local = listOf(AiAnimeCard(7, "Naruto",
+                2002, listOf("Action"), "8.0"))
+            val r = ask(gw, "Onde eu parei em Naruto?")
+            assertTrue("parei real ${r.text}",
+                r.text.contains("3 de 12"))
+            val r2 = ask(gw, "Onde eu parei em Bleach?")
+            assertTrue("parei sem dado ${r2.text}",
+                r2.text.contains(
+                    "não achei na sua biblioteca") &&
+                    !r2.text.contains("ainda não começou"))
+        }
+        val mems = listOf("gosta de romance",
+            "eu disse que já terminei esse anime?",
+            "prefere dublado")
+        run {
+            val gw = FakeGateway()
+            val r = runBlocking {
+                brain(gw).reply(
+                    "O que você lembra de mim?",
+                    ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), mems, true)
+            }
+            assertTrue("lista memoria ${r.text}",
+                r.text.contains("1. gosta de romance") &&
+                    r.text.contains("recomendação"))
+            val apaga = runBlocking {
+                brain(gw).reply("Apaga o fato 2, é lixo",
+                    ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), mems, true)
+            }
+            assertTrue("apaga fato 2 ${apaga.text}",
+                apaga.memoryForget == mems[1])
+            val ambiguo = runBlocking {
+                brain(gw).reply("Apaga essa memória lixo",
+                    ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), mems, true)
+            }
+            assertTrue("lixo ambiguo ${ambiguo.text}",
+                ambiguo.memoryForget == null)
+        }
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "Rei, me lembra de continuar esse anime depois.")
+            assertTrue("lembra acao ${r.text}",
+                r.memoryProposal == null &&
+                    r.text.contains(
+                        "Lembrete com hora eu não tenho") &&
+                    r.cards.isEmpty())
+            val r2 = ask(gw,
+                "Lembra que eu disse que já terminei esse anime?")
+            assertTrue("lembra disse ${r2.text}",
+                r2.memoryProposal == null &&
+                    r2.text.contains("não tenho guardado"))
+            val r3 = ask(gw,
+                "Rei, você lembra que eu gosto de animes de ação?")
+            assertTrue("lembra gosto ${r3.text}",
+                r3.memoryProposal ==
+                    "gosta de animes de ação")
+        }
+        println("HARNESS frenteC PASS")
     }
 }

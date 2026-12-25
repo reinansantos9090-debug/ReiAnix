@@ -50,8 +50,8 @@ object ReiExportConversa {
                     card.year?.let { parts += it.toString() }
                     card.scoreLabel?.takeIf { it.isNotBlank() }?.let { parts += it }
                     card.episodesOrDetail?.let { parts += "$it episódios" }
-                    if (card.genres.isNotEmpty()) parts += card.genres.joinToString(", ")
-                    card.detail?.takeIf { it.isNotBlank() }?.let { parts += it }
+                    if (card.genres.isNotEmpty()) parts += ReiExportFixB.generosPt(card.genres)
+                    ReiExportFixB.cardLimpo(card).detail?.takeIf { it.isNotBlank() }?.let { parts += it }
                     card.aniListId?.let { parts += "AniList $it" }
                     sb.appendLine("- ${parts.joinToString(" · ")}")
                 }
@@ -63,7 +63,7 @@ object ReiExportConversa {
                     val parts = mutableListOf(box.title)
                     box.subtitle?.takeIf { it.isNotBlank() }?.let { parts += it }
                     box.mediaTitle?.takeIf { it.isNotBlank() }?.let { parts += it }
-                    parts += box.kind.name
+                    parts += ReiExportFixB.kindPt(box.kind)
                     sb.appendLine("- ${parts.joinToString(" · ")}")
                 }
             }
@@ -140,8 +140,8 @@ object ReiExportConversa {
                         card.year?.toString(),
                         card.scoreLabel?.takeIf { it.isNotBlank() },
                         card.episodesOrDetail?.let { "$it episódios" },
-                        card.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                        card.detail?.takeIf { it.isNotBlank() },
+                        card.genres.takeIf { it.isNotEmpty() }?.let { ReiExportFixB.generosPt(it) },
+                        ReiExportFixB.cardLimpo(card).detail?.takeIf { it.isNotBlank() },
                     ).joinToString(" · ")
                     sb.appendLine("<div class=\"t\">${esc(card.title)}</div>")
                     if (detail.isNotBlank()) sb.appendLine("<div class=\"d\">${esc(detail)}</div>")
@@ -163,7 +163,7 @@ object ReiExportConversa {
                     box.subtitle?.takeIf { it.isNotBlank() },
                     box.mediaTitle?.takeIf { it.isNotBlank() },
                     box.scoreLabel?.takeIf { it.isNotBlank() },
-                    box.kind.name,
+                    ReiExportFixB.kindPt(box.kind),
                 ).joinToString(" · ")
                 sb.appendLine("<div class=\"meta\">${esc(sub)}<br>${esc(box.url)}</div></a>")
             }
