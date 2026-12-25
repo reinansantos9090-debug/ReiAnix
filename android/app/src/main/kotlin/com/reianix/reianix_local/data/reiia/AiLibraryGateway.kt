@@ -131,9 +131,6 @@ interface ReiIaGateway {
     // seq22: sinopse pt-BR sem spoiler; null = nao traduzir/inventar.
     suspend fun sinopsePtBr(card: AiAnimeCard): String? = null
 
-    // seq22: sinopse pt-BR sem spoiler; null = nao traduzir/inventar.
-    suspend fun sinopsePtBr(card: AiAnimeCard): String? = null
-
     suspend fun favoritosEColecoes(limit: Int = 8): AiResult<AiFavorites>
 
     suspend fun recomendar(
@@ -375,7 +372,7 @@ class AiLibraryGateway(
     // seq22: premissa pt-BR sem spoiler a partir da sinopse do card.
     override suspend fun sinopsePtBr(card: AiAnimeCard): String? {
         val raw = card.detail.orEmpty().substringAfter("Sinopse do AniList (em inglês): ", "")
-            .ifBlank { card.detail.substringAfter("AniList synopsis (in English): ", "") }
+            .ifBlank { card.detail.orEmpty().substringAfter("AniList synopsis (in English): ", "") }
         if (raw.isBlank()) return null
         val clean = cleanCommunityText(raw, 320)
         if (clean.isBlank()) return null

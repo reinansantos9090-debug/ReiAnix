@@ -38414,6 +38414,32 @@ class ReiIaBrain(
         val poucoConhecido: Boolean = false,
     )
 
+    // seq18: todos os generos pedidos, na ordem falada, sem negados.
+    private fun genrePhraseRethink(q: String): String =
+        genreAliases.entries
+            .mapNotNull { (k, v) ->
+                Regex("\\\\b" + Regex.escape(k) + "\\\\b")
+                    .find(q)?.range?.first?.let { it to v }
+            }
+            .sortedBy { it.first }.map { it.second }.distinct()
+            .filter { it !in avoidedGenres(q) }
+            .joinToString(" ") { genrePt(it).lowercase() }
+            .ifBlank { genreOfSemHumor(q)?.let { genrePt(it).lowercase() } ?: "" }
+
+    // seq19: "qual o anime mais bem avaliado do anilist" e discover
+    // ordenado por nota, nunca busca do titulo "avaliado".
+    private fun superlativoNota(q: String): Boolean {
+        if (containsAny(q, "minha biblioteca", "da biblioteca", "na biblioteca")) return false
+        val m = Regex(
+            """^(?:qual|quais)(?: e| sao)? (?:o|a|os|as) """ +
+                """(?:\\d+ |um |uma |dois |duas |tres |quatro |cinco |seis |sete |oito )?""" +
+                """(.+? )?(?:mais bem|melhor) avaliad[oa]s?""" +
+                """(?: do anilist| no anilist| de fora)?(?: ai| por favor)?$""",
+        ).matchEntire(q) ?: return false
+        val meio = m.groupValues[1].trim()
+        return meio.isEmpty() || meio in setOf("anime", "animes") || genreOf(meio) != null
+    }
+
     private fun bemAvaliadoOf(q: String): Boolean =
         Regex("""\bbem avaliad[oa]s?\b""").containsMatchIn(q) ||
             containsAny(q, "nota alta", "melhor nota", "notas altas") ||
@@ -44804,6 +44830,47 @@ class ReiIaBrain(
                 context = fallbackContext(emptyList()),
             )
         }
+    }
+
+    // seq22: sinopse/historia fora da biblioteca: premissa pt-BR
+    // sem spoiler + 1 card; sem traducao, motivo exato, sem ingles.
+    private suspend fun sinopseAniListReply(
+        title: String,
+        baseContext: ReiConversationContext,
+    ): ReiIaReply = when (val found = gateway.buscarAniList(title, 4)) {
+        is AiResult.Ok -> {
+            val best = found.value.maxByOrNull {
+                ReiIaFuzzy.titleScore(title, it.title)
+            }?.takeIf { ReiIaFuzzy.titleScore(title, it.title) >= 0.60 }
+                ?: found.value.firstOrNull()
+            if (best == null) {
+                ReiIaReply(
+                    "Não achei “$title” no AniList pra te contar a história sem inventar. Confere o nome?",
+                    chips = defaultChips(),
+                )
+            } else {
+                val sinopse = gateway.sinopsePtBr(best)
+                ReiIaReply(
+                    if (sinopse != null) {
+                        "Sem spoiler, a premissa de ${best.title} é: $sinopse Tá aí o card dele."
+                    } else {
+                        "Achei ${best.title} e deixei o card, mas não consegui traduzir " +
+                            "a sinopse pra português agora — não vou colar em inglês nem " +
+                            "inventar. Fala ‘tenta de novo’ que eu busco outra vez."
+                    },
+                    sourceLabel = "Segundo o AniList",
+                    cards = listOf(best),
+                    chips = listOf("Qual a nota dele?", "E as reviews?"),
+                    focusTitle = best.title,
+                    context = baseContext.copy(
+                        communityTitle = best.title,
+                        communityAniListId = best.aniListId,
+                    ),
+                )
+            }
+        }
+        is AiResult.Empty -> ReiIaReply(found.message, chips = defaultChips())
+        is AiResult.Failure -> ReiIaReply(found.message, chips = defaultChips())
     }
 
     private suspend fun detailsReply(animeId: Long, followUp: String? = null): ReiIaReply =
