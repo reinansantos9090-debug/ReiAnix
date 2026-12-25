@@ -1566,7 +1566,7 @@ class ReiIaBrain(
             // (topico/review). Bullet que so cita o
             // titulo no meio e conteudo (feed: quem fez
             // o que) e fica.
-            val repete = bullet && titulos.any { titulo ->
+            val repete = bullet && "resumindo" !in norm && titulos.any { titulo ->
                 norm.startsWith(titulo) ||
                     (titulo.startsWith(norm.take(80)) &&
                         norm.length >= 12)
