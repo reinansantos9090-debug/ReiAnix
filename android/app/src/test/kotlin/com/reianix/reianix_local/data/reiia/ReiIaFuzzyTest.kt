@@ -232,4 +232,29 @@ class ReiIaFuzzyTest {
         assertTrue(
             soDerivado == null || soDerivado.second < 0.75)
     }
+
+    @Test
+    fun `sinonimo exato nao vence titulo principal`() {
+        // FrenteA treino100 Reinan6: "Demon Slayer" e sinonimo
+        // exato de Onigiri (2016) e parte do titulo ingles de
+        // Kimetsu no Yaiba; a semente do parecido tem que ser
+        // Kimetsu, nunca Onigiri.
+        val kimetsu = AiLibraryGateway.aliasScore(
+            "demon slayer",
+            listOf(
+                "Kimetsu no Yaiba",
+                "Demon Slayer: Kimetsu no Yaiba",
+            ),
+            listOf("Blade of Demon Destruction"),
+        )
+        val onigiri = AiLibraryGateway.aliasScore(
+            "demon slayer",
+            listOf("Onigiri"),
+            listOf("Demon Cutter", "Demon Slayer"),
+        )
+        assertTrue("kimetsu $kimetsu > onigiri $onigiri",
+            kimetsu > onigiri)
+        // Sinonimo sozinho continua achavel no re-ranque.
+        assertTrue("sinonimo achavel $onigiri", onigiri >= 0.60)
+    }
 }

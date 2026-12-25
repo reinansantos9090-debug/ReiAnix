@@ -554,6 +554,12 @@ object ReiIaFuzzy {
         "rezero" to "re zero",
         "opm" to "one punch man",
         "sousou no frieren" to "frieren",
+        // Frente C: titulo conhecido fecha a busca
+        // (KonoSuba/Tensura nao fechavam).
+        "konosuba" to "kono subarashii sekai ni shukufuku wo",
+        "tensura" to "tensei shitara slime datta ken",
+        "tensei shitara slime datta ken" to
+            "tensei shitara slime datta ken",
         "dungeon meshi" to "delicious in dungeon",
         "spy x family" to "spy x family",
         "one piece" to "one piece",
@@ -623,6 +629,11 @@ object ReiIaFuzzy {
         "saitama" to "one punch man",
         "ichigo" to "bleach",
         "pikachu" to "pokemon",
+        // Frente C: personagem -> franquia.
+        "ainz" to "overlord",
+        "sung" to "solo leveling",
+        "rimuru" to "tensei shitara slime datta ken",
+        "kazuma" to "kono subarashii sekai ni shukufuku wo",
     )
     }
 

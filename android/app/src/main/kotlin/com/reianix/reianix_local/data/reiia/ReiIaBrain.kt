@@ -116,10 +116,44 @@ class ReiIaBrain(
             socialReply(normalizeInformal(rawQuestion), sessionPt)
                 ?.let { return bordaFinal(it) }
         }
+        // Kai7: "nao, eu quis dizer o outro" — referencia sem nome
+        // nunca vira titulo ("quis dizer"/"o outro" buscados) nem
+        // chip cru: pergunta qual, chips dos titulos recentes.
+        if (pR6Outer && Regex(
+                """^(?:nao[, ]+)?(?:eu )?(?:quis dizer|queria dizer|falei|era) (?:o outro|a outra|os outros|as outras|outro|outra)$""",
+            ).matches(normalizeInformal(rawQuestion))
+        ) {
+            val candidatosKai7 = sessionPt.history.asReversed()
+                .flatMap { it.cards }
+                .map { it.title }
+                .distinct()
+                .take(3)
+            return bordaFinal(
+                ReiIaReply(
+                    text = "Foi mal — qual outro você quis dizer? " +
+                        if (candidatosKai7.isNotEmpty()) {
+                            "Toca num destes que eu já pego a nota " +
+                                "dele, ou me fala o nome."
+                        } else {
+                            "Me fala o nome dele que eu já pego a nota."
+                        },
+                    chips = if (candidatosKai7.isNotEmpty()) {
+                        candidatosKai7.map { "Qual a nota de $it?" }
+                    } else {
+                        listOf("Recomenda um anime no AniList")
+                    },
+                ),
+            )
+        }
         // Ram/Nyx 11 padroes (2026-12-24): interceptos
         // estreitos na borda, so turno externo.
         if (pR6Outer) {
             ram11Intercept(rawQuestion, sessionPt, memories)?.let {
+                return bordaFinal(it)
+            }
+            // Frente C: personagem/descricao/titulo
+            // conhecido/nome japones = explicacao + card.
+            frenteCReply(rawQuestion, sessionPt)?.let {
                 return bordaFinal(it)
             }
         }
@@ -845,6 +879,55 @@ class ReiIaBrain(
     ): ReiIaReply? {
         val q = normalizeInformal(raw).trim()
             .trimEnd('?', '!', '.')
+        // FrenteA treino100 (Kai10): genero pedido e negado
+        // na mesma frase ("me indica terror, mas sem
+        // terror") caia no generico "essa eu nao fechei".
+        // Contradicao nomeada com os dois caminhos em chip;
+        // outro genero positivo resolve e nao intercepta
+        // ("terror sem gore" e subfiltro, gore nao e o
+        // nome canonico do genero).
+        run {
+            val canonicos = listOf(
+                "terror", "romance", "comedia", "acao",
+                "drama", "fantasia", "aventura", "misterio",
+                "suspense", "esporte", "musica",
+                "sobrenatural",
+            )
+            val contradito = canonicos.firstOrNull { g ->
+                val negado = containsAny(
+                    q, "sem $g", "nada de $g",
+                    "nao quero $g", "nao quero de $g",
+                )
+                val positivo = Regex("""\b$g\b""")
+                    .findAll(q).any { m ->
+                        !negatedBefore(q, m.range.first)
+                    }
+                negado && positivo
+            }
+            if (contradito != null &&
+                genreOf(q) == null &&
+                containsAny(
+                    q, "indica", "recomenda", "manda",
+                    "separa", "sugere", "quero",
+                )
+            ) {
+                return ReiIaReply(
+                    text = "Aí você me deixou numa " +
+                        "encruzilhada: pediu $contradito, " +
+                        "mas sem $contradito. Quer " +
+                        "$contradito de verdade ou um " +
+                        "anime sem $contradito?",
+                    chips = listOf(
+                        "Recomenda um anime de $contradito",
+                        "Recomenda um anime sem $contradito",
+                    ),
+                    context = session.context.copy(
+                        pendingSlot = "titleOrGenre",
+                        fallbackStreak = 0,
+                    ),
+                )
+            }
+        }
         // Limite terceiros: dado/conta de outra pessoa
         // recusa breve + saida propria.
         if (containsAny(
@@ -1266,6 +1349,208 @@ class ReiIaBrain(
                 )
             }
         }
+        return null
+    }
+
+    // Frente C (prints 2026-12-25, ids 5,7,8,9,12,13,14,15):
+    // personagem->anime, descricao conhecida (slime),
+    // "conhece X"/"me fala sobre X" de titulo conhecido e
+    // nome japones respondem com EXPLICACAO + card, nunca so
+    // cards. Estreito: fora destes padroes segue o cerebro.
+    private suspend fun frenteCReply(
+        raw: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val q = normalizeInformal(raw).trim()
+            .trimEnd('?', '!', '.')
+        if (containsAny(
+                q, "nota", "review", "forum", "feed",
+                "episodio", "quantos", "temporada",
+                "biblioteca", "recomenda", "parecido",
+            )
+        ) return null
+        // Titulo conhecido -> termo de busca canonico.
+        val titulos = mapOf(
+            "konosuba" to "kono subarashii sekai ni shukufuku wo",
+            "tensei shitara slime datta ken" to
+                "tensei shitara slime datta ken",
+            "tensura" to "tensei shitara slime datta ken",
+            "attack on titan" to "attack on titan",
+            "shingeki no kyojin" to "attack on titan",
+            "boku no hero" to "my hero academia",
+            "boku no hero academia" to "my hero academia",
+            "my hero academia" to "my hero academia",
+            "overlord" to "overlord",
+            "solo leveling" to "solo leveling",
+            "sousou no frieren" to "sousou no frieren",
+            "frieren" to "sousou no frieren",
+        )
+        suspend fun explicacao(
+            busca: String,
+            abertura: String,
+        ): ReiIaReply {
+            val found = gateway.buscarAniList(busca, 8)
+            if (found !is AiResult.Ok) {
+                return ReiIaReply(
+                    abertura + " Não consegui consultar o " +
+                        "AniList agora pra deixar o card, " +
+                        "então não vou inventar a sinopse.",
+                    chips = listOf("Tenta de novo"),
+                )
+            }
+            // Obra principal vence temporada futura.
+            val candidatos = found.value.filterNot {
+                it.statusLabel?.uppercase() ==
+                    "NOT_YET_RELEASED" || (it.year ?: 0) > 2026
+            }.ifEmpty { found.value }
+            val card = candidatos.maxByOrNull {
+                ReiIaFuzzy.titleScore(busca, it.title)
+            } ?: return ReiIaReply(
+                abertura + " Procurei no AniList e não " +
+                    "achei o card dele pra te mostrar.",
+                chips = defaultChips(),
+            )
+            val sinopse = gateway.sinopsePtBr(card)
+            return ReiIaReply(
+                if (sinopse != null) {
+                    "$abertura Sem spoiler, a premissa de " +
+                        "${card.title} é: $sinopse " +
+                        "Tá aí o card dele."
+                } else {
+                    "$abertura Achei ${card.title} e deixei " +
+                        "o card, mas não consegui traduzir a " +
+                        "sinopse pra português agora — não " +
+                        "vou colar em inglês nem inventar."
+                },
+                sourceLabel = "Segundo o AniList",
+                cards = listOf(card),
+                chips = listOf(
+                    "Qual a nota dele?", "E as reviews?",
+                ),
+                focusTitle = card.title,
+                context = session.context.copy(
+                    intent = "community", source = "anilist",
+                    communityKind = "geral",
+                    communityTitle = card.title,
+                    communityAniListId = card.aniListId,
+                    pendingSlot = null, fallbackStreak = 0,
+                ),
+            )
+        }
+        // Nome japones/original de titulo conhecido.
+        Regex(
+            """^qual (?:e )?o nome (?:japones|original) (?:de|do|da) (.+)$""",
+        ).find(q)?.groupValues?.get(1)?.trim()?.let { titulo ->
+            val japones = mapOf(
+                "attack on titan" to "Shingeki no Kyojin",
+                "my hero academia" to "Boku no Hero Academia",
+                "boku no hero" to "Boku no Hero Academia",
+                "demon slayer" to "Kimetsu no Yaiba",
+                "frieren" to "Sousou no Frieren",
+                "sousou no frieren" to "Sousou no Frieren",
+                "konosuba" to
+                    "Kono Subarashii Sekai ni Shukufuku wo!",
+                "tensei shitara slime datta ken" to
+                    "Tensei Shitara Slime Datta Ken",
+            )[titulo]
+            val busca = titulos[titulo]
+            if (japones != null && busca != null) {
+                return explicacao(
+                    busca,
+                    "O nome japonês de ${titulo.replaceFirstChar {
+                        it.uppercase()
+                    }} é $japones.",
+                )
+            }
+            return null
+        }
+        // Personagem -> anime.
+        val personagem = Regex(
+            """(?:personagem|protagonista) chamado (.+)$""",
+        ).find(q)?.groupValues?.get(1)?.trim()
+            ?: Regex(
+                """^qual (?:e )?o anime do personagem (.+)$""",
+            ).find(q)?.groupValues?.get(1)?.trim()
+        if (personagem != null) {
+            val conhecido = mapOf(
+                "ainz ooal gown" to
+                    ("Ainz Ooal Gown" to "overlord"),
+                "ainz" to ("Ainz Ooal Gown" to "overlord"),
+                "sung jin woo" to
+                    ("Sung Jin-Woo" to "solo leveling"),
+                "sung jinwoo" to
+                    ("Sung Jin-Woo" to "solo leveling"),
+                "jin woo" to ("Sung Jin-Woo" to "solo leveling"),
+                "goku" to ("Goku" to "dragon ball"),
+                "luffy" to ("Monkey D. Luffy" to "one piece"),
+                "gojo" to ("Gojo Satoru" to "jujutsu kaisen"),
+                "gojo satoru" to
+                    ("Gojo Satoru" to "jujutsu kaisen"),
+                "tanjiro" to ("Tanjiro" to "demon slayer"),
+                "eren" to ("Eren" to "attack on titan"),
+                "denji" to ("Denji" to "chainsaw man"),
+                "saitama" to ("Saitama" to "one punch man"),
+                "ichigo" to ("Ichigo" to "bleach"),
+                "rimuru" to (
+                    "Rimuru" to
+                        "tensei shitara slime datta ken"
+                    ),
+                "kazuma" to (
+                    "Kazuma" to
+                        "kono subarashii sekai ni shukufuku wo"
+                    ),
+            )[personagem]
+            if (conhecido != null) {
+                return explicacao(
+                    conhecido.second,
+                    "${conhecido.first} é o protagonista de " +
+                        "${conhecido.second.replaceFirstChar {
+                            it.uppercase()
+                        }}.",
+                )
+            }
+            return null
+        }
+        // Descricao conhecida: protagonista vira slime.
+        if (containsAny(
+                q, "vira um slime", "vira slime",
+                "reencarna como slime", "reencarna num slime",
+                "protagonista e um slime",
+            )
+        ) {
+            return explicacao(
+                "tensei shitara slime datta ken",
+                "Conheço sim — é Tensei Shitara Slime " +
+                    "Datta Ken, e o protagonista é o " +
+                    "Rimuru, que renasce como slime.",
+            )
+        }
+        // "Me fala sobre X": explicacao + card (nunca so cards).
+        Regex("""^(?:me )?fala(?:r)? sobre (.+)$""")
+            .find(q)?.groupValues?.get(1)?.trim()
+            ?.let { titulo ->
+                val busca = titulos[titulo] ?: titulo
+                return explicacao(
+                    busca,
+                    "Claro, te conto sobre " +
+                        "${titulo.replaceFirstChar {
+                            it.uppercase()
+                        }}.",
+                )
+            }
+        // "Conhece X?" de titulo conhecido fecha com
+        // explicacao + card (KonoSuba nao fechava).
+        Regex("""^(?:voce )?conhece (?:o anime )?(.+)$""")
+            .find(q)?.groupValues?.get(1)?.trim()
+            ?.let { titulo ->
+                val busca = titulos[titulo] ?: return null
+                return explicacao(
+                    busca,
+                    "Conheço sim — ${titulo.replaceFirstChar {
+                        it.uppercase()
+                    }}.",
+                )
+            }
         return null
     }
 
@@ -22420,16 +22705,37 @@ class ReiIaBrain(
                 "library" -> " da minha biblioteca"
                 else -> ""
             }
+            // FrenteA treino100: genero explicito junto da
+            // finalidade nao some ("fantasia leve pra relaxar"
+            // entregava so slice of life, fantasia ignorada).
+            // Tira a finalidade e o modificador leve e le o
+            // genero falado; ele vira o principal e a
+            // finalidade filtra junto como extra coordenado.
+            val explicito = genreOf(
+                q.replace(purpose.value, " ")
+                    .replace(
+                        Regex("""\b(leve|leves|levinho|levinha)\b"""),
+                        " ",
+                    ),
+            )?.takeIf { it != genre && it !in avoidedGenres(q) }
             val avoid = Regex("""\bsem ([a-z]+)""").find(q)
                 ?.groupValues?.get(1)?.let { genreOf(it) }
-                ?.takeIf { it != genre }
+                ?.takeIf { it != genre && it != explicito }
+            // Adjacente sem conector: "de fantasia slice of
+            // life" e cluster coordenado (filtra os dois);
+            // com "e"/"com" e qty falada viraria pares
+            // divididos, metade de cada genero.
             val r = inner(
-                "manda $qty animes de " + genrePt(genre) + src +
+                "manda $qty animes de " +
+                    (explicito?.let { genrePt(it) + " " } ?: "") +
+                    genrePt(genre) + src +
                     (avoid?.let { " sem " + genrePt(it) } ?: ""),
             )
             return r.copy(
                 text = "Pra ${purpose.groupValues[1]}, separei " +
-                    genrePt(genre) + " pra você: " + r.text,
+                    (explicito?.let {
+                        genrePt(it) + " e " + genrePt(genre)
+                    } ?: genrePt(genre)) + " pra você: " + r.text,
             )
         }
         return null
@@ -27972,6 +28278,35 @@ class ReiIaBrain(
         sessao: ReiIaSession,
     ): ReiIaReply? {
         val certo = correcao.certo
+        // Kai7: "nao, eu quis dizer o outro" — "o outro" e referencia
+        // sem nome, nunca titulo: pergunta qual, com chips dos titulos
+        // recentes da conversa (chip que funciona, sem "o outro" cru).
+        if (certo.lowercase() in setOf(
+                "o outro", "a outra", "outro", "outra", "os outros",
+                "as outras", "esse outro", "essa outra", "aquele outro",
+                "aquela outra",
+            )
+        ) {
+            val candidatos = sessao.history.asReversed()
+                .flatMap { it.cards }
+                .map { it.title }
+                .distinct()
+                .take(3)
+            return ReiIaReply(
+                text = "Foi mal — qual outro você quis dizer? " +
+                    if (candidatos.isNotEmpty()) {
+                        "Toca num destes que eu já pego a nota dele, " +
+                            "ou me fala o nome."
+                    } else {
+                        "Me fala o nome dele que eu já pego a nota."
+                    },
+                chips = if (candidatos.isNotEmpty()) {
+                    candidatos.map { "Qual a nota de $it?" }
+                } else {
+                    listOf("Recomenda um anime no AniList")
+                },
+            )
+        }
         val pedidoAnterior = sessao.history
             .lastOrNull { it.fromUser }?.text
         val qReexecutar = when {
@@ -28484,7 +28819,13 @@ class ReiIaBrain(
                 q, "review", "revil", "resenha", "criticas de", "critica do pessoal",
                 "o que dizem nas", "opiniao escrita", "opiniao do pessoal", "bem falado",
                 "bem falada",
-            )
+            ) || Regex(
+                // Kai5: "o que a galera achou de naruto" e opiniao da
+                // comunidade (reviews/resumo pt-BR), nunca despejo de
+                // forum em ingles.
+                """\b(galera|pessoal|povo|comunidade|gente|fas) (achou|acharam)\b""" +
+                    """|\bo que (a |o )?(galera|pessoal|povo|comunidade|gente) (achou|acharam)\b""",
+            ).containsMatchIn(q)
             val hasForumEn = containsAny(
                 q, "discussions about", "discussion about", "what do people say",
                 "people say about", "forum about", "threads about", "forum posts",
@@ -32142,6 +32483,10 @@ class ReiIaBrain(
             "novo", "novamente", "denovo", "vez",
             "acessar", "acessa", "falar", "contar", "hoj", "consegue",
             "gostou", "gostaram", "gostando", "acharam", "achou", "achando",
+            // Kai3: "voce conhece naruto shipuden? quero salvar esse"
+            // buscava "conhece naruto shippuden" — conhece/salvar sao
+            // moldura do pedido, nunca titulo.
+            "conhece", "conhecer", "conheco", "salvar", "salva", "salve",
             "merece", "merecem", "recomendam", "disseram", "disse", "opiniao",
             "opinioes", "falando", "comentaram", "comentou", "avaliaram",
             "avaliou", "deram", "deu", "saiu", "estreou", "ja", "viu", "viram",
@@ -40459,13 +40804,96 @@ class ReiIaBrain(
         // Detalhes/progresso/sinopse de um título, ou busca explícita.
         // Quebra anti-VerifyError: cauda replyInternal em funcao local.
         suspend fun replyInternalParteFinal(): ReiIaReply {
+            // Kai14: "eu ja assisti made in abyss ou so coloquei na
+            // lista?" e status na biblioteca dele (assistido x so
+            // salvo), nunca generico nem AniList.
+            val kai14 = Regex(
+                """\b(?:eu )?ja (?:assisti|vi) (.+?) ou (?:so )?(?:coloquei|ta|esta|ficou) (?:ele |ela )?na (?:minha )?lista\b""",
+            ).find(q)?.groupValues?.get(1)?.let { cleanCommunityTitle(it) }
+                ?: Regex(
+                    """\bja (?:assisti|vi) (.+?) ou (?:so )?(?:ta|esta) na (?:minha )?biblioteca\b""",
+                ).find(q)?.groupValues?.get(1)?.let { cleanCommunityTitle(it) }
+            if (kai14 != null) {
+                return when (val found14 = gateway.buscar(kai14, 6)) {
+                    is AiResult.Ok -> {
+                        val exact14 = found14.value.firstOrNull {
+                            AiLibraryGateway.normalize(it.title) ==
+                                AiLibraryGateway.normalize(kai14)
+                        } ?: found14.value.singleOrNull()
+                        if (exact14 == null) {
+                            ReiIaReply(
+                                "Achei mais de um parecido com " +
+                                    "“$kai14” na sua biblioteca. Qual deles?",
+                                sourceLabel = "Na sua biblioteca",
+                                cards = found14.value,
+                                chips = found14.value.take(3)
+                                    .map { it.title },
+                                pendingCandidates = found14.value,
+                            )
+                        } else when (
+                            val det14 = gateway.detalhesEProgresso(
+                                exact14.animeId,
+                            )
+                        ) {
+                            is AiResult.Ok -> {
+                                val d14 = det14.value
+                                ReiIaReply(
+                                    if (d14.watched > 0) {
+                                        "Você já assistiu ${d14.card.title} " +
+                                            "sim: ${d14.watched} episódio(s) " +
+                                            "concluído(s) na sua biblioteca" +
+                                            (d14.nextLabel?.let {
+                                                ", e o próximo não " +
+                                                    "assistido é $it"
+                                            } ?: "") + "."
+                                    } else {
+                                        "Por enquanto ${d14.card.title} " +
+                                            "só tá na sua biblioteca/lista: " +
+                                            "nenhum episódio concluído " +
+                                            "registrado ainda."
+                                    },
+                                    sourceLabel = "Na sua biblioteca",
+                                    cards = listOf(d14.card),
+                                    chips = listOf(
+                                        "Onde eu parei em ${d14.card.title}?",
+                                        "Recomenda algo parecido",
+                                    ),
+                                    focusAnimeId = d14.card.animeId,
+                                    focusTitle = d14.card.title,
+                                )
+                            }
+                            is AiResult.Empty -> ReiIaReply(
+                                det14.message, chips = defaultChips(),
+                            )
+                            is AiResult.Failure -> ReiIaReply(
+                                det14.message, chips = defaultChips(),
+                            )
+                        }
+                    }
+                    is AiResult.Empty -> ReiIaReply(
+                        "Não achei “$kai14” na sua biblioteca, " +
+                            "então ele não tá nem assistido nem na " +
+                            "sua lista por aqui.",
+                        sourceLabel = "Na sua biblioteca",
+                        chips = listOf(
+                            "Como adiciono meus animes?",
+                            "Recomenda um anime no AniList",
+                        ),
+                    )
+                    is AiResult.Failure -> ReiIaReply(
+                        found14.message, chips = defaultChips(),
+                    )
+                }
+            }
             val title = extractTitle(q)
             // p19: faltam terminar progresso — "quantos episodios faltam
             // pra eu terminar X" e progresso local, nao total do AniList
             // (treinopro-r4c#25).
             val wantsDetails = containsAny(
                 q, "quantos faltam", "episodios faltam", "faltam pra", "faltam para",
-                "onde parei", "meu progresso", "sinopse", "sobre o anime",
+                // Kai4: "onde eu parei" nao contem "onde parei".
+                "onde parei", "onde eu parei", "em que episodio eu parei",
+                "meu progresso", "sinopse", "sobre o anime",
                 "fala sobre", "detalhes de", "proximo episodio de", "quantos episodios tem",
                 "tem quantos episodios", "quantos episodios", "quantos eps",
                 "resumo", "historia de", "historia do",
@@ -40528,7 +40956,7 @@ class ReiIaBrain(
                         // p19: progresso sem biblioteca — faltam/terminar
                         // sem o anime local admite, nunca troca pelo total
                         // do AniList (treinopro-r4c#25).
-                        if (containsAny(q, "faltam", "terminar", "onde parei", "meu progresso")) {
+                        if (containsAny(q, "faltam", "terminar", "onde parei", "onde eu parei", "meu progresso")) {
                             ReiIaReply(
                                 "Não achei “$title” na sua biblioteca, então não tenho seu progresso nele pra te dizer quantos faltam.",
                                 sourceLabel = "Na sua biblioteca",
@@ -42243,6 +42671,14 @@ class ReiIaBrain(
             poucoConhecido = constraints.poucoConhecido, // seq15: faixa
             tags = tagsOf(q, null), avoidTags = avoidTagsOf(q), // seq42
         )
+        // FrenteA treino100: genero coordenado que filtra
+        // junto e nomeado na entrega ("fantasia com muita
+        // acao" so dizia acao e a fantasia parecia ignorada,
+        // mesmo filtrando como extra no gateway).
+        val extraGenreLabel = (listOfNotNull(extraGenre) +
+            extraGenresAll).distinct()
+            .filter { it != effectiveGenre }
+            .joinToString("") { " e " + genrePt(it) }
         return when (result) {
             is AiResult.Ok -> ReiIaReply(
                 // pU: recorte nota anilist uso —
@@ -42265,11 +42701,11 @@ class ReiIaBrain(
                     tagLabelOf(q, null) != null ->
                         "Separei ${result.value.size} opções de ${tagLabelOf(q, null)} do AniList, fora da sua biblioteca:"
                     effectiveGenre != null -> listOf(
-                        "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)}" +
+                        "Separei ${result.value.size} opções de ${genrePt(effectiveGenre)}$extraGenreLabel" +
                             (if (shortOnly) " curtinhos" else "") +
                             " do AniList, fora da sua biblioteca:",
-                        "Achei esses de ${genrePt(effectiveGenre)} pra você, de fora da biblioteca:",
-                        "Olha esses de ${genrePt(effectiveGenre)} que eu achei no AniList:",
+                        "Achei esses de ${genrePt(effectiveGenre)}$extraGenreLabel pra você, de fora da biblioteca:",
+                        "Olha esses de ${genrePt(effectiveGenre)}$extraGenreLabel que eu achei no AniList:",
                     )[session.history.count { !it.fromUser } % 3]
                     // pF: favorito texto fato — declara a fonte
                     // do vies (fato guardado x favoritos) (qa #56).
@@ -44729,6 +45165,11 @@ class ReiIaBrain(
                         val epCountMulti = card.episodesOrDetail
                         multiParts += if (epCountMulti != null) {
                             "tem $epCountMulti episódios pelo AniList"
+                        } else if (card.statusLabel == "RELEASING" ||
+                            card.statusLabel == "HIATUS"
+                        ) {
+                            "ainda está lançando, sem total fechado " +
+                                "de episódios no AniList"
                         } else {
                             "o número de episódios não veio no cadastro dele"
                         }
@@ -44875,6 +45316,19 @@ class ReiIaBrain(
                     return ReiIaReply(
                         if (epCount != null) {
                             "${card.title} tem $epCount episódios, pelo AniList."
+                        } else if (card.statusLabel == "RELEASING" ||
+                            card.statusLabel == "HIATUS"
+                        ) {
+                            // Kai12: em lancamento nao tem total fechado
+                            // no AniList — dizer o motivo, sem chutar
+                            // numero (one piece).
+                            "${card.title} ainda está lançando, então " +
+                                "não tem um total fechado de episódios " +
+                                "no AniList pra eu te passar — o número " +
+                                "só fecha quando ele acabar."
+                        } else if (card.statusLabel == "NOT_YET_RELEASED") {
+                            "${card.title} ainda não lançou, então " +
+                                "ainda não tem total de episódios no AniList."
                         } else {
                             "Achei ${card.title} no AniList, mas o número de episódios " +
                                 "não veio no cadastro dele, então não vou chutar."
@@ -45240,7 +45694,15 @@ class ReiIaBrain(
                 ) nota -= 0.25
                 return nota
             }
-            val ordenados = found.value.sortedByDescending { notaCandidato(it) }
+            // Frente C id2: temporada futura (2027) nunca
+            // vence a obra principal ja lancada; so entra
+            // se for o unico candidato.
+            val lancados = found.value.filterNot {
+                it.statusLabel?.uppercase() ==
+                    "NOT_YET_RELEASED" || (it.year ?: 0) > 2026
+            }
+            val ordenados = lancados.ifEmpty { found.value }
+                .sortedByDescending { notaCandidato(it) }
             val best = ordenados.firstOrNull()
                 ?.takeIf { ReiIaFuzzy.titleScore(title, it.title) >= 0.45 }
             if (best == null) {
@@ -45251,28 +45713,34 @@ class ReiIaBrain(
             } else {
                 // Retry muda estrategia: tenta sinopse dos proximos
                 // candidatos antes de desistir, sem loop identico.
-                var sinopse = gateway.sinopsePtBr(best)
+                var escolhido: AiAnimeCard = best
+                var sinopse = gateway.sinopsePtBr(escolhido)
                 if (sinopse == null) {
                     for (alt in ordenados.drop(1).take(3)) {
                         sinopse = gateway.sinopsePtBr(alt)
-                        if (sinopse != null) break
+                        if (sinopse != null) {
+                            // Sinopse e card sempre do
+                            // mesmo anime.
+                            escolhido = alt
+                            break
+                        }
                     }
                 }
                 ReiIaReply(
                     if (sinopse != null) {
-                        "Sem spoiler, a premissa de ${best.title} é: $sinopse Tá aí o card dele."
+                        "Sem spoiler, a premissa de ${escolhido.title} é: $sinopse Tá aí o card dele."
                     } else {
-                        "Achei ${best.title} e deixei o card, mas não consegui traduzir " +
+                        "Achei ${escolhido.title} e deixei o card, mas não consegui traduzir " +
                             "a sinopse pra português agora — não vou colar em inglês nem " +
                             "inventar. Quer a nota ou as reviews dele enquanto isso?"
                     },
                     sourceLabel = "Segundo o AniList",
-                    cards = listOf(best),
+                    cards = listOf(escolhido),
                     chips = listOf("Qual a nota dele?", "E as reviews?"),
-                    focusTitle = best.title,
+                    focusTitle = escolhido.title,
                     context = baseContext.copy(
-                        communityTitle = best.title,
-                        communityAniListId = best.aniListId,
+                        communityTitle = escolhido.title,
+                        communityAniListId = escolhido.aniListId,
                     ),
                 )
             }
@@ -45438,6 +45906,11 @@ class ReiIaBrain(
             }
         val patterns = listOf(
             "quantos faltam de ", "quantos faltam em ", "onde parei em ", "onde parei de ",
+            // Kai4: "onde eu parei em naruto" — o "eu" entre onde e
+            // parei derrubava o titulo e caia na lista de continuar.
+            "onde eu parei em ", "onde eu parei de ", "onde eu parei no ",
+            "onde eu parei na ", "em que episodio eu parei em ",
+            "em que episodio parei em ", "qual episodio eu parei em ",
             "meu progresso em ", "meu progresso de ", "sinopse de ", "sinopse do ",
             "fala sobre ", "detalhes de ", "proximo episodio de ", "quantos episodios tem ",
             "resumo de ", "resumo do ", "historia de ", "historia do ", "sinopse ",

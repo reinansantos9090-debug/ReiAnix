@@ -9910,4 +9910,181 @@ class ReiIaBrainHarnessTest {
         }
         println("HARNESS prints-frieren-hotaru-feed PASS")
     }
+
+    // FrenteA treino100 2026-12-25: frases exatas Kai1/Kai10
+    // e Reinan6/Reinan10 (registro rei-treino-100).
+    @Test
+    fun `frenteA fantasia terror contradicao parecido`() {
+        // Kai1: fantasia nao some atras do pra relaxar.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "Me indica um anime de fantasia leve pra relaxar?")
+            println("FRENTEA [${r.text}] calls=${gw.calls}")
+            assertTrue("kai1 cards ${r.text}", r.cards.isNotEmpty())
+            assertTrue("kai1 fantasia filtra ${gw.calls}",
+                gw.calls.contains("generoAni:Fantasy") ||
+                    gw.calls.contains("extraAni:Fantasy") ||
+                    gw.calls.any {
+                        it.startsWith("extraAniList:") &&
+                            "Fantasy" in it
+                    })
+            assertTrue("kai1 fantasia nomeada ${r.text}",
+                r.text.contains("fantasia", true))
+        }
+        // Reinan10: fantasia com acao filtra e nomeia as duas.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw,
+                "Quero assistir um anime de fantasia com muita ação.")
+            println("FRENTEA [${r.text}] calls=${gw.calls}")
+            assertTrue("reinan10 cards ${r.text}",
+                r.cards.isNotEmpty())
+            assertTrue("reinan10 fantasia filtra ${gw.calls}",
+                gw.calls.contains("generoAni:Fantasy") ||
+                    gw.calls.contains("extraAni:Fantasy") ||
+                    gw.calls.any {
+                        it.startsWith("extraAniList:") &&
+                            "Fantasy" in it
+                    })
+            assertTrue("reinan10 acao filtra ${gw.calls}",
+                gw.calls.contains("generoAni:Action") ||
+                    gw.calls.contains("extraAni:Action"))
+            assertTrue("reinan10 duas nomeadas ${r.text}",
+                r.text.contains("fantasia", true) &&
+                    r.text.contains("ação", true))
+        }
+        // Kai10: contradicao nomeada, sem card generico.
+        run {
+            val gw = FakeGateway()
+            val r = ask(gw, "Me indica terror, mas sem terror")
+            println("FRENTEA [${r.text}] calls=${gw.calls}")
+            assertTrue("kai10 sem cards ${r.text} ${r.cards}",
+                r.cards.isEmpty())
+            assertTrue("kai10 contradicao ${r.text}",
+                r.text.contains("terror", true) &&
+                    r.text.contains("sem terror", true))
+            assertFalse("kai10 nao generico ${r.text}",
+                r.text.contains("não fechei", true))
+            assertTrue("kai10 chips ${r.chips}",
+                r.chips.any { it.contains("de terror") } &&
+                    r.chips.any { it.contains("sem terror") })
+        }
+        // Reinan6: parecido com Demon Slayer usa a semente
+        // falada, nunca outro titulo.
+        run {
+            val gw = FakeGateway()
+            gw.factualCards = listOf(
+                AiAnimeCard(0, "Demon Slayer", 2019,
+                    listOf("Action", "Adventure", "Fantasy"),
+                    "8.5", aniListId = 101922),
+            )
+            val r = ask(gw,
+                "Me recomenda um anime parecido com Demon Slayer.")
+            println("FRENTEA [${r.text}] calls=${gw.calls}")
+            assertTrue("reinan6 semente ${gw.calls}",
+                gw.calls.contains("buscarAniList:demon slayer") &&
+                    gw.calls.contains("parecidos:101922"))
+            assertTrue("reinan6 texto ${r.text}",
+                r.text.contains("Demon Slayer", true))
+            assertFalse("reinan6 sem onigiri ${r.text}",
+                r.text.contains("Onigiri", true))
+        }
+        println("HARNESS frenteA-treino100 PASS")
+    }
+
+    // Frente C 2026-12-25: ids 2,5,7,8,9,12,13,14,15 das
+    // 100 perguntas do Reinan — frases EXATAS, explicacao + card.
+    @Test
+    fun `frente c ids 2 5 7 8 9 12 13 14 15`() {
+        fun caso(
+            pergunta: String,
+            cards: List<AiAnimeCard>,
+            sinopse: String,
+            vararg esperado: String,
+        ) {
+            val gw = FakeGateway()
+            gw.buscarExtra = cards
+            gw.sinopseFake = sinopse
+            val r = ask(gw, pergunta)
+            println("FRENTE-C [$pergunta] -> [${r.text}] cards=${r.cards.map { it.title }} calls=${gw.calls}")
+            assertTrue("card $pergunta: ${r.text}", r.cards.isNotEmpty())
+            for (e in esperado) {
+                assertTrue("esperado [$e] em $pergunta: ${r.text} cards=${r.cards.map { it.title }}",
+                    r.text.contains(e, true) ||
+                        r.cards.any { it.title.contains(e, true) })
+            }
+            assertSemGenerico(r)
+        }
+        caso(
+            "Qual é a história de Sousou no Frieren?",
+            listOf(
+                AiAnimeCard(0, "Sousou no Frieren 3rd Season", 2027,
+                    listOf("Fantasy"), aniListId = 30,
+                    statusLabel = "NOT_YET_RELEASED"),
+                AiAnimeCard(0, "Sousou no Frieren", 2023,
+                    listOf("Fantasy"), "9.0", aniListId = 31),
+            ),
+            "Uma maga elfa revisita os lugares da jornada antiga.",
+            "maga elfa",
+        )
+        caso(
+            "Você conhece aquele anime em que o protagonista vira um slime?",
+            listOf(AiAnimeCard(0, "Tensei Shitara Slime Datta Ken", 2018,
+                listOf("Fantasy"), "8.1", aniListId = 32)),
+            "Satoru renasce como o slime Rimuru num mundo de fantasia.",
+            "Rimuru", "Tensei Shitara Slime",
+        )
+        caso(
+            "Qual é o anime do personagem chamado Ainz Ooal Gown?",
+            listOf(AiAnimeCard(0, "Overlord", 2015,
+                listOf("Fantasy"), "7.9", aniListId = 33)),
+            "Um jogador fica preso no corpo do mago esqueleto Ainz.",
+            "Ainz", "Overlord",
+        )
+        caso(
+            "Me fala sobre Attack on Titan.",
+            listOf(AiAnimeCard(0, "Attack on Titan", 2013,
+                listOf("Action"), "8.5", aniListId = 34)),
+            "A humanidade vive atras de muralhas contra os titas.",
+            "muralhas", "Attack on Titan",
+        )
+        caso(
+            "Qual anime tem um protagonista chamado Sung Jin-Woo?",
+            listOf(AiAnimeCard(0, "Solo Leveling", 2024,
+                listOf("Action"), "8.2", aniListId = 35)),
+            "O cacador mais fraco ganha um sistema para subir de nivel.",
+            "Sung Jin-Woo", "Solo Leveling",
+        )
+        caso(
+            "Você conhece Tensei Shitara Slime Datta Ken?",
+            listOf(AiAnimeCard(0, "Tensei Shitara Slime Datta Ken", 2018,
+                listOf("Fantasy"), "8.1", aniListId = 32)),
+            "Satoru renasce como o slime Rimuru num mundo de fantasia.",
+            "Rimuru", "Tensei Shitara Slime",
+        )
+        caso(
+            "Me fala sobre Boku no Hero.",
+            listOf(AiAnimeCard(0, "My Hero Academia", 2016,
+                listOf("Action"), "7.9", aniListId = 36)),
+            "Deku sonha ser heroi num mundo de individualidades.",
+            "Deku", "My Hero Academia",
+        )
+        caso(
+            "Qual é o nome japonês de Attack on Titan?",
+            listOf(AiAnimeCard(0, "Attack on Titan", 2013,
+                listOf("Action"), "8.5", aniListId = 34)),
+            "A humanidade vive atras de muralhas contra os titas.",
+            "Shingeki no Kyojin",
+        )
+        caso(
+            "Conhece KonoSuba?",
+            listOf(AiAnimeCard(0,
+                "Kono Subarashii Sekai ni Shukufuku wo!", 2016,
+                listOf("Comedy"), "8.0", aniListId = 37)),
+            "Kazuma e Aqua formam um grupo desastroso e engracado.",
+            "Kazuma", "Kono Subarashii",
+        )
+        println("HARNESS frente-c PASS")
+    }
 }

@@ -694,12 +694,16 @@ class AiLibraryGateway(
                         // confiavel; sem ele mantem a ordem SEARCH_MATCH
                         // do AniList. Nunca descarta candidato por score.
                         fun scoreAlias(anime: AniListAnime): Double =
-                            (listOfNotNull(
-                                anime.titleRomaji, anime.titleEnglish,
-                                anime.titleNative, anime.preferredTitle,
-                            ) + anime.synonyms)
-                                .maxOfOrNull { ReiIaFuzzy.titleScore(clean, it) }
-                                ?: 0.0
+                            aliasScore(
+                                clean,
+                                listOfNotNull(
+                                    anime.titleRomaji,
+                                    anime.titleEnglish,
+                                    anime.titleNative,
+                                    anime.preferredTitle,
+                                ),
+                                anime.synonyms,
+                            )
                         val scored = candidatos.map { it to scoreAlias(it) }
                         val bestScore = scored.maxOf { it.second }
                         val ordered = if (bestScore >= 0.60) {
@@ -2495,6 +2499,29 @@ class AiLibraryGateway(
         // davam 0). Reusa o ReiIaFuzzy (Damerau+trigrama+token)
         // como piso aditivo, sem mudar a escala/limiar 45 de
         // quem ja entrava: max(legado, fuzzy*100).
+        // FrenteA treino100 (Reinan6): sinonimo exato nao
+        // vence titulo principal. "Demon Slayer" e sinonimo
+        // exato de Onigiri (2016) e parte do titulo ingles
+        // de Kimetsu no Yaiba; pontuando sinonimo igual ao
+        // titulo, o re-ranque escolhia Onigiri como semente
+        // do "parecido com Demon Slayer". Sinonimo continua
+        // achavel (teto 0,84, acima do piso de re-ranque
+        // 0,60), mas nunca afirma sozinho acima de um
+        // casamento de titulo principal.
+        internal fun aliasScore(
+            clean: String,
+            mainTitles: List<String>,
+            synonyms: List<String>,
+        ): Double {
+            val main = mainTitles.maxOfOrNull {
+                ReiIaFuzzy.titleScore(clean, it)
+            } ?: 0.0
+            val syn = synonyms.maxOfOrNull {
+                ReiIaFuzzy.titleScore(clean, it)
+            }?.coerceAtMost(0.84) ?: 0.0
+            return maxOf(main, syn)
+        }
+
         internal fun titleScore(needle: String, title: String): Int {
             if (needle.isBlank() || title.isBlank()) return 0
             if (title.contains(needle)) return 100
