@@ -52,15 +52,22 @@ data class AiCommunityThreadDetail(
     val comments: List<AiCommunityComment>,
     val commentsUnavailable: Boolean = false,
     val translated: Boolean = false,
+    // frente3 pt-BR: flag por campo — titulo pt nao some
+    // porque o corpo nao traduziu, e vice-versa.
+    val titleTranslated: Boolean = translated,
+    val bodyTranslated: Boolean = translated,
 )
 data class AiCommunityReviewDetail(
     val id: Int, val summary: String, val body: String,
     val score: Int?, val userName: String?, val mediaId: Int?,
     val translated: Boolean = false,
+    val summaryTranslated: Boolean = translated,
+    val bodyTranslated: Boolean = translated,
 )
 // translated = texto já no idioma do usuário (molde local, tradução ou
-// original já nesse idioma). false = original vazou e o cérebro rotula
-// "(em inglês)"/"(in Portuguese)" — nunca misturar sem marca.
+// original já nesse idioma). false = original nao traduzido: em pt-BR
+// ele NUNCA sai cru nem rotulado — vira resumo local/abstencao
+// (frente3); o rotulo so resta no caminho en.
 data class AiCommunityThread(
     val id: Int?, val title: String, val replyCount: Int?, val userName: String?,
     val translated: Boolean = false,
@@ -1629,6 +1636,8 @@ class AiLibraryGateway(
                                 commentsUnavailable =
                                     commentsResult !is AiResult.Ok,
                                 translated = titleOk && bodyOk,
+                                titleTranslated = titleOk,
+                                bodyTranslated = bodyOk,
                             ),
                         )
                     }
@@ -1704,6 +1713,8 @@ class AiLibraryGateway(
                                 userName = detail.userName,
                                 mediaId = detail.mediaId,
                                 translated = summaryOk && bodyOk,
+                            summaryTranslated = summaryOk,
+                            bodyTranslated = bodyOk,
                             ),
                         )
                     }
@@ -1885,6 +1896,7 @@ class AiLibraryGateway(
             .replace(Regex("~!.*?!~", RegexOption.DOT_MATCHES_ALL), " ")
             .replace(Regex("~!.*", RegexOption.DOT_MATCHES_ALL), " ")
             .replace(Regex("\\|\\|.*?\\|\\|", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("\\|\\|.*", RegexOption.DOT_MATCHES_ALL), " ")
             // pAW: markup AniList — img320(url)/img800(url)/
             // youtube/webm nunca vazam crus no resumo;
             // URL solta e imgXXX pelado idem.
@@ -1916,6 +1928,8 @@ class AiLibraryGateway(
             .replace("&apos;", "'").replace("&lt;", "<")
             .replace("&gt;", ">").replace("&nbsp;", " ")
             .replace("&amp;", "&")
+            .replace(Regex("&#[0-9]+;|&#[xX][0-9a-fA-F]+;"), " ")
+            .replace(Regex("&[a-zA-Z]+;"), " ")
             .replace(Regex("""(?m)^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+"""), " ")
             .replace("~~~", " ").replace("~~", "")
             .replace("**", "").replace("__", "").replace("`", "")

@@ -155,8 +155,19 @@ class ReiCommunityAbaTest {
         )
         assertTrue(comDado.first().contains("★ 8,4"))
         assertTrue(comDado.any { it.contains("8 das reviews") })
-        // Ingles que nao traduziu entra rotulado, nunca calado.
-        assertTrue(comDado.any { it.contains("(em inglês)") })
+        // frente3 pt-BR: ingles nao traduzido nunca sai
+        // cru nem rotulado — resumo/generico em portugues.
+        assertTrue(comDado.none { it.contains("(em inglês)") })
+        assertTrue(comDado.none { it.contains("Great mystery") })
+        assertTrue(
+            comDado.none { it.contains("Episode 8 discussion") },
+        )
+        assertTrue(
+            comDado.any { it.contains("Resumindo em português") },
+        )
+        assertTrue(
+            comDado.any { it.contains("não colei cru") },
+        )
         assertEquals("9,0", ReiCommunitySummary.scoreLabel(90))
         assertNull(ReiCommunitySummary.scoreLabel(0))
         assertNull(ReiCommunitySummary.scoreLabel(101))

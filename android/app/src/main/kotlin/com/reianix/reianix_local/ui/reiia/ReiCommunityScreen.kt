@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,9 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +63,8 @@ import com.reianix.reianix_local.data.reiia.AiCommunityThread
 import com.reianix.reianix_local.data.reiia.AiCommunityThreadDetail
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.AiResult
+import com.reianix.reianix_local.data.reiia.ReiCommunityScope
+import com.reianix.reianix_local.data.reiia.ReiCommunitySection
 import com.reianix.reianix_local.data.reiia.ReiCommunitySummary
 import com.reianix.reianix_local.data.reiia.ReiIaGateway
 import com.reianix.reianix_local.data.reiia.ReiLinkKind
@@ -69,23 +73,18 @@ import com.reianix.reianix_local.ui.navigation.ReiCommunityArgs
 import com.reianix.reianix_local.viewmodel.ReiAnixLibraryViewModel
 
 /**
- * Tela interna da comunidade (frente 5/10, ordem Reinan 2026-12-24):
- * caixinha de topico/review/feed abre AQUI, nativo, sem WebView.
- * Somente leitura, sem conta, nenhuma acao no app alem de voltar e
- * ver detalhes; "Abrir no AniList" e fallback, nunca o caminho
+ * Tela de item unico da comunidade (frente2-topico, ordem
+ * 2026-12-25): tocar na caixinha abre SO o topico/review/atividade
+ * pedido, em tela completa organizada em pt-BR — sem abas
+ * Resumo/Topico/Reviews/Forum mostrando tudo. Resumo, outras
+ * reviews e topicos do forum so aparecem (e so sao buscados) se o
+ * usuario tocar em "Ver tudo da comunidade"; tocar num item dessas
+ * listas volta pro item unico dele. Escopo decidido pela funcao
+ * pura ReiCommunityScope. Somente leitura, sem conta, nenhuma acao
+ * no app; "Abrir no AniList" e fallback no rodape, nunca o caminho
  * principal. Composables pequenos em arquivo proprio
  * (anti-VerifyError — nada de crescer ReiIaRoute/MessageBubble).
- * Abertura: no maximo 2 chamadas (detalhe do item + cabecalho se
- * faltar titulo/capa); Reviews/Forum so buscam ao abrir a aba, tudo
- * pelo gateway/cache/cooldown que o chat ja usa.
  */
-
-private enum class ReiCommunityTab(val label: String) {
-    RESUMO("Resumo"),
-    TOPICO("Tópico"),
-    REVIEWS("Reviews"),
-    FORUM("Fórum"),
-}
 
 private data class ReiCommunityLoaded(
     val header: AiAnimeCard? = null,
@@ -141,8 +140,13 @@ internal fun ReiCommunityScreen(
     var loaded by remember(args.kind, args.itemId, reloadKey) {
         mutableStateOf(ReiCommunityLoaded())
     }
-    var tabName by rememberSaveable(args.kind, args.itemId) {
-        mutableStateOf(ReiCommunityTab.RESUMO.name)
+    // "Tudo" so com pedido explicito do usuario nesta tela.
+    var completo by rememberSaveable(args.kind, args.itemId) {
+        mutableStateOf(false)
+    }
+    // Item unico aberto a partir de uma lista explicita (FORUM/REVIEWS).
+    var singleKindName by rememberSaveable(args.kind, args.itemId) {
+        mutableStateOf<String?>(null)
     }
     var reviews by remember(args.mediaId, reloadKey) {
         mutableStateOf<List<AiCommunityReview>?>(null)
@@ -156,7 +160,11 @@ internal fun ReiCommunityScreen(
     var threadsError by remember(args.mediaId, reloadKey) {
         mutableStateOf<String?>(null)
     }
+    var listsKey by rememberSaveable { mutableStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var externalUrl by rememberSaveable(args.kind, args.itemId) {
+        mutableStateOf(args.url)
+    }
     var pendingThreadId by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingReviewId by rememberSaveable { mutableStateOf<Int?>(null) }
 
@@ -165,14 +173,24 @@ internal fun ReiCommunityScreen(
         loaded = loadCommunityInitial(gateway, args)
         loading = false
     }
-    val tab = ReiCommunityTab.entries
-        .firstOrNull { it.name == tabName } ?: ReiCommunityTab.RESUMO
+    val singleKind = ReiLinkKind.entries
+        .firstOrNull { it.name == singleKindName }
+    val effectiveKind = singleKind ?: args.kind
     val mediaId = loaded.review?.mediaId?.takeIf { it > 0 }
         ?: args.mediaId.takeIf { it > 0 }
-    LaunchedEffect(tab, mediaId, reloadKey) {
+    val sections = ReiCommunityScope.visibleSections(
+        kind = effectiveKind,
+        completeRequested = completo,
+        hasMedia = mediaId != null,
+    )
+
+    // Listas so sao buscadas no "tudo" explicito (ou na caixinha que
+    // ja era o pedido daquela lista). Abrir o item unico nao busca.
+    LaunchedEffect(completo, effectiveKind, mediaId, listsKey, reloadKey) {
         if (mediaId == null) return@LaunchedEffect
-        if (tab == ReiCommunityTab.REVIEWS && reviews == null &&
-            reviewsError == null
+        if (ReiCommunityScope.shouldFetchReviews(
+                effectiveKind, completo, hasMedia = true,
+            ) && reviews == null && reviewsError == null
         ) {
             when (val r = gateway.comunidadeReviews(
                 title = headerTitle(args, loaded),
@@ -183,8 +201,9 @@ internal fun ReiCommunityScreen(
                 is AiResult.Failure -> reviewsError = r.message
             }
         }
-        if (tab == ReiCommunityTab.FORUM && threads == null &&
-            threadsError == null
+        if (ReiCommunityScope.shouldFetchThreads(
+                effectiveKind, completo, hasMedia = true,
+            ) && threads == null && threadsError == null
         ) {
             when (val r = gateway.comunidadeForum(
                 title = headerTitle(args, loaded),
@@ -197,7 +216,7 @@ internal fun ReiCommunityScreen(
         }
     }
 
-    // Fetch de topico/review tocado na lista (mesma tela).
+    // Topico/review tocado numa lista: vira o item unico da tela.
     LaunchedEffect(pendingThreadId, pendingReviewId) {
         val threadId = pendingThreadId
         val reviewId = pendingReviewId
@@ -222,8 +241,40 @@ internal fun ReiCommunityScreen(
                 is AiResult.Failure ->
                     loaded = loaded.copy(error = r.message)
             }
+            loading = false
             pendingReviewId = null
         }
+    }
+
+    val onOpenThread: (Int) -> Unit = { threadId ->
+        // Tocar num topico abre so ele, mesmo vindo do "tudo".
+        completo = false
+        if (args.kind == ReiLinkKind.FORUM) {
+            singleKindName = ReiLinkKind.THREAD.name
+        }
+        notice = null
+        externalUrl = "https://anilist.co/forum/thread/$threadId"
+        loaded = loaded.copy(thread = null, error = null)
+        loading = true
+        pendingThreadId = threadId
+    }
+    val onOpenReview: (Int) -> Unit = { reviewId ->
+        completo = false
+        if (args.kind == ReiLinkKind.REVIEWS) {
+            singleKindName = ReiLinkKind.REVIEW.name
+        }
+        notice = null
+        externalUrl = "https://anilist.co/review/$reviewId"
+        loaded = loaded.copy(review = null, error = null)
+        loading = true
+        pendingReviewId = reviewId
+    }
+    val onRetryLists: () -> Unit = {
+        reviews = null
+        reviewsError = null
+        threads = null
+        threadsError = null
+        listsKey++
     }
 
     Column(
@@ -231,49 +282,110 @@ internal fun ReiCommunityScreen(
             .fillMaxSize()
             .testTag("rei-community-screen"),
     ) {
-        ReiCommunityTopBar(
-            onBack = onBack,
-            externalUrl = args.url,
-            onExternalError = {
-                notice = "Não consegui abrir o AniList neste aparelho."
-            },
-        )
-        ReiCommunityHeader(
-            args = args,
-            header = loaded.header,
-            mediaId = mediaId,
-            onOpenDetails = onOpenDetails,
-        )
-        ReiCommunityTabs(
-            args = args,
-            mediaId = mediaId,
-            selected = tab,
-            onSelect = { tabName = it.name },
-        )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            ReiCommunityTabBody(
-                args = args,
-                tab = tab,
-                loading = loading,
-                loaded = loaded,
-                reviews = reviews,
-                reviewsError = reviewsError,
-                threads = threads,
-                threadsError = threadsError,
-                onRetry = { reloadKey++ },
-                onOpenThread = { threadId ->
-                    tabName = ReiCommunityTab.TOPICO.name
-                    notice = null
-                    // Troca o topico na mesma tela, sem empilhar rota.
-                    loaded = loaded.copy(thread = null, error = null)
-                    loading = true
-                    // O fetch roda no efeito abaixo via chave do topico.
-                    pendingThreadId = threadId
-                },
-                onOpenReview = { reviewId ->
-                    pendingReviewId = reviewId
-                },
-            )
+        ReiCommunityTopBar(kind = effectiveKind, onBack = onBack)
+        ReiCommunityHeader(args = args, header = loaded.header)
+        LazyColumn(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("rei-community-single")
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (singleKind != null) {
+                item {
+                    TextButton(
+                        onClick = {
+                            singleKindName = null
+                            externalUrl = args.url
+                            loaded = loaded.copy(
+                                thread = null,
+                                review = null,
+                                error = null,
+                            )
+                        },
+                        modifier = Modifier
+                            .testTag("rei-community-back-to-list"),
+                    ) {
+                        Text(
+                            if (args.kind == ReiLinkKind.FORUM) {
+                                "← Voltar pra lista de tópicos"
+                            } else {
+                                "← Voltar pra lista de reviews"
+                            },
+                            fontFamily = FontFamily.SansSerif,
+                        )
+                    }
+                }
+            }
+            sections.forEach { section ->
+                when (section) {
+                    ReiCommunitySection.TOPICO -> reiThreadSection(
+                        loading = loading,
+                        loaded = loaded,
+                        onRetry = { reloadKey++ },
+                    )
+                    ReiCommunitySection.REVIEW -> reiReviewSection(
+                        loading = loading,
+                        loaded = loaded,
+                        onRetry = { reloadKey++ },
+                    )
+                    ReiCommunitySection.ATIVIDADE ->
+                        reiActivitySection(args)
+                    ReiCommunitySection.RESUMO -> reiSummarySection(
+                        args = args,
+                        loaded = loaded,
+                        reviews = reviews,
+                        threads = threads,
+                    )
+                    ReiCommunitySection.REVIEWS -> reiReviewsSection(
+                        title = if (effectiveKind == ReiLinkKind.REVIEWS) {
+                            "Reviews"
+                        } else {
+                            "Outras reviews"
+                        },
+                        reviews = reviews,
+                        error = reviewsError,
+                        excludeId = loaded.review?.id,
+                        onRetry = onRetryLists,
+                        onOpenReview = onOpenReview,
+                    )
+                    ReiCommunitySection.FORUM -> reiForumSection(
+                        title = "Tópicos do fórum",
+                        emptyText = if (effectiveKind == ReiLinkKind.FORUM) {
+                            "Não achei tópico desse anime no fórum " +
+                                "do AniList agora."
+                        } else {
+                            "Não achei outro tópico desse anime no " +
+                                "fórum do AniList agora."
+                        },
+                        threads = threads,
+                        error = threadsError,
+                        excludeId = loaded.thread?.id,
+                        onRetry = onRetryLists,
+                        onOpenThread = onOpenThread,
+                    )
+                }
+            }
+            if (ReiCommunityScope.canRequestComplete(
+                    effectiveKind, hasMedia = mediaId != null,
+                )
+            ) {
+                item {
+                    if (completo) {
+                        ReiCommunityCompleteActions(
+                            mediaId = mediaId,
+                            onOpenDetails = onOpenDetails,
+                            onCollapse = { completo = false },
+                        )
+                    } else {
+                        ReiCommunityRequestComplete(
+                            kind = effectiveKind,
+                            onRequest = { completo = true },
+                        )
+                    }
+                }
+            }
         }
         notice?.let {
             Text(
@@ -285,13 +397,12 @@ internal fun ReiCommunityScreen(
             )
         }
         ReiCommunityFooter(
-            externalUrl = args.url,
+            externalUrl = externalUrl,
             onExternalError = {
                 notice = "Não consegui abrir o AniList neste aparelho."
             },
         )
     }
-
 }
 
 private fun headerTitle(
@@ -301,7 +412,7 @@ private fun headerTitle(
     ?: args.mediaTitle.takeIf { it.isNotBlank() }
     ?: args.title
 
-/** Abertura: detalhe do item + cabecalho so se faltar titulo/capa. */
+/** Abertura: so o detalhe do item + cabecalho se faltar titulo/capa. */
 private suspend fun loadCommunityInitial(
     gateway: ReiIaGateway,
     args: ReiCommunityArgs,
@@ -343,11 +454,7 @@ private suspend fun loadCommunityInitial(
 }
 
 @Composable
-private fun ReiCommunityTopBar(
-    onBack: () -> Unit,
-    externalUrl: String,
-    onExternalError: () -> Unit,
-) {
+private fun ReiCommunityTopBar(kind: ReiLinkKind, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -359,13 +466,19 @@ private fun ReiCommunityTopBar(
             )
         }
         Text(
-            "Comunidade do AniList",
+            when (kind) {
+                ReiLinkKind.THREAD -> "Tópico"
+                ReiLinkKind.REVIEW -> "Review"
+                ReiLinkKind.ACTIVITY -> "Atividade"
+                ReiLinkKind.FORUM -> "Fórum"
+                ReiLinkKind.REVIEWS -> "Reviews"
+                ReiLinkKind.EXTERNAL -> "Comunidade do AniList"
+            },
             Modifier.weight(1f).semantics { heading() },
             fontFamily = FontFamily.SansSerif,
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
         )
-        ReiCommunityExternalButton(externalUrl, onExternalError)
     }
 }
 
@@ -388,12 +501,11 @@ private fun ReiCommunityExternalButton(
     }
 }
 
+/** Contexto minimo do anime: capa + titulo principal, nada alem. */
 @Composable
 private fun ReiCommunityHeader(
     args: ReiCommunityArgs,
     header: AiAnimeCard?,
-    mediaId: Int?,
-    onOpenDetails: (Int) -> Unit,
 ) {
     val title = header?.title?.takeIf { it.isNotBlank() }
         ?: args.mediaTitle.takeIf { it.isNotBlank() }
@@ -405,8 +517,6 @@ private fun ReiCommunityHeader(
         }
     val cover = header?.coverUrl?.takeIf { it.isNotBlank() }
         ?: args.coverUrl.takeIf { it.isNotBlank() }
-    val score = header?.scoreLabel?.takeIf { it.isNotBlank() }
-        ?: args.scoreLabel.takeIf { it.isNotBlank() }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -425,26 +535,15 @@ private fun ReiCommunityHeader(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = listOfNotNull(
-                score,
-                "comunidade do AniList",
-            ).joinToString(" · ")
             Text(
-                meta,
+                "comunidade do AniList · somente leitura",
                 fontFamily = FontFamily.SansSerif,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (mediaId != null) {
-                TextButton(onClick = { onOpenDetails(mediaId) }) {
-                    Text(
-                        "Ver detalhes do anime",
-                        fontFamily = FontFamily.SansSerif,
-                    )
-                }
-            }
         }
     }
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable
@@ -477,59 +576,6 @@ private fun ReiCommunityCover(coverUrl: String, title: String) {
 }
 
 @Composable
-private fun ReiCommunityTabs(
-    args: ReiCommunityArgs,
-    mediaId: Int?,
-    selected: ReiCommunityTab,
-    onSelect: (ReiCommunityTab) -> Unit,
-) {
-    val tabs = buildList {
-        add(ReiCommunityTab.RESUMO)
-        if (args.kind == ReiLinkKind.THREAD ||
-            args.kind == ReiLinkKind.FORUM
-        ) {
-            add(ReiCommunityTab.TOPICO)
-        }
-        if (mediaId != null || args.kind == ReiLinkKind.REVIEW ||
-            args.kind == ReiLinkKind.REVIEWS
-        ) {
-            add(ReiCommunityTab.REVIEWS)
-        }
-        if (mediaId != null) add(ReiCommunityTab.FORUM)
-    }.distinct()
-    val safeSelected = if (selected in tabs) {
-        selected
-    } else {
-        ReiCommunityTab.RESUMO
-    }
-    ScrollableTabRow(
-        selectedTabIndex = tabs.indexOf(safeSelected),
-        edgePadding = 8.dp,
-    ) {
-        tabs.forEach { tab ->
-            Tab(
-                selected = tab == safeSelected,
-                onClick = { onSelect(tab) },
-                modifier = Modifier.testTag(
-                    "rei-community-tab-${tab.name.lowercase()}",
-                ),
-                text = {
-                    Text(
-                        tab.label,
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = if (tab == safeSelected) {
-                            FontWeight.Bold
-                        } else {
-                            FontWeight.Normal
-                        },
-                    )
-                },
-            )
-        }
-    }
-}
-
-@Composable
 private fun ReiCommunityFooter(
     externalUrl: String,
     onExternalError: () -> Unit,
@@ -550,10 +596,84 @@ private fun ReiCommunityFooter(
     }
 }
 
+/** Pedido explicito do completo: sem tocar aqui, nada alem do item. */
+@Composable
+private fun ReiCommunityRequestComplete(
+    kind: ReiLinkKind,
+    onRequest: () -> Unit,
+) {
+    val single = when (kind) {
+        ReiLinkKind.THREAD -> "este tópico"
+        ReiLinkKind.REVIEW -> "esta review"
+        else -> "esta atividade"
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("rei-community-complete")
+            .semantics {
+                role = Role.Button
+                contentDescription =
+                    "Ver tudo da comunidade do AniList: resumo, " +
+                        "outras reviews e tópicos do fórum"
+            }
+            .clickable { onRequest() },
+    ) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                "Ver tudo da comunidade",
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "Resumo, outras reviews e tópicos do fórum — " +
+                    "só se você quiser. Por enquanto, só $single.",
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReiCommunityCompleteActions(
+    mediaId: Int?,
+    onOpenDetails: (Int) -> Unit,
+    onCollapse: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (mediaId != null) {
+            TextButton(onClick = { onOpenDetails(mediaId) }) {
+                Text(
+                    "Ver detalhes do anime",
+                    fontFamily = FontFamily.SansSerif,
+                )
+            }
+        }
+        TextButton(
+            onClick = onCollapse,
+            modifier = Modifier.testTag("rei-community-collapse"),
+        ) {
+            Text(
+                "Mostrar só o item que eu abri",
+                fontFamily = FontFamily.SansSerif,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ReiCommunityLoading() {
     Row(
-        Modifier.fillMaxWidth().padding(16.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -573,7 +693,7 @@ private fun ReiCommunityError(
     onRetry: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(16.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(message, fontFamily = FontFamily.SansSerif, fontSize = 15.sp)
@@ -584,211 +704,125 @@ private fun ReiCommunityError(
 }
 
 @Composable
-private fun ReiCommunityTabBody(
-    args: ReiCommunityArgs,
-    tab: ReiCommunityTab,
-    loading: Boolean,
-    loaded: ReiCommunityLoaded,
-    reviews: List<AiCommunityReview>?,
-    reviewsError: String?,
-    threads: List<AiCommunityThread>?,
-    threadsError: String?,
-    onRetry: () -> Unit,
-    onOpenThread: (Int) -> Unit,
-    onOpenReview: (Int) -> Unit,
-) {
-    when (tab) {
-        ReiCommunityTab.RESUMO -> ReiCommunitySummaryTab(
-            args = args,
-            loading = loading,
-            loaded = loaded,
-            reviews = reviews,
-            threads = threads,
-            onRetry = onRetry,
-        )
-        ReiCommunityTab.TOPICO -> ReiCommunityThreadTab(
-            loading = loading,
-            loaded = loaded,
-            onRetry = onRetry,
-        )
-        ReiCommunityTab.REVIEWS -> ReiCommunityReviewsTab(
-            loaded = loaded,
-            hasMedia = args.mediaId > 0 ||
-                (loaded.review?.mediaId ?: 0) > 0,
-            reviews = reviews,
-            error = reviewsError,
-            onRetry = onRetry,
-            onOpenReview = onOpenReview,
-        )
-        ReiCommunityTab.FORUM -> ReiCommunityForumTab(
-            threads = threads,
-            error = threadsError,
-            onRetry = onRetry,
-            onOpenThread = onOpenThread,
-        )
-    }
-}
-
-@Composable
-private fun ReiCommunitySummaryTab(
-    args: ReiCommunityArgs,
-    loading: Boolean,
-    loaded: ReiCommunityLoaded,
-    reviews: List<AiCommunityReview>?,
-    threads: List<AiCommunityThread>?,
-    onRetry: () -> Unit,
-) {
-    if (loading) {
-        ReiCommunityLoading()
-        return
-    }
-    val activityLine = if (args.kind == ReiLinkKind.ACTIVITY) {
-        listOf(args.title, args.subtitle)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-    } else {
-        null
-    }
-    val lines = ReiCommunitySummary.lines(
-        mediaTitle = loaded.header?.title
-            ?: args.mediaTitle.takeIf { it.isNotBlank() },
-        averageScore = null, // nota real vai no cabecalho (scoreLabel)
-        reviewCount = reviews?.size,
-        threadCount = threads?.size,
-        topReview = loaded.review?.let {
-            AiCommunityReview(
-                summary = it.summary,
-                score = it.score,
-                userName = it.userName,
-                translated = it.translated,
-                id = it.id,
-            )
-        } ?: reviews?.firstOrNull(),
-        topThread = loaded.thread?.let {
-            AiCommunityThread(
-                id = it.id,
-                title = it.title,
-                replyCount = it.replyCount,
-                userName = it.userName,
-                translated = it.translated,
-            )
-        } ?: threads?.firstOrNull(),
-        activityLine = activityLine,
+private fun ReiCommunitySectionTitle(text: String, tag: String) {
+    Text(
+        text,
+        Modifier
+            .testTag(tag)
+            .semantics { heading() },
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
     )
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            Text(
-                "O que o pessoal fala",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        items(lines) { line ->
-            Text(
-                "• $line",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            )
-        }
-        if (loaded.error != null) {
-            item { ReiCommunityError(loaded.error, onRetry) }
-        }
-    }
 }
 
 @Composable
-private fun ReiCommunityThreadTab(
+private fun ReiCommunityKicker(text: String) {
+    Text(
+        text,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun LazyListScope.reiThreadSection(
     loading: Boolean,
     loaded: ReiCommunityLoaded,
     onRetry: () -> Unit,
 ) {
     if (loading) {
-        ReiCommunityLoading()
+        item { ReiCommunityLoading() }
         return
     }
     val thread = loaded.thread
     if (thread == null) {
-        ReiCommunityError(
-            loaded.error
-                ?: "Escolhe um tópico na aba Fórum pra ler aqui dentro.",
-            onRetry,
-        )
+        item {
+            ReiCommunityError(
+                loaded.error
+                    ?: "Não consegui abrir esse tópico agora.",
+                onRetry,
+            )
+        }
         return
     }
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    thread.title +
-                        ReiCommunitySummary.languageSuffix(
-                            thread.translated,
-                            en = false,
-                        ),
-                    Modifier.semantics { heading() },
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                ReiCommunityMetaLine(
-                    listOfNotNull(
-                        thread.userName,
-                        thread.replyCount?.let { "$it respostas" },
+    item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReiCommunityKicker("Tópico · comunidade do AniList")
+            Text(
+                thread.title +
+                    ReiCommunitySummary.languageSuffix(
+                        thread.translated,
+                        en = false,
                     ),
-                )
-                if (reiThreadMaySpoil(thread.title)) {
-                    Text(
-                        "Pode ter spoiler — lê por sua conta.",
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (thread.body.isNotBlank()) {
-                    Text(
-                        thread.body,
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                    )
-                }
-            }
-        }
-        if (thread.comments.isNotEmpty()) {
-            item {
+                Modifier
+                    .testTag("rei-community-section-topico")
+                    .semantics { heading() },
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 19.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            ReiCommunityMetaLine(
+                listOfNotNull(
+                    thread.userName?.let { "por $it" },
+                    thread.replyCount?.let {
+                        if (it == 1) "1 resposta" else "$it respostas"
+                    },
+                ),
+            )
+            if (reiThreadMaySpoil(thread.title)) {
                 Text(
-                    "Comentários",
+                    "Pode ter spoiler — lê por sua conta.",
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            items(thread.comments) { comment ->
-                ReiCommunityTextCard(
-                    title = comment.userName ?: "Usuário do AniList",
-                    body = comment.comment +
-                        ReiCommunitySummary.languageSuffix(
-                            comment.translated,
-                            en = false,
-                        ),
-                )
-            }
-        } else if (thread.commentsUnavailable) {
-            item {
-                Text(
-                    "Não consegui carregar os comentários agora.",
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (thread.body.isNotBlank()) {
+                Text(
+                    thread.body,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            } else if (thread.comments.isEmpty()) {
+                Text(
+                    "Esse tópico veio sem texto de abertura e sem " +
+                        "comentários públicos agora.",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            }
+        }
+    }
+    if (thread.comments.isNotEmpty()) {
+        item {
+            ReiCommunitySectionTitle(
+                "Comentários · ${thread.comments.size}",
+                "rei-community-comments",
+            )
+        }
+        items(thread.comments) { comment ->
+            ReiCommunityTextCard(
+                title = comment.userName ?: "Usuário do AniList",
+                body = comment.comment +
+                    ReiCommunitySummary.languageSuffix(
+                        comment.translated,
+                        en = false,
+                    ),
+            )
+        }
+    } else if (thread.commentsUnavailable) {
+        item {
+            Text(
+                "Não consegui carregar os comentários agora.",
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -798,127 +832,241 @@ private fun reiThreadMaySpoil(title: String): Boolean =
         "(?i)\\b(episode|epis[oó]dio|ep)\\s*\\d+\\b|spoiler",
     ).containsMatchIn(title)
 
-@Composable
-private fun ReiCommunityReviewsTab(
+private fun LazyListScope.reiReviewSection(
+    loading: Boolean,
     loaded: ReiCommunityLoaded,
-    hasMedia: Boolean,
-    reviews: List<AiCommunityReview>?,
-    error: String?,
     onRetry: () -> Unit,
-    onOpenReview: (Int) -> Unit,
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        loaded.review?.let { detail ->
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        "Review" + ReiCommunitySummary.languageSuffix(
-                            detail.translated,
-                            en = false,
-                        ),
-                        Modifier.semantics { heading() },
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    ReiCommunityMetaLine(
-                        listOfNotNull(
-                            detail.userName,
-                            ReiCommunitySummary.scoreLabel(detail.score)
-                                ?.let { "nota $it" },
-                        ),
-                    )
-                    Text(
-                        detail.body.ifBlank { detail.summary },
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                    )
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                }
-            }
+    if (loading) {
+        item { ReiCommunityLoading() }
+        return
+    }
+    val review = loaded.review
+    if (review == null) {
+        item {
+            ReiCommunityError(
+                loaded.error
+                    ?: "Não consegui abrir essa review agora.",
+                onRetry,
+            )
         }
-        when {
-            error != null && reviews == null -> item {
-                ReiCommunityError(error, onRetry)
-            }
-            reviews == null && !hasMedia -> item {
+        return
+    }
+    item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReiCommunityKicker("Review · comunidade do AniList")
+            val heading = review.summary.trim()
+            val body = review.body.trim()
+            if (heading.isNotBlank() && heading != body) {
                 Text(
-                    "Essa review não trouxe o anime ligado, então " +
-                        "não vou listar review de outro título.",
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 15.sp,
-                )
-            }
-            reviews == null -> item { ReiCommunityLoading() }
-            reviews.isEmpty() -> item {
-                Text(
-                    "Ainda não tem review pública desse anime no AniList.",
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 15.sp,
-                )
-            }
-            else -> items(reviews) { review ->
-                ReiCommunityTextCard(
-                    title = listOfNotNull(
-                        review.userName ?: "Usuário do AniList",
-                        ReiCommunitySummary.scoreLabel(review.score)
-                            ?.let { "nota $it" },
-                    ).joinToString(" · "),
-                    body = review.summary +
+                    heading +
                         ReiCommunitySummary.languageSuffix(
                             review.translated,
                             en = false,
                         ),
-                    onClick = review.id?.takeIf { it > 0 }
-                        ?.let { id -> { onOpenReview(id) } },
+                    Modifier
+                        .testTag("rei-community-section-review")
+                        .semantics { heading() },
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 19.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            ReiCommunityMetaLine(
+                listOfNotNull(
+                    review.userName?.let { "por $it" },
+                    ReiCommunitySummary.scoreLabel(review.score)
+                        ?.let { "nota $it" },
+                ),
+            )
+            val text = body.ifBlank { heading }
+            if (text.isNotBlank()) {
+                Text(
+                    text +
+                        if (heading.isBlank() || heading == body) {
+                            ReiCommunitySummary.languageSuffix(
+                                review.translated,
+                                en = false,
+                            )
+                        } else {
+                            ""
+                        },
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            } else {
+                Text(
+                    "Essa review veio sem texto público agora.",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
                 )
             }
         }
     }
 }
 
-@Composable
-private fun ReiCommunityForumTab(
+private fun LazyListScope.reiActivitySection(args: ReiCommunityArgs) {
+    item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReiCommunityKicker("Atividade · comunidade do AniList")
+            Text(
+                args.title,
+                Modifier
+                    .testTag("rei-community-section-atividade")
+                    .semantics { heading() },
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 19.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (args.subtitle.isNotBlank()) {
+                Text(
+                    args.subtitle,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            }
+        }
+    }
+}
+
+/** Resumo so dentro do "tudo" explicito, de dado real ja retornado. */
+private fun LazyListScope.reiSummarySection(
+    args: ReiCommunityArgs,
+    loaded: ReiCommunityLoaded,
+    reviews: List<AiCommunityReview>?,
+    threads: List<AiCommunityThread>?,
+) {
+    val score = loaded.header?.scoreLabel?.takeIf { it.isNotBlank() }
+        ?: args.scoreLabel.takeIf { it.isNotBlank() }
+    val lines = ReiCommunitySummary.lines(
+        mediaTitle = loaded.header?.title
+            ?: args.mediaTitle.takeIf { it.isNotBlank() },
+        averageScore = null, // nota real entra pela linha score acima
+        reviewCount = reviews?.size,
+        threadCount = threads?.size,
+        topReview = reviews?.firstOrNull(),
+        topThread = threads?.firstOrNull(),
+        activityLine = null,
+    )
+    item {
+        ReiCommunitySectionTitle(
+            "Resumo do que o pessoal fala",
+            "rei-community-section-resumo",
+        )
+    }
+    if (score != null) {
+        item {
+            Text(
+                "$score na comunidade do AniList",
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+            )
+        }
+    }
+    items(lines) { line ->
+        Text(
+            "• $line",
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+        )
+    }
+}
+
+private fun LazyListScope.reiReviewsSection(
+    title: String,
+    reviews: List<AiCommunityReview>?,
+    error: String?,
+    excludeId: Int?,
+    onRetry: () -> Unit,
+    onOpenReview: (Int) -> Unit,
+) {
+    item {
+        ReiCommunitySectionTitle(title, "rei-community-section-reviews")
+    }
+    val visible = reviews?.filter { it.id == null || it.id != excludeId }
+    when {
+        error != null && reviews == null -> item {
+            ReiCommunityError(error, onRetry)
+        }
+        visible == null -> item { ReiCommunityLoading() }
+        visible.isEmpty() -> item {
+            Text(
+                if (title == "Reviews") {
+                    "Ainda não tem review pública desse anime no AniList."
+                } else {
+                    "Nenhuma outra review pública desse anime agora."
+                },
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 15.sp,
+            )
+        }
+        else -> items(visible) { review ->
+            ReiCommunityTextCard(
+                title = listOfNotNull(
+                    review.userName ?: "Usuário do AniList",
+                    ReiCommunitySummary.scoreLabel(review.score)
+                        ?.let { "nota $it" },
+                ).joinToString(" · "),
+                body = review.summary +
+                    ReiCommunitySummary.languageSuffix(
+                        review.translated,
+                        en = false,
+                    ),
+                onClick = review.id?.takeIf { it > 0 }
+                    ?.let { id -> { onOpenReview(id) } },
+            )
+        }
+    }
+}
+
+private fun LazyListScope.reiForumSection(
+    title: String,
+    emptyText: String,
     threads: List<AiCommunityThread>?,
     error: String?,
+    excludeId: Int?,
     onRetry: () -> Unit,
     onOpenThread: (Int) -> Unit,
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        when {
-            error != null && threads == null -> item {
-                ReiCommunityError(error, onRetry)
-            }
-            threads == null -> item { ReiCommunityLoading() }
-            threads.isEmpty() -> item {
-                Text(
-                    "Não achei tópico desse anime no fórum do AniList agora.",
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 15.sp,
-                )
-            }
-            else -> items(threads) { thread ->
-                ReiCommunityTextCard(
-                    title = thread.title +
-                        ReiCommunitySummary.languageSuffix(
-                            thread.translated,
-                            en = false,
-                        ),
-                    body = listOfNotNull(
-                        thread.userName,
-                        thread.replyCount?.let { "$it respostas" },
-                    ).joinToString(" · "),
-                    onClick = thread.id?.takeIf { it > 0 }
-                        ?.let { id -> { onOpenThread(id) } },
-                )
-            }
+    item {
+        ReiCommunitySectionTitle(title, "rei-community-section-forum")
+    }
+    val visible = threads?.filter { it.id == null || it.id != excludeId }
+    when {
+        error != null && threads == null -> item {
+            ReiCommunityError(error, onRetry)
+        }
+        visible == null -> item { ReiCommunityLoading() }
+        visible.isEmpty() -> item {
+            Text(
+                emptyText,
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 15.sp,
+            )
+        }
+        else -> items(visible) { thread ->
+            ReiCommunityTextCard(
+                title = thread.title +
+                    ReiCommunitySummary.languageSuffix(
+                        thread.translated,
+                        en = false,
+                    ),
+                body = listOfNotNull(
+                    thread.userName?.let { "por $it" },
+                    thread.replyCount?.let {
+                        if (it == 1) "1 resposta" else "$it respostas"
+                    },
+                ).joinToString(" · "),
+                onClick = thread.id?.takeIf { it > 0 }
+                    ?.let { id -> { onOpenThread(id) } },
+            )
         }
     }
 }
@@ -948,7 +1096,12 @@ private fun ReiCommunityTextCard(
             .heightIn(min = 48.dp)
             .then(
                 if (onClick != null) {
-                    Modifier.clickable { onClick() }
+                    Modifier
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Abrir só este item: $title"
+                        }
+                        .clickable { onClick() }
                 } else {
                     Modifier
                 },

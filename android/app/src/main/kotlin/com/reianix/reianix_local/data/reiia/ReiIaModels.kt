@@ -150,7 +150,7 @@ data class AiAnimeCard(
     val coverUrls: List<String> = emptyList(),
 )
 
-/** Tipo da caixinha da comunidade: decide a aba interna (frente 5/10). */
+/** Tipo da caixinha: decide o item unico da tela (frente2-topico). */
 enum class ReiLinkKind { THREAD, REVIEW, ACTIVITY, FORUM, REVIEWS, EXTERNAL }
 
 /**

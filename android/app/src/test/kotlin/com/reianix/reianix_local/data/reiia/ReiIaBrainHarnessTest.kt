@@ -529,6 +529,59 @@ class ReiIaBrainHarnessTest {
         println("HARNESS estilo-comunidade PASS")
     }
 
+    // Frente4 estilo comunidade: direto, curto,
+    // organizado — fonte comunidade do AniList na
+    // frase, lista de titulos so na caixinha (texto
+    // nao repete), chip do assunto sem trio generico
+    // e sem oferecer o kind ja entregue.
+    @Test
+    fun `estilo comunidade sem repetir lista nem chip generico`() {
+        for ((q, kindChip) in listOf(
+            "forum de frieren" to "fórum",
+            "reviews de frieren" to "reviews",
+            "feed de frieren" to "feed",
+        )) {
+            val r = ask(FakeGateway(), q)
+            assertSemTravei(q, r)
+            assertTrue("$q fonte: ${r.text}",
+                r.text.contains(
+                    "comunidade do AniList", true))
+            assertTrue("$q caixinha: ${r.linkBoxes}",
+                r.linkBoxes.isNotEmpty())
+            for (box in r.linkBoxes) {
+                assertFalse(
+                    "$q repetiu caixinha no texto: " +
+                        "${r.text} / ${box.title}",
+                    r.text.contains(box.title, true) &&
+                        box.title.length >= 12,
+                )
+            }
+            assertFalse("$q trio generico: ${r.chips}",
+                r.chips.containsAll(listOf(
+                    "O que eu estava assistindo?",
+                    "Quantos animes eu tenho?",
+                )))
+            assertFalse("$q chip do kind entregue: ${r.chips}",
+                r.chips.any {
+                    kindChip in it.lowercase() &&
+                        !it.lowercase().startsWith("mais")
+                })
+            assertFalse("$q pessoal solto: ${r.text}",
+                r.text.contains("o pessoal", true) &&
+                    !r.text.contains(
+                        "comunidade do AniList", true))
+        }
+        // Nota: veredito curto com fonte, sem chip nota.
+        val nota = ask(FakeGateway(),
+            "qual a nota de frieren?")
+        assertSemTravei("nota frieren", nota)
+        assertTrue("nota fonte: ${nota.text}",
+            nota.text.contains("comunidade do AniList"))
+        assertFalse("nota chip nota: ${nota.chips}",
+            nota.chips.any { "nota" in it.lowercase() })
+        println("HARNESS estilo-comunidade-frente4 PASS")
+    }
+
     @Test
     fun `estilo veredito com motivo e fonte`() {
         val r = ask(FakeGateway(),
@@ -6510,8 +6563,12 @@ class ReiIaBrainHarnessTest {
             val gw = FakeGateway()
             val r = ask(gw, "o que tem no forum geral?")
             assertSemTravei("forum geral controle", r)
+            // Frente4: titulo vai na caixinha, texto
+            // nao repete a lista.
             assertTrue("forum geral controle: ${r.text}",
-                r.text.contains("Topico harness"))
+                r.linkBoxes.any {
+                    it.title.contains("Topico harness")
+                } && !r.text.contains("Topico harness"))
             assertCall("forum geral controle call", gw,
                 "forumGeral")
             val gw2 = FakeGateway()

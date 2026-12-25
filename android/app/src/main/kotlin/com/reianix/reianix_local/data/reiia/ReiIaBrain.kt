@@ -1520,13 +1520,79 @@ class ReiIaBrain(
     // "Travei" (detector de streak) e nao reescreve
     // linha citada (bullet/aspas = review/forum alheio).
     private fun bordaFinal(r: ReiIaReply): ReiIaReply {
-        val texto = estiloFinal(r.text)
+        val texto = estiloFinal(semRepetirCaixinhas(r))
         return rotularFonte(
             r.copy(
                 text = texto,
                 chips = chipsDaResposta(texto, r),
             ),
         )
+    }
+
+    // Frente4 estilo comunidade: caixinha ja mostra
+    // titulo/resumo/autor/nota — a lista em bullet que
+    // repete a caixinha sai do texto e sobra intro
+    // direto + fonte + toque pra abrir (forma Nyx
+    // adaptada, texto do Rei). Bullet com informacao
+    // que a caixinha NAO tem (resumo pt-BR de review
+    // em ingles, comentario resumido) fica: so cai o
+    // bullet que comeca pelo titulo da caixinha. Rotulo de idioma
+    // do bullet caido nao some: vai pra frase final.
+    private fun semRepetirCaixinhas(r: ReiIaReply): String {
+        if (r.linkBoxes.isEmpty()) return r.text
+        val titulos = r.linkBoxes.map {
+            AiLibraryGateway.normalize(it.title)
+        }.filter { it.length >= 4 }
+        if (titulos.isEmpty()) return r.text
+        val kept = mutableListOf<String>()
+        var caiu = false
+        var rotuloIdioma = ""
+        var introIdx = -1
+        for (linha in r.text.lineSequence()) {
+            val t = linha.trimStart()
+            val bullet = t.startsWith("•")
+            val norm = if (bullet) {
+                AiLibraryGateway.normalize(
+                    t.removePrefix("•"),
+                )
+            } else ""
+            // Comeca pelo titulo da caixinha = repeticao
+            // (topico/review). Bullet que so cita o
+            // titulo no meio e conteudo (feed: quem fez
+            // o que) e fica.
+            val repete = bullet && titulos.any { titulo ->
+                norm.startsWith(titulo) ||
+                    (titulo.startsWith(norm.take(80)) &&
+                        norm.length >= 12)
+            }
+            if (repete) {
+                if (!caiu) introIdx = kept.lastIndex
+                caiu = true
+                if ("(em inglês)" in linha) {
+                    rotuloIdioma = " (em inglês)"
+                }
+                if ("(in Portuguese)" in linha) {
+                    rotuloIdioma = " (in Portuguese)"
+                }
+            } else {
+                kept += linha
+            }
+        }
+        if (!caiu) return r.text
+        val en = r.context?.language == "en"
+        val fecho = if (en) {
+            " Tap a box to open it$rotuloIdioma."
+        } else {
+            " Toque numa caixinha pra abrir$rotuloIdioma."
+        }
+        if (introIdx >= 0) {
+            kept[introIdx] = kept[introIdx]
+                .trimEnd().removeSuffix(":") + "." + fecho
+        } else {
+            kept += fecho.trim()
+        }
+        return kept.joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
     private fun estiloFinal(textoBruto: String): String {
@@ -1626,6 +1692,36 @@ class ReiIaBrain(
                     RegexOption.IGNORE_CASE,
                 ), "forum da comunidade do AniList",
             )
+            // Frente4: intro de comunidade nomeia a
+            // fonte na 1a frase, sem "o pessoal" solto
+            // nem rodeio ("Olha so..."). Lista fechada
+            // de moldes reais dos intros; titulo do
+            // anime nunca e tocado.
+            .replace(
+                "Olha só o que o pessoal tá comentando de ",
+                "No fórum da comunidade do AniList, " +
+                    "estão comentando ",
+            )
+            .replace(
+                "O que o pessoal fala de ",
+                "O que a comunidade do AniList fala de ",
+            )
+            .replace(
+                "nas reviews do AniList",
+                "nas reviews da comunidade do AniList",
+            )
+            .replace(
+                "no fórum do AniList",
+                "no fórum da comunidade do AniList",
+            )
+            .replace(
+                "No feed do AniList, o pessoal",
+                "No feed da comunidade do AniList, o pessoal",
+            )
+            .replace(
+                "feed público do AniList",
+                "feed público da comunidade do AniList",
+            )
         // Anti-generico: cauda/menu/jargao fora. O
         // detector asksRetry conhece "nao vou chutar"
         // (mesmo patch), senao a pendencia nao arma.
@@ -1683,16 +1779,51 @@ class ReiIaBrain(
     private fun chipsDaResposta(
         texto: String, r: ReiIaReply,
     ): List<String> {
-        val chips = r.chips.map { chip ->
+        var chips = r.chips.map { chip ->
             chip.replace(
                 "feed da comunidade?",
                 "feed da comunidade do AniList?",
                 ignoreCase = true,
             )
+        }.distinct()
+        // Frente4: chip nao repete o que card/caixinha
+        // ja mostra (titulo), nem oferece o kind que a
+        // resposta acabou de entregar. Excecoes: chip
+        // de escolha pendente (pendingCandidates) e
+        // pergunta de clarificacao (chip e a resposta
+        // esperada, ex. fonte comunidade x biblioteca).
+        val pergunta = texto.trimEnd().endsWith("?")
+        if (!pergunta && r.pendingCandidates.isEmpty()) {
+            val mostrados = (r.cards.map { it.title } +
+                r.linkBoxes.map { it.title }).map {
+                AiLibraryGateway.normalize(it)
+            }.filter { it.length >= 4 }
+            chips = chips.filter { chip ->
+                AiLibraryGateway.normalize(chip) !in mostrados
+            }
+        }
+        val kind = r.context?.communityKind
+        if (!pergunta && kind != null) {
+            val jaEntregue = when (kind) {
+                "review" -> "reviews"
+                "forum", "episodio" -> "fórum"
+                "feed" -> "feed"
+                "nota" -> "nota"
+                else -> null
+            }
+            if (jaEntregue != null) {
+                chips = chips.filterNot {
+                    jaEntregue in it.lowercase() &&
+                        !it.lowercase().startsWith("mais")
+                }
+            }
         }
         if (chips != defaultChips()) return chips
         val t = texto.lowercase()
         val semTrio = r.cards.isNotEmpty() ||
+            r.linkBoxes.isNotEmpty() ||
+            kind != null ||
+            r.sourceLabel?.contains("AniList") == true ||
             "mascote e assistente virtual do reianix" in t ||
             "★" in texto ||
             t.startsWith("de nada") ||
@@ -12431,7 +12562,13 @@ class ReiIaBrain(
                             else -> "Comparando, empatou."
                         }
                         return pFNotaB.copy(
-                            text = pFNotaA.text + "\n\n" +
+                            text = (pFNotaA.cards.firstOrNull()?.title
+                                ?.takeIf { !pFNotaA.text.contains(it) }
+                                ?.let { "$it — " } ?: "") + pFNotaA.text +
+                                "\n\n" +
+                                (pFNotaB.cards.firstOrNull()?.title
+                                    ?.takeIf { !pFNotaB.text.contains(it) }
+                                    ?.let { "$it — " } ?: "") +
                                 pFNotaB.text + "\n\n" + pFVerdict,
                             cards = pFNotaA.cards + pFNotaB.cards,
                         )
@@ -13122,8 +13259,14 @@ class ReiIaBrain(
                             else -> "Sem as duas notas na mão, não declaro a maior."
                         }
                         return pERb.copy(
-                            text = pERa.text + "\n\n" + pERb.text +
-                                "\n\n" + pEVerdict,
+                            text = (pERa.cards.firstOrNull()?.title
+                                ?.takeIf { !pERa.text.contains(it) }
+                                ?.let { "$it — " } ?: "") + pERa.text +
+                                "\n\n" +
+                                (pERb.cards.firstOrNull()?.title
+                                    ?.takeIf { !pERb.text.contains(it) }
+                                    ?.let { "$it — " } ?: "") +
+                                pERb.text + "\n\n" + pEVerdict,
                             cards = pERa.cards + pERb.cards,
                         )
                     }
@@ -25560,9 +25703,16 @@ class ReiIaBrain(
     private fun communityOriginLabel(en: Boolean): String =
         if (en) "AniList lookup" else "Consulta ao AniList"
 
+    // Frente4: chip de comunidade e do assunto
+    // (reviews/forum/nota), nunca o trio generico da
+    // biblioteca colado numa resposta da comunidade
+    // do AniList. A borda tira o chip do kind que
+    // acabou de ser entregue.
     private fun communityChips(en: Boolean): List<String> = if (en) {
         listOf("What about the reviews?", "And in the forum?", "What is its score?")
-    } else defaultChips()
+    } else {
+        listOf("E as reviews?", "E no fórum?", "Qual a nota dele?")
+    }
 
     private fun communityRetrySuffix(en: Boolean): String = if (en) {
         " Say \u201ctry again\u201d and I will search once more."
@@ -25614,11 +25764,25 @@ class ReiIaBrain(
         ).replace(
             Regex("""\bimg\d+\b""", RegexOption.IGNORE_CASE),
             " ",
-        ).replace(Regex("<[^>]+>"), " ")
+        ).replace(
+            Regex("""\[(.*?)]\([^)]*\)"""), "$1",
+        ).replace(Regex("""https?://\S+"""), " ")
+            .replace(Regex("<[^>]+>"), " ")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
             .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
             .replace("&amp;", "&")
+            .replace(Regex("""&#[0-9]+;|&#[xX][0-9a-fA-F]+;"""), " ")
+            .replace(Regex("""&[a-zA-Z]+;"""), " ")
+            .replace(
+                Regex("""(?m)^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+"""),
+                " ",
+            ).replace("~~~", " ").replace("~~", "")
+            .replace("**", "").replace("__", "")
+            .replace("`", "")
             .replace(Regex("""\s+"""), " ")
             .trim()
 
@@ -25988,6 +26152,37 @@ class ReiIaBrain(
         "Tópico no fórum do AniList"
     }
 
+    // frente3 pt-BR: titulo de topico em lista pt nunca sai
+    // cru em ingles nem rotulado; sem traducao, descricao
+    // generica honesta (a caixinha leva ao topico pelo id).
+    private fun tituloTopicoBulletPt(
+        thread: AiCommunityThread,
+    ): String = if (
+        tituloTopicoPtExibivel(thread.title, thread.translated)
+    ) {
+        pAWCleanMarkup(thread.title)
+    } else {
+        "Tópico no fórum do AniList — título não " +
+            "traduzido, não colei cru"
+    }
+
+    // frente3 pt-BR: texto de terceiro (feed incluso) em
+    // resposta pt: traduzido/pt citado limpo; ingles vira
+    // resumo local ou abstencao declarada, nunca cru/rotulo.
+    private fun textoTerceiroPt(
+        text: String,
+        translated: Boolean,
+    ): String {
+        if (!comentarioEmIngles(text, translated)) {
+            return "“${pAWCleanMarkup(text)}”"
+        }
+        return resumoCurtoPt(text)
+            ?.let { "Resumindo em português: $it." }
+            ?: resumoTerceiroPt(text, null, null)
+            ?: "um texto que não consegui traduzir " +
+                "direito — não colei cru"
+    }
+
     // Topico de derivado nao se disfarca de principal.
     private fun notaDerivadoPt(title: String): String {
         val n = normalizeInformal(pAWCleanMarkup(title))
@@ -26025,11 +26220,11 @@ class ReiIaBrain(
             }
         } else if (geral) {
             "No tópico mais movimentado do fórum do " +
-                "AniList (título só em inglês, não colei " +
-                "cru)" + spoiler
+                "AniList — título não traduzido, não " +
+                "colei cru" + spoiler
         } else {
-            "Num tópico do fórum do AniList (título só " +
-                "em inglês, não colei cru)" + spoiler
+            "Num tópico do fórum do AniList — título " +
+                "não traduzido, não colei cru" + spoiler
         }
     }
 
@@ -26268,11 +26463,11 @@ class ReiIaBrain(
             pos == 0 && neg == 0 && misto == 0 ->
                 "Li $total comentários, mas nenhum deixou claro se tá gostando ou reclamando — não vou chutar. "
             pos > neg ->
-                "Resumindo: o pessoal tá gostando mais do que reclamando — $base, ${elogiaram(pos)} e ${reclamaram(neg)}$mistoNota. "
+                "O pessoal tá gostando mais do que reclamando — $base: ${elogiaram(pos)}, ${reclamaram(neg)}$mistoNota. "
             neg > pos ->
-                "Resumindo: tem mais reclamação do que elogio aí — $base, ${reclamaram(neg)} e ${elogiaram(pos)}$mistoNota. "
+                "Tem mais reclamação do que elogio aí — $base: ${reclamaram(neg)}, ${elogiaram(pos)}$mistoNota. "
             else ->
-                "Resumindo: o pessoal tá dividido nesse tópico — ${elogiaram(pos)} e ${reclamaram(neg)}$mistoNota, de $total que li. "
+                "O pessoal tá dividido nesse tópico — ${elogiaram(pos)}, ${reclamaram(neg)}$mistoNota, de $total que li. "
         }
     }
 
@@ -27471,7 +27666,15 @@ class ReiIaBrain(
                     val partB = communityReply("$kindWord de $titleB", session)
                     if (partA != null && partB != null) {
                         return partB.copy(
-                            text = partA.text + "\n\n" + partB.text,
+                            // frente12: titulo 1x por parte na comparacao;
+                            // na resposta simples quem mostra e o card.
+                            text = (partA.cards.firstOrNull()?.title
+                                ?.takeIf { !partA.text.contains(it) }
+                                ?.let { "$it — " } ?: "") + partA.text +
+                                "\n\n" +
+                                (partB.cards.firstOrNull()?.title
+                                    ?.takeIf { !partB.text.contains(it) }
+                                    ?.let { "$it — " } ?: "") + partB.text,
                             cards = (partA.cards + partB.cards).distinctBy {
                                 it.aniListId?.toString() ?: it.title
                             },
@@ -29309,9 +29512,9 @@ class ReiIaBrain(
                             en ->
                                 "$name does not have community ratings on AniList yet, so there is no way to know if it is good yet. I will leave its card here so you can keep an eye on it"
                             naoEstreou ->
-                                "$name ainda não estreou no AniList, então ainda não dá pra saber se é bom. Deixo o card dele aqui pra você acompanhar"
+                                "Ainda não estreou, então não dá pra saber se é bom. Deixo o card aqui pra você acompanhar"
                             else ->
-                                "$name ainda não tem avaliações da comunidade no AniList, então ainda não dá pra saber se é bom. Deixo o card dele aqui pra você acompanhar"
+                                "Ainda não tem avaliações da comunidade do AniList, então não dá pra saber se é bom. Deixo o card aqui pra você acompanhar"
                         },
                     )
                     if (s.popularity != null && s.popularity > 0) {
@@ -29402,9 +29605,9 @@ class ReiIaBrain(
                                 en && s.averageScore >= 75 -> "People rate it well: "
                                 en && s.averageScore >= 60 -> "People find it average: "
                                 en -> "People were not very impressed: "
-                                s.averageScore >= 75 -> "Pelo pessoal, vale sim: "
-                                s.averageScore >= 60 -> "O pessoal acha mediano: "
-                                else -> "Pelo pessoal, não empolgou muito: "
+                                s.averageScore >= 75 -> "Pelo pessoal, vale sim — "
+                                s.averageScore >= 60 -> "O pessoal acha mediano — "
+                                else -> "Pelo pessoal, não empolgou muito — "
                             },
                         )
                     }
@@ -29414,7 +29617,7 @@ class ReiIaBrain(
                         // pAX: nota rotulada — parcial
                         // nota+reviews nomeia a parte
                         // entregue (build rodada1 C).
-                        } else "$name tá com nota ★ ${communityScore(s.averageScore)} no AniList",
+                        } else "ele tá com nota ★ ${communityScore(s.averageScore)} na comunidade do AniList",
                     )
                     if (votes > 0) append(
                         if (en) ", from ${communityCount(votes, true)} ratings"
@@ -29569,27 +29772,6 @@ class ReiIaBrain(
                                     " — escondi o resumo pra não te dar spoiler."
                             },
                         )
-                    } else if (!en &&
-                        !pAYMantemSemIngles(
-                            top.summary, top.translated,
-                        )
-                    ) {
-                        // pAZ juiz4: nota sem-ingles —
-                        // resumo cru fora, declarado.
-                        append(
-                            "\nA review mais votada" +
-                                (top.userName?.let {
-                                    ", do $it"
-                                } ?: "") +
-                                (top.score?.let {
-                                    " (nota " +
-                                        communityScore(it) +
-                                        ")"
-                                } ?: "") +
-                                " — o resumo dela veio " +
-                                "só em inglês, então não " +
-                                "colei cru sem tradução.",
-                        )
                     } else if (!en && reviewEmIngles(
                             top.summary, top.translated,
                         )
@@ -29639,20 +29821,23 @@ class ReiIaBrain(
                                     (if (topOk) {
                                         " (em português; pode ter spoiler)."
                                     } else {
-                                        " (em inglês, como está no AniList; pode ter spoiler)."
+                                        " (pode ter spoiler)."
                                     })
                             },
                         )
                     }
                 }
             }
+            // frente12: sem prefixo a nota comeca com "ele";
+            // capitaliza so a 1a letra do texto final.
+            val textFinal = text.replaceFirstChar { it.uppercase() }
             ReiIaReply(
                 when {
-                    repeated && thirdRepeat && en -> "It is still ${s.card.title}. $text"
-                    repeated && en -> "That same one from just now. $text"
-                    repeated && thirdRepeat -> "Continua sendo ${s.card.title}. $text"
-                    repeated -> "Esse mesmo de agora há pouco. $text"
-                    else -> text
+                    repeated && thirdRepeat && en -> "It is still ${s.card.title}. $textFinal"
+                    repeated && en -> "That same one from just now. $textFinal"
+                    repeated && thirdRepeat -> "É esse mesmo de agora há pouco. $textFinal"
+                    repeated -> "Esse mesmo de agora há pouco. $textFinal"
+                    else -> textFinal
                 },
                 sourceLabel = communitySourceLabel(ctx.language == "en"),
                 originLabel = communityOriginLabel(ctx.language == "en"),
@@ -29962,7 +30147,7 @@ class ReiIaBrain(
                                 "Those were the most voted reviews of $name I found on AniList. " +
                                     "Want to check its forum?"
                             else ->
-                                "Essas eram as reviews mais votadas de $name que eu achei no AniList. " +
+                                "Essas eram as reviews mais votadas de $name na comunidade do AniList. " +
                                     "Quer ver o fórum dele?"
                         },
                         sourceLabel = communitySourceLabel(enRev),
@@ -29982,14 +30167,9 @@ class ReiIaBrain(
                     // pAY: sem ingles — so resumo
                     // traduzido sai; ingles cru some e
                     // a ausencia e declarada no intro.
-                    batch = if (pAYSemIngles && !en) {
-                        batch.filter {
-                            pAWCommentLabel(
-                                it.summary, it.translated,
-                                false,
-                            ).isEmpty()
-                        }
-                    } else batch
+                    // frente3 pt-BR: ingles nao some do
+                    // lote nem sai cru: bullet resume em
+                    // pt-BR (com ou sem "sem ingles").
                     val precisaRotulo = batch.map {
                         pAWCommentLabel(
                             it.summary, it.translated, en,
@@ -30020,10 +30200,8 @@ class ReiIaBrain(
                             "resumos em português"
                         precisaRotulo.all { it } && en ->
                             "as written on AniList, in Portuguese"
-                        precisaRotulo.all { it } ->
-                            "resumos como estão no AniList, em inglês"
                         en -> "part in English, part in Portuguese (marked on each one)"
-                        else -> "parte em português, parte em inglês (marcado em cada um)"
+                        else -> "resumos em português"
                     }
                     val seasonNote = when {
                         temporadaPedida && en ->
@@ -30032,20 +30210,16 @@ class ReiIaBrain(
                             "As reviews do AniList são da entrada do anime e podem não separar a temporada pedida. "
                         else -> ""
                     }
-                    val intro = if (batch.isEmpty() &&
-                        pAYSemIngles && !en
-                    ) {
-                        "Não achei review traduzida de " +
-                            "$name pra te mostrar sem " +
-                            "inglês — as que vieram estão " +
-                            "só em inglês no AniList, e " +
-                            "não vou colar cru. Quer a " +
+                    val intro = if (batch.isEmpty() && !en) {
+                        "Não achei review pública de " +
+                            "$name no AniList agora — " +
+                            "não vou inventar. Quer a " +
                             "nota dele em vez disso?"
                     } else criterioNote + seasonNote + when {
                         en && isMoreBatch -> "More reviews of $name ($langNote; may contain spoilers):"
                         en -> "What people say about $name in AniList reviews ($langNote; may contain spoilers):"
-                        isMoreBatch -> "Mais reviews de $name ($langNote; pode ter spoiler):"
-                        else -> "O que o pessoal fala de $name nas reviews do AniList " +
+                        isMoreBatch -> "Mais reviews ($langNote; pode ter spoiler):"
+                        else -> "Nas reviews da comunidade do AniList " +
                             "($langNote; pode ter spoiler):"
                     }
                     ReiIaReply(
@@ -30106,12 +30280,13 @@ class ReiIaBrain(
                                             if (en) ", score ${communityScore(it, true)}"
                                             else ", nota ${communityScore(it)}"
                                         } ?: "") +
-                                        rotulo.ifEmpty {
-                                            if (precisaRotulo.any { it }) {
-                                                if (en) " (in English)"
-                                                else " (em português)"
-                                            } else ""
-                                        }
+                                        if (en) {
+                                            rotulo.ifEmpty {
+                                                if (precisaRotulo.any { it }) {
+                                                    " (in English)"
+                                                } else ""
+                                            }
+                                        } else ""
                                 }
                             }
                         },
@@ -30161,7 +30336,11 @@ class ReiIaBrain(
     ) = threads.mapNotNull { t ->
         val id = t.id?.takeIf { it > 0 } ?: return@mapNotNull null
         ReiLinkBox(
-            title = pAWCleanMarkup(t.title).take(120),
+            title = (if (en) {
+                pAWCleanMarkup(t.title)
+            } else {
+                tituloCaixinhaPt(t.title, t.translated)
+            }).take(120),
             subtitle = t.replyCount?.let {
                 if (en) "$it replies · AniList" else "$it respostas · AniList"
             } ?: "AniList",
@@ -30180,7 +30359,9 @@ class ReiIaBrain(
     ) = acts.mapNotNull { a ->
         val id = a.id?.takeIf { it > 0 } ?: return@mapNotNull null
         ReiLinkBox(
-            title = (a.mediaTitle ?: a.userName).take(120),
+            title = pAWCleanMarkup(
+                a.mediaTitle ?: a.userName,
+            ).take(120),
             subtitle = a.userName + " · AniList",
             url = "https://anilist.co/activity/$id",
             kind = ReiLinkKind.ACTIVITY,
@@ -30198,7 +30379,14 @@ class ReiIaBrain(
     ) = reviews.mapNotNull { review ->
         val id = review.id?.takeIf { it > 0 } ?: return@mapNotNull null
         ReiLinkBox(
-            title = pAWCleanMarkup(review.summary).take(120),
+            title = (if (!en && reviewEmIngles(
+                    review.summary, review.translated,
+                )
+            ) {
+                resumoReviewPt(review.summary, review.score)
+            } else {
+                pAWCleanMarkup(review.summary)
+            }).take(120),
             subtitle = (review.userName
                 ?: if (en) "AniList review" else "Review do AniList") +
                 (review.score?.let {
@@ -30328,16 +30516,8 @@ class ReiIaBrain(
                         else ->
                             "Não achei discussão do episódio $episode de $name entre os tópicos do " +
                                 "fórum do AniList. Os mais recentes dele são:\n" +
-                                all.filter {
-                                    pAYMantemSemIngles(
-                                        it.title, it.translated,
-                                    )
-                                }.take(3).joinToString("\n") { thread ->
-                                    "• ${pAWCleanMarkup(thread.title)}" +
-                                        pAWCommentLabel(
-                                            thread.title,
-                                            thread.translated, false,
-                                        )
+                                all.take(3).joinToString("\n") { thread ->
+                                    "• ${tituloTopicoBulletPt(thread)}"
                                 }
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
@@ -30350,27 +30530,13 @@ class ReiIaBrain(
                 )
                 else -> {
                     val pool = if (episode != null || ultimo) episodeThreads else all
+                    // frente3 pt-BR: titulo em ingles
+                    // nao some nem sai cru: bullet
+                    // generico pt + caixinha pelo id.
                     val batch = pool.drop(shownOffset).take(limit)
-                        .let { lote ->
-                            if (pAYSemIngles &&
-                                ctx.language != "en"
-                            ) lote.filter {
-                                pAWCommentLabel(
-                                    it.title, it.translated,
-                                    false,
-                                ).isEmpty()
-                            } else lote
-                        }
                     if (batch.isEmpty()) {
                         ReiIaReply(
                             when {
-                                pAYSemIngles &&
-                                    ctx.language != "en" ->
-                                    "Não achei tópico traduzido " +
-                                        "de $name pra te mostrar " +
-                                        "sem inglês — os títulos " +
-                                        "vieram só em inglês, e " +
-                                        "não vou colar cru."
                                 ctx.language == "en" ->
                                     "Those were the most recent forum topics about $name on AniList."
                                 else ->
@@ -30397,14 +30563,14 @@ class ReiIaBrain(
                             en && isMoreBatch -> "More forum topics about $name:"
                             en -> "In the AniList forum, people are talking about $name in these topics:"
                             ultimo ->
-                                "Não sei qual é o último episódio de $name daqui, mas as " +
-                                    "discussões de episódio mais recentes dele são estas " +
+                                "Não sei qual é o último episódio dele daqui, mas as " +
+                                    "discussões de episódio mais recentes são estas " +
                                     "(cuidado com spoiler):"
                             episode != null ->
-                                "Achei a discussão do episódio $episode de $name no fórum do " +
-                                    "AniList — cuidado com spoiler, tá?"
-                            isMoreBatch -> "Mais tópicos de $name no fórum:"
-                            else -> "Olha só o que o pessoal tá comentando de $name no fórum do AniList:"
+                                "Achei a discussão do episódio $episode no fórum da " +
+                                    "comunidade do AniList — cuidado com spoiler, tá?"
+                            isMoreBatch -> "Mais tópicos no fórum:"
+                            else -> "Olha o que o pessoal da comunidade do AniList tá comentando no fórum:"
                         }
                         ReiIaReply(
                             if (semSpoiler) {
@@ -30418,13 +30584,17 @@ class ReiIaBrain(
                                         "Fala “pode com spoiler” que eu mostro."
                                 }
                             } else capNote + intro + "\n" + batch.joinToString("\n") { thread ->
-                                // pAX B1: titulo limpo +
-                                // rotulo real (flag errada).
-                                "• ${pAWCleanMarkup(thread.title)}" +
-                                    pAWCommentLabel(
-                                        thread.title,
-                                        thread.translated, en,
-                                    ) +
+                                // frente3 pt-BR: pt sem
+                                // cru/rotulo; en como antes.
+                                (if (en) {
+                                    "• ${pAWCleanMarkup(thread.title)}" +
+                                        pAWCommentLabel(
+                                            thread.title,
+                                            thread.translated, true,
+                                        )
+                                } else {
+                                    "• ${tituloTopicoBulletPt(thread)}"
+                                }) +
                                     (thread.replyCount?.let {
                                         " — $it " + if (en) {
                                             if (it == 1) "reply" else "replies"
@@ -30543,17 +30713,10 @@ class ReiIaBrain(
                         "Não achei atividade recente com esse status, então estas são as mais recentes. "
                     }
                 } else ""
-                // pAZ juiz4: feed sem-ingles filtra
-                // atividade com texto cru.
+                // frente3 pt-BR: atividade em ingles
+                // nao some nem sai cru: texto resume
+                // em pt-BR na exibicao.
                 val batch = statusFiltered.ifEmpty { all }
-                    .filter { act ->
-                        ctx.language == "en" ||
-                            act.text.isNullOrBlank() ||
-                            pAYMantemSemIngles(
-                                act.text.orEmpty(),
-                                act.textTranslated,
-                            )
-                    }
                     .drop(shownOffset).take(limit)
                 val en = ctx.language == "en"
                 // pB: feed hoje intro — "de hoje" nao some: declara
@@ -30568,17 +30731,12 @@ class ReiIaBrain(
                 val intro = statusNote + hojeNote + when { // pC: feed statusNote intro
                     en && card != null -> "In the AniList feed, people have been doing this with ${card.title}:"
                     en -> "In the public AniList feed, people have been up to this:"
-                    card != null -> "No feed do AniList, o pessoal anda fazendo isso com ${card.title}:"
-                    else -> "No feed público do AniList, o pessoal anda assim:"
+                    card != null -> "No feed da comunidade do AniList, o pessoal anda assim com ele:"
+                    else -> "No feed público da comunidade do AniList, o pessoal anda assim:"
                 }
                 ReiIaReply(
                     capNote + if (batch.isEmpty()) {
-                        if (pAYSemIngles && !en) {
-                            "Não achei atividade traduzida " +
-                                "pra te mostrar sem inglês — " +
-                                "as que vieram estão só em " +
-                                "inglês, e não vou colar cru."
-                        } else if (en) "Those were the most recent AniList activities."
+                        if (en) "Those were the most recent AniList activities."
                         else "Essas eram as atividades mais recentes no AniList."
                     } else intro + "\n" + batch.joinToString("\n") { activity ->
                         "• " + communityActivityText(activity, card == null, semSpoiler, en)
@@ -30674,8 +30832,8 @@ class ReiIaBrain(
                                 ", mas ele ainda não tem comentários pra eu ler."
                         } else {
                             "Achei um tópico do fórum " +
-                                "(título só em inglês, " +
-                                "não colei cru), mas ele " +
+                                "— título não traduzido, " +
+                                "não colei cru —, mas ele " +
                                 "ainda não tem " +
                                 "comentários pra eu ler."
                         }
@@ -30792,13 +30950,10 @@ class ReiIaBrain(
         criterio: String = "",
     ): ReiIaReply = when (val result = gateway.comunidadeForumGeral(ctx.language ?: "pt")) {
         is AiResult.Ok -> {
-            // pAZ juiz4: forum geral sem-ingles.
-            val batch = result.value.filter {
-                ctx.language == "en" ||
-                    pAYMantemSemIngles(
-                        it.title, it.translated,
-                    )
-            }.drop(shownOffset).take(limit)
+            // frente3 pt-BR: idem forum — generico
+            // pt no lugar do titulo cru em ingles.
+            val batch = result.value
+                .drop(shownOffset).take(limit)
             val en = ctx.language == "en"
             // "Hoje/recente": a ordenação é por respostas de sempre;
             // declara em vez de fingir recorte do dia.
@@ -30814,11 +30969,6 @@ class ReiIaBrain(
             } else ""
             ReiIaReply(
                 when {
-                    batch.isEmpty() && pAYSemIngles && !en ->
-                        "Não achei tópico traduzido pra te " +
-                            "mostrar sem inglês — os títulos " +
-                            "vieram só em inglês, e não vou " +
-                            "colar cru."
                     batch.isEmpty() && en &&
                         shownOffset == 0 ->
                         "I found no topics in the AniList forum " +
@@ -30853,11 +31003,7 @@ class ReiIaBrain(
                     else ->
                         capNote + criterioNote + "Os tópicos mais movimentados do fórum do AniList são:\n" +
                             batch.joinToString("\n") { thread ->
-                                "• ${pAWCleanMarkup(thread.title)}" +
-                                    pAWCommentLabel(
-                                        thread.title,
-                                        thread.translated, false,
-                                    ) +
+                                "• ${tituloTopicoBulletPt(thread)}" +
                                     (thread.replyCount?.let {
                                         " — $it ${if (it == 1) "resposta" else "respostas"}"
                                     } ?: "")
@@ -31048,10 +31194,10 @@ class ReiIaBrain(
                         activity.text,
                         activity.textTranslated, true,
                     )
-                else -> "${activity.userName} postou: “${pAWCleanMarkup(activity.text)}”" +
-                    pAWCommentLabel(
+                else -> "${activity.userName} postou: " +
+                    textoTerceiroPt(
                         activity.text,
-                        activity.textTranslated, false,
+                        activity.textTranslated,
                     )
             }
         }
@@ -31085,11 +31231,10 @@ class ReiIaBrain(
                     activity.text.orEmpty(),
                     activity.textTranslated, true,
                 )
-            else -> ": “${pAWCleanMarkup(activity.text.orEmpty())}”" +
-                pAWCommentLabel(
-                    activity.text.orEmpty(),
-                    activity.textTranslated, false,
-                )
+            else -> ": " + textoTerceiroPt(
+                activity.text.orEmpty(),
+                activity.textTranslated,
+            )
         }
         return "${activity.userName} $action$media$progress$texto"
     }

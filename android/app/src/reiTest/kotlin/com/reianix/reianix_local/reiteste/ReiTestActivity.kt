@@ -8,6 +8,7 @@ import android.util.Base64
 import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.MainActivity
 import com.reianix.reianix_local.data.reiia.ReiTesteBus
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -27,7 +28,9 @@ class ReiTestActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uri = intent?.data
-        val accepted = uri != null && verifyAndEnqueue(uri)
+        val motivo = if (uri == null) "sem-uri" else verifyAndEnqueue(uri)
+        val accepted = motivo == null
+        if (motivo != null) registrarRejeicao(motivo)
         if (accepted) {
             startActivity(
                 Intent(this, MainActivity::class.java)
@@ -37,27 +40,28 @@ class ReiTestActivity : Activity() {
         finish()
     }
 
-    private fun verifyAndEnqueue(uri: Uri): Boolean {
+    /** null = aceito e enfileirado; senao, codigo do motivo (sem dados do link). */
+    private fun verifyAndEnqueue(uri: Uri): String? {
         val now = System.currentTimeMillis() / 1000L
-        if (now >= BuildConfig.REI_TEST_UNTIL_EPOCH_S) return false
-        if (uri.scheme != "reianix" || uri.host != "rei-teste" || uri.path != "/ask") return false
-        if (uri.fragment != null) return false
+        if (now >= BuildConfig.REI_TEST_UNTIL_EPOCH_S) return "build-vencido"
+        if (uri.scheme != "reianix" || uri.host != "rei-teste" || uri.path != "/ask") return "uri"
+        if (uri.fragment != null) return "fragmento"
         val names = uri.queryParameterNames
-        if (names != setOf("v", "kid", "exp", "nonce", "session", "q", "sig")) return false
+        if (names != setOf("v", "kid", "exp", "nonce", "session", "q", "sig")) return "params"
         for (name in names) {
-            if (uri.getQueryParameters(name).size != 1) return false
+            if (uri.getQueryParameters(name).size != 1) return "param-repetido"
         }
-        if (uri.getQueryParameter("v") != "1") return false
-        val kid = uri.getQueryParameter("kid") ?: return false
-        val exp = uri.getQueryParameter("exp")?.toLongOrNull() ?: return false
-        val nonce = uri.getQueryParameter("nonce") ?: return false
-        val session = uri.getQueryParameter("session") ?: return false
-        val q = uri.getQueryParameter("q")?.trim() ?: return false
-        val sig = uri.getQueryParameter("sig") ?: return false
-        if (exp < now - 60 || exp > now + 600) return false
-        if (q.isEmpty() || q.length > 500 || q.any { it.isISOControl() && it != '\n' && it != '\t' }) return false
-        if (!SESSION_REGEX.matches(session) || !NONCE_REGEX.matches(nonce)) return false
-        val keyB64 = PUBLIC_KEYS[kid] ?: return false
+        if (uri.getQueryParameter("v") != "1") return "versao"
+        val kid = uri.getQueryParameter("kid") ?: return "kid"
+        val exp = uri.getQueryParameter("exp")?.toLongOrNull() ?: return "exp"
+        val nonce = uri.getQueryParameter("nonce") ?: return "nonce"
+        val session = uri.getQueryParameter("session") ?: return "session"
+        val q = uri.getQueryParameter("q")?.trim() ?: return "q"
+        val sig = uri.getQueryParameter("sig") ?: return "sig"
+        if (exp < now - 60 || exp > now + 600) return "exp-fora-da-janela"
+        if (q.isEmpty() || q.length > 500 || q.any { it.isISOControl() && it != '\n' && it != '\t' }) return "q-invalida"
+        if (!SESSION_REGEX.matches(session) || !NONCE_REGEX.matches(nonce)) return "formato"
+        val keyB64 = PUBLIC_KEYS[kid] ?: return "kid-desconhecido"
         val payload = "rei-teste-v1\n$kid\n$exp\n$nonce\n$session\n${sha256Hex(q)}"
         val ok = runCatching {
             val key = KeyFactory.getInstance("EC")
@@ -68,9 +72,29 @@ class ReiTestActivity : Activity() {
                 verify(Base64.decode(sig, Base64.URL_SAFE or Base64.NO_WRAP))
             }
         }.getOrDefault(false)
-        if (!ok) return false
-        if (!consumeNonce(nonce, exp)) return false
-        return ReiTesteBus.enqueue(session, q, nonce)
+        if (!ok) return "assinatura"
+        // Fila cheia nao queima o nonce: o harness reenvia o mesmo
+        // link depois que a fila drenar, sem precisar re-assinar.
+        if (ReiTesteBus.queue.value.size >= ReiTesteBus.MAX_QUEUE) return "fila-cheia"
+        if (!consumeNonce(nonce, exp)) return "nonce-repetido"
+        return if (ReiTesteBus.enqueue(session, q, nonce)) null else "fila-cheia"
+    }
+
+    /**
+     * Diagnostico sem vazar nada do link: so ts + codigo do motivo,
+     * em Android/data/<pkg>/files/rei-teste/rejeicoes.txt (mesma
+     * pasta do log de turnos). Sem pergunta, assinatura, nonce ou
+     * sessao. Falha aqui nunca derruba o app.
+     */
+    private fun registrarRejeicao(motivo: String) {
+        runCatching {
+            val base = getExternalFilesDir(null) ?: filesDir
+            val pasta = File(base, "rei-teste").apply { mkdirs() }
+            File(pasta, "rejeicoes.txt").appendText(
+                "${System.currentTimeMillis() / 1000L} $motivo\n",
+                StandardCharsets.UTF_8,
+            )
+        }
     }
 
     private fun consumeNonce(nonce: String, exp: Long): Boolean {

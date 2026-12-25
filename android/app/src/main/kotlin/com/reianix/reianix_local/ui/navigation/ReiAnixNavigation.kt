@@ -88,7 +88,7 @@ object ReiAnixRoutes {
     const val RECOVERY = "recovery"
     const val COLLECTOR = "collector"
     const val REI_IA = "rei_ia"
-    // Aba interna da comunidade (frente 5/10): padrao puro/testavel
+    // Tela de item unico da comunidade (frente2-topico): padrao puro/testavel
     // em ReiLinkBoxRoute; fora da whitelist do flutuante e do bottom
     // nav de proposito (extensao da conversa, voltar e o caminho).
     val REI_COMMUNITY: String = ReiLinkBoxRoute.PATTERN
