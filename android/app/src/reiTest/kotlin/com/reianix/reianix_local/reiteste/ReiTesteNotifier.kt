@@ -180,8 +180,8 @@ object ReiTesteNotifier {
             " sessao=" + p.session +
             " parte=" + part + "/" + total +
             " status=" + p.status +
-            " liberado=" + if (p.liberado) 1 else 0 +
-            " parar=" + if (p.parar) 1 else 0 +
+            " liberado=" + (if (p.liberado) 1 else 0) +
+            " parar=" + (if (p.parar) 1 else 0) +
             " fila=" + p.filaRestantes +
             " dur_ms=" + (p.duracaoMs?.toString() ?: "-") +
             " cards=" + p.cards.size
