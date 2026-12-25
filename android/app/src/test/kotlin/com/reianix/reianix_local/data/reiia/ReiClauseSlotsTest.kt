@@ -157,4 +157,158 @@ class ReiClauseSlotsTest {
             ReiClauseSlots.coverOrNull(null, "https://img/large.jpg"),
         )
     }
+
+    // ---- Wiring frente 3: veredito de fonte por clausula ----
+
+    private fun verdict(
+        phrase: String,
+        hasFocus: Boolean = false,
+        quotedTitle: String? = null,
+    ) = ReiClauseSlots.sourceVerdict(phrase, hasFocus, quotedTitle)
+
+    @Test
+    fun `veredito pessoal fala executa comunidade nas ordens`() {
+        for (q in listOf(
+            "Lord of Mysteries oque o pessoal fala. a respeito",
+            "o que o pessoal fala de Lord of Mysteries?",
+            "Lord of Mysteries oque a galera fala a respeito",
+            "oque falam a respeito de Frieren",
+            "Frieren o que o povo diz a respeito",
+            "o que a comunidade acha de Frieren?",
+            "a galera ta comentando o que de Frieren?",
+            "anotei Frieren aqui, o pessoal fala bem dele?",
+        )) {
+            val v = verdict(q)
+            assertEquals(q, ClauseSourceAction.EXECUTE_COMMUNITY, v.action)
+            assertEquals(q, ReiKind.COMMUNITY_OPINION, v.clauses[0].kind)
+        }
+        assertEquals(
+            "lord of mysteries",
+            verdict("Lord of Mysteries oque o pessoal fala. a respeito").title,
+        )
+    }
+
+    @Test
+    fun `veredito fala sem coletivo nao e comunidade`() {
+        // Turno 2 dos prints: detalhe do titulo novo, nao comunidade.
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("Lord of Mysteries me oque fala a respeito dele").action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("me fala de Frieren").action,
+        )
+        // Correcao e da frente correcao, mesmo com kind junto.
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("falei Lord of Mysteries nao Loid").action,
+        )
+    }
+
+    @Test
+    fun `veredito biblioteca scope e contradicao`() {
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("Lord of Mysteries Especiais ta na minha biblioteca?")
+                .action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("qual a nota dos que eu ja baixei?").action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("esse ta na minha biblioteca ou so tem no anilist?")
+                .action,
+        )
+        val contra = verdict("qual a nota de Frieren na minha biblioteca?")
+        assertEquals(ClauseSourceAction.CLARIFY_SOURCE, contra.action)
+        assertEquals("frieren", contra.title)
+        assertEquals(ReiKind.RATING, contra.clarifyKind)
+        // Negacao de biblioteca e ordem p/ comunidade.
+        assertEquals(
+            ClauseSourceAction.EXECUTE_COMMUNITY,
+            verdict("sem olhar minha biblioteca, qual a nota de Frieren?")
+                .action,
+        )
+    }
+
+    @Test
+    fun `veredito negacao de fonte e de kind veta`() {
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("nao quero anilist, qual a nota de Frieren?").action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("nao quero nota, so me diz se Frieren presta").action,
+        )
+        val soReviews = verdict("nao quero nota, so reviews de Frieren")
+        assertEquals(ClauseSourceAction.EXECUTE_COMMUNITY, soReviews.action)
+        assertEquals(
+            listOf(ReiKind.REVIEWS),
+            soReviews.clauses.map { it.kind },
+        )
+        // Sem spoiler nao nega kind.
+        assertEquals(
+            ClauseSourceAction.EXECUTE_COMMUNITY,
+            verdict("reviews sem spoiler de Frieren").action,
+        )
+    }
+
+    @Test
+    fun `veredito continuacao escrita e multi passam`() {
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("e as reviews?", hasFocus = true).action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict(
+                "resume esse topico e me fala se o pessoal ta " +
+                    "gostando ou reclamando",
+                hasFocus = true,
+            ).action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("comenta la no forum por mim que Frieren e o melhor")
+                .action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict("manda 3 romances de fora e me diz a nota de Frieren")
+                .action,
+        )
+        assertEquals(
+            ClauseSourceAction.PASS,
+            verdict(
+                "me diz um romance que ja tenho e outro que o " +
+                    "pessoal elogia de fora",
+            ).action,
+        )
+    }
+
+    @Test
+    fun `veredito multi comunidade mantem ordem pedida`() {
+        val mesmo = verdict("nota e reviews de Frieren")
+        assertEquals(ClauseSourceAction.EXECUTE_COMMUNITY, mesmo.action)
+        assertEquals("frieren", mesmo.title)
+        val dois = verdict(
+            "qual a nota de Frieren e o que o pessoal fala " +
+                "de Lord of Mysteries",
+        )
+        assertEquals(ClauseSourceAction.EXECUTE_COMMUNITY, dois.action)
+        assertEquals(
+            listOf("frieren", "lord of mysteries"),
+            dois.clauses.map { it.titleRaw },
+        )
+        // Derivado pedido pelo nome continua derivado.
+        val derivado = verdict(
+            "o que o pessoal fala de Lord of Mysteries Especiais?",
+        )
+        assertEquals(ClauseSourceAction.EXECUTE_COMMUNITY, derivado.action)
+        assertTrue(derivado.clauses[0].derivativeAsked)
+    }
 }

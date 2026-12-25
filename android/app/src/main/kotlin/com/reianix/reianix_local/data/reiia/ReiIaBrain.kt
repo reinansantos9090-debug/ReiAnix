@@ -21503,6 +21503,13 @@ class ReiIaBrain(
             communityReply(q, session, quotedTitle)
                 ?.let { return it }
         }
+        // Frente 3 (fonte/clausula): fonte pedida e ordem antes
+        // das Partes. Veredito puro por clausula
+        // (ReiClauseSlots.sourceVerdict); execucao continua na
+        // rota canonica communityReply com a frase original.
+        // PASS devolve null e o dispatch atual segue intacto.
+        clauseGateReply(q, session, quotedTitle)
+            ?.let { return it }
         // pAJ: direct chamada com contexto inteiro.
         // Quebra anti-VerifyError: meio dispatch em funcao local.
         suspend fun dispatchMeio(): ReiIaReply? {
@@ -25244,6 +25251,183 @@ class ReiIaBrain(
         return toks.joinToString(" ").trim()
             .removePrefix("de ").removePrefix("do ").removePrefix("da ")
             .removePrefix("dos ").removePrefix("das ").trim()
+    }
+
+    /**
+     * Frente 3 (wiring fonte/clausula, head 2981c6f): portao fino
+     * apos o b3 e antes das Partes. O veredito puro
+     * (ReiClauseSlots.sourceVerdict) e a autoridade de fonte/kind
+     * por clausula; aqui so se executa o que ele fecha, sempre na
+     * rota canonica [communityReply] (429/cooldown/retry atuais
+     * intactos, 1 pedido = 1 rota). Clausula unica ou multi-kind
+     * do mesmo titulo executa a frase ORIGINAL (nuance de
+     * spoiler/episodio/quantidade/conta/comparacao preservada,
+     * quem compoe e communityReplyInner). Multi com titulos
+     * distintos executa clausula a clausula NA ORDEM pedida, com
+     * frase canonica por clausula. PASS/null = dispatch atual
+     * segue; o portao nunca inventa resposta, titulo ou fonte.
+     * Biblioteca, scope=biblioteca, comparacao, escrita,
+     * recomendacao multi e continuacao com foco nao sao roubados.
+     */
+    private suspend fun clauseGateReply(
+        q: String,
+        session: ReiIaSession,
+        quotedTitle: String?,
+    ): ReiIaReply? {
+        val ctx = session.context
+        val hasFocus = !(ctx.communityTitle ?: ctx.focusTitle
+            ?: session.focusTitle).isNullOrBlank()
+        val verdict = ReiClauseSlots.sourceVerdict(
+            q, hasFocus, quotedTitle,
+        )
+        when (verdict.action) {
+            ClauseSourceAction.PASS -> return null
+            ClauseSourceAction.CLARIFY_SOURCE -> {
+                val title = verdict.title ?: return null
+                val slotKind = when (verdict.clarifyKind) {
+                    ReiKind.RATING -> SlotKind.NOTA
+                    ReiKind.REVIEWS -> SlotKind.REVIEW
+                    ReiKind.FORUM -> SlotKind.FORUM
+                    ReiKind.FEED -> SlotKind.FEED
+                    else -> SlotKind.GERAL
+                }
+                val rotulo = when (slotKind) {
+                    SlotKind.NOTA -> "a nota"
+                    SlotKind.REVIEW -> "as reviews"
+                    SlotKind.FORUM -> "as discussões"
+                    SlotKind.FEED -> "o feed"
+                    else -> "o que o pessoal fala"
+                }
+                // Contradicao: nenhuma busca neste turno; chips
+                // canonicos fecham a fonte no turno seguinte.
+                return ReiIaReply(
+                    "Você quer $rotulo de $title na comunidade " +
+                        "do AniList ou quer ver se ele tá na sua " +
+                        "biblioteca?",
+                    chips = listOf(
+                        ReiIaSlotGate.fraseCanonica(slotKind, title),
+                        "$title tá na minha biblioteca?",
+                    ),
+                    context = ctx,
+                )
+            }
+            ClauseSourceAction.EXECUTE_COMMUNITY -> Unit
+        }
+        val distinctTitles = verdict.clauses
+            .mapNotNull { it.titleRaw }.distinct()
+        if (verdict.clauses.size == 1 || distinctTitles.size <= 1) {
+            val sess = clauseSessionForTitle(verdict.title, session)
+            return communityReply(q, sess, quotedTitle)
+        }
+        // Multi titulos distintos: ordem pedida = ordem da
+        // resposta, sem vazar contexto de uma clausula p/ outra.
+        val texts = mutableListOf<String>()
+        val cards = mutableListOf<AiAnimeCard>()
+        val linkBoxes = mutableListOf<ReiLinkBox>()
+        var last: ReiIaReply? = null
+        var partial = false
+        for (clause in verdict.clauses) {
+            val title = clause.titleRaw ?: return null
+            val canonical = when (clause.kind) {
+                ReiKind.COMMUNITY_OPINION ->
+                    "o que o pessoal fala de $title"
+                ReiKind.RATING -> "qual a nota de $title"
+                ReiKind.REVIEWS ->
+                    ((clause.quantity?.toString()?.plus(" ") ?: "") +
+                        "reviews de $title" +
+                        if (clause.spoilerGuard) {
+                            " sem spoiler"
+                        } else {
+                            ""
+                        })
+                ReiKind.FORUM ->
+                    (if (clause.episode != null) {
+                        "discussoes do episodio ${clause.episode} " +
+                            "de $title"
+                    } else {
+                        "forum de $title"
+                    }) + if (clause.spoilerGuard) {
+                        " sem spoiler"
+                    } else {
+                        ""
+                    }
+                ReiKind.FEED -> "feed de $title"
+                else -> return null
+            }
+            val reply = communityReply(
+                canonical,
+                clauseSessionForTitle(title, session),
+                quotedTitle,
+            )
+            if (reply == null) {
+                if (texts.isEmpty()) return null
+                partial = true
+                texts += "A outra parte eu não consegui " +
+                    "fechar agora."
+                break
+            }
+            last = reply
+            texts += reply.text
+            cards += reply.cards
+            linkBoxes += reply.linkBoxes
+        }
+        val base = last ?: return null
+        return base.copy(
+            text = texts.joinToString("\n\n"),
+            cards = cards.distinctBy {
+                it.aniListId?.toString() ?: it.title
+            },
+            linkBoxes = linkBoxes.distinctBy { it.url },
+            // Parcial: retry reexecuta o pedido original inteiro
+            // (mesma fonte/titulos), nunca a frase "tenta de novo".
+            context = if (partial) {
+                (base.context ?: ctx).copy(pendingRequest = q)
+            } else {
+                base.context
+            },
+        )
+    }
+
+    /**
+     * Titulo explicito diferente do foco mata o contexto velho
+     * antes da rota (nunca responder do anime anterior calado,
+     * nem reusar communityAniListId de outro titulo). Mesmo
+     * titulo mantem sessao: knownId/kind continuam validos.
+     */
+    private fun clauseSessionForTitle(
+        title: String?,
+        session: ReiIaSession,
+    ): ReiIaSession {
+        if (title.isNullOrBlank()) return session
+        val ctx = session.context
+        val foco = ctx.communityTitle ?: ctx.focusTitle
+            ?: session.focusTitle
+        if (foco != null &&
+            ReiClauseSlots.normalize(title) ==
+            ReiClauseSlots.normalize(foco)
+        ) {
+            return session
+        }
+        return session.copy(
+            focusAnimeId = null,
+            focusTitle = null,
+            pendingCandidates = emptyList(),
+            context = ctx.copy(
+                intent = "community",
+                source = "anilist",
+                genre = null,
+                seedTitle = null,
+                communityTitle = null,
+                communityAniListId = null,
+                communityKind = null,
+                communityEpisode = null,
+                communityShown = 0,
+                communityGeneral = false,
+                focusTitle = null,
+                focusAnimeId = null,
+                pendingCandidates = emptyList(),
+            ),
+        )
     }
 
     /**

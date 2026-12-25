@@ -7167,4 +7167,137 @@ class ReiIaBrainHarnessTest {
                 })
         println("HARNESS pessoal-fala-comunidade PASS")
     }
+
+    // Frente 3 (wiring fonte/clausula): rota provada pelas calls
+    // do FakeGateway, nao so pelo texto. Comunidade pedida nao
+    // chama biblioteca; biblioteca pedida nao chama AniList;
+    // contradicao clarifica sem buscar; multi mantem a ordem.
+    @Test
+    fun `fonte clausula ordem comunidade biblioteca`() {
+        val gw = FakeGateway()
+        gw.local = listOf(
+            AiAnimeCard(7, "Lord of Mysteries Especiais",
+                2026, listOf("Fantasy"), "8.3"),
+            AiAnimeCard(8, "Frieren", 2023,
+                listOf("Fantasy"), "9.2"),
+        )
+        gw.factualCards = listOf(
+            AiAnimeCard(0, "Lord of Mysteries", 2025,
+                listOf("Fantasy"), "8.0", aniListId = 2),
+            AiAnimeCard(0, "Frieren", 2023,
+                listOf("Fantasy"), "9.2", aniListId = 3),
+        )
+        fun comunidadeCalls() = gw.calls.filter {
+            it.startsWith("nota:") || it.startsWith("reviews:") ||
+                it.startsWith("forum:") || it.startsWith("feed:") ||
+                it.startsWith("buscarAniList:") ||
+                it.startsWith("comentarios:")
+        }
+        // Print: pessoal fala = comunidade do principal, mesmo
+        // com Especiais na biblioteca fake.
+        gw.calls.clear()
+        val (r1, s1) = turn(
+            gw,
+            "Lord of Mysteries oque o pessoal fala. a respeito",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "comunidade chamada: ${gw.calls}",
+            comunidadeCalls().any {
+                it.contains("lord of mysteries", true)
+            },
+        )
+        assertFalse(
+            "biblioteca nao chamada: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("buscar:") ||
+                    it.startsWith("recomendarLocal:")
+            },
+        )
+        assertFalse(
+            "sem especiais: ${r1.text} ${r1.cards}",
+            r1.cards.any { it.title.contains("Especiais", true) },
+        )
+        // Continuacao com foco nao pede titulo de novo.
+        gw.calls.clear()
+        val (r2, _) = turn(gw, "resume esse topico", s1)
+        assertFalse(
+            "continuacao sem pedir titulo: ${r2.text}",
+            r2.text.contains("de qual anime", true),
+        )
+        // Biblioteca pedida: zero comunidade/AniList.
+        gw.calls.clear()
+        val (r3, _) = turn(
+            gw,
+            "Lord of Mysteries Especiais ta na minha biblioteca?",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "especiais biblioteca: ${r3.text} ${r3.cards}",
+            r3.text.contains("Especiais", true) ||
+                r3.cards.any {
+                    it.title.contains("Especiais", true)
+                },
+        )
+        assertTrue(
+            "zero http comunidade: ${gw.calls}",
+            comunidadeCalls().isEmpty(),
+        )
+        // Contradicao: clarifica nomeando as duas, sem buscar.
+        gw.calls.clear()
+        val (r4, _) = turn(
+            gw,
+            "qual a nota de Frieren na minha biblioteca?",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "contradicao nomeia fontes: ${r4.text}",
+            r4.text.contains("comunidade do AniList", true) &&
+                r4.text.contains("biblioteca", true),
+        )
+        assertEquals("chips contradicao: ${r4.chips}", 2, r4.chips.size)
+        assertTrue(
+            "contradicao sem busca: ${gw.calls}",
+            comunidadeCalls().isEmpty() &&
+                gw.calls.none { it.startsWith("buscar:") },
+        )
+        // Kind negado: reviews executa, nota nao e buscada.
+        gw.calls.clear()
+        turn(
+            gw,
+            "nao quero nota, so reviews de Frieren",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "reviews chamada: ${gw.calls}",
+            gw.calls.any { it.startsWith("reviews:") },
+        )
+        assertFalse(
+            "nota negada nao buscada: ${gw.calls}",
+            gw.calls.any { it.startsWith("nota:") },
+        )
+        // Multi dois titulos: ordem pedida = ordem das calls.
+        gw.calls.clear()
+        turn(
+            gw,
+            "qual a nota de Frieren e o que o pessoal fala " +
+                "de Lord of Mysteries",
+            ReiIaSession(),
+        )
+        val idxNota = gw.calls.indexOfFirst {
+            it.startsWith("nota:") && it.contains("frieren", true)
+        }
+        val idxForum = gw.calls.indexOfFirst {
+            (it.startsWith("forum:") ||
+                it.startsWith("reviews:") ||
+                it.startsWith("comentarios:")) &&
+                it.contains("lord of mysteries", true)
+        }
+        assertTrue(
+            "multi ordem nota antes forum: ${gw.calls}",
+            idxNota >= 0 && idxForum > idxNota,
+        )
+        println("HARNESS fonte-clausula-ordem PASS")
+    }
+
 }

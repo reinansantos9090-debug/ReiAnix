@@ -44,6 +44,39 @@ data class ClauseRequest(
     val explicit: Boolean = true,
 )
 
+/**
+ * Veredito de FONTE por clausula (frente 3, wiring 2026-12-24).
+ * Autoridade unica da pergunta "a fonte pedida manda executar
+ * comunidade, passar, ou clarificar?": [ReiClauseSlots] decide
+ * fonte/kind por clausula; quem executa continua sendo a rota
+ * canonica do Brain (communityReply) e quem decide
+ * executar/clarificar/passar no geral continua sendo o SlotGate.
+ * Este veredito nunca inventa resposta, titulo, nota ou fonte:
+ * PASS devolve a frase ao dispatch atual intacto.
+ */
+enum class ClauseSourceAction {
+    /** Kind explicito de comunidade fechando: rota canonica executa. */
+    EXECUTE_COMMUNITY,
+
+    /** Nao e caso desta camada: dispatch/Partes seguem donos. */
+    PASS,
+
+    /** Contradicao fonte x kind num titulo so: perguntar nomeando as duas. */
+    CLARIFY_SOURCE,
+}
+
+data class ClauseSourceVerdict(
+    val action: ClauseSourceAction,
+    /** Clausulas efetivas (kind negado removido), na ordem pedida. */
+    val clauses: List<ClauseRequest> = emptyList(),
+    /** Motivo curto p/ harness/log; nunca vai pro usuario. */
+    val reason: String,
+    /** Titulo explicito unico (aspas vencem residual), se houver. */
+    val title: String? = null,
+    /** Kind da contradicao, so em CLARIFY_SOURCE. */
+    val clarifyKind: ReiKind? = null,
+)
+
 object ReiClauseSlots {
 
     private val COMMUNITY_KINDS = setOf(
@@ -211,7 +244,10 @@ object ReiClauseSlots {
             return ReiKind.RATING
         }
         if (Regex("""\b$COLLECTIVE\b.{0,20}\b$SPEECH\b""").containsMatchIn(s) ||
-            Regex("""\b(?:falam|fala|dizem|diz|comentam) a respeito\b""").containsMatchIn(s) ||
+            // Plural/coletivo apenas: "fala a respeito dele" sem
+            // coletivo e detalhe do titulo novo, nao comunidade
+            // (turno 2 x turno 5 dos prints; uma palavra troca a fonte).
+            Regex("""\b(?:falam|dizem|comentam|acham) a respeito\b""").containsMatchIn(s) ||
             Regex("""\bo que (?:falam|falaram|dizem|estao falando)\b""").containsMatchIn(s)
         ) return ReiKind.COMMUNITY_OPINION
         val libraryMarker = hasLibraryMarker(s)
@@ -348,6 +384,10 @@ object ReiClauseSlots {
             Regex("""\b(?:qual|quanto|quanta) (?:e |ta |esta )?(?:a |o )?(?:nota|avaliacao|score)\b"""),
             Regex("""\b(?:so )?(?:a )?(?:nota|avaliacao) (?:de|do|da|dos|das)\b"""),
             Regex("""\b(?:separa|manda|mostra|traz|quero|me diz|me fala|me mostra)\b"""),
+            // Continuacao de topico em foco nao vira titulo
+            // ("resume esse topico" -> residual vazio -> PASS).
+            Regex("""\b(?:resume|resumir|resumo)\b"""),
+            Regex("""\b(?:esse|essa|este|esta) (?:topico|topicos|forum|feed)\b"""),
             Regex("""\b\d{1,2} (?:reviews?|resenhas?)\b"""),
             Regex("""\b(?:reviews?|resenhas?) (?:de|do|da|dos|das)\b"""),
             Regex("""\b(?:no|na|nos|nas) (?:forum|feed)\b"""),
@@ -393,6 +433,16 @@ object ReiClauseSlots {
         if (s in setOf("dele", "dela", "disso", "esse", "essa", "isso", "ele", "ela")) {
             return null
         }
+        // Clausula so de kind ("nota e reviews de X": 1a clausula
+        // e so "nota") nao tem titulo; kind nunca vira titulo.
+        if (s in setOf(
+                "nota", "notas", "avaliacao", "review", "reviews",
+                "resenha", "resenhas", "forum", "feed", "discussao",
+                "discussoes", "topico", "topicos", "comentarios",
+            )
+        ) {
+            return null
+        }
         // Residual so de verbo/pronome nao e titulo.
         val tokens = s.split(" ")
         val nonTitle = setOf(
@@ -402,6 +452,182 @@ object ReiClauseSlots {
         val meaningful = tokens.filter { it !in nonTitle }
         if (meaningful.isEmpty()) return null
         return meaningful.joinToString(" ")
+    }
+
+    // ---- Veredito de fonte (wiring frente 3) ----
+
+    private val GENRE_SCOPE_WORDS = setOf(
+        "romance", "romances", "comedia", "acao", "terror", "drama",
+        "fantasia", "aventura", "misterio", "suspense", "esporte",
+        "especiais", "specials", "ova", "ovas", "filme", "filmes",
+    )
+
+    private fun slotKindOf(kind: ReiKind): SlotKind? = when (kind) {
+        ReiKind.RATING -> SlotKind.NOTA
+        ReiKind.REVIEWS -> SlotKind.REVIEW
+        ReiKind.FORUM -> SlotKind.FORUM
+        ReiKind.FEED -> SlotKind.FEED
+        ReiKind.COMMUNITY_OPINION -> SlotKind.GERAL
+        else -> null
+    }
+
+    /** Coletivo de verdade: sujeito coletivo ou verbo plural de fala. */
+    private fun hasCollectiveMarker(nq: String): Boolean =
+        Regex("""\b$COLLECTIVE\b.{0,24}\b$SPEECH\b""").containsMatchIn(nq) ||
+            Regex(
+                """\b(?:falam|dizem|comentam|acham) a respeito\b""" +
+                    """|\bo que (?:falam|falaram|dizem|comentam|acham)\b""",
+            ).containsMatchIn(nq)
+
+    /**
+     * Fonte como ordem, por clausula, na ordem pedida. Regras:
+     * comunidade explicita com titulo executa; biblioteca pedida,
+     * scope=biblioteca, comparacao, escrita, recomendacao/busca,
+     * continuacao com foco e kind/fonte negados passam (donos
+     * atuais); contradicao singular titulo+biblioteca clarifica.
+     * [hasFocus] = ha titulo vivo p/ continuacao resolver sozinha.
+     * [quotedTitle] e fronteira explicita e vence o residual.
+     */
+    fun sourceVerdict(
+        q: String,
+        hasFocus: Boolean,
+        quotedTitle: String? = null,
+    ): ClauseSourceVerdict {
+        val nq = normalize(q)
+        val clauses = parse(q)
+        fun pass(reason: String) =
+            ClauseSourceVerdict(ClauseSourceAction.PASS, clauses, reason)
+        if (clauses.isEmpty()) return pass("sem-clausula")
+        // Correcao manda antes de fonte/kind (ordem pendentes05):
+        // "falei X nao Y" e da frente correcao, Y nunca roteia aqui.
+        if (ReiIaSlotGate.correcaoFrame(nq) != null) {
+            return pass("correcao-dona")
+        }
+        // Recomendacao/busca junto = multi das Partes, nao rouba.
+        if (clauses.any { !it.explicit }) return pass("multi-recomendacao")
+        // Entrega com quantidade/genero junto de kind de
+        // comunidade ("manda 3 romances de fora e me diz a nota
+        // de X") e multi das Partes, mesmo se o parser so fechar
+        // a clausula de comunidade. "manda 3 reviews de X" nao
+        // tem genero e continua executando.
+        val genreWords = setOf(
+            "romance", "romances", "comedia", "acao", "terror",
+            "drama", "fantasia", "aventura", "misterio", "suspense",
+            "shounen", "shoujo", "seinen", "josei", "isekai",
+            "esporte", "animes",
+        )
+        if (Regex(
+                """\b(?:manda|mandar|recomenda|recomendar|indica|""" +
+                    """indicar|sugere|sugerir|lista|listar)\b""",
+            ).containsMatchIn(nq) &&
+            nq.split(" ").any { it in genreWords }
+        ) {
+            return pass("multi-entrega")
+        }
+        // Escrita fase 1 e comparacao de fontes ja tem dono/recusa.
+        if (clauses.any { it.kind == ReiKind.WRITE_REFUSED }) {
+            return pass("escrita-fase1")
+        }
+        if (clauses.any { it.kind == ReiKind.SOURCE_COMPARE }) {
+            return pass("comparacao-fonte")
+        }
+        // Kind negado sai ("nao quero nota, so reviews"): se sobra
+        // kind positivo ele executa; se nao sobra, passa.
+        val effective = clauses.filterNot { clause ->
+            slotKindOf(clause.kind)?.let {
+                ReiIaSlotGate.negado(nq, it)
+            } == true
+        }
+        if (effective.isEmpty()) return pass("kind-negado")
+        // Fonte negada vence kind ("nao quero anilist, qual a nota"):
+        // nunca executar a fonte que o usuario excluiu.
+        if (effective.any {
+                ReiSource.COMMUNITY_ANILIST in it.negated ||
+                    ReiSource.ANILIST_CATALOG in it.negated
+            }
+        ) {
+            return pass("comunidade-negada")
+        }
+        // Biblioteca pedida e ordem tambem: zero HTTP, dono atual.
+        if (effective.any {
+                it.kind == ReiKind.LIBRARY_CHECK ||
+                    it.kind == ReiKind.LIBRARY_LIST
+            }
+        ) {
+            return pass("biblioteca-dona")
+        }
+        val quoted = quotedTitle?.takeIf { it.isNotBlank() }
+        val titles = (
+            if (quoted != null) listOf(normalize(quoted))
+            else effective.mapNotNull { it.titleRaw }
+            ).distinct()
+        val title = titles.singleOrNull()
+        // Contradicao: kind de comunidade + titulo singular +
+        // "na minha biblioteca" ("qual a nota de Frieren na minha
+        // biblioteca?") clarifica nomeando as duas fontes, sem
+        // buscar nada neste turno. Scope legitimo plural
+        // ("nota dos que eu baixei", titulo genero/categoria)
+        // nao e contradicao: passa p/ enumeracao local.
+        val scopeEnumeration = Regex(
+            """\b(?:dos|das) que\b|\bque eu (?:ja )?(?:tenho|baixei)\b""" +
+                """|\bdos de\b|\bquais\b""",
+        ).containsMatchIn(nq)
+        if (effective.size == 1 &&
+            effective[0].kind in COMMUNITY_KINDS &&
+            effective[0].titleScope == ReiSource.LIBRARY &&
+            title != null && title !in GENRE_SCOPE_WORDS &&
+            !scopeEnumeration &&
+            Regex("""\b(?:na|da) minha biblioteca\b""")
+                .containsMatchIn(nq)
+        ) {
+            return ClauseSourceVerdict(
+                action = ClauseSourceAction.CLARIFY_SOURCE,
+                clauses = effective,
+                reason = "contradicao-fonte",
+                title = title,
+                clarifyKind = effective[0].kind,
+            )
+        }
+        // Scope biblioteca (evidence comunidade, universo local):
+        // executar sem enumerar a biblioteca trocaria a fonte.
+        if (effective.any { it.titleScope == ReiSource.LIBRARY }) {
+            return pass("scope-biblioteca")
+        }
+        if (effective.any { it.kind !in COMMUNITY_KINDS }) {
+            return pass("kind-fora-comunidade")
+        }
+        // Opiniao sem coletivo nao e comunidade ("fala a respeito
+        // dele" = detalhe do titulo; "o pessoal fala" = comunidade).
+        if (effective.any { it.kind == ReiKind.COMMUNITY_OPINION } &&
+            !hasCollectiveMarker(nq)
+        ) {
+            return pass("fala-sem-coletivo")
+        }
+        if (titles.isEmpty()) {
+            // Continuacao curta com foco ("e as reviews?", "resume
+            // esse topico") ja tem dono; sem foco a rota atual pede
+            // o anime pelo slot pendente. Nao roubar nenhum dos dois.
+            return pass(
+                if (hasFocus) "continuacao-foco" else "sem-titulo",
+            )
+        }
+        // Multi com titulos distintos e clausula sem titulo: a
+        // composicao e das Partes (pronome em multi nao fecha aqui).
+        if (titles.size > 1 && quoted == null &&
+            effective.any { it.titleRaw == null }
+        ) {
+            return pass("multi-titulo-ambiguo")
+        }
+        return ClauseSourceVerdict(
+            action = ClauseSourceAction.EXECUTE_COMMUNITY,
+            clauses = effective,
+            reason = if (effective.size > 1) {
+                "multi-comunidade-ordem"
+            } else {
+                "comunidade-explicita"
+            },
+            title = title,
+        )
     }
 
     // ---- Principal x derivado + capa (relatorio 03, secao 3.4-3.6) ----
