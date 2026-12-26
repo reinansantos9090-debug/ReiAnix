@@ -1,0 +1,229 @@
+package com.reianix.reianix_local.data.reiia
+
+/*
+ * Rei IA no ReiAnix — fase 1 (conversa + explicação + consulta somente leitura).
+ * Proveniência: identidade, 4 personalidades e cérebro local seletivo portados
+ * conceitualmente da Rei IA (repo Rei IA, head d186a49, js/espaco.js e js/app.js).
+ * É um fork consciente em Kotlin: não há sincronia automática entre os projetos.
+ * Divergências intencionais: sem voz, sem imagem/vídeo, sem ferramentas web,
+ * sem memória automática, cards informativos não clicáveis, zero ação.
+ */
+
+/** Tom apenas: muda o jeito de falar, nunca fato, número ou regra. */
+const val REI_MAX_CARDS = 8
+const val REI_DEFAULT_CARDS = 3
+
+/** Contexto da conversa (só neste aparelho): última intenção/fonte/gênero/
+ * semente/quantidade e cards já mostrados, para continuações ("mais",
+ * "no AniList", "e da biblioteca?") sem repetir nem perder o assunto. */
+data class ReiConversationContext(
+    val intent: String? = null,
+    val source: String? = null,
+    val genre: String? = null,
+    val seedTitle: String? = null,
+    val shortOnly: Boolean = false,
+    val longOnly: Boolean = false,
+    val trending: Boolean = false,
+    val preferredQuantity: Int? = null,
+    val lastQuantity: Int? = null,
+    val pendingQuantity: Int? = null,
+    val shownAniListIds: List<Int> = emptyList(),
+    val shownLocalIds: List<Long> = emptyList(),
+    val excludeShownNext: Boolean = false,
+    val avoidGenres: List<String> = emptyList(),
+    /** Comunidade AniList: subtipo (nota/review/forum/feed/episodio),
+     * anime em foco e quantos itens já mostrados, para "e as reviews?",
+     * "mais" e "e o episodio 6?" agirem sem perguntar de volta. */
+    val communityKind: String? = null,
+    val communityTitle: String? = null,
+    val communityAniListId: Int? = null,
+    val communityEpisode: Int? = null,
+    val communityShown: Int = 0,
+    val communityGeneral: Boolean = false,
+    /** Pergunta pendente do Rei (inteligência máxima): o que ele pediu e
+     * espera na próxima fala curta — "communityTitle", "title", "genre",
+     * "episode" ou "titleOrGenre". Resposta curta preenche o slot e age,
+     * nunca cai no genérico (print 2026-12-22: "me fala um anime" →
+     * "dragon ball berus"). */
+    val pendingSlot: String? = null,
+    /** Último título tentado numa busca que não achou, para repetir/
+     * corrigir mudar de estratégia em vez de repetir o genérico. */
+    val lastAttemptedTitle: String? = null,
+    /** Quantas vezes seguidas caiu no último recurso; nunca repetir a
+     * mesma resposta genérica. */
+    val fallbackStreak: Int = 0,
+    /** Pedido completo que falhou por pausa/offline/erro e o Rei mandou
+     * repetir ("tenta de novo"): guardado para reexecutar ELE, nunca
+     * pesquisar a frase "tenta de novo" como título (print 2026-12-22
+     * 15:38). Limpo ao executar com sucesso ou trocar de assunto. */
+    val pendingRequest: String? = null,
+    /** pAW: pedido do slot em campo separado — template
+     * canonico com placeholder __titulo__ aguardando o
+     * nome (pendingSlot=communityTitle) ou pedido ja
+     * expandido que falhou por pausa aguardando "tenta
+     * de novo". Separado de pendingRequest porque o
+     * resto misto 4+4 pode coexistir: "mais" traz o
+     * resto, "tenta de novo" reexecuta este pedido,
+     * nenhum sobrescreve o outro. */
+    val pendingSlotRequest: String? = null,
+    /** pAX: oferta tipada — o que o "sim"/"nao"
+     * seguinte consome, sem inferir do texto:
+     * "complete" (pendingOfferQty = restante),
+     * "community:nota,reviews" (kinds oferecidos
+     * do foco), "retry" (parte que falhou). */
+    val pendingOffer: String? = null,
+    val pendingOfferQty: Int? = null,
+    /** pAX: pendencia suspensa — desvio de assunto
+     * nao apaga o pedido que falhou/aguardava nome;
+     * "tenta de novo"/"voltando" retoma ele, so
+     * cancelamento explicito apaga. */
+    val suspendedRequest: String? = null,
+    /** pAX: pares da ultima recomendacao em pedido
+     * canonico ("recomenda 3 de romance de fora e
+     * 3 de acao de fora"): "mais"/"sim" repete a
+     * estrutura inteira, nao 1 genero + soma. */
+    val lastPairs: String? = null,
+    /** pAY: pilha de listas rotuladas (ate 4 levas,
+     * itens com rotulo/id/titulo) — ordinal de lista
+     * antiga resolve nela apos desvio (T6/A12). */
+    val listStack: String? = null,
+    /** pBA juiz5': re-pergunta de lista ambigua
+     * aguardando chip ("romance|1" = rotulo|ordinal):
+     * "a antiga"/"a mais recente" resolve nela. */
+    val pendingListChoice: String? = null,
+    /** Idioma do usuário na conversa ("pt"/"en") para a comunidade. */
+    val language: String? = null,
+    /** pAQ: foco persistido contexto —
+     * fechar/reabrir nao perde o alvo de
+     * follow-up nem candidatos pendentes
+     * (advogado Bug3). */
+    val focusAnimeId: Long? = null,
+    val focusTitle: String? = null,
+    val pendingCandidates: List<AiAnimeCard> =
+        emptyList(),
+    /** frente2 titulo: pilha de focos mortos por titulo novo (<=4,
+     * distintos), p/ "volta pro outro" resolver sem ressuscitar o
+     * contexto velho como resposta do pedido atual. */
+    val previousFocusTitles: List<String> = emptyList(),
+)
+
+enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
+    AMIGAVEL("amigavel", "Amigável", "caloroso e paciente"),
+    DIRETO("direto", "Direto", "curto e objetivo"),
+    CRIATIVO("criativo", "Criativo", "leve e imaginativo"),
+    TECNICO("tecnico", "Técnico", "preciso e detalhado");
+
+    companion object {
+        fun fromId(id: String?): ReiIaPersonality =
+            entries.firstOrNull { it.id == id } ?: AMIGAVEL
+    }
+}
+
+/**
+ * DTO mínimo de anime para a conversa. O id local é interno, só para a UI
+ * montar/revalidar o card informativo; card AniList usa aniListId separado.
+ * coverPath é caminho local da capa, usado só pela UI e pelo histórico próprio
+ * da Rei IA neste aparelho; nunca vai para prompt, rede ou identificador externo.
+ * Card externo (AniList): animeId = 0, aniListId preenchido e coverUrl remota
+ * pública do AniList. Nunca misturar id AniList com id local da biblioteca.
+ */
+data class AiAnimeCard(
+    val animeId: Long,
+    val title: String,
+    val year: Int? = null,
+    val genres: List<String> = emptyList(),
+    val scoreLabel: String? = null,
+    val detail: String? = null,
+    val progressFraction: Float? = null,
+    val favorite: Boolean = false,
+    val coverPath: String? = null,
+    val gone: Boolean = false,
+    val aniListId: Int? = null,
+    val coverUrl: String? = null,
+    /** Status AniList (FINISHED/RELEASING/...) e estúdio, p/ factual. */
+    val statusLabel: String? = null,
+    val studio: String? = null,
+    /** Cadeia remota completa ordenada (extraLarge, large, banner), ja
+     *  validada HTTPS e sem duplicata. Vazia em card antigo/sem URL;
+     *  nesse caso a UI monta a cadeia so do coverUrl legado, que
+     *  continua sendo o primeiro degrau. */
+    val coverUrls: List<String> = emptyList(),
+    /** Total de episodios estruturado (AniList/local); null = sem dado. */
+    val episodes: Int? = null,
+)
+
+/** Episodios do card: campo estruturado manda; detail so p/ card antigo. */
+val AiAnimeCard.episodesOrDetail: Int?
+    get() = episodes?.takeIf { it > 0 } ?: detail?.let {
+        Regex("""(\d+)\s+(?:epis|eps)""").find(it)
+            ?.groupValues?.get(1)?.toIntOrNull()
+    }?.takeIf { it > 0 }
+
+/** Tipo da caixinha: decide o item unico da tela (frente2-topico). */
+enum class ReiLinkKind { THREAD, REVIEW, ACTIVITY, FORUM, REVIEWS, EXTERNAL }
+
+/**
+ * Caixinha clicavel da comunidade: abre a tela interna do ReiAnix
+ * (kind + ids + titulo principal + capa do card resolvido); [url] e
+ * so o fallback "Abrir no AniList". Campos novos com default:
+ * historico antigo (so titulo/subtitulo/url) abre igual e infere
+ * kind/id da URL em ReiIaHistoryWindow.
+ */
+data class ReiLinkBox(
+    val title: String,
+    val subtitle: String?,
+    val url: String,
+    val kind: ReiLinkKind = ReiLinkKind.EXTERNAL,
+    val itemId: Int? = null,
+    val mediaId: Int? = null,
+    val mediaTitle: String? = null,
+    val coverUrl: String? = null,
+    val scoreLabel: String? = null,
+)
+
+data class ReiIaMessage(
+    val id: String,
+    val fromUser: Boolean,
+    val text: String,
+    val sourceLabel: String? = null,
+    val originLabel: String? = null,
+    val cards: List<AiAnimeCard> = emptyList(),
+    val chips: List<String> = emptyList(),
+    val linkBoxes: List<ReiLinkBox> = emptyList(),
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val memoryProposal: String? = null,
+)
+
+data class ReiIaReply(
+    val text: String,
+    val sourceLabel: String? = null,
+    val originLabel: String = "Resposta local",
+    val cards: List<AiAnimeCard> = emptyList(),
+    val chips: List<String> = emptyList(),
+    val linkBoxes: List<ReiLinkBox> = emptyList(),
+    val memoryProposal: String? = null,
+    /** Confirmação por texto ("pode guardar") de proposta pendente: fato a salvar. */
+    val memorySave: String? = null,
+    /** Recusa por texto ("não guarda") de proposta pendente: fato a descartar. */
+    val memoryDismiss: String? = null,
+    /** Esquecer um fato guardado ("esquece que eu gosto de terror"). */
+    val memoryForget: String? = null,
+    /** Anime em foco na sessão, para "e quantos faltam?" / "e a segunda temporada dele?" */
+    val focusAnimeId: Long? = null,
+    val focusTitle: String? = null,
+    val pendingCandidates: List<AiAnimeCard> = emptyList(),
+    /** Resposta externa limpa o foco local: follow-up não mistura os dois. */
+    val clearFocus: Boolean = false,
+    /** Novo contexto da conversa; null = preservar o atual. */
+    val context: ReiConversationContext? = null,
+    /** Resolvida na segunda passada (pensar mais, ordem 2026-12-22):
+     * a UI usa piso de "pensando" mais longo para mostrar o esforço. */
+    val rethought: Boolean = false,
+)
+
+/** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */
+sealed interface AiResult<out T> {
+    data class Ok<T>(val value: T) : AiResult<T>
+    data class Empty(val message: String) : AiResult<Nothing>
+    data class Failure(val message: String) : AiResult<Nothing>
+}

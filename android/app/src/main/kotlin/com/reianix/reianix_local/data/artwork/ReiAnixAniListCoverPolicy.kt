@@ -32,6 +32,18 @@ internal fun resolveAniListCoverCandidates(
         }
         .distinctBy(ReiAnixAniListCoverCandidate::url)
 
+/** Cadeia de capa do card do Rei: extraLarge > large > banner, so HTTPS
+ *  valido, sem duplicata. Banner e paisagem: ultimo degrau, nunca o 1o.
+ *  Card local chama (null, coverUrl gravado, bannerUrl): o coverUrl
+ *  ocupa o degrau "large". */
+internal fun reiCardCoverChain(
+    extraLargeUrl: String?,
+    largeUrl: String?,
+    bannerUrl: String?,
+): List<String> =
+    (resolveAniListCoverCandidates(extraLargeUrl, largeUrl).map { it.url } +
+        listOfNotNull(validReiAnixArtworkHttpUrl(bannerUrl))).distinct()
+
 /** Stable identity for alternate cover rows, scoped to local anime + AniList + URL. */
 internal fun aniListArtworkCandidateKey(
     animeId: Long,

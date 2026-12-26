@@ -9,6 +9,8 @@ on:
       - "android/app/src/main/kotlin/com/reianix/reianix_local/data/artwork/**"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/data/catalog/**"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/data/anilist/**"
+      - "android/app/src/main/kotlin/com/reianix/reianix_local/data/reiia/**"
+      - "android/app/src/main/kotlin/com/reianix/reianix_local/ui/reiia/**"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/data/tracemoe/**"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/ui/details/**"
       - "android/app/src/androidTest/kotlin/com/reianix/reianix_local/ui/details/**"
@@ -28,6 +30,7 @@ on:
       - "android/app/src/test/kotlin/com/reianix/reianix_local/ReiAnixLibraryRefreshWindowTest.kt"
       - "android/app/src/test/kotlin/com/reianix/reianix_local/data/catalog/**"
       - "android/app/src/test/kotlin/com/reianix/reianix_local/data/anilist/**"
+      - "android/app/src/test/kotlin/com/reianix/reianix_local/data/reiia/**"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/data/settings/**"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/ui/home/**"
       - "android/app/src/main/kotlin/com/reianix/reianix_local/ui/host/**"
@@ -76,6 +79,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+          # PR runs: setup-gradle defaults to read-only cache off the default
+          # branch, so build-cache entries were never saved and every head
+          # recompiled from an old cache. Save state for the next head.
+          cache-read-only: false
 
       - name: Validate native source layout
         shell: bash
@@ -116,6 +123,8 @@ jobs:
             -PreianixBuildVersion="0.2.1" \
             :app:testDebugUnitTest \
               --tests com.reianix.reianix_local.data.artwork.ReiAnixLocalArtworkSidecarPolicyTest \
+              --tests "com.reianix.reianix_local.data.reiia.*" \
+              --tests "com.reianix.reianix_local.ui.reiia.*" \
               --tests com.reianix.reianix_local.data.artwork.ReiAnixArtworkCandidatePolicyTest \
               --tests com.reianix.reianix_local.data.artwork.ReiAnixArtworkPublicationSignalTest \
               --tests com.reianix.reianix_local.data.catalog.ReiAnixExternalCatalogContractsTest \
@@ -132,6 +141,8 @@ jobs:
               --tests com.reianix.reianix_local.data.anilist.AniListOAuthRequestTest \
               --tests com.reianix.reianix_local.data.backup.ReiAnixProtectedBackupTest \
               --tests com.reianix.reianix_local.player.ExternalVideoChooserTest \
+              --tests com.reianix.reianix_local.player.SeekPreviewPolicyTest \
+              --tests com.reianix.reianix_local.player.PlayerEnhancementPolicyTest \
               --tests com.reianix.reianix_local.data.tracemoe.TraceMoeIdentityConsensusTest \
               --tests 'com.reianix.reianix_local.data.sqlite.ReiAnixSqliteRepositoryRuntimeTest.searchCombinedResultWindowMatchesTwoPagesAndPreservesAllItems' \
               --tests 'com.reianix.reianix_local.data.sqlite.ReiAnixSqliteRepositoryRuntimeTest.traceMoeCanReplaceAnIncorrectAutomaticAssociationAndRefreshItsCover' \

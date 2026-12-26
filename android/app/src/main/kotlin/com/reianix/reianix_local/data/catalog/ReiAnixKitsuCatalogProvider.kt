@@ -67,6 +67,50 @@ class ReiAnixKitsuCatalogProvider(
         }
     }
 
+    /** Personagens de um anime Kitsu (somente leitura, sem OAuth).
+     * Retorna pares nome to papel bruto (main/supporting). */
+    suspend fun charactersForAnime(
+        externalId: String,
+        limit: Int = 18,
+    ): ReiAnixCatalogResult<List<Pair<String, String>>> {
+        val id = externalId.trim()
+        if (!id.matches(Regex("[A-Za-z0-9_-]{1,128}")) || limit !in 1..20) {
+            return ReiAnixCatalogResult.Failure(
+                ReiAnixCatalogError.InvalidRequest("Kitsu ID/limit is invalid."),
+            )
+        }
+        val url = "$BASE_URL/anime/$id/anime-characters" +
+            "?include=character&page%5Blimit%5D=$limit"
+        return execute(url, DETAIL_CACHE_TTL_MILLIS) { root ->
+            val included = root.optJSONArray("included")
+            val names = mutableMapOf<String, String>()
+            if (included != null) {
+                for (i in 0 until included.length()) {
+                    val item = included.optJSONObject(i) ?: continue
+                    if (item.catalogText("type") != "characters") continue
+                    val cid = item.catalogText("id") ?: continue
+                    val attrs = item.optJSONObject("attributes") ?: continue
+                    val name = attrs.catalogText("canonicalName")
+                        ?: attrs.catalogText("name") ?: continue
+                    names[cid] = name
+                }
+            }
+            val data = root.optJSONArray("data") ?: return@execute emptyList()
+            buildList {
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val role = item.optJSONObject("attributes")
+                        ?.catalogText("role") ?: "supporting"
+                    val cid = item.optJSONObject("relationships")
+                        ?.optJSONObject("character")
+                        ?.optJSONObject("data")
+                        ?.catalogText("id") ?: continue
+                    names[cid]?.let { add(it to role) }
+                }
+            }.sortedBy { if (it.second == "main") 0 else 1 }
+        }
+    }
+
     private suspend fun <T> execute(
         url: String,
         fallbackTtlMillis: Long,

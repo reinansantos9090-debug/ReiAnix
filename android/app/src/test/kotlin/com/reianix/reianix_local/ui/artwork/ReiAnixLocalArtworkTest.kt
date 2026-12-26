@@ -196,6 +196,48 @@ class ReiAnixLocalArtworkTest {
     }
 
     @Test
+    fun remoteArtworkChainKeepsThirdCandidateAsLastResort() {
+        // Detalhes AniList: extraLarge -> large -> banner, sem duplicar.
+        assertEquals(
+            listOf(
+                "https://img.example/extra-large.jpg",
+                "https://img.example/large.jpg",
+                "https://img.example/banner.jpg",
+            ),
+            artworkCandidates(
+                null, null,
+                "https://img.example/extra-large.jpg",
+                "https://img.example/large.jpg",
+                "https://img.example/banner.jpg",
+            ),
+        )
+        assertEquals(
+            listOf("https://img.example/large.jpg", "https://img.example/banner.jpg"),
+            artworkCandidatesForType(
+                artworkType = "poster",
+                localPath = null,
+                fallbackLocalPath = null,
+                externalUrl = "https://img.example/large.jpg",
+                fallbackExternalUrl = "https://img.example/banner.jpg",
+                secondFallbackExternalUrl = "https://img.example/banner.jpg",
+            ),
+        )
+        // Com arte remota desligada, nenhum dos três candidatos entra.
+        assertEquals(
+            emptyList<String>(),
+            artworkCandidatesForType(
+                artworkType = "poster",
+                localPath = null,
+                fallbackLocalPath = null,
+                externalUrl = "https://img.example/extra-large.jpg",
+                fallbackExternalUrl = "https://img.example/large.jpg",
+                secondFallbackExternalUrl = "https://img.example/banner.jpg",
+                allowRemoteArtwork = false,
+            ),
+        )
+    }
+
+    @Test
     fun recentRemoteArtworkFailureSkipsOnlyTheFailedFallbackWithoutDelayingFirstAttempt() {
         var now = 1_000L
         val failures = ArtworkRemoteFailureCooldown(retryAfterMillis = 15_000L, nowMillis = { now })

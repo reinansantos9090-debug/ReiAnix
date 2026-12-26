@@ -130,6 +130,16 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // R20: mensagem do assert + stdout no log do CI
+        // (sem isso falha de harness e cega).
+        unitTests.all {
+            it.testLogging {
+                events("failed")
+                exceptionFormat =
+                    org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStandardStreams = true
+            }
+        }
     }
 
     defaultConfig {
@@ -255,6 +265,14 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:$coilVersion")
     implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Experimentos permanentes do Rei (2026-12-25):
+    // FuzzyKot (MIT, AAR 36 KB) parte do app normal.
+    "implementation"("com.github.terrakok:fuzzykot:1.0.0") {
+        exclude(group = "org.jetbrains.kotlin")
+    }
+    "testImplementation"("com.github.terrakok:fuzzykot:1.0.0") {
+        exclude(group = "org.jetbrains.kotlin")
+    }
     implementation("androidx.compose.material3:material3")
     // Backdrop-only glass blur for the floating navigation; compatible with Kotlin 2.2.
     implementation("dev.chrisbanes.haze:haze:1.6.10")

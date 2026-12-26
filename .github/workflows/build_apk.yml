@@ -49,6 +49,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+          # PR runs: setup-gradle defaults to read-only cache off the default
+          # branch, so build-cache entries were never saved and every head
+          # recompiled from an old cache. Save state for the next head.
+          cache-read-only: false
 
       - name: Validate canonical SQLite v29 runtime contract
         shell: bash
@@ -329,7 +333,7 @@ jobs:
           # Roku uses separate host-side Python tools; none belong to the Android APK.
           # Allow only these exact source files. Keep rejecting all Python bytecode
           # and unexpected Python files everywhere else, including within Android.
-          unexpected_python="$(find . -path './.git' -prune -o -path './build' -prune -o -type f \( -name '*.py' -o -name '*.pyc' \) ! -path './roku/tools/package.py' ! -path './roku/tools/share.py' ! -path './roku/tools/test_share.py' -print)"
+          unexpected_python="$(find . -path './.git' -prune -o -path './build' -prune -o -type f \( -name '*.py' -o -name '*.pyc' \) ! -path './roku/tools/package.py' ! -path './roku/tools/share.py' ! -path './roku/tools/test_share.py' ! -path './scripts/check_dex_registers.py' -print)"
           if [[ -n "$unexpected_python" ]]; then
             echo "Unexpected Python source/bytecode remains in the repository:"
             printf '%s\n' "$unexpected_python"
@@ -440,41 +444,17 @@ jobs:
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
         shell: bash
         env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=4"
         run: |
           set -euo pipefail
-          gradle -p android --no-daemon --console=plain --stacktrace \
-            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
-            -PreianixEnableR8=true \
-            -PreianixBuildVersion="0.2.1" \
-            :app:assembleRelease
+          if true; then
+            gradle -p android --no-daemon --console=plain --stacktrace --max-workers=4 \
+              -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
+              -PreianixEnableR8=true \
+              -PreianixBuildVersion="0.2.1" \
+              :app:assembleRelease
+          fi
 
-      - name: Explicitly verify release Kotlin compilation
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
-        shell: bash
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
-        run: |
-          set -euo pipefail
-          gradle -p android --no-daemon --console=plain \
-            -PreianixBuildNumber="$GITHUB_RUN_NUMBER" \
-            -PreianixEnableR8=true \
-            -PreianixBuildVersion="0.2.1" \
-            :app:compileReleaseKotlin
-
-      - name: Test native Android external-player chooser
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'pull_request')
-        shell: bash
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.caching=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
-        run: |
-          set -euo pipefail
-          gradle -p android --no-daemon --console=plain \
-            :app:testDebugUnitTest --tests com.reianix.reianix_local.player.ExternalVideoChooserTest \
-            --tests com.reianix.reianix_local.player.SeekPreviewPolicyTest \
-            --tests com.reianix.reianix_local.player.PlayerEnhancementPolicyTest \
-            --tests com.reianix.reianix_local.PlayerLocalMetadataStoreTest \
-            --tests com.reianix.reianix_local.ReiAnixSettingsContractTest
 
       - name: Locate APK
         if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only)
@@ -549,6 +529,26 @@ jobs:
           test "$profile_bytes" -gt 0
           test "$profile_bytes" -lt 1572864
           test -s android/app/build/outputs/mapping/release/mapping.txt
+          # VerifyError A15/Android 16: metodo R8 >255 registradores
+          # rejeitado pelo ART. Gate no APK minificado real.
+          python3 scripts/check_dex_registers.py "$apk" 240 || {
+            # Diagnostico: secao inteira do ReiIaBrain no mapping
+            # (linhas de metodo com assinatura -> nome ofuscado),
+            # pra casar com o proto do DEX_TOP/DEX_REGISTER_LIMIT.
+            echo "=== R8 mapping: ReiIaBrain ==="
+            # Mapping R8 formato 2.0: linhas de metadado comecam
+            # com '#' na coluna 0 logo apos o header da classe.
+            # Resetar f nelas apagava todas as linhas de metodo
+            # (so o header imprimia). So header de classe (linha
+            # nao-# na coluna 0) fecha a secao; imprime o header
+            # e as linhas de metodo (assinatura -> ofuscado).
+            awk '
+              /^[^ #].*\.ReiIaBrain -> / { f=1; print; next }
+              /^[^ #]/ { f=0 }
+              f && /^[[:space:]]+.*\(/ { print }
+            ' android/app/build/outputs/mapping/release/mapping.txt || true
+            exit 1
+          }
           printf 'BASELINE_PROFILE_BYTES=%s\nAPK_BYTES=%s\n' "$profile_bytes" "$(stat -c '%s' "$apk")"
           echo "Packaged native library sizes (bytes, before and after compression):"
           unzip -lv "$apk" | awk '
@@ -706,8 +706,21 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # A copia do mapping so existia dentro da verificacao do
+      # AAB (dispatch na main); em pull_request o upload abaixo
+      # falhava com arquivo ausente assim que o gate DEX passou.
+      - name: Prepare R8 mapping artifact
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle) || github.event_name == 'pull_request')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android/app/build/outputs/mapping/release/mapping.txt
+          mkdir -p build
+          cp android/app/build/outputs/mapping/release/mapping.txt build/reianix-r8-mapping.txt
+          test -s build/reianix-r8-mapping.txt
+
       - name: Upload R8 mapping for this Play build
-        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle)
+        if: (github.event_name != 'workflow_dispatch' || !inputs.native_source_only) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.play_bundle) || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v4
         with:
           name: ReiAnix-R8-mapping-${{ github.run_number }}

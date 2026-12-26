@@ -204,6 +204,33 @@ class ReiAnixAniListClientTest {
     }
 
     @Test
+    fun http429WithoutRetryAfterStillPauses() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(429, "{}"))
+        val client = ReiAnixAniListClient(transport, 0)
+        val result = client.searchAnime("anime")
+        assertEquals(AniListError.RateLimited(60), (result as AniListResult.Failure).error)
+        // Segunda chamada na pausa nao bate HTTP novo.
+        val again = client.searchAnime("anime")
+        assertTrue((again as AniListResult.Failure).error is AniListError.RateLimited)
+        assertEquals(1, transport.calls)
+    }
+
+    @Test
+    fun rateLimitHeadersExhaustedWindowPausesUntilReset() = runBlocking {
+        val reset = System.currentTimeMillis() / 1000 + 45
+        val transport = FakeTransport(AniListHttpResponse(
+            200, """{"data":{"Page":{"media":[]}}}""",
+            rateLimitPerMinute = 30, rateLimitRemaining = 0,
+            rateLimitResetEpochSeconds = reset,
+        ))
+        val client = ReiAnixAniListClient(transport, 0)
+        assertTrue(client.searchAnime("anime") is AniListResult.Success)
+        val again = client.searchAnime("anime")
+        assertTrue((again as AniListResult.Failure).error is AniListError.RateLimited)
+        assertEquals(1, transport.calls)
+    }
+
+    @Test
     fun malformedJsonAndMissingDataAreSafeFailures() = runBlocking {
         val malformed = ReiAnixAniListClient(FakeTransport(AniListHttpResponse(200, "{")), 0)
             .searchAnime("anime")
@@ -265,6 +292,42 @@ class ReiAnixAniListClientTest {
         assertTrue(transport.requestBody!!.getString("query").contains("isAdult: false"))
     }
 
+    @Test
+    fun characterPhotoFallsBackToLargeWhenMediumIsMissing() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Media":{"isAdult":false,"characters":{"edges":[
+              {"role":"MAIN","node":{"id":11,"name":{"full":"Hakumei"},
+                "image":{"large":"https://img.example/hakumei-large.jpg","medium":null}}},
+              {"role":"MAIN","node":{"id":12,"name":{"full":"Mikochi"},
+                "image":{"large":"https://img.example/mikochi-large.jpg",
+                         "medium":"https://img.example/mikochi-medium.jpg"}}}
+            ]}}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).getCharacters(42)
+        assertTrue(result is AniListResult.Success)
+        val characters = (result as AniListResult.Success).value
+        // Sem medium, a foto vem da large (antes ficava só o nome).
+        assertEquals("https://img.example/hakumei-large.jpg", characters[0].imageUrl)
+        assertEquals("https://img.example/hakumei-large.jpg", characters[0].largeImageUrl)
+        // Com medium, ela é a principal e a large fica de reserva.
+        assertEquals("https://img.example/mikochi-medium.jpg", characters[1].imageUrl)
+        assertEquals("https://img.example/mikochi-large.jpg", characters[1].largeImageUrl)
+        assertTrue(transport.requestBody!!.getString("query").contains("image { large medium }"))
+    }
+
+    @Test
+    fun cleartextBannerIsDiscardedLikeCleartextCovers() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Media":{"id":42,"title":{},
+              "coverImage":{"large":"https://img.example/large.jpg"},
+              "bannerImage":"http://img.example/banner.jpg"}}}
+        """.trimIndent()))
+        val anime = (ReiAnixAniListClient(transport, 0).getAnime(42)
+            as AniListResult.Success).value!!
+        assertEquals(null, anime.bannerUrl)
+        assertEquals("https://img.example/large.jpg", anime.coverLargeUrl)
+    }
+
     private class FakeTransport(
         private val response: AniListHttpResponse,
     ) : AniListTransport {
@@ -311,4 +374,113 @@ class ReiAnixAniListClientTest {
         assertTrue((malformedGenreItem as AniListResult.Failure).error is AniListError.InvalidResponse)
     }
 
+    @Test
+    fun discoverAnimeSendsGenreSortAndEpisodeCapAsVariablesAndExcludesAdult() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Page":{"media":[
+              {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
+               "averageScore":82,"episodes":12,"seasonYear":2020,
+               "coverImage":{"large":"https://img.example/a.jpg"}},
+              {"id":102,"isAdult":true,"title":{"romaji":"Adult B"},"genres":["Romance"]}
+            ]}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Romance",
+            sort = AniListDiscoverSort.POPULARITY_DESC,
+            limit = 12,
+            maxEpisodes = 14,
+        )
+        assertTrue(result is AniListResult.Success)
+        val anime = (result as AniListResult.Success).value
+        assertEquals(listOf(101), anime.map { it.id })
+        assertEquals(82, anime.single().averageScore)
+        val body = transport.requestBody!!
+        val query = body.getString("query")
+        assertTrue(query.contains("genre_in: \$genres"))
+        assertTrue(query.contains("isAdult: false"))
+        assertTrue(query.contains("status_not: NOT_YET_RELEASED"))
+        assertFalse(query.contains("Romance"))
+        val variables = body.getJSONObject("variables")
+        assertEquals("Romance", variables.getJSONArray("genres").getString(0))
+        assertEquals("POPULARITY_DESC", variables.getJSONArray("sort").getString(0))
+        assertEquals(15, variables.getInt("episodesLesser"))
+        assertEquals(12, variables.getInt("perPage"))
+    }
+
+    @Test
+    fun discoverAnimeWithoutGenreOmitsOptionalVariables() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """{"data":{"Page":{"media":[]}}}"""))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            sort = AniListDiscoverSort.TRENDING_DESC,
+            limit = 8,
+        )
+        assertEquals(AniListResult.Success<List<AniListAnime>>(emptyList()), result)
+        val variables = transport.requestBody!!.getJSONObject("variables")
+        assertFalse(variables.has("genres"))
+        assertFalse(variables.has("episodesLesser"))
+        assertFalse(variables.has("popularityLesser"))
+        assertFalse(variables.has("popularityGreater"))
+        assertFalse(variables.has("tags"))
+        assertFalse(variables.has("avoidTags"))
+        assertEquals("TRENDING_DESC", variables.getJSONArray("sort").getString(0))
+    }
+
+    // seq42: mecha e TAG AniList — tag_in/tag_not_in como
+    // variaveis, nunca texto interpolado na query.
+    @Test
+    fun discoverAnimeSendsTagsAsVariables() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Page":{"media":[
+              {"id":101,"isAdult":false,"title":{"romaji":"Mecha A"},"genres":["Sci-Fi"],
+               "averageScore":82,"episodes":12,"seasonYear":2020,
+               "coverImage":{"large":"https://img.example/a.jpg"}}
+            ]}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Sci-Fi",
+            sort = AniListDiscoverSort.POPULARITY_DESC,
+            limit = 8,
+            tags = listOf("Mecha"),
+            avoidTags = listOf("Isekai"),
+        )
+        assertTrue(result is AniListResult.Success)
+        val body = transport.requestBody!!
+        val query = body.getString("query")
+        assertTrue(query.contains("tag_in: \$tags"))
+        assertTrue(query.contains("tag_not_in: \$avoidTags"))
+        assertFalse(query.contains("Mecha"))
+        val variables = body.getJSONObject("variables")
+        assertEquals("Mecha", variables.getJSONArray("tags").getString(0))
+        assertEquals("Isekai", variables.getJSONArray("avoidTags").getString(0))
+    }
+
+    // seq15: faixa "pouco conhecido" viaja como variavel e a
+    // popularidade volta parseada p/ ordem crescente.
+    @Test
+    fun discoverAnimeSendsPopularityBandAsVariables() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200, """
+            {"data":{"Page":{"media":[
+              {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
+               "averageScore":82,"popularity":12345,"episodes":12,"seasonYear":2020,
+               "coverImage":{"large":"https://img.example/a.jpg"}}
+            ]}}}
+        """.trimIndent()))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Romance",
+            sort = AniListDiscoverSort.SCORE_DESC,
+            limit = 12,
+            popularityLesser = 75_000,
+            popularityGreater = 1_000,
+        )
+        assertTrue(result is AniListResult.Success)
+        val anime = (result as AniListResult.Success).value
+        assertEquals(12345, anime.single().popularity)
+        val body = transport.requestBody!!
+        val query = body.getString("query")
+        assertTrue(query.contains("popularity_lesser: \$popularityLesser"))
+        assertTrue(query.contains("popularity_greater: \$popularityGreater"))
+        val variables = body.getJSONObject("variables")
+        assertEquals(75_000, variables.getInt("popularityLesser"))
+        assertEquals(1_000, variables.getInt("popularityGreater"))
+    }
 }

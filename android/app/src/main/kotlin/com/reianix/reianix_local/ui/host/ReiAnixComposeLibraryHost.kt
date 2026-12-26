@@ -445,6 +445,8 @@ class ReiAnixComposeLibraryHost(
                             lastHomeBackAtElapsedRealtimeMs = 0L
                         }
                     }
+
+                    // Modo teste do Rei: abre a conversa existente
                     val onboardingAllowed =
                         (currentRoute?.destination?.route ?: startDestination) in setOf(
                             ReiAnixRoutes.HOME,

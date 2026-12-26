@@ -40,6 +40,14 @@ class ReiAnixAniListClient(
 
     private val requestMutex = Mutex()
     private var lastRequestAtMs = 0L
+    // Pausa pedida pelo AniList vale pro app inteiro: durante ela,
+    // nenhuma parte faz HTTP novo (senao o castigo do IP estica).
+    @Volatile private var cooldownUntilMs = 0L
+    // Limite aprendido dos headers X-RateLimit-* da ultima resposta:
+    // AniList degradado anuncia 30/min (normal 90/min). Intervalo
+    // efetivo = max(configurado, 60s/limite) — nunca dispara acima
+    // do teto que o proprio AniList declarou.
+    @Volatile private var learnedIntervalMs = 0L
 
     suspend fun searchAnime(term: String, limit: Int = 10): AniListResult<List<AniListAnime>> {
         val query = term.trim()
@@ -78,6 +86,510 @@ class ReiAnixAniListClient(
                 results += anime
             }
             AniListResult.Success(results)
+        }
+    }
+
+    /**
+     * Read-only discovery for recommendations (Rei IA): public catalogue only,
+     * adult titles excluded in the query and again while parsing. Sort is a
+     * closed enum and the genre travels as a GraphQL variable, never as
+     * interpolated text. A null variable makes AniList ignore that argument.
+     */
+    suspend fun discoverAnime(
+        genre: String? = null,
+        sort: AniListDiscoverSort = AniListDiscoverSort.POPULARITY_DESC,
+        limit: Int = 10,
+        maxEpisodes: Int? = null,
+        // seq15: faixa de popularidade ("pouco conhecido") como
+        // variavel GraphQL, nunca texto do usuario interpolado.
+        popularityLesser: Int? = null,
+        popularityGreater: Int? = null,
+        // seq42: mecha/isekai/escolar/demografia sao TAG do
+        // AniList, nao genero — sem tag_in, "mecha" virava
+        // Sci-Fi generico (Dr.STONE/My Hero). Lista fechada
+        // do cerebro, variavel GraphQL, nunca texto cru.
+        tags: List<String> = emptyList(),
+        avoidTags: List<String> = emptyList(),
+    ): AniListResult<List<AniListAnime>> {
+        require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
+        require(maxEpisodes == null || maxEpisodes in 1..500) { "Episode cap out of range." }
+        require(popularityLesser == null || popularityLesser > 0) { "Popularity cap out of range." }
+        require(popularityGreater == null || popularityGreater >= 0) { "Popularity floor out of range." }
+        val gql = """
+            query DiscoverAnime(${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String]) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                media(type: ANIME, isAdult: false, format_not: MUSIC,
+                      status_not: NOT_YET_RELEASED,
+                      genre_in: ${'$'}genres, tag_in: ${'$'}tags,
+                      tag_not_in: ${'$'}avoidTags,
+                      episodes_lesser: ${'$'}episodesLesser,
+                      popularity_lesser: ${'$'}popularityLesser,
+                      popularity_greater: ${'$'}popularityGreater, sort: ${'$'}sort) {
+                  $MEDIA_FIELDS
+                }
+              }
+            }
+        """.trimIndent()
+        val variables = JSONObject()
+            .put("perPage", limit)
+            .put("sort", JSONArray(listOf(sort.name)))
+        genre?.trim()?.takeIf { it.isNotEmpty() }?.let { variables.put("genres", JSONArray(listOf(it))) }
+        maxEpisodes?.let { variables.put("episodesLesser", it + 1) }
+        popularityLesser?.let { variables.put("popularityLesser", it) }
+        popularityGreater?.let { variables.put("popularityGreater", it) }
+        tags.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
+            ?.let { variables.put("tags", JSONArray(it)) }
+        avoidTags.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
+            ?.let { variables.put("avoidTags", JSONArray(it)) }
+        return execute(gql, variables) { data ->
+            val media = data.objectOrNull("Page")?.arrayOrNull("media")
+                ?: return@execute AniListResult.Failure(
+                    AniListError.InvalidResponse("Missing media array in AniList discovery response"),
+                )
+            val results = ArrayList<AniListAnime>(media.length())
+            for (i in 0 until media.length()) {
+                val item = media.optJSONObject(i)
+                    ?: return@execute AniListResult.Failure(
+                        AniListError.InvalidResponse("Invalid anime item in AniList discovery response"),
+                    )
+                if (item.optBoolean("isAdult", false)) continue
+                val anime = parseAnime(item)
+                    ?: return@execute AniListResult.Failure(
+                        AniListError.InvalidResponse("Anime item is missing a valid AniList ID"),
+                    )
+                results += anime
+            }
+            AniListResult.Success(results)
+        }
+    }
+
+    /**
+     * Read-only AniList community recommendations for one seed anime
+     * (Rei IA "parecido com X"): ordered by recommendation rating, adult
+     * titles filtered while parsing. Only the seed id leaves the device.
+     */
+    suspend fun recommendedAnime(seedId: Int, limit: Int = 20): AniListResult<List<AniListAnime>> {
+        require(seedId > 0) { "AniList seed ID must be positive." }
+        require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
+        val gql = """
+            query RecommendedAnime(${'$'}id: Int, ${'$'}perPage: Int) {
+              Media(id: ${'$'}id, type: ANIME, isAdult: false) {
+                recommendations(sort: RATING_DESC, perPage: ${'$'}perPage) {
+                  nodes { rating mediaRecommendation { $MEDIA_FIELDS } }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", seedId).put("perPage", limit)) { data ->
+            val nodes = data.objectOrNull("Media")
+                ?.objectOrNull("recommendations")?.arrayOrNull("nodes")
+                ?: return@execute AniListResult.Success(emptyList())
+            val results = ArrayList<AniListAnime>(nodes.length())
+            for (i in 0 until nodes.length()) {
+                val item = nodes.optJSONObject(i)?.objectOrNull("mediaRecommendation") ?: continue
+                if (item.optBoolean("isAdult", false)) continue
+                parseAnime(item)?.let { results += it }
+            }
+            AniListResult.Success(results)
+        }
+    }
+
+    /**
+     * Comunidade AniList, somente leitura e sem conta (pedido do Reinan
+     * 2026-12-22): nota/estatísticas do anime + reviews mais votadas numa
+     * consulta só. Nenhuma mutation, nenhum dado do usuário sai daqui —
+     * só o id público do anime.
+     */
+    suspend fun communityStats(id: Int): AniListResult<AniListCommunityStats> {
+        require(id > 0) { "AniList ID must be positive." }
+        val gql = """
+            query CommunityStats(${'$'}id: Int) {
+              Media(id: ${'$'}id, type: ANIME, isAdult: false) {
+                id averageScore meanScore popularity favourites
+                stats {
+                  scoreDistribution { score amount }
+                  statusDistribution { status amount }
+                }
+                reviews(sort: [RATING_DESC], page: 1, perPage: 3) {
+                  nodes { id summary score rating ratingAmount user { name } }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", id)) { data ->
+            val media = data.objectOrNull("Media")
+                ?: return@execute AniListResult.Success(
+                    AniListCommunityStats(id, null, null, null, null, emptyMap(), emptyMap(), emptyList()),
+                )
+            val stats = media.objectOrNull("stats")
+            val scoreDist = linkedMapOf<Int, Int>()
+            stats?.arrayOrNull("scoreDistribution")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val score = item.intOrNull("score") ?: continue
+                    val amount = item.intOrNull("amount") ?: continue
+                    if (score in 0..100 && amount >= 0) scoreDist[score] = amount
+                }
+            }
+            val statusDist = linkedMapOf<String, Int>()
+            stats?.arrayOrNull("statusDistribution")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val status = item.stringOrNull("status")?.takeIf { it.isNotBlank() } ?: continue
+                    val amount = item.intOrNull("amount") ?: continue
+                    if (amount >= 0) statusDist[status] = amount
+                }
+            }
+            AniListResult.Success(
+                AniListCommunityStats(
+                    mediaId = media.intOrNull("id")?.takeIf { it > 0 } ?: id,
+                    averageScore = media.intOrNull("averageScore")?.takeIf { it in 1..100 },
+                    meanScore = media.intOrNull("meanScore")?.takeIf { it in 1..100 },
+                    popularity = media.intOrNull("popularity")?.takeIf { it >= 0 },
+                    favourites = media.intOrNull("favourites")?.takeIf { it >= 0 },
+                    scoreDistribution = scoreDist,
+                    statusDistribution = statusDist,
+                    topReviews = parseReviews(
+                        media.objectOrNull("reviews")?.arrayOrNull("nodes"),
+                    ),
+                ),
+            )
+        }
+    }
+
+    /** Reviews públicas do anime, mais votadas primeiro. Somente leitura. */
+    suspend fun communityReviews(id: Int, limit: Int = 8): AniListResult<List<AniListCommunityReview>> {
+        require(id > 0) { "AniList ID must be positive." }
+        require(limit in 1..20) { "AniList result limit must be between 1 and 20." }
+        val gql = """
+            query CommunityReviews(${'$'}mediaId: Int, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                reviews(mediaId: ${'$'}mediaId, sort: [RATING_DESC]) {
+                  id summary score rating ratingAmount user { name }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(
+            gql,
+            JSONObject().put("mediaId", id).put("perPage", limit),
+        ) { data ->
+            AniListResult.Success(
+                parseReviews(data.objectOrNull("Page")?.arrayOrNull("reviews")),
+            )
+        }
+    }
+
+    /**
+     * Discussões do fórum ligadas ao anime, mais ativas primeiro. Com
+     * episódio, busca textual "Episode N" (não há campo estruturado) e o
+     * filtro fino do título é feito por quem chama. Somente leitura.
+     */
+    suspend fun communityThreads(
+        id: Int,
+        episode: Int? = null,
+        limit: Int = 15,
+    ): AniListResult<List<AniListCommunityThread>> {
+        require(id > 0) { "AniList ID must be positive." }
+        require(limit in 1..25) { "AniList result limit must be between 1 and 25." }
+        require(episode == null || episode in 1..5000) { "Episode out of range." }
+        val gql = """
+            query CommunityThreads(${'$'}mediaId: Int, ${'$'}perPage: Int, ${'$'}search: String, ${'$'}sort: [ThreadSort]) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                threads(mediaCategoryId: ${'$'}mediaId, search: ${'$'}search, sort: ${'$'}sort) {
+                  id title replyCount viewCount likeCount user { name }
+                  categories { name }
+                }
+              }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("mediaId", id).put("perPage", limit)
+            .put("sort", JSONArray(listOf(if (episode != null) "SEARCH_MATCH" else "REPLIED_AT_DESC")))
+        episode?.let { variables.put("search", "Episode $it") }
+        return execute(gql, variables) { data ->
+            val arr = data.objectOrNull("Page")?.arrayOrNull("threads")
+            val threads = buildList {
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val title = item.stringOrNull("title")?.takeIf { it.isNotBlank() } ?: continue
+                    val categories = item.arrayOrNull("categories")
+                    add(
+                        AniListCommunityThread(
+                            id = item.intOrNull("id")?.takeIf { it > 0 },
+                            title = title.take(200),
+                            replyCount = item.intOrNull("replyCount")?.takeIf { it >= 0 },
+                            viewCount = item.intOrNull("viewCount")?.takeIf { it >= 0 },
+                            userName = item.objectOrNull("user")?.stringOrNull("name")
+                                ?.takeIf { it.isNotBlank() },
+                            categories = buildList {
+                                if (categories != null) for (j in 0 until categories.length()) {
+                                    categories.optJSONObject(j)?.stringOrNull("name")
+                                        ?.takeIf { it.isNotBlank() }?.let(::add)
+                                }
+                            },
+                        ),
+                    )
+                }
+            }
+            AniListResult.Success(threads)
+        }
+    }
+
+    /**
+     * Feed público de atividades: do anime (id) ou geral (id nulo). Só
+     * atividade de lista e texto público — mensagem entre usuários fica
+     * fora de propósito. Somente leitura, sem conta.
+     */
+    suspend fun communityActivities(
+        id: Int? = null,
+        limit: Int = 8,
+    ): AniListResult<List<AniListCommunityActivity>> {
+        require(id == null || id > 0) { "AniList ID must be positive." }
+        require(limit in 1..20) { "AniList result limit must be between 1 and 20." }
+        val gql = if (id != null) """
+            query CommunityActivities(${'$'}mediaId: Int, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                activities(mediaId: ${'$'}mediaId, type: MEDIA_LIST, sort: [ID_DESC]) {
+                  ... on ListActivity {
+                    id status progress user { name }
+                    media { title { romaji english } }
+                  }
+                }
+              }
+            }
+        """.trimIndent() else """
+            query CommunityFeed(${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                activities(type_in: [MEDIA_LIST, TEXT], sort: [ID_DESC]) {
+                  ... on ListActivity {
+                    id status progress user { name }
+                    media { title { romaji english } }
+                  }
+                  ... on TextActivity {
+                    id text(asHtml: false) user { name }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("perPage", limit)
+        id?.let { variables.put("mediaId", it) }
+        return execute(gql, variables) { data ->
+            val arr = data.objectOrNull("Page")?.arrayOrNull("activities")
+            val activities = buildList {
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val userName = item.objectOrNull("user")?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() } ?: continue
+                    val mediaTitle = item.objectOrNull("media")?.objectOrNull("title")
+                    add(
+                        AniListCommunityActivity(
+                            userName = userName.take(60),
+                            status = item.stringOrNull("status")?.takeIf { it.isNotBlank() },
+                            progress = item.stringOrNull("progress")?.takeIf { it.isNotBlank() },
+                            mediaTitle = (mediaTitle?.stringOrNull("english")
+                                ?: mediaTitle?.stringOrNull("romaji"))
+                                ?.takeIf { it.isNotBlank() }?.take(120),
+                            text = item.stringOrNull("text")?.takeIf { it.isNotBlank() }?.take(300),
+                            id = item.intOrNull("id")?.takeIf { it > 0 },
+                        ),
+                    )
+                }
+            }
+            AniListResult.Success(activities)
+        }
+    }
+
+
+    /** Fórum geral do AniList: tópicos mais movimentados. Somente leitura. */
+    suspend fun communityForumGeneral(limit: Int = 8): AniListResult<List<AniListCommunityThread>> {
+        require(limit in 1..25) { "AniList result limit must be between 1 and 25." }
+        val gql = """
+            query CommunityForumGeneral(${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                threads(sort: [REPLY_COUNT_DESC]) {
+                  id title replyCount viewCount likeCount user { name }
+                  categories { name }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("perPage", limit)) { data ->
+            AniListResult.Success(parseThreads(data.objectOrNull("Page")?.arrayOrNull("threads")))
+        }
+    }
+
+    /** Comentários públicos de um tópico do fórum. Somente leitura. */
+    suspend fun communityThreadComments(
+        threadId: Int,
+        limit: Int = 8,
+    ): AniListResult<List<AniListCommunityComment>> {
+        require(threadId > 0) { "Thread ID must be positive." }
+        require(limit in 1..20) { "AniList result limit must be between 1 and 20." }
+        val gql = """
+            query CommunityThreadComments(${'$'}threadId: Int, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                threadComments(threadId: ${'$'}threadId) {
+                  comment(asHtml: false) likeCount user { name }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(
+            gql,
+            JSONObject().put("threadId", threadId).put("perPage", limit),
+        ) { data ->
+            val arr = data.objectOrNull("Page")?.arrayOrNull("threadComments")
+            AniListResult.Success(buildList {
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val comment = item.stringOrNull("comment")?.takeIf { it.isNotBlank() } ?: continue
+                    add(
+                        AniListCommunityComment(
+                            comment = comment.take(500),
+                            likeCount = item.intOrNull("likeCount")?.takeIf { it >= 0 },
+                            userName = item.objectOrNull("user")?.stringOrNull("name")
+                                ?.takeIf { it.isNotBlank() },
+                        ),
+                    )
+                }
+            })
+        }
+    }
+
+    /**
+     * Detalhe de um topico do forum por id (aba interna, frente
+     * 5/10): corpo com teto no parse, somente leitura, sem conta.
+     * Topico inexistente/adulto => Success(null), nunca dado inventado.
+     */
+    suspend fun communityThread(
+        threadId: Int,
+    ): AniListResult<AniListCommunityThreadDetail?> {
+        require(threadId > 0) { "Thread ID must be positive." }
+        val gql = """
+            query CommunityThread(${'$'}id: Int) {
+              Thread(id: ${'$'}id) {
+                id title body replyCount viewCount
+                user { name } categories { name }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", threadId)) { data ->
+            val item = data.objectOrNull("Thread")
+                ?: return@execute AniListResult.Success(null)
+            val title = item.stringOrNull("title")
+                ?.takeIf { it.isNotBlank() }
+                ?: return@execute AniListResult.Success(null)
+            val categories = item.arrayOrNull("categories")
+            AniListResult.Success(
+                AniListCommunityThreadDetail(
+                    id = item.intOrNull("id")?.takeIf { it > 0 }
+                        ?: threadId,
+                    title = title.take(200),
+                    body = item.stringOrNull("body")
+                        ?.take(6000).orEmpty(),
+                    replyCount = item.intOrNull("replyCount")
+                        ?.takeIf { it >= 0 },
+                    viewCount = item.intOrNull("viewCount")
+                        ?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")
+                        ?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                    categories = buildList {
+                        if (categories != null) {
+                            for (j in 0 until categories.length()) {
+                                categories.optJSONObject(j)
+                                    ?.stringOrNull("name")
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let(::add)
+                            }
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    /** Detalhe de uma review por id (aba interna). Somente leitura. */
+    suspend fun communityReview(
+        reviewId: Int,
+    ): AniListResult<AniListCommunityReviewDetail?> {
+        require(reviewId > 0) { "Review ID must be positive." }
+        val gql = """
+            query CommunityReview(${'$'}id: Int) {
+              Review(id: ${'$'}id) {
+                id summary body score rating ratingAmount
+                mediaId user { name }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject().put("id", reviewId)) { data ->
+            val item = data.objectOrNull("Review")
+                ?: return@execute AniListResult.Success(null)
+            val summary = item.stringOrNull("summary")
+                ?.takeIf { it.isNotBlank() }
+                ?: return@execute AniListResult.Success(null)
+            AniListResult.Success(
+                AniListCommunityReviewDetail(
+                    id = item.intOrNull("id")?.takeIf { it > 0 }
+                        ?: reviewId,
+                    summary = summary.take(400),
+                    body = item.stringOrNull("body")
+                        ?.take(6000).orEmpty(),
+                    score = item.intOrNull("score")
+                        ?.takeIf { it in 0..100 },
+                    rating = item.intOrNull("rating"),
+                    ratingAmount = item.intOrNull("ratingAmount")
+                        ?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")
+                        ?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                    mediaId = item.intOrNull("mediaId")
+                        ?.takeIf { it > 0 },
+                ),
+            )
+        }
+    }
+
+    private fun parseThreads(arr: JSONArray?): List<AniListCommunityThread> = buildList {
+        if (arr != null) for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val title = item.stringOrNull("title")?.takeIf { it.isNotBlank() } ?: continue
+            val categories = item.arrayOrNull("categories")
+            add(
+                AniListCommunityThread(
+                    id = item.intOrNull("id")?.takeIf { it > 0 },
+                    title = title.take(200),
+                    replyCount = item.intOrNull("replyCount")?.takeIf { it >= 0 },
+                    viewCount = item.intOrNull("viewCount")?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                    categories = buildList {
+                        if (categories != null) for (j in 0 until categories.length()) {
+                            categories.optJSONObject(j)?.stringOrNull("name")
+                                ?.takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    private fun parseReviews(arr: JSONArray?): List<AniListCommunityReview> = buildList {
+        if (arr != null) for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val summary = item.stringOrNull("summary")?.takeIf { it.isNotBlank() } ?: continue
+            add(
+                AniListCommunityReview(
+                    id = item.intOrNull("id")?.takeIf { it > 0 },
+                    summary = summary.take(400),
+                    score = item.intOrNull("score")?.takeIf { it in 0..100 },
+                    rating = item.intOrNull("rating"),
+                    ratingAmount = item.intOrNull("ratingAmount")?.takeIf { it >= 0 },
+                    userName = item.objectOrNull("user")?.stringOrNull("name")
+                        ?.takeIf { it.isNotBlank() },
+                ),
+            )
         }
     }
 
@@ -252,7 +764,7 @@ class ReiAnixAniListClient(
               Media(id: ${'$'}id, type: ANIME, isAdult: false) {
                 isAdult
                 characters(perPage: ${'$'}limit, sort: [ROLE, FAVOURITES_DESC]) {
-                  edges { role node { id name { full } image { medium } } }
+                  edges { role node { id name { full } image { large medium } } }
                 }
               }
             }
@@ -275,13 +787,103 @@ class ReiAnixAniListClient(
                         "SUPPORTING" -> "Secundário"
                         else -> "Figurante"
                     }
-                    val url = validReiAnixArtworkHttpUrl(
-                        character.optJSONObject("image")?.optString("medium")
-                    )
-                    add(ReiAnixAnimeCharacter(characterId, name, role, url))
+                    // AniList nem sempre gera a variante medium do personagem;
+                    // sem o large como reserva a foto some e fica só o nome.
+                    val image = character.optJSONObject("image")
+                    val mediumUrl = validReiAnixArtworkHttpUrl(image?.stringOrNull("medium"))
+                    val largeUrl = validReiAnixArtworkHttpUrl(image?.stringOrNull("large"))
+                    add(ReiAnixAnimeCharacter(
+                        characterId, name, role,
+                        imageUrl = mediumUrl ?: largeUrl,
+                        largeImageUrl = largeUrl?.takeIf { it != mediumUrl },
+                    ))
                 }
             }
             AniListResult.Success(result)
+        }
+    }
+
+    /**
+     * Pacote C Frente A: personagem -> anime (somente leitura).
+     * Character.search no AniList; so o nome digitado sai do
+     * aparelho. Adulto fora na query (isAdult nas midias e
+     * filtro no parse); quem ranqueia nome/papel/popularidade
+     * e ReiPacoteCSlotsParser.rankCharacterMedia.
+     */
+    suspend fun searchCharacterAnime(
+        name: String,
+        limit: Int = 5,
+    ): AniListResult<List<ReiAnixCharacterAnimeHit>> {
+        val query = name.trim().take(80)
+        if (query.isEmpty() || limit !in 1..10) {
+            return AniListResult.Failure(
+                AniListError.InvalidRequest(
+                    "Invalid character search request",
+                ),
+            )
+        }
+        val gql = """
+            query CharacterAnime(${'$'}search: String, ${'$'}perPage: Int) {
+              Page(page: 1, perPage: ${'$'}perPage) {
+                characters(search: ${'$'}search, sort: FAVOURITES_DESC) {
+                  id
+                  name { full alternative }
+                  media(perPage: 10, sort: POPULARITY_DESC, type: ANIME) {
+                    edges {
+                      characterRole
+                      node { $MEDIA_FIELDS }
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(
+            gql,
+            JSONObject().put("search", query).put("perPage", limit),
+        ) { data ->
+            val characters = data.objectOrNull("Page")
+                ?.arrayOrNull("characters")
+                ?: return@execute AniListResult.Failure(
+                    AniListError.InvalidResponse(
+                        "Missing characters array in AniList response",
+                    ),
+                )
+            val hits = ArrayList<ReiAnixCharacterAnimeHit>()
+            for (i in 0 until characters.length()) {
+                val character = characters.optJSONObject(i)
+                    ?: continue
+                val nameObj = character.optJSONObject("name")
+                val full = nameObj?.optString("full")
+                    ?.takeIf { it.isNotBlank() } ?: continue
+                val aliases = buildList {
+                    val alt = nameObj?.optJSONArray("alternative")
+                    if (alt != null) {
+                        for (j in 0 until alt.length()) {
+                            alt.optString(j)
+                                .takeIf { it.isNotBlank() }
+                                ?.let { add(it) }
+                        }
+                    }
+                }
+                val edges = character.optJSONObject("media")
+                    ?.optJSONArray("edges") ?: continue
+                for (j in 0 until edges.length()) {
+                    val edge = edges.optJSONObject(j) ?: continue
+                    val node = edge.optJSONObject("node")
+                        ?: continue
+                    if (node.optBoolean("isAdult", false)) continue
+                    val anime = parseAnime(node) ?: continue
+                    hits += ReiAnixCharacterAnimeHit(
+                        characterName = full,
+                        characterAliases = aliases,
+                        role = edge.optString("characterRole")
+                            .takeIf { it.isNotBlank() },
+                        anime = anime,
+                    )
+                }
+            }
+            AniListResult.Success(hits)
         }
     }
 
@@ -298,7 +900,7 @@ class ReiAnixAniListClient(
                   edges {
                     node { id image { large } }
                     voiceActorRoles(language: null) {
-                      voiceActor { id name { full } image { medium } languageV2 }
+                      voiceActor { id name { full } image { large medium } languageV2 }
                     }
                   }
                 }
@@ -324,8 +926,12 @@ class ReiAnixAniListClient(
                             val name = actor.optJSONObject("name")?.stringOrNull("full")
                                 ?.takeIf { it.isNotBlank() } ?: continue
                             val language = actor.stringOrNull("languageV2")?.trim()?.takeIf { it.isNotEmpty() }
+                            val actorImage = actor.optJSONObject("image")
+                            val actorMedium = validReiAnixArtworkHttpUrl(actorImage?.stringOrNull("medium"))
+                            val actorLarge = validReiAnixArtworkHttpUrl(actorImage?.stringOrNull("large"))
                             add(ReiAnixVoiceActor(actorId, name, language,
-                                validReiAnixArtworkHttpUrl(actor.optJSONObject("image")?.stringOrNull("medium"))))
+                                imageUrl = actorMedium ?: actorLarge,
+                                largeImageUrl = actorLarge?.takeIf { it != actorMedium }))
                         }
                     }.distinctBy { it.id }.sortedBy {
                         when (it.language?.lowercase(Locale.ROOT)) {
@@ -419,8 +1025,14 @@ class ReiAnixAniListClient(
     ): AniListResult<T> {
         val response = try {
             requestMutex.withLock {
+                val cooldownWait = cooldownUntilMs - System.currentTimeMillis()
+                if (cooldownWait > 0L) {
+                    return AniListResult.Failure(
+                        AniListError.RateLimited((cooldownWait + 999L) / 1000L),
+                    )
+                }
                 val now = System.currentTimeMillis()
-                val wait = (lastRequestAtMs + minimumRequestIntervalMs - now).coerceAtLeast(0L)
+                val wait = (lastRequestAtMs + maxOf(minimumRequestIntervalMs, learnedIntervalMs) - now).coerceAtLeast(0L)
                 if (wait > 0L) delay(wait)
                 lastRequestAtMs = System.currentTimeMillis()
                 // Keep the lock through the HTTP call so concurrent callers cannot
@@ -439,8 +1051,27 @@ class ReiAnixAniListClient(
             return AniListResult.Failure(AniListError.InvalidResponse(error.message ?: "Request failed"))
         }
 
+        // Aprende o teto declarado (30/min degradado, 90/min normal)
+        // e, se a janela esgotou, pausa ate o reset anunciado.
+        response.rateLimitPerMinute?.takeIf { it > 0 }?.let { limit ->
+            learnedIntervalMs = (60_000L + limit - 1) / limit
+        }
+        if (response.rateLimitRemaining == 0) {
+            response.rateLimitResetEpochSeconds?.let { reset ->
+                val until = reset * 1000L
+                if (until > cooldownUntilMs) cooldownUntilMs = until
+            }
+        }
         if (response.statusCode == 429) {
-            return AniListResult.Failure(AniListError.RateLimited(response.retryAfterSeconds))
+            // 429 sem Retry-After nao e passe livre pra repetir na
+            // hora: pausa padrao de 60s (janela do AniList) e o
+            // numero vai pro usuario/gateway esperar sozinho.
+            val pauseSeconds = response.retryAfterSeconds?.takeIf { it > 0 } ?: 60L
+            cooldownUntilMs = maxOf(
+                cooldownUntilMs,
+                System.currentTimeMillis() + pauseSeconds * 1000L,
+            )
+            return AniListResult.Failure(AniListError.RateLimited(pauseSeconds))
         }
         if (response.statusCode !in 200..299) {
             return AniListResult.Failure(AniListError.Http(response.statusCode))
@@ -530,13 +1161,17 @@ class ReiAnixAniListClient(
             episodes = episodes,
             status = media.stringOrNull("status").nonBlankOrNull(),
             averageScore = averageScore,
+            // seq15: popularidade p/ faixa/ordem crescente.
+            popularity = media.intOrNull("popularity")?.takeIf { it >= 0 },
             durationMinutes = duration,
             season = media.stringOrNull("season").nonBlankOrNull(),
             seasonYear = seasonYear,
             genres = genres,
             coverLargeUrl = validReiAnixArtworkHttpUrl(cover?.stringOrNull("large").nonBlankOrNull()),
             coverExtraLargeUrl = validReiAnixArtworkHttpUrl(cover?.stringOrNull("extraLarge").nonBlankOrNull()),
-            bannerUrl = media.stringOrNull("bannerImage").nonBlankOrNull(),
+            // Mesmo critério das capas: banner cleartext/inválido não pode
+            // ocupar o lugar de uma variante utilizável nos detalhes.
+            bannerUrl = validReiAnixArtworkHttpUrl(media.stringOrNull("bannerImage").nonBlankOrNull()),
             studios = studioNames,
             repairRelations = media.objectOrNull("relations")?.arrayOrNull("edges")?.let { edges ->
                 buildList {
@@ -578,7 +1213,7 @@ class ReiAnixAniListClient(
         """
         private const val MEDIA_FIELDS = """
             id isAdult title { romaji english native } synonyms
-            description(asHtml: false) format episodes duration status averageScore season seasonYear
+            description(asHtml: false) format episodes duration status averageScore popularity season seasonYear
             genres coverImage { large extraLarge } bannerImage
             studios(isMain: true) { nodes { name } }
         """
@@ -590,6 +1225,17 @@ data class ReiAnixAnimeCharacter(
     val name: String,
     val role: String,
     val imageUrl: String?,
+    /** Variante large, tentada quando a medium falha ao carregar. */
+    val largeImageUrl: String? = null,
+)
+
+/** Pacote C Frente A: um anime onde o personagem aparece. */
+data class ReiAnixCharacterAnimeHit(
+    val characterName: String,
+    val characterAliases: List<String> = emptyList(),
+    /** MAIN / SUPPORTING / BACKGROUND (cru do AniList). */
+    val role: String? = null,
+    val anime: AniListAnime,
 )
 
 data class ReiAnixVoiceActor(
@@ -597,6 +1243,8 @@ data class ReiAnixVoiceActor(
     val name: String,
     val language: String?,
     val imageUrl: String?,
+    /** Variante large, tentada quando a medium falha ao carregar. */
+    val largeImageUrl: String? = null,
 )
 
 data class ReiAnixCharacterVoiceCast(
@@ -637,6 +1285,8 @@ data class AniListAnime(
     val coverExtraLargeUrl: String?,
     val bannerUrl: String?,
     val studios: List<String>,
+    // seq15: usuarios com o titulo na lista (AniList); null = sem dado.
+    val popularity: Int? = null,
     // Null means relations were not requested; an empty list is a known result.
     val repairRelations: List<AniListRepairRelation>? = null,
 ) {
@@ -647,6 +1297,77 @@ data class AniListAnime(
     val preferredTitle: String
         get() = titleEnglish ?: titleRomaji ?: titleNative ?: synonyms.firstOrNull().orEmpty()
 }
+
+
+/** Comunidade AniList (somente leitura, sem conta): DTOs públicos. */
+data class AniListCommunityReview(
+    val summary: String,
+    val score: Int?,
+    val rating: Int?,
+    val ratingAmount: Int?,
+    val userName: String?,
+    val id: Int? = null,
+)
+
+/** Detalhe por id pra aba interna (corpo ja com teto no parse). */
+data class AniListCommunityThreadDetail(
+    val id: Int,
+    val title: String,
+    val body: String,
+    val replyCount: Int?,
+    val viewCount: Int?,
+    val userName: String?,
+    val categories: List<String>,
+)
+
+data class AniListCommunityReviewDetail(
+    val id: Int,
+    val summary: String,
+    val body: String,
+    val score: Int?,
+    val rating: Int?,
+    val ratingAmount: Int?,
+    val userName: String?,
+    val mediaId: Int?,
+)
+
+data class AniListCommunityThread(
+    val id: Int?,
+    val title: String,
+    val replyCount: Int?,
+    val viewCount: Int?,
+    val userName: String?,
+    val categories: List<String>,
+)
+
+data class AniListCommunityComment(
+    val comment: String,
+    val likeCount: Int?,
+    val userName: String?,
+)
+
+data class AniListCommunityActivity(
+    val userName: String,
+    val status: String?,
+    val progress: String?,
+    val mediaTitle: String?,
+    val text: String?,
+    val id: Int? = null,
+)
+
+data class AniListCommunityStats(
+    val mediaId: Int,
+    val averageScore: Int?,
+    val meanScore: Int?,
+    val popularity: Int?,
+    val favourites: Int?,
+    val scoreDistribution: Map<Int, Int>,
+    val statusDistribution: Map<String, Int>,
+    val topReviews: List<AniListCommunityReview>,
+)
+
+/** Closed sort set for discovery; user text never becomes a sort value. */
+enum class AniListDiscoverSort { POPULARITY_DESC, SCORE_DESC, TRENDING_DESC }
 
 sealed interface AniListResult<out T> {
     data class Success<T>(val value: T) : AniListResult<T>
@@ -666,6 +1387,9 @@ data class AniListHttpResponse(
     val statusCode: Int,
     val body: String,
     val retryAfterSeconds: Long? = null,
+    val rateLimitPerMinute: Int? = null,
+    val rateLimitRemaining: Int? = null,
+    val rateLimitResetEpochSeconds: Long? = null,
 )
 
 fun interface AniListTransport {
@@ -703,8 +1427,27 @@ class HttpUrlConnectionAniListTransport(
                 val code = activeConnection.responseCode
                 val stream = if (code in 200..299) activeConnection.inputStream else activeConnection.errorStream
                 val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val retryAfter = activeConnection.getHeaderField("Retry-After")?.toLongOrNull()
-                AniListHttpResponse(code, responseBody, retryAfter)
+                val retryAfterHeader = activeConnection.getHeaderField("Retry-After")
+                val retryAfter = retryAfterHeader?.toLongOrNull()
+                    ?: retryAfterHeader?.let { header ->
+                        runCatching {
+                            val at = java.time.ZonedDateTime.parse(
+                                header,
+                                java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+                            ).toInstant().toEpochMilli()
+                            ((at - System.currentTimeMillis()) / 1000L)
+                                .coerceAtLeast(0L)
+                        }.getOrNull()
+                    }
+                AniListHttpResponse(
+                    code, responseBody, retryAfter,
+                    rateLimitPerMinute = activeConnection
+                        .getHeaderField("X-RateLimit-Limit")?.toIntOrNull(),
+                    rateLimitRemaining = activeConnection
+                        .getHeaderField("X-RateLimit-Remaining")?.toIntOrNull(),
+                    rateLimitResetEpochSeconds = activeConnection
+                        .getHeaderField("X-RateLimit-Reset")?.toLongOrNull(),
+                )
             } finally {
                 connection?.disconnect()
             }

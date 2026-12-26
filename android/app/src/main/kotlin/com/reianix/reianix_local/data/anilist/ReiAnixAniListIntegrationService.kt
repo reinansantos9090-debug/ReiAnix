@@ -361,6 +361,38 @@ class ReiAnixAniListIntegrationService(
     }
 
     /**
+     * Read-only discovery for recommendations (Rei IA). Same settings gate as
+     * search(); never creates a local row, association or artwork download.
+     */
+    suspend fun discover(
+        genre: String?,
+        sort: AniListDiscoverSort = AniListDiscoverSort.POPULARITY_DESC,
+        limit: Int = 10,
+        maxEpisodes: Int? = null,
+        // seq15: faixa de popularidade repassada ao client.
+        popularityLesser: Int? = null,
+        popularityGreater: Int? = null,
+        tags: List<String> = emptyList(),
+        avoidTags: List<String> = emptyList(),
+    ): AniListResult<List<AniListAnime>> {
+        if (!isAniListEnabled()) {
+            return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
+        }
+        return client.discoverAnime(genre, sort, limit, maxEpisodes, popularityLesser, popularityGreater, tags, avoidTags)
+    }
+
+    /** Read-only AniList recommendations for a seed (Rei IA), same gate. */
+    suspend fun recommended(seedId: Int, limit: Int = 20): AniListResult<List<AniListAnime>> {
+        if (!isAniListEnabled()) {
+            return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
+        }
+        if (seedId <= 0) {
+            return AniListResult.Failure(AniListError.InvalidRequest("AniList ID must be positive."))
+        }
+        return client.recommendedAnime(seedId, limit)
+    }
+
+    /**
      * Read-only lookup for a remote catalogue result. It never creates a local
      * anime row or association; persistence remains an explicit user/domain action.
      */
@@ -373,6 +405,72 @@ class ReiAnixAniListIntegrationService(
         }
         return client.getAnime(anilistId)
     }
+
+
+    /**
+     * Comunidade AniList somente leitura (nota/reviews/fórum/feed), mesmo
+     * gate dos Ajustes que search/discover. Sem conta, sem mutation: só o
+     * id público do anime sai do aparelho.
+     */
+    suspend fun communityStats(anilistId: Int) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityStats(anilistId)
+
+    suspend fun communityReviews(anilistId: Int, limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityReviews(anilistId, limit)
+
+    suspend fun communityThreads(anilistId: Int, episode: Int? = null, limit: Int = 15) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityThreads(anilistId, episode, limit)
+
+    suspend fun communityActivities(anilistId: Int? = null, limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (anilistId != null && anilistId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList ID must be positive."),
+        ) else client.communityActivities(anilistId, limit)
+
+
+    suspend fun communityForumGeneral(limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else client.communityForumGeneral(limit)
+
+    suspend fun communityThreadComments(threadId: Int, limit: Int = 8) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else client.communityThreadComments(threadId, limit)
+
+    /** Detalhe por id da aba interna (frente 5/10), mesmo gate. */
+    suspend fun communityThread(threadId: Int) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (threadId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("Thread ID must be positive."),
+        ) else client.communityThread(threadId)
+
+    suspend fun communityReview(reviewId: Int) =
+        if (!isAniListEnabled()) AniListResult.Failure(
+            AniListError.InvalidRequest("AniList integration is disabled in settings."),
+        ) else if (reviewId <= 0) AniListResult.Failure(
+            AniListError.InvalidRequest("Review ID must be positive."),
+        ) else client.communityReview(reviewId)
+
+    /** Traduz texto público da comunidade com o localizador já existente
+     * das sinopses (cache + cota). Falha vira null: quem chama mostra o
+     * original rotulado, nunca inventa tradução. */
+    suspend fun translateCommunityText(text: String, targetLanguage: String = "pt-BR"): String? =
+        descriptionLocalizer?.localizeTo(text, targetLanguage)
 
     /** Exact ID lookup; remote titles are never used to invent or select a local record. */
     suspend fun findLocalAnimeIdsByAniListId(anilistId: Int): List<Long> {
@@ -1986,7 +2084,7 @@ class ReiAnixAniListIntegrationService(
         if (isAniListEnabled()) client.getHomeRanks(ids)
         else AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled."))
 
-    private suspend fun isAniListEnabled(): Boolean =
+    internal suspend fun isAniListEnabled(): Boolean =
         settingEnabled("metadata.anilist_enabled", defaultValue = true)
 
     private suspend fun settingEnabled(key: String, defaultValue: Boolean): Boolean =

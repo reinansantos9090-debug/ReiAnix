@@ -1,0 +1,2790 @@
+package com.reianix.reianix_local.data.reiia
+
+import com.reianix.reianix_local.ReiAnixAppDependencies
+import com.reianix.reianix_local.data.anilist.AniListAnime
+import com.reianix.reianix_local.data.anilist.AniListDiscoverSort
+import com.reianix.reianix_local.data.anilist.AniListError
+import com.reianix.reianix_local.data.anilist.AniListResult
+import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
+import com.reianix.reianix_local.data.artwork.reiCardCoverChain
+import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
+import com.reianix.reianix_local.data.catalog.ReiAnixCatalogResult
+import com.reianix.reianix_local.data.catalog.ReiAnixKitsuCatalogProvider
+import com.reianix.reianix_local.data.sqlite.ReiAnixAnimeRecord
+import com.reianix.reianix_local.data.sqlite.ReiAnixEpisodeRecord
+import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryQueryResult
+import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
+import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.roundToInt
+
+
+// Curtinho = obra curta, nao temporada curta de franquia longa
+// (print 10732: Bleach TYBW 13ep e MHA chamados de curto).
+internal fun reiFranchiseKey(title: String): String {
+    var t = Normalizer.normalize(title.lowercase(), Normalizer.Form.NFD)
+        .replace("\\p{M}+".toRegex(), "")
+        .replace("[^a-z0-9 ]".toRegex(), " ")
+    t = t.replace(
+        Regex("\\b(season|part|cour|final|thousand year blood war|tybw)\\b.*"),
+        " ",
+    ).replace(Regex("\\b(2nd|3rd|4th|5th|6th|7th|ii|iii|iv)\\b.*"), " ")
+    return t.trim().replace(Regex("\\s+"), " ")
+        .split(" ").take(4).joinToString(" ")
+}
+internal fun reiIsLongFranchiseSeason(title: String): Boolean {
+    val t = reiFranchiseKey(title)
+    val full = Normalizer.normalize(title.lowercase(), Normalizer.Form.NFD)
+        .replace("\\p{M}+".toRegex(), "")
+    val longFranchises = listOf(
+        "bleach", "naruto", "boruto", "one piece", "dragon ball",
+        "boku no hero", "my hero academia", "black clover",
+        "fairy tail", "gintama", "hunter x hunter", "jojo",
+        "pokemon", "detective conan", "doraemon", "yu gi oh",
+        "digimon", "inuyasha", "saint seiya", "sailor moon",
+        "shingeki no kyojin", "attack on titan", "kimetsu no yaiba",
+        "jujutsu kaisen", "spy x family", "mob psycho",
+    )
+    if (longFranchises.any { t.startsWith(it) || full.contains(it) }) return true
+    // Temporada/parte posterior: total da franquia passa do curtinho.
+    return Regex("\\b(2nd|3rd|4th|5th|6th|7th|season [2-9]|part [2-9]|cour [2-9]|final season)\\b")
+        .containsMatchIn(full)
+}
+
+data class AiCounts(
+    val animes: Int, val availableEpisodes: Int, val favorites: Int,
+    val watching: Int, val scanInProgress: Boolean,
+)
+
+data class AiContinueItem(val card: AiAnimeCard, val where: String)
+data class AiDetails(
+    val card: AiAnimeCard, val synopsis: String?, val statusLabel: String?,
+    val personalRating: String?, val available: Int, val watched: Int,
+    val remaining: Int, val nextLabel: String?, val missingNumbers: List<String>,
+    val seasons: List<Int>,
+)
+data class AiFavorites(val cards: List<AiAnimeCard>, val collections: List<Pair<String, Int>>)
+data class AiCollector(
+    val level: Int, val xp: Int, val xpToNext: Int,
+    val unlocked: Int, val total: Int, val next: List<String>,
+    val episodesCompleted: Int, val animesCompleted: Int,
+)
+
+
+/** Comunidade AniList (somente leitura): o que o Rei resume no chat. */
+data class AiCommunityReview(val summary: String, val score: Int?, val userName: String?, val translated: Boolean = false, val id: Int? = null)
+
+/** Detalhe por id da aba interna (frente 5/10), ja limpo/traduzido. */
+data class AiCommunityThreadDetail(
+    val id: Int, val title: String, val body: String,
+    val replyCount: Int?, val userName: String?,
+    val comments: List<AiCommunityComment>,
+    val commentsUnavailable: Boolean = false,
+    val translated: Boolean = false,
+    // frente3 pt-BR: flag por campo — titulo pt nao some
+    // porque o corpo nao traduziu, e vice-versa.
+    val titleTranslated: Boolean = translated,
+    val bodyTranslated: Boolean = translated,
+)
+data class AiCommunityReviewDetail(
+    val id: Int, val summary: String, val body: String,
+    val score: Int?, val userName: String?, val mediaId: Int?,
+    val translated: Boolean = false,
+    val summaryTranslated: Boolean = translated,
+    val bodyTranslated: Boolean = translated,
+)
+// translated = texto já no idioma do usuário (molde local, tradução ou
+// original já nesse idioma). false = original nao traduzido: em pt-BR
+// ele NUNCA sai cru nem rotulado — vira resumo local/abstencao
+// (frente3); o rotulo so resta no caminho en.
+data class AiCommunityThread(
+    val id: Int?, val title: String, val replyCount: Int?, val userName: String?,
+    val translated: Boolean = false,
+)
+data class AiCommunityComment(
+    val comment: String, val userName: String?, val translated: Boolean = false,
+)
+data class AiCommunityComments(
+    val card: AiAnimeCard, val threadTitle: String, val comments: List<AiCommunityComment>,
+    val threadTranslated: Boolean = false,
+    // frente6 resumo pt-BR: id/respostas do topico p/ caixinha
+    // clicavel do resumo (sem id, sem caixinha; nunca link
+    // inventado). Default null mantem fakes/chamadores antigos.
+    val threadId: Int? = null, val replyCount: Int? = null,
+)
+data class AiCommunityActivity(
+    val userName: String, val status: String?, val progress: String?,
+    val mediaTitle: String?, val text: String?, val textTranslated: Boolean = true,
+    val id: Int? = null,
+)
+data class AiCommunityStats(
+    val card: AiAnimeCard, val averageScore: Int?, val meanScore: Int?,
+    val popularity: Int?, val favourites: Int?,
+    val scoreDistribution: Map<Int, Int>, val statusDistribution: Map<String, Int>,
+    val topReviews: List<AiCommunityReview>,
+)
+data class AiCommunityReviews(val card: AiAnimeCard, val reviews: List<AiCommunityReview>)
+data class AiCommunityThreads(val card: AiAnimeCard, val threads: List<AiCommunityThread>)
+data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommunityActivity>)
+
+/** Personagem AniList p/ factual (frente1 protagonista seq10):
+ * role ja vem pt do client ("Principal"/"Secundário"/"Figurante",
+ * de MAIN/SUPPORTING/BACKGROUND, sort ROLE+FAVOURITES_DESC). */
+data class AiPersonagem(val name: String, val role: String, val fonte: String = "AniList")
+
+/** Pacote C Frente A: personagem -> anime resolvido no AniList. */
+data class AiPersonagemAnime(
+    val characterName: String,
+    val role: String?,
+    val card: AiAnimeCard,
+)
+
+/**
+ * As 7 consultas internas somente leitura da fase 1 (juiz §6), mais a
+ * consulta externa somente leitura ao AniList (busca/recomendação), que usa
+ * o serviço AniList existente do ReiAnix e só envia o termo ou o gênero
+ * pedido — biblioteca, histórico e dados pessoais nunca saem do aparelho.
+ * Interface
+ * interna do código local.
+ * Nenhuma função de escrita é alcançável daqui; loadJourney() só é chamado
+ * em colecionador(), sob pergunta explícita de conquistas/nível.
+ */
+// pAO: costura minima do harness JVM (ordem agente
+// Rei 0) — Brain depende desta interface, gateway real
+// implementa, teste injeta falso deterministico sem
+// rede. Defaults moram na interface (Kotlin proibe
+// repetir default no override); comportamento intacto,
+// nenhuma intencao nova, nenhum treinamento.
+interface ReiIaGateway {
+    suspend fun contagens(): AiResult<AiCounts>
+
+    suspend fun continuarEHistorico(limit: Int = 5): AiResult<List<AiContinueItem>>
+
+    suspend fun buscar(term: String, limit: Int = 6): AiResult<List<AiAnimeCard>>
+
+    suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails>
+
+    // seq22: sinopse pt-BR sem spoiler; null = nao traduzir/inventar.
+    suspend fun sinopsePtBr(card: AiAnimeCard): String? = null
+
+    suspend fun favoritosEColecoes(limit: Int = 8): AiResult<AiFavorites>
+
+    suspend fun recomendar(
+        seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int = REI_DEFAULT_CARDS,
+        excludeLocalIds: Set<Long> = emptySet(), longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(), extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        // R3-A: restrições combinadas filtradas de verdade (ano/nota/
+        // duração numérica/formato); bemAvaliado ordena por nota.
+        bemAvaliado: Boolean = false,
+        // p17: gateway local maxScore — teto da faixa de nota.
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw local params — mesmo contrato do AniList; status
+        // local nao e filtrado aqui (cerebro declara), progresso sim.
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun colecionador(): AiResult<AiCollector>
+
+    suspend fun buscarAniList(
+        term: String,
+        limit: Int = 4,
+        language: String = "pt",
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun recomendarAniList(
+        genre: String?,
+        trending: Boolean = false,
+        shortOnly: Boolean = false,
+        excludeAniListId: Int? = null,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+        scoreSort: Boolean = false,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        // R3-A: ano/nota/duração/formato filtrados no resultado.
+        // p17: discover maxScore — teto da faixa entra na chave.
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw cached params
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+        // seq15: pouco conhecido = faixa de popularidade AniList.
+        poucoConhecido: Boolean = false,
+        // seq42: tag AniList (Mecha/Isekai/School/demografia)
+        // alem do genero; avoidTags = "sem mecha" sem matar
+        // o genero inteiro. Lista fechada do cerebro.
+        tags: List<String> = emptyList(),
+        avoidTags: List<String> = emptyList(),
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun parecidosAniList(
+        seedAniListId: Int,
+        shortOnly: Boolean = false,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+        genre: String? = null,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        // p17: parecidos maxScore — teto da faixa entra na chave.
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw cached params
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>>
+
+    suspend fun comunidadeNota(
+        title: String,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityStats>
+
+    suspend fun comunidadeReviews(
+        title: String,
+        limit: Int = 8,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityReviews>
+
+    suspend fun comunidadeForum(
+        title: String,
+        episode: Int? = null,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityThreads>
+
+    suspend fun comunidadeFeed(
+        title: String?,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiCommunityFeed>
+
+    suspend fun comunidadeForumGeral(language: String = "pt"): AiResult<List<AiCommunityThread>>
+
+    suspend fun comunidadeComentarios(
+        title: String,
+        episode: Int? = null,
+        knownId: Int? = null,
+        language: String = "pt",
+        topicIndex: Int = 0,
+    ): AiResult<AiCommunityComments>
+
+    suspend fun comunidadeComentariosGeral(
+        language: String = "pt",
+        topicIndex: Int = 0,
+    ): AiResult<AiCommunityComments>
+
+    // Aba interna por id (frente 5/10). Default honesto pra nao
+    // quebrar fake/harness existente; gateway real sobrescreve.
+    suspend fun comunidadeTopico(
+        threadId: Int,
+        language: String = "pt",
+    ): AiResult<AiCommunityThreadDetail> = AiResult.Failure(
+        "Não consegui abrir esse tópico agora. Tenta de novo em instantes.",
+    )
+
+    suspend fun comunidadeComentariosTopico(
+        threadId: Int,
+        language: String = "pt",
+    ): AiResult<List<AiCommunityComment>> = AiResult.Failure(
+        "Não consegui carregar os comentários agora.",
+    )
+
+    suspend fun comunidadeReview(
+        reviewId: Int,
+        language: String = "pt",
+    ): AiResult<AiCommunityReviewDetail> = AiResult.Failure(
+        "Não consegui abrir essa review agora. Tenta de novo em instantes.",
+    )
+
+    suspend fun comunidadeCabecalho(
+        mediaId: Int,
+        language: String = "pt",
+    ): AiResult<AiAnimeCard> = AiResult.Failure(
+        "Não consegui carregar o anime agora. Tenta de novo em instantes.",
+    )
+
+    // Personagens por id AniList (frente1 protagonista).
+    // Default honesto p/ nao quebrar fake/harness existente;
+    // gateway real sobrescreve reusando o characterCache.
+    suspend fun personagensAniList(
+        aniListId: Int,
+        limit: Int = 8,
+        tituloFallback: String? = null,
+    ): AiResult<List<AiPersonagem>> = AiResult.Failure(
+        "Não consegui consultar os personagens agora. Tenta de novo em instantes.",
+    )
+
+    // Pacote C Frente A: personagem -> anime (Character.search
+    // AniList, somente leitura). Default honesto p/ fake/harness;
+    // gateway real sobrescreve. So o nome digitado sai daqui.
+    suspend fun buscarAnimeDoPersonagem(
+        name: String,
+        limit: Int = 4,
+    ): AiResult<List<AiPersonagemAnime>> = AiResult.Failure(
+        "Não consegui consultar esse personagem agora. Tenta de novo em instantes.",
+    )
+
+    suspend fun generoFavoritoLocal(): String?
+}
+
+class AiLibraryGateway(
+    private val deps: ReiAnixAppDependencies,
+    private val presentation: () -> ReiAnixLibraryPresentationUiState,
+    private val continueWatching: () -> List<ReiAnixContinueWatchingUiModel>,
+) : ReiIaGateway {
+    // 1) contagens
+    override suspend fun contagens(): AiResult<AiCounts> = guard {
+        val p = presentation()
+        val watching = when (val r = deps.libraryQueryService.searchAnime("", watchingOnly = true, limit = 1)) {
+            is ReiAnixLibraryQueryResult.Success -> r.value.totalCount
+            is ReiAnixLibraryQueryResult.Empty -> 0
+            else -> return@guard AiResult.Failure(UNAVAILABLE)
+        }
+        AiResult.Ok(AiCounts(p.animeCount, p.availableEpisodeCount, p.favoriteCount, watching, p.scanInProgress))
+    }
+
+    // 2) continuar + histórico recente
+    override suspend fun continuarEHistorico(limit: Int): AiResult<List<AiContinueItem>> = guard {
+        val watching = continueWatching().take(limit.coerceIn(1, 10))
+        val records = watching.associate { cw -> cw.animeId to anime(cw.animeId) }
+        val items = watching.map { cw ->
+            val rec = records[cw.animeId]
+            val blocked = rec != null &&
+                ReiAnixAdultArtworkPolicy.blocked(parseGenres(rec.genresJson))
+            val chain = if (blocked || rec == null) emptyList()
+                else reiCardCoverChain(null, rec.coverUrl, rec.bannerUrl)
+            val where = buildString {
+                cw.seasonNumber?.let { append("T").append(it).append(" ") }
+                cw.number?.let { append("E").append(formatNumber(it)) }
+                val remaining = remainingLabel(cw.progressSeconds, cw.durationSeconds)
+                if (remaining != null) append(" · faltam ").append(remaining)
+            }.trim().ifBlank { "Em andamento" }
+            AiContinueItem(
+                AiAnimeCard(
+                    animeId = cw.animeId, title = cw.animeTitle, detail = where,
+                    progressFraction = fraction(cw.progressSeconds, cw.durationSeconds),
+                    // Mesmo criterio do card(): arquivo decodificavel,
+                    // cadeia HTTPS com banner, adulto bloqueado nos dois.
+                    coverPath = listOfNotNull(cw.artwork?.localPath, rec?.coverCache)
+                        .firstOrNull { !blocked && deps.artworkService.isDecodableCoverFile(it) },
+                    coverUrl = chain.firstOrNull(),
+                    coverUrls = chain,
+                    episodes = rec?.episodesCount?.takeIf { it > 0 },
+                ), where,
+            )
+        }
+        if (items.isEmpty()) {
+            // Histórico: episódios reproduzidos recentemente (sem horários crus).
+            when (val r = deps.libraryQueryService.recentlyPlayed(limit.coerceIn(1, 10))) {
+                is ReiAnixLibraryQueryResult.Success -> {
+                    val seen = linkedMapOf<Long, AiContinueItem>()
+                    for (ep in r.value) {
+                        if (ep.animeId in seen) continue
+                        val anime = anime(ep.animeId) ?: continue
+                        val where = "T${ep.season} E${ep.number?.let(::formatNumber) ?: "?"}"
+                        seen[ep.animeId] = AiContinueItem(card(anime, where, fraction(ep.progress, ep.duration)), where)
+                    }
+                    if (seen.isEmpty()) AiResult.Empty("Você ainda não começou nenhum anime por aqui.")
+                    else AiResult.Ok(seen.values.toList())
+                }
+                is ReiAnixLibraryQueryResult.Empty ->
+                    AiResult.Empty("Você ainda não começou nenhum anime por aqui.")
+                else -> AiResult.Failure(UNAVAILABLE)
+            }
+        } else AiResult.Ok(items)
+    }
+
+    // 3) buscar (busca existente + tolerância a apelido/erro sobre títulos locais)
+    override suspend fun buscar(term: String, limit: Int): AiResult<List<AiAnimeCard>> = guard {
+        val clean = term.trim().take(140)
+        if (clean.isBlank()) return@guard AiResult.Empty("Me diz um pedaço do nome que eu procuro na sua biblioteca.")
+        when (val r = deps.libraryQueryService.searchAnime(clean, limit = limit.coerceIn(1, 10))) {
+            is ReiAnixLibraryQueryResult.Success -> {
+                val cards = r.value.animeIds.mapNotNull { anime(it) }.map { card(it) }
+                if (cards.isEmpty()) fuzzy(clean, limit) else AiResult.Ok(cards)
+            }
+            is ReiAnixLibraryQueryResult.Empty -> fuzzy(clean, limit)
+            else -> AiResult.Failure(UNAVAILABLE)
+        }
+    }
+
+    // seq22: premissa pt-BR sem spoiler a partir da sinopse do card.
+    override suspend fun sinopsePtBr(card: AiAnimeCard): String? {
+        val raw = card.detail.orEmpty().substringAfter("Sinopse do AniList (em inglês): ", "")
+            .ifBlank { card.detail.orEmpty().substringAfter("AniList synopsis (in English): ", "") }
+            .ifBlank { card.detail.orEmpty().substringAfter("Sinopse do Kitsu (em inglês): ", "") }
+            .ifBlank { card.detail.orEmpty().substringAfter("Kitsu synopsis (in English): ", "") }
+        if (raw.isBlank()) return null
+        val clean = cleanCommunityText(raw, 320)
+        if (clean.isBlank()) return null
+        if (communityTextInLanguage(clean, "pt")) return clean
+        val translated = runCatching {
+            deps.aniListIntegrationService.translateCommunityText(clean, "pt-BR")
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != clean } ?: return null
+        val out = cleanCommunityText(translated, 320)
+        return out.takeIf { communityTextInLanguage(it, "pt") }
+    }
+
+    // 4) detalhes + progresso
+    override suspend fun detalhesEProgresso(animeId: Long): AiResult<AiDetails> = guard {
+        val anime = anime(animeId) ?: return@guard AiResult.Empty("Esse anime não está mais na sua biblioteca.")
+        val episodes = when (val r = deps.libraryQueryService.episodesForAnime(animeId)) {
+            is ReiAnixLibraryQueryResult.Success -> r.value.filter { it.missing != true }
+            is ReiAnixLibraryQueryResult.Empty -> emptyList()
+            else -> return@guard AiResult.Failure(UNAVAILABLE)
+        }
+        val personal = runCatching { deps.personalAnimeService.load(animeId) }.getOrNull()
+        val watched = episodes.count { isWatched(it) }
+        val next = episodes.firstOrNull { !isWatched(it) }
+        val present = episodes.mapNotNull { it.number?.roundToInt() }.toSet()
+        val max = present.maxOrNull() ?: 0
+        val missing = if (max in 2..500) (1..max).filter { it !in present }.take(12).map { it.toString() }
+            else emptyList()
+        AiResult.Ok(
+            AiDetails(
+                card = card(anime),
+                synopsis = anime.description?.takeIf { it.isNotBlank() }?.take(600),
+                statusLabel = personal?.status?.label,
+                personalRating = personal?.ratingTenths?.let { String.format(Locale("pt", "BR"), "%.1f", it / 10.0) },
+                available = episodes.size, watched = watched,
+                remaining = (episodes.size - watched).coerceAtLeast(0),
+                nextLabel = next?.let { "T${it.season} E${it.number?.let(::formatNumber) ?: "?"}" },
+                missingNumbers = missing,
+                seasons = episodes.map { it.season }.distinct().sorted(),
+            ),
+        )
+    }
+
+    // 5) favoritos + coleções
+    override suspend fun favoritosEColecoes(limit: Int): AiResult<AiFavorites> = guard {
+        val favs = when (val r = deps.personalListService.list()) {
+            is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> r.value
+            else -> return@guard AiResult.Failure(UNAVAILABLE)
+        }
+        val cards = favs.take(limit.coerceIn(1, REI_MAX_CARDS) + 4).mapNotNull { anime(it.animeId) }.take(limit.coerceIn(1, REI_MAX_CARDS))
+            .map { card(it, "Na Minha Lista") }
+        val collections = runCatching { deps.personalCollectionsRepository.load() }
+            .getOrDefault(emptyList()).take(12).map { it.name.take(60) to it.animeIds.size }
+        AiResult.Ok(AiFavorites(cards, collections))
+    }
+
+    // 6) recomendar (recommendLocal com semente e/ou gênero; só biblioteca)
+    override suspend fun recomendar(
+        seedAnimeId: Long?, genre: String?, shortOnly: Boolean, limit: Int,
+        excludeLocalIds: Set<Long>, longOnly: Boolean,
+        avoidGenres: Set<String>, extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
+        // R3-A: restrições combinadas filtradas de verdade (ano/nota/
+        // duração numérica/formato); bemAvaliado ordena por nota.
+        bemAvaliado: Boolean,
+        // p17: gateway local maxScore — teto da faixa de nota.
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?,
+        minEpisodes: Int?, maxEpisodes: Int?,
+        movieOnly: Boolean,
+        // pA: gw local params — mesmo contrato do AniList; status
+        // local nao e filtrado aqui (cerebro declara), progresso sim.
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        if (seedAnimeId != null) {
+            // Semente respeita TODOS os filtros pedidos (gênero composto,
+            // avoid, curto/longo): lote maior e filtro antes do corte;
+            // se zerar, Empty honesto nomeando o filtro (treino50-1 #9).
+            val recs = runCatching { deps.personalAnimeService.recommendLocal(seedAnimeId, cap + excludeLocalIds.size + 40) }
+                .getOrElse { return@guard AiResult.Failure(UNAVAILABLE) }
+            var pairs = recs.filter { it.animeId !in excludeLocalIds && it.animeId != seedAnimeId }
+                .mapNotNull { rec -> anime(rec.animeId)?.let { rec to it } }
+                .filter { (_, rec) ->
+                    (genre.isNullOrBlank() || rec.genresJson?.contains(genre, ignoreCase = true) == true) &&
+                        // pAI: gw local todos — extra
+                        // + extraGenres filtram juntos.
+                        (listOfNotNull(extraGenre) + extraGenres).all { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } &&
+                        avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } &&
+                        // p13: semente respeita restricoes (ano/nota sem
+                        // dado nao passa: nao da pra afirmar que cumpre).
+                        // p17: semente maxScore — teto da faixa tambem.
+                        (yearFrom == null || (rec.year ?: 0) >= yearFrom) &&
+                        (yearTo == null || (rec.year ?: Int.MAX_VALUE) <= yearTo) &&
+                        (minScore == null || (rec.score ?: 0) >= minScore) &&
+                        (maxScore == null || (rec.score ?: Int.MAX_VALUE) <= maxScore)
+                }
+            if (shortOnly || longOnly || minEpisodes != null ||
+                maxEpisodes != null || movieOnly || noMovies || unfinishedOnly ||
+                startedOnly // pC: fetch episodios startedOnly
+            ) {
+                // pA: gw seed intersecta — curto/longo E faixa numerica
+                // E formato E progresso valem juntos, nenhum apaga o
+                // outro (treinopro2-1 #16/#27).
+                pairs = pairs.map { (rec, record) ->
+                    val eps = when (val r = deps.libraryQueryService.episodesForAnime(record.id)) {
+                        is ReiAnixLibraryQueryResult.Success -> r.value.filter { it.missing != true }
+                        else -> emptyList()
+                    }
+                    Triple(rec, record, eps.size to eps.count { isWatched(it) })
+                }.filter {
+                    val count = it.third.first
+                    val watched = it.third.second
+                    (!movieOnly || count == 1) &&
+                        (!noMovies || count != 1) &&
+                        count in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE) &&
+                        (!longOnly || count >= 24) &&
+                        (!shortOnly || count in 1..14) &&
+                        // pG: gw ja terminei semente — unfinished+
+                        // started juntos = progresso completo
+                        // (watched>=count), nao iniciado (qa #3).
+                        (if (unfinishedOnly && startedOnly) {
+                            count > 0 && watched >= count
+                        } else {
+                            (!unfinishedOnly || count == 0 ||
+                                watched < count) &&
+                                (!startedOnly ||
+                                    watched in 1 until count)
+                        })
+                }.map { it.first to it.second }
+            }
+            if (bemAvaliado || minScore != null) {
+                pairs = pairs.sortedByDescending { it.second.score ?: 0 }
+            }
+            val cards = pairs.take(cap).map { (rec, record) -> card(record, rec.reason.take(90)) }
+            return@guard if (cards.isEmpty()) AiResult.Empty(
+                "Não achei parecidos na sua biblioteca" +
+                    (genre?.let { " de $it" } ?: "") +
+                    (extraGenre?.let { " e $it" } ?: "") +
+                    (if (avoidGenres.isNotEmpty()) " sem ${avoidGenres.joinToString(", ")}" else "") +
+                    (if (shortOnly) " curtinhos" else if (longOnly) " longos" else "") + ".",
+            ) else AiResult.Ok(cards)
+        }
+        // pD: hasFilters local — filtros novos contam no pool.
+        // pE: hasFilters completo — started/curto/longo/extra/
+        // avoid tambem ampliam o pool local (juiz J3).
+        val hasFilters = yearFrom != null || yearTo != null ||
+            minScore != null || maxScore != null || minEpisodes != null ||
+            maxEpisodes != null || movieOnly || noMovies ||
+            finishedOnly || releasingOnly || unfinishedOnly ||
+            startedOnly || shortOnly || longOnly ||
+            !extraGenre.isNullOrBlank() || extraGenres.isNotEmpty() ||
+            avoidGenres.isNotEmpty() // pAI: hasFilters local extras
+        val page = when (val r = deps.libraryQueryService.searchAnime(
+            "", genreKey = genre?.takeIf { it.isNotBlank() },
+            limit = if (hasFilters) 200 else 60,
+        )) {
+            is ReiAnixLibraryQueryResult.Success -> r.value.animeIds
+            is ReiAnixLibraryQueryResult.Empty -> return@guard AiResult.Empty(
+                if (genre.isNullOrBlank()) "Sua biblioteca ainda está vazia para eu recomendar."
+                else "Não achei $genre na sua biblioteca.",
+            )
+            else -> return@guard AiResult.Failure(UNAVAILABLE)
+        }
+        var records = page.mapNotNull { anime(it) }.filter { it.id !in excludeLocalIds }
+            // pAI: gw records todos — idem semente.
+            .filter { rec -> (listOfNotNull(extraGenre) + extraGenres).all { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } }
+            .filter { rec -> avoidGenres.none { g -> rec.genresJson?.contains(g, ignoreCase = true) == true } }
+            // p13: ano/nota locais filtrados (sem dado nao passa).
+            // p17: local maxScore filtro — teto da faixa de nota.
+            .filter { rec ->
+                (yearFrom == null || (rec.year ?: 0) >= yearFrom) &&
+                    (yearTo == null || (rec.year ?: Int.MAX_VALUE) <= yearTo) &&
+                    (minScore == null || (rec.score ?: 0) >= minScore) &&
+                    (maxScore == null || (rec.score ?: Int.MAX_VALUE) <= maxScore)
+            }
+        if (shortOnly || longOnly || minEpisodes != null ||
+            maxEpisodes != null || movieOnly || noMovies || unfinishedOnly ||
+            startedOnly // pE: gatilho started local — parei no meio filtra sozinho (J3)
+        ) {
+            // "Curto" = poucos episódios disponíveis, dito assim — sem duração inventada.
+            // pA: gw local intersecta — longo+max30 = 24..30, curtinho
+            // +min10 = 10..14, sem filme exclui episodio unico e
+            // nao-terminado exclui quem ja assistiu tudo (#16/#27).
+            val withCount = records.map { rec ->
+                val eps = when (val r = deps.libraryQueryService.episodesForAnime(rec.id)) {
+                    is ReiAnixLibraryQueryResult.Success -> r.value.filter { it.missing != true }
+                    else -> emptyList()
+                }
+                Triple(rec, eps.size, eps.count { isWatched(it) })
+            }.filter {
+                (!movieOnly || it.second == 1) &&
+                    (!noMovies || it.second != 1) &&
+                    it.second in (minEpisodes ?: 1)..(maxEpisodes ?: Int.MAX_VALUE) &&
+                    (!longOnly || it.second >= 24) &&
+                    (!shortOnly || it.second in 1..14) &&
+                    // pG: gw ja terminei local — idem semente:
+                    // unfinished+started = ja terminou (qa #3).
+                    (if (unfinishedOnly && startedOnly) {
+                        it.second > 0 && it.third >= it.second
+                    } else {
+                        (!unfinishedOnly || it.second == 0 ||
+                            it.third < it.second) &&
+                            (!startedOnly ||
+                                it.third in 1 until it.second)
+                    })
+            }.map { it.first to it.second }.let { filtered ->
+                if (bemAvaliado || minScore != null) {
+                    filtered.sortedByDescending { it.first.score ?: 0 }
+                } else {
+                    filtered.sortedBy { if (longOnly) -it.second else it.second }
+                }
+            }
+            records = withCount.map { it.first }
+            val cards = withCount.take(cap).map { (rec, count) ->
+                card(rec, "$count episódios disponíveis" + (genre?.let { " · $it" } ?: ""))
+            }
+            return@guard if (cards.isEmpty()) AiResult.Empty(
+                "Não achei na sua biblioteca com esses filtros de duração/ano/nota. " +
+                    "Quer que eu afrouxe algum deles?",
+            ) else AiResult.Ok(cards)
+        }
+        val cards = records
+            .sortedWith(
+                if (bemAvaliado || minScore != null) {
+                    compareByDescending<ReiAnixAnimeRecord> { it.score ?: 0 }
+                        .thenBy { it.title.lowercase() }
+                } else {
+                    compareByDescending<ReiAnixAnimeRecord> {
+                        if (!it.coverCache.isNullOrBlank() ||
+                            validReiAnixArtworkHttpUrl(it.coverUrl) != null ||
+                            validReiAnixArtworkHttpUrl(it.bannerUrl) != null
+                        ) 1 else 0
+                    }.thenByDescending { it.score ?: 0 }.thenBy { it.title.lowercase() }
+                },
+            )
+            .take(cap).map { card(it, genre?.let { g -> "Gênero: $g" }) }
+        if (cards.isEmpty()) AiResult.Empty(
+            if (hasFilters) {
+                "Não achei na sua biblioteca com esses filtros de ano/nota. " +
+                    "Quer que eu afrouxe algum deles?"
+            } else "Sua biblioteca ainda está vazia para eu recomendar.",
+        ) else AiResult.Ok(cards)
+    }
+
+    // 7) colecionador — SOMENTE sob pergunta explícita (loadJourney reconcilia
+    // preferências de progressão, mesmo efeito de abrir a tela do Colecionador).
+    override suspend fun colecionador(): AiResult<AiCollector> = guard {
+        val journey = runCatching { deps.collectorJourneyService.loadJourney() }
+            .getOrElse { if (it is CancellationException) throw it; return@guard AiResult.Failure(UNAVAILABLE) }
+        val next = journey.achievements.filter { !it.unlocked && it.target > 0 }
+            .sortedByDescending { it.progress.toDouble() / it.target.toDouble() }
+            .take(3).map { "${it.title.take(60)} (${it.progress}/${it.target})" }
+        AiResult.Ok(
+            AiCollector(
+                journey.level, journey.xp, journey.xpToNext,
+                journey.achievementsUnlocked, journey.achievementsTotal, next,
+                journey.episodesCompleted, journey.animesCompleted,
+            ),
+        )
+    }
+
+    // 8) AniList: busca por nome fora da biblioteca (somente leitura).
+    // Só o termo digitado sai do aparelho. Resultado já na biblioteca é
+    // marcado como tal; nada é adicionado, baixado ou aberto.
+    override suspend fun buscarAniList(
+        term: String,
+        limit: Int,
+        language: String,
+    ): AiResult<List<AiAnimeCard>> =
+        cachedAniList(
+            "search:" + term.trim().lowercase() + ":" + limit + ":" + language,
+        ) { buscarAniListUncached(term, limit, language) }
+
+    private suspend fun buscarAniListUncached(
+        term: String,
+        limit: Int = 4,
+        language: String = "pt",
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
+        if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        // Inteligência máxima: AniList não faz fuzzy — se o termo com typo
+        // voltar vazio, desce a escada de variantes (corrigida, sem último
+        // token, franquia) antes de desistir. Erro de rede/429 nunca vira
+        // "não achei". Título limpo continua custando 1 requisição.
+        var lastFailure: String? = null
+        for (variant in ReiIaFuzzy.searchTermVariants(clean)) {
+            when (val r = deps.aniListIntegrationService.search(variant, (cap + 4).coerceAtMost(12))) {
+                is AniListResult.Success -> {
+                    // seq50: card PV (format MUSIC / titulo
+                    // "... PV|Trailer|Teaser") vencia a
+                    // resolucao e matava nota/opiniao da obra.
+                    // Fora da lista do Rei, salvo pedido
+                    // explicito; se so houver PV, mantem (nunca
+                    // inventa vazio).
+                    val querPv = Regex(
+                        """\b(pv|trailer|teaser|promo)\b""",
+                    ).containsMatchIn(normalize(clean))
+                    val semPv = if (querPv) r.value else r.value.filter {
+                        it.format?.uppercase() != "MUSIC" &&
+                            !Regex(
+                                """(?i)\b(pv|trailer|teaser|promotional video)\s*$""",
+                            ).containsMatchIn(it.preferredTitle.trim())
+                    }
+                    val candidatos = semPv.ifEmpty { r.value }
+                    if (candidatos.isNotEmpty()) {
+                        // AniList nao garante correspondencia unica
+                        // nome->anime: pontua TODOS os nomes de cada
+                        // candidato (romaji/english/native/sinonimos),
+                        // nao so o titulo preferido do card — "Sousou
+                        // no Frieren" casa pelo romaji mesmo com card
+                        // em ingles. So re-ranqueia com casamento
+                        // confiavel; sem ele mantem a ordem SEARCH_MATCH
+                        // do AniList. Nunca descarta candidato por score.
+                        fun scoreAlias(anime: AniListAnime): Double =
+                            aliasScore(
+                                clean,
+                                listOfNotNull(
+                                    anime.titleRomaji,
+                                    anime.titleEnglish,
+                                    anime.titleNative,
+                                    anime.preferredTitle,
+                                ),
+                                anime.synonyms,
+                            )
+                        val scored = candidatos.map { it to scoreAlias(it) }
+                        val bestScore = scored.maxOf { it.second }
+                        val ordered = if (bestScore >= 0.60) {
+                            scored.sortedByDescending { it.second }
+                                .map { it.first }
+                        } else candidatos
+                        return@guard AiResult.Ok(
+                            ordered.take(cap).map { aniListCard(it, language) },
+                        )
+                    }
+                }
+                is AniListResult.Failure -> {
+                    lastFailure = aniListErrorMessage(r.error)
+                    // Kitsu segunda fonte: AniList falhou, tenta
+                    // Kitsu antes de devolver o erro (fonte no card).
+                    buscarKitsuFallback(clean, cap, language)?.let {
+                        return@guard it
+                    }
+                    return@guard AiResult.Failure(lastFailure)
+                }
+            }
+        }
+        buscarKitsuFallback(clean, cap, language)?.let { return@guard it }
+        AiResult.Empty(
+            "Não achei “$term” no AniList" +
+                (if (ReiKitsuToggle.ativo()) " nem no Kitsu" else "") +
+                ", mesmo procurando por nomes parecidos.",
+        )
+    }
+
+    /** Kitsu fallback (permanente): so AniList vazio/falho,
+     * nunca sobrescreve AniList, fonte declarada no card. */
+    private suspend fun buscarKitsuFallback(
+        term: String,
+        cap: Int,
+        language: String,
+    ): AiResult<List<AiAnimeCard>>? {
+        if (!ReiKitsuFallback.deveConsultarKitsu(
+                aniListTemResultado = false,
+                toggleAtivo = ReiKitsuToggle.ativo(),
+            )
+        ) return null
+        val r = runCatching {
+            ReiAnixKitsuCatalogProvider().searchAnime(term, cap.coerceIn(1, 20))
+        }.getOrNull() ?: return null
+        if (r !is ReiAnixCatalogResult.Success) return null
+        val cards = r.value.take(cap).map { ReiKitsuFallback.card(it, language) }
+        return cards.takeIf { it.isNotEmpty() }?.let { AiResult.Ok(it) }
+    }
+
+    // 8b) AniList: personagens do anime (somente leitura).
+    // Reusa characterCache/getCharacters existentes (cache 7d,
+    // isAdult=false); so o id AniList ja resolvido sai daqui.
+    override suspend fun personagensAniList(
+        aniListId: Int,
+        limit: Int,
+        tituloFallback: String?,
+    ): AiResult<List<AiPersonagem>> = guard {
+        if (aniListId <= 0) return@guard AiResult.Failure(UNAVAILABLE)
+        when (val r = deps.characterCache.load(aniListId)) {
+            is AniListResult.Success -> {
+                if (r.value.isNotEmpty()) {
+                    AiResult.Ok(
+                        r.value.take(limit.coerceIn(1, 18))
+                            .map { AiPersonagem(it.name, it.role) },
+                    )
+                } else {
+                    personagensKitsuFallback(tituloFallback, limit)
+                        ?: AiResult.Ok(emptyList())
+                }
+            }
+            is AniListResult.Failure ->
+                personagensKitsuFallback(tituloFallback, limit)
+                    ?: AiResult.Failure(aniListErrorMessage(r.error))
+        }
+    }
+
+    /** Personagens via Kitsu quando AniList falha/vazio. */
+    private suspend fun personagensKitsuFallback(
+        titulo: String?,
+        limit: Int,
+    ): AiResult<List<AiPersonagem>>? {
+        if (!ReiKitsuToggle.ativo() || titulo.isNullOrBlank()) return null
+        val provider = ReiAnixKitsuCatalogProvider()
+        val busca = runCatching { provider.searchAnime(titulo, 4) }
+            .getOrNull() as? ReiAnixCatalogResult.Success ?: return null
+        val anime = busca.value.firstOrNull() ?: return null
+        val kitsuId = anime.ids.kitsuId ?: return null
+        val chars = runCatching {
+            provider.charactersForAnime(kitsuId, limit.coerceIn(1, 18))
+        }.getOrNull() as? ReiAnixCatalogResult.Success ?: return null
+        val out = chars.value.map { (name, role) ->
+            AiPersonagem(
+                name,
+                if (role == "main") "Principal" else "Secundário",
+                fonte = "Kitsu",
+            )
+        }
+        return out.takeIf { it.isNotEmpty() }?.let { AiResult.Ok(it) }
+    }
+
+
+    // Pacote C Frente A: personagem -> anime. Ranqueia com a
+    // camada pura (nome exato > papel MAIN > popularidade) e
+    // entrega cards AniList normais (clicaveis, capa, nota).
+    override suspend fun buscarAnimeDoPersonagem(
+        name: String,
+        limit: Int,
+    ): AiResult<List<AiPersonagemAnime>> =
+        cachedAniList(
+            "character:" + name.trim().lowercase() + ":" + limit,
+        ) {
+            guard {
+                val clean = name.trim().take(80)
+                if (clean.isBlank()) {
+                    return@guard AiResult.Empty(
+                        "Me diz o nome do personagem que eu procuro.",
+                    )
+                }
+                when (
+                    val r = deps.aniListClient
+                        .searchCharacterAnime(clean, 5)
+                ) {
+                    is AniListResult.Success -> {
+                        if (r.value.isEmpty()) {
+                            return@guard AiResult.Empty(
+                                "Não achei personagem chamado " +
+                                    "“$clean” no AniList.",
+                            )
+                        }
+                        val byId = r.value.associateBy {
+                            it.anime.id
+                        }
+                        val ranked =
+                            ReiPacoteCSlotsParser
+                                .rankCharacterMedia(
+                                    clean,
+                                    r.value.map { hit ->
+                                        ReiCharacterMediaCandidate(
+                                            characterName =
+                                                hit.characterName,
+                                            characterAliases =
+                                                hit.characterAliases,
+                                            mediaTitle = hit.anime
+                                                .preferredTitle,
+                                            aniListId = hit.anime.id,
+                                            role = hit.role,
+                                            popularity =
+                                                hit.anime.popularity
+                                                    ?: 0,
+                                            format = hit.anime.format,
+                                        )
+                                    },
+                                )
+                        AiResult.Ok(
+                            ranked
+                                .take(limit.coerceIn(1, REI_MAX_CARDS))
+                                .mapNotNull { cand ->
+                                    val hit =
+                                        byId[cand.aniListId]
+                                            ?: return@mapNotNull null
+                                    AiPersonagemAnime(
+                                        characterName =
+                                            hit.characterName,
+                                        role = hit.role,
+                                        card = aniListCard(hit.anime),
+                                    )
+                                },
+                        )
+                    }
+                    is AniListResult.Failure ->
+                        AiResult.Failure(
+                            aniListErrorMessage(r.error),
+                        )
+                }
+            }
+        }
+
+    // 9) AniList: recomendação por gênero/popularidade (somente leitura).
+    // Só o gênero sai do aparelho. Quem já está na biblioteca fica de fora
+    // da recomendação (conferência local, sem enviar a biblioteca).
+    override suspend fun recomendarAniList(
+        genre: String?,
+        trending: Boolean,
+        shortOnly: Boolean,
+        excludeAniListId: Int?,
+        limit: Int,
+        excludeAniListIds: Set<Int>,
+        longOnly: Boolean,
+        avoidGenres: Set<String>,
+        scoreSort: Boolean,
+        extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
+        // R3-A: ano/nota/duração/formato filtrados no resultado.
+        // p17: discover maxScore — teto da faixa entra na chave.
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?,
+        minEpisodes: Int?, maxEpisodes: Int?,
+        movieOnly: Boolean,
+        // pA: gw cached params
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean, // pC: gw startedOnly
+        poucoConhecido: Boolean, // seq15: faixa popularidade
+        tags: List<String>, avoidTags: List<String>, // seq42
+    ): AiResult<List<AiAnimeCard>> = cachedAniList(
+        "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
+            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
+            ":score=$scoreSort:pouco=$poucoConhecido:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
+            "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly" +
+            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}", // seq42: tag na chave
+    ) {
+        recomendarAniListUncached(
+            genre, trending, shortOnly, excludeAniListId, limit,
+            excludeAniListIds, longOnly, avoidGenres, scoreSort, extraGenre,
+            // pAIfix: extras ordem discover — extraGenres
+            // na posicao da assinatura (antes de yearFrom),
+            // nunca nomeado no fim deslocando os demais.
+            extraGenres,
+            yearFrom, yearTo, minScore, maxScore, minEpisodes, maxEpisodes, movieOnly,
+            // pA: gw repassa discover
+            // pE: repassa started discover (juiz J3).
+            noMovies, finishedOnly, releasingOnly, unfinishedOnly,
+            startedOnly, // pAIfix: discover sem duplicado
+            // pAI: gw repassa extras discover.
+            poucoConhecido = poucoConhecido, // seq15
+            tags = tags, avoidTags = avoidTags, // seq42
+        )
+    }
+
+    private suspend fun recomendarAniListUncached(
+        genre: String?,
+        trending: Boolean = false,
+        shortOnly: Boolean = false,
+        excludeAniListId: Int? = null,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+        scoreSort: Boolean = false,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw anilist params
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+        poucoConhecido: Boolean = false, // seq15: faixa popularidade
+        tags: List<String> = emptyList(), // seq42
+        avoidTags: List<String> = emptyList(),
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        // pD: hasFilters discover — status/sem-filme ampliam o pool.
+        // pE: hasFilters discover completo — started/curto/longo/
+        // extra/avoid ampliam igual (juiz J3).
+        val hasFilters = yearFrom != null || yearTo != null ||
+            minScore != null || maxScore != null || minEpisodes != null ||
+            maxEpisodes != null || movieOnly || noMovies || unfinishedOnly ||
+            finishedOnly || releasingOnly || startedOnly ||
+            shortOnly || longOnly || !extraGenre.isNullOrBlank() ||
+            extraGenres.isNotEmpty() || avoidGenres.isNotEmpty() ||
+                poucoConhecido || tags.isNotEmpty() || // seq42
+                avoidTags.isNotEmpty() // seq15: faixa amplia o pool igual
+            // pAI: hasFilters discover extras
+        val sort = when {
+            // seq15: pouco conhecido ordena por nota DENTRO da
+            // faixa de popularidade, nunca POPULARITY_DESC (o
+            // famoso do topo e o oposto do pedido).
+            poucoConhecido -> AniListDiscoverSort.SCORE_DESC
+            // "Bem avaliados"/nota mínima ordena por nota, não popularidade.
+            scoreSort || minScore != null -> AniListDiscoverSort.SCORE_DESC
+            trending -> AniListDiscoverSort.TRENDING_DESC
+            genre.isNullOrBlank() -> AniListDiscoverSort.SCORE_DESC
+            else -> AniListDiscoverSort.POPULARITY_DESC
+        }
+        // seq15: coleta mais candidatos da faixa p/ entregar os
+        // menos conhecidos (popularidade crescente) ate a qtd.
+        val collectCap = if (poucoConhecido) maxOf(cap, 24) else cap
+        // p17: pool multi-sort — ano/nota/formato sao pos-filtro sobre
+        // 50 do discover; combinacao apertada (filme de romance sem
+        // drama, esporte longo de 2024) voltava curta/Empty do pool
+        // de uma ordenacao so. Com filtro e entrega ainda curta,
+        // une os pools das outras ordenacoes (dedupe por id) ate
+        // encher a quantidade; sem filtro, uma chamada so, como
+        // antes. Falha da primeira chamada continua Failure; falha
+        // de pool extra nao apaga o que ja veio (treinopro-r4a pool).
+        val sorts = listOf(
+            sort,
+            AniListDiscoverSort.SCORE_DESC,
+            AniListDiscoverSort.POPULARITY_DESC,
+            AniListDiscoverSort.TRENDING_DESC,
+        ).distinct()
+        val fresh = mutableListOf<Pair<Int?, AiAnimeCard>>()
+        val seenIds = mutableSetOf<Int>()
+        val seenFranchises = mutableSetOf<String>()
+        for ((index, poolSort) in sorts.withIndex()) {
+            if (index > 0 && (!hasFilters || fresh.size >= collectCap)) break
+            when (val r = deps.aniListIntegrationService.discover(
+                genre = genre?.takeIf { it.isNotBlank() },
+                sort = poolSort,
+                limit = if (hasFilters) 50 else
+                    (cap * 2 + 6 + excludeAniListIds.size + if (extraGenre.isNullOrBlank()) 0 else 24).coerceAtMost(50),
+                maxEpisodes = maxEpisodes ?: if (shortOnly) 14 else null,
+                // seq15: faixa de verdade na consulta, nao pos-filtro
+                // sobre o topo famoso.
+                popularityLesser = if (poucoConhecido) POUCO_CONHECIDO_TETO else null,
+                popularityGreater = if (poucoConhecido) POUCO_CONHECIDO_PISO else null,
+                tags = tags, avoidTags = avoidTags, // seq42
+            )) {
+                is AniListResult.Success -> {
+                    for (anime in r.value) {
+                        if (anime.id == excludeAniListId || anime.id in excludeAniListIds) continue
+                        if (!seenIds.add(anime.id)) continue
+                        val franchise = reiFranchiseKey(
+                            anime.preferredTitle,
+                        )
+                        if (franchise.isNotBlank() &&
+                            !seenFranchises.add(franchise)
+                        ) continue
+                        if (shortOnly && reiIsLongFranchiseSeason(
+                                anime.preferredTitle,
+                            )
+                        ) continue
+                        // p13: filtro real AniList — ano/nota/duracao/formato
+                        // sem dado nao passa; duracao numerica manda sobre
+                        // curto/longo binario. p17: maxScore teto da faixa.
+                        if (movieOnly && anime.format != "MOVIE") continue
+                        // Recomendacao e pra assistir agora: nao-lancado nunca entra.
+                        if (anime.status?.uppercase() == "NOT_YET_RELEASED" || (anime.seasonYear ?: 0) > 2026) continue // prints: futuro fora de recomendacao
+                        // pA: gw discover filtro — sem filme/status de
+                        // verdade; duracao intersecta curto/longo+faixa.
+                        if (noMovies && anime.format == "MOVIE") continue
+                        // pG: gw dupla negacao discover — finished+
+                        // releasing juntos excluem os dois status;
+                        // so nao-lancado/cancelado/pausado passa (L2).
+                        if (finishedOnly && releasingOnly) {
+                            if (anime.status?.uppercase() in
+                                setOf("FINISHED", "RELEASING")
+                            ) continue
+                        } else {
+                            if (finishedOnly && anime.status?.uppercase() != "FINISHED") continue
+                            if (releasingOnly && anime.status?.uppercase() != "RELEASING") continue
+                        }
+                        if (yearFrom != null && (anime.seasonYear ?: 0) < yearFrom) continue
+                        if (yearTo != null && (anime.seasonYear ?: Int.MAX_VALUE) > yearTo) continue
+                        if (minScore != null && (anime.averageScore ?: 0) < minScore) continue
+                        if (maxScore != null && (anime.averageScore ?: Int.MAX_VALUE) > maxScore) continue
+                        run {
+                            val eps = anime.episodes
+                            val lo = maxOf(minEpisodes ?: 1, if (longOnly) 24 else 1)
+                            val hi = minOf(maxEpisodes ?: Int.MAX_VALUE, if (shortOnly) 14 else Int.MAX_VALUE)
+                            if ((minEpisodes != null || maxEpisodes != null || longOnly || shortOnly) &&
+                                (eps == null || eps !in lo..hi)
+                            ) continue
+                        }
+                        if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
+                        if (anime.genres.any { it in avoidGenres }) continue
+                        if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
+                        fresh += anime.popularity to aniListCard(anime)
+                        if (fresh.size >= collectCap) break
+                    }
+                }
+                is AniListResult.Failure ->
+                    if (index == 0) return@guard AiResult.Failure(aniListErrorMessage(r.error))
+            }
+        }
+        // seq15: entrega os menos conhecidos da faixa primeiro.
+        val delivered = if (poucoConhecido) {
+            fresh.sortedBy { it.first ?: Int.MAX_VALUE }
+                .take(cap).map { it.second }
+        } else fresh.map { it.second }
+        if (delivered.isEmpty()) AiResult.Empty(
+            if (poucoConhecido) {
+                "O AniList respondeu, mas não achei opção pouco conhecida" +
+                    (genre?.let { " de $it" } ?: "") +
+                    " fora da sua biblioteca nessa faixa. Quer que eu afrouxe pra mais conhecidos?"
+            } else if (hasFilters) {
+                "O AniList respondeu, mas não achei nada com todos esses " +
+                    "filtros juntos (ano/nota/duração/formato) fora da sua " +
+                    "biblioteca. Quer que eu afrouxe algum deles?"
+            } else {
+                "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro."
+            },
+        ) else AiResult.Ok(delivered)
+    }
+
+    // 10) AniList: parecidos com uma semente (recomendações da comunidade
+    // do AniList). Exclui a própria semente e quem já está na biblioteca;
+    // "curtinho" filtra por episódios conhecidos. Somente leitura.
+    override suspend fun parecidosAniList(
+        seedAniListId: Int,
+        shortOnly: Boolean,
+        limit: Int,
+        excludeAniListIds: Set<Int>,
+        longOnly: Boolean,
+        avoidGenres: Set<String>,
+        genre: String?,
+        extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
+        // p17: parecidos maxScore — teto da faixa entra na chave.
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?,
+        minEpisodes: Int?, maxEpisodes: Int?,
+        movieOnly: Boolean,
+        // pA: gw cached params
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>> = cachedAniList(
+        "similar:$seedAniListId:$genre:$extraGenre:${extraGenres.sorted()}:$shortOnly:$longOnly:$limit:" +
+            excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
+            ":y=$yearFrom-$yearTo:s=$minScore-$maxScore:e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly", // pD: cache unfinished similar pE: cache started similar
+    ) {
+        parecidosAniListUncached(
+            seedAniListId, shortOnly, limit, excludeAniListIds, longOnly,
+            avoidGenres, genre, extraGenre, extraGenres, // pAIfix: extras ordem parecidos
+            yearFrom, yearTo, minScore, maxScore,
+            minEpisodes, maxEpisodes, movieOnly,
+            // pA: gw repassa parecidos
+            // pE: repassa started parecidos (juiz J3).
+            noMovies, finishedOnly, releasingOnly, unfinishedOnly,
+            startedOnly, // pAIfix: parecidos sem duplicado
+            // pAI: gw repassa extras parecidos.
+        )
+    }
+
+    private suspend fun parecidosAniListUncached(
+        seedAniListId: Int,
+        shortOnly: Boolean = false,
+        limit: Int = REI_DEFAULT_CARDS,
+        excludeAniListIds: Set<Int> = emptySet(),
+        longOnly: Boolean = false,
+        avoidGenres: Set<String> = emptySet(),
+        genre: String? = null,
+        extraGenre: String? = null, extraGenres: List<String> = emptyList(), // pAI: gateway generos todos
+        yearFrom: Int? = null, yearTo: Int? = null, minScore: Int? = null,
+        maxScore: Int? = null,
+        minEpisodes: Int? = null, maxEpisodes: Int? = null,
+        movieOnly: Boolean = false,
+        // pA: gw anilist params
+        noMovies: Boolean = false, finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false, unfinishedOnly: Boolean = false,
+        startedOnly: Boolean = false, // pC: gw startedOnly
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        when (val r = deps.aniListIntegrationService.recommended(seedAniListId, 40)) {
+            is AniListResult.Success -> {
+                val fresh = mutableListOf<AiAnimeCard>()
+                val seen = mutableSetOf<Int>()
+                val seenFranchises = mutableSetOf<String>()
+                for (anime in r.value) {
+                    if (anime.id == seedAniListId || anime.id in excludeAniListIds || !seen.add(anime.id)) continue
+                    val franchise = reiFranchiseKey(
+                        anime.preferredTitle,
+                    )
+                    if (franchise.isNotBlank() &&
+                        !seenFranchises.add(franchise)
+                    ) continue
+                    if (shortOnly && reiIsLongFranchiseSeason(
+                            anime.preferredTitle,
+                        )
+                    ) continue
+                    if (anime.format == "MUSIC" || anime.format == "SPECIAL") continue
+                    // p13: parecidos respeitam restricoes (ano/nota/
+                    // duracao/formato), duracao numerica manda no binario.
+                    // p17: parecidos teto faixa — maxScore sem dado fora.
+                    if (movieOnly && anime.format != "MOVIE") continue
+                    if (anime.status?.uppercase() == "NOT_YET_RELEASED" || (anime.seasonYear ?: 0) > 2026) continue // prints: futuro fora de recomendacao
+                    // pA: gw parecidos filtro — idem discover.
+                    if (noMovies && anime.format == "MOVIE") continue
+                    // pG: gw dupla negacao parecidos — idem
+                    // discover: exclui finalizado E em
+                    // lancamento de verdade (L2).
+                    if (finishedOnly && releasingOnly) {
+                        if (anime.status?.uppercase() in
+                            setOf("FINISHED", "RELEASING")
+                        ) continue
+                    } else {
+                        if (finishedOnly && anime.status?.uppercase() != "FINISHED") continue
+                        if (releasingOnly && anime.status?.uppercase() != "RELEASING") continue
+                    }
+                    if (yearFrom != null && (anime.seasonYear ?: 0) < yearFrom) continue
+                    if (yearTo != null && (anime.seasonYear ?: Int.MAX_VALUE) > yearTo) continue
+                    if (minScore != null && (anime.averageScore ?: 0) < minScore) continue
+                    if (maxScore != null && (anime.averageScore ?: Int.MAX_VALUE) > maxScore) continue
+                    run {
+                        val eps = anime.episodes
+                        val lo = maxOf(minEpisodes ?: 1, if (longOnly) 24 else 1)
+                        val hi = minOf(maxEpisodes ?: Int.MAX_VALUE, if (shortOnly) 14 else Int.MAX_VALUE)
+                        if ((minEpisodes != null || maxEpisodes != null || longOnly || shortOnly) &&
+                            (eps == null || eps !in lo..hi)
+                        ) continue
+                    }
+                    if (!genre.isNullOrBlank() && genre !in anime.genres) continue
+                    if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
+                    if (anime.genres.any { it in avoidGenres }) continue
+                    if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
+                    fresh += aniListCard(anime)
+                    if (fresh.size >= cap) break
+                }
+                if (fresh.isEmpty()) AiResult.Empty(
+                    "O AniList não trouxe parecidos fora da sua biblioteca" +
+                        (genre?.let { " de $it" } ?: "") +
+                        (if (avoidGenres.isNotEmpty()) " sem ${avoidGenres.joinToString(", ")}" else "") +
+                        if (shortOnly) " e curtinhos o bastante." else ".",
+                ) else AiResult.Ok(fresh)
+            }
+            is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+        }
+    }
+
+    // 11) Comunidade AniList, somente leitura e sem conta (2026-12-22):
+    // nota/estatísticas, reviews, fórum/discussões, feed e discussão de
+    // episódio. Só o título pedido e o id público saem do aparelho; nada
+    // de postar, comentar ou dar nota por aqui.
+    override suspend fun comunidadeNota(
+        title: String,
+        knownId: Int?,
+        language: String,
+    ): AiResult<AiCommunityStats> {
+        val card = when (val found = resolveAniListCard(title, knownId, language)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card.aniListId ?: return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
+        return cachedAniList("community-stats:$id:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityStats(id)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityStats(
+                            card = card,
+                            averageScore = r.value.averageScore,
+                            meanScore = r.value.meanScore,
+                            popularity = r.value.popularity,
+                            favourites = r.value.favourites,
+                            scoreDistribution = r.value.scoreDistribution,
+                            statusDistribution = r.value.statusDistribution,
+                            topReviews = translateReviews(r.value.topReviews.map { it.toAi() }, language),
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    override suspend fun comunidadeReviews(
+        title: String,
+        limit: Int,
+        knownId: Int?,
+        language: String,
+    ): AiResult<AiCommunityReviews> {
+        val card = when (val found = resolveAniListCard(title, knownId, language)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card.aniListId ?: return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
+        val full = cachedAniList("community-reviews:$id:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityReviews(id, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityReviews(card, translateReviews(r.value.map { it.toAi() }, language)),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+        return when (full) {
+            is AiResult.Ok -> AiResult.Ok(
+                full.value.copy(reviews = full.value.reviews.take(limit.coerceIn(1, 8))),
+            )
+            is AiResult.Empty -> full
+            is AiResult.Failure -> full
+        }
+    }
+
+    override suspend fun comunidadeForum(
+        title: String,
+        episode: Int?,
+        knownId: Int?,
+        language: String,
+    ): AiResult<AiCommunityThreads> {
+        if (episode != null && episode !in 1..5000) return AiResult.Empty(
+            if (language == "en") {
+                "Episode $episode does not work for me: episode numbers start at 1. " +
+                    "Tell me a valid episode number and I will look for its discussion."
+            } else {
+                "Episódio $episode não dá: número de episódio começa no 1. " +
+                    "Me fala um número válido que eu procuro a discussão dele."
+            },
+        )
+        val card = when (val found = resolveAniListCard(title, knownId, language)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card.aniListId ?: return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
+        return cachedAniList("community-threads:$id:${episode ?: 0}:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityThreads(id, episode, 15)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityThreads(
+                            card,
+                            r.value.map {
+                                val (threadTitle, threadTranslated) =
+                                    translateCommunityTitleFlagged(it.title, language)
+                                AiCommunityThread(
+                                    id = it.id,
+                                    title = threadTitle,
+                                    replyCount = it.replyCount,
+                                    userName = it.userName,
+                                    translated = threadTranslated,
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    override suspend fun comunidadeFeed(
+        title: String?,
+        knownId: Int?,
+        language: String,
+    ): AiResult<AiCommunityFeed> {
+        val card = if (title.isNullOrBlank()) null else when (val found = resolveAniListCard(title, knownId, language)) {
+            is AiResult.Ok -> found.value
+            is AiResult.Empty -> return found
+            is AiResult.Failure -> return found
+        }
+        val id = card?.aniListId
+        if (title != null && id == null) return AiResult.Empty(
+            if (language == "en") "I could not find “$title” on AniList."
+            else "Não achei “$title” no AniList.",
+        )
+        return cachedAniList("community-feed:${id ?: 0}:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityActivities(id, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityFeed(
+                            card,
+                            r.value.map {
+                                val translatedText = it.text?.takeIf { t -> t.isNotBlank() }
+                                    ?.let { text -> translateCommunityTitleFlagged(text, language, 160) }
+                                AiCommunityActivity(
+                                    userName = it.userName,
+                                    status = it.status,
+                                    progress = it.progress,
+                                    mediaTitle = it.mediaTitle,
+                                    text = translatedText?.first,
+                                    textTranslated = translatedText?.second ?: true,
+                                    id = it.id,
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+
+    override suspend fun comunidadeForumGeral(language: String): AiResult<List<AiCommunityThread>> =
+        cachedAniList("community-forum-general:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityForumGeneral(8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        r.value.map {
+                            val (threadTitle, threadTranslated) =
+                                translateCommunityTitleFlagged(it.title, language)
+                            AiCommunityThread(
+                                id = it.id,
+                                title = threadTitle,
+                                replyCount = it.replyCount,
+                                userName = it.userName,
+                                translated = threadTranslated,
+                            )
+                        },
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+
+    /** Comentários do tópico mais ativo (ou do episódio pedido). */
+    override suspend fun comunidadeComentarios(
+        title: String,
+        episode: Int?,
+        knownId: Int?,
+        language: String,
+        topicIndex: Int,
+    ): AiResult<AiCommunityComments> {
+        if (episode != null && episode !in 1..5000) return AiResult.Empty(
+            if (language == "en") {
+                "Episode $episode does not work for me: episode numbers start at 1. " +
+                    "Tell me a valid episode number and I will look for its discussion."
+            } else {
+                "Episódio $episode não dá: número de episódio começa no 1. " +
+                    "Me fala um número válido que eu procuro a discussão dele."
+            },
+        )
+        val threads = when (val r = comunidadeForum(title, episode, knownId, language)) {
+            is AiResult.Ok -> r.value
+            is AiResult.Empty -> return r
+            is AiResult.Failure -> return r
+        }
+        val pool = if (episode == null) threads.threads else threads.threads.filter { thread ->
+            communityThreadMatchesEpisode(thread.title, episode)
+        }
+        if (episode != null && pool.isEmpty()) {
+            return AiResult.Empty(
+                if (language == "en") {
+                    "I could not find an episode $episode discussion about " +
+                        "${threads.card.title} in the AniList forum, so I will not " +
+                        "show you comments from another topic."
+                } else {
+                    "Não achei discussão do episódio $episode de ${threads.card.title} " +
+                        "no fórum do AniList, então não vou te mostrar comentário de outro tópico."
+                },
+            )
+        }
+        // Ordinal da leva exibida ("resume o segundo tópico") indexa o
+        // pool de verdade; fora do pool é honesto, nunca o 1º em silêncio.
+        val indexed = pool.filter { it.id != null }
+        val thread = indexed.getOrNull(topicIndex.coerceAtLeast(0))
+            ?: return AiResult.Empty(
+                when {
+                    indexed.isEmpty() && language == "en" ->
+                        "I found topics about ${threads.card.title}, but with no comments to read right now."
+                    indexed.isEmpty() ->
+                        "Achei tópicos de ${threads.card.title}, mas sem comentários pra ler agora."
+                    language == "en" ->
+                        "I could not find that topic among the ones I listed about " +
+                            "${threads.card.title}, so I will not summarize a different one. " +
+                            "Ask me for the forum topics again and pick from the list."
+                    else ->
+                        "Não achei esse tópico entre os que eu listei de " +
+                            "${threads.card.title}, então não vou resumir outro no lugar. " +
+                            "Me pede os tópicos do fórum de novo e escolhe da lista."
+                },
+            )
+        return cachedAniList("community-comments:${thread.id}:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityComments(
+                            card = threads.card,
+                            threadTitle = thread.title,
+                            threadTranslated = thread.translated,
+                            threadId = thread.id,
+                            replyCount = thread.replyCount,
+                            comments = r.value.map {
+                                val (commentText, commentTranslated) =
+                                    translateCommunityTitleFlagged(it.comment, language, 220)
+                                AiCommunityComment(
+                                    comment = commentText,
+                                    userName = it.userName,
+                                    translated = commentTranslated,
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    /**
+     * Traduz para o idioma do usuário (pt/en); sem tradução, original
+     * rotulado pelo cérebro — nunca finge que traduziu. Resumo cortado
+     * antes de traduzir para não queimar a cota diária à toa.
+     */
+    private suspend fun translateReviews(
+        reviews: List<AiCommunityReview>,
+        language: String = "pt",
+    ): List<AiCommunityReview> = reviews.mapIndexed { index, review ->
+        if (index >= 8) review else {
+            val target = if (language == "en") "en" else "pt-BR"
+            // pAW: compara com a ENTRADA truncada (180), nao com o
+            // resumo inteiro (220): eco em ingles do MT passava como
+            // "traduzido" so pela diferenca de tamanho. Saida so
+            // vale limpa, diferente da entrada e no idioma pedido.
+            val input = review.summary.take(180)
+            val translated = runCatching {
+                deps.aniListIntegrationService.translateCommunityText(
+                    input, target,
+                )
+            }.getOrNull()
+                ?.let { cleanCommunityText(it, 220) }
+                ?.takeIf {
+                    it.isNotBlank() &&
+                        it != cleanCommunityText(input, 220) &&
+                        communityTextInLanguage(it, language)
+                }
+            if (translated == null) {
+                // Sem MT: se o original já está no idioma do usuário, não
+                // rotula como estrangeiro; se está no outro, flag false.
+                review.copy(translated = communityTextInLanguage(review.summary, language))
+            } else {
+                review.copy(summary = translated, translated = true)
+            }
+        }
+    }
+
+    /**
+     * Título de tópico/comentário no idioma do usuário. A tradução
+     * automática falha às vezes e devolvia o original, misturando
+     * inglês e português na mesma lista ("Episode 11 Discussion" ao
+     * lado de "Discussão do episódio 8"). Por isso o padrão de
+     * discussão de episódio é normalizado de forma determinística
+     * ANTES e DEPOIS da tradução: o nome do anime fica intacto, só o
+     * molde do título muda de idioma.
+     */
+    private suspend fun translateCommunityTitle(
+        raw: String,
+        language: String,
+        max: Int = 140,
+    ): String = translateCommunityTitleFlagged(raw, language, max).first
+
+    /**
+     * Igual, mas devolve se o texto final está no idioma do usuário.
+     * Molde local e tradução bem-sucedida = true; original que vazou =
+     * heurística de idioma (ambíguo/curto sem marca = true, pra não
+     * rotular nome próprio como estrangeiro).
+     */
+    private suspend fun translateCommunityTitleFlagged(
+        raw: String,
+        language: String,
+        max: Int = 140,
+    ): Pair<String, Boolean> {
+        val clean = cleanCommunityText(raw, max)
+        if (clean.isBlank()) return clean to true
+        val normalized = normalizeEpisodeThreadTitle(clean, language)
+        // Molde de episódio só resolve sozinho quando o título INTEIRO é
+        // o molde (nome do anime como prefixo conta): aí não queima cota
+        // traduzindo o nome, que pode sair traduzido errado. Molde
+        // parcial ("Why episode 11 broke me" -> "Why episódio 11 broke
+        // me") NÃO é tradução: segue para o MT e, sem MT, volta o
+        // original rotulado — nunca a mistura sem marca.
+        if (normalized != clean && episodeTitleFullyInLanguage(normalized, language)) {
+            return normalized to true
+        }
+        val target = if (language == "en") "en" else "pt-BR"
+        val translated = runCatching {
+            deps.aniListIntegrationService.translateCommunityText(clean, target)
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != clean }
+        if (translated != null) {
+            val out = normalizeEpisodeThreadTitle(cleanCommunityText(translated, max), language)
+            // MT que devolve mistura ("Why episódio 11 broke me") é
+            // descartado: original rotulado é mais honesto que mistura.
+            // pAW: so a heuristica de frase aceita saida do MT;
+            // episodeTitleFullyInLanguage passa por ausencia de
+            // palavra forte e aceitava mistura ("man a musica
+            // final hits different") sem rotulo.
+            if (communityTextInLanguage(out, language)) {
+                return out to true
+            }
+        }
+        return clean to communityTextInLanguage(clean, language)
+    }
+
+    /**
+     * O título normalizado está inteiro no idioma do usuário? Verdadeiro
+     * sem palavra estrangeira forte, ou com o molde ancorado no fim
+     * ("Frieren: Discussão do episódio 11", "The Apothecary Diaries -
+     * Discussão do episódio 11") e prefixo sem palavra de frase
+     * estrangeira ("Best girl? - ..." não passa: é frase, não nome).
+     */
+    private fun episodeTitleFullyInLanguage(normalized: String, language: String): Boolean {
+        val enStrong = setOf(
+            "episode", "discussion", "why", "what", "how", "best", "girl",
+            "ending", "broke", "me", "my", "this", "that", "is", "are",
+            "was", "were", "thoughts", "anyone", "else", "really", "about",
+            "after", "before", "when", "where", "who", "without", "with",
+            "never", "thanks", "please", "loved", "hate", "great", "worst",
+            "good", "bad", "season", "chapter", "thread", "finale", "peak",
+            "notes", "cinema",
+        )
+        val ptStrong = setOf(
+            "episodio", "discussao", "melhor", "garota", "que", "como",
+            "porque", "isso", "esse", "essa", "com", "sem", "topico",
+            "resenha", "amei", "odeio", "muito", "bom", "ruim", "pior",
+            "temporada", "capitulo", "alguem", "sobre", "depois", "antes",
+            "quando", "onde", "quem", "esta", "estao", "voce", "nao",
+            "nunca", "obrigado", "gostei", "lindo", "perfeito", "finalmente",
+            "demais", "obra",
+        )
+        val foreign = if (language == "en") ptStrong else enStrong
+        val toks = normalize(normalized).split(" ").filter { it.isNotBlank() }
+        if (toks.none { it in foreign }) return true
+        val moldeSuffix = if (language == "en") {
+            Regex("""(?i)\s*[-:|]\s*episode \d+ discussion[.!?]?$""")
+        } else {
+            Regex("""(?i)\s*[-:|]\s*discuss[aã]o do epis[oó]dio \d+[.!?]?$""")
+        }
+        val trimmed = normalized.trim()
+        if (!moldeSuffix.containsMatchIn(trimmed)) return false
+        val prefix = moldeSuffix.replace(trimmed, "")
+        // Prefixo é nome do anime: ponte de título (the/of/and) pode,
+        // palavra de frase estrangeira não.
+        val sentenceWords = foreign - setOf("cinema")
+        return normalize(prefix).split(" ").filter { it.isNotBlank() }
+            .none { it in sentenceWords }
+    }
+
+    /**
+     * Heurística leve pt/en p/ flag. Empate não é "traduzido": com
+     * evidência dos dois lados é mistura/estrangeiro (rótulo), e 0x0 com
+     * 2+ tokens minúsculos desconhecidos em pt também rotula ("Peak
+     * cinema, no notes" sem MT não vaza sem marca). Nome próprio
+     * capitalizado não é rotulado como estrangeiro, e em en o 0x0 fica
+     * sem rótulo (o AniList é majoritariamente em inglês).
+     */
+    private fun communityTextInLanguage(text: String, language: String): Boolean {
+        val toks = normalize(text).split(" ").filter { it.isNotBlank() }
+        if (toks.isEmpty()) return true
+        val enWords = setOf(
+            "the", "episode", "discussion", "best", "girl", "ending", "what",
+            "why", "how", "this", "that", "with", "without", "thread",
+            "thoughts", "anyone", "else", "really", "about", "after",
+            "before", "when", "where", "who", "is", "are", "was", "were",
+            "you", "your", "not", "never", "thanks", "please", "season",
+            "chapter", "love", "hate", "great", "worst", "good", "bad",
+            "loved", "loves", "peak", "notes", "broke", "finale", "amazing",
+            "beautiful", "perfect", "finally", "masterpiece", "underrated",
+            "overrated", "favorite", "favourite", "character", "characters",
+            "scene", "moment", "literally", "actually", "just", "very",
+            "much", "more", "most", "ever", "insane", "wow", "omg", "me",
+            "my",
+            // pAW: vocabulario real de comentario — print
+            // "man the ending song..." / "it's the awkward
+            // smile..." vazava sem rotulo porque song/
+            // smile/awkward/contracoes nao contavam.
+            "man", "song", "smile", "awkward", "cute",
+            "funny", "sad", "happy", "cry", "crying",
+            "tears", "voice", "music", "opening",
+            "animation", "story", "plot",
+            "last", "first", "new", "look", "looks",
+            "feel", "feels", "felt", "think", "thought",
+            "know", "see", "seen", "watch", "watched",
+            "watching", "episodes", "boy", "guy", "guys",
+            "people", "everyone", "someone", "something",
+            "anything", "nothing", "everything", "always",
+            "still", "already", "even", "also", "too",
+            "many", "better", "enjoy", "enjoyed", "hope",
+            "wish", "wait", "waiting", "next", "week",
+            "today", "now", "then", "here", "there",
+            "these", "those", "while", "because", "but",
+            "and", "of", "to", "in", "on", "for", "be",
+            "been", "has", "have", "had", "do", "does",
+            "did", "can", "could", "will", "would",
+            "should", "he", "she", "we", "they", "his",
+            "her", "our", "their", "him", "them", "am",
+            "an", "at", "by", "from", "if", "or", "all",
+            "any", "some", "one", "two", "other", "into",
+            "over", "under", "again", "once", "only",
+            "own", "same", "than", "its", "dont", "cant",
+            "wont", "im", "ive", "thats", "whats", "lets",
+            "didnt", "doesnt", "isnt", "wasnt", "couldnt",
+            "wouldnt", "shouldnt", "havent", "hasnt",
+            "aint", "gonna", "wanna", "gotta", "kinda",
+            "yeah", "yep", "nah", "bro", "dude", "lol",
+            "lmao", "wtf", "imo", "tbh", "ngl",
+        )
+        val ptWords = setOf(
+            "episodio", "discussao", "melhor", "garota", "que", "como",
+            "porque", "isso", "esse", "essa", "com", "sem", "topico",
+            "resenha", "amei", "odeio", "muito", "bom", "ruim", "pior",
+            "temporada", "capitulo", "alguem", "sobre", "depois", "antes",
+            "quando", "onde", "quem", "esta", "estao", "voce", "nao",
+            "nunca", "obrigado", "gostei", "lindo", "perfeito", "finalmente",
+            "demais", "obra", "historia", "personagem", "personagens",
+            "cena", "momento", "literalmente", "muita", "muitas", "todos",
+            "todas", "foi", "era", "sao", "tem", "tinha", "achei", "acho",
+            "pra", "para", "por", "uma", "uns", "umas", "dos", "das", "nas",
+            "nos", "pelo", "pela", "ja", "mais", "menos", "bem", "mal",
+        )
+        var enHits = toks.count { it in enWords }
+        var ptHits = toks.count { it in ptWords }
+        if (text.any { it in "çãõáéíóúâêôà" }) ptHits += 2
+        if (text.any { it in "ÇÃÕÁÉÍÓÚÂÊÔÀ" }) ptHits += 2
+        if (enHits == 0 && ptHits == 0) {
+            if (language == "en") return true
+            // pt: título/comentário desconhecido com 2+ palavras comuns
+            // (minúsculas) ganha rótulo; nome próprio capitalizado, não.
+            val rawToks = text.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val allProper = rawToks.all { tok ->
+                tok.firstOrNull()?.isUpperCase() == true ||
+                    tok.none { it.isLetter() }
+            }
+            return toks.size < 2 || (allProper && toks.size <= 3)
+        }
+        if (enHits == ptHits) return false
+        return if (language == "en") enHits > ptHits else ptHits > enHits
+    }
+
+    /** Tópico casa o episódio: dígito, "#11" ou número por extenso pt/en. */
+    private fun communityThreadMatchesEpisode(title: String, episode: Int): Boolean {
+        if (Regex("""#\s*$episode\b""").containsMatchIn(title)) return true
+        val t = normalize(title)
+        if (Regex("""\b(episode|ep|episodio) $episode\b""").containsMatchIn(t)) return true
+        val words = mapOf(
+            1 to listOf("um", "one", "primeiro", "first"),
+            2 to listOf("dois", "two", "segundo", "second"),
+            3 to listOf("tres", "three", "terceiro", "third"),
+            4 to listOf("quatro", "four", "quarto", "fourth"),
+            5 to listOf("cinco", "five", "quinto", "fifth"),
+            6 to listOf("seis", "six", "sexto", "sixth"),
+            7 to listOf("sete", "seven", "setimo", "seventh"),
+            8 to listOf("oito", "eight", "oitavo", "eighth"),
+            9 to listOf("nove", "nine", "nono", "ninth"),
+            10 to listOf("dez", "ten", "decimo", "tenth"),
+            11 to listOf("onze", "eleven", "decimo primeiro", "eleventh"),
+            12 to listOf("doze", "twelve", "decimo segundo", "twelfth"),
+            13 to listOf("treze", "thirteen", "decimo terceiro", "thirteenth"),
+            14 to listOf("quatorze", "fourteen", "decimo quarto", "fourteenth"),
+            15 to listOf("quinze", "fifteen", "decimo quinto", "fifteenth"),
+            16 to listOf("dezesseis", "sixteen", "decimo sexto", "sixteenth"),
+            17 to listOf("dezessete", "seventeen", "decimo setimo", "seventeenth"),
+            18 to listOf("dezoito", "eighteen", "decimo oitavo", "eighteenth"),
+            19 to listOf("dezenove", "nineteen", "decimo nono", "nineteenth"),
+            20 to listOf("vinte", "twenty", "vigesimo", "twentieth"),
+        )
+        // p14: extenso composto topico (R3-B ressalva #18): topico
+        // intitulado "Episode Twenty Three"/"episodio vinte e tres"
+        // casa o episodio 23, nao so digito/#23.
+        val compound = mutableListOf<String>()
+        val tensPt = mapOf(
+            20 to "vinte", 30 to "trinta", 40 to "quarenta", 50 to "cinquenta",
+            60 to "sessenta", 70 to "setenta", 80 to "oitenta", 90 to "noventa",
+        )
+        val tensEn = mapOf(
+            20 to "twenty", 30 to "thirty", 40 to "forty", 50 to "fifty",
+            60 to "sixty", 70 to "seventy", 80 to "eighty", 90 to "ninety",
+        )
+        val ordTensPt = mapOf(
+            20 to "vigesimo", 30 to "trigesimo", 40 to "quadragesimo",
+            50 to "quinquagesimo", 60 to "sexagesimo", 70 to "setuagesimo",
+            80 to "octogesimo", 90 to "nonagesimo",
+        )
+        val unitPt = mapOf(
+            1 to "um", 2 to "dois", 3 to "tres", 4 to "quatro", 5 to "cinco",
+            6 to "seis", 7 to "sete", 8 to "oito", 9 to "nove",
+        )
+        val unitEn = mapOf(
+            1 to "one", 2 to "two", 3 to "three", 4 to "four", 5 to "five",
+            6 to "six", 7 to "seven", 8 to "eight", 9 to "nine",
+        )
+        val ordUnitPt = mapOf(
+            1 to "primeiro", 2 to "segundo", 3 to "terceiro", 4 to "quarto",
+            5 to "quinto", 6 to "sexto", 7 to "setimo", 8 to "oitavo",
+            9 to "nono",
+        )
+        val ordUnitEn = mapOf(
+            1 to "first", 2 to "second", 3 to "third", 4 to "fourth",
+            5 to "fifth", 6 to "sixth", 7 to "seventh", 8 to "eighth",
+            9 to "ninth",
+        )
+        if (episode in 21..99 && episode % 10 != 0) {
+            val t10 = episode / 10 * 10
+            val u = episode % 10
+            compound += "${tensPt[t10]} e ${unitPt[u]}"
+            compound += "${ordTensPt[t10]} ${ordUnitPt[u]}"
+            compound += "${tensEn[t10]} ${unitEn[u]}"
+            compound += "${tensEn[t10]} ${ordUnitEn[u]}"
+        }
+        if (episode in 101..120) {
+            val rest = episode - 100
+            val restPt = words[rest]?.firstOrNull()
+            val restEn = words[rest]?.getOrNull(1)
+            if (restPt != null) compound += "cento e $restPt"
+            if (restEn != null) {
+                compound += "one hundred $restEn"
+                compound += "hundred $restEn"
+            }
+        }
+        return (words[episode].orEmpty() + compound).any { w ->
+            Regex("""\b(episode|ep|episodio) $w\b""").containsMatchIn(t)
+        }
+    }
+
+    /**
+     * Molde "[Spoilers] Anime - Episode 11 Discussion" <-> pt, com o
+     * número também por extenso nos dois sentidos ("Episode Eleven
+     * Discussion" -> "Discussão do episódio 11", nunca "Episode Eleven
+     * discussão"). Só o molde muda; frase em volta continua frase e é
+     * tratada por episodeTitleFullyInLanguage/MT/rótulo.
+     */
+    internal fun normalizeEpisodeThreadTitle(title: String, language: String): String {
+        val enNumWords = mapOf(
+            "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5,
+            "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
+            "eleven" to 11, "twelve" to 12, "thirteen" to 13, "fourteen" to 14,
+            "fifteen" to 15, "sixteen" to 16, "seventeen" to 17,
+            "eighteen" to 18, "nineteen" to 19, "twenty" to 20,
+            "first" to 1, "second" to 2, "third" to 3, "fourth" to 4,
+            "fifth" to 5, "sixth" to 6, "seventh" to 7, "eighth" to 8,
+            "ninth" to 9, "tenth" to 10, "eleventh" to 11, "twelfth" to 12,
+            "thirteenth" to 13, "fourteenth" to 14, "fifteenth" to 15,
+            "sixteenth" to 16, "seventeenth" to 17, "eighteenth" to 18,
+            "nineteenth" to 19, "twentieth" to 20,
+        )
+        val ptNumWords = mapOf(
+            "um" to 1, "dois" to 2, "tres" to 3, "quatro" to 4, "cinco" to 5,
+            "seis" to 6, "sete" to 7, "oito" to 8, "nove" to 9, "dez" to 10,
+            "onze" to 11, "doze" to 12, "treze" to 13, "quatorze" to 14,
+            "catorze" to 14, "quinze" to 15, "dezesseis" to 16,
+            "dezessete" to 17, "dezoito" to 18, "dezenove" to 19, "vinte" to 20,
+            "primeiro" to 1, "segundo" to 2, "terceiro" to 3, "quarto" to 4,
+            "quinto" to 5, "sexto" to 6, "setimo" to 7, "oitavo" to 8,
+            "nono" to 9, "decimo" to 10, "vigesimo" to 20,
+        )
+        fun alt(words: Map<String, Int>): String =
+            words.keys.sortedByDescending { it.length }.joinToString("|")
+        var out = title
+        if (language == "en") {
+            val ptAlt = alt(ptNumWords) + "|sétimo|décimo|vigésimo|três"
+            out = Regex("(?i)discuss[aã]o do epis[oó]dio\\s*(\\d+)")
+                .replace(out) { "Episode ${it.groupValues[1]} Discussion" }
+            out = Regex("(?i)epis[oó]dio\\s*(\\d+)\\s*-?\\s*discuss[aã]o")
+                .replace(out) { "Episode ${it.groupValues[1]} Discussion" }
+            out = Regex("(?i)discuss[aã]o do epis[oó]dio\\s+($ptAlt)\\b")
+                .replace(out) {
+                    "Episode ${ptNumWords[normalize(it.groupValues[1])]} Discussion"
+                }
+            out = Regex("(?i)epis[oó]dio\\s+($ptAlt)\\s*-?\\s*discuss[aã]o")
+                .replace(out) {
+                    "Episode ${ptNumWords[normalize(it.groupValues[1])]} Discussion"
+                }
+            out = Regex("(?i)\\bepis[oó]dio\\s+($ptAlt)\\b")
+                .replace(out) { "episode ${ptNumWords[normalize(it.groupValues[1])]}" }
+            return out
+        }
+        val enAlt = alt(enNumWords)
+        out = Regex("(?i)episode\\s+($enAlt)\\s*-?\\s*discussion")
+            .replace(out) {
+                "Discussão do episódio ${enNumWords[normalize(it.groupValues[1])]}"
+            }
+        out = Regex("(?i)discussion\\s*(?:of|for)?\\s*episode\\s+($enAlt)\\b")
+            .replace(out) {
+                "Discussão do episódio ${enNumWords[normalize(it.groupValues[1])]}"
+            }
+        out = Regex("(?i)episode\\s*(\\d+)\\s*-?\\s*discussion")
+            .replace(out) { "Discussão do episódio ${it.groupValues[1]}" }
+        out = Regex("(?i)discussion\\s*(?:of|for)?\\s*episode\\s*(\\d+)")
+            .replace(out) { "Discussão do episódio ${it.groupValues[1]}" }
+        out = Regex("(?i)\\bepisode\\s+($enAlt)\\b")
+            .replace(out) { "episódio ${enNumWords[normalize(it.groupValues[1])]}" }
+        out = Regex("(?i)\\bepisode\\s*(\\d+)\\b")
+            .replace(out) { "episódio ${it.groupValues[1]}" }
+        out = Regex("(?i)\\bdiscussion\\b").replace(out, "discussão")
+        out = Regex("(?i)\\bspoilers?\\b").replace(out) {
+            if (it.value.first().isUpperCase()) "Spoiler" else "spoiler"
+        }
+        // seq44: prefixo repetido ([Spoiler] [Spoiler] ...)
+        // colapsa num so, em qualquer caixa/plural.
+        out = Regex("(?i)(\\[spoilers?\\]\\s*)+")
+            .replace(out) { "[Spoiler] " }
+            .trim()
+        return out
+    }
+
+
+    /**
+     * Aba interna (frente 5/10): detalhe por id pelo mesmo
+     * cachedAniList do chat — cache, cooldown app-wide e esperas
+     * de 429 identicos; abrir a tela na pausa nao dispara HTTP novo.
+     */
+    override suspend fun comunidadeTopico(
+        threadId: Int,
+        language: String,
+    ): AiResult<AiCommunityThreadDetail> {
+        if (threadId <= 0) return AiResult.Empty(
+            "Esse tópico não tem um endereço válido no AniList.",
+        )
+        return cachedAniList("community-thread-detail:$threadId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .communityThread(threadId)) {
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                    is AniListResult.Success -> {
+                        val detail = r.value ?: return@guard AiResult.Empty(
+                            "Não achei esse tópico no AniList — ele pode " +
+                                "ter sido removido. Não vou inventar o texto.",
+                        )
+                        val (title, titleOk) =
+                            translateCommunityTitleFlagged(
+                                detail.title, language, 160,
+                            )
+                        val (body, bodyOk) =
+                            if (detail.body.isBlank()) {
+                                "" to true
+                            } else {
+                                translateCommunityTitleFlagged(
+                                    detail.body, language, 1200,
+                                )
+                            }
+                        val commentsResult =
+                            comunidadeComentariosTopico(threadId, language)
+                        AiResult.Ok(
+                            AiCommunityThreadDetail(
+                                id = detail.id,
+                                title = title,
+                                body = body,
+                                replyCount = detail.replyCount,
+                                userName = detail.userName,
+                                comments = (commentsResult
+                                    as? AiResult.Ok)?.value.orEmpty(),
+                                commentsUnavailable =
+                                    commentsResult !is AiResult.Ok,
+                                translated = titleOk && bodyOk,
+                                titleTranslated = titleOk,
+                                bodyTranslated = bodyOk,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun comunidadeComentariosTopico(
+        threadId: Int,
+        language: String,
+    ): AiResult<List<AiCommunityComment>> {
+        if (threadId <= 0) return AiResult.Empty(
+            "Esse tópico não tem um endereço válido no AniList.",
+        )
+        // Mesma chave do chat: comentario ja lido nao refaz HTTP.
+        return cachedAniList("community-comments:$threadId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .communityThreadComments(threadId, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        r.value.map {
+                            val (text, ok) =
+                                translateCommunityTitleFlagged(
+                                    it.comment, language, 220,
+                                )
+                            AiCommunityComment(text, it.userName, ok)
+                        },
+                    )
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    override suspend fun comunidadeReview(
+        reviewId: Int,
+        language: String,
+    ): AiResult<AiCommunityReviewDetail> {
+        if (reviewId <= 0) return AiResult.Empty(
+            "Essa review não tem um endereço válido no AniList.",
+        )
+        return cachedAniList("community-review-detail:$reviewId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .communityReview(reviewId)) {
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                    is AniListResult.Success -> {
+                        val detail = r.value ?: return@guard AiResult.Empty(
+                            "Não achei essa review no AniList — ela pode " +
+                                "ter sido removida. Não vou inventar o texto.",
+                        )
+                        val (summary, summaryOk) =
+                            translateCommunityTitleFlagged(
+                                detail.summary, language, 220,
+                            )
+                        val (body, bodyOk) =
+                            if (detail.body.isBlank()) {
+                                "" to true
+                            } else {
+                                translateCommunityTitleFlagged(
+                                    detail.body, language, 1200,
+                                )
+                            }
+                        AiResult.Ok(
+                            AiCommunityReviewDetail(
+                                id = detail.id,
+                                summary = summary,
+                                body = body,
+                                score = detail.score,
+                                userName = detail.userName,
+                                mediaId = detail.mediaId,
+                                translated = summaryOk && bodyOk,
+                            summaryTranslated = summaryOk,
+                            bodyTranslated = bodyOk,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Cabecalho por id (titulo principal + capa + nota) reusando a
+     * busca por id que ja existe pra detalhes — sem cliente novo e
+     * sem re-resolver por texto (nunca cai em Especiais nao pedido).
+     */
+    override suspend fun comunidadeCabecalho(
+        mediaId: Int,
+        language: String,
+    ): AiResult<AiAnimeCard> {
+        if (mediaId <= 0) return AiResult.Empty(
+            "Esse anime não tem um endereço válido no AniList.",
+        )
+        return cachedAniList("community-header:$mediaId:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService
+                    .lookupAnimeById(mediaId)) {
+                    is AniListResult.Failure ->
+                        AiResult.Failure(aniListErrorMessage(r.error))
+                    is AniListResult.Success -> {
+                        val anime = r.value
+                            ?: return@guard AiResult.Empty(
+                                "Não achei esse anime no AniList agora.",
+                            )
+                        AiResult.Ok(aniListCard(anime, language))
+                    }
+                }
+            }
+        }
+    }
+
+    /** Comentários do tópico mais movimentado do fórum geral. */
+    override suspend fun comunidadeComentariosGeral(
+        language: String,
+        topicIndex: Int,
+    ): AiResult<AiCommunityComments> {
+        val threads = when (val r = comunidadeForumGeral(language)) {
+            is AiResult.Ok -> r.value
+            is AiResult.Empty -> return r
+            is AiResult.Failure -> return r
+        }
+        val indexed = threads.filter { it.id != null }
+        val thread = indexed.getOrNull(topicIndex.coerceAtLeast(0))
+            ?: return AiResult.Empty(
+                when {
+                    indexed.isEmpty() && language == "en" ->
+                        "I found no busy topic in the AniList forum right now."
+                    indexed.isEmpty() ->
+                        "Não achei tópico movimentado no fórum do AniList agora."
+                    language == "en" ->
+                        "I could not find that topic among the busy ones I listed, " +
+                            "so I will not summarize a different one. Ask me for " +
+                            "the busiest topics again and pick from the list."
+                    else ->
+                        "Não achei esse tópico entre os movimentados que eu listei, " +
+                            "então não vou resumir outro no lugar. Me pede os tópicos " +
+                            "mais movimentados de novo e escolhe da lista."
+                },
+            )
+        return cachedAniList("community-comments:${thread.id}:$language") {
+            guard {
+                when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
+                    is AniListResult.Success -> AiResult.Ok(
+                        AiCommunityComments(
+                            card = AiAnimeCard(
+                                animeId = 0,
+                                title = if (language == "en") "AniList forum" else "Fórum do AniList",
+                            ),
+                            threadTitle = thread.title,
+                            threadTranslated = thread.translated,
+                            threadId = thread.id,
+                            replyCount = thread.replyCount,
+                            comments = r.value.map {
+                                val (commentText, commentTranslated) =
+                                    translateCommunityTitleFlagged(it.comment, language, 220)
+                                AiCommunityComment(
+                                    comment = commentText,
+                                    userName = it.userName,
+                                    translated = commentTranslated,
+                                )
+                            },
+                        ),
+                    )
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                }
+            }
+        }
+    }
+
+    /** Card de id conhecido com capa: busca pelo id exato (nunca por
+     *  titulo), com cache/cooldown do gateway. Falha de capa nunca
+     *  derruba a comunidade: devolve o card pelado e quem chamou segue
+     *  pelo id. Id divergente nunca vira capa de outro anime. */
+    private suspend fun knownAniListCard(
+        title: String,
+        knownId: Int,
+        language: String,
+    ): AiAnimeCard {
+        val bare = AiAnimeCard(animeId = 0, title = title, aniListId = knownId)
+        val found = try {
+            cachedAniList("anilist-card:$knownId:$language") {
+                when (val r = deps.aniListIntegrationService.lookupAnimeById(knownId)) {
+                    is AniListResult.Success -> {
+                        val anime = r.value
+                        if (anime != null && anime.id == knownId) {
+                            AiResult.Ok(aniListCard(anime, language))
+                        } else {
+                            // Failure nao entra no cache: proxima vez tenta de novo.
+                            AiResult.Failure(UNAVAILABLE)
+                        }
+                    }
+                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error, language))
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return bare
+        }
+        return (found as? AiResult.Ok)?.value ?: bare
+    }
+
+    private suspend fun resolveAniListCard(
+        title: String,
+        knownId: Int? = null,
+        language: String = "pt",
+    ): AiResult<AiAnimeCard> =
+        // Id guardado no contexto da conversa manda: continuação nunca
+        // re-resolve por título nem cai em outro anime.
+        if (knownId != null) {
+            AiResult.Ok(knownAniListCard(title, knownId, language))
+        } else
+        // Pool maior + melhor parecido com o pedido (buscarAniList já
+        // re-ranqueia): nota/review/fórum nunca saem do anime errado por
+        // pegar o 1º resultado cru de um termo com typo.
+        when (val found = buscarAniList(title, 4, language)) {
+            is AiResult.Ok -> {
+                // Limiar de semelhança: comunidade nunca sai do anime
+                // errado por aceitar qualquer primeiro resultado.
+                val best = ReiIaFuzzy.bestTitleMatch(
+                    title, found.value.map { it.title },
+                )
+                if (best == null || best.second < 0.50) {
+                    AiResult.Empty(
+                        if (language == "en") {
+                            "I searched AniList for “$title” and only found very " +
+                                "different names, so I will not claim anything about another anime."
+                        } else {
+                            "Procurei “$title” no AniList e só achei nomes bem " +
+                                "diferentes, então não vou afirmar nada de outro anime."
+                        },
+                    )
+                } else {
+                    AiResult.Ok(found.value[best.first])
+                }
+            }
+            is AiResult.Empty -> found
+            is AiResult.Failure -> found
+        }
+
+    private fun com.reianix.reianix_local.data.anilist.AniListCommunityReview.toAi() =
+        AiCommunityReview(
+            summary = cleanCommunityText(summary, 220),
+            score = score,
+            userName = userName,
+            id = id,
+        )
+
+    /** Texto de terceiro: limpa HTML/markdown/spoiler e corta, sem traduzir. */
+    private fun cleanCommunityText(raw: String, max: Int): String {
+        val text = raw
+            .replace(Regex("~!.*?!~", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("~!.*", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("\\|\\|.*?\\|\\|", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("\\|\\|.*", RegexOption.DOT_MATCHES_ALL), " ")
+            // pAW: markup AniList — img320(url)/img800(url)/
+            // youtube/webm nunca vazam crus no resumo;
+            // URL solta e imgXXX pelado idem.
+            .replace(
+                Regex(
+                    """\b(?:img|youtube|webm|video)\d*\s*\([^)]*\)""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                " ",
+            )
+            // pAW: imagem markdown e markup truncado sem ")"
+            // (cortado pelo take do cliente) tambem nao vazam;
+            // antes do img pelado, senao sobra a URL orfa.
+            .replace(Regex("""!\[[^]]*]\([^)]*\)"""), " ")
+            .replace(
+                Regex(
+                    """\b(?:img\d*|youtube|webm|video)\s*\([^)]*$""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                " ",
+            )
+            .replace(Regex("""\bimg\d+\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\[(.*?)]\\([^)]*\\)"), "$1")
+            .replace(Regex("https?://\\S+"), " ")
+            // Entidades HTML e markdown de bloco
+            // (quote/titulo/lista/center/riscado).
+            .replace("&quot;", "\"").replace("&#39;", "'")
+            .replace("&apos;", "'").replace("&lt;", "<")
+            .replace("&gt;", ">").replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace(Regex("&#[0-9]+;|&#[xX][0-9a-fA-F]+;"), " ")
+            .replace(Regex("&[a-zA-Z]+;"), " ")
+            .replace(Regex("""(?m)^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+"""), " ")
+            .replace("~~~", " ").replace("~~", "")
+            .replace("**", "").replace("__", "").replace("`", "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (text.length <= max) text else text.take(max - 1).trimEnd() + "…"
+    }
+
+    /**
+     * Gênero que mais aparece nos favoritos, calculado só neste aparelho.
+     * Serve para recomendação genérica: o que sai é só o nome do gênero.
+     */
+    override suspend fun generoFavoritoLocal(): String? = guard {
+        val favs = when (val r = deps.personalListService.list()) {
+            is com.reianix.reianix_local.data.sqlite.ReiAnixPersonalListService.Result.Success -> r.value
+            else -> return@guard AiResult.Empty("")
+        }
+        val counts = mutableMapOf<String, Int>()
+        for (fav in favs.take(40)) {
+            val rec = anime(fav.animeId) ?: continue
+            parseGenres(rec.genresJson).forEach { genre ->
+                // Lista fechada de gêneros AniList (a mesma de genreOf no
+                // cérebro): gênero fora dela — Ecchi incluso — nunca é
+                // contado nem enviado ao AniList.
+                val canonical = ANILIST_GENRES.firstOrNull { it.equals(genre.trim(), ignoreCase = true) }
+                if (canonical != null) counts[canonical] = (counts[canonical] ?: 0) + 1
+            }
+        }
+        val best = counts.maxByOrNull { it.value }?.key
+        if (best.isNullOrBlank()) AiResult.Empty("") else AiResult.Ok(best)
+    }.let { (it as? AiResult.Ok)?.value }
+
+    private suspend fun aniListCard(
+        anime: AniListAnime,
+        language: String = "pt",
+    ): AiAnimeCard {
+        val en = language == "en"
+        val inLibrary = deps.aniListIntegrationService
+            .findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()
+        val detail = buildString {
+            val parts = listOfNotNull(
+                anime.episodes?.takeIf { it > 0 }?.let {
+                    if (en) "$it episodes" else "$it episódios"
+                },
+                if (en) anime.format
+                else ReiExportFixB.formatoPt(anime.format),
+                when {
+                    en && inLibrary -> "Already in your library"
+                    en -> "Not in your library"
+                    inLibrary -> "Já está na sua biblioteca"
+                    else -> "Fora da sua biblioteca"
+                },
+            )
+            append(parts.joinToString(" · "))
+            cleanSynopsis(anime.description)?.let {
+                // Sinopse do AniList é em inglês: em pt ela é rotulada
+                // como tal; em en é só a sinopse, sem fingir tradução.
+                append(
+                    if (en) "\nAniList synopsis (in English): "
+                    else "\nSinopse do AniList (em inglês): ",
+                ).append(it)
+            }
+        }
+        // Adulto bloqueado: cadeia inteira vazia, inclusive banner.
+        val chain = if (ReiAnixAdultArtworkPolicy.blocked(anime.genres)) emptyList()
+            else reiCardCoverChain(anime.coverExtraLargeUrl, anime.coverLargeUrl, anime.bannerUrl)
+        return AiAnimeCard(
+            animeId = 0,
+            title = anime.preferredTitle.ifBlank {
+                if (en) "No title on AniList" else "Sem título no AniList"
+            }.take(120),
+            year = anime.seasonYear,
+            // Gêneros do AniList já vêm em inglês (Romance, Comedy...).
+            genres = anime.genres.take(3),
+            scoreLabel = anime.averageScore?.takeIf { it > 0 }?.let {
+                String.format(
+                    Locale(if (en) "en" else "pt", if (en) "US" else "BR"),
+                    "★ %.1f", it / 10.0,
+                )
+            },
+            detail = detail,
+            coverUrl = chain.firstOrNull(),
+            aniListId = anime.id,
+            coverUrls = chain,
+            statusLabel = if (en) {
+                when (anime.status?.uppercase()) {
+                    "FINISHED" -> "Finished"
+                    "RELEASING" -> "Releasing"
+                    "NOT_YET_RELEASED" -> "Not yet released"
+                    "CANCELLED" -> "Cancelled"
+                    "HIATUS" -> "On hiatus"
+                    else -> anime.status
+                }
+            } else anime.status,
+            studio = anime.studios.firstOrNull(),
+            episodes = anime.episodes?.takeIf { it > 0 },
+        )
+    }
+
+    /** Sinopse curta e limpa: sem HTML/markdown, sem inventar tradução. */
+    private fun cleanSynopsis(raw: String?): String? {
+        // pAW: mesma limpeza da comunidade (markup
+        // AniList/HTML/entidades), teto da sinopse.
+        val text = cleanCommunityText(raw.orEmpty(), 240)
+        if (text.length < 20) return null
+        return text
+    }
+
+    private fun aniListErrorMessage(error: AniListError, language: String = "pt"): String {
+        val en = language == "en"
+        return when (error) {
+            is AniListError.Network -> if (en) {
+                "I could not check AniList right now — it looks like you are offline. " +
+                    "I will not make up a result; try again when your connection is back."
+            } else {
+                "Não consegui consultar o AniList agora — parece que você está sem internet. " +
+                    "Não vou inventar resultado; tenta de novo quando a conexão voltar."
+            }
+            is AniListError.RateLimited -> if (en) {
+                "AniList asked for a short break" +
+                    (error.retryAfterSeconds?.let { " of about ${it}s" } ?: "") +
+                    ". Wait a little and ask me again."
+            } else {
+                "O AniList pediu uma pausa" +
+                    (error.retryAfterSeconds?.let { " de uns ${it}s" } ?: "") +
+                    ". Espera um pouquinho e pede de novo."
+            }
+            is AniListError.InvalidRequest -> if (en) {
+                "AniList is turned off in ReiAnix settings (Metadata and Covers → Use AniList), " +
+                    "so I cannot search AniList right now."
+            } else {
+                "O AniList está desativado nos Ajustes do ReiAnix (Metadados e Capas → Usar AniList), " +
+                    "então não consigo pesquisar no AniList agora."
+            }
+            else -> if (en) {
+                "AniList did not answer properly right now. I will not make up a result; try again in a little while."
+            } else {
+                "O AniList não respondeu direito agora. Não vou inventar resultado; tenta de novo daqui a pouco."
+            }
+        }
+    }
+
+    /** Completa/corrige a capa de card pelado ou podre (ordinal, pilha
+     *  de listas, historico antigo com http:// ou arquivo parcial) sem
+     *  trocar titulo/id/detalhe. Card com degrau bom passa intacto;
+     *  gone e card sem id de anime (ex.: forum) tambem. Adulto pelos
+     *  generos guardados perde a arte. Nunca apaga arquivo nem limpa
+     *  dados: so troca os campos de capa do DTO. */
+    suspend fun enrichCards(
+        cards: List<AiAnimeCard>,
+        language: String = "pt",
+    ): List<AiAnimeCard> = cards.map { card ->
+        if (card.gone) return@map card
+        if (ReiAnixAdultArtworkPolicy.blocked(card.genres)) {
+            return@map if (card.coverPath == null && card.coverUrl == null &&
+                card.coverUrls.isEmpty()
+            ) card else card.copy(coverPath = null, coverUrl = null, coverUrls = emptyList())
+        }
+        val remoteOk = (card.coverUrls + listOfNotNull(card.coverUrl))
+            .any { validReiAnixArtworkHttpUrl(it) != null }
+        val localOk = !card.coverPath.isNullOrBlank() &&
+            deps.artworkService.isDecodableCoverFile(card.coverPath)
+        val localPodre = !card.coverPath.isNullOrBlank() && !localOk
+        if (!localPodre && (localOk || remoteOk)) return@map card
+        // Sem degrau bom (ou com arquivo podre na frente): busca a capa
+        // fresca pela fonte do proprio card. Se a fresca tambem nao tem
+        // capa, mantem a remota que havia e so tira o arquivo podre.
+        val semPodre = if (localPodre) card.copy(coverPath = null) else card
+        when {
+            card.animeId > 0 -> anime(card.animeId)?.let { rec ->
+                val fresh = card(rec)
+                if (fresh.coverPath != null || fresh.coverUrls.isNotEmpty()) {
+                    card.copy(
+                        coverPath = fresh.coverPath,
+                        coverUrl = fresh.coverUrl,
+                        coverUrls = fresh.coverUrls,
+                    )
+                } else semPodre
+            } ?: semPodre
+            (card.aniListId ?: 0) > 0 -> {
+                val fresh = knownAniListCard(card.title, card.aniListId!!, language)
+                if (fresh.coverUrls.isNotEmpty()) {
+                    card.copy(
+                        coverPath = if (localPodre) null else card.coverPath,
+                        coverUrl = fresh.coverUrl,
+                        coverUrls = fresh.coverUrls,
+                    )
+                } else semPodre
+            }
+            else -> semPodre
+        }
+    }
+
+    /**
+     * Card removido da biblioteca? true = removido,
+     * false = existe, null = falha de leitura (preservar
+     * card; indisponivel nao e removido). SQLite fora
+     * da main thread.
+     */
+    suspend fun cardRemovido(animeId: Long): Boolean? =
+        withContext(Dispatchers.IO) {
+            when (deps.libraryQueryService.animeById(animeId)) {
+                is ReiAnixLibraryQueryResult.Success -> false
+                is ReiAnixLibraryQueryResult.NotFound -> true
+                else -> null
+            }
+        }
+
+    private suspend fun anime(id: Long): ReiAnixAnimeRecord? =
+        when (val r = deps.libraryQueryService.animeById(id)) {
+            is ReiAnixLibraryQueryResult.Success -> r.value
+            else -> null
+        }
+
+    private suspend fun fuzzy(term: String, limit: Int): AiResult<List<AiAnimeCard>> {
+        val needle = normalize(term)
+        val scored = mutableListOf<Pair<Int, ReiAnixAnimeRecord>>()
+        val todos = mutableListOf<ReiAnixAnimeRecord>()
+        var offset = 0
+        while (offset < 600) {
+            val page = when (val r = deps.libraryQueryService.animePage(100, offset)) {
+                is ReiAnixLibraryQueryResult.Success -> r.value.items
+                else -> break
+            }
+            if (page.isEmpty()) break
+            todos += page
+            offset += page.size
+            if (page.size < 100) break
+        }
+        // Experimentos (app normal): FTS5 trigram traz candidatos
+        // que a varredura perderia; fuzzy forte pontua todos.
+        val ftsIds = if (ReiExperimentosToggle.ativo()) {
+            ReiFts5Busca.idsQueCasam(
+                todos.associate { rec ->
+                    rec.id to listOfNotNull(
+                        rec.title, rec.romaji, rec.english,
+                    ).map { normalize(it) }
+                },
+                needle,
+            )
+        } else {
+            emptySet()
+        }
+        val experimentos = ReiExperimentosToggle.ativo()
+        for (rec in todos) {
+            val titles = listOfNotNull(rec.title, rec.romaji, rec.english)
+            var best = titles.maxOfOrNull {
+                val atual = titleScore(needle, normalize(it))
+                // Pacote C/B: FuzzyKot so com Experimentos
+                // ligado no app normal; desligado = atual puro.
+                if (experimentos) {
+                    ReiFuzzyExterno.combinar(
+                        atual,
+                        ReiFuzzyExterno.score(
+                            needle, normalize(it),
+                        ),
+                    )
+                } else {
+                    atual
+                }
+            } ?: 0
+            if (rec.id in ftsIds) best = maxOf(best, 50)
+            if (best >= 45) scored += best to rec
+        }
+        val cards = scored.sortedByDescending { it.first }.take(limit.coerceIn(1, 10))
+            .map { card(it.second) }
+        return if (cards.isEmpty()) AiResult.Empty("Não achei “$term” na sua biblioteca.")
+        else AiResult.Ok(cards)
+    }
+
+    private fun card(rec: ReiAnixAnimeRecord, detail: String? = null, progress: Float? = null): AiAnimeCard {
+        val genres = parseGenres(rec.genresJson)
+        val blocked = ReiAnixAdultArtworkPolicy.blocked(genres)
+        // coverUrl gravado = degrau "large"; banner do registro e o
+        // ultimo degrau. http:// gravado cai fora e o banner assume.
+        val chain = if (blocked) emptyList()
+            else reiCardCoverChain(null, rec.coverUrl, rec.bannerUrl)
+        return AiAnimeCard(
+            animeId = rec.id,
+            title = rec.title.take(120),
+            year = rec.year,
+            genres = genres.take(3),
+            scoreLabel = rec.score?.takeIf { it > 0 }?.let {
+                String.format(Locale("pt", "BR"), "★ %.1f", it / 10.0)
+            },
+            detail = detail,
+            progressFraction = progress,
+            favorite = rec.favorite == true,
+            // Arquivo so e capa se decodifica (parcial legado reprova e a
+            // cadeia remota assume; nada e apagado). Adulto bloqueado em
+            // todos os degraus.
+            coverPath = rec.coverCache?.takeIf {
+                !blocked && deps.artworkService.isDecodableCoverFile(it)
+            },
+            coverUrl = chain.firstOrNull(),
+            coverUrls = chain,
+            episodes = rec.episodesCount?.takeIf { it > 0 },
+        )
+    }
+
+    /**
+     * Cache curto em memória das consultas AniList do Rei: repetir o mesmo
+     * pedido (ou "mais" com os mesmos filtros) não bate de novo na API —
+     * menos rate limit (429). Só sucesso é guardado; erro nunca fica preso.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T> cachedAniList(
+        key: String,
+        block: suspend () -> AiResult<T>,
+    ): AiResult<T> {
+        // Gate antes do cache: AniList desligado nas configurações não
+        // entrega nem resposta guardada.
+        if (!deps.aniListIntegrationService.isAniListEnabled()) {
+            return AiResult.Failure(
+                "O AniList está desligado nas configurações do ReiAnix, " +
+                    "então não consigo consultar a comunidade agora.",
+            )
+        }
+        val now = System.currentTimeMillis()
+        synchronized(aniListCache) {
+            val hit = aniListCache[key]
+            if (hit != null && now - hit.first < ANILIST_CACHE_TTL_MS) {
+                return hit.second as AiResult<T>
+            }
+        }
+        // Pausa pedida pelo AniList: em vez de devolver erro/fallback e o
+        // usuário ter que insistir, espera a pausa acabar e pesquisa de
+        // verdade ("Rei está pensando…" pode demorar — ordem do Reinan
+        // 2026-12-21 21:31). Pausa longa demais vira aviso honesto.
+        // Orcamento unico por pedido: espera inicial de cooldown
+        // conta nas mesmas 2 esperas / ~90s do laco abaixo.
+        var autoWaits = 0
+        var autoWaitedMs = 0L
+        val waitMs = aniListCooldownUntil - System.currentTimeMillis()
+        if (waitMs > 0) {
+            if (waitMs > 90_000L) {
+                return AiResult.Failure(
+                    "O AniList pediu uma pausa de uns " + (waitMs / 1000) +
+                        "s. Espera um pouquinho e pede de novo.",
+                )
+            }
+            autoWaits++
+            autoWaitedMs += waitMs + 250L
+            delay(waitMs + 250L)
+        }
+        var result = block()
+        // Pausa do AniList (print Reinan 24/12 07:54: 19s -> 12s -> 33s):
+        // quem espera e o Rei, sozinho, sem mandar o usuario ficar
+        // falando "tenta de novo". No maximo 2 esperas automaticas e
+        // ~90s no total; passou do teto, aviso honesto com o numero que
+        // o AniList mandou e pendencia guardada. Sem numero na pausa,
+        // sem contagem inventada e sem retry automatico.
+        while (result is AiResult.Failure && "pediu uma pausa" in result.message) {
+            val seconds = Regex("uns (\\d+)s").find(result.message)
+                ?.groupValues?.get(1)?.toLongOrNull()
+            if (seconds != null) {
+                aniListCooldownUntil =
+                    System.currentTimeMillis() + seconds * 1000L
+            }
+            val waitMs = (seconds ?: 0L) * 1000L + 500L
+            if (seconds == null || seconds !in 1..60L || autoWaits >= 2 ||
+                autoWaitedMs + waitMs > 90_000L
+            ) break
+            autoWaits++
+            autoWaitedMs += waitMs
+            delay(waitMs)
+            result = block()
+        }
+        if (result is AiResult.Ok) {
+            synchronized(aniListCache) {
+                if (aniListCache.size > 40) aniListCache.clear()
+                aniListCache[key] = now to result
+            }
+        }
+        return result
+    }
+
+    private suspend fun <T> guard(block: suspend () -> AiResult<T>): AiResult<T> = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        AiResult.Failure(UNAVAILABLE)
+    }
+
+    companion object {
+        private const val ANILIST_CACHE_TTL_MS = 10 * 60 * 1000L
+        // seq15: faixa "pouco conhecido" (usuarios com o titulo na
+        // lista no AniList). Piso evita obscuro sem dado; teto corta
+        // o famoso. Calibrar apos teste no aparelho.
+        private const val POUCO_CONHECIDO_PISO = 1_000
+        private const val POUCO_CONHECIDO_TETO = 75_000
+        private val aniListCache =
+            mutableMapOf<String, Pair<Long, AiResult<*>>>()
+        @Volatile private var aniListCooldownUntil: Long = 0L
+
+        /** Gêneros AniList aceitos para consulta externa (lista fechada). */
+        val ANILIST_GENRES = setOf(
+            "Romance", "Comedy", "Action", "Drama", "Fantasy", "Sci-Fi", "Horror",
+            "Mystery", "Adventure", "Sports", "Music", "Psychological", "Thriller",
+            "Supernatural", "Slice of Life",
+        )
+        const val UNAVAILABLE =
+            "Não consegui consultar sua biblioteca agora. Isso não quer dizer que ela esteja vazia; tenta de novo em instantes."
+
+        fun normalize(value: String): String = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace("\\p{M}+".toRegex(), "").replace("[^a-z0-9 ]".toRegex(), " ")
+            .replace("\\s+".toRegex(), " ").trim()
+
+        fun parseGenres(raw: String?): List<String> = runCatching {
+            val array = JSONArray(raw ?: "[]")
+            buildList {
+                for (i in 0 until array.length()) {
+                    val g = array.optString(i).trim()
+                    if (g.isNotBlank()) add(g.take(40))
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        fun formatNumber(value: Double): String =
+            if (value == value.roundToInt().toDouble()) value.roundToInt().toString()
+            else String.format(Locale("pt", "BR"), "%.1f", value)
+
+        fun fraction(progress: Double?, duration: Double?): Float? {
+            val d = duration?.takeIf { it > 0 } ?: return null
+            val p = progress?.takeIf { it >= 0 } ?: return null
+            return (p / d).toFloat().coerceIn(0f, 1f)
+        }
+
+        fun remainingLabel(progress: Double?, duration: Double?): String? {
+            val d = duration?.takeIf { it > 0 } ?: return null
+            val p = progress ?: return null
+            val remaining = (d - p).coerceAtLeast(0.0)
+            val minutes = (remaining / 60).roundToInt()
+            return if (minutes >= 1) "$minutes min" else "menos de 1 min"
+        }
+
+        fun isWatched(ep: ReiAnixEpisodeRecord): Boolean {
+            if (ep.watched == true) return true
+            val d = ep.duration?.takeIf { it > 0 } ?: return false
+            val p = ep.progress ?: return false
+            return p / d >= 0.90
+        }
+
+        // Auditoria ferramentas 2026-12-25: a biblioteca tinha
+        // motor fuzzy proprio mais fraco (Levenshtein puro, teto
+        // fixo 1: transposicao "nrauto" e colado "dragonball"
+        // davam 0). Reusa o ReiIaFuzzy (Damerau+trigrama+token)
+        // como piso aditivo, sem mudar a escala/limiar 45 de
+        // quem ja entrava: max(legado, fuzzy*100).
+        // FrenteA treino100 (Reinan6): sinonimo exato nao
+        // vence titulo principal. "Demon Slayer" e sinonimo
+        // exato de Onigiri (2016) e parte do titulo ingles
+        // de Kimetsu no Yaiba; pontuando sinonimo igual ao
+        // titulo, o re-ranque escolhia Onigiri como semente
+        // do "parecido com Demon Slayer". Sinonimo continua
+        // achavel (teto 0,84, acima do piso de re-ranque
+        // 0,60), mas nunca afirma sozinho acima de um
+        // casamento de titulo principal.
+        internal fun aliasScore(
+            clean: String,
+            mainTitles: List<String>,
+            synonyms: List<String>,
+        ): Double {
+            val main = mainTitles.maxOfOrNull {
+                ReiIaFuzzy.titleScore(clean, it)
+            } ?: 0.0
+            val syn = synonyms.maxOfOrNull {
+                ReiIaFuzzy.titleScore(clean, it)
+            }?.coerceAtMost(0.84) ?: 0.0
+            return maxOf(main, syn)
+        }
+
+        internal fun titleScore(needle: String, title: String): Int {
+            if (needle.isBlank() || title.isBlank()) return 0
+            if (title.contains(needle)) return 100
+            val needleTokens = needle.split(" ").filter { it.length >= 3 }
+            if (needleTokens.isEmpty()) return 0
+            val titleTokens = title.split(" ")
+            var hits = 0
+            for (token in needleTokens) {
+                if (titleTokens.any { it == token || it.startsWith(token) || levenshtein(it, token) <= 1 }) hits++
+            }
+            val legado = hits * 100 / needleTokens.size
+            // Piso 60: abaixo disso e "quase outro" (naruto x
+            // boruto = 53) e nao vira candidato da biblioteca.
+            val fuzzy = (ReiIaFuzzy.titleScore(needle, title) * 100)
+                .roundToInt().takeIf { it >= 60 } ?: 0
+            return maxOf(legado, fuzzy)
+        }
+
+        private fun levenshtein(a: String, b: String): Int {
+            if (kotlin.math.abs(a.length - b.length) > 2) return 99
+            var previous = IntArray(b.length + 1) { it }
+            for (i in 1..a.length) {
+                val current = IntArray(b.length + 1); current[0] = i
+                for (j in 1..b.length) {
+                    current[j] = minOf(
+                        previous[j] + 1, current[j - 1] + 1,
+                        previous[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1,
+                    )
+                }
+                previous = current
+            }
+            return previous[b.length]
+        }
+    }
+}
