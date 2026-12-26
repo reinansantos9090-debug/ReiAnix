@@ -444,6 +444,9 @@ class ReiIaBrain(
                             " sem ", " nao ",
                             " nada de ", "curto pra hoje",
                             "curtinho pra hoje",
+                            "curto para hoje",
+                            "curtinho para hoje",
+                            "anime curto",
                         )
                     ReiIntent.CAPACIDADE ->
                         containsAny(
