@@ -441,6 +441,9 @@ class ReiIaBrain(
                             "nota", "quem", "como",
                             "qual a", "pessoal acha",
                             "galera acha", " ou so ",
+                            " sem ", " nao ",
+                            " nada de ", "curto pra hoje",
+                            "curtinho pra hoje",
                         )
                     ReiIntent.CAPACIDADE ->
                         containsAny(
