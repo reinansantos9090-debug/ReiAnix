@@ -819,6 +819,70 @@ class ReiIaBrainHarnessTest {
         println("HARNESS oque-consegue PASS")
     }
 
+    // Print build 10722 (2026-12-26): pergunta
+    // natural de capacidades respondia recusa fora
+    // de escopo. Lista e explica, nunca recusa.
+    @Test
+    fun `capacidades pergunta natural lista e explica`() {
+        val frases = listOf(
+            "entendi, mais tipo quais são todas as " +
+                "coisa que você consegue fazer?",
+            "me fala tudo que voce consegue fazer",
+            "me fala tudo que você consegue fazer?",
+            "quais são todas as coisas que você " +
+                "consegue fazer?",
+            "tudo que voce sabe fazer",
+            "explica tudo que voce consegue fazer",
+            "me explica suas funções",
+            "quais coisas voce faz aqui no app?",
+            "pra que voce serve?",
+            "como voce pode me ajudar?",
+        )
+        for (q in frases) {
+            val r = ask(FakeGateway(), q)
+            assertSemTravei(q, r)
+            assertCapacidade(r)
+            assertFalse(
+                "recusa fora de escopo: $q -> ${r.text}",
+                r.text.contains(
+                    "não consigo fazer por aqui", true,
+                ),
+            )
+            assertTrue(
+                "explica limite: $q -> ${r.text}",
+                r.text.contains("não faço", true) ||
+                    r.text.contains("não mexer", true) ||
+                    r.text.contains(
+                        "mexer na sua biblioteca", true,
+                    ),
+            )
+        }
+        // Depois de "quem é você?" (contexto do print).
+        val gw = FakeGateway()
+        val (_, s1) = turn(gw, "quem é você?", ReiIaSession())
+        val (r2, _) = turn(
+            gw,
+            "entendi, mais tipo quais são todas as " +
+                "coisa que você consegue fazer?",
+            s1,
+        )
+        assertCapacidade(r2)
+        assertFalse(
+            r2.text.contains(
+                "não consigo fazer por aqui", true,
+            ),
+        )
+        // Objeto concreto nao vira lista de capacidades.
+        val obj = ask(
+            FakeGateway(), "voce consegue fazer download?",
+        )
+        assertFalse(
+            "objeto virou lista: ${obj.text}",
+            obj.text.contains("Consigo te ajudar com"),
+        )
+        println("HARNESS capacidades-natural PASS")
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +

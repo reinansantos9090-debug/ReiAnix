@@ -117,6 +117,30 @@ class ReiIaBrain(
             socialReply(normalizeInformal(rawQuestion), sessionPt)
                 ?.let { return bordaFinal(it) }
         }
+        // Capacidades (print 2026-12-26 build 10722):
+        // pergunta natural "entendi, mais tipo quais
+        // sao todas as coisa que voce consegue fazer?"
+        // e "me fala tudo que voce consegue fazer"
+        // caiam na recusa fora de escopo. Lista de
+        // capacidades e meta sobre o Rei/ReiAnix:
+        // responde aqui, antes de qualquer rota que
+        // leia "voce consegue" como objeto fora do
+        // dominio. Ancorado: objeto concreto ("voce
+        // consegue fazer download?") nao entra.
+        if (pR6Outer && isCapabilityListQuestion(
+                normalizeInformal(rawQuestion),
+            )
+        ) {
+            return bordaFinal(
+                ReiIaReply(
+                    CAPACIDADES_REI,
+                    chips = defaultChips(),
+                    context = sessionPt.context.copy(
+                        fallbackStreak = 0,
+                    ),
+                ),
+            )
+        }
         // Exportacoes 2026-12-25 frente B: contexto
         // o outro/aquele, negacao, matematica, comparacao
         // e retry. Antes do Kai7: "o outro" com candidato
@@ -10526,6 +10550,69 @@ class ReiIaBrain(
     // me diz ai, aqui no app) sem sequestrar
     // pedido concreto ao lado (B6). Fonte
     // unica: direto + turno intermediario.
+    // Capacidades lista: forma natural de usuario
+    // (filler de conversa + nucleo ancorado). So
+    // pergunta sobre o que o Rei faz em geral;
+    // objeto concreto depois de "fazer" nao casa.
+    private fun isCapabilityListQuestion(
+        qRaw: String,
+    ): Boolean {
+        var q = qRaw.trim()
+        var mudou = true
+        while (mudou) {
+            mudou = false
+            for (prefix in listOf(
+                "entendi ", "ta ", "ok ", "certo ",
+                "beleza ", "mas tipo ", "mais tipo ",
+                "tipo ", "mas ", "mais ", "entao ",
+                "e ai ", "agora ", "so ", "rei ",
+                "por favor ", "me fala ", "me diz ",
+                "me conta ", "me explica ",
+                "explica ", "mostra ", "lista ",
+            )) {
+                if (q.startsWith(prefix)) {
+                    q = q.removePrefix(prefix).trim()
+                    mudou = true
+                }
+            }
+        }
+        for (suffix in listOf(
+            " por favor", " mesmo", " ai", " rei",
+            " aqui no reianix", " aqui no app",
+            " aqui", " no reianix", " no app",
+            " pra mim", " para mim",
+        )) {
+            if (q.endsWith(suffix)) {
+                q = q.removeSuffix(suffix).trim()
+            }
+        }
+        return Regex(
+            """^(?:(?:quais|qual) (?:sao |e )?(?:todas? )?""" +
+                """(?:as )?(?:coisas?|funcoes|capacidades|""" +
+                """habilidades)(?: que)?(?: voce| tu| o rei)?""" +
+                """(?: consegue| sabe| pode)?(?: fazer| faz)?|""" +
+                """(?:quais|qual) (?:sao )?(?:as )?suas """ +
+                """(?:funcoes|capacidades|habilidades)|""" +
+                """(?:tudo|todas as coisas?)(?: que| o que)? """ +
+                """(?:voce|tu|o rei) (?:consegue|sabe|pode) """ +
+                """fazer|o que (?:tudo )?(?:voce|tu|o rei) """ +
+                """(?:consegue|sabe|pode) fazer|""" +
+                """(?:voce|tu|o rei) (?:consegue|sabe|pode) """ +
+                """fazer (?:o que|que coisas|quais coisas)|""" +
+                """o que (?:voce|tu|o rei) faz|""" +
+                """(?:suas )?(?:funcoes|capacidades|""" +
+                """habilidades)|que (?:coisas|funcoes) """ +
+                """(?:voce|tu)(?: consegue| sabe| pode)?""" +
+                """(?: fazer| faz)?|(?:quais|que) coisas """ +
+                """da (?:pra|para) (?:voce )?fazer|como (?:voce|tu) """ +
+                """pode me ajudar|em que (?:voce|tu) """ +
+                """(?:pode )?(?:me )?ajuda|me ajuda com """ +
+                """o que|pra que (?:voce|tu) serve|""" +
+                """para que (?:voce|tu) serve|""" +
+                """para que serve (?:voce|o rei))$""",
+        ).matches(q)
+    }
+
     private fun pAPMetaKind(q: String): String? {
         var pAPSimples = q.trim()
         for (prefix in listOf(
@@ -10539,6 +10626,7 @@ class ReiIaBrain(
         )) pAPSimples = pAPSimples
             .removeSuffix(suffix).trim()
         return when {
+            isCapabilityListQuestion(q) -> "cap"
             Regex(
                 """^(?:me (?:fala|diz|conta) )?(?:tudo )?(?:o que|que) """ +
                     """(?:voce )?(?:consegue|sabe|pode) """ +
@@ -37783,6 +37871,14 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply? {
+        // Lista de capacidades nunca vira recusa fora
+        // de escopo (print build 10722), mesmo se
+        // alguma rota anterior entregar aqui.
+        if (isCapabilityListQuestion(q)) {
+            return ReiIaReply(
+                CAPACIDADES_REI, chips = defaultChips(),
+            )
+        }
         // pC: capacidade objetos — assistir junto, aprender
         // com erros, ler em voz alta, chamar quando voltar e
         // manja/desenrola respondem o objeto, sem menu.
@@ -49524,6 +49620,36 @@ class ReiIaBrain(
         // Criador (Reinan 2026-12-25, print A15
         // build 10676): so quem criou, no que
         // ajuda e fecha perguntando. Sem mascote.
+        // Capacidades explicadas (Reinan 2026-12-26):
+        // nao so falar, explicar quando o usuario
+        // pede tudo que o Rei consegue fazer.
+        const val CAPACIDADES_REI =
+            "Consigo te ajudar com bastante coisa " +
+                "aqui no ReiAnix:\n" +
+                "• Achar e recomendar anime da sua " +
+                "biblioteca local ou de fora dela, " +
+                "no AniList — por nome, gênero ou " +
+                "parecido com outro que você gostou.\n" +
+                "• Explicar um anime: nota, episódios, " +
+                "gêneros e do que ele trata, com a " +
+                "capa pra você tocar e abrir.\n" +
+                "• Ler a comunidade do AniList pra " +
+                "você: nota, reviews, fórum e feed, " +
+                "sem precisar de conta.\n" +
+                "• Olhar sua biblioteca: quantos " +
+                "animes você tem, favoritos e onde " +
+                "você parou de assistir.\n" +
+                "• Lembrar de um fato seu que você " +
+                "confirmar guardar, e usar ele nas " +
+                "próximas conversas.\n" +
+                "• Explicar como as coisas do ReiAnix " +
+                "funcionam, quando você perguntar.\n" +
+                "O que eu não faço é mexer na sua " +
+                "biblioteca por você — favoritar, " +
+                "remover ou dar play é contigo no app, " +
+                "mas eu acho o anime pra você chegar " +
+                "lá rapidinho. Quer testar com um " +
+                "gênero ou um nome?"
         const val CRIADOR_REI =
             "Fui criado pela equipe do Reinan. " +
                 "Posso te ajudar a achar um anime, " +
