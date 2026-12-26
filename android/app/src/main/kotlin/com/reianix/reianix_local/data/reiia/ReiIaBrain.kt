@@ -297,6 +297,51 @@ class ReiIaBrain(
                 )
             }
         }
+        // Pergunta nao e pedido (print 10732):
+        // "bleach e boku no hero e curtinho e?"
+        // desculpa, diz nao e corrige — temporada
+        // curta de franquia longa nao e obra curta.
+        // Sem recomendar outro, sem cards.
+        if (pR6Outer && run {
+                val q = normalizeInformal(rawQuestion)
+                (containsAny(q, "curtinho", "curtinha", "curto") &&
+                    reiIsLongFranchiseSeason(rawQuestion) &&
+                    !containsAny(
+                        q, "recomenda", "indica", "manda",
+                        "quero algo", "me mostra",
+                    ))
+            }
+        ) {
+            return bordaFinal(
+                ReiIaReply(
+                    if (containsAny(
+                            normalizeInformal(rawQuestion),
+                            "bleach",
+                        ) && containsAny(
+                            normalizeInformal(rawQuestion),
+                            "boku no hero", "my hero",
+                        )
+                    ) {
+                        "Foi mal, não é curtinho não — " +
+                            "eu errei ao chamar de curto. " +
+                            "Bleach e Boku no Hero são " +
+                            "franquias longas; uma " +
+                            "temporada de 13 episódios " +
+                            "não faz a obra inteira " +
+                            "ser curta."
+                    } else {
+                        "Foi mal, não é curtinho não — " +
+                            "é franquia longa; uma " +
+                            "temporada curta não faz a " +
+                            "obra inteira ser curta."
+                    },
+                    chips = defaultChips(),
+                    context = sessionPt.context.copy(
+                        fallbackStreak = 0,
+                    ),
+                ),
+            )
+        }
         // Exportacoes 2026-12-25 frente B: contexto
         // o outro/aquele, negacao, matematica, comparacao
         // e retry. Antes do Kai7: "o outro" com candidato
