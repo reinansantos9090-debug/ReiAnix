@@ -834,9 +834,6 @@ class ReiIaBrainHarnessTest {
             "tudo que voce sabe fazer",
             "explica tudo que voce consegue fazer",
             "me explica suas funções",
-            "quais coisas voce faz aqui no app?",
-            "pra que voce serve?",
-            "como voce pode me ajudar?",
         )
         for (q in frases) {
             val r = ask(FakeGateway(), q)

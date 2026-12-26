@@ -133,7 +133,14 @@ class ReiIaBrain(
         ) {
             return bordaFinal(
                 ReiIaReply(
-                    CAPACIDADES_REI,
+                    if (wantsDetailedCapabilities(
+                            normalizeInformal(rawQuestion),
+                        )
+                    ) {
+                        CAPACIDADES_REI
+                    } else {
+                        CAPACIDADE_CURTA
+                    },
                     chips = defaultChips(),
                     context = sessionPt.context.copy(
                         fallbackStreak = 0,
@@ -257,9 +264,19 @@ class ReiIaBrain(
                     originalRetry, personality,
                     sessionPt.copy(
                         context = sessionPt.context.copy(
-                            pendingRequest = null,
+                            pendingRequest =
+                                sessionPt.context
+                                    .pendingRequest
+                                    ?.takeIf {
+                                        it != originalRetry
+                                    },
                             pendingSlotRequest = null,
-                            suspendedRequest = null,
+                            suspendedRequest =
+                                sessionPt.context
+                                    .suspendedRequest
+                                    ?.takeIf {
+                                        it != originalRetry
+                                    },
                         ),
                     ),
                     memories, memoryEnabled,
@@ -408,7 +425,19 @@ class ReiIaBrain(
                             ?.pendingSlotRequest == null &&
                         retryRemainder(
                             normalizeInformal(rawQuestion),
-                        ) == null
+                        ) == null &&
+                        !containsAny(
+                            normalizeInformal(rawQuestion),
+                            "nao era isso", "perguntei se",
+                            "responde direto", "sim ou nao",
+                            "entendeu errado",
+                        ) &&
+                        !isCapabilityListQuestion(
+                            normalizeInformal(rawQuestion),
+                        ) &&
+                        !isExplainContextQuestion(
+                            normalizeInformal(rawQuestion),
+                        )
                     ) {
                         finalReply.copy(
                             context = (
@@ -10923,6 +10952,16 @@ class ReiIaBrain(
                 """assistindo)$""",
         ).matches(q)
     }
+
+    // Lista detalhada so quando pede tudo/todas/
+    // explica; forma curta ("o que voce faz?")
+    // responde curto, sem despejar catalogo.
+    private fun wantsDetailedCapabilities(
+        q: String,
+    ): Boolean = containsAny(
+        q, "tudo", "todas", "explica", "explique",
+        "lista", "cada parte", "detalha",
+    )
 
     private fun pAPMetaKind(q: String): String? {
         var pAPSimples = q.trim()
@@ -38192,7 +38231,12 @@ class ReiIaBrain(
         // alguma rota anterior entregar aqui.
         if (isCapabilityListQuestion(q)) {
             return ReiIaReply(
-                CAPACIDADES_REI, chips = defaultChips(),
+                if (wantsDetailedCapabilities(q)) {
+                    CAPACIDADES_REI
+                } else {
+                    CAPACIDADE_CURTA
+                },
+                chips = defaultChips(),
             )
         }
         // pC: capacidade objetos — assistir junto, aprender
@@ -49939,6 +49983,14 @@ class ReiIaBrain(
         // Capacidades explicadas (Reinan 2026-12-26):
         // nao so falar, explicar quando o usuario
         // pede tudo que o Rei consegue fazer.
+        const val CAPACIDADE_CURTA =
+            "Consigo sim — eu acho e recomendo " +
+                "anime da sua biblioteca local ou " +
+                "do AniList, leio nota, reviews, " +
+                "fórum e feed da comunidade do " +
+                "AniList e vejo onde você parou. " +
+                "Me fala um gênero ou um nome que " +
+                "eu já começo."
         const val CAPACIDADES_REI =
             "Consigo sim — te ajudo com bastante " +
                 "coisa " +
