@@ -12239,9 +12239,16 @@ class ReiIaBrain(
         // Só o NB incerto dentro do domínio pode ser desempatado
         // pela mistura, e o resultado ainda passa pelo mesmo
         // isConfident abaixo antes de virar tentativa.
-        val nb = ReiNeural.classify(q)
-        val clf = if (!foraDoMapa && !nb.isConfident) {
-            nb
+        // Mistura neural + classificador 20MB (permanentes,
+        // ordem 2026-12-25): neural confiante desempata o
+        // NB incerto; concordando, vale o neural; NB
+        // confiante sozinho continua valendo.
+        val nb = ReiIntentClassifier.classify(q)
+        val neural = ReiNeural.classify(q)
+        val clf = if (!foraDoMapa && neural.isConfident &&
+            (!nb.isConfident || nb.intent == neural.intent)
+        ) {
+            neural
         } else {
             nb
         }
