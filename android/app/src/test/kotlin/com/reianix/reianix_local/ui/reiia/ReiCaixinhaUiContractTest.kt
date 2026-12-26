@@ -236,6 +236,19 @@ class ReiCaixinhaUiContractTest {
         assertTrue(bloco.contains("thinkingLong = false"))
         assertTrue(bloco.contains("searching = false"))
         assertTrue(bloco.contains("job = null"))
-        assertTrue(fonte.contains("onCancel = { job?.cancel() }"))
+        assertTrue(fonte.contains("onCancel = {"))
+    }
+
+    @Test
+    fun `interromper limpa pensando na hora e descarta turno tardio`() {
+        val fonte = tela()
+        val bloco = janela(fonte, "onCancel = {", 0, 1600)
+        assertTrue("cancel nao invalida turno", bloco.contains("turnId += 1"))
+        assertTrue("cancel nao cancela job", bloco.contains("job?.cancel()"))
+        assertTrue("cancel nao limpa busy", bloco.contains("busy = false"))
+        assertTrue("cancel nao limpa thinkingLong", bloco.contains("thinkingLong = false"))
+        assertTrue("resposta tardia sem guarda de turno", fonte.contains("if (myTurn != turnId) return@launch"))
+        assertTrue("enrichCards sem timeout", fonte.contains("withTimeoutOrNull(6_000L)"))
+        println("QA-UI interromper-pensando PASS")
     }
 }
