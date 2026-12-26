@@ -320,6 +320,7 @@ class ReiIaBrain(
                     !containsAny(
                         q, "recomenda", "indica", "manda",
                         "quero algo", "me mostra",
+                        "mais curto", "compara",
                     ))
             }
         ) {
