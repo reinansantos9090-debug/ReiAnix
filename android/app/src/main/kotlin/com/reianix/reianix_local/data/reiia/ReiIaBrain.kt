@@ -162,6 +162,59 @@ class ReiIaBrain(
                 ),
             )
         }
+        // Biblioteca/historico (card do print
+        // 2026-12-26): "O que eu estava assistindo?"
+        // e chip do proprio Rei e respondia recusa
+        // fora de escopo, porque rotas anteriores
+        // sequestravam antes da rota de historico
+        // la dentro do dispatch. Pergunta de
+        // historico/progresso sem titulo responde
+        // aqui, direto do gateway da biblioteca.
+        if (pR6Outer && isWatchingQuestion(
+                normalizeInformal(rawQuestion),
+            )
+        ) {
+            return bordaFinal(
+                when (
+                    val result = gateway
+                        .continuarEHistorico(5)
+                ) {
+                    is AiResult.Ok -> ReiIaReply(
+                        "Você parou nestes aqui, é só " +
+                            "escolher por onde continuar:",
+                        sourceLabel = "Na sua biblioteca",
+                        cards = result.value.map {
+                            it.card
+                        },
+                        chips = listOf(
+                            "Recomenda algo parecido",
+                            "Quais são meus favoritos?",
+                        ),
+                        focusAnimeId = result.value
+                            .firstOrNull()?.card?.animeId,
+                        focusTitle = result.value
+                            .firstOrNull()?.card?.title,
+                        context = sessionPt.context.copy(
+                            fallbackStreak = 0,
+                        ),
+                    )
+                    is AiResult.Empty -> ReiIaReply(
+                        result.message + " Quer uma " +
+                            "recomendação da sua " +
+                            "biblioteca?",
+                        chips = listOf(
+                            "Recomenda um anime da " +
+                                "minha biblioteca",
+                            "Como adiciono meus animes?",
+                        ),
+                    )
+                    is AiResult.Failure -> ReiIaReply(
+                        result.message,
+                        chips = defaultChips(),
+                    )
+                },
+            )
+        }
         // Exportacoes 2026-12-25 frente B: contexto
         // o outro/aquele, negacao, matematica, comparacao
         // e retry. Antes do Kai7: "o outro" com candidato
@@ -10747,6 +10800,45 @@ class ReiIaBrain(
                     "que eu explico só ela."
             }
         }
+    }
+
+    // Historico/progresso sem titulo: chip "O que
+    // eu estava assistindo?" e familia natural.
+    // Com titulo ("onde parei em frieren") a rota
+    // de detalhe la dentro continua mandando.
+    private fun isWatchingQuestion(
+        qRaw: String,
+    ): Boolean {
+        var q = qRaw.trim()
+        for (prefix in listOf(
+            "rei ", "me fala ", "me diz ", "me mostra ",
+            "mostra ", "e ai ", "entao ",
+        )) {
+            if (q.startsWith(prefix)) {
+                q = q.removePrefix(prefix).trim()
+            }
+        }
+        for (suffix in listOf(
+            " mesmo", " ai", " rei", " por favor",
+        )) {
+            if (q.endsWith(suffix)) {
+                q = q.removeSuffix(suffix).trim()
+            }
+        }
+        return Regex(
+            """^(?:o que (?:eu )?(?:estava|tava|estou|""" +
+                """to) (?:assistindo|vendo)(?: agora)?|""" +
+                """(?:estava|tava) assistindo o que|""" +
+                """onde (?:eu )?(?:parei|estava|tava)|""" +
+                """de onde parei|em que episodio """ +
+                """(?:eu )?parei|qual episodio eu parei|""" +
+                """(?:meu )?historico(?: de assistidos)?|""" +
+                """o que (?:eu )?assisti(?: recentemente|""" +
+                """ por ultimo)?|ultimos assistidos|""" +
+                """continuar assistindo|quero continuar """ +
+                """assistindo|quais (?:eu )?estou """ +
+                """assistindo)$""",
+        ).matches(q)
     }
 
     private fun pAPMetaKind(q: String): String? {

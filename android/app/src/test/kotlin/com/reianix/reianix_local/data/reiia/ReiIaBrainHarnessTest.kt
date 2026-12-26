@@ -947,6 +947,39 @@ class ReiIaBrainHarnessTest {
         println("HARNESS explica-contexto PASS")
     }
 
+    // Card do print 2026-12-26: chip "O que eu
+    // estava assistindo?" recusava fora de escopo.
+    @Test
+    fun `card estava assistindo vai pra biblioteca`() {
+        for (q in listOf(
+            "O que eu estava assistindo?",
+            "o que eu tava assistindo",
+            "onde eu parei?",
+            "meu histórico",
+            "o que assisti recentemente?",
+            "quero continuar assistindo",
+        )) {
+            val gw = FakeGateway()
+            val r = ask(gw, q)
+            assertSemTravei(q, r)
+            assertFalse(
+                "recusa: $q -> ${r.text}",
+                r.text.contains(
+                    "não consigo fazer por aqui", true,
+                ),
+            )
+            assertTrue(
+                "gateway historico: $q calls=${gw.calls}",
+                gw.calls.contains("continuar"),
+            )
+            assertTrue(
+                "cards biblioteca: $q -> ${r.text}",
+                r.cards.isNotEmpty(),
+            )
+        }
+        println("HARNESS estava-assistindo PASS")
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +
