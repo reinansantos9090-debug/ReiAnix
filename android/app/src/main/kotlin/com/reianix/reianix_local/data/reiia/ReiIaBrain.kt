@@ -442,10 +442,17 @@ class ReiIaBrain(
             val embControla = emb != null &&
                 emb.isConfident && !contextoCurto &&
                 !identidadeExata &&
+                !containsAny(
+                    qEmb, "protagonista chamado",
+                    "personagem chamado", "se um anime",
+                    "se um usuario", "no total",
+                    "quantos episodios existem",
+                ) &&
                 !(emb.intent ==
                     ReiIntent.RECOMENDACAO &&
                     containsAny(
                         qEmb, "vale a pena", "compensa",
+                        "vale assistir", "hoje em dia",
                         "nota", "pessoal acha",
                         "galera acha",
                         " sem ", " nao ", " nada de ",
@@ -540,8 +547,9 @@ class ReiIaBrain(
                     "nao peguei", "me manda de novo",
                     "isso eu nao consigo",
                     "isso eu nao respondo", "travei",
-                    "esse eu conheco", "pausa no anilist",
+                    "esse eu conheco", "pediu uma pausa",
                     "limite do anilist",
+                    "lembro disso aqui",
                 ) || (rEmb.context?.fallbackStreak
                     ?: 0) > 0
                 if (incertoEmb) {
