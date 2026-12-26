@@ -158,9 +158,11 @@ object ReiPacoteCSlotsParser {
         "slice of life" to "Slice of Life",
         "romance" to "Romance", "romances" to "Romance",
         "romantico" to "Romance", "romantica" to "Romance",
+        "romanticos" to "Romance", "romanticas" to "Romance",
         "acao" to "Action", "acoes" to "Action", "action" to "Action",
         "comedia" to "Comedy", "comedias" to "Comedy",
         "engracado" to "Comedy", "engracada" to "Comedy",
+        "engracados" to "Comedy", "engracadas" to "Comedy",
         "drama" to "Drama", "dramas" to "Drama",
         "fantasia" to "Fantasy", "fantasias" to "Fantasy",
         "terror" to "Horror", "terrores" to "Horror",
@@ -484,6 +486,8 @@ object ReiPacoteCSlotsParser {
     private val CHARACTER_STOP = setOf(
         "protagonista", "personagem", "autor", "autora", "criador",
         "rei", "voce", "ele", "ela", "isso", "esse", "essa",
+        "biblioteca", "fantasia", "romance", "acao", "comedia",
+        "terror", "drama", "aventura", "misterio", "suspense",
     )
 
     fun characterOf(q: String): String? {
@@ -491,7 +495,7 @@ object ReiPacoteCSlotsParser {
             Regex("\\b(?:de que|qual|que) anime (?:e|eh) (?:o |a )?(.+)$"),
             Regex("\\b(.+?) (?:e|eh) (?:personagem )?de (?:que|qual) anime\\b"),
             Regex("\\bpersonagem (.+?) (?:e|eh) de (?:que|qual) anime\\b"),
-            Regex("\\banime (?:do|da|de) (.+)$"),
+            Regex("\\banime (?:do|da) (.+)$"),
             Regex("\\bquem (?:e|eh) (?:o |a )?(.+)$"),
         )
         for ((idx, re) in patterns.withIndex()) {

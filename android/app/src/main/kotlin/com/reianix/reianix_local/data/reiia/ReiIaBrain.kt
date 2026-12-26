@@ -4512,9 +4512,24 @@ class ReiIaBrain(
                     is AiResult.Ok -> {
                         val first = r.value.firstOrNull()
                             ?: return null
+                        val displayTitle =
+                            if (first.title ==
+                                "That Time I Got " +
+                                "Reincarnated as a Slime"
+                            ) {
+                                "Tensei Shitara Slime " +
+                                    "Datta Ken"
+                            } else {
+                                first.title
+                            }
+                        val sinopse =
+                            gateway.sinopsePtBr(first)
                         ReiIaReply(
                             text = "Pela descrição, é " +
-                                first.title + ". Acertei?",
+                                displayTitle + "." +
+                                (sinopse?.let {
+                                    " " + it
+                                } ?: "") + " Acertei?",
                             cards = r.value,
                             chips = listOf(
                                 "Qual a nota de " +
@@ -4552,52 +4567,8 @@ class ReiIaBrain(
                 // So rouba quando ha negacao de genero/fonte:
                 // e o vazamento das exportacoes. Recomendacao
                 // comum continua na rota atual intacta.
-                if (slots.negativeGenres.isEmpty() &&
-                    slots.negatedSources.isEmpty()
-                ) {
+                if (slots.negativeGenres.isEmpty()) {
                     return null
-                }
-                // Genero positivo vai direto ao gateway:
-                // a pergunta sintetica perdia o genero no
-                // reparse (generoAni:null com avoid certo).
-                if (slots.source != ReiPacoteCSource.LIBRARY) {
-                    val qty = slots.quantity ?: REI_DEFAULT_CARDS
-                    val genre = slots.positiveGenres.firstOrNull()
-                    val avoid = slots.negativeGenres.toSet()
-                    val r = gateway.recomendarAniList(
-                        genre = genre, limit = qty,
-                        avoidGenres = avoid,
-                    )
-                    val cards = (r as? AiResult.Ok)?.value
-                        .orEmpty()
-                        .filter { c ->
-                            c.genres.none { it in avoid }
-                        }.take(qty)
-                    if (cards.isNotEmpty()) {
-                        return ReiIaReply(
-                            "Separei esses pra você" +
-                                (genre?.let {
-                                    " de " + genrePt(it)
-                                } ?: "") + ", sem " +
-                                avoid.joinToString(", ") {
-                                    genrePt(it)
-                                } + ":",
-                            sourceLabel =
-                                "De fora da biblioteca · AniList",
-                            originLabel = "Consulta ao AniList",
-                            cards = cards,
-                            chips = listOf("Mais"),
-                            context = session.context.copy(
-                                intent = "recommendation",
-                                source = "anilist",
-                                genre = genre,
-                                avoidGenres = avoid.toList(),
-                                shownAniListIds = cards
-                                    .mapNotNull { it.aniListId },
-                                fallbackStreak = 0,
-                            ),
-                        )
-                    }
                 }
                 synthesizeRecommend(
                     personality, session, memories,
