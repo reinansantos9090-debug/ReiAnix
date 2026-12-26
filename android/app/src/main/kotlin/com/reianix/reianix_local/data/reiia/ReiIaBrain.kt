@@ -49624,7 +49624,8 @@ class ReiIaBrain(
         // nao so falar, explicar quando o usuario
         // pede tudo que o Rei consegue fazer.
         const val CAPACIDADES_REI =
-            "Consigo te ajudar com bastante coisa " +
+            "Consigo sim — te ajudo com bastante " +
+                "coisa " +
                 "aqui no ReiAnix:\n" +
                 "• Achar e recomendar anime da sua " +
                 "biblioteca local ou de fora dela, " +

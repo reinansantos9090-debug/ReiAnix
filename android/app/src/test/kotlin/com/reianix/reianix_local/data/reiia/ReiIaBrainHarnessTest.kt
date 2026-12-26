@@ -878,7 +878,7 @@ class ReiIaBrainHarnessTest {
         )
         assertFalse(
             "objeto virou lista: ${obj.text}",
-            obj.text.contains("Consigo te ajudar com"),
+            obj.text.contains("te ajudo com bastante"),
         )
         println("HARNESS capacidades-natural PASS")
     }
