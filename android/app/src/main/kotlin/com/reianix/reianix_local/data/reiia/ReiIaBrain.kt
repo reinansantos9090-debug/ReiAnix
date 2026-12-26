@@ -139,14 +139,19 @@ class ReiIaBrain(
         // leia "voce consegue" como objeto fora do
         // dominio. Ancorado: objeto concreto ("voce
         // consegue fazer download?") nao entra.
-        if (pR6Outer && isCapabilityListQuestion(
+        if (pR6Outer && (isCapabilityListQuestion(
                 normalizeInformal(rawQuestion),
-            )
+            ) || isCapabilityAllFollowUp(
+                normalizeInformal(rawQuestion), sessionPt,
+            ))
         ) {
             return bordaFinal(
                 ReiIaReply(
                     if (wantsDetailedCapabilities(
                             normalizeInformal(rawQuestion),
+                        ) || isCapabilityAllFollowUp(
+                            normalizeInformal(rawQuestion),
+                            sessionPt,
                         )
                     ) {
                         CAPACIDADES_REI
@@ -11263,17 +11268,47 @@ class ReiIaBrain(
         ).matches(q)
     }
 
-    // Print 10745: "me fala tudo que voce
-    // consegue fazer" nao e sim/nao nem pedido
-    // de catalogo: responde curto. Lista longa
-    // so quando pede explicar/detalhar.
+    // Print 10751: "me fala tudo que voce
+    // consegue fazer" pede TUDO: lista completa,
+    // sem "Consigo sim" (nao e sim/nao). Curta
+    // so na forma curta sem tudo/todas
+    // ("o que voce faz?").
     private fun wantsDetailedCapabilities(
         q: String,
     ): Boolean = containsAny(
         q, "explica", "explique", "detalha",
         "detalhe", "em detalhes", "cada parte",
         "completo", "completa",
-    )
+    ) || Regex("""\b(?:tudo|todas|todos)\b""")
+        .containsMatchIn(q)
+
+    // Print 10751: depois da resposta curta de
+    // capacidades, "me fala tudo" e continuacao
+    // do mesmo assunto: lista tudo, nunca recusa
+    // fora de escopo. Sem contexto de capacidades
+    // a frase solta nao e sequestrada.
+    private fun isCapabilityAllFollowUp(
+        q: String,
+        session: ReiIaSession,
+    ): Boolean {
+        if (!Regex(
+                """^(?:(?:me )?(?:fala|conta|lista|""" +
+                    """mostra|diz) tudo|quero tudo|""" +
+                    """tudo)(?: ai| entao| por favor)?$""",
+            ).matches(q.trim())
+        ) return false
+        val prevUser = session.history.asReversed()
+            .firstOrNull { it.fromUser }?.text
+            ?.let { normalizeInformal(it) }.orEmpty()
+        val prevRei = session.history.asReversed()
+            .firstOrNull { !it.fromUser }?.text
+            ?.let { normalizeInformal(it) }.orEmpty()
+        return isCapabilityListQuestion(prevUser) ||
+            "eu acho e recomendo anime da sua " +
+                "biblioteca" in prevRei ||
+            "aqui no reianix, eu te ajudo com " +
+                "isto" in prevRei
+    }
 
     private fun pAPMetaKind(q: String): String? {
         var pAPSimples = q.trim()
@@ -38648,9 +38683,13 @@ class ReiIaBrain(
         // Lista de capacidades nunca vira recusa fora
         // de escopo (print build 10722), mesmo se
         // alguma rota anterior entregar aqui.
-        if (isCapabilityListQuestion(q)) {
+        if (isCapabilityListQuestion(q) ||
+            isCapabilityAllFollowUp(q, session)
+        ) {
             return ReiIaReply(
-                if (wantsDetailedCapabilities(q)) {
+                if (wantsDetailedCapabilities(q) ||
+                    isCapabilityAllFollowUp(q, session)
+                ) {
                     CAPACIDADES_REI
                 } else {
                     CAPACIDADE_CURTA
