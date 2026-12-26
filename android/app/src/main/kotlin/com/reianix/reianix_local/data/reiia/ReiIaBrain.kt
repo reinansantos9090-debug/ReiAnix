@@ -411,7 +411,9 @@ class ReiIaBrain(
             val contextoCurto = qEmb in setOf(
                 "mais", "outro", "outra", "outros",
                 "outras", "sim", "nao", "continua",
-                "continuar", "de novo",
+                "continuar", "de novo", "oi", "ola",
+                "bom dia", "boa tarde", "boa noite",
+                "valeu", "obrigado", "obrigada", "dnv",
             ) || sessionPt.context.pendingSlot != null ||
                 containsAny(
                     qEmb, "nao era isso", "quis dizer",
@@ -432,8 +434,10 @@ class ReiIaBrain(
             val identidadeExata = containsAny(
                 qEmb, "quem e voce", "voce e quem",
                 "quem criou voce", "quem te criou",
+                "criou voce", "criou vc", "criador",
                 "qual seu nome", "qual e seu nome",
-                "seu nome",
+                "seu nome", "voce e a nyx", "e a nyx",
+                "voce e uma ia", "e uma ia",
             )
             val embControla = emb != null &&
                 emb.isConfident && !contextoCurto &&
@@ -441,16 +445,26 @@ class ReiIaBrain(
                 !(emb.intent ==
                     ReiIntent.RECOMENDACAO &&
                     containsAny(
-                        qEmb, "vale a pena", "nota",
-                        "pessoal acha", "galera acha",
+                        qEmb, "vale a pena", "compensa",
+                        "nota", "pessoal acha",
+                        "galera acha",
                         " sem ", " nao ", " nada de ",
                     )) &&
                 !(emb.intent ==
                     ReiIntent.CAPACIDADE &&
-                    containsAny(
+                    (containsAny(
                         qEmb, "comparar", "personagens",
                         "diferenca",
-                    ))
+                    ) || !containsAny(
+                        // objeto concreto ("consegue
+                        // assistir por mim/sem
+                        // internet/me ajudar") nao e
+                        // lista de capacidades.
+                        qEmb, "fazer", "voce faz",
+                        "desenrola", "poderes",
+                        "funcoes", "habilidades",
+                        "capacidades",
+                    )))
             if (emb != null && embControla) {
                 ultimaRotaEmbedding = emb.intent.id +
                     ":" + emb.score + ":" + emb.margin
@@ -500,6 +514,14 @@ class ReiIaBrain(
                             )
                         ) rawQuestion
                         else "o que eu estava assistindo?"
+                    ReiIntent.AJUDA_APP ->
+                        if (containsAny(
+                                qEmb, "adiciono",
+                                "adicionar", "coloco",
+                                "colocar",
+                            )
+                        ) "como adiciono meus animes?"
+                        else rawQuestion
                     else -> rawQuestion
                 }
                 pAYDepth++
@@ -518,6 +540,8 @@ class ReiIaBrain(
                     "nao peguei", "me manda de novo",
                     "isso eu nao consigo",
                     "isso eu nao respondo", "travei",
+                    "esse eu conheco", "pausa no anilist",
+                    "limite do anilist",
                 ) || (rEmb.context?.fallbackStreak
                     ?: 0) > 0
                 if (incertoEmb) {

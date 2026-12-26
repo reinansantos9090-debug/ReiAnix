@@ -7579,8 +7579,10 @@ class ReiIaBrainHarnessTest {
             val r = ask(FakeGateway(), q)
             assertSemTravei(q, r)
             assertCapacidade(r)
+            assertFalse("$q consigo sim: ${r.text}",
+                r.text.startsWith("Consigo sim", true))
             for (t in listOf(
-                "consigo sim", "biblioteca local",
+                "biblioteca local",
                 "AniList", "reviews", "fórum", "feed",
                 "comunidade", "onde você parou",
             )) assertTrue("$q falta [$t]: ${r.text}",
