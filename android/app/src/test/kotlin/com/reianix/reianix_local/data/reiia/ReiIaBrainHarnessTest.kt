@@ -845,14 +845,32 @@ class ReiIaBrainHarnessTest {
                     "não consigo fazer por aqui", true,
                 ),
             )
-            assertTrue(
-                "explica limite: $q -> ${r.text}",
-                r.text.contains("não faço", true) ||
-                    r.text.contains("não mexer", true) ||
-                    r.text.contains(
-                        "mexer na sua biblioteca", true,
-                    ),
+            // Print 10745: nao comeca "Consigo sim"
+            // (nao foi pergunta sim/nao); curto sem
+            // lista, detalhado so com explica.
+            assertFalse(
+                "consigo sim: $q -> ${r.text}",
+                r.text.startsWith("Consigo sim", true),
             )
+            if (q.contains("explica", true)) {
+                assertTrue(
+                    "detalhado lista: $q -> ${r.text}",
+                    r.text.contains("•") &&
+                        r.text.contains(
+                            "mexer na sua biblioteca",
+                            true,
+                        ),
+                )
+            } else {
+                assertFalse(
+                    "curto sem lista: $q -> ${r.text}",
+                    r.text.contains("•"),
+                )
+                assertTrue(
+                    "curto mesmo: $q -> ${r.text}",
+                    r.text.length < 320,
+                )
+            }
         }
         // Depois de "quem é você?" (contexto do print).
         val gw = FakeGateway()
@@ -875,7 +893,7 @@ class ReiIaBrainHarnessTest {
         )
         assertFalse(
             "objeto virou lista: ${obj.text}",
-            obj.text.contains("te ajudo com bastante"),
+            obj.text.contains("eu te ajudo com isto"),
         )
         println("HARNESS capacidades-natural PASS")
     }
@@ -1082,6 +1100,39 @@ class ReiIaBrainHarnessTest {
             "me mostra tudo que tu desenrola aqui")
         assertFalse("7mb capacidade sem recusa: ${rCap.text}",
             rCap.text.contains("não consigo fazer"))
+        assertFalse("7mb capacidade curta: ${rCap.text}",
+            rCap.text.contains("•") ||
+                rCap.text.startsWith("Consigo sim"))
+        // 7MB controla TODAS as intencoes
+        // confiantes; regra so executa/valida.
+        // Prova: rota registrada por intencao.
+        for ((q, rota) in listOf(
+            "como adiciono um anime na minha lista" to
+                "ajuda_app",
+            "guarda que eu curto romance" to "memoria",
+            "que nota a galera deu pra frieren" to
+                "comunidade",
+            "frieren vale a pena assistir" to "opiniao",
+        )) {
+            val r = ask(FakeGateway(), q)
+            println(
+                "ROTA7MB [$q] -> " +
+                    ReiIaBrain.ultimaRotaEmbedding +
+                    " texto=${r.text.take(90)}",
+            )
+            assertTrue(
+                "7mb controla $rota: $q rota=" +
+                    ReiIaBrain.ultimaRotaEmbedding +
+                    " texto=${r.text}",
+                ReiIaBrain.ultimaRotaEmbedding
+                    ?.startsWith(rota) == true,
+            )
+        }
+        // Identidade nao quebra: validacao executa.
+        val rId = ask(FakeGateway(), "quem criou você?")
+        assertTrue("identidade intacta: ${rId.text}",
+            rId.text.contains(
+                "criado pela equipe do Reinan", true))
     }
 
     @Test

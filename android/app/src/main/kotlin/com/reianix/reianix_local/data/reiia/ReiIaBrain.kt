@@ -109,6 +109,7 @@ class ReiIaBrain(
                     normalizeInformal(rawQuestion),
                 )
             }.getOrNull()
+            ultimaRotaEmbedding = null
             guardaSeguranca(rawQuestion, session)
                 ?.let { return bordaFinal(it) }
         }
@@ -418,62 +419,41 @@ class ReiIaBrain(
                     "corrigindo", "nao era ",
                     "de novo", "tenta ",
                 )
-            // Validacao de fonte/seguranca: embedding
-            // confiante so controla com marca lexical
-            // da intencao; identidade/opiniao/social/
-            // ajuda/memoria/factual seguem nas regras
-            // que respondem por elas (confiante errado
-            // nao atropela "quem criou voce").
+            // 7MB no controle de TUDO (ordem Reinan
+            // 2026-12-26): toda pergunta passa pelo
+            // embedding primeiro, ele traduz a
+            // intencao e o Rei responde por ela;
+            // regras so executam/validam (fonte,
+            // negacao, slots, seguranca, identidade).
+            // Sem confianca, nao chuta: cai pras
+            // regras/clarificacao. Identidade e
+            // negacao sao validacao, nao intencao
+            // que o embedding possa sequestrar.
+            val identidadeExata = containsAny(
+                qEmb, "quem e voce", "voce e quem",
+                "quem criou voce", "quem te criou",
+                "qual seu nome", "qual e seu nome",
+                "seu nome",
+            )
             val embControla = emb != null &&
                 emb.isConfident && !contextoCurto &&
-                when (emb.intent) {
-                    ReiIntent.RECOMENDACAO ->
-                        containsAny(
-                            qEmb, "anime", "estilo de",
-                            "parecido", "curtinho",
-                            "maratonar", "separa",
-                            "joga", "recomenda",
-                            "indica", "manda",
-                            "romance", "comedia",
-                            "acao", "terror",
-                        ) && !containsAny(
-                            qEmb, "vale a pena",
-                            "nota", "quem", "como",
-                            "qual a", "pessoal acha",
-                            "galera acha", " ou so ",
-                            " sem ", " nao ",
-                            " nada de ", "curto pra hoje",
-                            "curtinho pra hoje",
-                            "curto para hoje",
-                            "curtinho para hoje",
-                            "anime curto",
-                        )
-                    ReiIntent.CAPACIDADE ->
-                        containsAny(
-                            qEmb, "desenrola",
-                            "poderes", "consegue fazer",
-                            "o que voce faz",
-                            "funcoes", "habilidades",
-                            "capacidades",
-                        ) && containsAny(
-                            qEmb, "voce", " tu ",
-                            "seus", "teus", "aqui",
-                            "desenrola",
-                        ) && !containsAny(
-                            qEmb, "quem", "criou",
-                            "nome", "como", "comparar",
-                            "personagens", "diferenca",
-                        )
-                    ReiIntent.CONTEXTO_CONTINUACAO ->
-                        containsAny(
-                            qEmb, "parei", "continuar",
-                            "voltar", "assistindo",
-                            "episodio que eu tava",
-                        )
-                    ReiIntent.COMUNIDADE -> false
-                    else -> false
-                }
+                !identidadeExata &&
+                !(emb.intent ==
+                    ReiIntent.RECOMENDACAO &&
+                    containsAny(
+                        qEmb, "vale a pena", "nota",
+                        "pessoal acha", "galera acha",
+                        " sem ", " nao ", " nada de ",
+                    )) &&
+                !(emb.intent ==
+                    ReiIntent.CAPACIDADE &&
+                    containsAny(
+                        qEmb, "comparar", "personagens",
+                        "diferenca",
+                    ))
             if (emb != null && embControla) {
+                ultimaRotaEmbedding = emb.intent.id +
+                    ":" + emb.score + ":" + emb.margin
                 if (emb.intent == ReiIntent.CAPACIDADE) {
                     return bordaFinal(
                         ReiIaReply(
@@ -489,6 +469,8 @@ class ReiIaBrain(
                         ),
                     )
                 }
+                // Traducao da intencao: frase
+                // canonica que o Rei executa.
                 val canonicoEmb = when (emb.intent) {
                     ReiIntent.RECOMENDACAO ->
                         if (containsAny(
@@ -499,6 +481,25 @@ class ReiIaBrain(
                             )
                         ) rawQuestion
                         else "me recomenda $rawQuestion"
+                    ReiIntent.COMUNIDADE ->
+                        if (containsAny(
+                                qEmb, "nota", "review",
+                                "forum", "feed",
+                                "comunidade", "anilist",
+                                "galera", "pessoal",
+                                "povo",
+                            )
+                        ) rawQuestion
+                        else "o que a comunidade do " +
+                            "anilist acha: $rawQuestion"
+                    ReiIntent.CONTEXTO_CONTINUACAO ->
+                        if (containsAny(
+                                qEmb, "parei",
+                                "assistindo", "continuar",
+                                "historico",
+                            )
+                        ) rawQuestion
+                        else "o que eu estava assistindo?"
                     else -> rawQuestion
                 }
                 pAYDepth++
@@ -516,9 +517,12 @@ class ReiIaBrain(
                     "nao fechei", "nao entendi",
                     "nao peguei", "me manda de novo",
                     "isso eu nao consigo",
-                    "isso eu nao respondo",
+                    "isso eu nao respondo", "travei",
                 ) || (rEmb.context?.fallbackStreak
                     ?: 0) > 0
+                if (incertoEmb) {
+                    ultimaRotaEmbedding = null
+                }
                 if (!incertoEmb) {
                     return bordaFinal(
                         expBPos(
@@ -11124,9 +11128,11 @@ class ReiIaBrain(
                 "meu negocio e anime" in prevNorm ->
                 "Foi mal, eu falei de um jeito " +
                     "confuso e errado. O que eu tinha " +
-                    "que ter dito é o seguinte.\n" +
-                    CAPACIDADES_REI
-            "te ajudo com bastante" in prevNorm ->
+                    "que ter dito é o seguinte: " +
+                    CAPACIDADE_CURTA
+            "eu acho e recomendo anime" in prevNorm ||
+                "aqui no reianix, eu te ajudo" in
+                prevNorm ->
                 "Resumindo bem simples: eu acho " +
                     "anime pra você na sua biblioteca " +
                     "ou no AniList, explico nota, " +
@@ -11199,14 +11205,16 @@ class ReiIaBrain(
         ).matches(q)
     }
 
-    // Lista detalhada so quando pede tudo/todas/
-    // explica; forma curta ("o que voce faz?")
-    // responde curto, sem despejar catalogo.
+    // Print 10745: "me fala tudo que voce
+    // consegue fazer" nao e sim/nao nem pedido
+    // de catalogo: responde curto. Lista longa
+    // so quando pede explicar/detalhar.
     private fun wantsDetailedCapabilities(
         q: String,
     ): Boolean = containsAny(
-        q, "tudo", "todas", "explica", "explique",
-        "lista", "cada parte", "detalha",
+        q, "explica", "explique", "detalha",
+        "detalhe", "em detalhes", "cada parte",
+        "completo", "completa",
     )
 
     private fun pAPMetaKind(q: String): String? {
@@ -50393,6 +50401,12 @@ class ReiIaBrain(
         // Frente8: identidade canonica, fonte unica
         // dos ramos principais (so quando perguntada;
         // sem "com orgulho", so "Rei", 1a pessoa).
+        // Prova de rota (teste JVM): intencao que
+        // o embedding 7MB traduziu e controlou
+        // neste turno; null = regra executou.
+        @Volatile
+        var ultimaRotaEmbedding: String? = null
+
         const val IDENTIDADE_REI =
             "Eu sou o Rei, o mascote e assistente " +
                 "virtual do ReiAnix, criado pela " +
@@ -50405,7 +50419,7 @@ class ReiIaBrain(
         // nao so falar, explicar quando o usuario
         // pede tudo que o Rei consegue fazer.
         const val CAPACIDADE_CURTA =
-            "Consigo sim — eu acho e recomendo " +
+            "Eu acho e recomendo " +
                 "anime da sua biblioteca local ou " +
                 "do AniList, leio nota, reviews, " +
                 "fórum e feed da comunidade do " +
@@ -50413,9 +50427,8 @@ class ReiIaBrain(
                 "Me fala um gênero ou um nome que " +
                 "eu já começo."
         const val CAPACIDADES_REI =
-            "Consigo sim — te ajudo com bastante " +
-                "coisa " +
-                "aqui no ReiAnix:\n" +
+            "Aqui no ReiAnix, eu te ajudo com " +
+                "isto:\n" +
                 "• Achar e recomendar anime da sua " +
                 "biblioteca local ou de fora dela, " +
                 "no AniList — por nome, gênero ou " +
