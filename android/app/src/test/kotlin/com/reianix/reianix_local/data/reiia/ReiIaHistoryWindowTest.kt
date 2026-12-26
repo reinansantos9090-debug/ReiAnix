@@ -220,28 +220,4 @@ class ReiIaHistoryWindowTest {
         )
     }
 
-    @Test
-    fun corpusSoComMemoriaFolgada() {
-        val mb = 1024L * 1024
-        assertTrue(
-            ReiIntentClassifier.shouldTrainCorpus(
-                512 * mb, false, 256 * mb, 128 * mb,
-            ),
-        )
-        assertFalse(
-            ReiIntentClassifier.shouldTrainCorpus(
-                512 * mb, false, 256 * mb, 64 * mb,
-            ),
-        )
-        assertFalse(
-            ReiIntentClassifier.shouldTrainCorpus(
-                512 * mb, false, 192 * mb, 512 * mb,
-            ),
-        )
-        assertFalse(
-            ReiIntentClassifier.shouldTrainCorpus(
-                384 * mb, false, 256 * mb, 512 * mb,
-            ),
-        )
-    }
 }

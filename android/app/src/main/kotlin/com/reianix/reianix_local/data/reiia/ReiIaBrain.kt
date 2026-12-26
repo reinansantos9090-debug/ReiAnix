@@ -12239,7 +12239,7 @@ class ReiIaBrain(
         // Só o NB incerto dentro do domínio pode ser desempatado
         // pela mistura, e o resultado ainda passa pelo mesmo
         // isConfident abaixo antes de virar tentativa.
-        val nb = ReiIntentClassifier.classify(q)
+        val nb = ReiNeural.classify(q)
         val clf = if (!foraDoMapa && !nb.isConfident) {
             nb
         } else {
