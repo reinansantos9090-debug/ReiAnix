@@ -141,7 +141,11 @@ class ReiIaBrain(
             pacoteCReply(
                 rawQuestion, personality, sessionPt,
                 memories, memoryEnabled,
-            )?.let { return bordaFinal(it) }
+            )?.let {
+                return bordaFinal(
+                    ram11Pos(rawQuestion, it, memories),
+                )
+            }
             expBReply(rawQuestion, sessionPt)?.let {
                 return bordaFinal(
                     expBPos(rawQuestion, sessionPt, it),

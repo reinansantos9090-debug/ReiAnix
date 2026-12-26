@@ -486,7 +486,8 @@ object ReiPacoteCSlotsParser {
     private val CHARACTER_STOP = setOf(
         "protagonista", "personagem", "autor", "autora", "criador",
         "rei", "voce", "ele", "ela", "isso", "esse", "essa",
-        "biblioteca", "fantasia", "romance", "acao", "comedia",
+        "biblioteca", "minha", "meu", "minhas", "meus",
+        "fantasia", "romance", "acao", "comedia",
         "terror", "drama", "aventura", "misterio", "suspense",
     )
 
@@ -507,7 +508,7 @@ object ReiPacoteCSlotsParser {
             ).first().trim()
             val tokens = name.split(" ").filter { it.isNotBlank() }
             if (tokens.isEmpty() || tokens.size > 4) continue
-            if (tokens.first() in CHARACTER_STOP) continue
+            if (tokens.any { it in CHARACTER_STOP }) continue
             // "anime do slime/da farmacia" e descricao, nao nome.
             if (idx == 3 && descriptionTitle(q) != null) continue
             // "quem e voce/o rei" nao e personagem.
