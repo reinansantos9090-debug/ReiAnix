@@ -449,9 +449,14 @@ class ReiIaBrain(
                             "o que voce faz",
                             "funcoes", "habilidades",
                             "capacidades",
+                        ) && containsAny(
+                            qEmb, "voce", " tu ",
+                            "seus", "teus", "aqui",
+                            "desenrola",
                         ) && !containsAny(
                             qEmb, "quem", "criou",
-                            "nome",
+                            "nome", "como", "comparar",
+                            "personagens", "diferenca",
                         )
                     ReiIntent.CONTEXTO_CONTINUACAO ->
                         containsAny(
@@ -459,13 +464,7 @@ class ReiIaBrain(
                             "voltar", "assistindo",
                             "episodio que eu tava",
                         )
-                    ReiIntent.COMUNIDADE ->
-                        containsAny(
-                            qEmb, "nota", "review",
-                            "forum", "feed",
-                            "comunidade", "galera",
-                            "pessoal acha", "opiniao",
-                        )
+                    ReiIntent.COMUNIDADE -> false
                     else -> false
                 }
             if (emb != null && embControla) {
