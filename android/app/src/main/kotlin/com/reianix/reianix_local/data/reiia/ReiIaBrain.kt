@@ -308,6 +308,32 @@ class ReiIaBrain(
                 )
             }
         }
+        // Retomada (print 10739): "quis dizer pra
+        // me recomendar" retoma o pedido anterior,
+        // nunca vira titulo "para me recomendar"
+        // na comunidade.
+        if (pR6Outer && Regex(
+                """^(?:quis dizer|queria dizer|era|falei|disse) (?:pra|para) (?:me )?(?:recomendar|indicar|mostrar|mandar)(?: um anime| algo| ai)?$""",
+            ).matches(normalizeInformal(rawQuestion))
+        ) {
+            val anterior = sessionPt.history.asReversed()
+                .firstOrNull { it.fromUser }?.text
+            if (!anterior.isNullOrBlank() &&
+                normalizeInformal(anterior) !=
+                normalizeInformal(rawQuestion)
+            ) {
+                val canonico = if (containsAny(
+                        normalizeInformal(anterior),
+                        "recomenda", "indica", "manda",
+                        "me mostra", "quero",
+                    )
+                ) anterior else "me recomenda $anterior"
+                return reply(
+                    canonico, personality, sessionPt,
+                    memories, memoryEnabled,
+                )
+            }
+        }
         // Pergunta nao e pedido (print 10732):
         // "bleach e boku no hero e curtinho e?"
         // desculpa, diz nao e corrige — temporada
@@ -317,10 +343,25 @@ class ReiIaBrain(
                 val q = normalizeInformal(rawQuestion)
                 (containsAny(q, "curtinho", "curtinha", "curto") &&
                     reiIsLongFranchiseSeason(rawQuestion) &&
+                    // Print 10739: "uma anime no estilo
+                    // de one piece, mais curtinho" e
+                    // pedido de recomendacao curta no
+                    // estilo, nao pergunta se a franquia
+                    // longa e curta. So desculpa na
+                    // pergunta "X e curtinho e?".
+                    containsAny(
+                        q, "e curtinho", "e curtinha",
+                        "sao curtinhos", "e curto",
+                        "sao curtos",
+                    ) &&
                     !containsAny(
                         q, "recomenda", "indica", "manda",
                         "quero algo", "me mostra",
-                        "mais curto", "compara",
+                        "mais curto", "mais curtinho",
+                        "mais curtinha", "compara",
+                        "estilo de", "parecido",
+                        "parecida", "tipo ", "que nem",
+                        "um anime", "uma anime",
                     ))
             }
         ) {
@@ -45046,12 +45087,7 @@ class ReiIaBrain(
                     // p17: parcial honesto biblioteca — menos cards
                     // que o pedido por causa dos filtros e dito,
                     // nunca fingido como entrega cheia (r4a pool).
-                    clampNote + (if (result.value.size < quantity && (shortOnly || longOnly || constraints.yearFrom != null || constraints.yearTo != null ||
-                        constraints.minScore != null || constraints.maxScore != null ||
-                        constraints.minEpisodes != null || constraints.maxEpisodes != null ||
-                        constraints.movieOnly))
-                        "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
-                    else "") + if (shortOnly) "Esses aqui são curtinhos da sua biblioteca, com poucos episódios disponíveis:"
+                    clampNote + if (shortOnly) "Esses aqui são curtinhos da sua biblioteca, com poucos episódios disponíveis:"
                     else listOf(
                         "Da sua biblioteca, eu iria nestes ${result.value.size}:",
                         "Olha esses da sua biblioteca:",
@@ -45103,16 +45139,90 @@ class ReiIaBrain(
                     val seedAniId = first?.aniListId
                     if (seedAniId != null) {
                         when (val similar = gateway.parecidosAniList(seedAniId, shortOnly, limit = quantity, excludeAniListIds = excludeAni, longOnly = longOnly, avoidGenres = recAvoidGenres, genre = genre, /* pA: parecidos recAvoid */ extraGenre = extraGenre, extraGenres = extraGenresAll, /* pAIfix: parecidos todos */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */)) {
-                            is AiResult.Ok -> return ReiIaReply(
-                                // pV: recorte nota rota parecidos.
+                            is AiResult.Ok -> {
+                                // Print 10739: parecidos curtos
+                                // vieram so 1 (Fena) e o texto
+                                // falava de afrouxar filtro.
+                                // Completa ate a quantidade com
+                                // descoberta dos generos da
+                                // semente (acao e aventura do
+                                // One Piece), curta e sem
+                                // franquia longa, sem esse texto.
+                                var cards = similar.value
+                                val semRestricaoExtra =
+                                    constraints.yearFrom == null &&
+                                    constraints.yearTo == null &&
+                                    constraints.minScore == null &&
+                                    constraints.maxScore == null &&
+                                    constraints.minEpisodes == null &&
+                                    constraints.maxEpisodes == null &&
+                                    !constraints.movieOnly &&
+                                    !constraints.noMovies &&
+                                    !constraints.finishedOnly &&
+                                    !constraints.releasingOnly &&
+                                    !constraints.unfinishedOnly &&
+                                    !constraints.startedOnly
+                                if (cards.size < quantity &&
+                                    semRestricaoExtra
+                                ) {
+                                    val generos = first.genres
+                                        .filter {
+                                            it !in recAvoidGenres
+                                        }
+                                    for (extra in listOf(
+                                        generos.getOrNull(1),
+                                        null,
+                                    )) {
+                                        if (cards.size >= quantity) break
+                                        val falta = quantity -
+                                            cards.size
+                                        val extraCards = (gateway
+                                            .recomendarAniList(
+                                                genre = genre
+                                                    ?: generos
+                                                        .firstOrNull(),
+                                                shortOnly = shortOnly,
+                                                excludeAniListId =
+                                                    seedAniId,
+                                                limit = falta + 4,
+                                                excludeAniListIds =
+                                                    excludeAni + cards
+                                                        .mapNotNull {
+                                                            it.aniListId
+                                                        },
+                                                longOnly = longOnly,
+                                                avoidGenres =
+                                                    recAvoidGenres,
+                                                extraGenre = extra
+                                                    ?: extraGenre,
+                                                extraGenres =
+                                                    extraGenresAll,
+                                            ) as? AiResult.Ok)
+                                            ?.value.orEmpty()
+                                        val vistos = cards
+                                            .map {
+                                                reiFranchiseKey(it.title)
+                                            }.toMutableSet()
+                                        cards = cards + extraCards
+                                            .filter {
+                                                (!shortOnly ||
+                                                    !reiIsLongFranchiseSeason(
+                                                        it.title,
+                                                    )) &&
+                                                vistos.add(
+                                                    reiFranchiseKey(
+                                                        it.title,
+                                                    ),
+                                                )
+                                            }.take(falta)
+                                    }
+                                }
+                                return ReiIaReply(
                                 memoryQualifiedNote(
                                     memories,
                                     genre ?: effectiveGenre,
                                 ) +
-                                // p17: parcial honesto parecidos (r4a pool).
-                                clampNote + (if (similar.value.size < quantity && (shortOnly || longOnly || constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
-                                    "Achei só ${similar.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
-                                else "") + "Achei ${similar.value.size} ${if (similar.value.size == 1) "opção" else "opções"}" +
+                                clampNote + "Achei ${cards.size} ${if (cards.size == 1) "opção" else "opções"}" +
                                     (first.genres.take(2).takeIf { it.isNotEmpty() }
                                         ?.joinToString(" e ") { genrePt(it) }
                                         ?.let { " de $it" } ?: "") +
@@ -45121,11 +45231,12 @@ class ReiIaBrain(
                                     else ", pelo AniList:"),
                                 sourceLabel = "Segundo o AniList",
                                 originLabel = communityOriginLabel(session.context.language == "en"),
-                                cards = similar.value,
+                                cards = cards,
                                 chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
                                 clearFocus = true,
-                                context = recContext(similar.value, "anilist", effectiveSeedTitle),
-                            )
+                                context = recContext(cards, "anilist", effectiveSeedTitle),
+                                )
+                            }
                             is AiResult.Failure -> return aniListFailureWithLocalFallback(similar.message, genre, shortOnly, quantity, excludeLocal, session, effectiveSeedTitle, longOnly, trending, explicitAniList = sourceOf(q) == "anilist")
                             is AiResult.Empty -> Unit // cai para descoberta por gênero
                         }
@@ -45187,9 +45298,7 @@ class ReiIaBrain(
                 ) +
                 // p17: parcial honesto anilist — pool filtrado
                 // curto e anunciado, nao silencioso (r4a pool).
-                clampNote + (if (result.value.size < quantity && (shortOnly || longOnly || constraints.yearFrom != null || constraints.yearTo != null || constraints.minScore != null || constraints.maxScore != null || constraints.minEpisodes != null || constraints.maxEpisodes != null || constraints.movieOnly))
-                    "Achei só ${result.value.size} com todos esses filtros juntos — quer que eu afrouxe algum? "
-                else "") + when {
+                clampNote + when {
                     seedNote != null -> "Esses aqui têm a cara de $seedNote" +
                         (if (shortOnly) ", mas bem mais curtinhas, pelo AniList:" else ", pelo AniList:")
                     trending -> "Olha o que tá em alta no AniList agora:"

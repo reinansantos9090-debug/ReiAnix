@@ -10079,9 +10079,35 @@ class ReiIaBrainHarnessTest {
         val gw1 = FakeGateway().apply { ani = ani.take(1) }
         val rp = ask(gw1, "me fala um anime de terror curto")
         assertEquals(1, rp.cards.size)
-        assertTrue("seq27 parcial: ${rp.text}",
-            rp.text.contains("Achei só 1") &&
-                rp.text.contains("afrouxe"))
+        assertTrue("seq27 parcial sem afrouxe: ${rp.text}",
+            !rp.text.contains("Achei só") &&
+                !rp.text.contains("afrouxe"))
+        // Print 10739: sem verbo de recomendacao,
+        // estilo + curtinho recomenda curto no
+        // estilo, nao desculpa franquia longa;
+        // "quis dizer pra me recomendar" retoma o
+        // pedido anterior, nao vira titulo.
+        val gwEstilo = FakeGateway()
+        val (rEstilo, sEstilo) = turn(gwEstilo,
+            "uma anime no estilo de one piece, mais curtinho",
+            ReiIaSession())
+        assertEquals("10739 estilo cards: ${rEstilo.text} ${gwEstilo.calls}",
+            3, rEstilo.cards.size)
+        assertFalse("10739 estilo sem desculpa: ${rEstilo.text}",
+            rEstilo.text.contains("franquia longa"))
+        assertFalse("10739 estilo sem afrouxe: ${rEstilo.text}",
+            rEstilo.text.contains("afrouxe"))
+        val (rRetoma, _) = turn(gwEstilo,
+            "quis dizer pra me recomendar", sEstilo)
+        assertEquals("10739 retoma cards: ${rRetoma.text} ${gwEstilo.calls}",
+            3, rRetoma.cards.size)
+        assertFalse("10739 retoma nao e titulo: ${rRetoma.text}",
+            rRetoma.text.contains("para me recomendar"))
+        val rPergunta = ask(FakeGateway(),
+            "bleach e boku no hero é curtinho é?")
+        assertTrue("10739 pergunta desculpa: ${rPergunta.text}",
+            rPergunta.text.contains("não é curtinho") &&
+                rPergunta.cards.isEmpty())
         println("HARNESS a15-seq23-26-27 PASS")
     }
 
