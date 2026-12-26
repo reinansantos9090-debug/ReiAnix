@@ -74,7 +74,7 @@ class ReiQaSealedMeasureTest {
                                 esperadoId,
                         )
                     }
-                val r = ReiIntentClassifier.classify(frase)
+                val r = ReiNeural.classify(frase)
                 itens += ReiQaGates.Item(
                     recorte = recorte.trim(),
                     esperado = esperado,
