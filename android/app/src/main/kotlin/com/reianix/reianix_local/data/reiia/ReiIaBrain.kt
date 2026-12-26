@@ -72,6 +72,12 @@ class ReiIaBrain(
             " pow| po| cara| vei| mano| mermao|" +
             " parca| rei| thank you| thanks)*"
     private var pAYDepth = 0
+    // Embedding primeiro (ordem Reinan 2026-12-26):
+    // pergunta passa pelo hibrido+denso 7MB antes
+    // das regras decidirem; regras validam depois
+    // (fonte, negacao, pergunta vs pedido).
+    private var embeddingFirst:
+        ReiParaphraseHybrid.Result? = null
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
     // nao reseta o filtro); turno novo reseta.
@@ -98,6 +104,11 @@ class ReiIaBrain(
         // pela bordaFinal (estilo -> chips -> fonte);
         // seguranca/so-portugues nao furam mais.
         if (pR6Outer) {
+            embeddingFirst = runCatching {
+                ReiParaphraseHybrid.classify(
+                    normalizeInformal(rawQuestion),
+                )
+            }.getOrNull()
             guardaSeguranca(rawQuestion, session)
                 ?.let { return bordaFinal(it) }
         }
@@ -12754,7 +12765,8 @@ class ReiIaBrain(
         // nao fecham; margem pequena vira clarificacao
         // top2 em vez de chute/recusa.
         val hybrid = if (!foraDoMapa) {
-            ReiParaphraseHybrid.classify(q)
+            embeddingFirst
+                ?: ReiParaphraseHybrid.classify(q)
         } else {
             null
         }
@@ -12800,8 +12812,25 @@ class ReiIaBrain(
                 context = ctx,
             )
         }
-        if (!foraDoMapa && clf.isConfident) {
-            val clfAttempt = when (clf.intent) {
+        val clfFirst = if (
+            hybrid != null && hybrid.isConfident
+        ) {
+            // Embedding primeiro: intencao dele manda
+            // na tentativa; regras validam a tentativa
+            // canonica no dispatch (pergunta sem verbo
+            // de pedido nao vira recomendacao).
+            object {
+                val intent = hybrid.intent
+                val isConfident = true
+            }
+        } else {
+            object {
+                val intent = clf.intent
+                val isConfident = clf.isConfident
+            }
+        }
+        if (!foraDoMapa && clfFirst.isConfident) {
+            val clfAttempt = when (clfFirst.intent) {
                 ReiIntent.RECOMENDACAO ->
                     // p04: idem tentativa 4 — classificador nao
                     // converte genero de passagem sem verbo.
@@ -12929,9 +12958,12 @@ class ReiIaBrain(
                 normalizeInformal(hybridAttempt) != q &&
                 hybridAttempt !in attempts
             ) {
-                // Hibrido entra atras das tentativas
-                // das regras: nunca sequestra contexto.
-                attempts += hybridAttempt
+                // Embedding primeiro: tentativa dele
+                // na frente; regras validam no dispatch.
+                val reorderedH = linkedSetOf(hybridAttempt)
+                reorderedH += attempts
+                attempts.clear()
+                attempts += reorderedH
             }
         }
         val attemptSession = session.copy(
