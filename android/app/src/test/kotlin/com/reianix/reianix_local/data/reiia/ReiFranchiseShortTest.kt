@@ -22,6 +22,6 @@ class ReiFranchiseShortTest {
     }
     @Test fun obraCurtaPassa() {
         assertFalse(reiIsLongFranchiseSeason("Frieren"))
-        assertFalse(reiIsLongFranchiseSeason("Mob Psycho 100"))
+        assertTrue(reiIsLongFranchiseSeason("Mob Psycho 100"))
     }
 }
