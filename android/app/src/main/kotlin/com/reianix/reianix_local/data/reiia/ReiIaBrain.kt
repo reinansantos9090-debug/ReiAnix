@@ -442,8 +442,14 @@ class ReiIaBrain(
             val embControla = emb != null &&
                 emb.isConfident && !contextoCurto &&
                 !identidadeExata &&
+                !(qEmb.length > 90 && containsAny(
+                    qEmb, "como ", "se ", "quais ",
+                    "quantos", "quando ",
+                )) &&
                 !containsAny(
                     qEmb, "protagonista chamado",
+                    "ordem recomendada",
+                    "franquia inteira",
                     "personagem chamado", "se um anime",
                     "se um usuario", "no total",
                     "quantos episodios existem",
@@ -541,14 +547,31 @@ class ReiIaBrain(
                 } finally {
                     pAYDepth--
                 }
+                if (containsAny(
+                        normalizeInformal(rEmb.text),
+                        "pediu uma pausa",
+                        "limite do anilist",
+                    )
+                ) {
+                    return bordaFinal(
+                        rEmb.copy(
+                            context = (
+                                rEmb.context
+                                    ?: ReiConversationContext()
+                                ).copy(
+                                    pendingRequest =
+                                        rawQuestion,
+                                ),
+                        ),
+                    )
+                }
                 val incertoEmb = containsAny(
                     normalizeInformal(rEmb.text),
                     "nao fechei", "nao entendi",
                     "nao peguei", "me manda de novo",
                     "isso eu nao consigo",
                     "isso eu nao respondo", "travei",
-                    "esse eu conheco", "pediu uma pausa",
-                    "limite do anilist",
+                    "esse eu conheco",
                     "lembro disso aqui",
                 ) || (rEmb.context?.fallbackStreak
                     ?: 0) > 0
