@@ -883,6 +883,70 @@ class ReiIaBrainHarnessTest {
         println("HARNESS capacidades-natural PASS")
     }
 
+    // Print 2026-12-26: "me explica nao entendi
+    // isso" repetia a recusa; "voce fala isso oque
+    // quer dizer com isso?" respondia voz/texto.
+    // Explicacao de contexto geral, nao frase solta.
+    @Test
+    fun `explica contexto nao entendi corrige e simplifica`() {
+        // Historico com a recusa errada do print.
+        val recusa = "Isso eu não consigo fazer por " +
+            "aqui não — meu negócio é anime: " +
+            "biblioteca local, AniList e comunidade."
+        for (q in listOf(
+            "me explica nao entendi isso",
+            "voce fala isso oque quer dizer com isso?",
+            "não entendi",
+            "como assim?",
+            "o que quer dizer com isso?",
+            "me explica melhor",
+        )) {
+            val session = ReiIaSession(
+                history = listOf(
+                    ReiIaMessage("u1", true,
+                        "quais são todas as coisa que " +
+                            "você consegue fazer?"),
+                    ReiIaMessage("r1", false, recusa),
+                ),
+            )
+            val r = ask(FakeGateway(), q, session)
+            assertSemTravei(q, r)
+            assertCapacidade(r)
+            assertFalse(
+                "repetiu recusa: $q -> ${r.text}",
+                r.text.contains(
+                    "meu negócio é anime", true,
+                ),
+            )
+            assertFalse(
+                "caiu em voz: $q -> ${r.text}",
+                r.text.contains("voz alta", true),
+            )
+        }
+        // Cadeia real: identidade -> capacidades ->
+        // nao entendi resume simples, sem recusa.
+        val gw = FakeGateway()
+        val (_, s1) = turn(gw, "quem é você?", ReiIaSession())
+        val (_, s2) = turn(
+            gw, "me fala tudo que voce consegue fazer", s1,
+        )
+        val (r3, _) = turn(
+            gw, "me explica nao entendi isso", s2,
+        )
+        assertCapacidade(r3)
+        assertTrue(
+            "resume simples: ${r3.text}",
+            r3.text.contains("simples", true),
+        )
+        // Objeto concreto nao vira explicacao de contexto.
+        val obj = ask(FakeGateway(), "explica frieren")
+        assertFalse(
+            "titulo virou contexto: ${obj.text}",
+            obj.text.contains("Quis dizer o seguinte"),
+        )
+        println("HARNESS explica-contexto PASS")
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +

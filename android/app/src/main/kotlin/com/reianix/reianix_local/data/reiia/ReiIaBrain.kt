@@ -141,6 +141,27 @@ class ReiIaBrain(
                 ),
             )
         }
+        // Explicacao de contexto (print 2026-12-26):
+        // "me explica nao entendi isso" repetia a
+        // recusa e "voce fala isso oque quer dizer
+        // com isso?" caia na branch de voz. Pedido de
+        // explicar a fala anterior e meta de conversa:
+        // explica a ultima fala do Rei de um jeito
+        // simples, corrigindo se ela foi a recusa.
+        if (pR6Outer && isExplainContextQuestion(
+                normalizeInformal(rawQuestion),
+            )
+        ) {
+            return bordaFinal(
+                ReiIaReply(
+                    explainContextText(sessionPt),
+                    chips = defaultChips(),
+                    context = sessionPt.context.copy(
+                        fallbackStreak = 0,
+                    ),
+                ),
+            )
+        }
         // Exportacoes 2026-12-25 frente B: contexto
         // o outro/aquele, negacao, matematica, comparacao
         // e retry. Antes do Kai7: "o outro" com candidato
@@ -10609,8 +10630,123 @@ class ReiIaBrain(
                 """(?:pode )?(?:me )?ajuda|me ajuda com """ +
                 """o que|pra que (?:voce|tu) serve|""" +
                 """para que (?:voce|tu) serve|""" +
+                """o que da (?:pra|para) fazer com """ +
+                """(?:voce|tu)|da (?:pra|para) fazer """ +
+                """o que com (?:voce|tu)|o que (?:eu )?""" +
+                """posso (?:te |lhe )?pedir(?: pra voce| """ +
+                """para voce)?|como (?:voce|tu|o rei) """ +
+                """funciona|como funciona (?:voce|o rei)|""" +
+                """me ensina a te usar|como te uso|""" +
                 """para que serve (?:voce|o rei))$""",
         ).matches(q)
+    }
+
+    // Pedido de explicar a conversa: "nao entendi",
+    // "me explica isso", "como assim", "o que quer
+    // dizer com isso". Ancorado no meta: titulo ou
+    // objeto depois ("explica frieren", "nao entendi
+    // o final") nao entra.
+    private fun isExplainContextQuestion(
+        qRaw: String,
+    ): Boolean {
+        var q = qRaw.trim()
+        var mudou = true
+        while (mudou) {
+            mudou = false
+            for (prefix in listOf(
+                "entendi ", "ta ", "ok ", "certo ",
+                "beleza ", "mas tipo ", "mais tipo ",
+                "tipo ", "mas ", "mais ", "entao ",
+                "e ai ", "agora ", "so ", "rei ",
+                "por favor ", "voce fala isso ",
+                "voce disse isso ", "voce falou isso ",
+                "isso ai ",
+            )) {
+                if (q.startsWith(prefix)) {
+                    q = q.removePrefix(prefix).trim()
+                    mudou = true
+                }
+            }
+        }
+        for (suffix in listOf(
+            " por favor", " mesmo", " ai", " rei",
+            " pra mim", " para mim",
+        )) {
+            if (q.endsWith(suffix)) {
+                q = q.removeSuffix(suffix).trim()
+            }
+        }
+        return Regex(
+            """^(?:(?:me )?(?:explica|explique) """ +
+                """(?:nao entendi )?(?:isso|melhor|""" +
+                """de novo|direito|o que voce """ +
+                """(?:falou|disse|quis dizer))|""" +
+                """(?:me )?(?:explica|explique)|""" +
+                """nao entendi(?: isso| nada| o que """ +
+                """voce (?:falou|disse))?|entendi nada|""" +
+                """nao peguei(?: isso)?|nao ficou """ +
+                """claro|ficou confuso|como assim|""" +
+                """o que (?:voce )?(?:quis|quer) dizer""" +
+                """(?: com isso| com aquilo| disso)?|""" +
+                """o que isso (?:quer dizer|significa)|""" +
+                """isso quer dizer o que|quer dizer """ +
+                """o que|o que voce quis dizer)$""",
+        ).matches(q)
+    }
+
+    // Explica a ultima fala do Rei, simples. Se a
+    // fala anterior foi a recusa errada, corrige e
+    // lista as capacidades em vez de repetir.
+    private fun explainContextText(
+        session: ReiIaSession,
+    ): String {
+        val prev = session.history.asReversed()
+            .firstOrNull { !it.fromUser }?.text.orEmpty()
+        val prevNorm = normalizeInformal(prev)
+        return when {
+            prev.isBlank() ->
+                "Me fala qual parte ficou confusa que " +
+                    "eu explico ela bem simples. Se for " +
+                    "sobre o que eu consigo fazer aqui " +
+                    "no ReiAnix, é só pedir que eu listo."
+            "nao consigo fazer por aqui" in prevNorm ||
+                "meu negocio e anime" in prevNorm ->
+                "Foi mal, eu falei de um jeito " +
+                    "confuso e errado. O que eu tinha " +
+                    "que ter dito é o seguinte.\n" +
+                    CAPACIDADES_REI
+            "te ajudo com bastante" in prevNorm ->
+                "Resumindo bem simples: eu acho " +
+                    "anime pra você na sua biblioteca " +
+                    "ou no AniList, explico nota, " +
+                    "reviews, fórum e feed da " +
+                    "comunidade do AniList, olho onde " +
+                    "você parou e explico como o " +
+                    "ReiAnix funciona. Me fala um " +
+                    "gênero ou um nome de anime que " +
+                    "eu já começo por aí."
+            "mascote e assistente" in prevNorm ->
+                "Quis dizer que eu sou o Rei, o " +
+                    "ajudante aqui de dentro do " +
+                    "ReiAnix, criado pela equipe do " +
+                    "Reinan. Na prática, eu acho e " +
+                    "recomendo anime da sua biblioteca " +
+                    "ou do AniList, leio nota, reviews, " +
+                    "fórum e feed da comunidade do " +
+                    "AniList e vejo onde você parou. " +
+                    "Quer que eu liste tudo que eu " +
+                    "consigo fazer, explicando cada " +
+                    "parte?"
+            else -> {
+                val simples = prev.replace("\n", " ")
+                    .trim().take(320)
+                "Quis dizer o seguinte, de um jeito " +
+                    "mais simples: $simples Se alguma " +
+                    "parte ainda ficou confusa, me " +
+                    "fala qual palavra ou qual parte " +
+                    "que eu explico só ela."
+            }
+        }
     }
 
     private fun pAPMetaKind(q: String): String? {
