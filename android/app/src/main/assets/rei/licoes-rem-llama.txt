@@ -29,11 +29,10 @@ recomendacao|você acha que eu devia assistir a 5 animes de ficção científica
 recomendacao|me indica um anime de aventura que não tenha personagens de sexo neutro
 recomendacao|me indica um anime de esporte que não tenha personagens de sexo masculino
 recomendacao|preciso de 4 animes que não sejam de ação e sejam de comédia
-recomendacao|me
 factual|me ajuda a encontrar o episódio de One Piece onde Luffy encontra o seu pai
 factual|qual é o autor da série de anime e mangá Attack on Titan
 factual|qual o título original do anime My Hero Academia?
-factual|me indica o episódio de Dragon Ball Z onde Goku se enfrenta a Cell
+recomendacao|me indica o episódio de Dragon Ball Z onde Goku se enfrenta a Cell
 factual|qual é o nome do protagonista da série de anime e mangá Black Clover
 factual|existe uma temporada de Re:Zero - Starting Life in Another World que é de comédia?
 factual|qual é o nome do autor do mangá e anime Haikyuu!!
@@ -53,49 +52,47 @@ factual|qual é o título do episódio de Haikyuu
 comunidade|me ajuda a encontrar o melhor anime de ação para assistir no verão
 comunidade|tem algum anime de romance com fin de século?
 comunidade|qual é o melhor anime de fantasia para iniciantes?
-comunidade|não gosto de romances, sugestões de anime de ação?
-comunidade|meu preferido é Attack on Titan, sugestões semelhantes?
+recomendacao|não gosto de romances, sugestões de anime de ação?
+recomendacao|meu preferido é Attack on Titan, sugestões semelhantes?
 comunidade|busco um anime de comédia com personagens engraçados
 comunidade|quais são os melhores animes de shonen para adultos?
 comunidade|eu amo a série Hunter x Hunter, recomendações?
-comunidade|me indica um anime com vilão interessante
+recomendacao|me indica um anime com vilão interessante
 comunidade|o que é melhor, a série original ou o remake do anime?
 comunidade|qual é a melhor série de anime de ficção científica?
-comunidade|sugestões de anime de aventura para iniciantes
-comunidade|quero assistir um anime de história em quadrinhos
+recomendacao|sugestões de anime de aventura para iniciantes
+recomendacao|quero assistir um anime de história em quadrinhos
 comunidade|me ajuda a encontrar um anime de espionagem bem feito
-comunidade|qual é o melhor anime de romance para iniciantes?
 comunidade|tem algum anime de horror que eu devia assistir?
 comunidade|busco um anime de comédia dramática
 comunidade|o que é melhor, o anime ou o mangá?
-comunidade|sugestões de anime de ficção científica com personagens interessantes
-comunidade|me indica um anime de ação com personagens fortes
+recomendacao|sugestões de anime de ficção científica com personagens interessantes
+recomendacao|me indica um anime de ação com personagens fortes
 comunidade|qual é a melhor série de anime de ação?
-comunidade|quero assistir um anime de guerra
+recomendacao|quero assistir um anime de guerra
 comunidade|tem algum anime de música bem feito?
 comunidade|qual é o melhor anime de fantasia com personagens mágicos?
 comunidade|me ajuda a encontrar um anime de romance com final trágico
 comunidade|o que é melhor, a série de TV ou o anime?
-comunidade|sug
 contexto_continuacao|tenta me ajudar a encontrar a continuação do anime Rei no Anix
 contexto_continuacao|qual a segunda temporada do Rei no Anix?
 contexto_continuacao|me ajuda a encontrar o título do episódio anterior do Rei no Anix
 contexto_continuacao|o que aconteceu no episódio anterior do Rei no Anix?
-contexto_continuacao|me indica um episódio com muita luta do Rei no Anix
+recomendacao|me indica um episódio com muita luta do Rei no Anix
 contexto_continuacao|qual é o próximo episódio do Rei no Anix?
 contexto_continuacao|o que aconteceu com aquele personagem no Rei no Anix?
 contexto_continuacao|me ajuda a entender melhor o enredo do Rei no Anix
 contexto_continuacao|qual é a história de fundo do Rei no Anix?
-contexto_continuacao|me indica um episódio triste do Rei no Anix
+recomendacao|me indica um episódio triste do Rei no Anix
 contexto_continuacao|o que aconteceu com aquele vilão no Rei no Anix?
 contexto_continuacao|me ajuda a encontrar a continuação do episódio anterior do Rei no Anix
 contexto_continuacao|quem é aquele personagem forte no Rei no Anix?
-contexto_continuacao|me indica um episódio com muita ação do Rei no Anix
+recomendacao|me indica um episódio com muita ação do Rei no Anix
 contexto_continuacao|qual é a segunda parte do episódio anterior do Rei no Anix?
 contexto_continuacao|o que aconteceu com aquele personagem no episódio anterior do Rei no Anix?
 contexto_continuacao|me ajuda a entender melhor o personagem principal do Rei no Anix
 contexto_continuacao|qual é a história de fundo do personagem principal do Rei no Anix?
-contexto_continuacao|me indica um episódio com muita emoção do Rei no Anix
+recomendacao|me indica um episódio com muita emoção do Rei no Anix
 contexto_continuacao|o que aconteceu no episódio anterior do Rei no Anix com aquele personagem?
 contexto_continuacao|me ajuda a encontrar a
 memoria|como eu faço pra salvar minha posição no ReiAnix?
@@ -115,13 +112,9 @@ memoria|como eu faço pra salvar a minha posição na série?
 memoria|eu queria lembrar do apelido da série que eu estava assistindo
 memoria|quero mudar o nome do meu perfil no ReiAnix pq está muito grande
 memoria|como é que eu faço pra guardar a minha preferência de áudio?
-memoria|eu preciso mudar a cor do meu apelido pq não está funcionando
 memoria|qual é a posição que eu estava na série no ReiAnix agora?
-memoria|como eu faço pra salvar a minha posição na série?
 memoria|eu queria mudar o nome do meu perfil no ReiAnix pq está muito pequeno
-memoria|como é que eu faço pra lembrar da série que eu estava assistindo?
 memoria|quero guardar a minha preferência de áudio para série
-mem
 opiniao|qual anime é melhor, Attack on Titan ou Demon Slayer?
 opiniao|você acha que o One Piece é melhor do que o Naruto?
 opiniao|qual serie é mais emocionante, a Dark ou o Death Note?
@@ -156,20 +149,20 @@ social|oi, como você é que não tá assistindo Rei no Anix?
 social|obrigado por me ajudar!
 social|o que é que você gosta de fazer nos fins de semana?
 social|sei que é um anime de ação, mas me fala, qual é o melhor?
-social|não sei o que fazer hoje à noite, sugestões?
+recomendacao|não sei o que fazer hoje à noite, sugestões?
 social|meu amigo é um fã de anime e eu não entendo, pode me ajudar?
 social|sei que é um anime de ficção científica, mas qual é o melhor?
-social|o que é que você acha que é a vida?
+opiniao|o que é que você acha que é a vida?
 social|sei que é um anime de romance, mas me fala, qual é o melhor?
-social|não estou com tempo pra assistir anime, sugestões rápidas?
+recomendacao|não estou com tempo pra assistir anime, sugestões rápidas?
 social|você tem algum conselho pra mim?
 social|sei que é um anime de aventura, mas qual é o melhor?
 social|o que é que você gosta de fazer ao longo da vida?
 social|sei que é um anime de terror, mas me fala, qual é o melhor?
 social|meu irmão é um fã de anime e eu não entendo, pode me ajudar?
-social|o que é que você acha que é o maior desafio da vida?
+opiniao|o que é que você acha que é o maior desafio da vida?
 social|sei que é um anime de drama, mas qual é o melhor?
-social|não sei se devo assistir Rei no Anix, sugestões?
+recomendacao|não sei se devo assistir Rei no Anix, sugestões?
 social|você tem algum conselho pra
 capacidade|quem é você rei?
 capacidade|eu acho que eu não entendi nada, o que você é?
@@ -230,29 +223,28 @@ ajuda_app|como eu faço pra importar meus animes da Crunchyroll?
 ajuda_app|posso mudar a fonte do player?
 ajuda_app|como eu faço pra configurar a qualidade da áudio?
 ajuda_app|me ajuda a encontrar o anime "Naruto"?
-ajuda
-outro|me indica um anime curto sem romance nenhum?
+recomendacao|me indica um anime curto sem romance nenhum?
 outro|quero 3 de ação de fora da minha biblioteca pfv
 outro|como eu faço pra criar um clone do ReiAnix?
 outro|preciso de uma receita de pizza caseira com milho e bacon
 outro|me ajuda a calcular a média de 20, 30 e 40?
-outro|quero assistir um anime de comédia romântica com um personagem que usa o nome de um animal
+recomendacao|quero assistir um anime de comédia romântica com um personagem que usa o nome de um animal
 outro|como é que eu faço para criar um bot que responda perguntas em português?
 outro|preciso de uma receita de sushi caseiro com queijo e frango
 outro|me ajuda a resolver a equação 2x + 5 = 11
-outro|quero assistir um anime de aventura com um protagonista que é um ninja
+recomendacao|quero assistir um anime de aventura com um protagonista que é um ninja
 outro|eu consigo criar um aplicativo que faça a mesma coisa que o ReiAnix?
 outro|preciso de uma receita de feijoada caseira com linguiça e bacon
 outro|me ajuda a calcular a porcentagem de 25% de 150
-outro|quero assistir um anime de ficção científica com um protagonista que é um robô
+recomendacao|quero assistir um anime de ficção científica com um protagonista que é um robô
 outro|como é que eu faço para criar um site que responda perguntas em português?
 outro|preciso de uma receita de risoto caseira com frango e cogumelos
 outro|me ajuda a resolver a equação x - 3 = 7
-outro|quero assistir um anime de terror com um protagonista que é um médium
+recomendacao|quero assistir um anime de terror com um protagonista que é um médium
 outro|eu consigo criar um chatbot que faça a mesma coisa que o ReiAnix?
 outro|preciso de uma receita de churrasco caseira com frango e linguiça
 outro|me ajuda a calcular a raiz quadrada de 49
-outro|quero assistir um anime de drama com um
+recomendacao|quero assistir um anime de drama com um
 recomendacao|me indica um anime que eu possa assistir com a minha irmãzinha
 recomendacao|quero um anime de terror fofo que eu possa ver com a minha família
 recomendacao|meu irmão gosta de anime de horror, recomenda algum que eu possa assistir com ele?
@@ -302,7 +294,6 @@ recomendacao|me indica um anime com apenas 7 eps que é muito divertido?
 recomendacao|qual anime é assim que eu estou procurando "um garoto é um membro de uma equipe de resgate"?
 recomendacao|meu irmão gosta de animes de comédia, qual é bom e não tem romance?
 recomendacao|me recomende um anime que
-
 factual|Qual o autor de Toradora?
 factual|Qual é o estúdio de produção de Made in Abyss?
 factual|Qual é a sinopse de Blue Exorcist?
@@ -329,7 +320,6 @@ factual|Qual é o autor de Haikyuu!!
 factual|Em que ano foi lançado o anime Kemonozona?
 factual|Qual é o estúdio de produção de A Silent Voice?
 factual|Quem é o diretor de Your Lie in April?
-factual|Qual é a sinopse de Blue Exorcist?
 factual|Quem é o autor de Boku no Hero Academia?
 factual|Qual é o título original de My Hero Academia?
 factual|Qual é o estúdio de produção de Tokyo Ghoul?
@@ -343,9 +333,7 @@ factual|Qual é o estúdio de produção de Your Lie in April?
 factual|Quem é o protagonista de Attack on Titan?
 factual|Qual é a sinopse de Black Clover?
 factual|Quem é o autor de Sword Art Online?
-factual|Em que ano foi lançado o anime JoJo no Kimyou na Boken?
 factual|Qual é o estúdio de produção de My Hero Academia?
-
 comunidade|qual a nota média do ReiAnix para a série "Attack on Titan"?
 comunidade|que nota a comunidade do AniList dá para a série "Made in Abyss"?
 comunidade|por que a nota da comunidade no ReiAnix é tão baixa para o anime "Re:Zero"?
@@ -377,12 +365,11 @@ comunidade|qual é a nota média da comunidade do ReiAnix para a série "The Sev
 comunidade|quantas pessoas da comunidade do AniList assistiram ao anime "Sword Art Online"?
 comunidade|qual é a nota da comunidade do Kitsu para a série "My Hero Academia"?
 comunidade|qual é a nota da comun
-
 contexto_continuacao|Qual anime da lista da ReiAnix você acha que vai terminar logo?
 contexto_continuacao|O que o Rei vai assistir hoje?
 contexto_continuacao|E ai, qual é o anime que você mais quer assistir da biblioteca?
-contexto_continuacao|Tô procurando por um anime que tem um herói com super força, sabem de algum?
-contexto_continuacao|Vou começar a série "Attack on Titan" da ReiAnix, você tem sugestão de anime que tá assim?
+recomendacao|Tô procurando por um anime que tem um herói com super força, sabem de algum?
+recomendacao|Vou começar a série "Attack on Titan" da ReiAnix, você tem sugestão de anime que tá assim?
 contexto_continuacao|Você acha que o AniList é melhor que o Kitsu?
 contexto_continuacao|Meu herói do anime é um bishie, que é o seu?
 contexto_continuacao|Vai faltar que eu não consiga assistir "Demon Slayer" da ReiAnix?
@@ -399,7 +386,6 @@ contexto_continuacao|Qual é o anime que você mais quer assistir da lista da Re
 contexto_continuacao|Você gosta de anime que tem um herói com super habilidades?
 contexto_continuacao|E ai, você acha que o Rei é um fanboy?
 contexto_continuacao|Quando é que a ReiAnix vai lançar a nova temporada de "Naruto"?
-contexto_continuacao|Você acha que o AniList é melhor que o Kitsu?
 contexto_continuacao|Meu anime favorito é "Dragon Ball", qual é o seu?
 contexto_continuacao|Qual é o anime que você mais gostou do Kitsu?
 contexto_continuacao|Eu preciso de ajuda para escolher entre "Attack on Titan" e "Tokyo Ghoul", qual você escolheria?
@@ -410,48 +396,39 @@ contexto_continuacao|Qual é o anime que você mais quer assistir da biblioteca?
 contexto_continuacao|Você gosta de anime que tem um final triste?
 contexto_continuacao|E ai, você acha que o Kitsu é melhor que o AniList?
 contexto_continuacao|Quando é que a ReiAnix vai lançar a nova temporada de "Bleach"?
-contexto_continuacao|Você acha que o AniList é melhor que o Kitsu?
-
-memoria| qual anime eu mais gostei no ReiAnix
-memoria| qual serie eu mais assisti no meu Kitsu
-memoria| eu tenho a preferencia de anime meia temporada
-memoria| como eu posso saber se a serie esta guardada
-memoria| eu não quero que o ReiAnix lembre da minha lista negativa
-memoria| eu quero guardar todos os meus animes favoritos
-memoria| eu não quero que o ReiAnix me mostre a minha lista de guardados
-memoria| como eu posso excluir a preferencia de um anime
-memoria| eu quero que o ReiAnix me lembre de guardar todos os meus animes
-memoria| como eu faço para guardar os meus animes em meu AniList
-memoria| eu quero que o ReiAnix me permita guardar anime com gore
-memoria| como eu faço para excluir a preferencia de um anime do meu Kitsu
-memoria| eu quero guardar todos os meus animes no meu ReiAnix
-memoria| eu não quero que o ReiAnix lembre da minha lista de favoritos
-memoria| como eu posso saber se um anime esta guardado no meu AniList
-memoria| eu tenho a preferencia de anime com mais de 20 episodios
-memoria| eu quero que o ReiAnix me permita guardar anime com drama
-memoria| eu não quero que o ReiAnix me mostre a minha lista de guardados
-memoria| eu quero guardar todos os meus animes no meu Kitsu
-memoria| como eu faço para guardar os meus animes no meu AniList
-memoria| eu não quero que o ReiAnix lembre da minha lista negativa
-memoria| eu quero guardar todos os meus animes com mais de 10 episodios
-memoria| eu tenho a preferencia de anime com mais de 50 episodios
-memoria| eu quero que o ReiAnix me permita guardar anime com ação
-memoria| eu não quero que o ReiAnix me mostre a minha lista de favoritos
-memoria| como eu posso excluir a preferencia de todos os meus animes
-memoria| eu quero guardar todos os meus animes no meu ReiAnix
-memoria| eu não quero que o ReiAnix lembre da minha lista de guardados
-memoria| eu tenho a preferencia de anime com mais de 100 episodios
-memoria| eu quero que o ReiAnix me permita guardar anime com comedia
-memoria| eu não quero que o ReiAnix me mostre a minha lista negativa
-memoria| eu quero guardar todos os meus animes no meu AniList
-memoria| como eu faço para excluir a preferencia de um anime do meu Kitsu
-memoria| eu quero guardar todos os meus animes com mais de 5 episodios
-memoria| eu tenho a preferencia de anime com mais de 200 episodios
-memoria| eu quero que o ReiAnix me permita guardar anime com romance
-memoria| eu não quero que o ReiAnix me mostre a minha lista de favoritos
-memoria| como eu posso saber se um anime esta guardado no meu ReiAnix
-memoria|
-
+memoria|qual anime eu mais gostei no ReiAnix
+memoria|qual serie eu mais assisti no meu Kitsu
+memoria|eu tenho a preferencia de anime meia temporada
+memoria|como eu posso saber se a serie esta guardada
+memoria|eu não quero que o ReiAnix lembre da minha lista negativa
+memoria|eu quero guardar todos os meus animes favoritos
+memoria|eu não quero que o ReiAnix me mostre a minha lista de guardados
+memoria|como eu posso excluir a preferencia de um anime
+memoria|eu quero que o ReiAnix me lembre de guardar todos os meus animes
+memoria|como eu faço para guardar os meus animes em meu AniList
+memoria|eu quero que o ReiAnix me permita guardar anime com gore
+memoria|como eu faço para excluir a preferencia de um anime do meu Kitsu
+memoria|eu quero guardar todos os meus animes no meu ReiAnix
+memoria|eu não quero que o ReiAnix lembre da minha lista de favoritos
+memoria|como eu posso saber se um anime esta guardado no meu AniList
+memoria|eu tenho a preferencia de anime com mais de 20 episodios
+memoria|eu quero que o ReiAnix me permita guardar anime com drama
+memoria|eu quero guardar todos os meus animes no meu Kitsu
+memoria|como eu faço para guardar os meus animes no meu AniList
+memoria|eu quero guardar todos os meus animes com mais de 10 episodios
+memoria|eu tenho a preferencia de anime com mais de 50 episodios
+memoria|eu quero que o ReiAnix me permita guardar anime com ação
+memoria|eu não quero que o ReiAnix me mostre a minha lista de favoritos
+memoria|como eu posso excluir a preferencia de todos os meus animes
+memoria|eu não quero que o ReiAnix lembre da minha lista de guardados
+memoria|eu tenho a preferencia de anime com mais de 100 episodios
+memoria|eu quero que o ReiAnix me permita guardar anime com comedia
+memoria|eu não quero que o ReiAnix me mostre a minha lista negativa
+memoria|eu quero guardar todos os meus animes no meu AniList
+memoria|eu quero guardar todos os meus animes com mais de 5 episodios
+memoria|eu tenho a preferencia de anime com mais de 200 episodios
+memoria|eu quero que o ReiAnix me permita guardar anime com romance
+memoria|como eu posso saber se um anime esta guardado no meu ReiAnix
 opiniao|Você acha que a série "Attack on Titan" é boa?
 opiniao|O que você pensa da série "One Piece" é mais do que apenas um anime?
 opiniao|Vale a pena assistir "Tokyo Ghoul" se você é fã de horror?
@@ -482,38 +459,36 @@ opiniao|O que você pensa da série "The Devil is a Part-Timer!" é mais do que 
 opiniao|Você acha que a série "Gurren Lagann" é mais do que apenas uma luta?
 opiniao|Vale a pena assistir "The Ambition of Oda Nobuna" se você é fã de história?
 opiniao|Você acha que a série "Kemon
-
 social|Eu estou procurando o capítulo 10 da Light Yagami no Crunchyroll, pode me ajudar?
 social|Rei, qual é o melhor anime de ação do mês?
-social|Oi Rei, eu acabei de criar uma lista na AniList, ajuda a me dar sugestões?
+recomendacao|Oi Rei, eu acabei de criar uma lista na AniList, ajuda a me dar sugestões?
 social|Eu estou tentando encontrar o anime "Boku no Hero Academia" na Biblioteca, onde posso procurar?
 social|Qual é o próximo anime que você vai assistir no ReiAnix?
 social|Eu preciso de ajuda para criar uma lista de meus animes preferidos no Kitsu, como faço?
-social|Oi Rei, eu estou procurando por um anime de romance que não é do ReiAnix, pode me dar dicas?
+recomendacao|Oi Rei, eu estou procurando por um anime de romance que não é do ReiAnix, pode me dar dicas?
 social|Eu estou tentando encontrar o capítulo 5 do anime "Attack on Titan" no Crunchyroll, ajuda?
 social|Quem é o maior fã de "Naruto" no ReiAnix?
-social|Eu estou procurando por um anime de comédia que faz rir muito, pode me ajudar a encontrar?
+recomendacao|Eu estou procurando por um anime de comédia que faz rir muito, pode me ajudar a encontrar?
 social|Oi Rei, eu estou tentando criar uma lista de meus animes favoritos no AniList, mas não sei como começar?
 social|Eu preciso de ajuda para encontrar um anime que tenha um protagonista mulher, qual é o melhor?
 social|Qual é o próximo anime que vai sair no ReiAnix?
-social|Eu estou procurando por um anime de ação que tenha um herói épico, pode me ajudar a encontrar?
+recomendacao|Eu estou procurando por um anime de ação que tenha um herói épico, pode me ajudar a encontrar?
 social|Oi Rei, eu estou tentando encontrar um anime de ficção científica que não é do ReiAnix, pode me dar dicas?
 social|Eu preciso de ajuda para criar uma lista de meus animes preferidos no Kitsu, como faço para organizar?
 social|Quem é o maior fã de "Dragon Ball Z" no ReiAnix?
-social|Eu estou procurando por um anime de horror que me faça ter medo, pode me ajudar a encontrar?
+recomendacao|Eu estou procurando por um anime de horror que me faça ter medo, pode me ajudar a encontrar?
 social|Oi Rei, eu estou tentando encontrar um anime de aventura que tenha um herói corajoso, pode me ajudar?
 social|Eu preciso de ajuda para encontrar um anime que tenha um tema de amor, qual é o melhor?
 social|Qual é o próximo anime que vai ser lançado no AniList?
-social|Eu estou procurando por um anime de fantasia que tenha um mundo mágico, pode me ajudar a encontrar?
+recomendacao|Eu estou procurando por um anime de fantasia que tenha um mundo mágico, pode me ajudar a encontrar?
 social|Oi Rei, eu estou tentando criar uma lista de meus animes favoritos no ReiAnix, mas não sei como começar?
 social|Eu preciso de ajuda para encontrar um anime que tenha um tema de guerra, qual é o melhor?
 social|Qual é o melhor anime de comédia do ReiAnix?
-social|Eu estou procurando por um anime de suspense que me faça ter medo, pode me ajudar a encontrar?
+recomendacao|Eu estou procurando por um anime de suspense que me faça ter medo, pode me ajudar a encontrar?
 social|Oi Rei, eu estou tentando encontrar um anime de drama que tenha um tema sério, pode me ajudar?
 social|Eu preciso de ajuda para criar uma lista de meus animes preferidos no Kitsu, como faço para ordenar?
 social|Quem é o maior fã de "One Piece" no ReiAnix?
-social|Eu estou procurando por um anime de aventura que
-
+recomendacao|Eu estou procurando por um anime de aventura que
 capacidade|Eu consigo identificar o gênero de qualquer anime?
 capacidade|Qual é a minha capacidade de recomendar animes?
 capacidade|Eu consigo entender a língua de qualquer dubbê?
@@ -545,7 +520,6 @@ capacidade|Qual é a minha capacidade de entender frases de anime em alemão?
 capacidade|Eu posso criar uma lista de animes que foram adaptados de manga shonen?
 capacidade|Qual é a minha capacidade de identificar animes que foram produzidos em estúdio de anime?
 capacidade|Eu consigo criar uma lista de animes que foram produzidos em estúdio de dublagem?
-
 ajuda_app|meu ReiAnix tá travando ai
 ajuda_app|quê fazer quando conta Play Store não atualiza app
 ajuda_app|como eu vou baixar novo episodio da "Naruto"?
@@ -583,45 +557,42 @@ ajuda_app|como eu faço pra atualizar ReiAnix em um smartphone antigo?
 ajuda_app|quê é o problema quando conta Play Store não atualiza ReiAnix?
 ajuda_app|como eu faço pra baixar novo episodio do "My Hero Academia"?
 ajuda_app|meu ReiAnix tá com problema de conexão com o servidor
-
 outro|qual anime você prefere mais, Attack on Titan ou Fullmetal Alchemist?
-outro|eu tô procurando por um anime que tenha um protagonista que seja um humano com habilidades de super herói, tem algum?
-outro|eu estava procurando por um anime que seja um live action, mas não encontrei nada, que tipo de live action você recomendaria?
+recomendacao|eu tô procurando por um anime que tenha um protagonista que seja um humano com habilidades de super herói, tem algum?
+recomendacao|eu estava procurando por um anime que seja um live action, mas não encontrei nada, que tipo de live action você recomendaria?
 outro|qual é o melhor site para assistir anime online?
-outro|eu estou procurando por um anime que tenha um final triste, tem algum recomendado?
+recomendacao|eu estou procurando por um anime que tenha um final triste, tem algum recomendado?
 outro|qual é a diferença entre o Kitsu e o AniList?
 outro|qual é o melhor anime que você assistiu recentemente?
 outro|qual anime tem mais episódios, One Piece ou Naruto?
-outro|eu tô procurando por um anime que tenha um mundo futurista, tem algum?
+recomendacao|eu tô procurando por um anime que tenha um mundo futurista, tem algum?
 outro|qual é o melhor lugar para comprar mangás?
-outro|eu estou procurando por um anime que seja um romance, tem algum recomendado?
+recomendacao|eu estou procurando por um anime que seja um romance, tem algum recomendado?
 outro|qual é a diferença entre um anime e um mangá?
-outro|qual anime é mais popular no Brasil, Dragon Ball ou Pokémon?
-outro|eu tô procurando por um anime que tenha um tema de super heróis, tem algum?
+comunidade|qual anime é mais popular no Brasil, Dragon Ball ou Pokémon?
+recomendacao|eu tô procurando por um anime que tenha um tema de super heróis, tem algum?
 outro|qual é o melhor site para download de mangás?
 outro|qual anime é mais longo, One Piece ou Blue Exorcist?
-outro|eu estou procurando por um anime que seja um drama, tem algum recomendado?
+recomendacao|eu estou procurando por um anime que seja um drama, tem algum recomendado?
 outro|qual é a diferença entre o MyAnimeList e o AniList?
 outro|qual anime tem mais personagens, Naruto ou One Piece?
-outro|eu tô procurando por um anime que tenha um tema de fantasia, tem algum?
+recomendacao|eu tô procurando por um anime que tenha um tema de fantasia, tem algum?
 outro|qual é o melhor lugar para assistir anime online de graça?
-outro|qual anime é mais popular no mundo, Attack on Titan ou One Piece?
-outro|eu estou procurando por um anime que seja um comédia, tem algum recomendado?
+comunidade|qual anime é mais popular no mundo, Attack on Titan ou One Piece?
+recomendacao|eu estou procurando por um anime que seja um comédia, tem algum recomendado?
 outro|qual é a diferença entre um anime e um OVÁ?
 outro|qual anime é mais curto, Haikyuu!! ou Kuroko no Basket?
-outro|eu tô procurando por um anime que tenha um mundo de fantasia, tem algum?
+recomendacao|eu tô procurando por um anime que tenha um mundo de fantasia, tem algum?
 outro|qual é o melhor site para assistir anime em alta definição?
-outro|qual anime é mais popular entre os adolescentes, Naruto ou One Piece?
-outro|eu estou procurando por um anime que seja um terror, tem algum recomendado?
+comunidade|qual anime é mais popular entre os adolescentes, Naruto ou One Piece?
+recomendacao|eu estou procurando por um anime que seja um terror, tem algum recomendado?
 outro|qual é a diferença entre o Kitsu e o MyAnimeList?
 outro|qual anime tem mais filmes, One Piece ou Naruto?
-outro|eu tô procurando por um anime que tenha um tema de ciência, tem algum?
+recomendacao|eu tô procurando por um anime que tenha um tema de ciência, tem algum?
 outro|qual é o melhor lugar para comprar mangás em Portugal?
-outro|qual anime é mais popular no Japão, Dragon Ball ou Pokémon?
-outro|eu estou procurando por um anime que seja um aventura, tem algum recomendado?
-outro|qual é a diferença entre um anime e um OVA?
+comunidade|qual anime é mais popular no Japão, Dragon Ball ou Pokémon?
+recomendacao|eu estou procurando por um anime que seja um aventura, tem algum recomendado?
 outro|qual anime é mais longo, Naruto ou Bleach?
-
 factual|qual é o anime com a história mais longa de Dragon Ball Super?
 factual|quem tem mais episódios, One Piece ou Naruto?
 factual|tem algum anime de ação que seja de 2010 ou antes?
@@ -652,7 +623,6 @@ comunidade|qual anime vocês recomendam de ação?
 comunidade|por que o ReiAnix não tem mais a opção de fazer perguntas?
 comunidade|qual a melhor forma de ajudar o Rei no seu trabalho?
 comunidade|Rei, você já viu algum anime que seja igual ao Light Yagami?
-comunidade|você acha que o AniList é melhor que o Kitsu?
 comunidade|como posso saber se um anime tem mais episódios que 24?
 comunidade|Rei, como você organiza sua biblioteca de animes?
 comunidade|qual anime vocês não conseguiram encontrar em nenhuma plataforma?
@@ -660,15 +630,14 @@ comunidade|Rei, você tem algum conselho para os que estão começando a assisti
 comunidade|o que vocês acham do sistema de notas do MyAnimeList?
 comunidade|Rei, como é o processo de criação de uma nova lista de animes no AniList?
 comunidade|o que vocês acham da falta de tradução em alguns animes no Kitsu?
-comunidade|como posso encontrar animes semelhantes ao Attack on Titan?
+recomendacao|como posso encontrar animes semelhantes ao Attack on Titan?
 comunidade|Rei, você já viu algum anime com um final que o deixou confuso?
 comunidade|qual a melhor forma de participar da comunidade do ReiAnix?
 comunidade|o que vocês acham do fato de o Rei não ser um humano?
 comunidade|Rei, como você lida com os animes que têm muitas temporadas?
 comunidade|qual anime vocês acham que deveria ser mais popular?
 comunidade|como posso saber se um anime é uma sequência ou spin-off de outro?
-comunide|Rei, você tem algum conselho para os que estão procurando por animes em português?
-comunidade|o que vocês acham do sistema de recomendação do Kitsu?
+recomendacao|o que vocês acham do sistema de recomendação do Kitsu?
 comunidade|Rei, como é o processo de criar uma nova discussão no ReiAnix?
 comunidade|qual anime vocês acham que é melhor que o One Piece?
 comunidade|como posso encontrar animes que sejam como o Bleach?
@@ -685,28 +654,26 @@ comunidade|qual anime vocês acham que deveria ser mais conhecido?
 comunidade|como posso saber se um anime é uma sequência ou preqüela de outro?
 comunidade|Rei, você já viu algum anime com um cenário interessante?
 comunidade|o que vocês ach
-
-contexto_continuacao|E agora o Reika está procurando por um novo anime para assistir, mas não sabe o nome dele, pode alguém me ajudar a lembrar?
+recomendacao|E agora o Reika está procurando por um novo anime para assistir, mas não sabe o nome dele, pode alguém me ajudar a lembrar?
 contexto_continuacao|O que acontece se o ReiAnix não atualizar as listas de animes da biblioteca do Reika?
 contexto_continuacao|O Rei me deu uma missão secreta: encontrar o anime com o maior número de episódios e mais de 10.000 avaliações no AniList!
 contexto_continuacao|Muito tempo atrás, o ReiAnix tinha uma lista de 10 animes que todo mundo deveria assistir antes de morrer, mas o que eram eles?
 contexto_continuacao|O que o Reika faria se o ReiAnix não permitisse criar uma nova lista de "meus animes favoritos" no perfil dele?
 contexto_continuacao|O Rei me pediu para criar uma lista de animes que tem mais de 2.000 episódios, mas não sei começar...
 contexto_continuacao|O que acontece se eu tentar criar uma conta no AniList com o mesmo nome de usuário do ReiAnix?
-contexto_continuacao|O Reika está procurando por um novo anime para assistir, mas não sabe se deve escolher entre "meus animes favoritos" ou "meus animes em andamento" no ReiAnix.
+recomendacao|O Reika está procurando por um novo anime para assistir, mas não sabe se deve escolher entre "meus animes favoritos" ou "meus animes em andamento" no ReiAnix.
 contexto_continuacao|O ReiAnix está com um problema técnico e não consigo acessar a biblioteca do Reika, o que posso fazer?
 contexto_continuacao|O que o Reika faria se o ReiAnix não permitisse criar uma nova lista de "meus animes que eu não consegui assistir" no perfil dele?
 contexto_continuacao|Muito tempo atrás, o Reika criou uma lista de animes que ele queria assistir, mas nunca teve tempo, o que acontece agora?
 contexto_continuacao|O ReiAnix está com uma atualização de banco de dados e não consigo acessar a lista de "meus animes favoritos" do Reika, o que posso fazer?
-contexto_continuacao|O Reika está procurando por um novo anime para assistir, mas não sabe se deve escolher entre "meus animes favoritos" ou "meus animes em andamento" no AniList.
+recomendacao|O Reika está procurando por um novo anime para assistir, mas não sabe se deve escolher entre "meus animes favoritos" ou "meus animes em andamento" no AniList.
 contexto_continuacao|O que acontece se eu tentar criar uma conta no Kitsu com o mesmo nome de usuário do ReiAnix?
 contexto_continuacao|O Rei me pediu para encontrar o anime com o maior número de episódios e mais de 10.000 avaliações no Kitsu, mas não sei começar...
-contexto_continuacao|O Reika está procurando por um novo anime para assistir, mas não sabe se deve escolher entre "meus animes favoritos" ou "meus animes em andamento" na biblioteca do ReiAnix.
+recomendacao|O Reika está procurando por um novo anime para assistir, mas não sabe se deve escolher entre "meus animes favoritos" ou "meus animes em andamento" na biblioteca do ReiAnix.
 contexto_continuacao|Muito tempo atrás, o ReiAnix tinha uma lista de 10 animes que todo mundo deveria assistir antes de morrer, mas o que eram eles, afinal?
-contexto_continuacao|O que o Reika faria se o ReiAnix não permitisse criar uma nova lista de "meus animes que eu quero assistir novamente" no perfil dele?
+recomendacao|O que o Reika faria se o ReiAnix não permitisse criar uma nova lista de "meus animes que eu quero assistir novamente" no perfil dele?
 contexto_continuacao|O Rei me pediu para criar uma
-
-memoria|quem criou o ReiAnix
+capacidade|quem criou o ReiAnix
 memoria|qual o nome do anime com um garoto que pode voar
 memoria|qual e o nome do anime que o Rei é de ReiAnix
 memoria|anime que tem um garoto com cabelo vermelho
@@ -727,7 +694,7 @@ memoria|qual e a plataforma que eu uso para assistir anime
 memoria|um anime que tem um garoto com poder de controle do tempo
 memoria|nome do anime que o Rei não gosta de assistir
 memoria|qual e o nome do anime com um garoto que é um mago
-memoria|biblioteca de anime com avaliações e resenhas
+comunidade|biblioteca de anime com avaliações e resenhas
 memoria|nome do anime com um garoto que é um hacker
 memoria|o que e o ReiAnix
 memoria|um anime que tem um garoto com habilidade de controle de mente
@@ -746,11 +713,9 @@ memoria|um anime que tem um garoto com habilidade de controle de elementos
 memoria|nome do anime que eu mais recomendo
 memoria|nome do anime com um garoto que é um músico
 memoria|qual e a plataforma que eu uso para criar uma lista de animes
-
 opiniao|qual anime da biblioteca é o melhor para assistir primeiro?
-opiniao|eu estou sem ideia, qual anime da Kitsu é mais popular?
+comunidade|eu estou sem ideia, qual anime da Kitsu é mais popular?
 opiniao|quem acha que o Light é um anti-herói?
-opiniao|qual é o melhor anime de ação para iniciantes?
 opiniao|o que você acha que seria o meu anime perfeito?
 opiniao|qual anime é o mais longo da minha lista de assistir?
 opiniao|qual série de anime você acha que eu não devia perder?
@@ -762,61 +727,40 @@ opiniao|eu preciso de ajuda para decidir qual anime assistir primeiro?
 opiniao|qual anime da AniList é mais recomendado pelos usuários?
 opiniao|qual série de anime você acha que eu devia assistir em uma só vez?
 opiniao|qual anime é o mais confuso da minha lista de assistir?
-opiniao|qual é o melhor anime de romance para iniciantes?
 opiniao|você acha que o Roronoa Zoro é um herói?
-opiniao|qual anime é o mais longo da minha lista de assistir?
-opiniao|qual série de anime você acha que eu não devia perder?
-opiniao|qual anime da Kitsu é mais popular entre os usuários?
-opiniao|qual é o anime que eu preciso assistir antes de morrer?
+comunidade|qual anime da Kitsu é mais popular entre os usuários?
 opiniao|qual anime tem o melhor personagem masculino?
 opiniao|você acha que o Bleach é melhor do que o Naruto?
-opiniao|qual é o anime que você mais se identifica?
-opiniao|eu preciso de ajuda para decidir qual anime assistir primeiro?
-opiniao|qual anime da AniList é mais recomendado pelos usuários?
-opiniao|qual série de anime você acha que eu devia assistir em uma só vez?
-opiniao|qual anime é o mais confuso da minha lista de assistir?
 opiniao|qual é o melhor anime de comédia para iniciantes?
 opiniao|você acha que o Lelouch é um anti-herói?
-opiniao|qual anime é o mais longo da minha lista de assistir?
-opiniao|qual série de anime você acha que eu não devia perder?
-opiniao|qual anime da Kitsu é mais popular entre os usuários?
-
 social|Rei, você tem algum anime que te faça ficar animado?
 social|Eu estou tão cansado de assistir anime, como você faz para se manter entusiasmado?
 social|Oi Rei, que anime você recomendar para uma noite chuvosa?
-social|Você tem algum conselho para quem está procurando por um anime triste para chorar?
+recomendacao|Você tem algum conselho para quem está procurando por um anime triste para chorar?
 social|Rei, qual é o seu anime favorito que faz você sorrir?
-social|Eu estou procurando por um anime que faça eu sentir mais feliz, o que você sugere?
-social|Rei, você acha que é possível assistir anime o dia todo e não ficar cansado?
+recomendacao|Eu estou procurando por um anime que faça eu sentir mais feliz, o que você sugere?
+opiniao|Rei, você acha que é possível assistir anime o dia todo e não ficar cansado?
 social|Eu estou planejando uma biblioteca de animes, onde eu começo?
 social|Você tem algum dica para encontrar animes com histórias interessantes?
 social|Rei, como você faz para manter a lista de animes que precisa assistir atualizada?
-social|Eu estou procurando por um anime que seja um desafio para assistir, você tem alguma sugestão?
-social|Você acha que é possível assistir anime o tempo todo e ainda ter tempo para outras coisas?
+recomendacao|Eu estou procurando por um anime que seja um desafio para assistir, você tem alguma sugestão?
+opiniao|Você acha que é possível assistir anime o tempo todo e ainda ter tempo para outras coisas?
 social|Rei, você tem algum anime que faça você sentir mais animado do que um café?
-social|Eu estou procurando por um anime que seja um clássico, o que você sugere?
-social|Você tem algum conselho para quem está procurando por um anime com personagens interessantes?
+recomendacao|Eu estou procurando por um anime que seja um clássico, o que você sugere?
+recomendacao|Você tem algum conselho para quem está procurando por um anime com personagens interessantes?
 social|Rei, como você faz para encontrar animes com cenas de ação?
-social|Eu estou procurando por um anime que seja uma surpresa, você tem alguma sugestão?
-social|Você acha que é possível assistir anime e ainda ter tempo para ler mangás?
+recomendacao|Eu estou procurando por um anime que seja uma surpresa, você tem alguma sugestão?
+opiniao|Você acha que é possível assistir anime e ainda ter tempo para ler mangás?
 social|Rei, você tem algum anime que faça você sentir mais curioso?
-social|Eu estou procurando por um anime que seja um mistério, o que você sugere?
-social|Você tem algum conselho para quem está procurando por um anime com histórias de amor?
+recomendacao|Eu estou procurando por um anime que seja um mistério, o que você sugere?
+recomendacao|Você tem algum conselho para quem está procurando por um anime com histórias de amor?
 social|Rei, como você faz para encontrar animes com personagens femininas fortes?
-social|Eu estou procurando por um anime que seja um desafio para assistir, você tem alguma sugestão?
-social|Você acha que é possível assistir anime e ainda ter tempo para assistir filmes?
+opiniao|Você acha que é possível assistir anime e ainda ter tempo para assistir filmes?
 social|Rei, você tem algum anime que faça você sentir mais inspirado?
-social|Eu estou procurando por um anime que seja um clássico, o que você sugere?
-social|Você tem algum conselho para quem está procurando por um anime com cenas de comédia?
+recomendacao|Você tem algum conselho para quem está procurando por um anime com cenas de comédia?
 social|Rei, como você faz para encontrar animes com histórias de fantasia?
-social|Eu estou procurando por um anime que seja um mistério, o que você sugere?
-social|Você acha que é possível assistir anime o tempo todo e ainda ter tempo para jogar jogos?
+opiniao|Você acha que é possível assistir anime o tempo todo e ainda ter tempo para jogar jogos?
 social|Rei, você tem algum anime que faça você sentir mais animado?
-social|Eu estou procurando por um anime que seja um desafio para assistir, você tem alguma sugestão?
-social|Você tem algum conselho para quem está procurando por um anime com personagens interessantes?
-social|Rei, como você faz para encontrar animes com cenas de ação?
-social|Eu estou procurando por um anime que seja um clássico, o que você sugere
-
 capacidade|quem criou o anime Dragon Ball?
 capacidade|eu consigo criar uma lista de meus animes favoritos no AniList?
 capacidade|qual é a minha capacidade de procurar por animes sem descrição no ReiAnix?
@@ -827,7 +771,7 @@ capacidade|qual é a minha capacidade de criar um novo anotação no ReiAnix?
 capacidade|eu consigo marcar um anime como visto no AniList?
 capacidade|eu sei buscar animes com um determinado número de episódios no AniList?
 capacidade|quem é o administrador da biblioteca do ReiAnix?
-capacidade|eu sei criar uma lista de animes que eu quero assistir?
+recomendacao|eu sei criar uma lista de animes que eu quero assistir?
 capacidade|qual é a minha capacidade de fazer uma busca avançada no Kitsu?
 capacidade|eu sei adicionar um novo anotação no Kitsu?
 capacidade|eu consigo criar um novo grupo de animes no ReiAnix?
@@ -839,7 +783,7 @@ capacidade|eu sei criar um filtro de busca por popularidade no Kitsu?
 capacidade|qual é a minha capacidade de adicionar um novo anotação com uma nota no Kitsu?
 capacidade|eu sei procurar por animes com um determinado gênero no ReiAnix?
 capacidade|quem é o meu amigo no ReiAnix?
-capacidade|eu sei criar uma lista de animes que eu quero assistir em ordem cronológica?
+recomendacao|eu sei criar uma lista de animes que eu quero assistir em ordem cronológica?
 capacidade|qual é a minha capacidade de criar um novo anotação com uma imagem no ReiAnix?
 capacidade|eu consigo criar um novo grupo de animes com um nome específico no ReiAnix?
 capacidade|eu sei fazer uma busca avançada por animes com um determinado número de episódios e gênero no AniList?
@@ -850,7 +794,6 @@ capacidade|eu consigo criar um novo anotação com uma nota e uma data de conclu
 capacidade|eu sei fazer uma busca por animes com um determinado número de temporadas e gênero no AniList?
 capacidade|quem criou o anime One Piece?
 capacidade|qual é a minha capacidade de criar um novo anotação com uma imagem e uma data de conclusão no ReiAnix?
-
 ajuda_app|como eu baixar anime em massa no ReiAnix?
 ajuda_app|posso baixar anime sem cadastro no ReiAnix?
 ajuda_app|como eu faço para baixar episódio do anime One Piece no ReiAnix?
@@ -891,10 +834,9 @@ ajuda_app|como eu faço para baixar anime com legendas em japonês?
 ajuda_app|ReiAnix não baixar em notebook?
 ajuda_app|como eu faço para baixar anime com áudio em francês?
 ajuda_app|baixar anime em Full HD no ReiAnix?
-
 outro|Eu quero saber se o rei de ReiAnix é um humano de verdade
 outro|Qual é a biblioteca virtual que você usa para estudar os animes
-outro|Tô procurando por um anime com um personagem que se transforma em um sapo
+recomendacao|Tô procurando por um anime com um personagem que se transforma em um sapo
 outro|Quem é o criador do AniList
 outro|Vou criar um anime novo e quero que ele seja um híbrido de um personagem de Dragon Ball e de Naruto
 outro|Minha lista de animes favoritos está sempre cheia de erros de digitação
@@ -906,28 +848,27 @@ outro|Se eu criar um anime sobre um mundo de animais, qual seria o melhor local 
 outro|Quem é o criador de Kitsu
 outro|Eu quero saber se é possível criar um personagem com três braços
 outro|Qual é a melhor forma de encontrar animes novos e interessantes no ReiAnix
-outro|Eu estou procurando por um anime que tenha um final de tragédia
+recomendacao|Eu estou procurando por um anime que tenha um final de tragédia
 outro|Qual é o nome do anime que fala sobre um grupo de amigos que viajam pelo tempo
 outro|Eu quero saber se é possível criar um anime com um mundo de personagens que são todos cegos
 outro|Quem é o maior fã do ReiAnix
-outro|Eu estou procurando por um anime que tenha um personagem que possa se comunicar com animais
+recomendacao|Eu estou procurando por um anime que tenha um personagem que possa se comunicar com animais
 outro|Quem é o criador do anime "Attack on Titan"
 outro|Qual é a forma mais rápida de encontrar um anime com base em uma frase específica no ReiAnix
 outro|Eu quero criar um personagem que possa se transformar em um objeto qualquer
 outro|Qual é o nome do anime que fala sobre uma escola de artes mágicas
-outro|Eu estou procurando por um anime que tenha um final de comédia
+recomendacao|Eu estou procurando por um anime que tenha um final de comédia
 outro|Quem é o maior produtor de animes para crianças
 outro|Eu quero saber se é possível criar um anime com um mundo de personagens que são todos robôs
 outro|Qual é a melhor forma de encontrar animes com base em um gênero específico no ReiAnix
-outro|Eu estou procurando por um anime que tenha um personagem que possa se comunicar com espíritos
+recomendacao|Eu estou procurando por um anime que tenha um personagem que possa se comunicar com espíritos
 outro|Quem é o criador do anime "Death Note"
 outro|Eu quero criar um personagem que possa se transformar em um animal qualquer
 outro|Qual é o nome do anime que fala sobre uma cidade subterrânea
-outro|Eu estou procurando por um anime que tenha um final de romance
+recomendacao|Eu estou procurando por um anime que tenha um final de romance
 outro|Quem é o maior fã do anime "One Piece"
 outro|Eu quero saber se é possível criar um anime com um mundo de personagens que são todos super-heróis
 outro|Qual é a forma mais rápida de encontrar um anime com base em um ator específico no ReiAnix
-
 recomendacao|me indica anime que é pra assistir com minha irmã e não é constrangedor
 recomendacao|qual anime tem irmãs que são fofoqueiras e a história é engraçada?
 recomendacao|anime com irmãs que têm muita química, mas não é romântico
@@ -943,22 +884,11 @@ recomendacao|qual é o anime que tem irmãs que têm uma relação muito próxim
 recomendacao|tem algum anime que é mais focado na relação entre irmãs e não é romance?
 recomendacao|qual é o anime que tem uma irmã que é um pouco forte e a história é interessante?
 recomendacao|me indica um anime com irmãs que são fofoqueiras e a história é engraçada!
-recomendacao|qual é o anime que tem irmãs que são mais amigas e não é drama?
 recomendacao|meu irmão gostaria de assistir algo com irmãs e não quer nada romântico!
-recomendacao|qual é o anime que tem uma irmã que é um pouco nerd e a história é engraçada!
-recomendacao|tem algum anime que é mais uma comédia e não é dramático demais?
 recomendacao|qual é o anime que tem irmãs que têm muita química, mas não é romântico?
 recomendacao|me indica um anime que é pra assistir com minha irmã e não é constrangedor!
-recomendacao|qual é o anime que tem irmãs que são mais amigas e não é drama?
-recomendacao|meu irmão gostaria de assistir algo com irmãs e não quer nada complicado
-recomendacao|qual é o anime que tem uma irmã que é um pouco forte e a história é interessante?
 recomendacao|me indica um anime com irmãs que têm uma relação muito próxima e não é dramático?
-recomendacao|qual é o anime que tem irmãs que são mais amigas e não é drama?
-recomendacao|meu irmão gostaria de assistir algo com irmãs e não quer nada romântico!
-recomendacao|qual é o anime que tem irmãs que têm muita química, mas não é romântico?
 recomendacao|me indica um anime que é focado na relação entre irmãs e não é romance?
-recomendacao|qual
-
 factual|qual é o ano de lançamento de "Bleach: Thousand Qoudo Arc"?
 factual|qual é o nome original de "Soul Eater"?
 factual|qual é a plataforma que oferece "That Time I Got Reincarnated as a Slime"?
@@ -992,7 +922,6 @@ factual|o que é o sistema de pontuação em "KonoSuba − God's Blessing on Thi
 factual|qual é a plataforma que oferece "Goblin Slayer"?
 factual|o que é o nome do personagem principal em "The Devil is a Part-Timer!"?
 factual|qual é o nome do estúdio de animação de "Re:Zero − Starting Life in Another World"?
-
 comunidade|qual é o título do anime que mais te deixa triste?
 comunidade|Qual é a nota da comunidade do ReiAnix de JoJo's Bizarre Adventure?
 comunidade|Vocês já assistiram ao anime "The Devil is a Part-Timer!"?
@@ -1029,36 +958,34 @@ comunidade|Qual é a nota da comunidade do Kitsu de "The Ancient Magus' Bride"?
 comunidade|Você tem algum recomendado de anime de horror?
 comunidade|Qual é a nota do anime "Sword Art Online: Alicization" na biblioteca do ReiAnix?
 comunidade|Você gost
-
 contexto_continuacao|Qual anime é sobre um garoto que encontra um anjo no asilo onde mora?
 contexto_continuacao|Onde posso assistir o anime que foi adaptado de um jogo de RPG?
 contexto_continuacao|Qual série de anime é baseada em um mangá sobre uma escola de magia?
 contexto_continuacao|Qual é o título do anime que fala sobre uma escola de treinamento para guerreiros?
-contexto_continuacao|Eu estou procurando por um anime que é uma adaptação de um jogo de PC, qual é?
+recomendacao|Eu estou procurando por um anime que é uma adaptação de um jogo de PC, qual é?
 contexto_continuacao|Que anime é sobre uma menina que vai para o futuro para salvar o mundo?
-contexto_continuacao|Eu quero assistir um anime que é uma combinação de xadrez e magia, qual é?
+recomendacao|Eu quero assistir um anime que é uma combinação de xadrez e magia, qual é?
 contexto_continuacao|Qual anime é sobre um garoto que é transportado para um mundo de fantasia?
 contexto_continuacao|Qual é o título do anime que fala sobre uma escola de treinamento para assassinos?
-contexto_continuacao|Eu estou procurando por um anime que é uma adaptação de um livro clássico, qual é?
+recomendacao|Eu estou procurando por um anime que é uma adaptação de um livro clássico, qual é?
 contexto_continuacao|Qual série de anime é baseada em um mangá sobre uma equipe de detetives?
 contexto_continuacao|Qual anime é sobre um garoto que encontra um amigo mágico em um mundo de fantasia?
 contexto_continuacao|Qual é o título do anime que fala sobre uma escola de treinamento para super-heróis?
-contexto_continuacao|Eu quero assistir um anime que é uma combinação de política e crime, qual é?
+recomendacao|Eu quero assistir um anime que é uma combinação de política e crime, qual é?
 contexto_continuacao|Qual anime é sobre uma menina que descobre que é a escolhida para salvar o mundo?
 contexto_continuacao|Qual série de anime é baseada em um mangá sobre uma equipe de científicos?
 contexto_continuacao|Qual anime é sobre um garoto que é transportado para um mundo de realidade alternativa?
 contexto_continuacao|Qual é o título do anime que fala sobre uma escola de treinamento para espionagem?
-contexto_continuacao|Eu estou procurando por um anime que é uma adaptação de um romance clássico, qual é?
+recomendacao|Eu estou procurando por um anime que é uma adaptação de um romance clássico, qual é?
 contexto_continuacao|Qual série de anime é baseada em um mangá sobre uma equipe de policiais?
 contexto_continuacao|Qual anime é sobre uma menina que encontra um amor impossível em um mundo de fantasia?
 contexto_continuacao|Qual é o título do anime que fala sobre uma escola de treinamento para treinadores de animais?
-contexto_continuacao|Eu quero assistir um anime que é uma combinação de romance e fantasia, qual é?
+recomendacao|Eu quero assistir um anime que é uma combinação de romance e fantasia, qual é?
 contexto_continuacao|Qual anime é sobre um garoto que descobre que é o escolhido para salvar o mundo?
 contexto_continuacao|Qual série de anime é baseada em um mangá sobre uma equipe de exploradores?
 contexto_continuacao|Qual anime é sobre uma menina que encontra um amigo mágico em um mundo de realidade alternativa?
 contexto_continuacao|Qual é o título do anime que fala sobre uma escola de treinamento para treinadores de esportes?
-contexto_continuacao|Eu estou procurando por um anime que é uma
-
+recomendacao|Eu estou procurando por um anime que é uma
 memoria|nome do anime que tem um personagem que é um vampiro
 memoria|qual anime tem um herói que pode voar?
 memoria|nome do anime onde o herói é um garoto que é o príncipe
@@ -1099,7 +1026,6 @@ memoria|nome do anime que tem um personagem com habilidade de manipular a gravid
 memoria|nome do anime onde os personagens vivem em uma cidade em um planeta distante
 memoria|qual anime tem um personagem que é um anjo?
 memoria|nome do anime onde os personagens lutam contra criaturas sobrenaturais
-
 opiniao|qual anime de romance ação é mais engraçado?
 opiniao|O que você acha do final de "Toradora!"?
 opiniao|Qual é o melhor romance ação comédia de 2022?
@@ -1108,7 +1034,7 @@ opiniao|Que anime de romance ação você gostaria de ver uma continuação?
 opiniao|Quando você assiste a um anime de romance ação, você começa com a dublagem ou legendas?
 opiniao|Você acha que "Death Note" é um bom exemplo de romance ação?
 opiniao|Existe algum anime de romance ação que você assistiu e se arrependeu de ter visto?
-opiniao|O que você faz quando está procurando por um novo anime de romance ação?
+capacidade|O que você faz quando está procurando por um novo anime de romance ação?
 opiniao|Você prefere anime de romance ação com personagens mais sérios ou engraçados?
 opiniao|Qual é o melhor anime de romance ação para iniciantes?
 opiniao|Você acha que o AniList é útil para encontrar novos animes de romance ação?
@@ -1119,7 +1045,7 @@ opiniao|Qual é o melhor anime de romance ação com uma história complexa?
 opiniao|Você acha que "Ouran High School Host Club" é um bom exemplo de romance ação?
 opiniao|Quais são os principais motivos que você leva para assistir a um anime de romance ação?
 opiniao|Você prefere anime de romance ação com uma história linear ou com reviravoltas?
-opiniao|O que você faz quando está assistindo a um anime de romance ação e você não está se divertindo?
+capacidade|O que você faz quando está assistindo a um anime de romance ação e você não está se divertindo?
 opiniao|Você acha que o ReiAnix tem uma boa seção de notícias sobre animes de romance ação?
 opiniao|Qual é o melhor anime de romance ação com personagens mais velhos?
 opiniao|Você sabia que o AniList tem uma seção de recomendações de animes de romance ação?
@@ -1132,12 +1058,11 @@ opiniao|Quais são os principais fatores que você leva em conta ao escolher um 
 opiniao|Você sabia que o Kitsu tem uma seção de animes de romance ação em desenvolvimento?
 opiniao|Existe algum anime de romance ação que você gostaria de ver uma prequela?
 opiniao|O que você acha da forma como os animes de romance ação são representados nos meios de comunicação?
-
 social|Rei, você é o melhor assistente de anime do mundo!
 social|Você já viu o novo anime que eu estou assistindo? É demais!
 social|Ei Rei, qual é o melhor anime de ação de todos os tempos?
 social|Você é como um bibliotecário do anime, sabendo de tudo!
-social|O que você acha do novo episódio do "Attack on Titan"?
+opiniao|O que você acha do novo episódio do "Attack on Titan"?
 social|Rei, você é capaz de me recomendar anime para qualquer tipo de humor?
 social|Você já teve um usuário do ReiAnix que ficou maluco por causa de um anime?
 social|Quem é o Rei de verdade, você ou o da série "Rei"?
@@ -1153,27 +1078,23 @@ social|Você já viu algum anime que fez você se sentir orgulhoso de ser brasil
 social|Como é que você escolhe os animes para recomendar?
 social|Rei, você é o nosso guia para o mundo dos anime?
 social|Você já teve um usuário que tentou convencer você a assistir um anime que você não gostou?
-social|O que você acha da lista de animes da AniList?
+opiniao|O que você acha da lista de animes da AniList?
 social|Rei, você é capaz de me ensinar a história por trás de algum anime?
 social|Você já viu algum anime que fez você se sentir triste?
 social|O que você mais gosta de fazer no Kitsu além de seguir os usuários?
 social|Você já recebeu um usuário que tentou convencer você a assistir um anime que você não consegue assistir?
 social|Rei, você é capaz de me recomendar um anime para assistir com a minha família?
 social|Você já viu algum anime que fez você se sentir inspirado?
-social|O que você acha da comunidade do ReiAnix?
+comunidade|O que você acha da comunidade do ReiAnix?
 social|Você já teve um usuário que tentou convencer você a assistir um anime que você não gosta?
 social|Rei, você é o nosso especialista em anime de romance?
 social|Como é que você mantém a sua relação com os usuários do ReiAnix?
 social|Você já viu algum anime que fez você se sentir ansioso?
 social|O que você mais gosta de fazer no final do ano?
 social|Você já recebeu um usuário que tentou convencer você a assistir um anime que você não entendeu?
-social|Rei, você é capaz de me encontrar o meu próximo anime favorito?
-social|Você já teve um usuário que tentou convencer você a assistir um anime que você não gostou?
-social|O que você acha da competição entre AniList e Kitsu?
+opiniao|O que você acha da competição entre AniList e Kitsu?
 social|Você já viu algum anime que fez você se sentir confuso?
-social|Rei, você é o nosso guia para o mundo dos anime?
 social|Como é que
-
 capacidade|voce é o dono da biblioteca?
 capacidade|quem criou a lista de animes no ReiAnix?
 capacidade|voce é um super aniboi?
@@ -1206,9 +1127,7 @@ capacidade|quem é o dono da AniList?
 capacidade|voce é um Kitsu usuário?
 capacidade|qual é o seu hobby?
 capacidade|voce é capaz de criar uma série de anime?
-capacidade|quem criou o ReiAnix?
 capacidade|voce é um anivlogger?
-
 ajuda_app|como eu tomo o áudio do ReiAnix?
 ajuda_app|qual é a melhor qualidade de áudio no ReiAnix?
 ajuda_app|por que o áudio do ReiAnix tá cada vez mais lento?
@@ -1243,7 +1162,6 @@ ajuda_app|como eu ajustar o áudio do ReiAnix para ficar melhor?
 ajuda_app|por que o áudio do ReiAnix é tão ruim quando eu estou usando um tablet?
 ajuda_app|como eu fazer com que o áudio do ReiAnix seja mais alto?
 ajuda_app|qual é a melhor qualidade de áudio para assistir Demon Slayer no ReiAnix?
-
 outro|Qual anime eu posso assistir na AniList se o Rei não tiver mais episódios?
 outro|O que é um "score" na Kitsu?
 outro|Qual a diferença entre o site do Rei e a biblioteca do ReiAnix?
@@ -1282,7 +1200,6 @@ outro|Como eu faço para saber se um anime está disponível na Kitsu?
 outro|Eu posso enviar um anime para a biblioteca do ReiAnix pelo site?
 outro|Qual é a diferença entre "obsoleto" e "antigo" na AniList?
 outro|Eu posso criar uma lista de animes por tipo e gênero
-
 recomendacao|me indica um anime que tem um final triste e que faz você chorar
 recomendacao|tem algum anime com personagens gay ou lésbicos?
 recomendacao|qual anime é mais parecido com o Jujutsu Kaisen?
@@ -1320,13 +1237,11 @@ recomendacao|me indica um anime que tem um final de série bem feito e é bem pa
 recomendacao|tem algum anime com um sistema de magia de escola legal?
 recomendacao|me sugestão de anime com um começo mais envolvente
 recomendacao|me recomenda um anime de ação que é bem emocionante
-recomendacao|
-
 factual|qual é o título do filme OVA especial de Neon Genesis Evangelion?
-factual|que anime é mais popular do que Dragon Ball no ReiAnix?
+comunidade|que anime é mais popular do que Dragon Ball no ReiAnix?
 factual|quando foi lançado o filme OVA especial de Cowboy Bebop?
 factual|quais são os principais personagens de Akira?
-factual|quem criou a série de anime Sword Art Online?
+capacidade|quem criou a série de anime Sword Art Online?
 factual|qual é o ano de lançamento do filme OVA especial de Ghost in the Shell?
 factual|em qual plataforma eu posso encontrar a biblioteca de animes do ReiAnix?
 factual|quais são as principais características do anime Attack on Titan?
@@ -1360,8 +1275,6 @@ factual|qual é o ano de lançamento do filme OVA especial de The Red Turtle?
 factual|quais são as principais características do anime My Hero Academia?
 factual|qual é o título do filme OVA especial de The Kingdom of Dreams and Madness?
 factual|quem é o criador da série de anime One Punch Man?
-factual|qual é o ano de lançamento do filme OVA especial de The Boy and the Beast?
-
 comunidade|você acha que a comunidade do ReiAnix é boa?
 comunidade|qual é a melhor maneira de interagir com os membros da comunidade no ReiAnix?
 comunidade|os animes da biblioteca do ReiAnix são recomendados?
@@ -1396,7 +1309,6 @@ comunidade|os animes da biblioteca do ReiAnix são interessantes?
 comunidade|qual é a nota da comunidade do AniList de One Punch Man?
 comunidade|você acha que a comunidade do ReiAnix é uma boa opção para encontrar novos fãs de anime?
 comunidade|o que é necessário para ser um membro da comunidade
-
 contexto_continuacao|Tá, eu tô procurando a lista de animes com mais de 10 episódios em AniList
 contexto_continuacao|Me ajuda a encontrar o capítulo 12 do "Attack on Titan" na minha biblioteca?
 contexto_continuacao|Preciso de mais uns recomendações de shonen, né?
@@ -1426,7 +1338,6 @@ contexto_continuacao|Onde eu posso encontrar os capítulos do "Haikyuu!!" em ing
 contexto_continuacao|Tô tentando encontrar o capítulo 30 do "One Piece" na Kitsu, mas não encontrei...
 contexto_continuacao|Eu tô procurando a lista de animes com mais de 5 episódios em Kitsu
 contexto_continuacao|Me ajuda a encontrar o episódio 18 do "Blue Exorcist" na minha
-
 memoria|eu que esqueci q o boruto terminou?
 memoria|qual anime eu dei 5 estrelas no anilist?
 memoria|nome do personagem q usa um colete da escola em attack on titan
@@ -1447,7 +1358,7 @@ memoria|qual anime eu não vou mais assistir?
 memoria|nome do anime q tem um personagem chamado natsu
 memoria|como eu faço para apagar a minha preferência em anime?
 memoria|nome do anime q tem um final de séria ruim?
-memoria|eu que esqueci de dar um review no reianix
+comunidade|eu que esqueci de dar um review no reianix
 memoria|qual biblioteca eu uso pra procurar mangá?
 memoria|nome do anime q tem um personagem chamado zoro
 memoria|nome do anime q começa com o nome "dragon"
@@ -1464,7 +1375,6 @@ memoria|qual anime eu deu 5 estrelas no kitsu?
 memoria|nome do anime q tem um final de temporarada ruim?
 memoria|eu que esqueci de procurar o anime no reianix
 memoria|qual anime eu vou assistir em breve?
-
 opiniao|qual anime você mais gostou de ver recentemente
 opiniao|o que você acha da biblioteca do ReiAnix?
 opiniao|Kitsu melhor que AniList?
@@ -1499,44 +1409,42 @@ opiniao|qual é o anime mais recomendado no ReiAnix?
 opiniao|o que você acha da série "Naruto"?
 opiniao|ReiAnix é melhor que MyAnimeList?
 opiniao|qual é o pior personagem de anime que você já viu?
-
 social|Ei Rei, boa noite!
 social|Que tal um bom anime para assistir antes de dormir?
-social|Eu estou procurando por um novo anime para assistir, você tem algum recomendado?
+recomendacao|Eu estou procurando por um novo anime para assistir, você tem algum recomendado?
 social|Ei Rei, eu acabei de terminar o One Piece, o que posso assistir agora?
-social|Tô procurando por um anime com um final de série legal, você sabe de algum?
+recomendacao|Tô procurando por um anime com um final de série legal, você sabe de algum?
 social|Oi Rei, eu estou cansada de assistir anime, você tem alguma dica?
 social|Você já viu aquele anime que tem um personagem chamado Light?
 social|Eu não consigo encontrar o nome do anime que eu assisti ontem, você pode me ajudar?
-social|Ei Rei, eu estou procurando por um anime de ação, você tem algum recomendado?
+recomendacao|Ei Rei, eu estou procurando por um anime de ação, você tem algum recomendado?
 social|Você tem algum conselho para eu assistir anime mais rápido?
-social|Eu estou procurando por um anime com um elenco feminino legal, você sabe de algum?
-social|Oi Rei, eu estou cansado de assistir anime sozinho, você tem alguma sugestão?
+recomendacao|Eu estou procurando por um anime com um elenco feminino legal, você sabe de algum?
+recomendacao|Oi Rei, eu estou cansado de assistir anime sozinho, você tem alguma sugestão?
 social|Que tal um anime de ficção científica para assistir antes de dormir?
 social|Você já viu aquele anime que tem um final de série trágico?
-social|Eu estou procurando por um anime com um mundo de fantasia legal, você sabe de algum?
-social|Ei Rei, eu estou procurando por um anime de comédia, você tem algum recomendado?
+recomendacao|Eu estou procurando por um anime com um mundo de fantasia legal, você sabe de algum?
+recomendacao|Ei Rei, eu estou procurando por um anime de comédia, você tem algum recomendado?
 social|Você pode me ajudar a encontrar um anime com um personagem que tem um poder especial?
-social|Oi Rei, eu estou procurando por um anime de romance, você sabe de algum?
+recomendacao|Oi Rei, eu estou procurando por um anime de romance, você sabe de algum?
 social|Você tem algum conselho para eu assistir anime de forma mais produtiva?
-social|Eu estou procurando por um anime com um elenco masculino legal, você sabe de algum?
-social|Ei Rei, eu estou procurando por um anime de aventura, você tem algum recomendado?
+recomendacao|Eu estou procurando por um anime com um elenco masculino legal, você sabe de algum?
+recomendacao|Ei Rei, eu estou procurando por um anime de aventura, você tem algum recomendado?
 social|Você já viu aquele anime que tem um final de série feliz?
-social|Eu estou procurando por um anime com um tema de fantasia legal, você sabe de algum?
-social|Oi Rei, eu estou procurando por um anime de suspense, você tem algum recomendado?
+recomendacao|Eu estou procurando por um anime com um tema de fantasia legal, você sabe de algum?
+recomendacao|Oi Rei, eu estou procurando por um anime de suspense, você tem algum recomendado?
 social|Você pode me ajudar a encontrar um anime com um mundo de realismo legal?
-social|Ei Rei, eu estou procurando por um anime de ficção científica, você tem algum recomendado?
+recomendacao|Ei Rei, eu estou procurando por um anime de ficção científica, você tem algum recomendado?
 social|Você tem algum conselho para eu assistir anime com meus amigos?
-social|Eu estou procurando por um anime com um elenco misto legal, você sabe de algum?
-social|Oi Rei, eu estou procurando por um anime de comédia negra, você sabe de algum?
+recomendacao|Eu estou procurando por um anime com um elenco misto legal, você sabe de algum?
+recomendacao|Oi Rei, eu estou procurando por um anime de comédia negra, você sabe de algum?
 social|Você pode me ajudar a encontrar um anime com um tema de super-heróis legal?
-social|Ei Rei, eu estou procurando por um anime de romance lgbt, você tem algum recomendado?
+recomendacao|Ei Rei, eu estou procurando por um anime de romance lgbt, você tem algum recomendado?
 social|Você tem algum conselho para eu assistir anime com dublagem?
-social|Eu estou procurando por um anime com um elenco de personagens especiais legal, você sabe de algum?
-social|Oi Rei, eu estou procurando por um anime de ficção científica psicológica, você sabe de algum?
+recomendacao|Eu estou procurando por um anime com um elenco de personagens especiais legal, você sabe de algum?
+recomendacao|Oi Rei, eu estou procurando por um anime de ficção científica psicológica, você sabe de algum?
 social|Você pode me ajudar a encontrar um anime com um final de série inesperado?
 social|Ei Rei, eu estou
-
 capacidade|quem é o seu anime mais longo de assistir?
 capacidade|você consegue assistir mais de 5 episódios de anime em uma só vez?
 capacidade|qual é o anime que você mais gostaria de criar?
@@ -1577,7 +1485,6 @@ capacidade|qual é o seu limite de tempo para assistir anime com cenas de ação
 capacidade|você consegue assistir anime com cenas de aventura e fantasia?
 capacidade|qual é o anime que você mais gostaria de assistir em uma sessão de streaming?
 capacidade|você consegue assistir anime com cenas de comédia e aventura?
-
 ajuda_app|como eu atualizo biblio no meu celular?
 ajuda_app|quê que é que eu preciso fazer pra importar biblio do meu pc pro meu celular?
 ajuda_app|como eu consigo fazer pra atualizar biblio no ReiAnix?
@@ -1612,7 +1519,6 @@ ajuda_app|como eu consigo importar biblio do meu celular pro AniList?
 ajuda_app|eu tô com problema pra atualizar biblio no meu pc?
 ajuda_app|como eu faço pra atualizar biblio no meu celular com 5G?
 ajuda_app|quê que eu faço pra importar biblio do AniList pra Kitsu?
-
 outro|Qual anime é sobre um garoto que pode se transformar em um dragão?
 outro|Por que o ReiAnix não tem anime com legendas em português?
 outro|Qual é o maior site de animes do mundo?
@@ -1646,7 +1552,6 @@ outro|Você é um fã do anime Yu Yu Hakusho?
 outro|Posso usar o ReiAnix para criar um blog de animes?
 outro|Quando o ReiAnix é fechado?
 outro|Você é um fã do anime Rurouni Kenshin?
-
 recomendacao|me indica um anime curto pra hoje a noite, somente episódios 6 ou menos
 recomendacao|qual é o anime que tem a melhor abertura do ReiAnix?
 recomendacao|meu irmão tá procurando algo de ação, recomende algo de 5 episódios ou menos
@@ -1682,7 +1587,6 @@ recomendacao|qual é a série que tem o melhor cenário?
 recomendacao|qual anime curto tem uma história de comédia, mas não é do tipo "personagens chatos"?
 recomendacao|o que você acha que é o anime mais complicado de assistir?
 recomendacao|qual é o anime com a
-
 factual|quem é o dublador de Goku no anime Dragon Ball Z?
 factual|qual é a idade do dublador de Lelouch vi Britannia?
 factual|quem dublou o personagem Light no anime Death Note?
@@ -1720,7 +1624,6 @@ factual|qual é o ano de lançamento do anime Sword Art Online?
 factual|quem é a dubladora de Hestia?
 factual|quem é o dublador de Kaito Kuroba?
 factual|quem é a criadora de Fruits Basket?
-
 comunidade|qual a nota da comunidade do AniList de Chainsaw Man?
 comunidade|Quem é o Rei da comunidade do ReiAnix?
 comunidade|qual a nota do usuário no Kitsu que mais assistiu de Re:Zero?
@@ -1744,7 +1647,6 @@ comunidade|Qual é a nota da comunidade do ReiAnix que mais é baixa?
 comunidade|Quem é o usuário que mais assistiu em Kitsu?
 comunidade|qual a nota da comunidade do AniList de That Time I Got Reincarnated as a Slime?
 comunidade|Qual a nota do usuário no ReiAnix que mais é melhor?
-comunidade|O que é a nota da comunidade do Kitsu que mais é alta?
 comunidade|Qual é a nota da comunidade do AniList de Blue Exorcist?
 comunidade|Quem é o usuário que mais adicionou anime no ReiAnix?
 comunidade|qual a nota da comunidade do Kitsu de Haikyuu!!
@@ -1757,80 +1659,71 @@ comunidade|Quem é o usuário que mais assistiu em AniList?
 comunidade|qual a nota da comunidade do AniList de The Promised Neverland?
 comunidade|Quem é o usuário que mais melhorou sua nota no Kitsu?
 comunidade|O que é a nota do usuário no ReiAnix que mais é baixo?
-
 contexto_continuacao|tá assistindo a que anime agora?
-contexto_continuacao|eu estou procurando um anime que tem um herói que pode viajar no tempo
-contexto_continuuação|qual anime é esse que tem uma garota que pode se transformar em um lobo?
-contexto_continuacao|eu estou procurando um anime que tem uma história de ficção científica com robôs
+recomendacao|eu estou procurando um anime que tem um herói que pode viajar no tempo
+recomendacao|eu estou procurando um anime que tem uma história de ficção científica com robôs
 contexto_continuacao|quem é a personagem mais forte da série "One Punch Man"?
 contexto_continuacao|qual é o anime que tem uma história de sobrevivência em um mundo pós-apocalíptico?
-contexto_continuacao|eu estou procurando um anime que tem uma história de magia e bruxas
+recomendacao|eu estou procurando um anime que tem uma história de magia e bruxas
 contexto_continuacao|qual é o anime que tem uma história de ficção científica com viajantes no tempo?
-contexto_continuacao|eu estou procurando um anime que tem uma história de romance entre personagens masculinos
+recomendacao|eu estou procurando um anime que tem uma história de romance entre personagens masculinos
 contexto_continuacao|qual é o anime que tem uma história de ação com um herói que pode se transformar em um lobo?
-contexto_continuacao|eu estou procurando um anime que tem uma história de comédia com personagens engraçados
+recomendacao|eu estou procurando um anime que tem uma história de comédia com personagens engraçados
 contexto_continuacao|qual é o anime que tem uma história de ficção científica com alienígenas?
-contexto_continuacao|eu estou procurando um anime que tem uma história de aventura com um grupo de amigos
+recomendacao|eu estou procurando um anime que tem uma história de aventura com um grupo de amigos
 contexto_continuacao|qual é o anime que tem uma história de suspense com um detetive?
-contexto_continuacao|eu estou procurando um anime que tem uma história de ficção científica com robôs e cyborgs
+recomendacao|eu estou procurando um anime que tem uma história de ficção científica com robôs e cyborgs
 contexto_continuacao|qual é o anime que tem uma história de romance entre personagens femininos?
-contexto_continuacao|eu estou procurando um anime que tem uma história de comédia com personagens engraçados e humor irreverente
+recomendacao|eu estou procurando um anime que tem uma história de comédia com personagens engraçados e humor irreverente
 contexto_continuacao|qual é o anime que tem uma história de ficção científica com viajantes no tempo e espaço?
-contexto_continuacao|eu estou procurando um anime que tem uma história de ação com um herói que pode se transformar em um dragão?
+recomendacao|eu estou procurando um anime que tem uma história de ação com um herói que pode se transformar em um dragão?
 contexto_continuacao|qual é o anime que tem uma história de ficção científica com inteligência artificial?
-contexto_continuacao|eu estou procurando um anime que tem uma história de suspense com um grupo de amigos presos em uma ilha deserta
+recomendacao|eu estou procurando um anime que tem uma história de suspense com um grupo de amigos presos em uma ilha deserta
 contexto_continuacao|qual é o anime que tem uma história de romance entre um humano e um demônio?
-contexto_continuacao|eu estou procurando um anime que tem uma história de comédia com personagens engraçados e humor absurdo
+recomendacao|eu estou procurando um anime que tem uma história de comédia com personagens engraçados e humor absurdo
 contexto_continuacao|qual é o anime que tem uma história de ficção científica com um mundo paralelo?
-contexto_continuacao|eu estou procurando um anime que tem uma história de ação com um herói que pode se transformar em um lobo
+recomendacao|eu estou procurando um anime que tem uma história de ação com um herói que pode se transformar em um lobo
 contexto_continuacao|qual é o anime que tem uma história de ficção científica com um governo totalitário?
-contexto_continuacao|eu estou procurando um anime que tem uma história de romance entre um humano e um anjo
+recomendacao|eu estou procurando um anime que tem uma história de romance entre um humano e um anjo
 contexto_continuacao|qual é o anime que
-
 memoria|me lembra que eu adoro anime de ação
 memoria|qual o anime que eu assisti ontem na biblioteca?
 memoria|rei anix tem animes de comédia?
 memoria|que anime eu fiquei obcecado?
-memoria|eu quero assistir mais de romance em rei anix
+recomendacao|eu quero assistir mais de romance em rei anix
 memoria|meu anime favorito é um shonen
 memoria|eu gosto de anime de fantasia mas não sei o nome
 memoria|rei anix tem lista de animes de terror?
 memoria|qual o anime que eu assisti na minha infância?
-memoria|eu quero assistir mais de shoujo em rei anix
+recomendacao|eu quero assistir mais de shoujo em rei anix
 memoria|eu guardo que eu adoro anime de aventura
 memoria|qual anime eu vi com meu amigo?
 memoria|rei anix tem animes de mecha?
 memoria|me lembra que eu assisti um anime de romance em rei anix
-memoria|eu quero assistir mais de anime de ciência ficção
+recomendacao|eu quero assistir mais de anime de ciência ficção
 memoria|qual o gênero de anime que eu assisto mais?
 memoria|rei anix tem lista de animes de comédia?
 memoria|meu anime favorito é um anime de espionagem
 memoria|eu gosto de anime de ação mas não sei o nome
 memoria|qual anime eu vi na biblioteca?
 memoria|rei anix tem animes de drama?
-memoria|eu quero assistir mais de anime de história
+recomendacao|eu quero assistir mais de anime de história
 memoria|me lembra que eu assisti um anime de horror em rei anix
 memoria|eu guardo que eu adoro anime de sports
 memoria|qual o anime que eu assisti com minha família?
 memoria|rei anix tem lista de animes de romance?
 memoria|meu anime favorito é um anime de shonen
-memoria|eu gosto de anime de fantasia mas não sei o nome
 memoria|qual anime eu vi com meu irmão?
-memoria|rei anix tem animes de comédia?
-memoria|eu quero assistir mais de anime de ação
+recomendacao|eu quero assistir mais de anime de ação
 memoria|me lembra que eu assisti um anime de aventura em rei anix
 memoria|eu guardo que eu adoro anime de romance
 memoria|qual o gênero de anime que eu assisto mais em rei anix?
 memoria|rei anix tem lista de animes de drama?
 memoria|meu anime favorito é um anime de mecha
-memoria|eu gosto de anime de fantasia mas não sei o nome
 memoria|qual anime eu vi na AniList?
-memoria|rei anix tem animes de comédia?
-memoria|eu quero assistir mais de anime de romance
+recomendacao|eu quero assistir mais de anime de romance
 memoria|me lembra que eu assisti um anime de shonen em rei anix
-memoria|eu guardo que eu adoro anime de aventura
 memoria|qual o gênero de anime que eu assisto mais na biblioteca?
-
 opiniao|o anime "Attack on Titan" é melhor que "One Piece"?
 opiniao|qual é o anime mais interessante para assistir em uma única sessão?
 opiniao|ReiAnix é melhor do que a AniList?
@@ -1839,18 +1732,18 @@ opiniao|o anime "Death Note" é mais psicológico do que "Tokyo Ghoul"?
 opiniao|qual é a diferença entre assistir anime em streaming ou comprá-lo em DVD?
 opiniao|ReiAnix é mais fácil de usar do que a Kitsu?
 opiniao|o anime "Fullmetal Alchemist" é mais épico do que "Sword Art Online"?
-opiniao|qual é o melhor lugar para ler resenhas de animes em português?
+comunidade|qual é o melhor lugar para ler resenhas de animes em português?
 opiniao|o anime "Your Lie in April" é mais romântico do que "Toradora"?
 opiniao|ReiAnix tem mais animes disponíveis do que a AniList?
 opiniao|qual é a melhor forma de organizar sua lista de animes no ReiAnix?
 opiniao|o anime "Blue Exorcist" é mais divertido do que "High School DxD"?
 opiniao|qual é a diferença entre um anime "bom" e um anime "ótimo"?
-opiniao|ReiAnix é mais popular do que a Kitsu?
+comunidade|ReiAnix é mais popular do que a Kitsu?
 opiniao|o anime "Naruto" é mais épico do que "Bleach"?
 opiniao|qual é o melhor momento para assistir a um anime?
 opiniao|o anime "Sword Art Online" é mais emocionante do que "Accel World"?
 opiniao|ReiAnix tem mais recursos do que a AniList?
-opiniao|qual é a melhor forma de encontrar animes semelhantes a seus pré-favoritos?
+recomendacao|qual é a melhor forma de encontrar animes semelhantes a seus pré-favoritos?
 opiniao|o anime "Tokyo Ghoul" é mais sombrio do que "Parasyte"?
 opiniao|ReiAnix é mais seguro do que a Kitsu?
 opiniao|o anime "One Punch Man" é mais engraçado do que "Ranma ½"?
@@ -1860,56 +1753,54 @@ opiniao|ReiAnix é mais completo do que a AniList?
 opiniao|qual é a melhor forma de acompanhar as novidades do mundo do anime?
 opiniao|o anime "Black Clover" é mais épico do que "Fairy Tail"?
 opiniao|ReiAnix tem mais funcionalidades do que a Kitsu?
-opiniao|qual é a melhor forma de encontrar animes com personagens semelhantes a seus pré-favoritos?
+recomendacao|qual é a melhor forma de encontrar animes com personagens semelhantes a seus pré-favoritos?
 opiniao|o anime "Dr. Stone" é mais interessante do que "JoJo's Bizarre Adventure"?
 opiniao|ReiAnix é mais fácil de usar do que a AniList?
-
 social|Qual anime você está assistindo agora Rei?
 social|Você tem mais tempo para ReiAnix ou a escola?
 social|O que você pensa do novo capítulo do Dragon Ball?
-social|Rei, você acha que eu devia assistir mais animes?
+opiniao|Rei, você acha que eu devia assistir mais animes?
 social|Você tem recomendado algum anime interessante recentemente?
-social|O que você faz quando não está trabalhando no ReiAnix?
+capacidade|O que você faz quando não está trabalhando no ReiAnix?
 social|Você está assistindo mais anime do que antes?
 social|Rei, qual é o seu anime preferido de todos os tempos?
 social|Você tem assistido algum anime que não era bom, mas você gostou mesmo assim?
 social|Você gosta de assistir animes com tramas complicadas?
-social|Você acha que o ReiAnix deve ter mais usuários?
+opiniao|Você acha que o ReiAnix deve ter mais usuários?
 social|Você tem como encontrar novos animes para assistir?
 social|Você assiste mais animes em inglês ou japonês com legenda?
 social|Você tem como comparar os animes nos sites ReiAnix, AniList e Kitsu?
 social|Você está assistindo algum anime que você já assistiu antes?
-social|Rei, você acha que os usuários do ReiAnix são fãs sérios?
+opiniao|Rei, você acha que os usuários do ReiAnix são fãs sérios?
 social|Você gosta de assistir animes com personagens fortes?
-social|Você tem como saber se um anime é bom ou ruim antes de assistir?
+opiniao|Você tem como saber se um anime é bom ou ruim antes de assistir?
 social|Você assiste mais animes de ação ou românticos?
-social|O que você faz quando encontra um spoiler de um anime?
-social|Você tem como encontrar animes que são semelhantes a um que você gostou?
+capacidade|O que você faz quando encontra um spoiler de um anime?
+recomendacao|Você tem como encontrar animes que são semelhantes a um que você gostou?
 social|Você gosta de assistir animes com finais tristes?
-social|Você acha que os usuários do ReiAnix devem avaliar mais animes?
+opiniao|Você acha que os usuários do ReiAnix devem avaliar mais animes?
 social|Você tem como saber se um anime é um clássico ou não?
 social|Você está assistindo algum anime que você recomendou para alguém?
-social|Rei, você acha que o ReiAnix é melhor que o AniList?
+opiniao|Rei, você acha que o ReiAnix é melhor que o AniList?
 social|Você gosta de assistir animes com tramas de ficção científica?
 social|Você tem como saber se um anime é um remake ou não?
 social|Você assiste mais animes que são baseados em mangás?
 social|Você tem como encontrar animes que são baseados em livros?
 social|Você gosta de assistir animes com personagens inteligentes?
-social|Você acha que os usuários do ReiAnix devem mais compartilhar seus animes favoritos?
+opiniao|Você acha que os usuários do ReiAnix devem mais compartilhar seus animes favoritos?
 social|Você está assistindo algum anime que você não gostou no início?
-social|Rei, você acha que o ReiAnix é mais útil que o Kitsu?
+opiniao|Rei, você acha que o ReiAnix é mais útil que o Kitsu?
 social|Você gosta de assistir animes com finais felizes?
-
 capacidade|Qual é o limite de animes que eu posso ter em minha lista de favoritos no ReiAnix?
 capacidade|Quais são as melhores séries de anime para iniciantes?
 capacidade|Quanto tempo eu preciso assistir para completar uma série no AniList?
 capacidade|E se eu criar uma conta no Kitsu, como eu posso sincronizar meus animes com o ReiAnix?
-capacidade|Como eu faço para saber se um anime é bom ou ruim?
+opiniao|Como eu faço para saber se um anime é bom ou ruim?
 capacidade|Quais são as características de um bom anime?
 capacidade|Eu consigo criar uma lista de animes com base em minhas preferências no ReiAnix?
 capacidade|Quem é o meu usuário favorito no ReiAnix?
 capacidade|Eu posso votar em animes no AniList?
-capacidade|Quais são as opções de filtros no ReiAnix para encontrar animes semelhantes?
+recomendacao|Quais são as opções de filtros no ReiAnix para encontrar animes semelhantes?
 capacidade|Eu preciso pagar para acessar a biblioteca do ReiAnix?
 capacidade|Quanto tempo eu posso ter uma série em minha lista de favoritos no ReiAnix?
 capacidade|Como eu faço para saber se um anime está disponível no ReiAnix?
@@ -1923,7 +1814,6 @@ capacidade|Quanto tempo eu posso ter um anime em minha lista de "para assistir" 
 capacidade|Como eu faço para saber se um anime é um clássico?
 capacidade|Quais são as opções de filtragem por gênero no ReiAnix?
 capacidade|Eu consigo criar uma lista de animes com base em minhas avaliações no ReiAnix?
-capacidade|Quem é o criador do ReiAnix?
 capacidade|Eu posso criar uma conta no AniList?
 capacidade|Quais são as opções de configuração de preferências no ReiAnix?
 capacidade|Eu preciso pagar para ter acesso a todos os animes no ReiAnix?
@@ -1931,7 +1821,6 @@ capacidade|Quanto tempo eu posso ter um anime em minha lista de "completos" no R
 capacidade|Como eu faço para saber se um anime é um spin-off?
 capacidade|Quais são as opções de filtragem por estrelas no ReiAnix?
 capacidade|Eu consigo criar uma lista de animes com base em minhas notas no ReiAnix?
-
 ajuda_app|como eu posso continuar assistindo ao "Attack on Titan" no ReiAnix?
 ajuda_app|o ReiAnix tá fazendo um bug, não sei mais assistir meus animes.
 ajuda_app|como eu consigo encontrar mais animes com personagens gays no ReiAnix?
@@ -1942,29 +1831,28 @@ ajuda_app|estou tentando criar uma lista de meus animes favoritos no ReiAnix, ma
 ajuda_app|o ReiAnix tá me pedindo para baixar a app, por que é isso?
 ajuda_app|como eu posso saber se um anime está em sua biblioteca no ReiAnix?
 ajuda_app|o ReiAnix tá falhando, não consigo mais acessar a biblioteca.
-ajuda_app|estou procurando um anime com uma história que se passa no futuro no ReiAnix.
+recomendacao|estou procurando um anime com uma história que se passa no futuro no ReiAnix.
 ajuda_app|como eu consigo saber se o ReiAnix tem a dublagem de um determinado anime?
 ajuda_app|estou tentando encontrar um anime com personagens que são gênios no ReiAnix.
 ajuda_app|o ReiAnix tem alguma forma de notificar quando um novo capítulo é lançado?
-ajuda_app|estou procurando um anime que seja uma paródia de outro anime no ReiAnix.
+recomendacao|estou procurando um anime que seja uma paródia de outro anime no ReiAnix.
 ajuda_app|como eu consigo encontrar animes com personagens com poderes no ReiAnix?
 ajuda_app|o ReiAnix tá com um erro, não consigo mais criar uma lista de meus animes.
-ajuda_app|estou procurando um anime que seja uma adaptação de um mangá no ReiAnix.
+recomendacao|estou procurando um anime que seja uma adaptação de um mangá no ReiAnix.
 ajuda_app|o ReiAnix tem alguma forma de me recomendar animes baseado em minhas preferências?
 ajuda_app|estou tentando encontrar um anime que seja uma série de ação no ReiAnix.
 ajuda_app|como eu sei quando um novo anime é lançado no ReiAnix?
 ajuda_app|o ReiAnix tá me pedindo para conectar minha conta do AniList, por que é isso?
-ajuda_app|estou procurando um anime com uma história que se passa em um mundo de fantasia no ReiAnix.
+recomendacao|estou procurando um anime com uma história que se passa em um mundo de fantasia no ReiAnix.
 ajuda_app|como eu consigo saber se o ReiAnix tem a legendas de um determinado anime?
 ajuda_app|estou tentando encontrar um anime com personagens que são vândalos no ReiAnix.
 ajuda_app|o ReiAnix tem alguma forma de me notificar quando um novo episódio é lançado?
-ajuda_app|estou procurando um anime que seja uma série de comédia no ReiAnix.
+recomendacao|estou procurando um anime que seja uma série de comédia no ReiAnix.
 ajuda_app|como eu consigo encontrar animes com personagens que são professores no ReiAnix?
 ajuda_app|o ReiAnix tá com um erro, não consigo mais baixar um episódio.
-ajuda_app|estou procurando um anime que seja uma série de drama no ReiAnix.
+recomendacao|estou procurando um anime que seja uma série de drama no ReiAnix.
 ajuda_app|o ReiAnix tem alguma forma de me recomendar animes baseado em minhas avaliações?
 ajuda_app|estou procurando
-
 outro|qual anime tem um protagonista chamado Goku?
 outro|qual a biblioteca online que tem mais anime e mangá?
 outro|traduza "Gintama" para o inglês.
@@ -1985,7 +1873,7 @@ outro|qual anime é famoso por ter um herói com o poder de voar?
 outro|qual plataforma é usada para assistir a animes dublados?
 outro|traduza "Death Note" para o português.
 outro|qual anime é baseado em um mangá de mistério e suspense?
-outro|qual biblioteca online tem um sistema de recomendação?
+recomendacao|qual biblioteca online tem um sistema de recomendação?
 outro|traduza "Bleach" para o inglês.
 outro|qual anime é famoso por ter um protagonista chamado Light?
 outro|qual assistente de anime é mais usado em dispositivos móveis?
@@ -2008,7 +1896,6 @@ outro|traduza "Hunter x Hunter" para o inglês.
 outro|qual anime é famoso por ter um sistema de caça a recompensas?
 outro|qual assistente de anime é mais usado em dispositivos de mesa?
 outro|traduza "Black Clover" para o português.
-
 recomendacao|Me ajuda a encontrar um anime de ação com luta contra monstros, mas sem sangue
 recomendacao|Tem algum anime de comédia que não seja da Jump?
 recomendacao|Qual é o anime de futebol que você recomenda?
@@ -2042,9 +1929,8 @@ recomendacao|Meu irmão quer um anime de ficção científica que é bem feito e
 recomendacao|Qual é o anime de super-herói que é bem feito e tem superpoderes?
 recomendacao|Meu primo gosta de anime de realidade alternativa, mas não sei o que recomendar
 recomendacao|Tem algum anime de ficção científica que é bem feito e tem
-
 factual|Qual é o episódio final do anime Attack on Titan?
-factual|Qual série de anime é mais popular no ReiAnix?
+comunidade|Qual série de anime é mais popular no ReiAnix?
 factual|Quais personagens são os principais no episódio 5 de Demon Slayer?
 factual|Quais são as principais diferenças entre a versão original e a versão dublada de Sword Art Online?
 factual|Quando sai o episódio 10 do anime Jujutsu Kaisen?
@@ -2072,13 +1958,9 @@ factual|Quais são as principais diferenças entre a versão original e a versã
 factual|Quais são os principais antagonistas do episódio 12 de One Piece?
 factual|Quando é a data de lançamento do episódio 8 do anime Demon Slayer?
 factual|Qual é o personagem principal do anime Jujutsu Kaisen?
-factual|Quais são as principais semelhanças entre o anime Sword Art Online e o livro do mesmo nome?
-factual|Quais são os principais personagens femininos do anime Naruto?
 factual|Quando sai o episódio 10 do anime Re:Zero?
 factual|Qual é o personagem mais forte do anime Haikyuu!!
-factual|Quais são as principais diferenças entre o anime Bleach e o mangá?
 factual|Quais são as principais semelhanças entre o anime Tokyo Revengers e o mang
-
 comunidade|qual a nota da comunidade do AniList de Attack on Titan?
 comunidade|ReiAnix tem muitos animes com 5 estrelas, é fato ou mito?
 comunidade|você tem algum anime da Biblioteca com menos de 10 episódios?
@@ -2094,7 +1976,6 @@ comunidade|você tem algum anime da Kitsu com mais de 100 capitulos?
 comunidade|como a comunidade do ReiAnix fala sobre o anime Demon Slayer?
 comunidade|qual é o melhor site para encontrar animes em português?
 comunidade|quantos animes da Biblioteca tem nota 5,0?
-comunidade|qual a nota da comunidade do AniList de My Hero Academia?
 comunidade|ReiAnix tem animes com reviews em português?
 comunidade|você pode assistir animes da Kitsu na Biblioteca?
 comunidade|qual é o anime mais popular da ReiAnix nos últimos 6 meses?
@@ -2108,7 +1989,6 @@ comunidade|como a comunidade do ReiAnix fala sobre o anime Naruto?
 comunidade|qual é o melhor site para encontrar animes com subtítulos em português?
 comunidade|qual é o anime mais assistido da ReiAnix nos últimos 12 meses?
 comunidade|você tem algum anime da AniList com mais de 200 episódios?
-comunidade|qual é a nota da comunidade do Kitsu de Sword Art Online?
 comunidade|ReiAnix tem animes com reviews de 2023?
 comunidade|qual é o melhor site para encontrar animes da Biblioteca?
 comunidade|qual a nota média da comunidade do AniList de Bleach?
@@ -2116,7 +1996,6 @@ comunidade|qual é o anime da Kitsu com mais reviews negativos?
 comunidade|como a comunidade do ReiAnix fala sobre o anime JoJo?
 comunidade|qual é o melhor site para encontrar reviews de animes de 2023?
 comunidade|ReiAnix é mais seguro do que AniList?
-
 contexto_continuacao|Onde eu pego o episódio 13 da Toradora no AniList?
 contexto_continuacao|Eu achava que o total de episódios do Naruto era 200, mas agora tá em 220, o que é isso?
 contexto_continuacao|E aí, alguém tem a lista de anime que o ReiAnix não tem no Kitsu?
@@ -2124,7 +2003,7 @@ contexto_continuacao|Mudou o meu histórico de visualização no ReiAnix, eu vi 
 contexto_continuacao|Qual o nome daquela série de fantasia que tem a menina com poderes no ReiAnix?
 contexto_continuacao|Onde fica a seção de animes com mais de 100 episódios no Kitsu?
 contexto_continuacao|E aí, eu não entendi, por que o ReiAnix tá dizendo que o episódio 14 da série X é o 16?
-contexto_continuacao|Eu queria criar uma lista de animes que eu quero assistir, mas não encontrei opção no ReiAnix
+recomendacao|Eu queria criar uma lista de animes que eu quero assistir, mas não encontrei opção no ReiAnix
 contexto_continuacao|O que é isso, eu tinha 100 animes na minha biblioteca do ReiAnix e agora tá em 50
 contexto_continuacao|Qual a razão de o ReiAnix mostrar "episódio não encontrado" quando eu tiro o episódio 10 da série Y?
 contexto_continuacao|E aí, eu preciso criar uma lista de animes que eu já assisti, mas não sei como fazer no ReiAnix
@@ -2139,9 +2018,7 @@ contexto_continuacao|Onde eu posso encontrar os animes mais recentes no AniList?
 contexto_continuacao|Mudou a ordem dos meus animes na minha biblioteca do ReiAnix, agora tá em ordem alfabética
 contexto_continuacao|Eu quero saber o número de temporadas da série que eu tô assistindo, mas não encontrei essa opção no ReiAnix
 contexto_continuacao|Por que o Kitsu tá mostrando que o anime X tem 50 episódios quando eu sei que tem 100?
-contexto_continuacao|Eu queria criar uma lista de animes que eu quero assistir com meus amigos, mas não encontrei opção no ReiAnix
-contexto_continuacao|E aí,
-
+recomendacao|Eu queria criar uma lista de animes que eu quero assistir com meus amigos, mas não encontrei opção no ReiAnix
 memoria|qual anime eu vi no ReiAnix que tinha um heroi de 10 anos
 memoria|como eu faço pra não guardar minhas contas do anime
 memoria|o que anime é esse que tem um garoto que pode voar
@@ -2171,17 +2048,13 @@ memoria|o que anime é esse que tem um heroi que pode controlar a terra
 memoria|qual anime é esse que tem um garoto que pode se transformar em um monstro com garras
 memoria|como eu faço pra esquecer as informações das minhas listas de animes do AniList
 memoria|qual é o título do anime que tem um garoto que pode controlar a luz
-memoria|eu não quero mais saber as informações dos meus animes, como eu faço pra não guardar
 memoria|como eu faço pra não lembrar das minhas informações de login do Kitsu
 memoria|o que anime é esse que tem um heroi que pode se transformar em um dragão de fogo
-memoria|como eu faço pra esquecer as informações das minhas listas de animes do ReiAnix
-
 opiniao|qual anime da biblioteca do ReiAnix você mais gostou?
 opiniao|o que é melhor: AniList ou Kitsu?
 opiniao|ReiAnix tem algum anime que é meio bom, mas você não terminou?
 opiniao|qual é o anime que mais você gostaria de ver com a equipe do ReiAnix?
 opiniao|o que você acha que falta no sistema de busca do ReiAnix?
-opiniao|qual é a melhor forma de encontrar novos animes no ReiAnix?
 opiniao|qual anime da biblioteca do ReiAnix você mais assistiu?
 opiniao|Você acha que o ReiAnix deveria ter uma lista de animes "em alta"?
 opiniao|qual é o anime que você mais recomendaria para um novato?
@@ -2189,7 +2062,7 @@ opiniao|o que você acha que é o maior problema no sistema de classificação d
 opiniao|qual é a melhor maneira de descobrir animes novos no Kitsu?
 opiniao|você acha que o ReiAnix deveria ter uma seção de "animes recomendados"?
 opiniao|qual é o anime que você mais gostaria de ver uma continuação?
-opiniao|qual é a melhor forma de contribuir para a comunidade do ReiAnix?
+comunidade|qual é a melhor forma de contribuir para a comunidade do ReiAnix?
 opiniao|o que você acha que falta em relação a animes do Oriente Médio e do Oriente Médio em geral no ReiAnix?
 opiniao|Você acha que o ReiAnix deveria ter uma lista de animes "em prévia"?
 opiniao|qual é o anime que mais você gostaria de ver uma live-action?
@@ -2205,56 +2078,52 @@ opiniao|Você acha que o ReiAnix deveria ter uma lista de animes "em prévia" de
 opiniao|qual é o anime que você mais gostaria de ver uma live-action de?
 opiniao|qual é a melhor forma de saber se um anime é "um clássico do gênero"?
 opiniao|qual é o anime que você mais gostaria de ver uma continuação de um outro anime de um outro gênero?
-opiniao|qual é a melhor maneira de saber se um anime é "épico" ou não?
 opiniao|o que você acha que falta em relação a animes de um determinado gênero no ReiAnix?
 opiniao|Você acha que o ReiAnix deveria ter uma lista de animes "em alta" de cada gênero e também uma
-
-social|Você acha que Light é mais esperto que Lelouch?
+opiniao|Você acha que Light é mais esperto que Lelouch?
 social|Mais que Goku, quem é o personagem mais forte da biblioteca do ReiAnix?
 social|Por que o Luffy da Katsu Katsu sempre está com fome?
-social|O que você acha que é a causa da depressão de Naruto?
+opiniao|O que você acha que é a causa da depressão de Naruto?
 social|Você vai assistir a novela do Eren Yeager?
 social|Quem é o personagem mais engraçado do anime Toradora?
-social|Você acha que a Hina do Anime Hataraku Saibou é uma boa cientista?
+opiniao|Você acha que a Hina do Anime Hataraku Saibou é uma boa cientista?
 social|Qual é o seu anime preferido que foi banido na China?
-social|O que você acha que Lain e o personagem Chisa Yomodaru têm em comum?
+opiniao|O que você acha que Lain e o personagem Chisa Yomodaru têm em comum?
 social|O que é a melhor coisa que o Light do Death Note fez?
 social|Você vai assistir a novela do anime Boku no Hero Academia?
-social|O que você acha que é a diferença entre a série One Piece e a série Dragon Ball?
-social|Você acha que o personagem Shinji da série Neon Genesis Evangelion é um herói?
+opiniao|O que você acha que é a diferença entre a série One Piece e a série Dragon Ball?
+opiniao|Você acha que o personagem Shinji da série Neon Genesis Evangelion é um herói?
 social|Quem é o personagem mais inteligente do anime Sword Art Online?
 social|Você vai assistir a novela do anime Attack on Titan?
-social|O que você acha que é a causa da paralisia de Edward Elric?
-social|Você acha que o personagem Naruto é mais forte que o personagem Goku?
+opiniao|O que você acha que é a causa da paralisia de Edward Elric?
+opiniao|Você acha que o personagem Naruto é mais forte que o personagem Goku?
 social|O que é a melhor coisa que o Luffy da série One Piece fez?
-social|Você acha que a série Tokyo Revengers é mais interessante que a série Dr. Stone?
+opiniao|Você acha que a série Tokyo Revengers é mais interessante que a série Dr. Stone?
 social|Quem é o personagem mais engraçado do anime Re:Zero?
 social|Você vai assistir a novela do anime JoJo's Bizarre Adventure?
-social|O que você acha que é a diferença entre a série Haikyuu!! e a série Kuroko no Basket?
-social|Você acha que o personagem Light é mais cruel que o personagem Lelouch?
+opiniao|O que você acha que é a diferença entre a série Haikyuu!! e a série Kuroko no Basket?
+opiniao|Você acha que o personagem Light é mais cruel que o personagem Lelouch?
 social|O que é a melhor coisa que o Eren Yeager da série Attack on Titan fez?
-social|Você acha que a série My Hero Academia é mais interessante que a série One Piece?
+opiniao|Você acha que a série My Hero Academia é mais interessante que a série One Piece?
 social|Quem é o personagem mais forte da série Sword Art Online?
 social|Você vai assistir a novela do anime The Promised Neverland?
-social|O que você acha que é a causa da depressão do personagem Shinji?
-social|Você acha que o personagem Naruto é mais engraçado que o personagem Luffy?
+opiniao|O que você acha que é a causa da depressão do personagem Shinji?
+opiniao|Você acha que o personagem Naruto é mais engraçado que o personagem Luffy?
 social|O que é a melhor coisa que o personagem Edward Elric fez?
-social|Você acha que a série Demon Slayer é mais interessante que a série Jujutsu Kaisen?
+opiniao|Você acha que a série Demon Slayer é mais interessante que a série Jujutsu Kaisen?
 social|Quem é o personagem mais inteligente do anime Haikyuu??
 social|Você vai assistir a novela do anime Blue Exorcist?
-social|O que você acha que é a diferença entre a série Tokyo Revengers e a série Dr. Stone?
-social|Você acha que o personagem Light é mais esperto que o personagem Lelouch?
+opiniao|O que você acha que é a diferença entre a série Tokyo Revengers e a série Dr. Stone?
+opiniao|Você acha que o personagem Light é mais esperto que o personagem Lelouch?
 social|O que é a melhor coisa que o personagem Eren Yeager fez?
-social|Você acha que a série One Piece é mais interessante que a série Naruto?
-social|Quem é o personagem mais engraçado do anime Re:Zero??
+opiniao|Você acha que a série One Piece é mais interessante que a série Naruto?
 social|Você vai
-
 capacidade|você consegue me ajudar a encontrar o animes com mais episódios?
 capacidade|quantos animes voce já viu no ReiAnix?
 capacidade|como eu faço para criar uma lista de meus animes preferidos?
 capacidade|por que alguns animes não tem data de lançamento no Kitsu?
 capacidade|como eu posso saber se o animes é completo no ReiAnix?
-capacidade|voce sabe o nome do capítulo mais popular de Attack on Titan?
+comunidade|voce sabe o nome do capítulo mais popular de Attack on Titan?
 capacidade|qual é a capacidade de armazenamento da biblioteca do ReiAnix?
 capacidade|como eu faço para excluir um animes da minha lista de favoritos?
 capacidade|quais são as categorias de animes no AniList?
@@ -2264,7 +2133,7 @@ capacidade|como eu faço para adicionar um novo animes à minha biblioteca?
 capacidade|o que é a nota média de um animes no AniList?
 capacidade|quantos episódios tem o animes Dr. Stone?
 capacidade|como eu posso saber se um animes tem sequel?
-capacidade|voce consegue me ajudar a encontrar animes semelhantes a um determinado título?
+recomendacao|voce consegue me ajudar a encontrar animes semelhantes a um determinado título?
 capacidade|quantos animes tem a classificação R-18 no ReiAnix?
 capacidade|como eu faço para importar meus animes do AniList para o ReiAnix?
 capacidade|o que é a classificação de um animes no Kitsu?
@@ -2287,7 +2156,6 @@ capacidade|quais são as categorias de animes no Kitsu?
 capacidade|quantos usuários do ReiAnix assistiram a One Punch Man?
 capacidade|por que eu estou vendo animes com informações incorretas no meu perfil do ReiAnix?
 capacidade|como eu fa
-
 ajuda_app|como eu trocar o tema da minha conta no ReiAnix?
 ajuda_app|como eu desativar notificações de episódios novos?
 ajuda_app|como eu mudar a cor do tema da minha biblioteca?
@@ -2324,9 +2192,8 @@ ajuda_app|eu posso usar temas do ReiAnix no AniList?
 ajuda_app|como eu saber se o meu tema foi configurado corretamente?
 ajuda_app|eu posso criar um tema para a minha lista de animes do Kitsu?
 ajuda_app|como eu mudar a aparência do meu ReiAnix?
-
 outro|quando eu assistir ao Light Yagami no Death Note no ReiAnix?
-outro|qual anime é mais popular que o Attack on Titan no AniList?
+comunidade|qual anime é mais popular que o Attack on Titan no AniList?
 outro|como eu posso saber a data de lançamento do meu anime favorito no Kitsu?
 outro|o que é a diferença entre uma biblioteca e o AniList?
 outro|qual é a hora exata em que a série de anime "One Piece" foi lançada?
@@ -2334,31 +2201,30 @@ outro|qual é a data de lançamento do anime "Dragon Ball" no Brasil?
 outro|como eu posso encontrar um anime com um determinado título no ReiAnix?
 outro|qual é a data de conclusão da série de anime "Naruto"?
 outro|como eu posso saber se um anime está disponível no Kitsu?
-outro|qual anime é mais popular que o "Fullmetal Alchemist" no ReiAnix?
+comunidade|qual anime é mais popular que o "Fullmetal Alchemist" no ReiAnix?
 outro|qual é a hora exata em que o episódio final do anime "Death Note" foi lançado?
 outro|qual é a data de lançamento do anime "Bleach" no Brasil?
 outro|o que é a diferença entre um anime e um mangá?
 outro|qual é a data de lançamento do anime "Attack on Titan" no AniList?
 outro|como eu posso encontrar um anime com uma determinada classificação no Kitsu?
 outro|qual é a data de lançamento do anime "One Punch Man" no Brasil?
-outro|qual anime é mais popular que o "Haikyuu!!" no ReiAnix?
+comunidade|qual anime é mais popular que o "Haikyuu!!" no ReiAnix?
 outro|qual é a hora exata em que o anime "Demon Slayer" foi lançado?
 outro|qual é a data de lançamento do anime "My Hero Academia" no Brasil?
 outro|como eu posso saber a data de lançamento de um anime no AniList?
 outro|qual é a data de conclusão da série de anime "Sword Art Online"?
 outro|como eu posso encontrar um anime com uma determinada faixa etária no Kitsu?
 outro|qual é a hora exata em que o anime "JoJo's Bizarre Adventure" foi lançado?
-outro|qual anime é mais popular que o "Black Clover" no ReiAnix?
+comunidade|qual anime é mais popular que o "Black Clover" no ReiAnix?
 outro|qual é a data de lançamento do anime "The Promised Neverland" no Brasil?
 outro|como eu posso saber a data de lançamento de um anime no Kitsu?
 outro|qual é a hora exata em que o anime "Mob Psycho 100" foi lançado?
 outro|qual é a data de lançamento do anime "Haikyuu!!" no Brasil?
-outro|qual anime é mais popular que o "Demon Slayer" no AniList?
+comunidade|qual anime é mais popular que o "Demon Slayer" no AniList?
 outro|qual é a data de lançamento do anime "My Hero Academia" no ReiAnix?
 outro|como eu posso encontrar um anime com uma determinada temática no Kitsu?
 outro|qual é a hora exata em que o anime "That Time I Got Reincarnated as a Slime" foi lançado?
-outro|qual anime é mais popular que o "One Punch Man" no ReiAnix?
-
+comunidade|qual anime é mais popular que o "One Punch Man" no ReiAnix?
 recomendacao|me indica um anime que tem mais ação do que romance, né?
 recomendacao|qual é o anime que eu posso assistir de graça no ReiAnix?
 recomendacao|me recomenda um anime com personagens gay, beleza?
@@ -2396,17 +2262,16 @@ recomendacao|me indica um anime que é só com mistério, sem ação nem nada!
 recomendacao|que anime eu devo assistir se eu gosto de Demon Slayer?
 recomendacao|qual é o anime que eu posso assistir de graça no meu computador?
 recomendacao|me recomenda um anime com mag
-
 factual|Qual anime tem a história baseada em um jogo de RPG?
 factual|Qual é o primeiro anime que a ReiAnix vai recomendar em 2025?
 factual|Quais são os principais cenários de um anime de aventura em 2050?
 factual|A ReiAnix vai criar uma lista de animes que são iguais a "Attack on Titan"?
-factual|Quem é o criador do anime mais popular em 2030?
+comunidade|Quem é o criador do anime mais popular em 2030?
 factual|A Biblioteca do ReiAnix terá mais de 100.000 animes em 2040?
 factual|Quantos animes da ReiAnix vão ser adaptados em mangás em 2026?
 factual|Quem é o protagonista de um anime de fantasia em 2027?
 factual|Qual é o gênero de um anime que mistura comédia e ação?
-factual|Qual é o estilo de arte do anime mais popular em 2035?
+comunidade|Qual é o estilo de arte do anime mais popular em 2035?
 factual|A AniList terá uma plataforma de streaming própria em 2028?
 factual|Quais são as principais características de um anime de romance em 2045?
 factual|A Kitsu vai criar uma ferramenta para avaliar animes em 2032?
@@ -2416,15 +2281,15 @@ factual|Qual é o público-alvo de um anime de ação em 2026?
 factual|A ReiAnix vai criar um concurso para escolher o anime do ano em 2027?
 factual|Quais são os principais personagens de um anime de terror em 2040?
 factual|A Biblioteca do ReiAnix terá uma seção dedicada a animes de ficção científica?
-factual|Qual é o ano de lançamento do anime mais popular em 2035?
+comunidade|Qual é o ano de lançamento do anime mais popular em 2035?
 factual|Quem é o ator de voz do protagonista de um anime de aventura em 2028?
 factual|Qual é o gênero de um anime que mistura drama e comédia?
 factual|A AniList vai criar uma lista de animes que são iguais a "Death Note"?
 factual|A Kitsu vai criar uma plataforma para assistir animes em 2034?
 factual|Quais são as principais características de um anime de aventura em 2042?
 factual|Qual é o estilo de arte do anime mais bem avaliado em 2036?
-factual|A ReiAnix vai criar um concurso para escolher o anime mais popular em 2029?
-factual|Quem é o diretor do anime mais popular em 2032?
+comunidade|A ReiAnix vai criar um concurso para escolher o anime mais popular em 2029?
+comunidade|Quem é o diretor do anime mais popular em 2032?
 factual|Qual é a trama de um anime de romance em 2038?
 factual|A Biblioteca do ReiAnix terá uma seção dedicada a animes de terror?
 factual|Quais são os principais personagens de um anime de comédia em 2027?
@@ -2432,40 +2297,34 @@ factual|A AniList vai criar uma plataforma para criar listas de animes em 2033?
 factual|A Kitsu vai criar uma ferramenta para avaliar animes em 2039?
 factual|Qual é o ano de lançamento do anime mais bem avaliado em 2045?
 factual|Quem é o ator de voz do protagonista de um anime de ação em
-
 comunidade|qual a nota do rei anix da temporada de jujutsu kaisen?
 comunidade|por que a comunidade do ReiAnix tanto ama o anime Tokyo Revengers?
 comunidade|qual é a média da nota do AniList da série My Hero Academia?
 comunidade|você acha que o anime Chainsaw Man vai ser o próximo hit da comunidade?
-comunidade|que anime da biblioteca do ReiAnix você acha que merece ser refeito?
-comunidade|qual é a nota da comunidade do Kitsu de Made in Abyss?
+opiniao|que anime da biblioteca do ReiAnix você acha que merece ser refeito?
 comunidade|qual foi o anime mais comentado na comunidade do ReiAnix da semana passada?
 comunidade|qual é a razão pela qual a comunidade do AniList tanto critica a série Demon Slayer?
 comunidade|o que você acha que falta na comunidade do ReiAnix para aumentar a participação dos novos membros?
 comunidade|que anime da lista de "para assistir" da biblioteca do ReiAnix você mais ansioso para assistir?
-comunidade|qual é a nota da comunidade do Kitsu de Attack on Titan?
 comunidade|qual foi o episódio mais emocionante da temporada de JoJo no Kimyō na Bōken?
 comunidade|qual é a razão pela qual a comunidade do ReiAnix tanto ama o anime One Piece?
-comunidade|você acha que o anime Jujutsu Kaisen é melhor do que My Hero Academia?
+opiniao|você acha que o anime Jujutsu Kaisen é melhor do que My Hero Academia?
 comunidade|qual é a nota da comunidade do AniList de Sword Art Online?
 comunidade|qual é a diferença entre a comunidade do ReiAnix e a do AniList?
 comunidade|qual foi o anime mais comentado na comunidade do ReiAnix do mês passado?
 comunidade|qual é a razão pela qual a comunidade do Kitsu tanto critica a série Dr. Stone?
-comunidade|o que você acha que falta na biblioteca do ReiAnix para aumentar a variedade de animes?
+opiniao|o que você acha que falta na biblioteca do ReiAnix para aumentar a variedade de animes?
 comunidade|qual é a nota da comunidade do AniList de Black Clover?
 comunidade|qual é a razão pela qual a comunidade do ReiAnix tanto ama o anime Naruto?
-comunidade|você acha que o anime Demon Slayer é melhor do que Jujutsu Kaisen?
-comunidade|qual é a nota da comunidade do Kitsu de Haikyuu!!
+opiniao|você acha que o anime Demon Slayer é melhor do que Jujutsu Kaisen?
 comunidade|qual foi o episódio mais incrível da temporada de Bleach?
 comunidade|qual é a razão pela qual a comunidade do AniList tanto critica a série One Punch Man?
 comunidade|qual é a diferença entre a biblioteca do ReiAnix e a do AniList?
 comunidade|qual foi o anime mais comentado na comunidade do ReiAnix da semana anterior?
 comunidade|qual é a razão pela qual a comunidade do ReiAnix tanto ama o anime Sword Art Online?
-comunidade|você acha que o anime Chainsaw Man é melhor do que Demon Slayer?
+opiniao|você acha que o anime Chainsaw Man é melhor do que Demon Slayer?
 comunidade|qual é a nota da comunidade do AniList de JoJo no Kimyō na Bōken?
 comunidade|qual é a razão pela qual a comunidade do Kitsu tanto critica a série My Hero Academia?
-comunidade|qual é a nota da comun
-
 contexto_continuacao|Qual é o próximo anime que vou assistir se eu acabo o Haikyuu!!
 contexto_continuacao|Como é que eu adiciono um anime novo na biblioteca do ReiAnix?
 contexto_continuacao|Qual é a diferença entre AniList e Kitsu?
@@ -2474,7 +2333,7 @@ contexto_continuacao|Qual é o meu último episódio assistido no ReiAnix?
 contexto_continuacao|Vou criar uma lista com os meus 10 animes favoritos do ReiAnix, como eu faço?
 contexto_continuacao|Eu perdi o episódio de que anime da minha lista de "assistir" no ReiAnix?
 contexto_continuacao|Como eu mudo o status de um anime na biblioteca do ReiAnix?
-contexto_continuacao|Tem algum anime que você recomenda que eu assista agora?
+recomendacao|Tem algum anime que você recomenda que eu assista agora?
 contexto_continuacao|Como eu faço para criar um grupo no ReiAnix com os meus amigos?
 contexto_continuacao|Eu não consigo encontrar o meu anime favorito no ReiAnix, por favor ajude!
 contexto_continuacao|Que é um anime que você assistiu e não está no ReiAnix?
@@ -2487,16 +2346,15 @@ contexto_continuacao|Eu não consigo encontrar o meu perfil no ReiAnix, por favo
 contexto_continuacao|Qual é o meu último comentário no ReiAnix?
 contexto_continuacao|Eu quero criar um ranking de animes do ReiAnix, como eu faço?
 contexto_continuacao|Eu perdi o meu login e senha do ReiAnix, como eu faço para recuperar?
-contexto_continuacao|Tem algum anime que está em pré-lançamento e você recomenda que eu assista?
+recomendacao|Tem algum anime que está em pré-lançamento e você recomenda que eu assista?
 contexto_continuacao|Como eu faço para compartilhar um anime com um amigo no ReiAnix?
 contexto_continuacao|Eu quero saber a classificação IMDB de um anime no ReiAnix, como eu faço?
 contexto_continuacao|Eu não consigo encontrar o meu grupo no ReiAnix, por favor ajude!
 contexto_continuacao|Qual é o meu próximo episódio do anime que estou assistindo no ReiAnix?
 contexto_continuacao|Eu quero criar uma lista com os animes que eu assisti em um ano específico no ReiAnix, como eu faço?
 contexto_continuacao|Eu perdi o meu histórico de avaliações do ReiAnix, como eu faço para recuperar?
-contexto_continuacao|Tem algum anime que você recomenda que eu assista com meus amigos?
+recomendacao|Tem algum anime que você recomenda que eu assista com meus amigos?
 contexto_continuacao|Como eu faço para criar um evento no ReiAnix para assistir um
-
 memoria|que anime eu vi que tinha uma menina que era irmã gêmea do protagonista
 memoria|nome do anime que tem um garoto que se lembra de tudo
 memoria|qual anime eu vi que a irmã do herói era uma magia negra
@@ -2518,32 +2376,20 @@ memoria|qual o nome do anime que tem um herói que é um bishonen e irmã que o 
 memoria|nome do anime que a irmã do herói é uma magia branca
 memoria|qual anime eu vi que a irmã é uma feiticeira e irmão é o herói
 memoria|nome do anime com a garota que é uma deusa e irmão que a ajuda
-memoria|que anime eu vi que a família tem segredos e filho que descobre
 memoria|qual o nome do anime que tem um herói que é um otaku e irmã que o ajuda
-memoria|nome do anime que a irmã do herói é uma espíona
-memoria|que anime eu vi que a irmã é uma assassina e irmão é o herói
-memoria|nome do anime com a garota que é uma bruxa e irmão que a ajuda
-memoria|qual anime eu vi que a família é uma tribo de bárbaros
-memoria|nome do anime que a irmã do herói é uma vidente
-memoria|que anime eu vi que a irmã é uma guerreira e irmão é o herói
-memoria|nome do anime com a garota que é uma princesa e irmão que a ajuda
-memoria|qual o nome do anime que tem um herói que é um bishonen e irmã que o ajuda
-memoria|nome do anime que a irmã do herói é uma magia branca
 memoria|que anime eu vi que a irmã é uma feiticeira e irmão é o herói
 memoria|qual anime eu vi que a irm
-
 opiniao|Qual é o melhor protagonista de anime até agora?
 opiniao|O Light Yagami é mais interessante do que Lelouch?
 opiniao|Você prefere a série de anime "Fullmetal Alchemist" ou a de "One Piece"?
 opiniao|Mikasa é mais forte do que Levi?
-opiniao|Qual é a melhor série de anime de ação?
 opiniao|Você acha que Goku é um bom protagonista?
 opiniao|O Saitama é o melhor herói de anime?
 opiniao|Você prefere a série "Attack on Titan" ou "Tokyo Ghoul"?
 opiniao|O Light é mais inteligente do que L do Death Note?
 opiniao|Qual é o melhor anime de romance para jovens?
 opiniao|Você acha que Ichigo é um bom protagonista?
-opiniao|O Naruto é mais popular do que o Luffy?
+comunidade|O Naruto é mais popular do que o Luffy?
 opiniao|Você acha que a série "Your Lie in April" é melhor do que "Clannad"?
 opiniao|Qual é o melhor anime de comédia?
 opiniao|O Lelouch é mais complexo do que o Light?
@@ -2573,41 +2419,39 @@ opiniao|O Lelouch é mais talentoso do que o Light?
 opiniao|Você prefere a série "Ghost in the Shell: Stand Alone Complex" ou "Ergo Proxy"?
 opiniao|Qual é o melhor anime de futuro?
 opiniao|Você acha que a
-
-social|Você acha que o Light vai ser capaz de derrotar o Kira no Death Note?
+opiniao|Você acha que o Light vai ser capaz de derrotar o Kira no Death Note?
 social|Por que o ReiAnix sempre fica fora do ar?
 social|Qual é o seu anime favorito que não está no AniList?
-social|Você acha que a biblioteca do ReiAnix precisa de mais anime de ação?
+opiniao|Você acha que a biblioteca do ReiAnix precisa de mais anime de ação?
 social|Eu estou cansado de esperar a próxima temporada de Attack on Titan!
 social|Você já assistiu a todos os animes da Shingeki no Kyojin?
 social|Por que o Rei não pode me recomendar animes de romance?
-social|Eu estou procurando um anime com personagens mais realistas, você tem alguma sugestão?
-social|O que você acha da nova série de anime que está no AniList?
-social|Você acha que o Kitsu é melhor que o AniList para procurar animes?
-social|Eu estou procurando um anime com uma história complexa, você tem alguma sugestão?
+recomendacao|Eu estou procurando um anime com personagens mais realistas, você tem alguma sugestão?
+opiniao|O que você acha da nova série de anime que está no AniList?
+opiniao|Você acha que o Kitsu é melhor que o AniList para procurar animes?
+recomendacao|Eu estou procurando um anime com uma história complexa, você tem alguma sugestão?
 social|Por que o ReiAnix não tem mais animes de comédia?
-social|Você acha que a biblioteca do ReiAnix precisa de mais animes de fantasia?
-social|Eu estou procurando um anime com personagens mais fortes, você tem alguma sugestão?
-social|O que você acha da série de anime que está no AniList, a que tem os personagens mais bonitos?
-social|Você acha que o Rei pode me ajudar a encontrar um anime que seja como o Bleach?
-social|Eu estou procurando um anime com uma história mais simples, você tem alguma sugestão?
+opiniao|Você acha que a biblioteca do ReiAnix precisa de mais animes de fantasia?
+recomendacao|Eu estou procurando um anime com personagens mais fortes, você tem alguma sugestão?
+opiniao|O que você acha da série de anime que está no AniList, a que tem os personagens mais bonitos?
+opiniao|Você acha que o Rei pode me ajudar a encontrar um anime que seja como o Bleach?
+recomendacao|Eu estou procurando um anime com uma história mais simples, você tem alguma sugestão?
 social|Por que o Kitsu não tem todos os animes do ReiAnix?
-social|Você acha que a biblioteca do ReiAnix precisa de mais animes de aventura?
-social|Eu estou procurando um anime com personagens mais inteligentes, você tem alguma sugestão?
-social|O que você acha da nova série de anime que está no AniList, a que tem os personagens mais loucos?
-social|Você acha que o ReiAnix pode me ajudar a encontrar um anime que seja como o Fullmetal Alchemist?
-social|Eu estou procurando um anime com uma história mais emocionante, você tem alguma sugestão?
+opiniao|Você acha que a biblioteca do ReiAnix precisa de mais animes de aventura?
+recomendacao|Eu estou procurando um anime com personagens mais inteligentes, você tem alguma sugestão?
+opiniao|O que você acha da nova série de anime que está no AniList, a que tem os personagens mais loucos?
+opiniao|Você acha que o ReiAnix pode me ajudar a encontrar um anime que seja como o Fullmetal Alchemist?
+recomendacao|Eu estou procurando um anime com uma história mais emocionante, você tem alguma sugestão?
 social|Por que o AniList não tem todos os animes do Kitsu?
-social|Você acha que a biblioteca do ReiAnix precisa de mais animes de romance?
-social|Eu estou procurando um anime com personagens mais fortes e inteligentes, você tem alguma sugestão?
-social|O que você acha da série de anime que está no AniList, a que tem os personagens mais tristes?
-social|Você acha que o Rei pode me ajudar a encontrar um anime que seja como o Naruto?
-social|Eu estou procurando um anime com uma história mais complexa, você tem alguma sugestão?
+opiniao|Você acha que a biblioteca do ReiAnix precisa de mais animes de romance?
+recomendacao|Eu estou procurando um anime com personagens mais fortes e inteligentes, você tem alguma sugestão?
+opiniao|O que você acha da série de anime que está no AniList, a que tem os personagens mais tristes?
+opiniao|Você acha que o Rei pode me ajudar a encontrar um anime que seja como o Naruto?
+recomendacao|Eu estou procurando um anime com uma história mais complexa, você tem alguma sugestão?
 social|Por que o Kitsu não tem todos os animes do AniList?
-social|Você acha que a biblioteca do ReiAnix precisa de mais animes de comédia?
-social|Eu estou procurando um anime com personagens mais bonitos e inteligentes, você tem alguma sugestão?
-social|O que você acha da nova série de anime que está no AniList, a que tem os personagens mais fortes?
-
+opiniao|Você acha que a biblioteca do ReiAnix precisa de mais animes de comédia?
+recomendacao|Eu estou procurando um anime com personagens mais bonitos e inteligentes, você tem alguma sugestão?
+opiniao|O que você acha da nova série de anime que está no AniList, a que tem os personagens mais fortes?
 capacidade|quem ajuda a criar a lista de animes preferidos no ReiAnix?
 capacidade|qual é a capacidade do ReiAnix em guardar a minha lista de animes favoritos?
 capacidade|como é que o ReiAnix sabe que eu já assisti a um anime?
@@ -2627,7 +2471,7 @@ capacidade|como é que eu posso saber quais animes eu assisti no ReiAnix?
 capacidade|posso usar o ReiAnix para lembrar da data que eu assisti a um anime específico?
 capacidade|quais são os animes que eu assisti no ReiAnix que eu não estou mais assistindo?
 capacidade|qual é a capacidade do ReiAnix em lembrar da minha pontuação nos quizzes em relação a outros usuários?
-capacidade|eu posso usar a memória do ReiAnix para guardar a minha lista de animes que eu quero assistir?
+recomendacao|eu posso usar a memória do ReiAnix para guardar a minha lista de animes que eu quero assistir?
 capacidade|quem é responsável por criar a memória dos animes no ReiAnix?
 capacidade|como é que eu posso ver a minha lista de animes preferidos no ReiAnix?
 capacidade|quais são os animes que eu assisti no ReiAnix que eu gostei?
@@ -2638,7 +2482,6 @@ capacidade|quem ajuda o ReiAnix a guardar a memória dos animes que eu assisti n
 capacidade|como é que eu posso saber quais animes eu assisti no ReiAnix em uma data específica?
 capacidade|posso usar a memória do ReiAnix para lembrar da pontuação que eu obtive em um quiz específico?
 capacidade|quais são os animes que eu assisti no ReiAnix
-
 ajuda_app|como eu apago biblio no ReiAnix sem perder episodios?
 ajuda_app|tá com o erro biblio apagada e eu não consigo acessar AniList.
 ajuda_app|eu queria remover biblio, mas o ReiAnix tá me dando problema.
@@ -2664,55 +2507,47 @@ ajuda_app|como eu excluo biblio do ReiAnix sem perder minhas informações?
 ajuda_app|eu quero remover biblio do ReiAnix, mas não sei como proceder.
 ajuda_app|eu quero apagar biblio no ReiAnix, mas não quero perder meus episodios.
 ajuda_app|tá com biblio do ReiAnix sem nome, o que eu faço?
-ajuda_app|eu não consigo acessar biblio ReiAnix, o que é isso?
-ajuda_app|tudo meu biblio ReiAnix tá com problema, ajuda!
 ajuda_app|como eu faço pra remover biblio do ReiAnix sem perder minhas informações?
 ajuda_app|eu quero deletar biblio no ReiAnix, mas não sei como proceder.
-ajuda_app|tá com biblio do ReiAnix com erro, o que eu faço?
 ajuda_app|eu quero apagar biblio ReiAnix, mas não quero perder meus animes.
 ajuda_app|como eu excluo biblio do ReiAnix sem problemas?
-ajuda_app|tudo meu biblio ReiAnix tá sem nome, o que é isso?
 ajuda_app|eu não consigo apagar biblio do ReiAnix, o que é isso?
-ajuda_app|t
-
 outro|tô procurando o episódio 15 do Attack on Titan, pq vc não tem?
 outro|você tá me dando um spoiler do My Hero Academia?
-outro|o anime One Piece é bom pq?
+opiniao|o anime One Piece é bom pq?
 outro|qual é a melhor série de anime da Kitsu?
 outro|minha conta no AniList foi bloqueada pq?
 outro|o que é que o ReiAnix tem a mais?
 outro|como é que eu faço pra criar um novo anime no ReiAnix?
 outro|tô procurando a lista de anime recomendados no AniList!
-outro|você acha que o Light Yagami é um herói?
+opiniao|você acha que o Light Yagami é um herói?
 outro|qual é o anime com mais capítulos?
 outro|eu posso criar um grupo no ReiAnix pra falar de anime?
 outro|como é que eu faço pra deletar um anime no ReiAnix?
 outro|o que é que é um simulcast?
 outro|qual é a melhor biblioteca de anime?
 outro|tô procurando o episódio de hoje do anime!
-outro|você acha que a série de anime "Death Note" é muito boa?
+opiniao|você acha que a série de anime "Death Note" é muito boa?
 outro|o ReiAnix é só para os fãs de anime?
 outro|qual é a diferença entre o AniList e o Kitsu?
 outro|eu posso criar um anime no ReiAnix?
 outro|como é que eu faço pra procurar um anime no ReiAnix?
 outro|tô procurando a lista de anime da Kitsu!
-outro|você acha que o anime "Naruto" é muito bom?
+opiniao|você acha que o anime "Naruto" é muito bom?
 outro|qual é o anime com mais episódios?
 outro|eu posso criar um grupo no AniList pra falar de anime?
 outro|o que é que é o simulcast no ReiAnix?
 outro|qual é a melhor série de anime da ReiAnix?
 outro|tô procurando o anime que está no top 10 do AniList!
-outro|você acha que a série de anime "Bleach" é muito boa?
+opiniao|você acha que a série de anime "Bleach" é muito boa?
 outro|o ReiAnix é só para os fãs de anime de ação?
-outro|qual é a diferença entre o Kitsu e o MyAnimeList?
 outro|eu posso criar um anime no Kitsu?
 outro|como é que eu faço pra procurar um anime no AniList?
 outro|tô procurando a lista de anime recomendados do ReiAnix!
-outro|você acha que o anime "Dragon Ball Z" é muito bom?
+opiniao|você acha que o anime "Dragon Ball Z" é muito bom?
 outro|qual é o anime com mais personagens?
 outro|eu posso criar um grupo no ReiAnix pra falar de anime de romance?
 outro|o que é que é a biblioteca do ReiAnix?
-
 recomendacao|me recomenda anime mais ou menos igual a "Re:Zero" mas sem viajar no tempo
 recomendacao|busco anime que mistura psicológico e ação, tipo "Tokyo Ghoul" mas com monstros de água
 recomendacao|pra que tipo de gente serve "Made in Abyss"?
@@ -2744,7 +2579,6 @@ recomendacao|pra que tipo de gente serve "Spirited Away"?
 recomendacao|me recomenda anime que é um pouco como "Hunter x Hunter" mas com aventuras
 recomendacao|me ajuda a encontrar anime igual a "Assassination Classroom" mas com alunos
 recomendacao|qual é anime mais igual a "One Piece" mas com pirataria
-
 factual|Onde eu posso encontrar a lista de animes que eu assisti no ReiAnix?
 factual|Qual a diferença entre os animes classificados em AniList e no ReiAnix?
 factual|Existem animes no ReiAnix que não estão no AniList?
@@ -2757,8 +2591,8 @@ factual|Quais são os animes mais assistidos no ReiAnix?
 factual|Existe um limite de animes que eu posso criar em minha lista do ReiAnix?
 factual|Como eu posso saber se um anime está no AniList ou no Kitsu?
 factual|Por que alguns animes do ReiAnix não têm informações completas?
-factual|Qual a diferença entre os animes que eu assisti e os que eu quero assistir no ReiAnix?
-factual|Como eu posso encontrar a lista de animes que eu quero assistir no ReiAnix?
+recomendacao|Qual a diferença entre os animes que eu assisti e os que eu quero assistir no ReiAnix?
+recomendacao|Como eu posso encontrar a lista de animes que eu quero assistir no ReiAnix?
 factual|Quais são os animes mais populares do ReiAnix de acordo com a pontuação dos usuários?
 factual|Existem animes que eu assisti no ReiAnix que não estão em minha lista de animes assistidos?
 factual|Como eu posso saber se um anime está em alta no AniList?
@@ -2770,16 +2604,13 @@ factual|Quais são os animes que eu assisti no ReiAnix que têm mais de 100 epis
 factual|Existem animes no ReiAnix que têm mais de 1 temporada?
 factual|Como eu posso saber se um anime está completo no ReiAnix?
 factual|Quais são os animes mais assistidos no AniList de acordo com a pontuação dos usuários?
-factual|Como eu posso encontrar a lista de animes que eu quero assistir no AniList?
+recomendacao|Como eu posso encontrar a lista de animes que eu quero assistir no AniList?
 factual|Existem animes que eu assisti no ReiAnix que não têm informações sobre a pontuação dos usuários?
 factual|Por que eu não posso encontrar uma lista de animes com filtros no ReiAnix?
-factual|Como eu posso saber se um anime está disponível no Kitsu?
 factual|Quais são os animes que eu assisti no ReiAnix que têm mais de 1 capitão?
 factual|Existem animes no ReiAnix que têm mais de 1 diretor?
 factual|Como eu posso encontrar um anime no AniList usando a busca?
 factual|Quais são os animes mais assistidos do ReiAnix de acordo com a pontuação dos usuários?
-factual|
-
 comunidade|qual a nota da comunidade do AniList de Frieren?
 comunidade|qual anime de ação tem nota mais alta na Kitsu?
 comunidade|quando a ReiAnix vai atualizar a biblioteca?
@@ -2790,15 +2621,14 @@ comunidade|como eu faço para saber se um anime está disponível na biblioteca 
 comunidade|qual anime de fantasia tem nota mais alta na Kitsu?
 comunidade|quais são os principais animes lançados nos últimos 6 meses?
 comunidade|qual é a nota da comunidade do AniList de Attack on Titan?
-comunidade|qual é o modo mais rápido de encontrar animes semelhantes na Kitsu?
+recomendacao|qual é o modo mais rápido de encontrar animes semelhantes na Kitsu?
 comunidade|por que a ReiAnix não tem anime em dublagem?
 comunidade|quais são os principais animes lançados nos últimos 3 meses?
 comunidade|ReiAnix tem uma lista de anime que eu posso recomendar?
-comunidade|qual é a nota da comunidade do AniList de My Hero Academia?
 comunidade|como eu faço para saber se um anime está disponível na AniList?
 comunidade|qual anime de comédia tem nota mais alta na Kitsu?
 comunidade|qual é o melhor anime da biblioteca da ReiAnix?
-comunidade|como eu faço para criar uma lista de animes que eu quero assistir?
+recomendacao|como eu faço para criar uma lista de animes que eu quero assistir?
 comunidade|ReiAnix tem alguma novidade de lançamento de mangá em breve?
 comunidade|qual é a nota da comunidade do AniList de One Piece?
 comunidade|qual é o modo mais rápido de encontrar animes com um certificado de classificação específico?
@@ -2806,44 +2636,37 @@ comunidade|qual anime de aventura tem nota mais alta na Kitsu?
 comunidade|quais são os principais animes lançados nos últimos 12 meses?
 comunidade|como eu faço para saber se um anime está disponível na AniList e na Kitsu?
 comunidade|ReiAnix tem alguma lista de animes que eu posso votar?
-comunidade|qual é a nota da comunidade do AniList de Demon Slayer?
 comunidade|qual anime de romance tem nota mais alta na Kitsu?
 comunidade|qual é o melhor anime de ação da biblioteca da ReiAnix?
 comunidade|como eu faço para criar uma lista de animes que eu já assisti?
 comunidade|ReiAnix tem alguma novidade de lançamento de light novel em breve?
-comunidade|qual é a nota da comunidade do AniList de Black Clover?
 comunidade|qual é o modo mais rápido de encontrar animes com um certificado de classificação específico na Kitsu?
 comunidade|qual anime de ficção científica tem nota mais alta na Kitsu?
 comunidade|quais são os principais animes lançados nos últimos 6 meses na ReiAnix?
-comunidade|como eu faço para saber se um anime está disponível na AniList e na Kitsu?
 comunidade|ReiAnix tem alg
-
 contexto_continuacao|Eu estava assistindo ao meu anime preferido, mas o Rei Anix me pediu que eu o trocasse por outro que não eu estava assistindo
-contexto_continuacao|O que eu faço quando o Rei Anix não tem a série que eu quero assistir
+recomendacao|O que eu faço quando o Rei Anix não tem a série que eu quero assistir
 contexto_continuacao|Por que o Rei Anix não tem a nova temporada do anime que eu estou esperando
 contexto_continuacao|O Rei Anix tem algum anime que eu possa assistir no Kitsu também
 contexto_continuacao|Eu quero saber se há algum anime que eu não conheço que seja recomendado pelo Rei Anix
-contexto_continuacao|Eu estou procurando por um anime com ação, mas o Rei Anix está sugerindo um romântico
+recomendacao|Eu estou procurando por um anime com ação, mas o Rei Anix está sugerindo um romântico
 contexto_continuacao|Eu estou assistindo a uma série que é muito longa, o Rei Anix tem alguma dica para eu não desistir
 contexto_continuacao|Eu quero saber se há algum anime que seja uma continuação de outro que eu já assisti
 contexto_continuacao|O Rei Anix tem algum anime que seja uma adaptação de um mangá que eu amo
-contexto_continuacao|Eu estou procurando por um anime com uma trama complexa, o Rei Anix tem alguma recomendação
+recomendacao|Eu estou procurando por um anime com uma trama complexa, o Rei Anix tem alguma recomendação
 contexto_continuacao|Eu quero saber se há algum anime que seja uma sequência de outro que eu já assisti
 contexto_continuacao|Eu estou assistindo a uma série que é muito antiga, o Rei Anix tem alguma dica para eu entender melhor
 contexto_continuacao|Eu quero saber se há algum anime que seja uma adaptação de um livro que eu li
 contexto_continuacao|O Rei Anix tem algum anime que seja uma continuação de outro que é uma continuação de outro
-contexto_continuacao|Eu estou procurando por um anime com uma trama de suspense, o Rei Anix tem alguma recomendação
+recomendacao|Eu estou procurando por um anime com uma trama de suspense, o Rei Anix tem alguma recomendação
 contexto_continuacao|Eu quero saber se há algum anime que seja uma sequência de outro que é uma continuação de outro
 contexto_continuacao|Eu estou assistindo a uma série que é muito popular, o Rei Anix tem alguma dica para eu não me perder
 contexto_continuacao|Eu quero saber se há algum anime que seja uma adaptação de um jogo que eu jogo
 contexto_continuacao|O Rei Anix tem algum anime que seja uma continuação de outro que é uma sequência de outro
-contexto_continuacao|Eu estou procurando por um anime com uma trama de comédia, o Rei Anix tem alguma recomendação
-contexto_continuacao|Eu quero saber se há algum anime que seja uma sequência de outro que é uma continuação de outro
+recomendacao|Eu estou procurando por um anime com uma trama de comédia, o Rei Anix tem alguma recomendação
 contexto_continuacao|Eu estou assistindo a uma série que é muito curta, o Rei Anix tem alguma dica para eu não me sentir frustrado
 contexto_continuacao|Eu quero saber se há algum anime que seja uma adaptação de um musical que eu amo
-contexto_continuacao|O Rei Anix tem algum anime que seja uma continuação de outro que é uma sequência de outro
-contexto_continuacao|Eu estou procurando por um anime com uma trama de fantasia, o Rei Anix tem alguma recomendação
-
+recomendacao|Eu estou procurando por um anime com uma trama de fantasia, o Rei Anix tem alguma recomendação
 memoria|qual anime foi o primeiro que eu assisti no ReiAnix?
 memoria|qual foi o anime que me fez mudar de gosto e me fazer gostar de romance?
 memoria|que tipo de anime eu assistia no começo do ReiAnix?
@@ -2879,7 +2702,6 @@ memoria|qual foi o anime que eu assisti e depois fui procurar por mais sobre o m
 memoria|o que eu faço quando eu não estou no ReiAnix?
 memoria|qual foi o meu primeiro anime "drama" no ReiAnix?
 memoria|qual foi o anime que eu assisti e não gostei mas fiquei pensando em como a história poderia ter sido feita melhor?
-
 opiniao|qual anime você mais gostou da biblioteca do ReiAnix?
 opiniao|o anime Light Yagami é um herói ou um vilão?
 opiniao|qual série de anime você acha que merece mais episódios?
@@ -2918,7 +2740,6 @@ opiniao|o anime Tokyo Ghoul é melhor do que o Parasyte?
 opiniao|qual série de anime você acha que merece mais atenção no AniList?
 opiniao|que tipo de história você acha que é mais emocionante para espectadores de filmes?
 opiniao|qual anime da lista do
-
 social|Parabéns ReiAnix, mais um aniversário de biblioteca!
 social|Você já viu o novo capítulo de Attack on Titan no AniList?
 social|Parabéns Rei, agora você é o mais velho do ReiAnix!
@@ -2941,7 +2762,6 @@ social|Parabéns Rei, agora você é o mestre do ReiAnix!
 social|Você vai assistir ao novo episódio de JoJo no Kimme?
 social|Que tal compartilhar sua opinião sobre o novo anime que você assistiu?
 social|Você já viu a lista de animes com mais episódios no AniList?
-social|Parabéns ReiAnix, mais um mês de anime incrível!
 social|Você vai participar da sessão de anime de estreia do ReiAnix?
 social|Que tal criar um grupo de discussão sobre personagens de anime?
 social|Você já viu a lista de animes mais votados do Kitsu?
@@ -2949,24 +2769,20 @@ social|Parabéns Rei, agora você é o rei dos animes!
 social|Você vai assistir ao novo episódio de One Piece?
 social|Que tal compartilhar sua lista de animes favoritos no ReiAnix?
 social|Você já completou a coleção de animes do AniList?
-social|Parabéns ReiAnix, mais um aniversário de anime!
 social|Você vai assistir ao novo filme de Dragon Ball?
 social|Que tal criar um concurso de quem é o melhor anime?
 social|Você já viu a lista de animes mais populares no Kitsu?
 social|Parabéns Rei, agora você é o mestre dos animes!
 social|Você vai assistir ao novo episódio de Bleach?
-social|Que tal compartilhar sua opinião sobre o novo anime que você assistiu?
 social|Você já viu a lista de animes com mais episódios no ReiAnix?
-social|Parabéns ReiAnix, mais um mês de anime incrível!
 social|Você vai participar da sessão de anime de estreia do Kitsu?
 social|Que tal criar um grupo de discussão sobre estilos de anime?
 social|Você já viu a lista de animes mais votados do ReiAnix?
 social|Parabéns Rei, agora você é
-
 capacidade|quem recomendou a série Light Yagami?
 capacidade|O que é a AniList?
 capacidade|Quem criou o anime "Attack on Titan"?
-capacidade|Como é que eu posso saber se um anime é bom para mim?
+opiniao|Como é que eu posso saber se um anime é bom para mim?
 capacidade|Quem é o maior animez de todos os tempos?
 capacidade|Por que é que o Rei Anix é tão bom?
 capacidade|Quais são as melhores séries de anime da Kitsu?
@@ -2974,33 +2790,32 @@ capacidade|Eu gosto de ação, qual anime recomendam?
 capacidade|Como é que eu posso saber se um anime vai dar pau na minha biblioteca?
 capacidade|Quem criou o anime "Death Note"?
 capacidade|Quais são as séries de anime mais assistidas no Rei Anix?
-capacidade|Eu estou procurando por algo que me faça chorar, qual anime recomendam?
+recomendacao|Eu estou procurando por algo que me faça chorar, qual anime recomendam?
 capacidade|Quais são os melhores animes de 2022?
 capacidade|Como é que eu consigo saber se um anime é completo?
 capacidade|Quem é o maior fan de anime do Rei Anix?
 capacidade|Por que é que o AniList é melhor que a Kitsu?
-capacidade|Qual é o anime mais popular da biblioteca do Rei Anix?
-capacidade|Eu quero assistir um anime que seja um pouco mais "dark", qual é o seu recomendado?
+comunidade|Qual é o anime mais popular da biblioteca do Rei Anix?
+recomendacao|Eu quero assistir um anime que seja um pouco mais "dark", qual é o seu recomendado?
 capacidade|Quais são as melhores séries de anime com final mais chato?
 capacidade|Quem criou o anime "One Punch Man"?
-capacidade|Eu estou procurando por algo com romance, qual anime recomendam?
+recomendacao|Eu estou procurando por algo com romance, qual anime recomendam?
 capacidade|Como é que eu consigo saber se um anime é mais interessante do que outro?
 capacidade|Quais são os melhores animes de comédia no Rei Anix?
-capacidade|Eu quero assistir um anime que tenha um final mais emocionante, qual é o seu recomendado?
+recomendacao|Eu quero assistir um anime que tenha um final mais emocionante, qual é o seu recomendado?
 capacidade|Por que é que eu devo usar a Kitsu em vez do AniList?
 capacidade|Quais são as séries de anime mais curtas no Rei Anix?
-capacidade|Eu estou procurando por algo com ação, qual anime recomendam?
+recomendacao|Eu estou procurando por algo com ação, qual anime recomendam?
 capacidade|Quem é o maior especialista em anime do Rei Anix?
 capacidade|Como é que eu consigo saber se um anime é melhor do que outro?
 capacidade|Quais são as melhores séries de anime com final mais felizes?
 capacidade|Qual é o anime mais assistido do Rei Anix no ano passado?
-capacidade|Eu quero assistir um anime que seja um pouco mais "épico", qual é o seu recomendado?
+recomendacao|Eu quero assistir um anime que seja um pouco mais "épico", qual é o seu recomendado?
 capacidade|Quem criou o anime "Dragon Ball Z"?
-capacidade|Eu estou procurando por algo com mistério, qual anime recomendam?
+recomendacao|Eu estou procurando por algo com mistério, qual anime recomendam?
 capacidade|Como é que eu posso saber se um anime é completo na AniList?
 capacidade|Quais são as melhores séries de anime com final mais chocantes?
-capacidade|Eu quero assistir um anime que tenha um final mais triste, qual é o seu recomendado?
-
+recomendacao|Eu quero assistir um anime que tenha um final mais triste, qual é o seu recomendado?
 ajuda_app|você tem anime que eu posso assistir no ReiAnix?
 ajuda_app|como eu adiciono capa do anime no meu perfil?
 ajuda_app|me ajuda a procurar anime com som em português!
@@ -3017,13 +2832,13 @@ ajuda_app|quais são os requisitos para assistir anime no ReiAnix?
 ajuda_app|eu consigo assistir anime de forma gratuita no ReiAnix?
 ajuda_app|eu tenho que criar uma conta no ReiAnix para assistir anime?
 ajuda_app|como eu faço para excluir um anime que eu não gosto mais?
-ajuda_app|posso fazer uma lista de animes que eu quero assistir?
+recomendacao|posso fazer uma lista de animes que eu quero assistir?
 ajuda_app|você tem anime com temática de ficção científica?
 ajuda_app|como eu consigo assistir anime em 4K no ReiAnix?
 ajuda_app|eu consigo sincronizar meus animes assistidos entre ReiAnix e AniList?
 ajuda_app|como eu faço para dar um rating para um anime no ReiAnix?
 ajuda_app|você tem anime com personagens que são magos?
-ajuda_app|posso criar uma lista de animes que eu não quero assistir mais?
+recomendacao|posso criar uma lista de animes que eu não quero assistir mais?
 ajuda_app|eu tenho que pagar para criar uma conta no ReiAnix?
 ajuda_app|como eu faço para saber o número de episódios de um anime no ReiAnix?
 ajuda_app|posso fazer uma lista de animes que eu quero recomendar?
@@ -3031,28 +2846,21 @@ ajuda_app|você tem anime com temática de fantasia?
 ajuda_app|eu consigo assistir anime de forma dublada no ReiAnix?
 ajuda_app|como eu faço para excluir uma conta no ReiAnix?
 ajuda_app|você tem anime com temática de ação?
-ajuda_app|posso fazer uma lista de animes que eu quero assistir em ordem alfabética?
+recomendacao|posso fazer uma lista de animes que eu quero assistir em ordem alfabética?
 ajuda_app|eu tenho que pagar para assistir anime em 4K no ReiAnix?
-ajuda_app|como eu faço para criar uma lista de animes que eu quero assistir em ordem cronológica?
+recomendacao|como eu faço para criar uma lista de animes que eu quero assistir em ordem cronológica?
 ajuda_app|eu consigo sincronizar meus animes favoritos entre ReiAnix e Kitsu?
 ajuda_app|você tem anime com temática de horror?
 ajuda_app|como eu faço para saber o rating de um anime no ReiAnix?
-ajuda_app|posso fazer uma lista de animes que eu quero assistir em grupo?
+recomendacao|posso fazer uma lista de animes que eu quero assistir em grupo?
 ajuda_app|eu tenho que pagar para criar uma conta no Kitsu?
-ajuda_app|como eu faço para saber se um anime está disponível no ReiAnix?
-
-outro|O que é o ReiAnix?
 outro|Qual anime tem um herói que se torna um deus?
 outro|O Rei é um assistente de anime ou um deus?
-outro|O que é AniList?
 outro|Qual anime tem um personagem com poderes de teletransporte?
-outro|O que é Kitsu?
 outro|Qual série de anime é baseada em um mangá?
 outro|Por que o Rei Anix é chamado de Rei?
-outro|Quem é o criador do ReiAnix?
 outro|Qual anime tem um mundo onde as pessoas se tornam animais?
 outro|O que é uma biblioteca de anime?
-outro|Qual anime tem um herói que pode voar?
 outro|Qual é o maior site de anime do mundo?
 outro|Qual anime tem um sistema de ratings como o ReiAnix?
 outro|Qual série de anime é baseada em um romance?
@@ -3069,16 +2877,15 @@ outro|Qual anime tem um personagem que é um robô?
 outro|Qual série de anime é baseada em um conto de fadas?
 outro|O que é uma lista de animes recomendados?
 outro|Qual anime tem um herói que pode se comunicar com animais?
-outro|Qual é o maior site de recomendação de anime do mundo?
+recomendacao|Qual é o maior site de recomendação de anime do mundo?
 outro|Qual anime tem um sistema de ratings que é similar ao do ReiAnix?
 outro|Qual série de anime é baseada em um documentário?
 outro|Qual anime tem um mundo onde as coisas são muito futuristas?
-outro|O que é o Kitsu em relação à comunidade de anime?
+comunidade|O que é o Kitsu em relação à comunidade de anime?
 outro|Qual anime tem um personagem que é um super-herói?
 outro|O Rei Anix é um site de anime ou de mangá?
 outro|Qual série de anime é baseada em um livro?
 outro|Qual anime tem um sistema de ratings que é baseado em opiniões de usuários?
-
 recomendacao|me fala de um anime de ação com notas altas em ReiAnix
 recomendacao|qual é o anime mais longo que você já viu?
 recomendacao|me recomende um anime de fantasia com personagens poderosos
@@ -3087,7 +2894,7 @@ recomendacao|qual é o melhor anime de aventura com nota 8+ em AniList?
 recomendacao|me ajuda a encontrar um anime de romance com final feliz
 recomendacao|um anime de terror com nota 7+ em Kitsu, ai vai?
 recomendacao|me indica um anime de ciência ficção com animação impressionante
-recomendacao|qual é o anime de super-herói mais recomendado pela comunidade?
+comunidade|qual é o anime de super-herói mais recomendado pela comunidade?
 recomendacao|um anime de mistério com personagens complexos, por favor?
 recomendacao|me fala de um anime de história de amor com nota 9+ em ReiAnix
 recomendacao|que tal um anime de ficção científica com uma história épica?
@@ -3114,7 +2921,6 @@ recomendacao|me ajuda a encontrar um anime de comédia com personagens engraçad
 recomendacao|qual é o anime de super-herói com a melhor animação e personagens fortes?
 recomendacao|me indica um anime de terror com uma história épica
 recomendacao|um anime de aventura com nota 7+ em Kitsu, por favor?
-
 factual|qual é o gênero do anime Attack on Titan?
 factual|quais são os principais gêneros do anime "Re:Zero"?
 factual|qual é o tempo de duração de cada episódio de "Haikyuu!!"?
@@ -3155,12 +2961,10 @@ factual|qual é a duração média de um episódio de "JoJo's Bizarre Adventure"
 factual|o que é o AniList e para que serve?
 factual|qual é a nota máxima do anime "Psycho-Pass"?
 factual|quais são as principais características de um anime "Shojo"?
-factual|quant
-
 comunidade|qual a nota media da comunidade do ReiAnix de Attack on Titan?
 comunidade|nota comunidade de Spy x Family no AniList é?
 comunidade|nota comunidade de Re:Zero no Kitsu é?
-comunidade| qual a nota da comunidade de Jujutsu Kaisen na biblioteca do ReiAnix?
+comunidade|qual a nota da comunidade de Jujutsu Kaisen na biblioteca do ReiAnix?
 comunidade|nota da comunidade de Made in Abyss no AniList é?
 comunidade|comparar nota da comunidade de Demon Slayer e Attack on Titan no ReiAnix?
 comunidade|nota comunidade de Chainsaw Man no AniList é?
@@ -3193,22 +2997,21 @@ comunidade|nota da comunidade de That Time I Got Reincarnated as a Slime no AniL
 comunidade|qual a nota da comunidade de Food Wars no Kitsu?
 comunidade|comparar nota da comunidade de My Hero Academia e One Punch Man no ReiAnix?
 comunidade|nota da comunidade de Black Butler no ReiAnix
-
 contexto_continuacao|que anime é aquele que tem o garoto que se transforma em dragão e salva o mundo?
 contexto_continuacao|Ela disse que o seu anime preferido é a Light em Death Note, mas eu acho que ele está errado
 contexto_continuacao|qual anime tem a garota que pode viajar no tempo?
 contexto_continuacao|Ei, você viu a série "Attack on Titan" no AniList, é demais né?
 contexto_continuacao|A biblioteca do ReiAnix tem o "Blue Exorcist", eu preciso ler mais um capítulo
 contexto_continuacao|Ele está assistindo o "Naruto" novamente, é uma série clássica
-contexto_continuacao|Ela está procurando por um anime com personagens de yuri, onde fica a lista no Kitsu?
-contexto_continuacao|Eu estou procurando por um anime de ação, sabe de um que é bem intenso?
+recomendacao|Ela está procurando por um anime com personagens de yuri, onde fica a lista no Kitsu?
+recomendacao|Eu estou procurando por um anime de ação, sabe de um que é bem intenso?
 contexto_continuacao|O ReiAnix tem um episódio novo de "Demon Slayer", eu preciso assistir
 contexto_continuacao|que anime é aquele onde o herói é um mago e pode invocar monstros?
 contexto_continuacao|Agora eu estou assistindo o "One Piece", é uma série épica né?
 contexto_continuacao|Ele disse que a série "Sword Art Online" é boa, mas eu não acho que é
 contexto_continuacao|Ei, você viu o "My Hero Academia" no AniList, é uma série super animada!
 contexto_continuacao|Eu preciso saber o que acontece no final do "Haikyuu!!", tem como me dizer?
-contexto_continuacao|Ela está procurando por um anime de romance, sabe de um que é bem triste?
+recomendacao|Ela está procurando por um anime de romance, sabe de um que é bem triste?
 contexto_continuacao|Ele está assistindo o "Bleach" novamente, é uma série clássica
 contexto_continuacao|qual anime tem a garota que é uma assassina e usa um chapéu vermelho?
 contexto_continuacao|O ReiAnix tem um novo episódio de "That Time I Got Reincarnated as a Slime", eu preciso assistir
@@ -3217,11 +3020,9 @@ contexto_continuacao|A biblioteca do ReiAnix tem o "Tokyo Revengers", eu preciso
 contexto_continuacao|Ei, você viu o "Jujutsu Kaisen" no AniList, é uma série super forte!
 contexto_continuacao|qual anime é aquele onde o herói é um vendedor de rua e pode usar magia?
 contexto_continuacao|Agora eu estou assistindo o "JoJo's Bizarre Adventure", é uma série épica né?
-contexto_continuacao|Ele está procurando por um anime de fantasia, sabe de um que é bem intenso?
-contexto_continuacao|Ela está procurando por um anime com personagens de shoujo, onde fica a lista no Kitsu?
-contexto_continuacao|Eu estou procurando por um anime de ação, sabe de um que é bem intenso?
+recomendacao|Ele está procurando por um anime de fantasia, sabe de um que é bem intenso?
+recomendacao|Ela está procurando por um anime com personagens de shoujo, onde fica a lista no Kitsu?
 contexto_continuacao|O ReiAnix tem um novo episód
-
 memoria|que anime eu vi que tinha um tipo humano transformando em um monstro
 memoria|eu sabia que tinha um anime com um garoto que se apaixonou por um monstro
 memoria|nome do anime que tinha uma bibliotecária que era uma deusa
@@ -3255,7 +3056,6 @@ memoria|nome do anime que tinha uma biblioteca que era um portal para outros mun
 memoria|que anime eu vi que tinha um tipo humano que era um deus da natureza e lutava por preservar o equilíbrio do mundo
 memoria|nome do anime que tinha um garoto que era um hacker e lutava contra uma organização malévola
 memoria|que anime eu
-
 opiniao|O que é melhor, Attack on Titan ou Tokyo Ghoul?
 opiniao|O que você acha do final da série My Hero Academia?
 opiniao|KonoSuba é mais engraçado do que Re:Zero?
@@ -3292,42 +3092,40 @@ opiniao|Você acha que o anime Jujutsu Kaisen é mais interessante do que o de T
 opiniao|Qual é o seu personagem favorito da série My Hero Academia?
 opiniao|Você acha que o anime That Time I Got Reincarnated as a Slime é mais engraçado do que o de KonoSuba?
 opiniao|Você tem algum conselho para os usuários que estão começando a usar a
-
 social|Eu estou tão entediado, quero falar sobre anime com alguém
 social|Vc já viu o novo épisódio do Attack on Titan?
 social|Minha lista da AniList tá cheia, não sei mais o que assistir
-social|Oi Rei, você acha que Light é um herói ou um vilão?
-social|Estou procurando por um novo anime que me faça rir, recomenda algo
+opiniao|Oi Rei, você acha que Light é um herói ou um vilão?
+recomendacao|Estou procurando por um novo anime que me faça rir, recomenda algo
 social|Eu estou em busca de um anime com personagens femininas fortes
 social|Kitsu é melhor que a AniList, não acha?
 social|Eu estou desanimado com a biblioteca do ReiAnix, não tem mais novidades
 social|Você sabe que série anime que tá em alta no momentão?
 social|Minha lista de watchlist da AniList tá infinita
-social|Eu estou procurando por um anime que me faça chorar, você tem alguma sugestão?
+recomendacao|Eu estou procurando por um anime que me faça chorar, você tem alguma sugestão?
 social|Eu estou entretido, mas preciso de mais conteúdo, tem alguém que possa me ajudar?
-social|Você acha que o anime é melhor que as mangás?
+opiniao|Você acha que o anime é melhor que as mangás?
 social|Eu estou em dúvida se assistir ao One Piece ou ao Dragon Ball Z
 social|Quem acha que o Light é mais inteligente, o Light do Death Note ou o Lelouch do Code Geass?
-social|Eu estou procurando por um anime que me faça sonhar, você tem alguma sugestão?
-social|Eu estou procurando por um anime com uma trilha sonora incrível
+recomendacao|Eu estou procurando por um anime que me faça sonhar, você tem alguma sugestão?
+recomendacao|Eu estou procurando por um anime com uma trilha sonora incrível
 social|Eu estou desanimado com a falta de novos animes no ReiAnix
-social|Você acha que a AniList é melhor que o Kitsu?
-social|Eu estou procurando por um anime que me faça refletir sobre a vida
+opiniao|Você acha que a AniList é melhor que o Kitsu?
+recomendacao|Eu estou procurando por um anime que me faça refletir sobre a vida
 social|Eu estou em busca de um anime com uma história complexa
 social|Quem acha que o anime é melhor: Attack on Titan ou Tokyo Ghoul?
-social|Eu estou procurando por um anime que me faça rir, você tem alguma sugestão?
+recomendacao|Eu estou procurando por um anime que me faça rir, você tem alguma sugestão?
 social|Eu estou desanimado com a falta de novidades em meus animes favoritos
-social|Você acha que o anime é melhor em japonês ou em legendas?
-social|Eu estou procurando por um anime que me faça sentir orgulhoso de ser humano
+opiniao|Você acha que o anime é melhor em japonês ou em legendas?
+recomendacao|Eu estou procurando por um anime que me faça sentir orgulhoso de ser humano
 social|Eu estou em busca de um anime com personagens complexos
 social|Quem acha que o anime é melhor: Death Note ou Code Geass?
-social|Eu estou procurando por um anime que me faça aprender algo novo
+recomendacao|Eu estou procurando por um anime que me faça aprender algo novo
 social|Eu estou desanimado com a falta de conteúdo em meus canais de streaming
-social|Você acha que a AniList é melhor que o MyAnimeList?
-social|Eu estou procurando por um anime que me faça sentir emocionado
+opiniao|Você acha que a AniList é melhor que o MyAnimeList?
+recomendacao|Eu estou procurando por um anime que me faça sentir emocionado
 social|Eu estou em busca de um anime com uma história épica
 social|Quem acha que o anime é melhor: Attack on Titan ou Demon Slayer?
-
 capacidade|voce consegue assistir 5 animes ao mesmo tempo?
 capacidade|como vc consegue saber quais animes vc assistir no proximo mês?
 capacidade|você precisa de uma internet super veloz para usar o AniList?
@@ -3337,7 +3135,7 @@ capacidade|Qual a capacidade de pesquisa do ReiAnix para encontrar animes?
 capacidade|Você consegue usar o Kitsu em um celular com 16 GB de armazenamento?
 capacidade|Vc precisa de uma biblioteca física para pesquisar animes?
 capacidade|Você consegue assistir um anime de 20 horas em 1 dia?
-capacidade|Como vc consegue saber se um anime é bom ou não?
+opiniao|Como vc consegue saber se um anime é bom ou não?
 capacidade|Qual a capacidade de edição de animes no ReiAnix?
 capacidade|Você precisa de uma conexão Wi-Fi para usar o ReiAnix?
 capacidade|Você consegue assistir animes com legendas em seu celular?
@@ -3363,7 +3161,6 @@ capacidade|Você consegue assistir animes em seu notebook?
 capacidade|Qual a capacidade de filtragem de animes no ReiAnix?
 capacidade|Você consegue usar o Kitsu em um smartphone com 32 GB de armazenamento?
 capacidade|Você precisa de uma conexão Wi-Fi para usar o Kitsu?
-
 ajuda_app|o ReiAnix tá bugado, não está carregando episódios de Boruto!
 ajuda_app|tela preta no ReiAnix, não sei o que fazer!
 ajuda_app|por que não está indo a tela de pesquisa no ReiAnix?
@@ -3387,7 +3184,6 @@ ajuda_app|o ReiAnix tá dando erro ao tentar carregar a lista de episódios do O
 ajuda_app|o que eu faço se o ReiAnix tá dando erro ao acessar a minha conta no Kitsu?
 ajuda_app|eu não consigo mais baixar episódios do ReiAnix, o que fazer?
 ajuda_app|o ReiAnix tá bugado, não está mostrando a lista de episódios de Sword Art Online!
-ajuda_app|o que eu faço se o ReiAnix tá travado na tela de baixar?
 ajuda_app|tela preta no ReiAnix, eu estou com medo que perca meus episódios!
 ajuda_app|o que eu faço se o ReiAnix tá dando erro ao baixar um episódio de My Hero Academia?
 ajuda_app|eu tentei acessar a biblioteca do ReiAnix e a tela ficou preta!
@@ -3395,7 +3191,6 @@ ajuda_app|o ReiAnix tá dando erro ao tentar carregar a lista de episódios do H
 ajuda_app|o que eu faço se o ReiAnix tá travado na tela de pesquisa?
 ajuda_app|eu não consigo mais acessar a minha conta no ReiAnix!
 ajuda_app|o que eu faço se o ReiAnix tá dando erro ao baixar um episódio
-
 outro|nome do anime que tem uma garota que pode voar?
 outro|por que os usuários do ReiAnix são mais otakus?
 outro|que livro eu posso ler sobre a história do anime?
@@ -3410,10 +3205,9 @@ outro|nome do anime que tem uma história de ficção científica?
 outro|nome do anime que é baseado em uma história real?
 outro|quais são as características de um otaku?
 outro|nome do anime que tem uma garota que pode transformar em um animal?
-outro|qual é a diferença entre o AniList e o Kitsu?
 outro|nome do anime que é uma comédia romântica?
 outro|nome do anime que tem uma escola de super-heróis?
-outro|por que a comunidade do ReiAnix é melhor que a do AniList?
+comunidade|por que a comunidade do ReiAnix é melhor que a do AniList?
 outro|nome do anime que é baseado em um romance?
 outro|nome do anime que tem uma história de fantasia?
 outro|quais são as funcionalidades do ReiAnix?
@@ -3428,7 +3222,6 @@ outro|nome do anime que tem uma garota que pode se transformar em um homem?
 outro|por que a biblioteca do AniList é melhor que a do ReiAnix?
 outro|nome do anime que é baseado em uma história de ficção científica?
 outro|nome do anime que tem uma escola de magia e ciência?
-
 recomendacao|qual anime tem mais personagens do que a população de um país?
 recomendacao|qual série de anime você acha que vai ser o próximo Attack on Titan?
 recomendacao|me ajuda a encontrar um anime que tem mais ação que um filme de ação normal?
@@ -3464,7 +3257,6 @@ recomendacao|me fala de um anime que é tipo um "O que é a solidão?"
 recomendacao|qual anime tem mais drama que um filme de drama de Hollywood?
 recomendacao|qual anime é baseado em um jornal que vocês não sabiam?
 recomendacao|me ajuda a encontrar um anime que é tipo um "O que é a per
-
 factual|qual a ordem de assistir a franquia My Hero Academia?
 factual|qual a melhor ordem de assistir a franquia Attack on Titan?
 factual|qual a ordem de assistir a franquia Sword Art Online?
@@ -3499,7 +3291,6 @@ factual|qual a ordem de assistir a franquia The Devil is a Part-Timer!
 factual|devo assistir a franquia Toradora! antes de Ouran High School Host Club?
 factual|qual a ordem de assistir a franquia The Ancient Magus' Bride?
 factual|é preciso assistir a franquia Kemonozume em ordem cronológica?
-
 comunidade|qual a série de anime que você mais gostou em 2022?
 comunidade|qual é a nota média de todas as séries de Shingo Suzuki no AniList?
 comunidade|qual a série de anime que você recomendaria a um iniciante?
@@ -3538,7 +3329,6 @@ comunidade|qual é o seu tipo de mundo fantástico favorito em anime?
 comunidade|qual série de anime você gostaria de ver se fosse adaptada para um filme de ação?
 comunidade|qual é a série de anime com mais elogios em um episódio?
 comunidade|qual série de anime você mais gostou da autora Masashi Kishimoto?
-
 contexto_continuacao|Ei, eu estava lendo o capítulo do Light em Death Note e eu tava pensando...
 contexto_continuacao|O que acontece se o rei não fizer a pesquisa e eu encontrar o anime mais recente no AniList?
 contexto_continuacao|Eu tô pensando se vai ter o anime novo de Katsuki no My Hero Academia...
@@ -3546,10 +3336,8 @@ contexto_continuacao|Tô procurando a minha lista de animes em Kitsu, mas não c
 contexto_continuacao|Se eu eu colocar o Rei para pesquisar, ele vai encontrar o anime novo do Boruto, certo?
 contexto_continuacao|E aí, se eu eu eu quiser assistir o anime do Hunter x Hunter, eu tenho que preencher a pesquisa completa?
 contexto_continuacao|O Rei vai me dizer se o anime de JoJo é novo ou antigo?
-contexto_continuacao|Se eu eu eu eu não digitar o título do anime, o Rei vai saber que eu quero o que é mais popular?
+comunidade|Se eu eu eu eu não digitar o título do anime, o Rei vai saber que eu quero o que é mais popular?
 contexto_continuacao|Eu vou poder pesquisar por gênero no Rei, né?
-contexto_continuacao|Se eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu eu
-
 memoria|qual anime tem um personagem que se transforma em um dragão?
 memoria|Aoi Bungaku no Sei to Shi to Yume no Aka
 memoria|Eu acho que o Light Yagami e o Lelouch vi Espace tem algo em comum
@@ -3584,41 +3372,39 @@ memoria|Eu acho que a biblioteca do ReiAnix tem mais de 50.000 usuários cadastr
 memoria|qual é o nome do anime que tem um personagem que pode se teleportar para outro planeta?
 memoria|qual é o número de episódios que estou assistindo no momento?
 memoria|Eu assisti a todo o anime "Hunter
-
-opiniao| qual é o anime que mais te fez chorar de raiva?
-opiniao| qual é a série que você mais gostaria de ver transformada em filme?
-opiniao| qual é o anime que você mais ouviu falar mas nunca viu?
-opiniao| você acha que o Light Yagami é um herói ou um vilão?
-opiniao| qual é o anime que mais você se identifica?
-opiniao| você gosta de assistir animes de comédia ou de ação?
-opiniao| qual é a sua série favorita da biblioteca do ReiAnix?
-opiniao| você prefere assistir animes com personagens femininas ou masculinas?
-opiniao| qual é o anime que você mais gostaria de relembrar?
-opiniao| você acha que o anime é um hobby bom para crianças?
-opiniao| qual é a sua opinião sobre a AniList?
-opiniao| você gosta de assistir animes com final de série boa ou ruim?
-opiniao| qual é o anime que você mais gostaria de assistir com os amigos?
-opiniao| você acha que o ReiAnix é melhor do que o Kitsu?
-opiniao| qual é a sua opinião sobre a Kitsu?
-opiniao| você prefere assistir animes com histórias complexas ou fáceis?
-opiniao| qual é o anime que você mais ouviu falar sobre a AniList?
-opiniao| você acha que o anime pode influenciar a nossa visão de mundo?
-opiniao| qual é a sua série favorita na AniList?
-opiniao| você gosta de assistir animes com dublagem ou legendas?
-opiniao| qual é o anime que você mais gostaria de relembrar de infância?
-opiniao| você acha que o anime pode ser um bom assunto de conversa?
-opiniao| qual é a sua opinião sobre a quantidade de animes novos lançados todos os anos?
-opiniao| você prefere assistir animes com finais de série surpreendentes ou previsíveis?
-opiniao| qual é o anime que você mais gostaria de assistir com os amigos em um grupo?
-opiniao| você acha que o ReiAnix é uma boa ferramenta para encontrar novos animes?
-opiniao| qual é a sua opinião sobre a quantidade de episódios em uma série de anime?
-opiniao| você gosta de assistir animes com histórias que lembram da nossa realidade?
-opiniao| qual é o anime que você mais ouviu falar sobre a Kitsu?
-opiniao| você acha que o anime pode ser um bom hobby para relaxar?
-opiniao| qual é a sua série favorita que você não pode perder?
-opiniao| você prefere assistir animes com personagens que se desenvolvem ao longo da série?
-opiniao| qual é o anime que você mais gostaria de assistir novamente?
-
+opiniao|qual é o anime que mais te fez chorar de raiva?
+opiniao|qual é a série que você mais gostaria de ver transformada em filme?
+opiniao|qual é o anime que você mais ouviu falar mas nunca viu?
+opiniao|você acha que o Light Yagami é um herói ou um vilão?
+opiniao|qual é o anime que mais você se identifica?
+opiniao|você gosta de assistir animes de comédia ou de ação?
+opiniao|qual é a sua série favorita da biblioteca do ReiAnix?
+opiniao|você prefere assistir animes com personagens femininas ou masculinas?
+opiniao|qual é o anime que você mais gostaria de relembrar?
+opiniao|você acha que o anime é um hobby bom para crianças?
+opiniao|qual é a sua opinião sobre a AniList?
+opiniao|você gosta de assistir animes com final de série boa ou ruim?
+opiniao|qual é o anime que você mais gostaria de assistir com os amigos?
+opiniao|você acha que o ReiAnix é melhor do que o Kitsu?
+opiniao|qual é a sua opinião sobre a Kitsu?
+opiniao|você prefere assistir animes com histórias complexas ou fáceis?
+opiniao|qual é o anime que você mais ouviu falar sobre a AniList?
+opiniao|você acha que o anime pode influenciar a nossa visão de mundo?
+opiniao|qual é a sua série favorita na AniList?
+opiniao|você gosta de assistir animes com dublagem ou legendas?
+opiniao|qual é o anime que você mais gostaria de relembrar de infância?
+opiniao|você acha que o anime pode ser um bom assunto de conversa?
+opiniao|qual é a sua opinião sobre a quantidade de animes novos lançados todos os anos?
+opiniao|você prefere assistir animes com finais de série surpreendentes ou previsíveis?
+opiniao|qual é o anime que você mais gostaria de assistir com os amigos em um grupo?
+opiniao|você acha que o ReiAnix é uma boa ferramenta para encontrar novos animes?
+opiniao|qual é a sua opinião sobre a quantidade de episódios em uma série de anime?
+opiniao|você gosta de assistir animes com histórias que lembram da nossa realidade?
+opiniao|qual é o anime que você mais ouviu falar sobre a Kitsu?
+opiniao|você acha que o anime pode ser um bom hobby para relaxar?
+opiniao|qual é a sua série favorita que você não pode perder?
+opiniao|você prefere assistir animes com personagens que se desenvolvem ao longo da série?
+opiniao|qual é o anime que você mais gostaria de assistir novamente?
 social|Você vai voltar pro ReiAnix logo?
 social|Rei, desculpa, mas estou indo embora agora!
 social|O que acontece se eu sair do ReiAnix por muito tempo?
@@ -3629,7 +3415,7 @@ social|O ReiAnix vai ficar igual semigo!
 social|Vou sair do ReiAnix por um tempo, não vou perder minhas animes?
 social|Rei, posso ainda mandar recados enquanto estou fora?
 social|Minha lista de animes em AniList está toda desorganizada, ajuda?
-social|Vou ficar um tempo sem usar o ReiAnix, é bom?
+opiniao|Vou ficar um tempo sem usar o ReiAnix, é bom?
 social|Rei, você tem alguma dica para eu não esquecer meus animes?
 social|Como eu faço para saber se estou offline no ReiAnix?
 social|Vou sair de uma biblioteca, não vou perder minhas listas de animes?
@@ -3650,10 +3436,8 @@ social|Minha lista de animes no Kitsu está igual à do ReiAnix, por que?
 social|Rei, como eu faço para saber se estou offline no AniList?
 social|Eu estou com dificuldades para usar o Kitsu, ajuda?
 social|Vou ficar fora do ReiAnix, não vou perder minhas listas de animes?
-social|Posso usar o ReiAnix e o Kitsu ao mesmo tempo?
 social|Rei, você tem alguma dica para eu não esquecer minhas listas de animes?
 social|Eu estou com problemas para usar o AniList, ajuda?
-
 capacidade|Vou criar uma conta no ReiAnix, qual a melhor maneira de configurar a privacidade?
 capacidade|Minha conta no Kitsu foi hackeada, como eu protego minhas informações?
 capacidade|Qual é o limite de caracteres que eu posso usar em um post no ReiAnix?
@@ -3673,7 +3457,7 @@ capacidade|Eu preciso de ajuda para entender como funciona a política de privac
 capacidade|Qual é a melhor maneira de evitar problemas com a privacidade ao usar o ReiAnix?
 capacidade|Eu posso usar um avatar que eu não criou em meu perfil do ReiAnix?
 capacidade|Se eu criar um post com erro de gramática, eu vou ser ridicularizado no ReiAnix?
-capacidade|Eu preciso de ajuda para entender como funciona a comunidade do ReiAnix?
+comunidade|Eu preciso de ajuda para entender como funciona a comunidade do ReiAnix?
 capacidade|Eu posso usar uma imagem que eu não tenho os direitos autorais em um post no ReiAnix?
 capacidade|Qual é a melhor maneira de manter meu idioma correto ao escrever em português no AniList?
 capacidade|Eu preciso de ajuda para entender como funciona a segurança dos dados do Kitsu?
@@ -3683,8 +3467,7 @@ capacidade|Eu preciso de ajuda para entender como funciona a política de privac
 capacidade|Qual é a melhor maneira de evitar problemas com a privacidade ao usar o AniList?
 capacidade|Eu posso usar um nome de usuário que já está sendo usado por outra pessoa no ReiAnix?
 capacidade|Se eu criar um post com erro de digitação, eu vou ser ridicularizado no ReiAnix?
-capacidade|Eu preciso de ajuda para entender como funciona a comunidade
-
+comunidade|Eu preciso de ajuda para entender como funciona a comunidade
 ajuda_app|como eu faço pra baixar anime no ReiAnix?
 ajuda_app|por que não consigo apagar série no meu app?
 ajuda_app|como eu faço pra salvar animes no meu celular?
@@ -3716,13 +3499,11 @@ ajuda_app|eu quero baixar anime no ReiAnix, mas não sei qual qualidade escolher
 ajuda_app|como eu faço pra saber se um anime está disponível para baixar no ReiAnix?
 ajuda_app|por que o ReiAnix tá mostrando erro de armazenamento?
 ajuda_app|como eu faço pra criar pasta para animes baixados no ReiAnix?
-ajuda_app|eu estou tendo problemas pra baixar animes no ReiAnix.
 ajuda_app|o ReiAnix tá pedindo pra atualizar, o que eu faço?
 ajuda_app|eu quero baixar anime no ReiAnix, mas não sei se é seguro.
 ajuda_app|como eu faço pra saber quantos episódios de um anime eu baixei no ReiAnix?
 ajuda_app|eu estou tendo problemas pra apagar animes no ReiAnix.
 ajuda_app|como eu faço pra salvar animes no meu drive?
-
 outro|o que é o meu perfil de usuário no AniList?
 outro|qual é a melhor maneira de encontrar animes com dublagem no ReiAnix?
 outro|por que os usuários do ReiAnix sempre falam em japonês?
@@ -3730,7 +3511,6 @@ outro|existe algum jeito de adicionar mais animes na minha lista do AniList?
 outro|o que é o Kitsu?
 outro|qual é o método mais rápido para procurar animes na biblioteca do ReiAnix?
 outro|por que as minhas avaliações no AniList não estão aparecendo?
-outro|qual é a diferença entre o ReiAnix e o AniList?
 outro|o que é o melhor tempo para assistir animes?
 outro|existe algum filtro para encontrar animes com certa palavra no título?
 outro|por que os usuários do Kitsu sempre falam em inglês?
@@ -3744,7 +3524,6 @@ outro|por que os usuários do AniList sempre falam em inglês?
 outro|qual é o jeito mais fácil de encontrar animes com certa época de lançamento no ReiAnix?
 outro|o que é o melhor lugar para comprar DVDs de animes?
 outro|existe algum jeito de adicionar mais usuários para conversar sobre animes no ReiAnix?
-outro|qual é a diferença entre o AniList e o Kitsu?
 outro|o que é o significado da palavra "aison"?
 outro|qual é a melhor maneira de encontrar animes com certa direção no ReiAnix?
 outro|por que os animes da biblioteca do ReiAnix têm certas categorias?
@@ -3758,4 +3537,3 @@ outro|qual é a diferença entre o ReiAnix e o Kitsu?
 outro|por que os animes da biblioteca do ReiAnix têm certas classificações?
 outro|existe algum jeito de criar um ranking de animes preferidos no AniList?
 outro|qual é o método mais rápido para procurar animes com certa palavra no desenho?
-
